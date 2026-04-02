@@ -31,7 +31,7 @@ export function Header() {
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border px-4">
+    <header className="flex h-14 items-center justify-between border-b border-border bg-card/50 px-4 backdrop-blur-sm">
       <div className="flex items-center gap-3">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -41,7 +41,12 @@ export function Header() {
           </TooltipTrigger>
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
-        <h1 className="text-lg font-semibold">Liaoran</h1>
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+            <span className="text-sm font-bold text-primary">L</span>
+          </div>
+          <h1 className="text-lg font-semibold">Liaoran</h1>
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <Popover>

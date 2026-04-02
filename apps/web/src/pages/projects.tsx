@@ -98,10 +98,10 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects?.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className="transition-colors hover:bg-accent">
+              <Card className="group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <FolderKanban className="h-5 w-5" />
+                    <FolderKanban className="h-5 w-5 text-primary/70" />
                     {project.name}
                   </CardTitle>
                 </CardHeader>

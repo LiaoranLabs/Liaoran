@@ -1,24 +1,66 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #09090b;
-  --color-foreground: #fafafa;
-  --color-card: #09090b;
-  --color-card-foreground: #fafafa;
-  --color-popover: #09090b;
-  --color-popover-foreground: #fafafa;
-  --color-primary: #fafafa;
-  --color-primary-foreground: #18181b;
-  --color-secondary: #27272a;
-  --color-secondary-foreground: #fafafa;
-  --color-muted: #27272a;
-  --color-muted-foreground: #a1a1aa;
-  --color-accent: #27272a;
-  --color-accent-foreground: #fafafa;
-  --color-destructive: #7f1d1d;
-  --color-destructive-foreground: #fafafa;
-  --color-border: #27272a;
-  --color-input: #27272a;
-  --color-ring: #d4d4d8;
-  --radius: 0.5rem;
+  /* Layered dark surfaces with subtle blue undertone */
+  --color-background: #09090f;
+  --color-foreground: #ececef;
+
+  /* Elevated card surface — visible depth against background */
+  --color-card: #12121a;
+  --color-card-foreground: #ececef;
+
+  --color-popover: #12121a;
+  --color-popover-foreground: #ececef;
+
+  /* Brand accent — indigo for productivity/kanban */
+  --color-primary: #6366f1;
+  --color-primary-foreground: #ffffff;
+
+  /* Secondary surfaces — interactive hover states */
+  --color-secondary: #1c1c28;
+  --color-secondary-foreground: #ececef;
+
+  --color-muted: #1c1c28;
+  --color-muted-foreground: #8b8b9e;
+
+  --color-accent: #1c1c28;
+  --color-accent-foreground: #ececef;
+
+  --color-destructive: #ef4444;
+  --color-destructive-foreground: #ffffff;
+
+  /* Visible borders with blue tint */
+  --color-border: #232334;
+  --color-input: #232334;
+  --color-ring: #6366f1;
+
+  /* Sidebar-specific tokens */
+  --color-sidebar-background: #0c0c14;
+  --color-sidebar-foreground: #ececef;
+  --color-sidebar-primary: #6366f1;
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: #1c1c28;
+  --color-sidebar-accent-foreground: #ececef;
+  --color-sidebar-border: #1a1a2a;
+  --color-sidebar-ring: #6366f1;
+
+  --radius: 0.625rem;
+}
+
+/* Smooth text rendering */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

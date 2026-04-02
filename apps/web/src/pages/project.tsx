@@ -111,10 +111,10 @@ export default function ProjectPage() {
               key={board.id}
               to={`/projects/${projectId}/boards/${board.id}`}
             >
-              <Card className="transition-colors hover:bg-accent">
+              <Card className="group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <LayoutGrid className="h-5 w-5" />
+                    <LayoutGrid className="h-5 w-5 text-primary/70" />
                     {board.name}
                   </CardTitle>
                 </CardHeader>

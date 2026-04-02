@@ -54,10 +54,10 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}`}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent",
+            "flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent",
             currentProjectId === project.id &&
               !currentBoardId &&
-              "bg-accent font-medium"
+              "bg-primary/10 font-medium text-primary"
           )}
         >
           <FolderKanban className="h-4 w-4" />
@@ -71,8 +71,8 @@ function ProjectItem({
               key={board.id}
               to={`/projects/${project.id}/boards/${board.id}`}
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 text-sm hover:bg-accent",
-                currentBoardId === board.id && "bg-accent font-medium"
+                "flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent",
+                currentBoardId === board.id && "bg-primary/10 font-medium text-primary"
               )}
             >
               <LayoutDashboard className="h-3 w-3" />
@@ -118,7 +118,7 @@ export function Sidebar() {
   if (!sidebarOpen) return null;
 
   return (
-    <aside className="flex w-64 flex-col border-r border-border">
+    <aside className="flex w-64 flex-col border-r border-border bg-sidebar-background">
       <ScrollArea className="flex-1">
         <div className="p-3">
           <div className="mb-4">

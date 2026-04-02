@@ -28,8 +28,16 @@ export function CardItem({ card }: { card: Card }) {
       style={style}
       {...attributes}
       {...listeners}
+      role="button"
+      tabIndex={0}
       onClick={() => openCardDetail(card.id)}
-      className="cursor-pointer rounded-md border border-border bg-card p-3 shadow-sm transition-colors hover:bg-accent"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openCardDetail(card.id);
+        }
+      }}
+      className="cursor-pointer rounded-lg border border-border bg-background p-3 shadow-sm transition-all duration-150 hover:border-primary/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <p className="text-sm">{card.name}</p>
       {card.dueDate && (

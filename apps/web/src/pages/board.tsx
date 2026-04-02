@@ -212,7 +212,7 @@ export default function BoardPage() {
         </div>
         <DragOverlay>
           {activeCard ? (
-            <div className="w-72 rounded-md border border-border bg-card p-3 shadow-lg">
+            <div className="w-72 rounded-lg border border-primary/20 bg-card p-3 shadow-xl shadow-primary/5">
               <p className="text-sm">{activeCard.name}</p>
             </div>
           ) : null}
