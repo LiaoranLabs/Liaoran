@@ -17,6 +17,11 @@ export type WsServerMessage =
   | { type: "board.updated"; board: Partial<Board> & { id: string } }
   | { type: "board.deleted"; boardId: string }
   | { type: "comment.created"; comment: Comment }
-  | { type: "notification"; notification: Notification };
+  | { type: "notification"; notification: Notification }
+  | { type: "agent.queued"; cardId: string; agentId: string }
+  | { type: "agent.started"; cardId: string; agentId: string; taskId: string }
+  | { type: "agent.progress"; cardId: string; agentId: string; message: string }
+  | { type: "agent.completed"; cardId: string; agentId: string; taskId: string }
+  | { type: "agent.failed"; cardId: string; agentId: string; error: string };
 
 export type WsMessage = WsClientMessage | WsServerMessage;

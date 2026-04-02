@@ -185,3 +185,51 @@ export const AddProjectMemberInput = z.object({
 export const UpdateProjectMemberInput = z.object({
   role: ProjectRole,
 });
+
+// === AI Agent Schemas ===
+
+export const BotConfigSchema = z.object({
+  provider: z.enum(["ollama", "claude", "openai"]),
+  model: z.string().min(1),
+  persona: z.string().min(1),
+  systemPrompt: z.string(),
+  tools: z.array(z.string()),
+  ollamaBaseUrl: z.string().optional(),
+});
+export type BotConfig = z.infer<typeof BotConfigSchema>;
+
+export const AgentTaskSchema = z.object({
+  id: z.string().uuid(),
+  agentId: z.string(),
+  cardId: z.string().uuid(),
+  status: z.enum(["pending", "running", "completed", "failed"]),
+  error: z.string().nullable(),
+  startedAt: z.coerce.date().nullable(),
+  completedAt: z.coerce.date().nullable(),
+  createdAt: z.coerce.date(),
+});
+export type AgentTask = z.infer<typeof AgentTaskSchema>;
+
+export const CreateAgentInput = z.object({
+  name: z.string().min(1).max(255),
+  persona: z.string().min(1),
+  provider: z.enum(["ollama", "claude", "openai"]).default("ollama"),
+  model: z.string().min(1),
+  systemPrompt: z.string().optional(),
+  tools: z.array(z.string()).optional(),
+  ollamaBaseUrl: z.string().optional(),
+});
+
+export const UpdateAgentInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  persona: z.string().min(1).optional(),
+  provider: z.enum(["ollama", "claude", "openai"]).optional(),
+  model: z.string().min(1).optional(),
+  systemPrompt: z.string().optional(),
+  tools: z.array(z.string()).optional(),
+  ollamaBaseUrl: z.string().optional(),
+});
+
+export const RunAgentInput = z.object({
+  cardId: z.string().uuid(),
+});
