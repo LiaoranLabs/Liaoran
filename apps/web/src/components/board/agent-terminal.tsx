@@ -72,7 +72,7 @@ function LogLine({ entry }: { entry: AgentStepLog }) {
     return (
       <div className="font-mono flex items-start gap-2">
         <span className="shrink-0 text-muted-foreground/60">{ts}</span>
-        <span className="text-yellow-400">💬</span>
+        <span className="text-yellow-400">AI:</span>
         <span className="text-foreground/90">{entry.text}</span>
       </div>
     );
@@ -91,21 +91,17 @@ function LogLine({ entry }: { entry: AgentStepLog }) {
   return null;
 }
 
-export function AgentTerminal() {
-  const taskId = useAgentLogStore((s) => s.terminalTaskId);
-  const liveLogs = useAgentLogStore((s) => (taskId ? s.logs[taskId] ?? [] : []));
-  const closeTerminal = useAgentLogStore((s) => s.closeTerminal);
+/** Inner content — only mounts when taskId is non-null */
+function TerminalContent({ taskId }: { taskId: string }) {
+  const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Also fetch stored logs for completed tasks
-  const { data: taskData } = useAgentTaskLogs(taskId ?? "");
-  const storedLogs = taskData?.logs ?? [];
+  const { data: taskData } = useAgentTaskLogs(taskId);
+  const storedLogs = taskData?.logs;
   const status = taskData?.status;
 
-  // Merge: use stored logs if available, fall back to live logs
-  const logs = storedLogs.length > 0 ? storedLogs : liveLogs;
+  const logs = (storedLogs && storedLogs.length > 0) ? storedLogs : (liveLogs ?? []);
 
-  // Auto-scroll to bottom
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -113,59 +109,70 @@ export function AgentTerminal() {
   }, [logs.length]);
 
   return (
-    <Sheet open={!!taskId} onOpenChange={(open) => !open && closeTerminal()}>
-      <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col">
-        <SheetHeader className="px-6 pt-6 pb-3 border-b border-border">
-          <SheetTitle className="flex items-center gap-3">
-            <Terminal className="h-5 w-5 text-primary" />
-            Agent Terminal
-            {status === "running" && (
-              <Badge variant="default" className="gap-1">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Running
-              </Badge>
-            )}
-            {status === "completed" && (
-              <Badge variant="secondary" className="gap-1">
-                <CheckCircle2 className="h-3 w-3" />
-                Completed
-              </Badge>
-            )}
-            {status === "failed" && (
-              <Badge variant="destructive" className="gap-1">
-                <XCircle className="h-3 w-3" />
-                Failed
-              </Badge>
-            )}
-          </SheetTitle>
-        </SheetHeader>
-
-        <div
-          ref={scrollRef}
-          className="flex-1 overflow-y-auto bg-[#0a0a12] px-4 py-3 text-xs leading-relaxed"
-        >
-          {logs.length === 0 ? (
-            <div className="flex h-full items-center justify-center">
-              <div className="text-center text-muted-foreground">
-                <Terminal className="mx-auto mb-2 h-8 w-8 opacity-30" />
-                <p>Waiting for agent output...</p>
-                {status === "pending" && <p className="mt-1 text-xs">Task is queued</p>}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {logs.map((entry, i) => (
-                <LogLine key={i} entry={entry} />
-              ))}
-              {status === "running" && (
-                <div className="flex items-center gap-2 text-muted-foreground font-mono animate-pulse">
-                  <ChevronRight className="h-3 w-3" />
-                  <span>_</span>
-                </div>
-              )}
-            </div>
+    <>
+      <SheetHeader className="px-6 pt-6 pb-3 border-b border-border">
+        <SheetTitle className="flex items-center gap-3">
+          <Terminal className="h-5 w-5 text-primary" />
+          Agent Terminal
+          {status === "running" && (
+            <Badge variant="default" className="gap-1">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Running
+            </Badge>
           )}
-        </div>
+          {status === "completed" && (
+            <Badge variant="secondary" className="gap-1">
+              <CheckCircle2 className="h-3 w-3" />
+              Completed
+            </Badge>
+          )}
+          {status === "failed" && (
+            <Badge variant="destructive" className="gap-1">
+              <XCircle className="h-3 w-3" />
+              Failed
+            </Badge>
+          )}
+        </SheetTitle>
+      </SheetHeader>
+
+      <div
+        ref={scrollRef}
+        className="flex-1 overflow-y-auto bg-[#0a0a12] px-4 py-3 text-xs leading-relaxed"
+      >
+        {logs.length === 0 ? (
+          <div className="flex h-full items-center justify-center">
+            <div className="text-center text-muted-foreground">
+              <Terminal className="mx-auto mb-2 h-8 w-8 opacity-30" />
+              <p>Waiting for agent output...</p>
+              {status === "pending" && <p className="mt-1 text-xs">Task is queued</p>}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {logs.map((entry, i) => (
+              <LogLine key={i} entry={entry} />
+            ))}
+            {status === "running" && (
+              <div className="flex items-center gap-2 text-muted-foreground font-mono animate-pulse">
+                <ChevronRight className="h-3 w-3" />
+                <span>_</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function AgentTerminal() {
+  const taskId = useAgentLogStore((s) => s.terminalTaskId);
+  const closeTerminal = useAgentLogStore((s) => s.closeTerminal);
+
+  return (
+    <Sheet open={!!taskId} onOpenChange={(open) => { if (!open) closeTerminal(); }}>
+      <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col">
+        {taskId && <TerminalContent taskId={taskId} />}
       </SheetContent>
     </Sheet>
   );
