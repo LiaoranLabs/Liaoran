@@ -7,6 +7,7 @@ import BoardPage from "./pages/board";
 import LoginPage from "./pages/login";
 import ProjectPage from "./pages/project";
 import ProjectsPage from "./pages/projects";
+import AgentsPage from "./pages/agents";
 import { GuestRoute, ProtectedRoute } from "./router";
 import "./styles/globals.css";
 
@@ -33,6 +34,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/projects/:projectId" element={<ProjectPage />} />
               <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
               <Route path="/settings" element={<div>Settings</div>} />
+              <Route path="/agents" element={<AgentsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/projects" replace />} />

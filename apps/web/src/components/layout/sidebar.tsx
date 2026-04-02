@@ -18,9 +18,9 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
+import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 
 function ProjectItem({
   project,
@@ -90,6 +90,7 @@ export function Sidebar() {
   const { data: projects } = useProjects();
   const createProject = useCreateProject();
   const { projectId, boardId } = useParams();
+  const { pathname } = useLocation();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
@@ -178,6 +179,23 @@ export function Sidebar() {
                 currentBoardId={boardId}
               />
             ))}
+          </div>
+          <div className="mb-4">
+            <div className="mb-2 flex items-center justify-between px-2">
+              <span className="text-xs font-medium uppercase text-muted-foreground">
+                AI Agents
+              </span>
+            </div>
+            <Link
+              to="/agents"
+              className={cn(
+                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent",
+                pathname === "/agents" && "bg-primary/10 font-medium text-primary"
+              )}
+            >
+              <Bot className="h-4 w-4" />
+              Manage Agents
+            </Link>
           </div>
         </div>
       </ScrollArea>
