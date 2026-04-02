@@ -1,0 +1,224 @@
+import { BoardHeader } from "@/components/board/board-header";
+import { AddList } from "@/components/board/add-list";
+import { ListColumn } from "@/components/board/list-column";
+import { CardDetailModal } from "@/components/board/card-detail-modal";
+import { useBoards } from "@/hooks/use-boards";
+import { useUpdateCard } from "@/hooks/use-cards";
+import { useLists } from "@/hooks/use-lists";
+import { joinBoard, leaveBoard } from "@/hooks/use-ws";
+import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
+import {
+  DndContext,
+  DragOverlay,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  horizontalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { useEffect, useRef, useState } from "react";
+import { useParams } from "react-router";
+import type { Card } from "@liaoran/shared";
+import { useQueryClient } from "@tanstack/react-query";
+
+export default function BoardPage() {
+  const { projectId, boardId } = useParams();
+  const { data: boards } = useBoards(projectId ?? "");
+  const board = boards?.find((b) => b.id === boardId);
+  const { data: lists = [] } = useLists(boardId ?? "");
+  const updateCard = useUpdateCard();
+  const queryClient = useQueryClient();
+  const [activeCard, setActiveCard] = useState<Card | null>(null);
+  const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
+  );
+
+  useEffect(() => {
+    if (boardId) {
+      joinBoard(boardId);
+      return () => leaveBoard(boardId);
+    }
+  }, [boardId]);
+
+  function getCardsForList(listId: string): Card[] {
+    return queryClient.getQueryData<Card[]>(["cards", { listId }]) ?? [];
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const data = event.active.data.current;
+    if (data?.type === "card") {
+      setActiveCard(data.card);
+    }
+    movedRef.current = null;
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    const { active, over } = event;
+    if (!over) return;
+
+    const activeData = active.data.current;
+    const overData = over.data.current;
+    if (!activeData || activeData.type !== "card") return;
+
+    const card: Card = activeData.card;
+
+    // Determine the target list
+    let targetListId: string | null = null;
+    let overCardInList: Card | null = null;
+
+    if (overData?.type === "card") {
+      targetListId = overData.card.listId;
+      overCardInList = overData.card;
+    } else if (overData?.type === "list") {
+      targetListId = overData.list.id;
+    }
+
+    if (!targetListId) return;
+
+    const sourceListId = movedRef.current?.listId ?? card.listId;
+    if (sourceListId === targetListId && !overCardInList) return;
+
+    // Calculate position
+    const targetCards = getCardsForList(targetListId).filter(
+      (c) => c.id !== card.id
+    );
+
+    let newPosition: number;
+    if (overCardInList && targetListId === sourceListId) {
+      // Reordering within the same list
+      const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
+      const before = targetCards[overIndex - 1]?.position ?? null;
+      const after = targetCards[overIndex]?.position ?? null;
+      newPosition = getPositionBetween(before, after);
+    } else if (overCardInList) {
+      // Dropping onto a card in a different list
+      const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
+      const before = targetCards[overIndex - 1]?.position ?? null;
+      const after = targetCards[overIndex]?.position ?? null;
+      newPosition = getPositionBetween(before, after);
+    } else {
+      // Dropping onto an empty list or the list itself
+      const lastCard = targetCards[targetCards.length - 1];
+      newPosition = lastCard ? lastCard.position + POSITION_GAP : POSITION_GAP;
+    }
+
+    // Optimistic update: move card between lists in the cache
+    if (sourceListId !== targetListId) {
+      // Remove from source
+      queryClient.setQueryData<Card[]>(
+        ["cards", { listId: sourceListId }],
+        (old) => (old ?? []).filter((c) => c.id !== card.id)
+      );
+      // Add to target
+      queryClient.setQueryData<Card[]>(
+        ["cards", { listId: targetListId }],
+        (old) => [
+          ...(old ?? []).filter((c) => c.id !== card.id),
+          { ...card, listId: targetListId, position: newPosition },
+        ].sort((a, b) => a.position - b.position)
+      );
+    }
+
+    movedRef.current = { cardId: card.id, listId: targetListId, position: newPosition };
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    setActiveCard(null);
+
+    if (!over) {
+      movedRef.current = null;
+      // Revert: refetch all cards
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      return;
+    }
+
+    const activeData = active.data.current;
+    if (!activeData || activeData.type !== "card") return;
+
+    const card: Card = activeData.card;
+
+    if (movedRef.current) {
+      // Commit the move to the server
+      updateCard.mutate({
+        cardId: movedRef.current.cardId,
+        listId: movedRef.current.listId,
+        position: movedRef.current.position,
+      });
+      movedRef.current = null;
+      return;
+    }
+
+    // Same-list reorder when no dragOver fired a cross-list move
+    const overData = over.data.current;
+    if (!overData) return;
+
+    const overCard = overData.type === "card" ? overData.card : null;
+    if (!overCard || overCard.id === card.id) return;
+
+    const targetCards = getCardsForList(card.listId).filter(
+      (c) => c.id !== card.id
+    );
+    const overIndex = targetCards.findIndex((c) => c.id === overCard.id);
+    const before = targetCards[overIndex - 1]?.position ?? null;
+    const after = targetCards[overIndex]?.position ?? null;
+    const newPosition = getPositionBetween(before, after);
+
+    updateCard.mutate({
+      cardId: card.id,
+      listId: card.listId,
+      position: newPosition,
+    });
+  }
+
+  if (!board) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <p className="text-muted-foreground">Board not found</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <BoardHeader board={board} />
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="flex flex-1 gap-4 overflow-x-auto p-4">
+          <SortableContext
+            items={lists.map((l) => l.id)}
+            strategy={horizontalListSortingStrategy}
+          >
+            {lists.map((list) => (
+              <ListColumn key={list.id} list={list} />
+            ))}
+          </SortableContext>
+          <AddList boardId={boardId!} existingLists={lists} />
+        </div>
+        <DragOverlay>
+          {activeCard ? (
+            <div className="w-72 rounded-md border border-border bg-card p-3 shadow-lg">
+              <p className="text-sm">{activeCard.name}</p>
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+      <CardDetailModal />
+    </div>
+  );
+}

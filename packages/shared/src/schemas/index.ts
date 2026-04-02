@@ -1,0 +1,187 @@
+import { z } from "zod";
+
+// === Enums ===
+
+export const ProjectRole = z.enum(["admin", "editor", "viewer"]);
+export type ProjectRole = z.infer<typeof ProjectRole>;
+
+export const ActionType = z.enum([
+  "card.create",
+  "card.update",
+  "card.move",
+  "card.delete",
+  "list.create",
+  "list.update",
+  "list.delete",
+  "comment.create",
+  "member.add",
+  "member.remove",
+]);
+export type ActionType = z.infer<typeof ActionType>;
+
+// === Entity Schemas ===
+
+export const UserSchema = z.object({
+  id: z.string(),
+  email: z.string().email(),
+  name: z.string().min(1).max(255),
+  emailVerified: z.boolean(),
+  image: z.string().nullable(),
+  avatarUrl: z.string().nullable(),
+  isAdmin: z.boolean(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type User = z.infer<typeof UserSchema>;
+
+export const UserPublicSchema = UserSchema.omit({ emailVerified: true });
+export type UserPublic = z.infer<typeof UserPublicSchema>;
+
+export const ProjectSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  backgroundUrl: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Project = z.infer<typeof ProjectSchema>;
+
+export const ProjectMemberSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  userId: z.string(),
+  role: ProjectRole,
+  createdAt: z.coerce.date(),
+});
+export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
+
+export const BoardSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  position: z.number(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Board = z.infer<typeof BoardSchema>;
+
+export const ListSchema = z.object({
+  id: z.string().uuid(),
+  boardId: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  position: z.number(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type List = z.infer<typeof ListSchema>;
+
+export const CardSchema = z.object({
+  id: z.string().uuid(),
+  listId: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  description: z.string().nullable(),
+  position: z.number(),
+  dueDate: z.coerce.date().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Card = z.infer<typeof CardSchema>;
+
+export const CardMemberSchema = z.object({
+  id: z.string().uuid(),
+  cardId: z.string().uuid(),
+  userId: z.string(),
+  createdAt: z.coerce.date(),
+});
+export type CardMember = z.infer<typeof CardMemberSchema>;
+
+export const CommentSchema = z.object({
+  id: z.string().uuid(),
+  cardId: z.string().uuid(),
+  userId: z.string(),
+  text: z.string().min(1),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Comment = z.infer<typeof CommentSchema>;
+
+export const NotificationSchema = z.object({
+  id: z.string().uuid(),
+  userId: z.string(),
+  cardId: z.string().uuid().nullable(),
+  actionType: z.string(),
+  isRead: z.boolean(),
+  createdAt: z.coerce.date(),
+});
+export type Notification = z.infer<typeof NotificationSchema>;
+
+export const ActionSchema = z.object({
+  id: z.string().uuid(),
+  cardId: z.string().uuid(),
+  userId: z.string(),
+  type: ActionType,
+  data: z.record(z.unknown()).nullable(),
+  createdAt: z.coerce.date(),
+});
+export type Action = z.infer<typeof ActionSchema>;
+
+// === Input Schemas (for create/update) ===
+
+export const CreateProjectInput = z.object({
+  name: z.string().min(1).max(255),
+});
+
+export const UpdateProjectInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  backgroundUrl: z.string().nullable().optional(),
+});
+
+export const CreateBoardInput = z.object({
+  name: z.string().min(1).max(255),
+  position: z.number(),
+});
+
+export const UpdateBoardInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  position: z.number().optional(),
+});
+
+export const CreateListInput = z.object({
+  name: z.string().min(1).max(255),
+  position: z.number(),
+});
+
+export const UpdateListInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  position: z.number().optional(),
+});
+
+export const CreateCardInput = z.object({
+  name: z.string().min(1).max(255),
+  position: z.number(),
+});
+
+export const UpdateCardInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  description: z.string().nullable().optional(),
+  position: z.number().optional(),
+  listId: z.string().uuid().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
+});
+
+export const CreateCommentInput = z.object({
+  text: z.string().min(1),
+});
+
+export const UpdateCommentInput = z.object({
+  text: z.string().min(1),
+});
+
+export const AddProjectMemberInput = z.object({
+  userId: z.string(),
+  role: ProjectRole,
+});
+
+export const UpdateProjectMemberInput = z.object({
+  role: ProjectRole,
+});

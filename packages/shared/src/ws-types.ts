@@ -1,0 +1,22 @@
+import type { Board, Card, Comment, List, Notification } from "./schemas/index.js";
+
+// Client → Server
+export type WsClientMessage =
+  | { type: "join"; boardId: string }
+  | { type: "leave"; boardId: string };
+
+// Server → Client
+export type WsServerMessage =
+  | { type: "card.created"; card: Card }
+  | { type: "card.moved"; cardId: string; listId: string; position: number }
+  | { type: "card.updated"; card: Partial<Card> & { id: string } }
+  | { type: "card.deleted"; cardId: string }
+  | { type: "list.created"; list: List }
+  | { type: "list.updated"; list: Partial<List> & { id: string } }
+  | { type: "list.deleted"; listId: string }
+  | { type: "board.updated"; board: Partial<Board> & { id: string } }
+  | { type: "board.deleted"; boardId: string }
+  | { type: "comment.created"; comment: Comment }
+  | { type: "notification"; notification: Notification };
+
+export type WsMessage = WsClientMessage | WsServerMessage;
