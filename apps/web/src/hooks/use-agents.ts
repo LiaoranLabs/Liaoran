@@ -97,6 +97,26 @@ export interface AgentTask {
   createdAt: string;
 }
 
+export interface AgentStepLog {
+  step: number;
+  type: "tool_call" | "tool_result" | "text" | "error";
+  toolName?: string;
+  args?: Record<string, unknown>;
+  result?: string;
+  text?: string;
+  timestamp: string;
+}
+
+export function useAgentTaskLogs(taskId: string) {
+  return useQuery({
+    queryKey: ["agent-task-logs", taskId],
+    queryFn: () =>
+      api.get<AgentTask & { logs: AgentStepLog[] }>(`/agents/tasks/${taskId}`),
+    enabled: !!taskId,
+    refetchInterval: 3000,
+  });
+}
+
 export function useAgentTasks(cardId: string) {
   return useQuery({
     queryKey: ["agent-tasks", cardId],

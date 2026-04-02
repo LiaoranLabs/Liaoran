@@ -27,14 +27,17 @@ import {
 } from "@/hooks/use-cards";
 import { useComments, useCreateComment } from "@/hooks/use-comments";
 import { useUsers } from "@/hooks/use-users";
-import { useAgentTasks } from "@/hooks/use-agents";
+import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
 import {
   Bot,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   CircleDashed,
   Loader2,
   MessageSquare,
+  Terminal,
   Trash2,
   UserPlus,
   Users,
@@ -42,8 +45,99 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+function StepLogEntry({ log }: { log: AgentStepLog }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (log.type === "text") {
+    return (
+      <div className="flex gap-2 py-1 text-xs">
+        <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+        <span className="text-foreground">{log.text}</span>
+      </div>
+    );
+  }
+
+  if (log.type === "error") {
+    return (
+      <div className="flex gap-2 py-1 text-xs">
+        <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+        <span className="text-destructive">{log.text}</span>
+      </div>
+    );
+  }
+
+  if (log.type === "tool_call") {
+    const argsStr = log.args ? JSON.stringify(log.args) : "";
+    const isLong = argsStr.length > 100;
+    return (
+      <div className="py-1 text-xs">
+        <div
+          className="flex cursor-pointer items-center gap-1"
+          onClick={() => isLong && setExpanded(!expanded)}
+        >
+          <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+          <Terminal className="h-3 w-3 text-primary" />
+          <code className="font-mono text-primary">{log.toolName}</code>
+          {!isLong && <span className="text-muted-foreground truncate">{argsStr.slice(0, 100)}</span>}
+          {isLong && (expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
+        </div>
+        {isLong && expanded && (
+          <pre className="mt-1 max-h-32 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground">
+            {JSON.stringify(log.args, null, 2)}
+          </pre>
+        )}
+      </div>
+    );
+  }
+
+  if (log.type === "tool_result") {
+    const isLong = (log.result?.length ?? 0) > 80;
+    return (
+      <div className="py-1 text-xs">
+        <div
+          className="flex cursor-pointer items-center gap-1"
+          onClick={() => isLong && setExpanded(!expanded)}
+        >
+          <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+          <span className="text-green-500">→</span>
+          <code className="font-mono text-muted-foreground">{log.toolName}</code>
+          {!isLong && <span className="text-muted-foreground truncate">{log.result?.slice(0, 80)}</span>}
+          {isLong && (expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)}
+        </div>
+        {isLong && expanded && (
+          <pre className="mt-1 max-h-32 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground whitespace-pre-wrap">
+            {log.result}
+          </pre>
+        )}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function TaskLogs({ taskId }: { taskId: string }) {
+  const { data } = useAgentTaskLogs(taskId);
+  const logs = data?.logs ?? [];
+
+  if (logs.length === 0) {
+    return <p className="py-2 text-xs text-muted-foreground">No logs yet...</p>;
+  }
+
+  return (
+    <ScrollArea className="max-h-48">
+      <div className="space-y-0 py-1">
+        {logs.map((log, i) => (
+          <StepLogEntry key={i} log={log} />
+        ))}
+      </div>
+    </ScrollArea>
+  );
+}
+
 function AgentTaskStatus({ cardId }: { cardId: string }) {
   const { data: tasks = [] } = useAgentTasks(cardId);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   if (tasks.length === 0) return null;
 
@@ -59,51 +153,61 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
           {tasks.map((task) => (
             <div
               key={task.id}
-              className="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2"
+              className="rounded-md border border-border bg-background"
             >
-              {task.status === "pending" && (
-                <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
-              )}
-              {task.status === "running" && (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
-              )}
-              {task.status === "completed" && (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
-              )}
-              {task.status === "failed" && (
-                <XCircle className="h-4 w-4 shrink-0 text-destructive" />
-              )}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <Badge
-                    variant={
-                      task.status === "running"
-                        ? "default"
-                        : task.status === "completed"
-                          ? "secondary"
-                          : task.status === "failed"
-                            ? "destructive"
-                            : "outline"
-                    }
-                    className="text-xs"
-                  >
-                    {task.status}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {task.startedAt
-                      ? `Started ${new Date(task.startedAt).toLocaleString()}`
-                      : `Queued ${new Date(task.createdAt).toLocaleString()}`}
-                  </span>
-                </div>
-                {task.error && (
-                  <p className="mt-1 text-xs text-destructive">{task.error}</p>
+              <div
+                className="flex cursor-pointer items-center gap-3 px-3 py-2"
+                onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
+              >
+                {task.status === "pending" && (
+                  <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
                 )}
-                {task.completedAt && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Completed {new Date(task.completedAt).toLocaleString()}
-                  </p>
+                {task.status === "running" && (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                )}
+                {task.status === "completed" && (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
+                )}
+                {task.status === "failed" && (
+                  <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant={
+                        task.status === "running"
+                          ? "default"
+                          : task.status === "completed"
+                            ? "secondary"
+                            : task.status === "failed"
+                              ? "destructive"
+                              : "outline"
+                      }
+                      className="text-xs"
+                    >
+                      {task.status}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {task.startedAt
+                        ? `Started ${new Date(task.startedAt).toLocaleString()}`
+                        : `Queued ${new Date(task.createdAt).toLocaleString()}`}
+                    </span>
+                  </div>
+                  {task.error && (
+                    <p className="mt-1 text-xs text-destructive">{task.error}</p>
+                  )}
+                </div>
+                {expandedTaskId === task.id ? (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 )}
               </div>
+              {expandedTaskId === task.id && (
+                <div className="border-t border-border px-3 py-1">
+                  <TaskLogs taskId={task.id} />
+                </div>
+              )}
             </div>
           ))}
         </div>
