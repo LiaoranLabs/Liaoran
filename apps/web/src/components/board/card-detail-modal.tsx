@@ -28,6 +28,7 @@ import {
 import { useComments, useCreateComment } from "@/hooks/use-comments";
 import { useUsers } from "@/hooks/use-users";
 import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
+import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
 import {
   Bot,
@@ -197,6 +198,18 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                     <p className="mt-1 text-xs text-destructive">{task.error}</p>
                   )}
                 </div>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="shrink-0"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useAgentLogStore.getState().openTerminal(task.id);
+                  }}
+                  title="Open terminal"
+                >
+                  <Terminal className="h-3 w-3" />
+                </Button>
                 {expandedTaskId === task.id ? (
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
                 ) : (

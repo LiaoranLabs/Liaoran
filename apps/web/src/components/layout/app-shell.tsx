@@ -1,6 +1,7 @@
 import { Outlet } from "react-router";
 import { useWsConnection } from "@/hooks/use-ws";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AgentTerminal } from "@/components/board/agent-terminal";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
@@ -18,6 +19,7 @@ export function AppShell() {
           </main>
         </div>
       </div>
+      <AgentTerminal />
     </TooltipProvider>
   );
 }

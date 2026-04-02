@@ -2,6 +2,7 @@ import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { useWsStore } from "@/stores/ws";
+import { useAgentLogStore } from "@/stores/agent-logs";
 
 let ws: WebSocket | null = null;
 
@@ -74,6 +75,15 @@ function handleMessage(
       break;
     case "notification":
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      break;
+    case "agent.log":
+      useAgentLogStore.getState().addLog(msg.taskId, msg.log as any);
+      break;
+    case "agent.started":
+    case "agent.completed":
+    case "agent.failed":
+    case "agent.queued":
+      queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
       break;
   }
 }
