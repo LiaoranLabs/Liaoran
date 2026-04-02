@@ -86,6 +86,26 @@ export function useDeleteAgent() {
   });
 }
 
+export interface AgentTask {
+  id: string;
+  agentId: string;
+  cardId: string;
+  status: "pending" | "running" | "completed" | "failed";
+  error: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export function useAgentTasks(cardId: string) {
+  return useQuery({
+    queryKey: ["agent-tasks", cardId],
+    queryFn: () => api.get<AgentTask[]>(`/agents/tasks?cardId=${cardId}`),
+    enabled: !!cardId,
+    refetchInterval: 3000, // Poll every 3s to get live updates
+  });
+}
+
 export function useTestProvider() {
   return useMutation({
     mutationFn: (provider: string) =>

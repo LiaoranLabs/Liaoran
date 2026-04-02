@@ -27,9 +27,90 @@ import {
 } from "@/hooks/use-cards";
 import { useComments, useCreateComment } from "@/hooks/use-comments";
 import { useUsers } from "@/hooks/use-users";
+import { useAgentTasks } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
-import { MessageSquare, Trash2, UserPlus, Users } from "lucide-react";
+import {
+  Bot,
+  CheckCircle2,
+  CircleDashed,
+  Loader2,
+  MessageSquare,
+  Trash2,
+  UserPlus,
+  Users,
+  XCircle,
+} from "lucide-react";
 import { useState } from "react";
+
+function AgentTaskStatus({ cardId }: { cardId: string }) {
+  const { data: tasks = [] } = useAgentTasks(cardId);
+
+  if (tasks.length === 0) return null;
+
+  return (
+    <>
+      <Separator />
+      <div>
+        <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+          <Bot className="h-4 w-4" />
+          Agent Activity
+        </h3>
+        <div className="space-y-2">
+          {tasks.map((task) => (
+            <div
+              key={task.id}
+              className="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2"
+            >
+              {task.status === "pending" && (
+                <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              {task.status === "running" && (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+              )}
+              {task.status === "completed" && (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
+              )}
+              {task.status === "failed" && (
+                <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      task.status === "running"
+                        ? "default"
+                        : task.status === "completed"
+                          ? "secondary"
+                          : task.status === "failed"
+                            ? "destructive"
+                            : "outline"
+                    }
+                    className="text-xs"
+                  >
+                    {task.status}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {task.startedAt
+                      ? `Started ${new Date(task.startedAt).toLocaleString()}`
+                      : `Queued ${new Date(task.createdAt).toLocaleString()}`}
+                  </span>
+                </div>
+                {task.error && (
+                  <p className="mt-1 text-xs text-destructive">{task.error}</p>
+                )}
+                {task.completedAt && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Completed {new Date(task.completedAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
 
 export function CardDetailModal() {
   const cardDetailId = useUiStore((s) => s.cardDetailId);
@@ -136,21 +217,25 @@ export function CardDetailModal() {
             Members
           </h3>
           <div className="flex flex-wrap items-center gap-2">
-            {members.map((user) => (
-              <Badge
-                key={user.id}
-                variant="secondary"
-                className="cursor-pointer"
-                onClick={() =>
-                  removeMember.mutate({
-                    cardId: card!.id,
-                    userId: user.id,
-                  })
-                }
-              >
-                {user.name} &times;
-              </Badge>
-            ))}
+            {members.map((user) => {
+              const isBot = !!(user as { isBot?: number }).isBot;
+              return (
+                <Badge
+                  key={user.id}
+                  variant="secondary"
+                  className="cursor-pointer"
+                  onClick={() =>
+                    removeMember.mutate({
+                      cardId: card!.id,
+                      userId: user.id,
+                    })
+                  }
+                >
+                  {isBot && <Bot className="mr-1 h-3 w-3" />}
+                  {user.name} &times;
+                </Badge>
+              );
+            })}
             {nonMembers.length > 0 && (
               <Select
                 value=""
@@ -166,16 +251,22 @@ export function CardDetailModal() {
                   <SelectValue placeholder="Add member" />
                 </SelectTrigger>
                 <SelectContent>
-                  {nonMembers.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
-                    </SelectItem>
-                  ))}
+                  {nonMembers.map((user) => {
+                    const isBot = !!(user as { isBot?: number }).isBot;
+                    return (
+                      <SelectItem key={user.id} value={user.id}>
+                        {isBot && "🤖 "}{user.name}
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
             )}
           </div>
         </div>
+
+        {/* Agent Activity */}
+        <AgentTaskStatus cardId={card.id} />
 
         <Separator />
 
@@ -199,11 +290,15 @@ export function CardDetailModal() {
             <div className="space-y-3">
               {comments.map((comment) => {
                 const author = allUsers.find((u) => u.id === comment.userId);
+                const isBot = !!(author as { isBot?: number } | undefined)?.isBot;
                 return (
-                  <div key={comment.id} className="flex gap-2">
+                  <div
+                    key={comment.id}
+                    className={`flex gap-2 ${isBot ? "rounded-md border border-primary/20 bg-primary/5 p-2" : ""}`}
+                  >
                     <Avatar className="h-6 w-6">
-                      <AvatarFallback className="text-xs">
-                        {author?.name?.[0] ?? "?"}
+                      <AvatarFallback className={`text-xs ${isBot ? "bg-primary/20 text-primary" : ""}`}>
+                        {isBot ? <Bot className="h-3 w-3" /> : (author?.name?.[0] ?? "?")}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1">
@@ -211,11 +306,16 @@ export function CardDetailModal() {
                         <span className="text-sm font-medium">
                           {author?.name ?? "Unknown"}
                         </span>
+                        {isBot && (
+                          <Badge variant="outline" className="text-[10px] px-1 py-0">
+                            bot
+                          </Badge>
+                        )}
                         <span className="text-xs text-muted-foreground">
                           {new Date(comment.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <p className="text-sm">{comment.text}</p>
+                      <p className="text-sm whitespace-pre-wrap">{comment.text}</p>
                     </div>
                   </div>
                 );
