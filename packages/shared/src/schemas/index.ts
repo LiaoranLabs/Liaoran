@@ -47,6 +47,28 @@ export const ProjectSchema = z.object({
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
+export const ProjectWorkspaceSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  path: z.string().min(1),
+  isDefault: z.boolean(),
+  createdAt: z.coerce.date(),
+});
+export type ProjectWorkspace = z.infer<typeof ProjectWorkspaceSchema>;
+
+export const CreateProjectWorkspaceInput = z.object({
+  name: z.string().min(1).max(255),
+  path: z.string().min(1),
+  isDefault: z.boolean().optional(),
+});
+
+export const UpdateProjectWorkspaceInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  path: z.string().min(1).optional(),
+  isDefault: z.boolean().optional(),
+});
+
 export const ProjectMemberSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),

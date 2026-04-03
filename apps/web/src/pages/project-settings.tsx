@@ -6,7 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProject, useUpdateProject } from "@/hooks/use-projects";
-import { ArrowLeft, FolderCog, Save } from "lucide-react";
+import {
+  useProjectWorkspaces,
+  useCreateWorkspace,
+  useUpdateWorkspace,
+  useDeleteWorkspace,
+} from "@/hooks/use-workspaces";
+import { ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
@@ -20,27 +26,145 @@ function SettingsLoading() {
   );
 }
 
+function WorkspacesSection({ projectId, currentRole }: { projectId: string; currentRole: string }) {
+  const { data: workspaces = [] } = useProjectWorkspaces(projectId);
+  const createWorkspace = useCreateWorkspace(projectId);
+  const updateWorkspace = useUpdateWorkspace(projectId);
+  const deleteWorkspace = useDeleteWorkspace(projectId);
+  const [newName, setNewName] = useState("");
+  const [newPath, setNewPath] = useState("");
+  const isAdmin = currentRole === "admin" || currentRole === "editor";
+
+  async function handleAdd() {
+    if (!newName.trim() || !newPath.trim()) return;
+    await createWorkspace.mutateAsync({
+      name: newName.trim(),
+      path: newPath.trim(),
+      isDefault: workspaces.length === 0, // First workspace is default
+    });
+    setNewName("");
+    setNewPath("");
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <FolderOpen className="h-5 w-5" />
+          Workspaces
+        </CardTitle>
+        <CardDescription>
+          Directories where AI agents read/write files and run commands. The default workspace is used for new agent tasks.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {workspaces.map((ws) => (
+          <div
+            key={ws.id}
+            className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
+          >
+            <FolderOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">{ws.name}</span>
+                {ws.isDefault === 1 && (
+                  <Badge variant="secondary" className="text-[10px] gap-1">
+                    <Star className="h-2.5 w-2.5" />
+                    Default
+                  </Badge>
+                )}
+              </div>
+              <p className="truncate font-mono text-xs text-muted-foreground">{ws.path}</p>
+            </div>
+            {isAdmin && (
+              <div className="flex items-center gap-1">
+                {ws.isDefault !== 1 && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    title="Set as default"
+                    onClick={() =>
+                      updateWorkspace.mutate({ workspaceId: ws.id, isDefault: true })
+                    }
+                  >
+                    <Star className="h-3 w-3" />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => {
+                    if (confirm(`Remove workspace "${ws.name}"?`)) {
+                      deleteWorkspace.mutate(ws.id);
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+
+        {workspaces.length === 0 && (
+          <p className="py-4 text-center text-sm text-muted-foreground">
+            No workspaces configured. Agents will use a default directory.
+          </p>
+        )}
+
+        {isAdmin && (
+          <div className="rounded-lg border border-dashed border-border p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <Plus className="h-4 w-4 text-muted-foreground" />
+              <h4 className="text-sm font-medium">Add Workspace</h4>
+            </div>
+            <div className="grid gap-3 md:grid-cols-[1fr_2fr_auto]">
+              <Input
+                placeholder="Name (e.g. Frontend)"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="h-9"
+              />
+              <Input
+                placeholder="/absolute/path/to/project"
+                value={newPath}
+                onChange={(e) => setNewPath(e.target.value)}
+                className="h-9 font-mono text-sm"
+              />
+              <Button
+                className="h-9"
+                disabled={!newName.trim() || !newPath.trim() || createWorkspace.isPending}
+                onClick={handleAdd}
+              >
+                Add
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ProjectSettingsPage() {
   const { projectId } = useParams();
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
   const [name, setName] = useState("");
   const [backgroundUrl, setBackgroundUrl] = useState("");
-  const [workspacePath, setWorkspacePath] = useState("");
 
   useEffect(() => {
     setName(project?.name ?? "");
     setBackgroundUrl(project?.backgroundUrl ?? "");
-    setWorkspacePath((project as { workspacePath?: string })?.workspacePath ?? "");
-  }, [project?.name, project?.backgroundUrl, (project as { workspacePath?: string })?.workspacePath]);
+  }, [project?.name, project?.backgroundUrl]);
 
   if (!projectId) return null;
   if (isLoading || !project) return <SettingsLoading />;
 
   const dirty =
     name.trim() !== project.name ||
-    (backgroundUrl.trim() || "") !== (project.backgroundUrl ?? "") ||
-    (workspacePath.trim() || "") !== ((project as { workspacePath?: string })?.workspacePath ?? "");
+    (backgroundUrl.trim() || "") !== (project.backgroundUrl ?? "");
 
   return (
     <div className="space-y-6 p-6">
@@ -96,20 +220,6 @@ export default function ProjectSettingsPage() {
               />
             </div>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="project-workspace">Agent Workspace Path</Label>
-            <Input
-              id="project-workspace"
-              value={workspacePath}
-              onChange={(e) => setWorkspacePath(e.target.value)}
-              placeholder="/home/user/projects/my-app"
-              className="font-mono text-sm"
-            />
-            <p className="text-xs text-muted-foreground">
-              Absolute path to the directory where AI agents will work (read/write files, run commands).
-              If empty, agents use a default workspace under the server's workspaces directory.
-            </p>
-          </div>
           <div className="flex justify-end">
             <Button
               disabled={!dirty || updateProject.isPending}
@@ -118,7 +228,6 @@ export default function ProjectSettingsPage() {
                   projectId,
                   name: name.trim(),
                   backgroundUrl: backgroundUrl.trim() ? backgroundUrl.trim() : null,
-                  workspacePath: workspacePath.trim() ? workspacePath.trim() : null,
                 })
               }
             >
@@ -128,6 +237,8 @@ export default function ProjectSettingsPage() {
           </div>
         </CardContent>
       </Card>
+
+      <WorkspacesSection projectId={projectId} currentRole={project.role} />
 
       <Card>
         <CardHeader>
