@@ -145,7 +145,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
   return (
     <>
       <Separator />
-      <div>
+      <div className="min-w-0">
         <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
           <Bot className="h-4 w-4" />
           Agent Activity
@@ -154,7 +154,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
           {tasks.map((task) => (
             <div
               key={task.id}
-              className="rounded-md border border-border bg-background"
+              className="rounded-md border border-border bg-background overflow-hidden"
             >
               <div
                 className="flex cursor-pointer items-center gap-3 px-3 py-2"
@@ -217,7 +217,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                 )}
               </div>
               {expandedTaskId === task.id && (
-                <div className="border-t border-border px-3 py-1">
+                <div className="border-t border-border px-3 py-1 max-h-48 overflow-y-auto">
                   <TaskLogs taskId={task.id} />
                 </div>
               )}
@@ -286,7 +286,7 @@ export function CardDetailModal() {
 
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
         </DialogHeader>
