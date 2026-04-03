@@ -248,7 +248,10 @@ export function CardDetailModal() {
   if (!card) {
     return (
       <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-        <DialogContent>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="sr-only">Loading card</DialogTitle>
+          </DialogHeader>
           <p className="text-muted-foreground">Loading...</p>
         </DialogContent>
       </Dialog>

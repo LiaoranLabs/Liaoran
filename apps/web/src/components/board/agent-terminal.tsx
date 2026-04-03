@@ -171,8 +171,14 @@ export function AgentTerminal() {
 
   return (
     <Sheet open={!!taskId} onOpenChange={(open) => { if (!open) closeTerminal(); }}>
-      <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col">
-        {taskId && <TerminalContent taskId={taskId} />}
+      <SheetContent side="right" className="w-full sm:max-w-2xl p-0 flex flex-col" aria-describedby={undefined}>
+        {taskId ? (
+          <TerminalContent taskId={taskId} />
+        ) : (
+          <SheetHeader className="sr-only">
+            <SheetTitle>Agent Terminal</SheetTitle>
+          </SheetHeader>
+        )}
       </SheetContent>
     </Sheet>
   );
