@@ -16,31 +16,26 @@ import {
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * Format a command for display based on tool type.
+ * Format a tool call for terminal display — generic, no hardcoded tool names.
+ * Shows: toolName key=value key=value (long values truncated)
  */
 function formatCommand(entry: AgentStepLog): string {
-  switch (entry.toolName) {
-    case "shell":
-      return String(entry.args?.command ?? "");
-    case "git":
-      return `git ${entry.args?.args ?? ""}`;
-    case "file_read":
-      return `cat ${entry.args?.path ?? ""}`;
-    case "file_write": {
-      const len = String(entry.args?.content ?? "").length;
-      return `write ${entry.args?.path ?? ""} (${len} chars)`;
+  const args = entry.args ?? {};
+  const parts: string[] = [];
+
+  for (const [key, value] of Object.entries(args)) {
+    const str = typeof value === "string" ? value : JSON.stringify(value);
+    // Truncate long values (file content, etc.) but show short args in full
+    if (str.length > 200) {
+      parts.push(`${key}="${str.slice(0, 80)}..." (${str.length} chars)`);
+    } else if (str.includes(" ") || str.includes("\n")) {
+      parts.push(`${key}="${str}"`);
+    } else {
+      parts.push(str); // Short single arg — show just the value for clean display
     }
-    case "card_comment":
-      return `comment "${String(entry.args?.text ?? "").slice(0, 60)}"`;
-    case "card_update":
-      return `card-update ${JSON.stringify(entry.args ?? {})}`;
-    case "card_create":
-      return `card-create "${entry.args?.name}" → ${entry.args?.listId}`;
-    case "card_list":
-      return entry.args?.listId ? `card-list ${entry.args.listId}` : "card-list --all";
-    default:
-      return `${entry.toolName} ${JSON.stringify(entry.args ?? {})}`;
   }
+
+  return parts.length > 0 ? parts.join(" ") : "(no args)";
 }
 
 /** Single log entry rendered as a terminal line */
@@ -58,6 +53,7 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
         <div className="flex items-baseline gap-2">
           <span className="select-none text-zinc-600">{ts}</span>
           <span className="select-none text-green-500">$</span>
+          <span className="text-blue-400">{entry.toolName}</span>
           <span className="text-green-300">{formatCommand(entry)}</span>
         </div>
       </div>
