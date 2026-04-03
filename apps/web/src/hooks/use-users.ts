@@ -5,7 +5,12 @@ type UserPublic = {
   id: string;
   email: string;
   name: string;
+  image: string | null;
   avatarUrl: string | null;
+  isAdmin: boolean;
+  isBot: boolean;
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
 };
 
 export function useUsers() {

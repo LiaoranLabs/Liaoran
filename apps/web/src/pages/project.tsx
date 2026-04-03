@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBoards, useCreateBoard } from "@/hooks/use-boards";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
-import { LayoutGrid, Pencil, Plus } from "lucide-react";
+import { LayoutGrid, Pencil, Plus, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
@@ -104,12 +104,20 @@ export default function ProjectPage() {
           </h2>
         )}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              New Board
+          <div className="flex items-center gap-2">
+            <Button variant="outline" asChild>
+              <Link to={`/projects/${projectId}/settings`}>
+                <Settings2 className="mr-2 h-4 w-4" />
+                Settings
+              </Link>
             </Button>
-          </DialogTrigger>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" />
+                New Board
+              </Button>
+            </DialogTrigger>
+          </div>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Create Board</DialogTitle>

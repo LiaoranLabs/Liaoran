@@ -8,19 +8,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAddProjectMember, useProjectMembers, useRemoveProjectMember, useUpdateProjectMember } from "@/hooks/use-project-members";
 import { useUsers } from "@/hooks/use-users";
-import { api } from "@/api/client";
-import type { ProjectMember } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ProjectRole } from "@liaoran/shared";
 import { UserPlus, X } from "lucide-react";
-
-function useProjectMembers(projectId: string) {
-  return useQuery({
-    queryKey: ["project-members", projectId],
-    queryFn: () => api.get<ProjectMember[]>(`/projects/${projectId}/members`),
-    enabled: !!projectId,
-  });
-}
+import { useState } from "react";
 
 export function MemberList({
   projectId,
@@ -31,39 +23,30 @@ export function MemberList({
 }) {
   const { data: members = [] } = useProjectMembers(projectId);
   const { data: allUsers = [] } = useUsers();
-  const queryClient = useQueryClient();
-
-  const addMember = useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: string }) =>
-      api.post(`/projects/${projectId}/members`, { userId, role }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["project-members", projectId],
-      }),
-  });
-
-  const removeMember = useMutation({
-    mutationFn: (userId: string) =>
-      api.delete(`/projects/${projectId}/members/${userId}`),
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: ["project-members", projectId],
-      }),
-  });
+  const addMember = useAddProjectMember(projectId);
+  const updateMember = useUpdateProjectMember(projectId);
+  const removeMember = useRemoveProjectMember(projectId);
+  const [pendingUserId, setPendingUserId] = useState<string>("");
+  const [pendingRole, setPendingRole] = useState<ProjectRole>("editor");
 
   const memberUserIds = new Set(members.map((m) => m.userId));
-  const nonMembers = allUsers.filter((u) => !memberUserIds.has(u.id));
+  const nonMembers = allUsers.filter((u) => !u.isBot && !memberUserIds.has(u.id));
   const isAdmin = currentRole === "admin";
 
   return (
     <div className="space-y-3">
-      <h3 className="text-sm font-medium">Members</h3>
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">Members</h3>
+        <p className="text-sm text-muted-foreground">
+          Manage the human collaborators who can access this project.
+        </p>
+      </div>
       {members.map((member) => {
-        const user = allUsers.find((u) => u.id === member.userId);
+        const user = member.user;
         return (
           <div
             key={member.id}
-            className="flex items-center justify-between gap-2 text-sm"
+            className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-3 text-sm"
           >
             <div className="flex items-center gap-2">
               <Avatar className="h-6 w-6">
@@ -71,10 +54,36 @@ export function MemberList({
                   {user?.name?.[0]?.toUpperCase() ?? "?"}
                 </AvatarFallback>
               </Avatar>
-              <span>{user?.name ?? member.userId}</span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span>{user?.name ?? member.userId}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">{user?.email}</p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="outline">{member.role}</Badge>
+              {isAdmin ? (
+                <Select
+                  value={member.role}
+                  onValueChange={(role) =>
+                    updateMember.mutate({
+                      userId: member.userId,
+                      role: role as ProjectRole,
+                    })
+                  }
+                >
+                  <SelectTrigger className="h-8 w-[110px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="admin">Admin</SelectItem>
+                    <SelectItem value="editor">Editor</SelectItem>
+                    <SelectItem value="viewer">Viewer</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Badge variant="outline">{member.role}</Badge>
+              )}
               {isAdmin && (
                 <Button
                   variant="ghost"
@@ -89,24 +98,56 @@ export function MemberList({
         );
       })}
       {isAdmin && nonMembers.length > 0 && (
-        <Select
-          value=""
-          onValueChange={(userId) => {
-            addMember.mutate({ userId, role: "editor" });
-          }}
-        >
-          <SelectTrigger className="h-8">
-            <UserPlus className="h-3 w-3" />
-            <SelectValue placeholder="Add member" />
-          </SelectTrigger>
-          <SelectContent>
-            {nonMembers.map((user) => (
-              <SelectItem key={user.id} value={user.id}>
-                {user.name} ({user.email})
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="rounded-lg border border-dashed border-border p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <UserPlus className="h-4 w-4 text-muted-foreground" />
+            <h4 className="text-sm font-medium">Add Team Member</h4>
+          </div>
+          <div className="grid gap-3 md:grid-cols-[1fr_140px_auto]">
+            <Select value={pendingUserId || undefined} onValueChange={setPendingUserId}>
+              <SelectTrigger className="h-9">
+                <SelectValue placeholder="Choose a user" />
+              </SelectTrigger>
+              <SelectContent>
+                {nonMembers.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.name} ({user.email})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={pendingRole}
+              onValueChange={(role) => setPendingRole(role as ProjectRole)}
+            >
+              <SelectTrigger className="h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="editor">Editor</SelectItem>
+                <SelectItem value="viewer">Viewer</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              className="h-9"
+              disabled={!pendingUserId || addMember.isPending}
+              onClick={() => {
+                addMember.mutate(
+                  { userId: pendingUserId, role: pendingRole },
+                  {
+                    onSuccess: () => {
+                      setPendingUserId("");
+                      setPendingRole("editor");
+                    },
+                  }
+                );
+              }}
+            >
+              Add
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

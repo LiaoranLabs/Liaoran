@@ -6,6 +6,7 @@ import { AppShell } from "./components/layout/app-shell";
 import BoardPage from "./pages/board";
 import LoginPage from "./pages/login";
 import ProjectPage from "./pages/project";
+import ProjectSettingsPage from "./pages/project-settings";
 import ProjectsPage from "./pages/projects";
 import AgentsPage from "./pages/agents";
 import { GuestRoute, ProtectedRoute } from "./router";
@@ -32,6 +33,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={<AppShell />}>
               <Route path="/projects" element={<ProjectsPage />} />
               <Route path="/projects/:projectId" element={<ProjectPage />} />
+              <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
               <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
               <Route path="/settings" element={<div>Settings</div>} />
               <Route path="/agents" element={<AgentsPage />} />

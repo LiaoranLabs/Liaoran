@@ -41,6 +41,7 @@ export const ProjectSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
   backgroundUrl: z.string().nullable(),
+  pmAgentId: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -54,6 +55,11 @@ export const ProjectMemberSchema = z.object({
   createdAt: z.coerce.date(),
 });
 export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
+
+export const ProjectMemberWithUserSchema = ProjectMemberSchema.extend({
+  user: UserPublicSchema,
+});
+export type ProjectMemberWithUser = z.infer<typeof ProjectMemberWithUserSchema>;
 
 export const BoardSchema = z.object({
   id: z.string().uuid(),
@@ -134,6 +140,7 @@ export const CreateProjectInput = z.object({
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(255).optional(),
   backgroundUrl: z.string().nullable().optional(),
+  pmAgentId: z.string().nullable().optional(),
 });
 
 export const CreateBoardInput = z.object({
