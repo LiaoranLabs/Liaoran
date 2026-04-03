@@ -25,6 +25,7 @@ import {
   useOllamaModels,
   usePersonas,
   useUpdateAgent,
+  useAvailableTools,
 } from "@/hooks/use-agents";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -60,6 +61,56 @@ function formatPersona(persona: string) {
     .join(" ");
 }
 
+function ToolSelector({
+  selected,
+  onChange,
+}: {
+  selected: string[];
+  onChange: (tools: string[]) => void;
+}) {
+  const { data: tools = [] } = useAvailableTools();
+
+  function toggle(name: string) {
+    if (selected.includes(name)) {
+      onChange(selected.filter((t) => t !== name));
+    } else {
+      onChange([...selected, name]);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label>Tools</Label>
+      <div className="max-h-48 overflow-y-auto rounded-md border border-input p-2">
+        <div className="grid grid-cols-2 gap-1">
+          {tools.map((tool) => (
+            <label
+              key={tool.name}
+              className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-accent"
+            >
+              <input
+                type="checkbox"
+                checked={selected.includes(tool.name)}
+                onChange={() => toggle(tool.name)}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              <span className="truncate" title={tool.description}>
+                {tool.name}
+              </span>
+              {tool.isReadOnly && (
+                <span className="shrink-0 text-[10px] text-muted-foreground">R</span>
+              )}
+            </label>
+          ))}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {selected.length} tool{selected.length !== 1 ? "s" : ""} selected
+      </p>
+    </div>
+  );
+}
+
 function CreateAgentDialog({
   open,
   onOpenChange,
@@ -75,11 +126,20 @@ function CreateAgentDialog({
   const [persona, setPersona] = useState("");
   const [provider] = useState("ollama");
   const [model, setModel] = useState("");
+  const [tools, setTools] = useState<string[]>([]);
+
+  // Auto-populate tools when persona changes
+  function handlePersonaChange(p: string) {
+    setPersona(p);
+    const pt = personas?.[p];
+    if (pt?.tools) setTools(pt.tools);
+  }
 
   function resetForm() {
     setName("");
     setPersona("");
     setModel("");
+    setTools([]);
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -90,6 +150,7 @@ function CreateAgentDialog({
       persona,
       provider,
       model: model.trim(),
+      tools: tools.length > 0 ? tools : undefined,
     });
     resetForm();
     onOpenChange(false);
@@ -116,7 +177,7 @@ function CreateAgentDialog({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="agent-persona">Persona</Label>
-            <Select value={persona} onValueChange={setPersona}>
+            <Select value={persona} onValueChange={handlePersonaChange}>
               <SelectTrigger id="agent-persona">
                 <SelectValue placeholder="Select a persona" />
               </SelectTrigger>
@@ -171,6 +232,8 @@ function CreateAgentDialog({
             )}
           </div>
 
+          <ToolSelector selected={tools} onChange={setTools} />
+
           <Button type="submit" disabled={createAgent.isPending}>
             Create
           </Button>
@@ -194,6 +257,7 @@ function EditAgentDialog({
 
   const [name, setName] = useState(agent.name);
   const [model, setModel] = useState(agent.botConfig?.model ?? "");
+  const [tools, setTools] = useState<string[]>(agent.botConfig?.tools ?? []);
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
@@ -202,6 +266,7 @@ function EditAgentDialog({
       id: agent.id,
       name: name.trim(),
       model: model.trim(),
+      tools,
     });
     onOpenChange(false);
   }
@@ -272,6 +337,8 @@ function EditAgentDialog({
               </Select>
             )}
           </div>
+
+          <ToolSelector selected={tools} onChange={setTools} />
 
           <Button type="submit" disabled={updateAgent.isPending}>
             Save

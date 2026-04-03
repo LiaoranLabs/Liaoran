@@ -126,6 +126,19 @@ export function useAgentTasks(cardId: string) {
   });
 }
 
+export interface ToolInfo {
+  name: string;
+  description: string;
+  isReadOnly: boolean;
+}
+
+export function useAvailableTools() {
+  return useQuery({
+    queryKey: ["available-tools"],
+    queryFn: () => api.get<ToolInfo[]>("/ai/tools"),
+  });
+}
+
 export function useTestProvider() {
   return useMutation({
     mutationFn: (provider: string) =>
