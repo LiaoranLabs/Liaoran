@@ -11,10 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBoards, useCreateBoard } from "@/hooks/use-boards";
-import { useProjects } from "@/hooks/use-projects";
+import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
-import { LayoutGrid, Plus } from "lucide-react";
-import { useState } from "react";
+import { LayoutGrid, Pencil, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 function BoardsLoading() {
@@ -40,8 +40,30 @@ export default function ProjectPage() {
   const project = projects?.find((p) => p.id === projectId);
   const { data: boards, isLoading } = useBoards(projectId ?? "");
   const createBoard = useCreateBoard();
+  const updateProject = useUpdateProject();
   const [name, setName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [projectName, setProjectName] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
+
+  function startRename() {
+    setProjectName(project?.name ?? "");
+    setEditingName(true);
+    requestAnimationFrame(() => {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    });
+  }
+
+  function commitRename() {
+    if (!editingName || !projectId) return;
+    const trimmed = projectName.trim();
+    if (trimmed && trimmed !== project?.name) {
+      updateProject.mutate({ projectId, name: trimmed });
+    }
+    setEditingName(false);
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -59,7 +81,28 @@ export default function ProjectPage() {
   return (
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between">
-        <h2 className="text-2xl font-bold">{project?.name ?? "Project"}</h2>
+        {editingName ? (
+          <Input
+            ref={nameInputRef}
+            value={projectName}
+            onChange={(e) => setProjectName(e.target.value)}
+            onBlur={commitRename}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") setEditingName(false);
+            }}
+            className="h-9 w-64 text-2xl font-bold"
+          />
+        ) : (
+          <h2
+            className="group flex cursor-pointer items-center gap-2 text-2xl font-bold"
+            onDoubleClick={startRename}
+            title="Double-click to rename"
+          >
+            {project?.name ?? "Project"}
+            <Pencil className="h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+          </h2>
+        )}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button>
