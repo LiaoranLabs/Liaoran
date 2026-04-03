@@ -10,12 +10,19 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useBoards, useCreateBoard } from "@/hooks/use-boards";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
-import { LayoutGrid, Pencil, Plus, Settings2 } from "lucide-react";
+import { Bot, LayoutGrid, MessageSquare, Pencil, Plus, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 function BoardsLoading() {
   return (
@@ -41,6 +48,8 @@ export default function ProjectPage() {
   const { data: boards, isLoading } = useBoards(projectId ?? "");
   const createBoard = useCreateBoard();
   const updateProject = useUpdateProject();
+  const { data: agentAssignments = [] } = useProjectAgents(projectId ?? "");
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -105,6 +114,27 @@ export default function ProjectPage() {
         )}
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <div className="flex items-center gap-2">
+            {agentAssignments.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline">
+                    <MessageSquare className="mr-2 h-4 w-4" />
+                    Chat
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {agentAssignments.map((a) => (
+                    <DropdownMenuItem
+                      key={a.agentId}
+                      onClick={() => navigate(`/projects/${projectId}/chat/${a.agentId}`)}
+                    >
+                      <Bot className="h-4 w-4" />
+                      {a.agent.name}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <Button variant="outline" asChild>
               <Link to={`/projects/${projectId}/settings`}>
                 <Settings2 className="mr-2 h-4 w-4" />

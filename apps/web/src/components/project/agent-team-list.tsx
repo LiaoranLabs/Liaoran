@@ -14,8 +14,9 @@ import {
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
-import { Bot, Crown, UserPlus, X } from "lucide-react";
+import { Bot, Crown, MessageSquare, UserPlus, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { Link } from "react-router";
 
 function formatPersona(persona?: string | null) {
   if (!persona) return "Unknown persona";
@@ -112,16 +113,23 @@ export function AgentTeamList({
                     </p>
                   </div>
                 </div>
-                {isAdmin && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={isPm}
-                    onClick={() => removeProjectAgent.mutate(assignment.agentId)}
-                  >
-                    <X className="h-4 w-4" />
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="icon-sm" asChild>
+                    <Link to={`/projects/${projectId}/chat/${assignment.agentId}`}>
+                      <MessageSquare className="h-4 w-4" />
+                    </Link>
                   </Button>
-                )}
+                  {isAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={isPm}
+                      onClick={() => removeProjectAgent.mutate(assignment.agentId)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
             );
           })}
