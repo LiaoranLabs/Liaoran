@@ -9,6 +9,7 @@ import ProjectPage from "./pages/project";
 import ProjectSettingsPage from "./pages/project-settings";
 import ProjectsPage from "./pages/projects";
 import AgentsPage from "./pages/agents";
+import ChatPage from "./pages/chat";
 import { GuestRoute, ProtectedRoute } from "./router";
 import "./styles/globals.css";
 
@@ -35,6 +36,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="/projects/:projectId" element={<ProjectPage />} />
               <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
               <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
+              <Route path="/projects/:projectId/chat/:agentId" element={<ChatPage />} />
               <Route path="/settings" element={<div>Settings</div>} />
               <Route path="/agents" element={<AgentsPage />} />
             </Route>
