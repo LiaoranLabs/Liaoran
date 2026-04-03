@@ -38,6 +38,7 @@ export function useUpdateProject() {
       name?: string;
       backgroundUrl?: string | null;
       pmAgentId?: string | null;
+      workspacePath?: string | null;
     }) => api.patch<Project>(`/projects/${projectId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });

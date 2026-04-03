@@ -26,18 +26,21 @@ export default function ProjectSettingsPage() {
   const updateProject = useUpdateProject();
   const [name, setName] = useState("");
   const [backgroundUrl, setBackgroundUrl] = useState("");
+  const [workspacePath, setWorkspacePath] = useState("");
 
   useEffect(() => {
     setName(project?.name ?? "");
     setBackgroundUrl(project?.backgroundUrl ?? "");
-  }, [project?.name, project?.backgroundUrl]);
+    setWorkspacePath((project as { workspacePath?: string })?.workspacePath ?? "");
+  }, [project?.name, project?.backgroundUrl, (project as { workspacePath?: string })?.workspacePath]);
 
   if (!projectId) return null;
   if (isLoading || !project) return <SettingsLoading />;
 
   const dirty =
     name.trim() !== project.name ||
-    (backgroundUrl.trim() || "") !== (project.backgroundUrl ?? "");
+    (backgroundUrl.trim() || "") !== (project.backgroundUrl ?? "") ||
+    (workspacePath.trim() || "") !== ((project as { workspacePath?: string })?.workspacePath ?? "");
 
   return (
     <div className="space-y-6 p-6">
@@ -93,6 +96,20 @@ export default function ProjectSettingsPage() {
               />
             </div>
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="project-workspace">Agent Workspace Path</Label>
+            <Input
+              id="project-workspace"
+              value={workspacePath}
+              onChange={(e) => setWorkspacePath(e.target.value)}
+              placeholder="/home/user/projects/my-app"
+              className="font-mono text-sm"
+            />
+            <p className="text-xs text-muted-foreground">
+              Absolute path to the directory where AI agents will work (read/write files, run commands).
+              If empty, agents use a default workspace under the server's workspaces directory.
+            </p>
+          </div>
           <div className="flex justify-end">
             <Button
               disabled={!dirty || updateProject.isPending}
@@ -101,6 +118,7 @@ export default function ProjectSettingsPage() {
                   projectId,
                   name: name.trim(),
                   backgroundUrl: backgroundUrl.trim() ? backgroundUrl.trim() : null,
+                  workspacePath: workspacePath.trim() ? workspacePath.trim() : null,
                 })
               }
             >

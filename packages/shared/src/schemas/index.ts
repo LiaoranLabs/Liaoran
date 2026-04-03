@@ -141,6 +141,7 @@ export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(255).optional(),
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
+  workspacePath: z.string().nullable().optional(),
 });
 
 export const CreateBoardInput = z.object({
