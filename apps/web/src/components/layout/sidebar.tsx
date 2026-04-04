@@ -1,7 +1,5 @@
 import { useBoards } from "@/hooks/use-boards";
-import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
-import { useChatStore } from "@/stores/chat";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +18,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, LayoutDashboard, MessageSquare, Plus, X } from "lucide-react";
+import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 
@@ -202,49 +200,6 @@ export function Sidebar() {
         </div>
       </ScrollArea>
 
-      {/* Agent chat quick access */}
-      <SidebarChatSection projectId={projectId} />
     </aside>
-  );
-}
-
-function SidebarChatSection({ projectId }: { projectId?: string }) {
-  const { data: agents = [] } = useProjectAgents(projectId ?? "");
-  const activeChat = useChatStore((s) => s.activeChat);
-  const openChat = useChatStore((s) => s.openChat);
-  const closeChat = useChatStore((s) => s.closeChat);
-
-  if (!projectId || agents.length === 0) return null;
-
-  return (
-    <div className="border-t border-border p-2">
-      {activeChat ? (
-        <div className="flex items-center justify-between rounded-md bg-primary/10 px-2 py-1.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-primary">
-            <MessageSquare className="h-3 w-3" />
-            {activeChat.agentName}
-          </div>
-          <Button variant="ghost" size="icon-xs" onClick={closeChat}>
-            <X className="h-3 w-3" />
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-0.5">
-          <span className="px-2 text-[10px] font-medium uppercase text-muted-foreground">
-            Chat
-          </span>
-          {agents.map((a) => (
-            <button
-              key={a.agentId}
-              onClick={() => openChat(projectId, a.agentId, a.agent.name)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent"
-            >
-              <Bot className="h-3 w-3" />
-              {a.agent.name}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }

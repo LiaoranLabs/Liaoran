@@ -2,7 +2,7 @@ import { Outlet } from "react-router";
 import { useWsConnection } from "@/hooks/use-ws";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AgentTerminal } from "@/components/board/agent-terminal";
-import { GlobalChatPanel } from "@/components/chat/chat-panel";
+import { ChatSidebar } from "@/components/chat/chat-sidebar";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
@@ -18,10 +18,10 @@ export function AppShell() {
           <main className="flex-1 overflow-auto">
             <Outlet />
           </main>
+          <ChatSidebar />
         </div>
       </div>
       <AgentTerminal />
-      <GlobalChatPanel />
     </TooltipProvider>
   );
 }

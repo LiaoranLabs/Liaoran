@@ -1,23 +1,15 @@
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { useChatStore, type ChatEntry, type TextMessage } from "@/stores/chat";
 import { useBoards } from "@/hooks/use-boards";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Loader2, Send } from "lucide-react";
+import { Bot, Loader2, Send, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Types imported from store
 const EMPTY_ENTRIES: ChatEntry[] = [];
 
-// ─── SSE Parser ───────────────────────────────────────────
+// ─── SSE helpers ──────────────────────────────────────────
 
 function handleSSEEvent(eventType: string, data: string, entries: ChatEntry[]): ChatEntry[] {
   const updated = [...entries];
@@ -62,40 +54,40 @@ function parseSSEBuffer(buffer: string) {
   return { events, remaining };
 }
 
-// ─── Components ───────────────────────────────────────────
-
 function formatArgs(args: Record<string, unknown>): string {
   return Object.entries(args)
     .map(([key, value]) => {
       const str = typeof value === "string" ? value : JSON.stringify(value);
-      if (str.length > 200) return `${key}="${str.slice(0, 80)}..."`;
+      if (str.length > 120) return `${key}="${str.slice(0, 60)}..."`;
       return str.includes(" ") ? `${key}="${str}"` : str;
     })
     .join(" ") || "(no args)";
 }
 
+// ─── Entry rendering ──────────────────────────────────────
+
 function EntryView({ entry }: { entry: ChatEntry }) {
   if (entry.type === "tool_call") {
     return (
-      <div className="my-1 rounded bg-[#0c0c14] px-3 py-2 font-mono text-xs">
+      <div className="rounded bg-[#0c0c14] px-2 py-1.5 font-mono text-[11px] leading-relaxed">
         <span className="text-green-500">$ </span>
         <span className="text-blue-400">{entry.toolName}</span>{" "}
-        <span className="text-green-300">{formatArgs(entry.args)}</span>
+        <span className="text-green-300 break-all">{formatArgs(entry.args)}</span>
       </div>
     );
   }
   if (entry.type === "tool_result") {
     const isError = entry.result.startsWith("ERROR:");
     return (
-      <pre className={`my-1 rounded bg-[#0c0c14] px-3 py-2 font-mono text-xs whitespace-pre-wrap ${isError ? "text-red-400" : "text-zinc-400"}`}>
-        {entry.result.length > 300 ? entry.result.slice(0, 300) + "..." : entry.result}
+      <pre className={`rounded bg-[#0c0c14] px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all ${isError ? "text-red-400" : "text-zinc-400"}`}>
+        {entry.result.length > 200 ? entry.result.slice(0, 200) + "..." : entry.result}
       </pre>
     );
   }
   if (entry.type === "text" && entry.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[80%] rounded-lg rounded-br-sm bg-primary px-3 py-2 text-xs text-primary-foreground">
+        <div className="max-w-[85%] rounded-lg rounded-br-sm bg-primary px-2.5 py-1.5 text-[12px] text-primary-foreground">
           {entry.content}
         </div>
       </div>
@@ -103,14 +95,14 @@ function EntryView({ entry }: { entry: ChatEntry }) {
   }
   return (
     <div className="flex justify-start">
-      <div className="max-w-[80%] rounded-lg rounded-bl-sm border border-border bg-card px-3 py-2 text-xs">
+      <div className="max-w-[85%] rounded-lg rounded-bl-sm border border-border bg-card px-2.5 py-1.5 text-[12px]">
         {entry.content || <span className="animate-pulse text-muted-foreground">...</span>}
       </div>
     </div>
   );
 }
 
-// ─── Chat Content ─────────────────────────────────────────
+// ─── Chat content ─────────────────────────────────────────
 
 function ChatContent({ projectId, agentId, agentName }: { projectId: string; agentId: string; agentName: string }) {
   const queryClient = useQueryClient();
@@ -120,6 +112,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
   const sessionKey = `${projectId}:${agentId}`;
   const entries = useChatStore((s) => s.sessions[sessionKey]?.entries) ?? EMPTY_ENTRIES;
   const storeSetEntries = useChatStore((s) => s.setEntries);
+
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -200,32 +193,21 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
       queryClient.invalidateQueries({ queryKey: ["boards"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     }
-  }, [input, isStreaming, entries, projectId, agentId, queryClient]);
+  }, [input, isStreaming, entries, projectId, agentId, queryClient, storeSetEntries]);
 
   return (
     <>
-      <SheetHeader className="shrink-0 px-4 pt-4 pb-3 border-b border-border">
-        <SheetTitle className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-primary" />
-          <span className="text-sm">{agentName}</span>
-          {isStreaming && (
-            <Badge variant="default" className="ml-auto gap-1 font-mono text-[10px]">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              Thinking
-            </Badge>
-          )}
-        </SheetTitle>
-      </SheetHeader>
-
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto px-4 py-3"
+        className="flex-1 overflow-y-auto px-3 py-3"
       >
         {entries.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <Bot className="mb-3 h-8 w-8 text-muted-foreground/30" />
-            <p className="text-sm text-muted-foreground">Send a message to {agentName}</p>
+            <Bot className="mb-2 h-6 w-6 text-muted-foreground/30" />
+            <p className="text-xs text-muted-foreground">
+              Send a message to {agentName}
+            </p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
@@ -236,11 +218,11 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
         )}
       </div>
 
-      <div className="shrink-0 border-t border-border px-4 py-3">
-        <div className="flex items-center gap-2">
+      <div className="shrink-0 border-t border-border px-3 py-2">
+        <div className="flex items-center gap-1.5">
           <Input
             ref={inputRef}
-            placeholder={`Message ${agentName}...`}
+            placeholder={`Message...`}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -251,10 +233,10 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
             }}
             disabled={isStreaming}
             autoFocus
-            className="flex-1 text-sm"
+            className="flex-1 h-8 text-xs"
           />
-          <Button onClick={sendMessage} disabled={isStreaming || !input.trim()} size="icon-sm">
-            {isStreaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          <Button onClick={sendMessage} disabled={isStreaming || !input.trim()} size="icon-xs">
+            {isStreaming ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
           </Button>
         </div>
       </div>
@@ -262,33 +244,33 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
   );
 }
 
-// ─── Global Panel ─────────────────────────────────────────
+// ─── Right Sidebar ────────────────────────────────────────
 
-export function GlobalChatPanel() {
+export function ChatSidebar() {
   const activeChat = useChatStore((s) => s.activeChat);
   const closeChat = useChatStore((s) => s.closeChat);
 
+  if (!activeChat) return null;
+
   return (
-    <Sheet open={!!activeChat} onOpenChange={(open) => { if (!open) closeChat(); }} modal={false}>
-      <SheetContent
-        side="right"
-        className="w-full sm:max-w-lg p-0 flex flex-col shadow-2xl"
-        aria-describedby={undefined}
-        onInteractOutside={(e) => e.preventDefault()}
-        onFocusOutside={(e) => e.preventDefault()}
-      >
-        {activeChat ? (
-          <ChatContent
-            projectId={activeChat.projectId}
-            agentId={activeChat.agentId}
-            agentName={activeChat.agentName}
-          />
-        ) : (
-          <SheetHeader className="sr-only">
-            <SheetTitle>Agent Chat</SheetTitle>
-          </SheetHeader>
-        )}
-      </SheetContent>
-    </Sheet>
+    <aside className="flex w-80 flex-col border-l border-border bg-background">
+      {/* Header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+        <div className="flex items-center gap-2">
+          <Bot className="h-4 w-4 text-primary" />
+          <span className="text-sm font-medium">{activeChat.agentName}</span>
+        </div>
+        <Button variant="ghost" size="icon-xs" onClick={closeChat}>
+          <X className="h-3 w-3" />
+        </Button>
+      </div>
+
+      {/* Chat content */}
+      <ChatContent
+        projectId={activeChat.projectId}
+        agentId={activeChat.agentId}
+        agentName={activeChat.agentName}
+      />
+    </aside>
   );
 }
