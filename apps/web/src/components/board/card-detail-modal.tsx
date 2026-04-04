@@ -392,6 +392,44 @@ export function CardDetailModal() {
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
+          <div className="flex items-center gap-2 mt-1">
+            <Select
+              value={(card as any).status ?? "draft"}
+              onValueChange={(status) => {
+                updateCard.mutate({ cardId: card!.id, status } as any);
+              }}
+            >
+              <SelectTrigger className="h-7 w-[140px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-zinc-500" />
+                    Draft
+                  </span>
+                </SelectItem>
+                <SelectItem value="ready">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-blue-500" />
+                    Ready
+                  </span>
+                </SelectItem>
+                <SelectItem value="in_progress">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" />
+                    In Progress
+                  </span>
+                </SelectItem>
+                <SelectItem value="done">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-green-500" />
+                    Done
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </DialogHeader>
 
         {/* Description */}

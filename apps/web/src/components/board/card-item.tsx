@@ -26,6 +26,13 @@ function CardLabels({ cardId }: { cardId: string }) {
   );
 }
 
+const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
+  draft:       { dot: "bg-zinc-500", label: "Draft" },
+  ready:       { dot: "bg-blue-500", label: "Ready" },
+  in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress" },
+  done:        { dot: "bg-green-500", label: "Done" },
+};
+
 export function CardItem({ card }: { card: Card }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
@@ -61,7 +68,13 @@ export function CardItem({ card }: { card: Card }) {
       }}
       className="cursor-pointer rounded-lg border border-border bg-background p-3 shadow-sm transition-all duration-150 hover:border-primary/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <p className="text-sm">{card.name}</p>
+      <div className="flex items-center gap-2">
+        <span
+          className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[(card as any).status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
+          title={STATUS_STYLES[(card as any).status ?? "draft"]?.label ?? "Draft"}
+        />
+        <p className="text-sm">{card.name}</p>
+      </div>
       <CardLabels cardId={card.id} />
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
