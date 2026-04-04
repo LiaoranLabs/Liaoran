@@ -302,3 +302,42 @@ export const UpdateAgentInput = z.object({
 export const RunAgentInput = z.object({
   cardId: z.string().uuid(),
 });
+
+export const AgentTemplateSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(1).max(255),
+  persona: z.string().min(1),
+  provider: z.enum(["ollama", "claude", "openai"]),
+  model: z.string().min(1),
+  systemPrompt: z.string(),
+  tools: z.array(z.string()),
+  ollamaBaseUrl: z.string().nullable().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type AgentTemplate = z.infer<typeof AgentTemplateSchema>;
+
+export const CreateAgentTemplateInput = z.object({
+  name: z.string().min(1).max(255),
+  persona: z.string().min(1),
+  provider: z.enum(["ollama", "claude", "openai"]).default("ollama"),
+  model: z.string().min(1),
+  systemPrompt: z.string().optional(),
+  tools: z.array(z.string()).optional(),
+  ollamaBaseUrl: z.string().optional(),
+});
+
+export const UpdateAgentTemplateInput = z.object({
+  name: z.string().min(1).max(255).optional(),
+  persona: z.string().min(1).optional(),
+  provider: z.enum(["ollama", "claude", "openai"]).optional(),
+  model: z.string().min(1).optional(),
+  systemPrompt: z.string().optional(),
+  tools: z.array(z.string()).optional(),
+  ollamaBaseUrl: z.string().optional(),
+});
+
+export const CreateAgentFromTemplateInput = z.object({
+  templateId: z.string().uuid(),
+  name: z.string().min(1).max(255).optional(), // Override name, defaults to template name
+});

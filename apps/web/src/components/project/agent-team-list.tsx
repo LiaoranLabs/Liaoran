@@ -8,14 +8,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type Agent, useAgents } from "@/hooks/use-agents";
+import { type Agent } from "@/hooks/use-agents";
+import {
+  useAgentTemplates,
+  useCreateAgentFromTemplate,
+} from "@/hooks/use-agent-templates";
 import {
   useAddProjectAgent,
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
 import { Bot, Crown, MessageSquare, UserPlus, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 
 function formatPersona(persona?: string | null) {
@@ -38,17 +42,13 @@ export function AgentTeamList({
   onPmChange?: (agentId: string) => void;
 }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
-  const { data: agents = [] } = useAgents();
+  const { data: templates = [] } = useAgentTemplates();
   const addProjectAgent = useAddProjectAgent(projectId);
   const removeProjectAgent = useRemoveProjectAgent(projectId);
-  const [pendingAgentId, setPendingAgentId] = useState("");
+  const createFromTemplate = useCreateAgentFromTemplate(projectId);
+  const [pendingTemplateId, setPendingTemplateId] = useState("");
 
   const isAdmin = currentRole === "admin";
-  const assignedAgentIds = useMemo(
-    () => new Set(assignments.map((assignment) => assignment.agentId)),
-    [assignments]
-  );
-  const availableAgents = agents.filter((agent) => !assignedAgentIds.has(agent.id));
 
   return (
     <div className="space-y-4">
@@ -136,43 +136,43 @@ export function AgentTeamList({
         </div>
       )}
 
-      {isAdmin && availableAgents.length > 0 && (
+      {isAdmin && templates.length > 0 && (
         <div className="rounded-lg border border-dashed border-border p-4">
           <div className="mb-3 flex items-center gap-2">
             <UserPlus className="h-4 w-4 text-muted-foreground" />
-            <h4 className="text-sm font-medium">Add Agent To Project Team</h4>
+            <h4 className="text-sm font-medium">Add Agent From Template</h4>
           </div>
           <div className="grid gap-3 md:grid-cols-[1fr_auto]">
             <Select
-              value={pendingAgentId || undefined}
-              onValueChange={setPendingAgentId}
+              value={pendingTemplateId || undefined}
+              onValueChange={setPendingTemplateId}
             >
               <SelectTrigger className="h-9">
-                <SelectValue placeholder="Choose an AI agent" />
+                <SelectValue placeholder="Choose a template" />
               </SelectTrigger>
               <SelectContent>
-                {availableAgents.map((agent) => (
-                  <SelectItem key={agent.id} value={agent.id}>
-                    {agent.name} ({agent.botConfig?.model ?? "No model"})
+                {templates.map((template) => (
+                  <SelectItem key={template.id} value={template.id}>
+                    {template.name} ({template.model})
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
             <Button
               className="h-9"
-              disabled={!pendingAgentId || addProjectAgent.isPending}
+              disabled={!pendingTemplateId || createFromTemplate.isPending}
               onClick={() => {
-                addProjectAgent.mutate(
-                  { agentId: pendingAgentId },
+                createFromTemplate.mutate(
+                  { templateId: pendingTemplateId },
                   {
                     onSuccess: () => {
-                      setPendingAgentId("");
+                      setPendingTemplateId("");
                     },
                   }
                 );
               }}
             >
-              Add Agent
+              Add from Template
             </Button>
           </div>
         </div>

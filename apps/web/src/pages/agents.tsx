@@ -17,20 +17,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  type Agent,
-  useAgents,
-  useCreateAgent,
-  useDeleteAgent,
+  type AgentTemplate,
+  useAgentTemplates,
+  useCreateAgentTemplate,
+  useUpdateAgentTemplate,
+  useDeleteAgentTemplate,
+} from "@/hooks/use-agent-templates";
+import {
   useOllamaModels,
   usePersonas,
-  useUpdateAgent,
   useAvailableTools,
 } from "@/hooks/use-agents";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-function AgentsLoading() {
+function TemplatesLoading() {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: 3 }).map((_, i) => (
@@ -111,14 +114,14 @@ function ToolSelector({
   );
 }
 
-function CreateAgentDialog({
+function CreateTemplateDialog({
   open,
   onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const createAgent = useCreateAgent();
+  const createTemplate = useCreateAgentTemplate();
   const { data: personas } = usePersonas();
   const { data: ollamaModels, isError: modelsError } = useOllamaModels();
 
@@ -126,30 +129,33 @@ function CreateAgentDialog({
   const [persona, setPersona] = useState("");
   const [provider] = useState("ollama");
   const [model, setModel] = useState("");
+  const [systemPrompt, setSystemPrompt] = useState("");
   const [tools, setTools] = useState<string[]>([]);
 
-  // Auto-populate tools when persona changes
   function handlePersonaChange(p: string) {
     setPersona(p);
     const pt = personas?.[p];
     if (pt?.tools) setTools(pt.tools);
+    if (pt?.systemPrompt) setSystemPrompt(pt.systemPrompt);
   }
 
   function resetForm() {
     setName("");
     setPersona("");
     setModel("");
+    setSystemPrompt("");
     setTools([]);
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !persona || !model.trim()) return;
-    await createAgent.mutateAsync({
+    await createTemplate.mutateAsync({
       name: name.trim(),
       persona,
       provider,
       model: model.trim(),
+      systemPrompt: systemPrompt.trim() || undefined,
       tools: tools.length > 0 ? tools : undefined,
     });
     resetForm();
@@ -158,16 +164,16 @@ function CreateAgentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Create Agent</DialogTitle>
+          <DialogTitle>Create Template</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleCreate} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="agent-name">Name</Label>
+            <Label htmlFor="template-name">Name</Label>
             <Input
-              id="agent-name"
-              placeholder="My AI Agent"
+              id="template-name"
+              placeholder="My Agent Template"
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
@@ -176,9 +182,9 @@ function CreateAgentDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="agent-persona">Persona</Label>
+            <Label htmlFor="template-persona">Persona</Label>
             <Select value={persona} onValueChange={handlePersonaChange}>
-              <SelectTrigger id="agent-persona">
+              <SelectTrigger id="template-persona">
                 <SelectValue placeholder="Select a persona" />
               </SelectTrigger>
               <SelectContent>
@@ -193,24 +199,22 @@ function CreateAgentDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="agent-provider">Provider</Label>
+            <Label htmlFor="template-provider">Provider</Label>
             <Select value={provider} disabled>
-              <SelectTrigger id="agent-provider">
+              <SelectTrigger id="template-provider">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ollama">Ollama</SelectItem>
-                <SelectItem value="claude">Claude</SelectItem>
-                <SelectItem value="openai">OpenAI</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="agent-model">Model</Label>
+            <Label htmlFor="template-model">Model</Label>
             {modelsError || !ollamaModels ? (
               <Input
-                id="agent-model"
+                id="template-model"
                 placeholder="e.g., qwen2.5-coder:7b"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
@@ -218,7 +222,7 @@ function CreateAgentDialog({
               />
             ) : (
               <Select value={model} onValueChange={setModel}>
-                <SelectTrigger id="agent-model">
+                <SelectTrigger id="template-model">
                   <SelectValue placeholder="Select a model" />
                 </SelectTrigger>
                 <SelectContent>
@@ -232,115 +236,20 @@ function CreateAgentDialog({
             )}
           </div>
 
-          <ToolSelector selected={tools} onChange={setTools} />
-
-          <Button type="submit" disabled={createAgent.isPending}>
-            Create
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function EditAgentDialog({
-  agent,
-  open,
-  onOpenChange,
-}: {
-  agent: Agent;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const updateAgent = useUpdateAgent();
-  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
-
-  const [name, setName] = useState(agent.name);
-  const [model, setModel] = useState(agent.botConfig?.model ?? "");
-  const [tools, setTools] = useState<string[]>(agent.botConfig?.tools ?? []);
-
-  async function handleUpdate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !model.trim()) return;
-    await updateAgent.mutateAsync({
-      id: agent.id,
-      name: name.trim(),
-      model: model.trim(),
-      tools,
-    });
-    onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit Agent</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleUpdate} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-agent-name">Name</Label>
-            <Input
-              id="edit-agent-name"
-              placeholder="My AI Agent"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-              required
+            <Label htmlFor="template-system-prompt">System Prompt</Label>
+            <Textarea
+              id="template-system-prompt"
+              placeholder="Instructions for the agent..."
+              value={systemPrompt}
+              onChange={(e) => setSystemPrompt(e.target.value)}
+              rows={6}
             />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-agent-persona">Persona</Label>
-            <Input
-              id="edit-agent-persona"
-              value={
-                agent.botConfig?.persona
-                  ? formatPersona(agent.botConfig.persona)
-                  : ""
-              }
-              disabled
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-agent-provider">Provider</Label>
-            <Input
-              id="edit-agent-provider"
-              value={agent.botConfig?.provider ?? ""}
-              disabled
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-agent-model">Model</Label>
-            {modelsError || !ollamaModels ? (
-              <Input
-                id="edit-agent-model"
-                placeholder="e.g., qwen2.5-coder:7b"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                required
-              />
-            ) : (
-              <Select value={model} onValueChange={setModel}>
-                <SelectTrigger id="edit-agent-model">
-                  <SelectValue placeholder="Select a model" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ollamaModels.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
           </div>
 
           <ToolSelector selected={tools} onChange={setTools} />
 
-          <Button type="submit" disabled={updateAgent.isPending}>
+          <Button type="submit" disabled={createTemplate.isPending}>
             Save
           </Button>
         </form>
@@ -349,14 +258,138 @@ function EditAgentDialog({
   );
 }
 
-function AgentCard({ agent }: { agent: Agent }) {
-  const deleteAgent = useDeleteAgent();
+function EditTemplateDialog({
+  template,
+  open,
+  onOpenChange,
+}: {
+  template: AgentTemplate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const updateTemplate = useUpdateAgentTemplate();
+  const { data: personas } = usePersonas();
+  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
+
+  const [name, setName] = useState(template.name);
+  const [persona, setPersona] = useState(template.persona);
+  const [model, setModel] = useState(template.model);
+  const [systemPrompt, setSystemPrompt] = useState(template.systemPrompt ?? "");
+  const [tools, setTools] = useState<string[]>(template.tools ?? []);
+
+  function handlePersonaChange(p: string) {
+    setPersona(p);
+    const pt = personas?.[p];
+    if (pt?.tools) setTools(pt.tools);
+    if (pt?.systemPrompt) setSystemPrompt(pt.systemPrompt);
+  }
+
+  async function handleUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !model.trim()) return;
+    await updateTemplate.mutateAsync({
+      id: template.id,
+      name: name.trim(),
+      persona,
+      model: model.trim(),
+      systemPrompt: systemPrompt.trim(),
+      tools,
+    });
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit Template</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleUpdate} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-template-name">Name</Label>
+            <Input
+              id="edit-template-name"
+              placeholder="My Agent Template"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-template-persona">Persona</Label>
+            <Select value={persona} onValueChange={handlePersonaChange}>
+              <SelectTrigger id="edit-template-persona">
+                <SelectValue placeholder="Select a persona" />
+              </SelectTrigger>
+              <SelectContent>
+                {personas &&
+                  Object.keys(personas).map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {formatPersona(key)}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-template-model">Model</Label>
+            {modelsError || !ollamaModels ? (
+              <Input
+                id="edit-template-model"
+                placeholder="e.g., qwen2.5-coder:7b"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                required
+              />
+            ) : (
+              <Select value={model} onValueChange={setModel}>
+                <SelectTrigger id="edit-template-model">
+                  <SelectValue placeholder="Select a model" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ollamaModels.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-template-system-prompt">System Prompt</Label>
+            <Textarea
+              id="edit-template-system-prompt"
+              placeholder="Instructions for the agent..."
+              value={systemPrompt}
+              onChange={(e) => setSystemPrompt(e.target.value)}
+              rows={6}
+            />
+          </div>
+
+          <ToolSelector selected={tools} onChange={setTools} />
+
+          <Button type="submit" disabled={updateTemplate.isPending}>
+            Save
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function TemplateCard({ template }: { template: AgentTemplate }) {
+  const deleteTemplate = useDeleteAgentTemplate();
   const [editOpen, setEditOpen] = useState(false);
 
   async function handleDelete() {
-    if (!confirm(`Delete agent "${agent.name}"? This cannot be undone.`))
+    if (!confirm(`Delete template "${template.name}"? This cannot be undone.`))
       return;
-    await deleteAgent.mutateAsync(agent.id);
+    await deleteTemplate.mutateAsync(template.id);
   }
 
   return (
@@ -365,24 +398,29 @@ function AgentCard({ agent }: { agent: Agent }) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bot className="h-5 w-5 text-primary/70" />
-            {agent.name}
+            {template.name}
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="mb-3 flex flex-wrap gap-2">
-            {agent.botConfig?.persona && (
+            {template.persona && (
               <Badge variant="secondary">
-                {formatPersona(agent.botConfig.persona)}
+                {formatPersona(template.persona)}
               </Badge>
             )}
-            {agent.botConfig?.model && (
+            {template.model && (
               <Badge variant="outline">
                 <Cpu className="mr-1 h-3 w-3" />
-                {agent.botConfig.model}
+                {template.model}
               </Badge>
             )}
-            {agent.botConfig?.provider && (
-              <Badge variant="outline">{agent.botConfig.provider}</Badge>
+            {template.provider && (
+              <Badge variant="outline">{template.provider}</Badge>
+            )}
+            {template.tools?.length > 0 && (
+              <Badge variant="outline">
+                {template.tools.length} tool{template.tools.length !== 1 ? "s" : ""}
+              </Badge>
             )}
           </div>
           <div className="flex gap-2">
@@ -399,7 +437,7 @@ function AgentCard({ agent }: { agent: Agent }) {
               size="sm"
               className="text-destructive hover:text-destructive"
               onClick={handleDelete}
-              disabled={deleteAgent.isPending}
+              disabled={deleteTemplate.isPending}
             >
               <Trash2 className="mr-1 h-3.5 w-3.5" />
               Delete
@@ -407,48 +445,53 @@ function AgentCard({ agent }: { agent: Agent }) {
           </div>
         </CardContent>
       </Card>
-      <EditAgentDialog agent={agent} open={editOpen} onOpenChange={setEditOpen} />
+      <EditTemplateDialog template={template} open={editOpen} onOpenChange={setEditOpen} />
     </>
   );
 }
 
 export default function AgentsPage() {
-  const { data: agents, isLoading } = useAgents();
+  const { data: templates, isLoading } = useAgentTemplates();
   const [createOpen, setCreateOpen] = useState(false);
 
   return (
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between">
-        <h2 className="text-2xl font-bold">AI Agents</h2>
+        <div>
+          <h2 className="text-2xl font-bold">Agent Templates</h2>
+          <p className="text-sm text-muted-foreground">
+            Reusable agent blueprints. Create agents from templates in project settings.
+          </p>
+        </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
-          New Agent
+          New Template
         </Button>
       </div>
 
       {isLoading ? (
-        <AgentsLoading />
-      ) : agents?.length === 0 ? (
+        <TemplatesLoading />
+      ) : templates?.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
           <Bot className="mb-4 h-10 w-10 text-muted-foreground" />
-          <p className="mb-2 text-lg font-medium">No AI agents yet</p>
+          <p className="mb-2 text-lg font-medium">No agent templates yet</p>
           <p className="mb-4 text-sm text-muted-foreground">
-            Create your first AI agent to get started.
+            Create your first template to get started.
           </p>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            New Agent
+            New Template
           </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {agents?.map((agent) => (
-            <AgentCard key={agent.id} agent={agent} />
+          {templates?.map((template) => (
+            <TemplateCard key={template.id} template={template} />
           ))}
         </div>
       )}
 
-      <CreateAgentDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <CreateTemplateDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }

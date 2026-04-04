@@ -183,7 +183,7 @@ export function Sidebar() {
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
               <span className="text-xs font-medium uppercase text-muted-foreground">
-                AI Agents
+                Agent Templates
               </span>
             </div>
             <Link
@@ -194,7 +194,7 @@ export function Sidebar() {
               )}
             >
               <Bot className="h-4 w-4" />
-              Manage Agents
+              Templates
             </Link>
           </div>
         </div>
