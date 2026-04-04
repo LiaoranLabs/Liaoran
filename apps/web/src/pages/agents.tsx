@@ -183,19 +183,28 @@ function CreateTemplateDialog({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="template-persona">Persona</Label>
-            <Select value={persona} onValueChange={handlePersonaChange}>
-              <SelectTrigger id="template-persona">
-                <SelectValue placeholder="Select a persona" />
-              </SelectTrigger>
-              <SelectContent>
-                {personas &&
-                  Object.keys(personas).map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {formatPersona(key)}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            <Input
+              id="template-persona"
+              placeholder="e.g., full-stack-developer"
+              value={persona}
+              onChange={(e) => setPersona(e.target.value)}
+              required
+            />
+            {personas && (
+              <div className="flex flex-wrap gap-1">
+                {Object.keys(personas).map((key) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    variant={persona === key ? "secondary" : "outline"}
+                    size="xs"
+                    onClick={() => handlePersonaChange(key)}
+                  >
+                    {formatPersona(key)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -319,19 +328,28 @@ function EditTemplateDialog({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-template-persona">Persona</Label>
-            <Select value={persona} onValueChange={handlePersonaChange}>
-              <SelectTrigger id="edit-template-persona">
-                <SelectValue placeholder="Select a persona" />
-              </SelectTrigger>
-              <SelectContent>
-                {personas &&
-                  Object.keys(personas).map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {formatPersona(key)}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            <Input
+              id="edit-template-persona"
+              placeholder="e.g., full-stack-developer"
+              value={persona}
+              onChange={(e) => setPersona(e.target.value)}
+              required
+            />
+            {personas && (
+              <div className="flex flex-wrap gap-1">
+                {Object.keys(personas).map((key) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    variant={persona === key ? "secondary" : "outline"}
+                    size="xs"
+                    onClick={() => handlePersonaChange(key)}
+                  >
+                    {formatPersona(key)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
