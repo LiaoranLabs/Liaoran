@@ -2,6 +2,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAgents } from "@/hooks/use-agents";
+import { useBoards } from "@/hooks/use-boards";
+import { joinBoard, leaveBoard } from "@/hooks/use-ws";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, Loader2, Send, Terminal, User } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
@@ -221,6 +224,8 @@ export default function ChatPage() {
   const { projectId, agentId } = useParams();
   const { data: agents } = useAgents();
   const agent = agents?.find((a) => a.id === agentId);
+  const { data: projectBoards } = useBoards(projectId ?? "");
+  const queryClient = useQueryClient();
 
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState("");
@@ -229,6 +234,15 @@ export default function ChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Join the first board room so we receive WS updates from agent tool calls
+  const firstBoardId = projectBoards?.[0]?.id;
+  useEffect(() => {
+    if (firstBoardId) {
+      joinBoard(firstBoardId);
+      return () => leaveBoard(firstBoardId);
+    }
+  }, [firstBoardId]);
   const sseBuffer = useRef("");
 
   const handleScroll = useCallback(() => {
@@ -297,8 +311,13 @@ export default function ChatPage() {
     } finally {
       setIsStreaming(false);
       inputRef.current?.focus();
+      // Refresh all data in case agent modified cards/lists/boards/projects
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
+      queryClient.invalidateQueries({ queryKey: ["boards"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
     }
-  }, [input, isStreaming, entries, projectId, agentId]);
+  }, [input, isStreaming, entries, projectId, agentId, queryClient]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {

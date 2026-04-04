@@ -84,6 +84,11 @@ function handleMessage(
     case "agent.failed":
     case "agent.queued":
       queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
+      // Agent may have modified cards/lists/boards — refresh everything
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
+      queryClient.invalidateQueries({ queryKey: ["boards"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
       break;
   }
 }
