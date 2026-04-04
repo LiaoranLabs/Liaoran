@@ -361,6 +361,7 @@ export function CardDetailModal() {
     );
   }
 
+  const isLocked = (card as any).status === "in_progress";
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
   const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
 
@@ -398,6 +399,7 @@ export function CardDetailModal() {
               onValueChange={(status) => {
                 updateCard.mutate({ cardId: card!.id, status } as any);
               }}
+              disabled={isLocked}
             >
               <SelectTrigger className="h-7 w-[140px]">
                 <SelectValue />
@@ -432,6 +434,13 @@ export function CardDetailModal() {
           </div>
         </DialogHeader>
 
+        {isLocked && (
+          <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Agent is working on this card. Editing is disabled until the task completes.
+          </div>
+        )}
+
         {/* Description */}
         <div>
           <h3 className="mb-2 text-sm font-medium">Description</h3>
@@ -460,11 +469,12 @@ export function CardDetailModal() {
             <p
               className="cursor-pointer rounded-md p-2 text-sm text-muted-foreground hover:bg-accent"
               onClick={() => {
+                if (isLocked) return;
                 setDescription(card.description ?? "");
                 setEditingDesc(true);
               }}
             >
-              {card.description || "Click to add description..."}
+              {card.description || (isLocked ? "(no description)" : "Click to add description...")}
             </p>
           )}
         </div>
@@ -484,20 +494,21 @@ export function CardDetailModal() {
                 <Badge
                   key={user.id}
                   variant="secondary"
-                  className="cursor-pointer"
-                  onClick={() =>
+                  className={isLocked ? "" : "cursor-pointer"}
+                  onClick={() => {
+                    if (isLocked) return;
                     removeMember.mutate({
                       cardId: card!.id,
                       userId: user.id,
-                    })
-                  }
+                    });
+                  }}
                 >
                   {isBot && <Bot className="mr-1 h-3 w-3" />}
                   {user.name} &times;
                 </Badge>
               );
             })}
-            {nonMembers.length > 0 && (
+            {!isLocked && nonMembers.length > 0 && (
               <Select
                 value=""
                 onValueChange={(userId) => {
@@ -594,7 +605,7 @@ export function CardDetailModal() {
 
         {/* Actions */}
         <div className="flex justify-end">
-          <Button variant="destructive" size="sm" onClick={handleDelete}>
+          <Button variant="destructive" size="sm" onClick={handleDelete} disabled={isLocked}>
             <Trash2 className="mr-2 h-4 w-4" />
             Delete Card
           </Button>

@@ -43,7 +43,7 @@ export function CardItem({ card }: { card: Card }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id, data: { type: "card", card } });
+  } = useSortable({ id: card.id, data: { type: "card", card }, disabled: (card as any).status === "in_progress" });
 
   const style = {
     transform: CSS.Transform.toString(transform),
