@@ -19,16 +19,22 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { signOut, useSession } from "@/lib/auth";
 import { useNotifications } from "@/hooks/use-notifications";
-import { Bell, LogOut, Menu, User } from "lucide-react";
+import { useChatStore } from "@/stores/chat";
+import { Bell, Bot, LogOut, Menu, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
+import { useParams } from "react-router";
 
 export function Header() {
   const { data: session } = useSession();
   const { data: notifications } = useNotifications();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
+  const { projectId } = useParams();
+  const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
+  const openChat = useChatStore((s) => s.openChat);
 
   return (
     <header className="flex h-14 items-center justify-between border-b border-border bg-card/50 px-4 backdrop-blur-sm">
@@ -49,6 +55,33 @@ export function Header() {
         </div>
       </div>
       <div className="flex items-center gap-2">
+        {projectAgents.length > 0 && (
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon">
+                    <Bot className="h-5 w-5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Chat with agent</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Chat with Agent</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {projectAgents.map((a) => (
+                <DropdownMenuItem
+                  key={a.agentId}
+                  onClick={() => openChat(projectId!, a.agentId, a.agent.name)}
+                >
+                  <Bot className="h-4 w-4" />
+                  {a.agent.name}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         <Popover>
           <Tooltip>
             <TooltipTrigger asChild>
