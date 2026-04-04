@@ -14,6 +14,8 @@ export type WsServerMessage =
   | { type: "list.created"; list: List }
   | { type: "list.updated"; list: Partial<List> & { id: string } }
   | { type: "list.deleted"; listId: string }
+  | { type: "project.updated"; projectId: string }
+  | { type: "board.created"; boardId: string; projectId: string }
   | { type: "board.updated"; board: Partial<Board> & { id: string } }
   | { type: "board.deleted"; boardId: string }
   | { type: "comment.created"; comment: Comment }

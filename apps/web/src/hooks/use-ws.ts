@@ -66,6 +66,10 @@ function handleMessage(
     case "list.deleted":
       queryClient.invalidateQueries({ queryKey: ["lists"] });
       break;
+    case "project.updated":
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      break;
+    case "board.created":
     case "board.updated":
     case "board.deleted":
       queryClient.invalidateQueries({ queryKey: ["boards"] });
