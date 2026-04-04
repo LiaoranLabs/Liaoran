@@ -51,66 +51,48 @@ export function useWsConnection() {
   }, [connect]);
 }
 
+/** Map event type prefix → query keys to invalidate */
+const EVENT_QUERY_MAP: Record<string, string[]> = {
+  "card.":    ["cards"],
+  "list.":    ["lists"],
+  "board.":   ["boards"],
+  "project.": ["projects"],
+  "comment.": ["comments"],
+  "notification": ["notifications"],
+  "agent.":   ["agent-tasks", "cards", "lists", "boards", "projects"],
+};
+
+const ALL_BOARD_KEYS = ["cards", "lists", "boards", "projects"];
+
+function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryClient>) {
+  for (const [prefix, keys] of Object.entries(EVENT_QUERY_MAP)) {
+    if (type.startsWith(prefix)) {
+      for (const key of keys) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      return;
+    }
+  }
+}
+
 function handleMessage(
   msg: WsServerMessage,
   queryClient: ReturnType<typeof useQueryClient>
 ) {
-  switch (msg.type) {
-    case "card.created":
-    case "card.updated":
-    case "card.moved":
-    case "card.deleted":
-      queryClient.invalidateQueries({ queryKey: ["cards"] });
-      break;
-    case "list.created":
-    case "list.updated":
-    case "list.deleted":
-      queryClient.invalidateQueries({ queryKey: ["lists"] });
-      break;
-    case "project.updated":
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
-      break;
-    case "board.created":
-    case "board.updated":
-    case "board.deleted":
-      queryClient.invalidateQueries({ queryKey: ["boards"] });
-      break;
-    case "comment.created":
-      queryClient.invalidateQueries({ queryKey: ["comments"] });
-      break;
-    case "notification":
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      break;
-    case "agent.log": {
-      useAgentLogStore.getState().addLog(msg.taskId, msg.log as any);
-      // If the agent used a board tool, refresh the relevant data
-      const toolName = (msg.log as { toolName?: string })?.toolName ?? "";
-      const logType = (msg.log as { type?: string })?.type ?? "";
-      if (logType === "tool_end" && (
-        toolName.startsWith("card_") ||
-        toolName.startsWith("column_") ||
-        toolName.startsWith("board_") ||
-        toolName.startsWith("project_")
-      )) {
-        queryClient.invalidateQueries({ queryKey: ["cards"] });
-        queryClient.invalidateQueries({ queryKey: ["lists"] });
-        queryClient.invalidateQueries({ queryKey: ["boards"] });
-        queryClient.invalidateQueries({ queryKey: ["projects"] });
+  // Handle agent.log specially — store the log entry + invalidate if board tool
+  if (msg.type === "agent.log") {
+    useAgentLogStore.getState().addLog(msg.taskId, msg.log as any);
+    const { type: logType, toolName } = msg.log;
+    if (logType === "tool_end" && toolName && /^(card_|column_|board_|project_)/.test(toolName)) {
+      for (const key of ALL_BOARD_KEYS) {
+        queryClient.invalidateQueries({ queryKey: [key] });
       }
-      break;
     }
-    case "agent.started":
-    case "agent.completed":
-    case "agent.failed":
-    case "agent.queued":
-      queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
-      // Agent may have modified cards/lists/boards — refresh everything
-      queryClient.invalidateQueries({ queryKey: ["cards"] });
-      queryClient.invalidateQueries({ queryKey: ["lists"] });
-      queryClient.invalidateQueries({ queryKey: ["boards"] });
-      queryClient.invalidateQueries({ queryKey: ["projects"] });
-      break;
+    return;
   }
+
+  // All other events — look up which queries to invalidate by prefix
+  invalidateByType(msg.type, queryClient);
 }
 
 export function joinBoard(boardId: string) {
