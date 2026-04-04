@@ -15,7 +15,8 @@ export function useWsConnection() {
     if (ws?.readyState === WebSocket.OPEN) return;
 
     setStatus("connecting");
-    ws = new WebSocket(`ws://${window.location.host}/ws`);
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
 
     ws.onopen = () => {
       setStatus("connected");
