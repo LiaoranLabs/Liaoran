@@ -26,6 +26,14 @@ import {
   useUpdateCard,
 } from "@/hooks/use-cards";
 import { useComments, useCreateComment } from "@/hooks/use-comments";
+import {
+  useCardLabels,
+  useProjectLabels,
+  useCreateLabel,
+  useAddCardLabel,
+  useRemoveCardLabel,
+  getLabelClasses,
+} from "@/hooks/use-labels";
 import { useUsers } from "@/hooks/use-users";
 import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
@@ -38,6 +46,7 @@ import {
   CircleDashed,
   Loader2,
   MessageSquare,
+  Tag,
   Terminal,
   Trash2,
   UserPlus,
@@ -45,6 +54,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { useParams } from "react-router";
 
 function StepLogEntry({ log }: { log: AgentStepLog }) {
   const [expanded, setExpanded] = useState(false);
@@ -229,7 +239,100 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
   );
 }
 
+function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string }) {
+  const { data: cardLabels = [] } = useCardLabels(cardId);
+  const { data: projectLabels = [] } = useProjectLabels(projectId);
+  const createLabel = useCreateLabel(projectId);
+  const addLabel = useAddCardLabel(cardId);
+  const removeLabel = useRemoveCardLabel(cardId);
+  const [input, setInput] = useState("");
+
+  const availableLabels = projectLabels.filter(
+    (pl) => !cardLabels.some((cl) => cl.id === pl.id)
+  );
+  const filtered = input
+    ? availableLabels.filter((l) => l.name.toLowerCase().includes(input.toLowerCase()))
+    : availableLabels;
+
+  async function handleAdd(labelId: string) {
+    await addLabel.mutateAsync({ labelId });
+    setInput("");
+  }
+
+  async function handleCreate() {
+    if (!input.trim()) return;
+    const label = await createLabel.mutateAsync({ name: input.trim() });
+    await addLabel.mutateAsync({ labelId: label.id });
+    setInput("");
+  }
+
+  return (
+    <div>
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+        <Tag className="h-4 w-4" />
+        Labels
+      </h3>
+      {/* Current labels */}
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {cardLabels.map((label) => {
+          const colors = getLabelClasses(label.color);
+          return (
+            <span
+              key={label.id}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium cursor-pointer ${colors.bg} ${colors.text}`}
+              onClick={() => removeLabel.mutate(label.id)}
+            >
+              {label.name} ×
+            </span>
+          );
+        })}
+      </div>
+      {/* Add label input */}
+      <div className="relative">
+        <Input
+          placeholder="Add label..."
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && input.trim()) {
+              e.preventDefault();
+              const exact = availableLabels.find(
+                (l) => l.name.toLowerCase() === input.toLowerCase()
+              );
+              if (exact) {
+                handleAdd(exact.id);
+              } else {
+                handleCreate();
+              }
+            }
+          }}
+          className="h-8 text-sm"
+        />
+        {/* Autocomplete dropdown */}
+        {input && filtered.length > 0 && (
+          <div className="absolute z-10 mt-1 w-full rounded-md border border-border bg-popover p-1 shadow-md">
+            {filtered.slice(0, 8).map((label) => {
+              const colors = getLabelClasses(label.color);
+              return (
+                <button
+                  key={label.id}
+                  onClick={() => handleAdd(label.id)}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${colors.bg.replace('/20', '')}`} />
+                  {label.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function CardDetailModal() {
+  const { projectId } = useParams();
   const cardDetailId = useUiStore((s) => s.cardDetailId);
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
   const { data: card } = useCard(cardDetailId ?? "");
@@ -384,6 +487,11 @@ export function CardDetailModal() {
             )}
           </div>
         </div>
+
+        <Separator />
+
+        {/* Labels */}
+        <LabelEditor cardId={card.id} projectId={projectId ?? ""} />
 
         {/* Agent Activity */}
         <AgentTaskStatus cardId={card.id} />

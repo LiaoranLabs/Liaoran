@@ -69,6 +69,32 @@ export const UpdateProjectWorkspaceInput = z.object({
   isDefault: z.boolean().optional(),
 });
 
+export const LabelSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  name: z.string().min(1).max(50),
+  color: z.string(),
+  createdAt: z.coerce.date(),
+});
+export type Label = z.infer<typeof LabelSchema>;
+
+export const CardLabelSchema = z.object({
+  id: z.string().uuid(),
+  cardId: z.string().uuid(),
+  labelId: z.string().uuid(),
+  createdAt: z.coerce.date(),
+});
+export type CardLabel = z.infer<typeof CardLabelSchema>;
+
+export const CreateLabelInput = z.object({
+  name: z.string().min(1).max(50),
+});
+
+export const UpdateLabelInput = z.object({
+  name: z.string().min(1).max(50).optional(),
+  color: z.string().optional(),
+});
+
 export const ProjectMemberSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),
