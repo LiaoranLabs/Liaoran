@@ -269,8 +269,14 @@ export function GlobalChatPanel() {
   const closeChat = useChatStore((s) => s.closeChat);
 
   return (
-    <Sheet open={!!activeChat} onOpenChange={(open) => { if (!open) closeChat(); }}>
-      <SheetContent side="right" className="w-full sm:max-w-lg p-0 flex flex-col" aria-describedby={undefined}>
+    <Sheet open={!!activeChat} onOpenChange={(open) => { if (!open) closeChat(); }} modal={false}>
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-lg p-0 flex flex-col shadow-2xl"
+        aria-describedby={undefined}
+        onInteractOutside={(e) => e.preventDefault()}
+        onFocusOutside={(e) => e.preventDefault()}
+      >
         {activeChat ? (
           <ChatContent
             projectId={activeChat.projectId}
