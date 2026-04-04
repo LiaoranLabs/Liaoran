@@ -15,6 +15,7 @@ import { Bot, Loader2, Send } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Types imported from store
+const EMPTY_ENTRIES: ChatEntry[] = [];
 
 // ─── SSE Parser ───────────────────────────────────────────
 
@@ -116,7 +117,8 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
   const { data: boards } = useBoards(projectId);
   const firstBoardId = boards?.[0]?.id;
 
-  const entries = useChatStore((s) => s.getEntries(projectId, agentId));
+  const sessionKey = `${projectId}:${agentId}`;
+  const entries = useChatStore((s) => s.sessions[sessionKey]?.entries) ?? EMPTY_ENTRIES;
   const storeSetEntries = useChatStore((s) => s.setEntries);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
