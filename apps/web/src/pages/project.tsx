@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useBoards, useCreateBoard } from "@/hooks/use-boards";
+import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
@@ -49,6 +49,7 @@ export default function ProjectPage() {
   const [showArchived, setShowArchived] = useState(false);
   const { data: boards, isLoading } = useBoards(projectId ?? "", showArchived);
   const createBoard = useCreateBoard();
+  const updateBoard = useUpdateBoard();
   const updateProject = useUpdateProject();
   const { data: agentAssignments = [] } = useProjectAgents(projectId ?? "");
   const navigate = useNavigate();
@@ -91,6 +92,12 @@ export default function ProjectPage() {
 
   return (
     <div className="p-6">
+      {project?.archivedAt && (
+        <div className="mb-4 flex items-center gap-2 rounded-md border border-muted-foreground/30 bg-muted/50 px-4 py-2 text-sm text-muted-foreground">
+          <Archive className="h-4 w-4" />
+          This project is archived. Unarchive to make changes.
+        </div>
+      )}
       <div className="mb-6 flex items-center justify-between">
         {editingName ? (
           <Input
@@ -151,19 +158,32 @@ export default function ProjectPage() {
                 Settings
               </Link>
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              onClick={() => {
-                if (!confirm(`Archive project "${project?.name}"? All boards, lists, and cards will be archived.`)) return;
-                updateProject.mutate({ projectId: projectId!, archived: true });
-                navigate("/projects");
-              }}
-            >
-              <Archive className="mr-2 h-4 w-4" />
-              Archive
-            </Button>
+            {project?.archivedAt ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  updateProject.mutate({ projectId: projectId!, archived: false });
+                }}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                Unarchive
+              </Button>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={() => {
+                  if (!confirm(`Archive project "${project?.name}"? All boards, lists, and cards will be archived.`)) return;
+                  updateProject.mutate({ projectId: projectId!, archived: true });
+                  navigate("/projects");
+                }}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                Archive
+              </Button>
+            )}
             <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" />
@@ -221,7 +241,20 @@ export default function ProjectPage() {
                     <LayoutGrid className="h-5 w-5 text-primary/70" />
                     {board.name}
                     {board.archivedAt && (
-                      <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                      <>
+                        <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          className="ml-auto"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            updateBoard.mutate({ boardId: board.id, archived: false });
+                          }}
+                        >
+                          Unarchive
+                        </Button>
+                      </>
                     )}
                   </CardTitle>
                 </CardHeader>
