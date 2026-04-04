@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
-import { FolderKanban, Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Archive, FolderKanban, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -33,7 +34,8 @@ function ProjectsLoading() {
 }
 
 export default function ProjectsPage() {
-  const { data: projects, isLoading } = useProjects();
+  const [showArchived, setShowArchived] = useState(false);
+  const { data: projects, isLoading } = useProjects(showArchived);
   const createProject = useCreateProject();
   const [name, setName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -49,7 +51,17 @@ export default function ProjectsPage() {
   return (
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Projects</h2>
+        <div className="flex items-center gap-3">
+          <h2 className="text-2xl font-bold">Projects</h2>
+          <Button
+            variant={showArchived ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setShowArchived(!showArchived)}
+          >
+            <Archive className="mr-2 h-4 w-4" />
+            {showArchived ? "Hide Archived" : "Show Archived"}
+          </Button>
+        </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button>
@@ -98,11 +110,14 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects?.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className="group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5">
+              <Card className={`group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 ${project.archivedAt ? "opacity-50" : ""}`}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <FolderKanban className="h-5 w-5 text-primary/70" />
                     {project.name}
+                    {project.archivedAt && (
+                      <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                    )}
                   </CardTitle>
                 </CardHeader>
               </Card>

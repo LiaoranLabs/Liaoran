@@ -35,6 +35,7 @@ export function useUpdateBoard() {
       boardId: string;
       name?: string;
       position?: number;
+      archived?: boolean;
     }) => api.patch<Board>(`/boards/${boardId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["boards"] }),
   });

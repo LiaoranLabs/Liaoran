@@ -4,10 +4,10 @@ import { api } from "@/api/client";
 
 type ProjectWithRole = Project & { role: string };
 
-export function useProjects() {
+export function useProjects(includeArchived = false) {
   return useQuery({
-    queryKey: ["projects"],
-    queryFn: () => api.get<ProjectWithRole[]>("/projects"),
+    queryKey: ["projects", { includeArchived }],
+    queryFn: () => api.get<ProjectWithRole[]>(`/projects${includeArchived ? "?includeArchived=true" : ""}`),
   });
 }
 
@@ -39,6 +39,7 @@ export function useUpdateProject() {
       backgroundUrl?: string | null;
       pmAgentId?: string | null;
       workspacePath?: string | null;
+      archived?: boolean;
     }) => api.patch<Project>(`/projects/${projectId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });

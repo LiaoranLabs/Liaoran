@@ -151,6 +151,19 @@ export default function ProjectPage() {
                 Settings
               </Link>
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                if (!confirm(`Archive project "${project?.name}"? All boards, lists, and cards will be archived.`)) return;
+                updateProject.mutate({ projectId: projectId!, archived: true });
+                navigate("/projects");
+              }}
+            >
+              <Archive className="mr-2 h-4 w-4" />
+              Archive
+            </Button>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" />

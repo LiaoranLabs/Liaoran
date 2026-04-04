@@ -1,14 +1,22 @@
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
 import type { Board } from "@liaoran/shared";
-import { ChevronRight, Pencil } from "lucide-react";
+import { Archive, ChevronRight, MoreHorizontal, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 export function BoardHeader({ board }: { board: Board }) {
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
   const updateBoard = useUpdateBoard();
@@ -34,8 +42,14 @@ export function BoardHeader({ board }: { board: Board }) {
     setEditing(false);
   }
 
+  function handleArchive() {
+    if (!confirm(`Archive board "${board.name}" and all its lists and cards?`)) return;
+    updateBoard.mutate({ boardId: board.id, archived: true });
+    navigate(`/projects/${projectId}`);
+  }
+
   return (
-    <div className="flex items-center gap-2 border-b border-border px-6 py-3">
+    <div className="flex flex-1 items-center gap-2 border-b border-border px-6 py-3">
       {project && (
         <>
           <Link
@@ -71,6 +85,26 @@ export function BoardHeader({ board }: { board: Board }) {
       )}
       <Separator orientation="vertical" className="mx-2 h-4" />
       <span className="text-xs text-muted-foreground">Board</span>
+
+      <div className="ml-auto">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-xs">
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={startEditing}>
+              <Pencil className="h-4 w-4" />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={handleArchive}>
+              <Archive className="h-4 w-4" />
+              Archive Board
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   );
 }
