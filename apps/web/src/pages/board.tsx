@@ -23,6 +23,8 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { Archive } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import type { Card } from "@liaoran/shared";
@@ -32,7 +34,8 @@ export default function BoardPage() {
   const { projectId, boardId } = useParams();
   const { data: boards } = useBoards(projectId ?? "");
   const board = boards?.find((b) => b.id === boardId);
-  const { data: lists = [] } = useLists(boardId ?? "");
+  const [showArchived, setShowArchived] = useState(false);
+  const { data: lists = [] } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<Card | null>(null);
@@ -191,7 +194,19 @@ export default function BoardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <BoardHeader board={board} />
+      <div className="flex items-center justify-between">
+        <BoardHeader board={board} />
+        <div className="px-4">
+          <Button
+            variant={showArchived ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setShowArchived(!showArchived)}
+          >
+            <Archive className="mr-2 h-4 w-4" />
+            {showArchived ? "Hide Archived" : "Show Archived"}
+          </Button>
+        </div>
+      </div>
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}

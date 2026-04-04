@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -20,7 +21,7 @@ import { useBoards, useCreateBoard } from "@/hooks/use-boards";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
-import { Bot, LayoutGrid, MessageSquare, Pencil, Plus, Settings2 } from "lucide-react";
+import { Archive, Bot, LayoutGrid, MessageSquare, Pencil, Plus, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -45,7 +46,8 @@ export default function ProjectPage() {
   const { projectId } = useParams();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
-  const { data: boards, isLoading } = useBoards(projectId ?? "");
+  const [showArchived, setShowArchived] = useState(false);
+  const { data: boards, isLoading } = useBoards(projectId ?? "", showArchived);
   const createBoard = useCreateBoard();
   const updateProject = useUpdateProject();
   const { data: agentAssignments = [] } = useProjectAgents(projectId ?? "");
@@ -135,6 +137,14 @@ export default function ProjectPage() {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <Button
+              variant={showArchived ? "secondary" : "ghost"}
+              size="sm"
+              onClick={() => setShowArchived(!showArchived)}
+            >
+              <Archive className="mr-2 h-4 w-4" />
+              {showArchived ? "Hide Archived" : "Show Archived"}
+            </Button>
             <Button variant="outline" asChild>
               <Link to={`/projects/${projectId}/settings`}>
                 <Settings2 className="mr-2 h-4 w-4" />
@@ -192,11 +202,14 @@ export default function ProjectPage() {
               key={board.id}
               to={`/projects/${projectId}/boards/${board.id}`}
             >
-              <Card className="group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5">
+              <Card className={`group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 ${board.archivedAt ? "opacity-50" : ""}`}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <LayoutGrid className="h-5 w-5 text-primary/70" />
                     {board.name}
+                    {board.archivedAt && (
+                      <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                    )}
                   </CardTitle>
                 </CardHeader>
               </Card>

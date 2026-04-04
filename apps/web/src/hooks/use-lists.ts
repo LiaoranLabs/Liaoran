@@ -2,10 +2,10 @@ import type { List } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useLists(boardId: string) {
+export function useLists(boardId: string, includeArchived = false) {
   return useQuery({
-    queryKey: ["lists", { boardId }],
-    queryFn: () => api.get<List[]>(`/lists?boardId=${boardId}`),
+    queryKey: ["lists", { boardId, includeArchived }],
+    queryFn: () => api.get<List[]>(`/lists?boardId=${boardId}${includeArchived ? "&includeArchived=true" : ""}`),
     enabled: !!boardId,
   });
 }
@@ -35,6 +35,7 @@ export function useUpdateList() {
       listId: string;
       name?: string;
       position?: number;
+      archived?: boolean;
     }) => api.patch<List>(`/lists/${listId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lists"] }),
   });

@@ -49,6 +49,7 @@ export function useUpdateCard() {
       listId?: string;
       dueDate?: Date | null;
       status?: "draft" | "ready" | "in_progress" | "done";
+      archived?: boolean;
     }) => api.patch<Card>(`/cards/${cardId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["cards"] }),
   });

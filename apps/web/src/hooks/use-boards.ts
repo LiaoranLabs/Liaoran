@@ -2,10 +2,10 @@ import type { Board } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useBoards(projectId: string) {
+export function useBoards(projectId: string, includeArchived = false) {
   return useQuery({
-    queryKey: ["boards", { projectId }],
-    queryFn: () => api.get<Board[]>(`/boards?projectId=${projectId}`),
+    queryKey: ["boards", { projectId, includeArchived }],
+    queryFn: () => api.get<Board[]>(`/boards?projectId=${projectId}${includeArchived ? "&includeArchived=true" : ""}`),
     enabled: !!projectId,
   });
 }

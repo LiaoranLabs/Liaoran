@@ -42,6 +42,7 @@ export const ProjectSchema = z.object({
   name: z.string().min(1).max(255),
   backgroundUrl: z.string().nullable(),
   pmAgentId: z.string().nullable(),
+  archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -114,6 +115,7 @@ export const BoardSchema = z.object({
   projectId: z.string().uuid(),
   name: z.string().min(1).max(255),
   position: z.number(),
+  archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -124,6 +126,7 @@ export const ListSchema = z.object({
   boardId: z.string().uuid(),
   name: z.string().min(1).max(255),
   position: z.number(),
+  archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -137,6 +140,7 @@ export const CardSchema = z.object({
   position: z.number(),
   dueDate: z.coerce.date().nullable(),
   status: z.enum(["draft", "ready", "in_progress", "done"]).default("draft"),
+  archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -191,6 +195,7 @@ export const UpdateProjectInput = z.object({
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),
+  archived: z.boolean().optional(),
 });
 
 export const CreateBoardInput = z.object({
@@ -201,6 +206,7 @@ export const CreateBoardInput = z.object({
 export const UpdateBoardInput = z.object({
   name: z.string().min(1).max(255).optional(),
   position: z.number().optional(),
+  archived: z.boolean().optional(),
 });
 
 export const CreateListInput = z.object({
@@ -211,6 +217,7 @@ export const CreateListInput = z.object({
 export const UpdateListInput = z.object({
   name: z.string().min(1).max(255).optional(),
   position: z.number().optional(),
+  archived: z.boolean().optional(),
 });
 
 export const CreateCardInput = z.object({
@@ -225,6 +232,7 @@ export const UpdateCardInput = z.object({
   listId: z.string().uuid().optional(),
   dueDate: z.coerce.date().nullable().optional(),
   status: z.enum(["draft", "ready", "in_progress", "done"]).optional(),
+  archived: z.boolean().optional(),
 });
 
 export const CardStatus = z.enum(["draft", "ready", "in_progress", "done"]);

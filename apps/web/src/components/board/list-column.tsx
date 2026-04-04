@@ -1,6 +1,6 @@
 import type { List } from "@liaoran/shared";
 import { useCards } from "@/hooks/use-cards";
-import { useDeleteList, useUpdateList } from "@/hooks/use-lists";
+import { useUpdateList } from "@/hooks/use-lists";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +18,7 @@ import {
 } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Archive, MoreHorizontal, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
@@ -26,7 +26,6 @@ import { CardItem } from "./card-item";
 export function ListColumn({ list }: { list: List }) {
   const { data: cards = [] } = useCards(list.id);
   const updateList = useUpdateList();
-  const deleteList = useDeleteList();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,7 +98,7 @@ export function ListColumn({ list }: { list: List }) {
     <div
       ref={setSortableRef}
       style={style}
-      className="flex h-full w-72 shrink-0 flex-col rounded-xl border border-border bg-card"
+      className={`flex h-full w-72 shrink-0 flex-col rounded-xl border border-border bg-card ${list.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-1 px-3 py-2">
         {editing ? (
@@ -134,17 +133,31 @@ export function ListColumn({ list }: { list: List }) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={startEditing}>
-              <Pencil className="h-4 w-4" />
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => deleteList.mutate(list.id)}
-            >
-              <Trash2 className="h-4 w-4" />
-              Delete
-            </DropdownMenuItem>
+            {!list.archivedAt && (
+              <DropdownMenuItem onSelect={startEditing}>
+                <Pencil className="h-4 w-4" />
+                Rename
+              </DropdownMenuItem>
+            )}
+            {list.archivedAt ? (
+              <DropdownMenuItem
+                onSelect={() => updateList.mutate({ listId: list.id, archived: false })}
+              >
+                <Archive className="h-4 w-4" />
+                Unarchive
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (confirm(`Archive list "${list.name}" and all its cards?`)) {
+                    updateList.mutate({ listId: list.id, archived: true });
+                  }
+                }}
+              >
+                <Archive className="h-4 w-4" />
+                Archive
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

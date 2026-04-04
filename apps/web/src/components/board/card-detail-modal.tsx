@@ -21,7 +21,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   useAddCardMember,
   useCard,
-  useDeleteCard,
   useRemoveCardMember,
   useUpdateCard,
 } from "@/hooks/use-cards";
@@ -48,7 +47,7 @@ import {
   MessageSquare,
   Tag,
   Terminal,
-  Trash2,
+  Archive,
   UserPlus,
   Users,
   XCircle,
@@ -339,7 +338,6 @@ export function CardDetailModal() {
   const { data: comments = [] } = useComments(cardDetailId ?? "");
   const { data: allUsers = [] } = useUsers();
   const updateCard = useUpdateCard();
-  const deleteCard = useDeleteCard();
   const createComment = useCreateComment();
   const addMember = useAddCardMember();
   const removeMember = useRemoveCardMember();
@@ -381,11 +379,6 @@ export function CardDetailModal() {
       text: commentText.trim(),
     });
     setCommentText("");
-  }
-
-  async function handleDelete() {
-    await deleteCard.mutateAsync(card!.id);
-    closeCardDetail();
   }
 
   return (
@@ -604,11 +597,32 @@ export function CardDetailModal() {
         <Separator />
 
         {/* Actions */}
-        <div className="flex justify-end">
-          <Button variant="destructive" size="sm" onClick={handleDelete} disabled={isLocked}>
-            <Trash2 className="mr-2 h-4 w-4" />
-            Delete Card
-          </Button>
+        <div className="flex justify-end gap-2">
+          {card.archivedAt ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                updateCard.mutate({ cardId: card!.id, archived: false });
+              }}
+            >
+              Unarchive
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                updateCard.mutate({ cardId: card!.id, archived: true });
+                closeCardDetail();
+              }}
+              disabled={isLocked}
+            >
+              <Archive className="mr-2 h-4 w-4" />
+              Archive
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

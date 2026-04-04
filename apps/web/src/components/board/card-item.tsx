@@ -66,7 +66,7 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
-      className="cursor-pointer rounded-lg border border-border bg-background p-3 shadow-sm transition-all duration-150 hover:border-primary/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={`cursor-pointer rounded-lg border border-border bg-background p-3 shadow-sm transition-all duration-150 hover:border-primary/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
@@ -74,6 +74,9 @@ export function CardItem({ card }: { card: Card }) {
           title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
         <p className="text-sm">{card.name}</p>
+        {card.archivedAt && (
+          <span className="text-[10px] text-muted-foreground">(archived)</span>
+        )}
       </div>
       <CardLabels cardId={card.id} />
       {card.dueDate && (
