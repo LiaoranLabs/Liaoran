@@ -76,9 +76,24 @@ function handleMessage(
     case "notification":
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
       break;
-    case "agent.log":
+    case "agent.log": {
       useAgentLogStore.getState().addLog(msg.taskId, msg.log as any);
+      // If the agent used a board tool, refresh the relevant data
+      const toolName = (msg.log as { toolName?: string })?.toolName ?? "";
+      const logType = (msg.log as { type?: string })?.type ?? "";
+      if (logType === "tool_end" && (
+        toolName.startsWith("card_") ||
+        toolName.startsWith("column_") ||
+        toolName.startsWith("board_") ||
+        toolName.startsWith("project_")
+      )) {
+        queryClient.invalidateQueries({ queryKey: ["cards"] });
+        queryClient.invalidateQueries({ queryKey: ["lists"] });
+        queryClient.invalidateQueries({ queryKey: ["boards"] });
+        queryClient.invalidateQueries({ queryKey: ["projects"] });
+      }
       break;
+    }
     case "agent.started":
     case "agent.completed":
     case "agent.failed":
