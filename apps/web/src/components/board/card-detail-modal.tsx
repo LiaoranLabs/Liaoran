@@ -361,7 +361,7 @@ export function CardDetailModal() {
     );
   }
 
-  const isLocked = (card as any).status === "in_progress";
+  const isLocked = card.status === "in_progress";
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
   const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
 
@@ -395,9 +395,9 @@ export function CardDetailModal() {
           <DialogTitle>{card.name}</DialogTitle>
           <div className="flex items-center gap-2 mt-1">
             <Select
-              value={(card as any).status ?? "draft"}
+              value={card.status ?? "draft"}
               onValueChange={(status) => {
-                updateCard.mutate({ cardId: card!.id, status } as any);
+                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "done" });
               }}
               disabled={isLocked}
             >

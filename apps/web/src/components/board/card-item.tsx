@@ -43,7 +43,7 @@ export function CardItem({ card }: { card: Card }) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: card.id, data: { type: "card", card }, disabled: (card as any).status === "in_progress" });
+  } = useSortable({ id: card.id, data: { type: "card", card }, disabled: card.status === "in_progress" });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -70,8 +70,8 @@ export function CardItem({ card }: { card: Card }) {
     >
       <div className="flex items-center gap-2">
         <span
-          className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[(card as any).status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
-          title={STATUS_STYLES[(card as any).status ?? "draft"]?.label ?? "Draft"}
+          className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
+          title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
         <p className="text-sm">{card.name}</p>
       </div>
