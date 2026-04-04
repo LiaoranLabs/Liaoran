@@ -1,5 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -8,7 +15,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { type Agent } from "@/hooks/use-agents";
+import { Textarea } from "@/components/ui/textarea";
+import { type Agent, useUpdateAgent, useAvailableTools, useOllamaModels } from "@/hooks/use-agents";
 import {
   useAgentTemplates,
   useCreateAgentFromTemplate,
@@ -19,7 +27,7 @@ import {
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
 import { useChatStore } from "@/stores/chat";
-import { Bot, Crown, MessageSquare, UserPlus, X } from "lucide-react";
+import { Bot, Crown, MessageSquare, Pencil, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 function formatPersona(persona?: string | null) {
@@ -28,6 +36,104 @@ function formatPersona(persona?: string | null) {
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+function EditAgentDialog({
+  agent,
+  open,
+  onOpenChange,
+}: {
+  agent: Agent;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const updateAgent = useUpdateAgent();
+  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
+  const { data: tools = [] } = useAvailableTools();
+
+  const [name, setName] = useState(agent.name);
+  const [model, setModel] = useState(agent.botConfig?.model ?? "");
+  const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
+  const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
+  const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    await updateAgent.mutateAsync({
+      id: agent.id,
+      name: name.trim(),
+      model: model.trim(),
+      persona: persona.trim(),
+      systemPrompt,
+      tools: selectedTools,
+    });
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Edit Agent: {agent.name}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSave} className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label>Name</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} required />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Persona</Label>
+            <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Model</Label>
+            {modelsError || !ollamaModels ? (
+              <Input value={model} onChange={(e) => setModel(e.target.value)} required />
+            ) : (
+              <Select value={model} onValueChange={setModel}>
+                <SelectTrigger><SelectValue placeholder="Select model" /></SelectTrigger>
+                <SelectContent>
+                  {ollamaModels.map((m) => (
+                    <SelectItem key={m} value={m}>{m}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>System Prompt</Label>
+            <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Tools</Label>
+            <div className="max-h-48 overflow-y-auto rounded-md border border-input p-2">
+              <div className="grid grid-cols-2 gap-1">
+                {tools.map((tool) => (
+                  <label key={tool.name} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-accent">
+                    <input
+                      type="checkbox"
+                      checked={selectedTools.includes(tool.name)}
+                      onChange={() => {
+                        setSelectedTools((prev) =>
+                          prev.includes(tool.name)
+                            ? prev.filter((t) => t !== tool.name)
+                            : [...prev, tool.name]
+                        );
+                      }}
+                      className="h-3.5 w-3.5 rounded border-input"
+                    />
+                    <span className="truncate" title={tool.description}>{tool.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">{selectedTools.length} tools selected</p>
+          </div>
+          <Button type="submit" disabled={updateAgent.isPending}>Save</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function AgentTeamList({
@@ -47,6 +153,7 @@ export function AgentTeamList({
   const removeProjectAgent = useRemoveProjectAgent(projectId);
   const createFromTemplate = useCreateAgentFromTemplate(projectId);
   const [pendingTemplateId, setPendingTemplateId] = useState("");
+  const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
 
   const isAdmin = currentRole === "admin";
 
@@ -125,6 +232,15 @@ export function AgentTeamList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      onClick={() => setEditingAgent(agent)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  )}
+                  {isAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       disabled={isPm}
                       onClick={() => removeProjectAgent.mutate(assignment.agentId)}
                     >
@@ -178,6 +294,13 @@ export function AgentTeamList({
             </Button>
           </div>
         </div>
+      )}
+      {editingAgent && (
+        <EditAgentDialog
+          agent={editingAgent}
+          open={!!editingAgent}
+          onOpenChange={(open) => { if (!open) setEditingAgent(null); }}
+        />
       )}
     </div>
   );
