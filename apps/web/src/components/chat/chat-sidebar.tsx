@@ -66,6 +66,31 @@ function formatArgs(args: Record<string, unknown>): string {
 
 // ─── Entry rendering ──────────────────────────────────────
 
+function ToolResultView({ result, isError }: { result: string; isError: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const isLong = result.length > 300;
+  const display = isLong && !expanded ? result.slice(0, 300) : result;
+
+  return (
+    <div>
+      <pre
+        className={`rounded bg-[#0c0c14] px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all ${isError ? "text-red-400" : "text-zinc-400"} ${isLong ? "cursor-pointer" : ""}`}
+        onClick={() => isLong && setExpanded(!expanded)}
+      >
+        {display}{isLong && !expanded && "..."}
+      </pre>
+      {isLong && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="mt-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+        >
+          {expanded ? "Show less" : "Show full output"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function EntryView({ entry }: { entry: ChatEntry }) {
   if (entry.type === "tool_call") {
     return (
@@ -78,11 +103,7 @@ function EntryView({ entry }: { entry: ChatEntry }) {
   }
   if (entry.type === "tool_result") {
     const isError = entry.result.startsWith("ERROR:");
-    return (
-      <pre className={`rounded bg-[#0c0c14] px-2 py-1.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all ${isError ? "text-red-400" : "text-zinc-400"}`}>
-        {entry.result.length > 200 ? entry.result.slice(0, 200) + "..." : entry.result}
-      </pre>
-    );
+    return <ToolResultView result={entry.result} isError={isError} />;
   }
   if (entry.type === "text" && entry.role === "user") {
     return (
