@@ -7,34 +7,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { useChatStore } from "@/stores/chat";
+import { useChatStore, type ChatEntry, type TextMessage } from "@/stores/chat";
 import { useBoards } from "@/hooks/use-boards";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, Loader2, Send } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// ─── Types ────────────────────────────────────────────────
-
-interface TextMessage {
-  type: "text";
-  role: "user" | "assistant";
-  content: string;
-}
-
-interface ToolCallMessage {
-  type: "tool_call";
-  toolName: string;
-  args: Record<string, unknown>;
-}
-
-interface ToolResultMessage {
-  type: "tool_result";
-  toolName: string;
-  result: string;
-}
-
-type ChatEntry = TextMessage | ToolCallMessage | ToolResultMessage;
+// Types imported from store
 
 // ─── SSE Parser ───────────────────────────────────────────
 
@@ -136,7 +116,8 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
   const { data: boards } = useBoards(projectId);
   const firstBoardId = boards?.[0]?.id;
 
-  const [entries, setEntries] = useState<ChatEntry[]>([]);
+  const entries = useChatStore((s) => s.getEntries(projectId, agentId));
+  const storeSetEntries = useChatStore((s) => s.setEntries);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -168,7 +149,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
     if (!text || isStreaming) return;
 
     const userEntry: ChatEntry = { type: "text", role: "user", content: text };
-    setEntries((prev) => [...prev, userEntry]);
+    storeSetEntries(projectId, agentId, [...entries, userEntry]);
     setInput("");
     setIsStreaming(true);
     sseBuffer.current = "";
@@ -201,12 +182,14 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
         sseBuffer.current = remaining;
         for (const evt of events) {
           if (evt.event === "done") continue;
-          setEntries((prev) => handleSSEEvent(evt.event, evt.data, prev));
+          const current = useChatStore.getState().getEntries(projectId, agentId);
+          storeSetEntries(projectId, agentId, handleSSEEvent(evt.event, evt.data, current));
         }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to send";
-      setEntries((prev) => [...prev, { type: "text", role: "assistant", content: `Error: ${msg}` }]);
+      const current = useChatStore.getState().getEntries(projectId, agentId);
+      storeSetEntries(projectId, agentId, [...current, { type: "text", role: "assistant", content: `Error: ${msg}` }]);
     } finally {
       setIsStreaming(false);
       inputRef.current?.focus();
