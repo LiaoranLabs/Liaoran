@@ -21,6 +21,7 @@ import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
+import { useChatStore } from "@/stores/chat";
 import { Archive, Bot, LayoutGrid, MessageSquare, Pencil, Plus, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -135,7 +136,7 @@ export default function ProjectPage() {
                   {agentAssignments.map((a) => (
                     <DropdownMenuItem
                       key={a.agentId}
-                      onClick={() => navigate(`/projects/${projectId}/chat/${a.agentId}`)}
+                      onClick={() => useChatStore.getState().openChat(projectId!, a.agentId, a.agent.name)}
                     >
                       <Bot className="h-4 w-4" />
                       {a.agent.name}
