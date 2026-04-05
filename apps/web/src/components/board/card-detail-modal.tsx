@@ -134,7 +134,7 @@ function TaskLogs({ taskId }: { taskId: string }) {
   }
 
   return (
-    <div className="max-h-48 overflow-y-auto">
+    <div>
       <div className="space-y-0 py-1">
         {logs.map((log, i) => (
           <StepLogEntry key={i} log={log} />
@@ -225,7 +225,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                 )}
               </div>
               {expandedTaskId === task.id && (
-                <div className="border-t border-border px-3 py-1 max-h-48 overflow-y-auto">
+                <div className="border-t border-border px-3 py-1">
                   <TaskLogs taskId={task.id} />
                 </div>
               )}
@@ -556,7 +556,7 @@ export function CardDetailModal() {
               Send
             </Button>
           </form>
-          <div className="max-h-60 overflow-y-auto">
+          <div>
             <div className="space-y-3">
               {comments.map((comment) => {
                 const author = allUsers.find((u) => u.id === comment.userId);
