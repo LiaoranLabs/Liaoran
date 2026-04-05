@@ -382,7 +382,7 @@ export function CardDetailModal() {
 
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto overflow-x-hidden">
+      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
           <div className="flex items-center gap-2 mt-1">
@@ -433,6 +433,7 @@ export function CardDetailModal() {
           </div>
         )}
 
+        <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-4 pr-1">
         {/* Description */}
         <div>
           <h3 className="mb-2 text-sm font-medium">Description</h3>
@@ -593,10 +594,12 @@ export function CardDetailModal() {
           </div>
         </div>
 
-        <Separator />
+        </div>
 
-        {/* Actions */}
-        <div className="flex justify-end gap-2">
+        <Separator className="shrink-0" />
+
+        {/* Actions — always visible at bottom */}
+        <div className="flex shrink-0 justify-end gap-2 pt-1">
           {card.archivedAt ? (
             <Button
               variant="outline"
