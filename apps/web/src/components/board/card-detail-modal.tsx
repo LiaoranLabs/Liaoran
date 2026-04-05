@@ -8,7 +8,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -135,13 +134,13 @@ function TaskLogs({ taskId }: { taskId: string }) {
   }
 
   return (
-    <ScrollArea className="max-h-48">
+    <div className="max-h-48 overflow-y-auto">
       <div className="space-y-0 py-1">
         {logs.map((log, i) => (
           <StepLogEntry key={i} log={log} />
         ))}
       </div>
-    </ScrollArea>
+    </div>
   );
 }
 
@@ -556,7 +555,7 @@ export function CardDetailModal() {
               Send
             </Button>
           </form>
-          <ScrollArea className="max-h-60">
+          <div className="max-h-60 overflow-y-auto">
             <div className="space-y-3">
               {comments.map((comment) => {
                 const author = allUsers.find((u) => u.id === comment.userId);
@@ -591,7 +590,7 @@ export function CardDetailModal() {
                 );
               })}
             </div>
-          </ScrollArea>
+          </div>
         </div>
 
         <Separator />
