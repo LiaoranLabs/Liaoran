@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Brain, Plus, Trash2, Pencil, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -257,10 +257,13 @@ function MemoryFormDialog({
 
   // Set content when full memory loads
   const [contentLoaded, setContentLoaded] = useState(!existing);
-  if (fullMemory && !contentLoaded) {
-    setContent(fullMemory.content);
-    setContentLoaded(true);
-  }
+
+  useEffect(() => {
+    if (fullMemory && !contentLoaded) {
+      setContent(fullMemory.content);
+      setContentLoaded(true);
+    }
+  }, [fullMemory, contentLoaded]);
 
   const handleSubmit = () => {
     const data = { name, description, type, content };
