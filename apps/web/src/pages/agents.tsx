@@ -27,6 +27,8 @@ import {
 } from "@/hooks/use-agent-templates";
 import {
   useOllamaModels,
+  useProviders,
+  useProviderModels,
   usePersonas,
   useAvailableTools,
 } from "@/hooks/use-agents";
@@ -114,6 +116,68 @@ function ToolSelector({
   );
 }
 
+function ProviderModelSelector({
+  provider,
+  onProviderChange,
+  model,
+  onModelChange,
+  availableProviders,
+}: {
+  provider: string;
+  onProviderChange: (p: string) => void;
+  model: string;
+  onModelChange: (m: string) => void;
+  availableProviders: { name: string; label: string }[];
+}) {
+  const { data: models, isError } = useProviderModels(provider);
+
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <Label>Provider</Label>
+        <Select value={provider} onValueChange={onProviderChange}>
+          <SelectTrigger>
+            <SelectValue placeholder="Select provider" />
+          </SelectTrigger>
+          <SelectContent>
+            {availableProviders.map((p) => (
+              <SelectItem key={p.name} value={p.name}>
+                {p.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <Label>Model</Label>
+        {!provider || isError || !models ? (
+          <Input
+            placeholder={provider ? "e.g., model-name" : "Select a provider first"}
+            value={model}
+            onChange={(e) => onModelChange(e.target.value)}
+            disabled={!provider}
+            required
+          />
+        ) : (
+          <Select value={model} onValueChange={onModelChange}>
+            <SelectTrigger>
+              <SelectValue placeholder="Select a model" />
+            </SelectTrigger>
+            <SelectContent>
+              {models.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+    </>
+  );
+}
+
 function CreateTemplateDialog({
   open,
   onOpenChange,
@@ -123,11 +187,12 @@ function CreateTemplateDialog({
 }) {
   const createTemplate = useCreateAgentTemplate();
   const { data: personas } = usePersonas();
-  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
+  const { data: providers } = useProviders();
+  const availableProviders = (providers ?? []).filter((p) => p.configured);
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
-  const [provider, setProvider] = useState("ollama");
+  const [provider, setProvider] = useState("");
   const [model, setModel] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [tools, setTools] = useState<string[]>([]);
@@ -207,46 +272,13 @@ function CreateTemplateDialog({
             )}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="template-provider">Provider</Label>
-            <Select value={provider} onValueChange={setProvider}>
-              <SelectTrigger id="template-provider">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ollama">Ollama</SelectItem>
-                <SelectItem value="claude">Claude (Anthropic)</SelectItem>
-                <SelectItem value="openai">OpenAI</SelectItem>
-                <SelectItem value="openrouter">OpenRouter</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="template-model">Model</Label>
-            {modelsError || !ollamaModels ? (
-              <Input
-                id="template-model"
-                placeholder="e.g., qwen2.5-coder:7b"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                required
-              />
-            ) : (
-              <Select value={model} onValueChange={setModel}>
-                <SelectTrigger id="template-model">
-                  <SelectValue placeholder="Select a model" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ollamaModels.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => { setProvider(p); setModel(""); }}
+            model={model}
+            onModelChange={setModel}
+            availableProviders={availableProviders}
+          />
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="template-system-prompt">System Prompt</Label>
@@ -281,7 +313,8 @@ function EditTemplateDialog({
 }) {
   const updateTemplate = useUpdateAgentTemplate();
   const { data: personas } = usePersonas();
-  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
+  const { data: providers } = useProviders();
+  const availableProviders = (providers ?? []).filter((p) => p.configured);
 
   const [name, setName] = useState(template.name);
   const [persona, setPersona] = useState(template.persona);
@@ -357,46 +390,13 @@ function EditTemplateDialog({
             )}
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-template-provider">Provider</Label>
-            <Select value={provider} onValueChange={setProvider}>
-              <SelectTrigger id="edit-template-provider">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ollama">Ollama</SelectItem>
-                <SelectItem value="claude">Claude (Anthropic)</SelectItem>
-                <SelectItem value="openai">OpenAI</SelectItem>
-                <SelectItem value="openrouter">OpenRouter</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-template-model">Model</Label>
-            {modelsError || !ollamaModels ? (
-              <Input
-                id="edit-template-model"
-                placeholder="e.g., qwen2.5-coder:7b"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                required
-              />
-            ) : (
-              <Select value={model} onValueChange={setModel}>
-                <SelectTrigger id="edit-template-model">
-                  <SelectValue placeholder="Select a model" />
-                </SelectTrigger>
-                <SelectContent>
-                  {ollamaModels.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => { setProvider(p); setModel(""); }}
+            model={model}
+            onModelChange={setModel}
+            availableProviders={availableProviders}
+          />
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="edit-template-system-prompt">System Prompt</Label>

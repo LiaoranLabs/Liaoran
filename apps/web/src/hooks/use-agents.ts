@@ -37,9 +37,31 @@ export function usePersonas() {
   });
 }
 
+export interface ProviderInfo {
+  name: string;
+  label: string;
+  configured: boolean;
+}
+
+export function useProviders() {
+  return useQuery({
+    queryKey: ["ai-providers"],
+    queryFn: () => api.get<ProviderInfo[]>("/ai/providers"),
+  });
+}
+
+export function useProviderModels(provider: string) {
+  return useQuery({
+    queryKey: ["ai-models", provider],
+    queryFn: () => api.get<string[]>(`/ai/providers/${provider}/models`),
+    enabled: !!provider,
+    retry: false,
+  });
+}
+
 export function useOllamaModels() {
   return useQuery({
-    queryKey: ["ollama-models"],
+    queryKey: ["ai-models", "ollama"],
     queryFn: () => api.get<string[]>("/ai/providers/ollama/models"),
     retry: false,
   });
