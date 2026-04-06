@@ -139,7 +139,11 @@ export const CardSchema = z.object({
   description: z.string().nullable(),
   position: z.number(),
   dueDate: z.coerce.date().nullable(),
-  status: z.enum(["draft", "ready", "in_progress", "done"]).default("draft"),
+  status: z.enum(["draft", "ready", "in_progress", "blocked", "done"]).default("draft"),
+  assigneeId: z.string().uuid().nullable().optional(),
+  blocks: z.string().nullable().optional(),
+  blockedBy: z.string().nullable().optional(),
+  blockerReason: z.string().nullable().optional(),
   archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -231,11 +235,15 @@ export const UpdateCardInput = z.object({
   position: z.number().optional(),
   listId: z.string().uuid().optional(),
   dueDate: z.coerce.date().nullable().optional(),
-  status: z.enum(["draft", "ready", "in_progress", "done"]).optional(),
+  status: CardStatus.optional(),
+  assigneeId: z.string().nullable().optional(),
+  blocks: z.string().nullable().optional(),
+  blockedBy: z.string().nullable().optional(),
+  blockerReason: z.string().nullable().optional(),
   archived: z.boolean().optional(),
 });
 
-export const CardStatus = z.enum(["draft", "ready", "in_progress", "done"]);
+export const CardStatus = z.enum(["draft", "ready", "in_progress", "blocked", "done"]);
 export type CardStatus = z.infer<typeof CardStatus>;
 
 export const CreateCommentInput = z.object({
