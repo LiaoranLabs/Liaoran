@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -459,7 +460,7 @@ export function CardDetailModal() {
               </div>
             </div>
           ) : (
-            <p
+            <div
               className="cursor-pointer rounded-md p-2 text-sm text-muted-foreground hover:bg-accent"
               onClick={() => {
                 if (isLocked) return;
@@ -467,8 +468,14 @@ export function CardDetailModal() {
                 setEditingDesc(true);
               }}
             >
-              {card.description || (isLocked ? "(no description)" : "Click to add description...")}
-            </p>
+              {card.description ? (
+                <Markdown className="prose prose-sm dark:prose-invert max-w-none [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:rounded-md [&_code]:text-xs [&_a]:text-primary [&_a]:underline">
+                  {card.description}
+                </Markdown>
+              ) : (
+                <p>{isLocked ? "(no description)" : "Click to add description..."}</p>
+              )}
+            </div>
           )}
         </div>
 
@@ -585,7 +592,9 @@ export function CardDetailModal() {
                           {new Date(comment.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <p className="text-sm whitespace-pre-wrap">{comment.text}</p>
+                      <Markdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&_pre]:bg-muted [&_pre]:p-2 [&_pre]:rounded-md [&_pre]:text-xs [&_code]:text-xs [&_a]:text-primary [&_a]:underline [&_p]:my-1">
+                        {comment.text}
+                      </Markdown>
                     </div>
                   </div>
                 );
