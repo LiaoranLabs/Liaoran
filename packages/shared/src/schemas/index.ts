@@ -266,7 +266,7 @@ export const UpdateProjectMemberInput = z.object({
 // === AI Agent Schemas ===
 
 export const BotConfigSchema = z.object({
-  provider: z.enum(["ollama", "claude", "openai"]),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]),
   model: z.string().min(1),
   persona: z.string().min(1),
   systemPrompt: z.string(),
@@ -290,7 +290,7 @@ export type AgentTask = z.infer<typeof AgentTaskSchema>;
 export const CreateAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai"]).default("ollama"),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]).default("ollama"),
   model: z.string().min(1),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
@@ -300,7 +300,7 @@ export const CreateAgentInput = z.object({
 export const UpdateAgentInput = z.object({
   name: z.string().min(1).max(255).optional(),
   persona: z.string().min(1).optional(),
-  provider: z.enum(["ollama", "claude", "openai"]).optional(),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]).optional(),
   model: z.string().min(1).optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
@@ -315,7 +315,7 @@ export const AgentTemplateSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai"]),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]),
   model: z.string().min(1),
   systemPrompt: z.string(),
   tools: z.array(z.string()),
@@ -328,7 +328,7 @@ export type AgentTemplate = z.infer<typeof AgentTemplateSchema>;
 export const CreateAgentTemplateInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai"]).default("ollama"),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]).default("ollama"),
   model: z.string().min(1),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
@@ -338,7 +338,7 @@ export const CreateAgentTemplateInput = z.object({
 export const UpdateAgentTemplateInput = z.object({
   name: z.string().min(1).max(255).optional(),
   persona: z.string().min(1).optional(),
-  provider: z.enum(["ollama", "claude", "openai"]).optional(),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter"]).optional(),
   model: z.string().min(1).optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
