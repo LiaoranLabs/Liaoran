@@ -1,3 +1,4 @@
+import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,10 +41,12 @@ function formatPersona(persona?: string | null) {
 
 function EditAgentDialog({
   agent,
+  projectId,
   open,
   onOpenChange,
 }: {
   agent: Agent;
+  projectId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -131,6 +134,8 @@ function EditAgentDialog({
           </div>
           <Button type="submit" disabled={updateAgent.isPending}>Save</Button>
         </form>
+        <hr className="my-2 border-border" />
+        <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
       </DialogContent>
     </Dialog>
   );
@@ -298,6 +303,7 @@ export function AgentTeamList({
       {editingAgent && (
         <EditAgentDialog
           agent={editingAgent}
+          projectId={projectId}
           open={!!editingAgent}
           onOpenChange={(open) => { if (!open) setEditingAgent(null); }}
         />
