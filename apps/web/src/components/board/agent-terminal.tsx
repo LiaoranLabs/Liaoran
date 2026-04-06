@@ -1,15 +1,17 @@
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
+import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import {
   CheckCircle2,
   Loader2,
+  Square,
   Terminal,
   XCircle,
 } from "lucide-react";
@@ -106,6 +108,7 @@ function TerminalContent({ taskId }: { taskId: string }) {
   const { data: taskData } = useAgentTaskLogs(taskId);
   const storedLogs = taskData?.logs;
   const status = taskData?.status;
+  const stopTask = useStopAgentTask();
 
   const logs = (storedLogs && storedLogs.length > 0) ? storedLogs : (liveLogs ?? []);
 
@@ -151,6 +154,18 @@ function TerminalContent({ taskId }: { taskId: string }) {
             <Badge variant="outline" className="gap-1 font-mono text-[10px]">
               QUEUED
             </Badge>
+          )}
+          {(status === "running" || status === "pending") && (
+            <Button
+              variant="destructive"
+              size="sm"
+              className="ml-auto gap-1.5 font-mono text-xs h-7"
+              onClick={() => stopTask.mutate(taskId)}
+              disabled={stopTask.isPending}
+            >
+              <Square className="h-3 w-3" />
+              {stopTask.isPending ? "Stopping..." : "Stop"}
+            </Button>
           )}
         </SheetTitle>
       </SheetHeader>
