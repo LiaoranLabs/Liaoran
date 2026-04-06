@@ -341,3 +341,12 @@ export const CreateAgentFromTemplateInput = z.object({
   templateId: z.string().uuid(),
   name: z.string().min(1).max(255).optional(), // Override name, defaults to template name
 });
+
+export {
+  MemoryTypeSchema,
+  AgentMemorySchema,
+  AgentMemoryIndexEntry,
+  CreateMemoryInput,
+  UpdateMemoryInput,
+} from "./memory.js";
+export type { MemoryType, AgentMemory } from "./memory.js";
