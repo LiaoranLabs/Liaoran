@@ -7,15 +7,17 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
+import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import {
   CheckCircle2,
   Loader2,
+  SendHorizonal,
   Square,
   Terminal,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Format a tool call for terminal display — generic, no hardcoded tool names.
@@ -99,18 +101,42 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
   return null;
 }
 
+/** User message displayed in the terminal */
+function UserMessageLine({ text, timestamp }: { text: string; timestamp: string }) {
+  const ts = new Date(timestamp).toLocaleTimeString("en-US", {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  return (
+    <div className="mt-2 flex items-baseline gap-2 border-l-2 border-cyan-500/30 pl-3">
+      <span className="select-none text-zinc-600">{ts}</span>
+      <span className="text-cyan-400 font-medium">you:</span>
+      <span className="text-cyan-300/90 whitespace-pre-wrap">{text}</span>
+    </div>
+  );
+}
+
 /** Inner content — only mounts when taskId is non-null */
 function TerminalContent({ taskId }: { taskId: string }) {
   const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const userScrolledUp = useRef(false);
+  const [inputValue, setInputValue] = useState("");
+  const [userMessages, setUserMessages] = useState<Array<{ text: string; timestamp: string }>>([]);
 
   const { data: taskData } = useAgentTaskLogs(taskId);
   const storedLogs = taskData?.logs;
   const status = taskData?.status;
+  const cardId = taskData?.cardId;
   const stopTask = useStopAgentTask();
+  const createComment = useCreateComment();
 
   const logs = (storedLogs && storedLogs.length > 0) ? storedLogs : (liveLogs ?? []);
+  const isActive = status === "running" || status === "pending";
 
   // Smart auto-scroll: scroll to bottom unless user scrolled up
   const handleScroll = useCallback(() => {
@@ -124,7 +150,36 @@ function TerminalContent({ taskId }: { taskId: string }) {
     if (!userScrolledUp.current && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [logs.length]);
+  }, [logs.length, userMessages.length]);
+
+  // Focus input when terminal opens and agent is running
+  useEffect(() => {
+    if (isActive && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [isActive]);
+
+  const handleSend = () => {
+    const text = inputValue.trim();
+    if (!text || !cardId) return;
+
+    // Post as card comment so the agent sees it via tool result injection
+    createComment.mutate({ cardId, text });
+
+    // Show in terminal immediately
+    setUserMessages((prev) => [...prev, { text, timestamp: new Date().toISOString() }]);
+    setInputValue("");
+
+    // Re-focus input
+    inputRef.current?.focus();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
 
   return (
     <>
@@ -155,7 +210,7 @@ function TerminalContent({ taskId }: { taskId: string }) {
               QUEUED
             </Badge>
           )}
-          {(status === "running" || status === "pending") && (
+          {isActive && (
             <Button
               variant="destructive"
               size="sm"
@@ -175,7 +230,7 @@ function TerminalContent({ taskId }: { taskId: string }) {
         onScroll={handleScroll}
         className="flex-1 overflow-y-auto bg-[#09090f] px-4 py-3 font-mono text-[13px] leading-[1.6]"
       >
-        {logs.length === 0 ? (
+        {logs.length === 0 && userMessages.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <div className="text-center">
               <Terminal className="mx-auto mb-3 h-10 w-10 text-zinc-700" />
@@ -183,12 +238,18 @@ function TerminalContent({ taskId }: { taskId: string }) {
               {status === "pending" && (
                 <p className="mt-2 text-zinc-600 font-mono text-xs">Task is queued. Will start shortly.</p>
               )}
+              {isActive && (
+                <p className="mt-2 text-zinc-600 font-mono text-xs">Type below to send messages to the agent.</p>
+              )}
             </div>
           </div>
         ) : (
           <div>
             {logs.map((entry, i) => (
-              <TerminalLine key={i} entry={entry} />
+              <TerminalLine key={`log-${i}`} entry={entry} />
+            ))}
+            {userMessages.map((msg, i) => (
+              <UserMessageLine key={`msg-${i}`} text={msg.text} timestamp={msg.timestamp} />
             ))}
             {status === "running" && (
               <div className="mt-2 flex items-baseline gap-2">
@@ -209,6 +270,34 @@ function TerminalContent({ taskId }: { taskId: string }) {
           </div>
         )}
       </div>
+
+      {/* Input bar — visible when agent is running */}
+      {isActive && (
+        <div className="shrink-0 border-t border-zinc-800 bg-[#0c0c14] px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="text-cyan-500 font-mono text-sm select-none">{'>'}</span>
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Send a message to the agent..."
+              className="flex-1 bg-transparent text-zinc-200 font-mono text-sm placeholder:text-zinc-600 outline-none"
+              disabled={createComment.isPending}
+            />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-cyan-500 hover:text-cyan-400"
+              onClick={handleSend}
+              disabled={!inputValue.trim() || createComment.isPending}
+            >
+              <SendHorizonal className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
     </>
   );
 }
