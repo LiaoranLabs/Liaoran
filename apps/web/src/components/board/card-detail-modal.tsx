@@ -129,8 +129,9 @@ function StepLogEntry({ log }: { log: AgentStepLog }) {
 function TaskLogs({ taskId }: { taskId: string }) {
   const { data } = useAgentTaskLogs(taskId);
   const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
-  const storedLogs = data?.logs ?? [];
-  const logs = storedLogs.length > 0 ? storedLogs : (liveLogs ?? []);
+  const stored = data?.logs ?? [];
+  const live = liveLogs ?? [];
+  const logs = stored.length >= live.length ? stored : live;
 
   if (logs.length === 0) {
     return <p className="py-2 text-xs text-muted-foreground">No logs yet...</p>;

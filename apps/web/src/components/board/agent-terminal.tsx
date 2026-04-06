@@ -135,7 +135,11 @@ function TerminalContent({ taskId }: { taskId: string }) {
   const stopTask = useStopAgentTask();
   const createComment = useCreateComment();
 
-  const logs = (storedLogs && storedLogs.length > 0) ? storedLogs : (liveLogs ?? []);
+  // Merge logs: use whichever source has more entries (live logs accumulate during run,
+  // stored logs appear after completion). This prevents the list from shrinking on re-render.
+  const live = liveLogs ?? [];
+  const stored = storedLogs ?? [];
+  const logs = stored.length >= live.length ? stored : live;
   const isActive = status === "running" || status === "pending";
 
   // Smart auto-scroll: scroll to bottom unless user scrolled up
