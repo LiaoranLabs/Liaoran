@@ -17,7 +17,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { type Agent, useUpdateAgent, useAvailableTools, useOllamaModels } from "@/hooks/use-agents";
+import { type Agent, useUpdateAgent, useAvailableTools } from "@/hooks/use-agents";
+import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import {
   useAgentTemplates,
   useCreateAgentFromTemplate,
@@ -51,10 +52,10 @@ function EditAgentDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const updateAgent = useUpdateAgent();
-  const { data: ollamaModels, isError: modelsError } = useOllamaModels();
   const { data: tools = [] } = useAvailableTools();
 
   const [name, setName] = useState(agent.name);
+  const [provider, setProvider] = useState(agent.botConfig?.provider ?? "ollama");
   const [model, setModel] = useState(agent.botConfig?.model ?? "");
   const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
   const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
@@ -62,9 +63,11 @@ function EditAgentDialog({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim() || !model.trim()) return;
     await updateAgent.mutateAsync({
       id: agent.id,
       name: name.trim(),
+      provider,
       model: model.trim(),
       persona: persona.trim(),
       systemPrompt,
@@ -88,21 +91,12 @@ function EditAgentDialog({
             <Label>Persona</Label>
             <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label>Model</Label>
-            {modelsError || !ollamaModels ? (
-              <Input value={model} onChange={(e) => setModel(e.target.value)} required />
-            ) : (
-              <Select value={model} onValueChange={setModel}>
-                <SelectTrigger><SelectValue placeholder="Select model" /></SelectTrigger>
-                <SelectContent>
-                  {ollamaModels.map((m) => (
-                    <SelectItem key={m} value={m}>{m}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => { setProvider(p); setModel(""); }}
+            model={model}
+            onModelChange={setModel}
+          />
           <div className="flex flex-col gap-2">
             <Label>System Prompt</Label>
             <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
@@ -132,7 +126,7 @@ function EditAgentDialog({
             </div>
             <p className="text-xs text-muted-foreground">{selectedTools.length} tools selected</p>
           </div>
-          <Button type="submit" disabled={updateAgent.isPending}>Save</Button>
+          <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>Save</Button>
         </form>
         <hr className="my-2 border-border" />
         <AgentMemoryPanel agentId={agent.id} projectId={projectId} />

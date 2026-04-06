@@ -42,6 +42,109 @@ function formatCommand(entry: AgentStepLog): string {
   return parts.length > 0 ? parts.join(" ") : "(no args)";
 }
 
+const COLLAPSE_LINE_THRESHOLD = 25;
+
+/** Colorize kanban tool output — status icons, IDs, headers */
+function colorizeKanbanOutput(line: string): React.ReactNode {
+  // Board/project section headers: ── List Name (3) ── or ═══ Project ═══
+  if (/^[─═]{2,}/.test(line)) {
+    return <span className="text-purple-400 font-semibold">{line}</span>;
+  }
+  // Success lines: ✔ Card created: ...
+  if (line.startsWith("✔")) {
+    return <span className="text-green-400">{line}</span>;
+  }
+  // Blocked lines: ✖ blocked: ...
+  if (line.includes("✖")) {
+    return <span className="text-red-400">{line}</span>;
+  }
+  // Status icons at card start
+  if (/^\s+[○◎▶✖✔]/.test(line)) {
+    const match = line.match(/^(\s+)([○◎▶✖✔])\s(.+)$/);
+    if (match) {
+      const iconColor: Record<string, string> = {
+        "○": "text-zinc-500", "◎": "text-cyan-400", "▶": "text-yellow-400",
+        "✖": "text-red-400", "✔": "text-green-400",
+      };
+      return (
+        <span>
+          <span>{match[1]}</span>
+          <span className={iconColor[match[2]] ?? "text-zinc-400"}>{match[2]}</span>
+          <span className="text-zinc-200"> {match[3]}</span>
+        </span>
+      );
+    }
+  }
+  // Metadata lines (id:, status:, assigned:, etc.)
+  if (/^\s+(id|status|assignee|assigned|labels|Boards|Members|Agents):/.test(line)) {
+    const match = line.match(/^(\s+)([\w]+):\s*(.*)$/);
+    if (match) {
+      return (
+        <span>
+          <span>{match[1]}</span>
+          <span className="text-zinc-500">{match[2]}:</span>
+          <span className="text-zinc-400"> {match[3]}</span>
+        </span>
+      );
+    }
+  }
+  // Dependency lines: ← blocked by / → blocks
+  if (/^\s+[←→]/.test(line)) {
+    return <span className="text-orange-400/80">{line}</span>;
+  }
+  // Bullet points
+  if (/^\s+•/.test(line)) {
+    return <span className="text-zinc-400">{line}</span>;
+  }
+  return <span>{line}</span>;
+}
+
+/** Detect if output is from kanban tools */
+function isKanbanOutput(result: string, toolName?: string): boolean {
+  if (toolName && /^(board_view|project_view|card_create|card_update|card_comment|list_create|list_update)$/.test(toolName)) return true;
+  return /^[─═]{2,}|^\s+[○◎▶✖✔]/.test(result);
+}
+
+/** Tool result with smart rendering — collapsible, colorized for kanban */
+function ToolResultBlock({ result, isError, toolName }: { result: string; isError: boolean; toolName?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const lines = result.split("\n");
+  const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
+  const kanban = isKanbanOutput(result, toolName);
+
+  const visibleLines = isLong && !expanded ? lines.slice(0, COLLAPSE_LINE_THRESHOLD) : lines;
+  const hiddenCount = lines.length - COLLAPSE_LINE_THRESHOLD;
+
+  return (
+    <div className="pl-[4.5rem]">
+      <pre className={`whitespace-pre-wrap break-all ${isError ? "text-red-400" : "text-zinc-400"}`}>
+        {kanban
+          ? visibleLines.map((line, i) => (
+              <div key={i}>{colorizeKanbanOutput(line)}</div>
+            ))
+          : visibleLines.join("\n")
+        }
+      </pre>
+      {isLong && !expanded && (
+        <button
+          onClick={() => setExpanded(true)}
+          className="mt-1 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+        >
+          … +{hiddenCount} lines (click to expand)
+        </button>
+      )}
+      {isLong && expanded && (
+        <button
+          onClick={() => setExpanded(false)}
+          className="mt-1 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+        >
+          (collapse)
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Single log entry rendered as a terminal line */
 function TerminalLine({ entry }: { entry: AgentStepLog }) {
   const ts = new Date(entry.timestamp).toLocaleTimeString("en-US", {
@@ -72,11 +175,7 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
         <div className="text-zinc-600 pl-[4.5rem]">(no output)</div>
       );
     }
-    return (
-      <pre className={`whitespace-pre-wrap break-all pl-[4.5rem] ${isError ? "text-red-400" : "text-zinc-400"}`}>
-        {result}
-      </pre>
-    );
+    return <ToolResultBlock result={result} isError={isError} toolName={entry.toolName} />;
   }
 
   if (entry.type === "text") {
@@ -268,7 +367,10 @@ function TerminalContent({ taskId }: { taskId: string }) {
             )}
             {status === "failed" && (
               <div className="mt-4 border-t border-red-900/30 pt-3 text-red-400 text-xs">
-                Process failed. See error above.
+                <p className="font-semibold">Process failed.</p>
+                {taskData?.error && (
+                  <pre className="mt-1 whitespace-pre-wrap break-all text-red-400/90">{taskData.error}</pre>
+                )}
               </div>
             )}
           </div>

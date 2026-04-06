@@ -43,6 +43,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
+  Link2,
   Loader2,
   MessageSquare,
   Tag,
@@ -333,6 +334,68 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
   );
 }
 
+function parseJsonArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function DependencyChip({ cardId }: { cardId: string }) {
+  const { data: card } = useCard(cardId);
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+
+  const statusDot: Record<string, string> = {
+    draft: "bg-zinc-500", ready: "bg-blue-500", in_progress: "bg-amber-500",
+    blocked: "bg-red-500", done: "bg-green-500",
+  };
+
+  return (
+    <button
+      onClick={() => openCardDetail(cardId)}
+      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs hover:bg-accent transition-colors"
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${statusDot[card?.status ?? "draft"] ?? "bg-zinc-500"}`} />
+      <span className="max-w-[150px] truncate">{card?.name ?? cardId.slice(0, 8)}</span>
+    </button>
+  );
+}
+
+function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?: string | null } }) {
+  const blockedBy = parseJsonArray(card.blockedBy);
+  const blocks = parseJsonArray(card.blocks);
+
+  if (blockedBy.length === 0 && blocks.length === 0) return null;
+
+  return (
+    <div className="space-y-2">
+      <h3 className="flex items-center gap-1.5 text-sm font-medium">
+        <Link2 className="h-3.5 w-3.5" />
+        Dependencies
+      </h3>
+      {blockedBy.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-orange-400">Blocked by ({blockedBy.length})</p>
+          <div className="flex flex-wrap gap-1.5">
+            {blockedBy.map((id) => <DependencyChip key={id} cardId={id} />)}
+          </div>
+        </div>
+      )}
+      {blocks.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-blue-400">Blocks ({blocks.length})</p>
+          <div className="flex flex-wrap gap-1.5">
+            {blocks.map((id) => <DependencyChip key={id} cardId={id} />)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CardDetailModal() {
   const { projectId } = useParams();
   const cardDetailId = useUiStore((s) => s.cardDetailId);
@@ -454,6 +517,9 @@ export function CardDetailModal() {
         )}
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-4 pr-1">
+        {/* Dependencies */}
+        <CardDependencies card={card} />
+
         {/* Description */}
         <div>
           <h3 className="mb-2 text-sm font-medium">Description</h3>

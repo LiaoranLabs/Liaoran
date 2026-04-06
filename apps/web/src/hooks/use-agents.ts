@@ -91,6 +91,7 @@ export function useUpdateAgent() {
     }: {
       id: string;
       name?: string;
+      provider?: string;
       model?: string;
       persona?: string;
       systemPrompt?: string;

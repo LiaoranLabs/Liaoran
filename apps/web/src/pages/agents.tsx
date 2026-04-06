@@ -9,13 +9,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -26,12 +19,10 @@ import {
   useDeleteAgentTemplate,
 } from "@/hooks/use-agent-templates";
 import {
-  useOllamaModels,
-  useProviders,
-  useProviderModels,
   usePersonas,
   useAvailableTools,
 } from "@/hooks/use-agents";
+import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -116,68 +107,6 @@ function ToolSelector({
   );
 }
 
-function ProviderModelSelector({
-  provider,
-  onProviderChange,
-  model,
-  onModelChange,
-  availableProviders,
-}: {
-  provider: string;
-  onProviderChange: (p: string) => void;
-  model: string;
-  onModelChange: (m: string) => void;
-  availableProviders: { name: string; label: string }[];
-}) {
-  const { data: models, isError } = useProviderModels(provider);
-
-  return (
-    <>
-      <div className="flex flex-col gap-2">
-        <Label>Provider</Label>
-        <Select value={provider} onValueChange={onProviderChange}>
-          <SelectTrigger>
-            <SelectValue placeholder="Select provider" />
-          </SelectTrigger>
-          <SelectContent>
-            {availableProviders.map((p) => (
-              <SelectItem key={p.name} value={p.name}>
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <Label>Model</Label>
-        {!provider || isError || !models ? (
-          <Input
-            placeholder={provider ? "e.g., model-name" : "Select a provider first"}
-            value={model}
-            onChange={(e) => onModelChange(e.target.value)}
-            disabled={!provider}
-            required
-          />
-        ) : (
-          <Select value={model} onValueChange={onModelChange}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select a model" />
-            </SelectTrigger>
-            <SelectContent>
-              {models.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {m}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
-    </>
-  );
-}
-
 function CreateTemplateDialog({
   open,
   onOpenChange,
@@ -187,8 +116,6 @@ function CreateTemplateDialog({
 }) {
   const createTemplate = useCreateAgentTemplate();
   const { data: personas } = usePersonas();
-  const { data: providers } = useProviders();
-  const availableProviders = (providers ?? []).filter((p) => p.configured);
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
@@ -277,7 +204,6 @@ function CreateTemplateDialog({
             onProviderChange={(p) => { setProvider(p); setModel(""); }}
             model={model}
             onModelChange={setModel}
-            availableProviders={availableProviders}
           />
 
           <div className="flex flex-col gap-2">
@@ -293,7 +219,7 @@ function CreateTemplateDialog({
 
           <ToolSelector selected={tools} onChange={setTools} />
 
-          <Button type="submit" disabled={createTemplate.isPending}>
+          <Button type="submit" disabled={createTemplate.isPending || !model.trim()}>
             Save
           </Button>
         </form>
@@ -313,8 +239,6 @@ function EditTemplateDialog({
 }) {
   const updateTemplate = useUpdateAgentTemplate();
   const { data: personas } = usePersonas();
-  const { data: providers } = useProviders();
-  const availableProviders = (providers ?? []).filter((p) => p.configured);
 
   const [name, setName] = useState(template.name);
   const [persona, setPersona] = useState(template.persona);
@@ -395,7 +319,6 @@ function EditTemplateDialog({
             onProviderChange={(p) => { setProvider(p); setModel(""); }}
             model={model}
             onModelChange={setModel}
-            availableProviders={availableProviders}
           />
 
           <div className="flex flex-col gap-2">
@@ -411,7 +334,7 @@ function EditTemplateDialog({
 
           <ToolSelector selected={tools} onChange={setTools} />
 
-          <Button type="submit" disabled={updateTemplate.isPending}>
+          <Button type="submit" disabled={updateTemplate.isPending || !model.trim()}>
             Save
           </Button>
         </form>

@@ -229,6 +229,9 @@ export const CreateCardInput = z.object({
   position: z.number(),
 });
 
+export const CardStatus = z.enum(["draft", "ready", "in_progress", "blocked", "done"]);
+export type CardStatus = z.infer<typeof CardStatus>;
+
 export const UpdateCardInput = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().nullable().optional(),
@@ -242,9 +245,6 @@ export const UpdateCardInput = z.object({
   blockerReason: z.string().nullable().optional(),
   archived: z.boolean().optional(),
 });
-
-export const CardStatus = z.enum(["draft", "ready", "in_progress", "blocked", "done"]);
-export type CardStatus = z.infer<typeof CardStatus>;
 
 export const CreateCommentInput = z.object({
   text: z.string().min(1),

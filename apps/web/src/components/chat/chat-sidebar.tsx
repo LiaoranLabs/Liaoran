@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useChatStore, type ChatEntry, type TextMessage } from "@/stores/chat";
@@ -117,7 +118,13 @@ function EntryView({ entry }: { entry: ChatEntry }) {
   return (
     <div className="flex justify-start">
       <div className="max-w-[85%] rounded-lg rounded-bl-sm border border-border bg-card px-2.5 py-1.5 text-[12px]">
-        {entry.content || <span className="animate-pulse text-muted-foreground">...</span>}
+        {entry.content ? (
+          <Markdown className="prose prose-sm dark:prose-invert max-w-none text-[12px] leading-relaxed [&_pre]:bg-muted [&_pre]:p-2 [&_pre]:rounded-md [&_pre]:text-[11px] [&_code]:text-[11px] [&_a]:text-primary [&_a]:underline [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1 [&_li]:my-0 [&_h1]:text-sm [&_h2]:text-xs [&_h3]:text-xs [&_blockquote]:text-[11px] [&_blockquote]:border-primary/30">
+            {entry.content}
+          </Markdown>
+        ) : (
+          <span className="animate-pulse text-muted-foreground">...</span>
+        )}
       </div>
     </div>
   );

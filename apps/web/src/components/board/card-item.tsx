@@ -3,7 +3,17 @@ import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Calendar } from "lucide-react";
+import { Calendar, Link2 } from "lucide-react";
+
+function parseJsonArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function CardLabels({ cardId }: { cardId: string }) {
   const { data: labels } = useCardLabels(cardId);
@@ -81,6 +91,17 @@ export function CardItem({ card }: { card: Card }) {
       </div>
       {card.status === "blocked" && card.blockerReason && (
         <p className="mt-1 text-[11px] text-red-400 line-clamp-2">{card.blockerReason}</p>
+      )}
+      {(parseJsonArray(card.blockedBy).length > 0 || parseJsonArray(card.blocks).length > 0) && (
+        <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+          <Link2 className="h-3 w-3" />
+          {parseJsonArray(card.blockedBy).length > 0 && (
+            <span className="text-orange-400">← {parseJsonArray(card.blockedBy).length} blocker{parseJsonArray(card.blockedBy).length !== 1 ? "s" : ""}</span>
+          )}
+          {parseJsonArray(card.blocks).length > 0 && (
+            <span className="text-blue-400">→ blocks {parseJsonArray(card.blocks).length}</span>
+          )}
+        </div>
       )}
       <CardLabels cardId={card.id} />
       {card.dueDate && (
