@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 interface BotConfig {
-  provider: "ollama" | "claude" | "openai";
+  provider: "ollama" | "claude" | "openai" | "openrouter";
   model: string;
   persona: string;
   systemPrompt: string;

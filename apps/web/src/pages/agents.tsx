@@ -127,7 +127,7 @@ function CreateTemplateDialog({
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
-  const [provider] = useState("ollama");
+  const [provider, setProvider] = useState("ollama");
   const [model, setModel] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [tools, setTools] = useState<string[]>([]);
@@ -209,12 +209,15 @@ function CreateTemplateDialog({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="template-provider">Provider</Label>
-            <Select value={provider} disabled>
+            <Select value={provider} onValueChange={setProvider}>
               <SelectTrigger id="template-provider">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ollama">Ollama</SelectItem>
+                <SelectItem value="claude">Claude (Anthropic)</SelectItem>
+                <SelectItem value="openai">OpenAI</SelectItem>
+                <SelectItem value="openrouter">OpenRouter</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -282,6 +285,7 @@ function EditTemplateDialog({
 
   const [name, setName] = useState(template.name);
   const [persona, setPersona] = useState(template.persona);
+  const [provider, setProvider] = useState(template.provider ?? "ollama");
   const [model, setModel] = useState(template.model);
   const [systemPrompt, setSystemPrompt] = useState(template.systemPrompt ?? "");
   const [tools, setTools] = useState<string[]>(template.tools ?? []);
@@ -300,6 +304,7 @@ function EditTemplateDialog({
       id: template.id,
       name: name.trim(),
       persona,
+      provider,
       model: model.trim(),
       systemPrompt: systemPrompt.trim(),
       tools,
@@ -350,6 +355,21 @@ function EditTemplateDialog({
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="edit-template-provider">Provider</Label>
+            <Select value={provider} onValueChange={setProvider}>
+              <SelectTrigger id="edit-template-provider">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ollama">Ollama</SelectItem>
+                <SelectItem value="claude">Claude (Anthropic)</SelectItem>
+                <SelectItem value="openai">OpenAI</SelectItem>
+                <SelectItem value="openrouter">OpenRouter</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex flex-col gap-2">
