@@ -30,6 +30,7 @@ const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
   draft:       { dot: "bg-zinc-500", label: "Draft" },
   ready:       { dot: "bg-blue-500", label: "Ready" },
   in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress" },
+  blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked" },
   done:        { dot: "bg-green-500", label: "Done" },
 };
 
@@ -78,6 +79,9 @@ export function CardItem({ card }: { card: Card }) {
           <span className="text-[10px] text-muted-foreground">(archived)</span>
         )}
       </div>
+      {card.status === "blocked" && card.blockerReason && (
+        <p className="mt-1 text-[11px] text-red-400 line-clamp-2">{card.blockerReason}</p>
+      )}
       <CardLabels cardId={card.id} />
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">

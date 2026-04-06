@@ -393,7 +393,7 @@ export function CardDetailModal() {
             <Select
               value={card.status ?? "draft"}
               onValueChange={(status) => {
-                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "done" });
+                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "blocked" | "done" });
               }}
               disabled={isLocked}
             >
@@ -419,6 +419,12 @@ export function CardDetailModal() {
                     In Progress
                   </span>
                 </SelectItem>
+                <SelectItem value="blocked">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-red-500" />
+                    Blocked
+                  </span>
+                </SelectItem>
                 <SelectItem value="done">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-green-500" />
@@ -429,6 +435,16 @@ export function CardDetailModal() {
             </Select>
           </div>
         </DialogHeader>
+
+        {card.status === "blocked" && (
+          <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <XCircle className="h-4 w-4 shrink-0" />
+            <div>
+              <span className="font-medium">Blocked</span>
+              {card.blockerReason && <span className="ml-1">— {card.blockerReason}</span>}
+            </div>
+          </div>
+        )}
 
         {isLocked && (
           <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
