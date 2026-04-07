@@ -87,7 +87,7 @@ function handleMessage(
   } else if (msg.type === "agent.completed") {
     useAgentLogStore.getState().markCardStopped(msg.cardId);
   } else if (msg.type === "agent.failed") {
-    useAgentLogStore.getState().markCardFailed(msg.cardId, msg.error);
+    useAgentLogStore.getState().markCardFailed(msg.cardId, msg.error, msg.agentId);
   }
 
   // Handle agent.log specially — store the log entry + invalidate if board tool

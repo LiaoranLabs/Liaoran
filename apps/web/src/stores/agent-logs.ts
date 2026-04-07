@@ -10,8 +10,8 @@ interface AgentLogState {
   pendingCardIds: Set<string>;
   /** Card IDs that have an agent actively running */
   runningCardIds: Set<string>;
-  /** Card IDs where the agent failed, with error message */
-  failedCards: Map<string, string>;
+  /** Card IDs where the agent failed, with error and agentId */
+  failedCards: Map<string, { error: string; agentId: string }>;
 
   addLog: (taskId: string, entry: AgentStepLog) => void;
   openTerminal: (taskId: string) => void;
@@ -20,7 +20,7 @@ interface AgentLogState {
   markCardPending: (cardId: string) => void;
   markCardRunning: (cardId: string) => void;
   markCardStopped: (cardId: string) => void;
-  markCardFailed: (cardId: string, error: string) => void;
+  markCardFailed: (cardId: string, error: string, agentId: string) => void;
   clearCardFailed: (cardId: string) => void;
   resetAgentStatus: () => void;
 }
@@ -71,14 +71,14 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       nextRunning.delete(cardId);
       return { pendingCardIds: nextPending, runningCardIds: nextRunning };
     }),
-  markCardFailed: (cardId, error) =>
+  markCardFailed: (cardId, error, agentId) =>
     set((s) => {
       const nextPending = new Set(s.pendingCardIds);
       nextPending.delete(cardId);
       const nextRunning = new Set(s.runningCardIds);
       nextRunning.delete(cardId);
       const nextFailed = new Map(s.failedCards);
-      nextFailed.set(cardId, error);
+      nextFailed.set(cardId, { error, agentId });
       return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed };
     }),
   clearCardFailed: (cardId) =>

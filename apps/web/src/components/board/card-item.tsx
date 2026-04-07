@@ -4,7 +4,8 @@ import { useUiStore } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Bot, Clock, Calendar, Link2 } from "lucide-react";
+import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw } from "lucide-react";
+import { api } from "@/api/client";
 
 function parseJsonArray(value: string | null | undefined): string[] {
   if (!value) return [];
@@ -51,7 +52,8 @@ export function CardItem({ card }: { card: Card }) {
   const blocksIds = parseJsonArray(card.blocks);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
   const isAgentRunning = useAgentLogStore((s) => s.runningCardIds.has(card.id));
-  const agentError = useAgentLogStore((s) => s.failedCards.get(card.id));
+  const failedInfo = useAgentLogStore((s) => s.failedCards.get(card.id));
+  const agentError = failedInfo?.error;
 
   const {
     attributes,
@@ -114,7 +116,22 @@ export function CardItem({ card }: { card: Card }) {
         <p className="mt-1 text-[11px] text-red-400 line-clamp-2">{card.blockerReason}</p>
       )}
       {agentError && (
-        <p className="mt-1 text-[11px] text-red-400 line-clamp-2">Agent failed: {agentError}</p>
+        <div className="mt-1 flex items-start gap-1.5">
+          <p className="flex-1 text-[11px] text-red-400 line-clamp-2">Agent failed: {agentError}</p>
+          {failedInfo?.agentId && (
+            <button
+              className="shrink-0 rounded p-0.5 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+              title="Retry agent"
+              onClick={(e) => {
+                e.stopPropagation();
+                useAgentLogStore.getState().clearCardFailed(card.id);
+                api.post(`/agents/${failedInfo.agentId}/run`, { cardId: card.id });
+              }}
+            >
+              <RotateCw className="h-3 w-3" />
+            </button>
+          )}
+        </div>
       )}
       {(blockedByIds.length > 0 || blocksIds.length > 0) && (
         <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
