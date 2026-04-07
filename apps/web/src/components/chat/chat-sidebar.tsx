@@ -292,8 +292,16 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
 // ─── Right Sidebar ────────────────────────────────────────
 
 export function ChatSidebar() {
+  const { projectId: routeProjectId } = useParams();
   const activeChat = useChatStore((s) => s.activeChat);
   const closeChat = useChatStore((s) => s.closeChat);
+
+  // Auto-close chat when navigating to a different project
+  useEffect(() => {
+    if (activeChat && routeProjectId && routeProjectId !== activeChat.projectId) {
+      closeChat();
+    }
+  }, [routeProjectId, activeChat, closeChat]);
 
   if (!activeChat) return null;
 
