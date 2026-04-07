@@ -36,6 +36,7 @@ export function useUpdateProject() {
     }: {
       projectId: string;
       name?: string;
+      description?: string | null;
       backgroundUrl?: string | null;
       pmAgentId?: string | null;
       workspacePath?: string | null;

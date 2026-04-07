@@ -40,6 +40,7 @@ export type UserPublic = z.infer<typeof UserPublicSchema>;
 export const ProjectSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
+  description: z.string().nullable(),
   backgroundUrl: z.string().nullable(),
   pmAgentId: z.string().nullable(),
   archivedAt: z.coerce.date().nullable(),
@@ -192,10 +193,12 @@ export type Action = z.infer<typeof ActionSchema>;
 
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
+  description: z.string().max(2000).nullable().optional(),
 });
 
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(255).optional(),
+  description: z.string().max(2000).nullable().optional(),
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),

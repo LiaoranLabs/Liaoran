@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProject, useUpdateProject } from "@/hooks/use-projects";
 import {
@@ -152,18 +153,21 @@ export default function ProjectSettingsPage() {
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [backgroundUrl, setBackgroundUrl] = useState("");
 
   useEffect(() => {
     setName(project?.name ?? "");
+    setDescription(project?.description ?? "");
     setBackgroundUrl(project?.backgroundUrl ?? "");
-  }, [project?.name, project?.backgroundUrl]);
+  }, [project?.name, project?.description, project?.backgroundUrl]);
 
   if (!projectId) return null;
   if (isLoading || !project) return <SettingsLoading />;
 
   const dirty =
     name.trim() !== project.name ||
+    (description.trim() || "") !== (project.description ?? "") ||
     (backgroundUrl.trim() || "") !== (project.backgroundUrl ?? "");
 
   return (
@@ -220,6 +224,19 @@ export default function ProjectSettingsPage() {
               />
             </div>
           </div>
+          <div className="space-y-2">
+            <Label htmlFor="project-description">Description</Label>
+            <Textarea
+              id="project-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe the project goals, tech stack, and context so AI agents understand what they're working on..."
+              rows={4}
+            />
+            <p className="text-xs text-muted-foreground">
+              This description is shown to AI agents when they view the project, helping them understand the codebase and goals.
+            </p>
+          </div>
           <div className="flex justify-end">
             <Button
               disabled={!dirty || updateProject.isPending}
@@ -227,7 +244,8 @@ export default function ProjectSettingsPage() {
                 updateProject.mutate({
                   projectId,
                   name: name.trim(),
-                  backgroundUrl: backgroundUrl.trim() ? backgroundUrl.trim() : null,
+                  description: description.trim() || null,
+                  backgroundUrl: backgroundUrl.trim() || null,
                 })
               }
             >
