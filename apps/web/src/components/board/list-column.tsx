@@ -10,7 +10,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   SortableContext,
   useSortable,
@@ -161,7 +160,7 @@ export function ListColumn({ list }: { list: List }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <ScrollArea className="flex-1 px-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2">
         <div
           ref={setDroppableRef}
           className={`transition-colors ${isOver ? "bg-accent/30 rounded" : ""}`}
@@ -177,7 +176,7 @@ export function ListColumn({ list }: { list: List }) {
             </div>
           </SortableContext>
         </div>
-      </ScrollArea>
+      </div>
       <div className="p-2">
         <AddCard listId={list.id} existingCards={cards} />
       </div>

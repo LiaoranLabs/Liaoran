@@ -7,6 +7,7 @@ import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, Loader2, Send, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "react-router";
 
 const EMPTY_ENTRIES: ChatEntry[] = [];
 
@@ -134,8 +135,10 @@ function EntryView({ entry }: { entry: ChatEntry }) {
 
 function ChatContent({ projectId, agentId, agentName }: { projectId: string; agentId: string; agentName: string }) {
   const queryClient = useQueryClient();
+  const { boardId: routeBoardId } = useParams();
   const { data: boards } = useBoards(projectId);
   const firstBoardId = boards?.[0]?.id;
+  const currentBoardId = routeBoardId || firstBoardId;
 
   const sessionKey = `${projectId}:${agentId}`;
   const entries = useChatStore((s) => s.sessions[sessionKey]?.entries) ?? EMPTY_ENTRIES;
@@ -186,7 +189,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, boardId: currentBoardId }),
       });
 
       if (!response.ok) {
