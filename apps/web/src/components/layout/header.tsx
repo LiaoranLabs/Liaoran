@@ -37,7 +37,7 @@ export function Header() {
   const openChat = useChatStore((s) => s.openChat);
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-border bg-card/50 px-4 backdrop-blur-sm">
+    <header className="flex h-12 items-center justify-between border-b border-[rgba(255,255,255,0.05)] bg-[#0f1011] px-4">
       <div className="flex items-center gap-3">
         <Tooltip>
           <TooltipTrigger asChild>
@@ -48,10 +48,10 @@ export function Header() {
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
         <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-            <span className="text-sm font-bold text-primary">L</span>
+          <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#5e6ad2]">
+            <span className="text-xs font-[590] text-white">L</span>
           </div>
-          <span className="text-lg font-semibold">Liaoran</span>
+          <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
         </div>
       </div>
       <div className="flex items-center gap-2">

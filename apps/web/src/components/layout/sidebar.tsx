@@ -42,7 +42,7 @@ function ProjectItem({
       <div className="flex items-center">
         <button
           onClick={onToggle}
-          className="rounded p-1 hover:bg-accent"
+          className="rounded-[4px] p-1 hover:bg-[rgba(255,255,255,0.04)]"
         >
           <ChevronRight
             className={cn(
@@ -54,10 +54,10 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}`}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent",
+            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#f7f8f8]",
             currentProjectId === project.id &&
               !currentBoardId &&
-              "bg-primary/10 font-medium text-primary"
+              "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
           )}
         >
           <FolderKanban className="h-4 w-4" />
@@ -71,8 +71,8 @@ function ProjectItem({
               key={board.id}
               to={`/projects/${project.id}/boards/${board.id}`}
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1 text-sm transition-colors hover:bg-accent",
-                currentBoardId === board.id && "bg-primary/10 font-medium text-primary"
+                "flex items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] font-[510] text-[#8a8f98] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#d0d6e0]",
+                currentBoardId === board.id && "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
               )}
             >
               <LayoutDashboard className="h-3 w-3" />
@@ -119,12 +119,12 @@ export function Sidebar() {
   if (!sidebarOpen) return null;
 
   return (
-    <aside className="flex w-64 flex-col border-r border-border bg-sidebar-background">
+    <aside className="flex w-60 flex-col border-r border-[rgba(255,255,255,0.05)] bg-[#0f1011]">
       <ScrollArea className="flex-1">
         <div className="p-3">
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-xs font-medium uppercase text-muted-foreground">
+              <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
                 Projects
               </span>
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -182,15 +182,15 @@ export function Sidebar() {
           </div>
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-xs font-medium uppercase text-muted-foreground">
+              <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
                 Agent Templates
               </span>
             </div>
             <Link
               to="/agents"
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent",
-                pathname === "/agents" && "bg-primary/10 font-medium text-primary"
+                "flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#f7f8f8]",
+                pathname === "/agents" && "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
               )}
             >
               <Bot className="h-4 w-4" />
