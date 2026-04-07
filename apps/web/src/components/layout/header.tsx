@@ -51,7 +51,7 @@ export function Header() {
           <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
             <span className="text-sm font-bold text-primary">L</span>
           </div>
-          <h1 className="text-lg font-semibold">Liaoran</h1>
+          <span className="text-lg font-semibold">Liaoran</span>
         </div>
       </div>
       <div className="flex items-center gap-2">
