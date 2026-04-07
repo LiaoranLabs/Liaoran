@@ -158,6 +158,20 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
     }
   }, [firstBoardId]);
 
+  // When the board changes, inject a context-switch notice into the conversation
+  const prevBoardId = useRef(currentBoardId);
+  useEffect(() => {
+    if (!currentBoardId || currentBoardId === prevBoardId.current) return;
+    prevBoardId.current = currentBoardId;
+    const boardName = boards?.find((b) => b.id === currentBoardId)?.name;
+    if (boardName && entries.length > 0) {
+      storeSetEntries(projectId, agentId, [
+        ...entries,
+        { type: "text", role: "user", content: `[Switched to board: ${boardName}]` },
+      ]);
+    }
+  }, [currentBoardId, boards]);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
