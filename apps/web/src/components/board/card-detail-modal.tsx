@@ -460,7 +460,7 @@ export function CardDetailModal() {
               }}
               disabled={isLocked}
             >
-              <SelectTrigger className="h-7 w-[140px]">
+              <SelectTrigger className="h-7 w-[160px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
