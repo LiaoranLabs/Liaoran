@@ -79,11 +79,13 @@ function handleMessage(
   msg: WsServerMessage,
   queryClient: ReturnType<typeof useQueryClient>
 ) {
-  // Track agent running state on cards
-  if (msg.type === "agent.started" && "cardId" in msg) {
-    useAgentLogStore.getState().markCardRunning(msg.cardId as string);
-  } else if ((msg.type === "agent.completed" || msg.type === "agent.failed") && "cardId" in msg) {
-    useAgentLogStore.getState().markCardStopped(msg.cardId as string);
+  // Track agent pending/running state on cards
+  if (msg.type === "agent.queued") {
+    useAgentLogStore.getState().markCardPending(msg.cardId);
+  } else if (msg.type === "agent.started") {
+    useAgentLogStore.getState().markCardRunning(msg.cardId);
+  } else if (msg.type === "agent.completed" || msg.type === "agent.failed") {
+    useAgentLogStore.getState().markCardStopped(msg.cardId);
   }
 
   // Handle agent.log specially — store the log entry + invalidate if board tool

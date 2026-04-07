@@ -6,6 +6,8 @@ interface AgentLogState {
   logs: Record<string, AgentStepLog[]>;
   /** Currently open terminal taskId */
   terminalTaskId: string | null;
+  /** Card IDs that have an agent task queued (pending) */
+  pendingCardIds: Set<string>;
   /** Card IDs that have an agent actively running */
   runningCardIds: Set<string>;
 
@@ -13,6 +15,7 @@ interface AgentLogState {
   openTerminal: (taskId: string) => void;
   closeTerminal: () => void;
   clearLogs: (taskId: string) => void;
+  markCardPending: (cardId: string) => void;
   markCardRunning: (cardId: string) => void;
   markCardStopped: (cardId: string) => void;
 }
@@ -20,6 +23,7 @@ interface AgentLogState {
 export const useAgentLogStore = create<AgentLogState>((set) => ({
   logs: {},
   terminalTaskId: null,
+  pendingCardIds: new Set(),
   runningCardIds: new Set(),
 
   addLog: (taskId, entry) =>
@@ -37,16 +41,26 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       const { [taskId]: _, ...rest } = s.logs;
       return { logs: rest };
     }),
+  markCardPending: (cardId) =>
+    set((s) => {
+      const next = new Set(s.pendingCardIds);
+      next.add(cardId);
+      return { pendingCardIds: next };
+    }),
   markCardRunning: (cardId) =>
     set((s) => {
-      const next = new Set(s.runningCardIds);
-      next.add(cardId);
-      return { runningCardIds: next };
+      const nextPending = new Set(s.pendingCardIds);
+      nextPending.delete(cardId);
+      const nextRunning = new Set(s.runningCardIds);
+      nextRunning.add(cardId);
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning };
     }),
   markCardStopped: (cardId) =>
     set((s) => {
-      const next = new Set(s.runningCardIds);
-      next.delete(cardId);
-      return { runningCardIds: next };
+      const nextPending = new Set(s.pendingCardIds);
+      nextPending.delete(cardId);
+      const nextRunning = new Set(s.runningCardIds);
+      nextRunning.delete(cardId);
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning };
     }),
 }));
