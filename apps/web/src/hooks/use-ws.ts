@@ -107,6 +107,7 @@ function handleMessage(
 }
 
 export function joinBoard(boardId: string) {
+  useAgentLogStore.getState().resetAgentStatus();
   useWsStore.getState().setCurrentBoardId(boardId);
   if (ws?.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: "join", boardId }));

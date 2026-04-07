@@ -14,8 +14,7 @@ import {
 import {
   useAgentSkills,
   useAgentSkill,
-  useCreateAgentSkill,
-  useUpdateAgentSkill,
+  useUpsertAgentSkill,
   useDeleteAgentSkill,
   type AgentSkillEntry,
 } from "@/hooks/use-agent-skills";
@@ -212,8 +211,7 @@ function SkillFormDialog({
   const [whenToUse, setWhenToUse] = useState(existing?.whenToUse ?? "");
   const [content, setContent] = useState("");
 
-  const createMutation = useCreateAgentSkill(agentId, projectId);
-  const updateMutation = useUpdateAgentSkill(agentId, projectId);
+  const upsertMutation = useUpsertAgentSkill(agentId, projectId);
 
   // If editing, load full content
   const { data: fullSkill } = useAgentSkill(
@@ -233,14 +231,10 @@ function SkillFormDialog({
 
   const handleSubmit = () => {
     const data = { name, description, whenToUse: whenToUse || undefined, content };
-    if (existing) {
-      updateMutation.mutate(data, { onSuccess: onClose });
-    } else {
-      createMutation.mutate(data, { onSuccess: onClose });
-    }
+    upsertMutation.mutate(data, { onSuccess: onClose });
   };
 
-  const isPending = createMutation.isPending || updateMutation.isPending;
+  const isPending = upsertMutation.isPending;
 
   return (
     <Dialog open onOpenChange={onClose}>

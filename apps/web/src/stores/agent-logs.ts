@@ -22,6 +22,7 @@ interface AgentLogState {
   markCardStopped: (cardId: string) => void;
   markCardFailed: (cardId: string, error: string) => void;
   clearCardFailed: (cardId: string) => void;
+  resetAgentStatus: () => void;
 }
 
 export const useAgentLogStore = create<AgentLogState>((set) => ({
@@ -86,4 +87,6 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       nextFailed.delete(cardId);
       return { failedCards: nextFailed };
     }),
+  resetAgentStatus: () =>
+    set({ pendingCardIds: new Set(), runningCardIds: new Set(), failedCards: new Map() }),
 }));
