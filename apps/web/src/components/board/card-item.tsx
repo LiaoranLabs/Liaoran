@@ -47,6 +47,8 @@ const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
 
 export function CardItem({ card }: { card: Card }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const blockedByIds = parseJsonArray(card.blockedBy);
+  const blocksIds = parseJsonArray(card.blocks);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
   const isAgentRunning = useAgentLogStore((s) => s.runningCardIds.has(card.id));
   const agentError = useAgentLogStore((s) => s.failedCards.get(card.id));
@@ -114,14 +116,14 @@ export function CardItem({ card }: { card: Card }) {
       {agentError && (
         <p className="mt-1 text-[11px] text-red-400 line-clamp-2">Agent failed: {agentError}</p>
       )}
-      {(parseJsonArray(card.blockedBy).length > 0 || parseJsonArray(card.blocks).length > 0) && (
+      {(blockedByIds.length > 0 || blocksIds.length > 0) && (
         <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
           <Link2 className="h-3 w-3" />
-          {parseJsonArray(card.blockedBy).length > 0 && (
-            <span className="text-orange-400">← {parseJsonArray(card.blockedBy).length} blocker{parseJsonArray(card.blockedBy).length !== 1 ? "s" : ""}</span>
+          {blockedByIds.length > 0 && (
+            <span className="text-orange-400">← {blockedByIds.length} blocker{blockedByIds.length !== 1 ? "s" : ""}</span>
           )}
-          {parseJsonArray(card.blocks).length > 0 && (
-            <span className="text-blue-400">→ blocks {parseJsonArray(card.blocks).length}</span>
+          {blocksIds.length > 0 && (
+            <span className="text-blue-400">→ blocks {blocksIds.length}</span>
           )}
         </div>
       )}
