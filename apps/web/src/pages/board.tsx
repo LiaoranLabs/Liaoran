@@ -23,8 +23,9 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Archive } from "lucide-react";
+import { Archive, LayoutList } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import type { Card } from "@liaoran/shared";
@@ -35,7 +36,7 @@ export default function BoardPage() {
   const { data: boards } = useBoards(projectId ?? "");
   const board = boards?.find((b) => b.id === boardId);
   const [showArchived, setShowArchived] = useState(false);
-  const { data: lists = [] } = useLists(boardId ?? "", showArchived);
+  const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<Card | null>(null);
@@ -192,6 +193,29 @@ export default function BoardPage() {
     );
   }
 
+  if (listsLoading) {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex items-center justify-between px-4 py-3">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-8 w-32" />
+        </div>
+        <div className="flex flex-1 gap-3 p-4">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="flex w-72 shrink-0 flex-col rounded-[8px] border border-[rgba(255,255,255,0.05)] bg-[rgba(255,255,255,0.02)] p-3">
+              <Skeleton className="mb-3 h-5 w-24" />
+              <div className="space-y-2">
+                <Skeleton className="h-16 w-full rounded-[8px]" />
+                <Skeleton className="h-12 w-full rounded-[8px]" />
+                <Skeleton className="h-14 w-full rounded-[8px]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between">
@@ -207,6 +231,16 @@ export default function BoardPage() {
           </Button>
         </div>
       </div>
+      {lists.length === 0 && !listsLoading ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3">
+          <LayoutList className="h-10 w-10 text-muted-foreground" />
+          <p className="text-lg font-medium">No lists yet</p>
+          <p className="text-sm text-muted-foreground">
+            Create your first list to start organizing tasks.
+          </p>
+          <AddList boardId={boardId!} existingLists={lists} />
+        </div>
+      ) : (
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -227,12 +261,16 @@ export default function BoardPage() {
         </div>
         <DragOverlay>
           {activeCard ? (
-            <div className="w-72 rounded-lg border border-primary/20 bg-card p-3 shadow-xl shadow-primary/5">
-              <p className="text-sm">{activeCard.name}</p>
+            <div className="w-72 rotate-[2deg] scale-105 rounded-[8px] border border-primary/30 bg-card p-3 shadow-2xl shadow-primary/10 transition-transform">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                <p className="flex-1 text-sm font-medium">{activeCard.name}</p>
+              </div>
             </div>
           ) : null}
         </DragOverlay>
       </DndContext>
+      )}
       <CardDetailModal />
     </div>
   );

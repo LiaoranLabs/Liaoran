@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import type { AgentStepLog } from "@/hooks/use-agents";
 
+const TERMINAL_TASK_KEY = "liaoran:terminalTaskId";
+
+function persistTerminalTaskId(taskId: string | null) {
+  if (taskId) {
+    sessionStorage.setItem(TERMINAL_TASK_KEY, taskId);
+  } else {
+    sessionStorage.removeItem(TERMINAL_TASK_KEY);
+  }
+}
+
 interface AgentLogState {
   /** taskId → live log entries */
   logs: Record<string, AgentStepLog[]>;
@@ -27,7 +37,7 @@ interface AgentLogState {
 
 export const useAgentLogStore = create<AgentLogState>((set) => ({
   logs: {},
-  terminalTaskId: null,
+  terminalTaskId: sessionStorage.getItem(TERMINAL_TASK_KEY),
   pendingCardIds: new Set(),
   runningCardIds: new Set(),
   failedCards: new Map(),
@@ -40,8 +50,14 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       },
     })),
 
-  openTerminal: (taskId) => set({ terminalTaskId: taskId }),
-  closeTerminal: () => set({ terminalTaskId: null }),
+  openTerminal: (taskId) => {
+    persistTerminalTaskId(taskId);
+    set({ terminalTaskId: taskId });
+  },
+  closeTerminal: () => {
+    persistTerminalTaskId(null);
+    set({ terminalTaskId: null });
+  },
   clearLogs: (taskId) =>
     set((s) => {
       const { [taskId]: _, ...rest } = s.logs;

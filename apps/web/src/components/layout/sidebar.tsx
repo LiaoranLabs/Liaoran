@@ -116,10 +116,13 @@ export function Sidebar() {
     });
   }
 
-  if (!sidebarOpen) return null;
-
   return (
-    <aside className="flex w-60 flex-col border-r border-[rgba(255,255,255,0.05)] bg-[#0f1011]">
+    <aside
+      className={cn(
+        "flex flex-col border-r border-[rgba(255,255,255,0.05)] bg-[#0f1011] transition-[width,opacity] duration-200 ease-out overflow-hidden",
+        sidebarOpen ? "w-60 opacity-100" : "w-0 opacity-0 border-r-0"
+      )}
+    >
       <ScrollArea className="flex-1">
         <div className="p-3">
           <div className="mb-4">

@@ -19,6 +19,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
 import { Archive, MoreHorizontal, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 
@@ -27,6 +28,7 @@ export function ListColumn({ list }: { list: List }) {
   const updateList = useUpdateList();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -146,13 +148,7 @@ export function ListColumn({ list }: { list: List }) {
                 Unarchive
               </DropdownMenuItem>
             ) : (
-              <DropdownMenuItem
-                onSelect={() => {
-                  if (confirm(`Archive list "${list.name}" and all its cards?`)) {
-                    updateList.mutate({ listId: list.id, archived: true });
-                  }
-                }}
-              >
+              <DropdownMenuItem onSelect={() => setConfirmArchive(true)}>
                 <Archive className="h-4 w-4" />
                 Archive
               </DropdownMenuItem>
@@ -163,7 +159,7 @@ export function ListColumn({ list }: { list: List }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2">
         <div
           ref={setDroppableRef}
-          className={`transition-colors ${isOver ? "bg-accent/30 rounded" : ""}`}
+          className={`transition-all duration-200 rounded ${isOver ? "bg-primary/10 ring-1 ring-primary/20" : ""}`}
         >
           <SortableContext
             items={cards.map((c) => c.id)}
@@ -180,6 +176,14 @@ export function ListColumn({ list }: { list: List }) {
       <div className="p-2">
         <AddCard listId={list.id} existingCards={cards} />
       </div>
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        title="Archive list"
+        description={`Archive "${list.name}" and all its cards? You can unarchive later.`}
+        confirmLabel="Archive"
+        onConfirm={() => updateList.mutate({ listId: list.id, archived: true })}
+      />
     </div>
   );
 }

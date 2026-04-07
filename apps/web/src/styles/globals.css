@@ -78,6 +78,28 @@ body {
   background: rgba(255, 255, 255, 0.18);
 }
 
+/* Smooth focus transitions for all interactive elements */
+:focus-visible {
+  transition: outline-offset 150ms ease-out;
+  outline-offset: 2px;
+}
+
+/* Subtle fade-in for dynamically added content */
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 200ms ease-out;
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,

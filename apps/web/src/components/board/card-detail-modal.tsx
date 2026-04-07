@@ -612,7 +612,10 @@ export function CardDetailModal() {
                     const isBot = !!(user as { isBot?: number }).isBot;
                     return (
                       <SelectItem key={user.id} value={user.id}>
-                        {isBot && "🤖 "}{user.name}
+                        <span className="flex items-center gap-1.5">
+                          {isBot && <Bot className="h-3 w-3 text-primary" />}
+                          {user.name}
+                        </span>
                       </SelectItem>
                     );
                   })}

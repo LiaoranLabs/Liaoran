@@ -109,8 +109,8 @@ export default function ProjectsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects?.map((project) => (
-            <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className={`group rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] transition-all duration-150 hover:bg-[rgba(255,255,255,0.04)] ${project.archivedAt ? "opacity-50" : ""}`}>
+            <Link key={project.id} to={`/projects/${project.id}`} className="cursor-pointer">
+              <Card className={`group rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] transition-all duration-200 hover:bg-[rgba(255,255,255,0.05)] hover:border-[rgba(255,255,255,0.14)] hover:shadow-lg hover:shadow-black/20 ${project.archivedAt ? "opacity-50" : ""}`}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2 text-[#f7f8f8]">
                     <FolderKanban className="h-5 w-5 text-[#7170ff]/70" />
