@@ -1,4 +1,5 @@
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
+import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -128,6 +129,8 @@ function EditAgentDialog({
           </div>
           <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>Save</Button>
         </form>
+        <hr className="my-2 border-border" />
+        <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
         <hr className="my-2 border-border" />
         <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
       </DialogContent>
