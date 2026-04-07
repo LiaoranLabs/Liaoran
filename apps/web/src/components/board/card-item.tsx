@@ -92,7 +92,7 @@ export function CardItem({ card }: { card: Card }) {
           className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
           title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
-        <p className="flex-1 text-sm">{card.name}</p>
+        <p className="flex-1 text-sm font-medium">{card.name}</p>
         {isAgentRunning && (
           <span className="flex items-center gap-1 shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-amber-500" title="Agent running">
             <Bot className="h-3 w-3 animate-pulse" />
