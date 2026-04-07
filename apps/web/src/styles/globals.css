@@ -12,8 +12,8 @@
   --color-popover: #12121a;
   --color-popover-foreground: #ececef;
 
-  /* Brand accent — indigo for productivity/kanban */
-  --color-primary: #6366f1;
+  /* Brand accent — teal for a distinctive, calm productivity feel */
+  --color-primary: #14b8a6;
   --color-primary-foreground: #ffffff;
 
   /* Secondary surfaces — interactive hover states */
@@ -32,12 +32,12 @@
   /* Visible borders with blue tint */
   --color-border: #232334;
   --color-input: #232334;
-  --color-ring: #6366f1;
+  --color-ring: #14b8a6;
 
   /* Sidebar-specific tokens */
   --color-sidebar-background: #0c0c14;
   --color-sidebar-foreground: #ececef;
-  --color-sidebar-primary: #6366f1;
+  --color-sidebar-primary: #14b8a6;
   --color-sidebar-primary-foreground: #ffffff;
   --color-sidebar-accent: #1c1c28;
   --color-sidebar-accent-foreground: #ececef;
