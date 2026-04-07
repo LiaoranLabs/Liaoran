@@ -97,7 +97,7 @@ export function ListColumn({ list }: { list: List }) {
     <div
       ref={setSortableRef}
       style={style}
-      className={`flex h-full w-72 shrink-0 flex-col rounded-xl border border-border bg-card ${list.archivedAt ? "opacity-50" : ""}`}
+      className={`flex h-full w-72 shrink-0 flex-col rounded-[8px] border border-[rgba(255,255,255,0.05)] bg-[rgba(255,255,255,0.02)] ${list.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-1 px-3 py-2">
         {editing ? (

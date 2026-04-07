@@ -214,7 +214,7 @@ export default function BoardPage() {
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex flex-1 gap-4 overflow-x-auto p-4">
+        <div className="flex flex-1 gap-3 overflow-x-auto p-4">
           <SortableContext
             items={lists.map((l) => l.id)}
             strategy={horizontalListSortingStrategy}

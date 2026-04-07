@@ -110,17 +110,17 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects?.map((project) => (
             <Link key={project.id} to={`/projects/${project.id}`}>
-              <Card className={`group transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5 ${project.archivedAt ? "opacity-50" : ""}`}>
+              <Card className={`group rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] transition-all duration-150 hover:bg-[rgba(255,255,255,0.04)] ${project.archivedAt ? "opacity-50" : ""}`}>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <FolderKanban className="h-5 w-5 text-primary/70" />
+                  <CardTitle className="flex items-center gap-2 text-[#f7f8f8]">
+                    <FolderKanban className="h-5 w-5 text-[#7170ff]/70" />
                     {project.name}
                     {project.archivedAt && (
                       <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
                     )}
                   </CardTitle>
                   {project.description && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">{project.description}</p>
+                    <p className="text-sm text-[#8a8f98] line-clamp-2">{project.description}</p>
                   )}
                 </CardHeader>
               </Card>

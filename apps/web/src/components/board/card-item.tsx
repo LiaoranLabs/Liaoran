@@ -38,12 +38,12 @@ function CardLabels({ cardId }: { cardId: string }) {
   );
 }
 
-const STATUS_STYLES: Record<string, { dot: string; label: string; border: string }> = {
-  draft:       { dot: "bg-zinc-500", label: "Draft", border: "border-l-zinc-500/30" },
-  ready:       { dot: "bg-blue-500", label: "Ready", border: "border-l-blue-500/40" },
-  in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress", border: "border-l-amber-500/50" },
-  blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked", border: "border-l-red-500/50" },
-  done:        { dot: "bg-green-500", label: "Done", border: "border-l-green-500/40" },
+const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
+  draft:       { dot: "bg-[#62666d]", label: "Draft" },
+  ready:       { dot: "bg-[#5e6ad2]", label: "Ready" },
+  in_progress: { dot: "bg-[#27a644] animate-pulse", label: "In Progress" },
+  blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked" },
+  done:        { dot: "bg-[#10b981]", label: "Done" },
 };
 
 export function CardItem({ card }: { card: Card }) {
@@ -85,7 +85,7 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
-      className={`cursor-pointer rounded-lg border border-l-2 bg-background p-3 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${STATUS_STYLES[card.status ?? "draft"]?.border ?? ""} ${agentError ? "border-red-500/50 shadow-red-500/10" : isAgentRunning ? "border-amber-500/50 shadow-amber-500/10" : isAgentPending ? "border-blue-500/30" : "border-border hover:border-primary/20"} ${card.archivedAt ? "opacity-50" : ""}`}
+      className={`cursor-pointer rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] p-3 transition-all duration-150 hover:bg-[rgba(255,255,255,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 ${agentError ? "border-red-500/40" : isAgentRunning ? "border-[#27a644]/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
