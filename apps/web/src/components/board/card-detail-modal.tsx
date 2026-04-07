@@ -449,7 +449,7 @@ export function CardDetailModal() {
 
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+      <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{card.name}</DialogTitle>
           <div className="flex items-center gap-2 mt-1">
