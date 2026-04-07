@@ -6,16 +6,21 @@ interface AgentLogState {
   logs: Record<string, AgentStepLog[]>;
   /** Currently open terminal taskId */
   terminalTaskId: string | null;
+  /** Card IDs that have an agent actively running */
+  runningCardIds: Set<string>;
 
   addLog: (taskId: string, entry: AgentStepLog) => void;
   openTerminal: (taskId: string) => void;
   closeTerminal: () => void;
   clearLogs: (taskId: string) => void;
+  markCardRunning: (cardId: string) => void;
+  markCardStopped: (cardId: string) => void;
 }
 
 export const useAgentLogStore = create<AgentLogState>((set) => ({
   logs: {},
   terminalTaskId: null,
+  runningCardIds: new Set(),
 
   addLog: (taskId, entry) =>
     set((s) => ({
@@ -31,5 +36,17 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
     set((s) => {
       const { [taskId]: _, ...rest } = s.logs;
       return { logs: rest };
+    }),
+  markCardRunning: (cardId) =>
+    set((s) => {
+      const next = new Set(s.runningCardIds);
+      next.add(cardId);
+      return { runningCardIds: next };
+    }),
+  markCardStopped: (cardId) =>
+    set((s) => {
+      const next = new Set(s.runningCardIds);
+      next.delete(cardId);
+      return { runningCardIds: next };
     }),
 }));

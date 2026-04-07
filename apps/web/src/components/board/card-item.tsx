@@ -1,9 +1,10 @@
 import type { Card } from "@liaoran/shared";
 import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
+import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Calendar, Link2 } from "lucide-react";
+import { Bot, Calendar, Link2 } from "lucide-react";
 
 function parseJsonArray(value: string | null | undefined): string[] {
   if (!value) return [];
@@ -46,6 +47,7 @@ const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
 
 export function CardItem({ card }: { card: Card }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const isAgentRunning = useAgentLogStore((s) => s.runningCardIds.has(card.id));
 
   const {
     attributes,
@@ -77,14 +79,19 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
-      className={`cursor-pointer rounded-lg border border-border bg-background p-3 shadow-sm transition-all duration-150 hover:border-primary/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${card.archivedAt ? "opacity-50" : ""}`}
+      className={`cursor-pointer rounded-lg border bg-background p-3 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isAgentRunning ? "border-amber-500/50 shadow-amber-500/10" : "border-border hover:border-primary/20"} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
           className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
           title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
-        <p className="text-sm">{card.name}</p>
+        <p className="flex-1 text-sm">{card.name}</p>
+        {isAgentRunning && (
+          <span className="flex items-center gap-1 shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-amber-500" title="Agent working">
+            <Bot className="h-3 w-3 animate-pulse" />
+          </span>
+        )}
         {card.archivedAt && (
           <span className="text-[10px] text-muted-foreground">(archived)</span>
         )}
