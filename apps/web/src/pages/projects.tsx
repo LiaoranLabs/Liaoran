@@ -119,6 +119,9 @@ export default function ProjectsPage() {
                       <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
                     )}
                   </CardTitle>
+                  {project.description && (
+                    <p className="text-sm text-muted-foreground line-clamp-2">{project.description}</p>
+                  )}
                 </CardHeader>
               </Card>
             </Link>
