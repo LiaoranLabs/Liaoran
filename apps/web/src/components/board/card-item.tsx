@@ -4,7 +4,7 @@ import { useUiStore } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Bot, Clock, Calendar, Link2 } from "lucide-react";
+import { AlertTriangle, Bot, Clock, Calendar, Link2 } from "lucide-react";
 
 function parseJsonArray(value: string | null | undefined): string[] {
   if (!value) return [];
@@ -49,6 +49,7 @@ export function CardItem({ card }: { card: Card }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
   const isAgentRunning = useAgentLogStore((s) => s.runningCardIds.has(card.id));
+  const agentError = useAgentLogStore((s) => s.failedCards.get(card.id));
 
   const {
     attributes,
@@ -80,7 +81,7 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
-      className={`cursor-pointer rounded-lg border bg-background p-3 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${isAgentRunning ? "border-amber-500/50 shadow-amber-500/10" : isAgentPending ? "border-blue-500/30" : "border-border hover:border-primary/20"} ${card.archivedAt ? "opacity-50" : ""}`}
+      className={`cursor-pointer rounded-lg border bg-background p-3 shadow-sm transition-all duration-150 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${agentError ? "border-red-500/50 shadow-red-500/10" : isAgentRunning ? "border-amber-500/50 shadow-amber-500/10" : isAgentPending ? "border-blue-500/30" : "border-border hover:border-primary/20"} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
@@ -98,12 +99,20 @@ export function CardItem({ card }: { card: Card }) {
             <Clock className="h-3 w-3" />
           </span>
         )}
+        {agentError && (
+          <span className="flex items-center gap-1 shrink-0 rounded-full bg-red-500/10 px-1.5 py-0.5 text-red-500" title={agentError}>
+            <AlertTriangle className="h-3 w-3" />
+          </span>
+        )}
         {card.archivedAt && (
           <span className="text-[10px] text-muted-foreground">(archived)</span>
         )}
       </div>
       {card.status === "blocked" && card.blockerReason && (
         <p className="mt-1 text-[11px] text-red-400 line-clamp-2">{card.blockerReason}</p>
+      )}
+      {agentError && (
+        <p className="mt-1 text-[11px] text-red-400 line-clamp-2">Agent failed: {agentError}</p>
       )}
       {(parseJsonArray(card.blockedBy).length > 0 || parseJsonArray(card.blocks).length > 0) && (
         <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">

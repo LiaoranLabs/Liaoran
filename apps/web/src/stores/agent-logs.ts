@@ -10,6 +10,8 @@ interface AgentLogState {
   pendingCardIds: Set<string>;
   /** Card IDs that have an agent actively running */
   runningCardIds: Set<string>;
+  /** Card IDs where the agent failed, with error message */
+  failedCards: Map<string, string>;
 
   addLog: (taskId: string, entry: AgentStepLog) => void;
   openTerminal: (taskId: string) => void;
@@ -18,6 +20,8 @@ interface AgentLogState {
   markCardPending: (cardId: string) => void;
   markCardRunning: (cardId: string) => void;
   markCardStopped: (cardId: string) => void;
+  markCardFailed: (cardId: string, error: string) => void;
+  clearCardFailed: (cardId: string) => void;
 }
 
 export const useAgentLogStore = create<AgentLogState>((set) => ({
@@ -25,6 +29,7 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
   terminalTaskId: null,
   pendingCardIds: new Set(),
   runningCardIds: new Set(),
+  failedCards: new Map(),
 
   addLog: (taskId, entry) =>
     set((s) => ({
@@ -53,7 +58,9 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       nextPending.delete(cardId);
       const nextRunning = new Set(s.runningCardIds);
       nextRunning.add(cardId);
-      return { pendingCardIds: nextPending, runningCardIds: nextRunning };
+      const nextFailed = new Map(s.failedCards);
+      nextFailed.delete(cardId);
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed };
     }),
   markCardStopped: (cardId) =>
     set((s) => {
@@ -62,5 +69,21 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       const nextRunning = new Set(s.runningCardIds);
       nextRunning.delete(cardId);
       return { pendingCardIds: nextPending, runningCardIds: nextRunning };
+    }),
+  markCardFailed: (cardId, error) =>
+    set((s) => {
+      const nextPending = new Set(s.pendingCardIds);
+      nextPending.delete(cardId);
+      const nextRunning = new Set(s.runningCardIds);
+      nextRunning.delete(cardId);
+      const nextFailed = new Map(s.failedCards);
+      nextFailed.set(cardId, error);
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed };
+    }),
+  clearCardFailed: (cardId) =>
+    set((s) => {
+      const nextFailed = new Map(s.failedCards);
+      nextFailed.delete(cardId);
+      return { failedCards: nextFailed };
     }),
 }));
