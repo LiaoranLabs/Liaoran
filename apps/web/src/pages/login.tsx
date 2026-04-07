@@ -91,9 +91,11 @@ export default function LoginPage() {
                 "Sign in"
               )}
             </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              Default: admin@liaoran.local / admin123
-            </p>
+            {window.location.hostname === "localhost" && (
+              <p className="text-center text-xs text-muted-foreground">
+                Default: admin@liaoran.local / admin123
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>
