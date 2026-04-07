@@ -41,7 +41,7 @@ function CardLabels({ cardId }: { cardId: string }) {
 const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
   draft:       { dot: "bg-[#62666d]", label: "Draft" },
   ready:       { dot: "bg-[#5e6ad2]", label: "Ready" },
-  in_progress: { dot: "bg-[#27a644] animate-pulse", label: "In Progress" },
+  in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress" },
   blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked" },
   done:        { dot: "bg-[#10b981]", label: "Done" },
 };
@@ -85,7 +85,7 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
-      className={`cursor-pointer rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] p-3 transition-all duration-200 hover:bg-[rgba(255,255,255,0.05)] hover:border-[rgba(255,255,255,0.14)] hover:shadow-md hover:shadow-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-[#27a644]/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
+      className={`cursor-pointer rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] p-3 transition-all duration-200 hover:bg-[rgba(255,255,255,0.05)] hover:border-[rgba(255,255,255,0.14)] hover:shadow-md hover:shadow-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
