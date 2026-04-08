@@ -194,7 +194,7 @@ export type Action = z.infer<typeof ActionSchema>;
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
-  agentTemplates: z.array(z.string()).optional(),
+  agentTemplateIds: z.array(z.string()).optional(),
 });
 
 export const UpdateProjectInput = z.object({
