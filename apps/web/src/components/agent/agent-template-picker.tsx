@@ -89,6 +89,12 @@ function TemplateItem({
             model={model}
             onModelChange={(m) => onOverrideChange({ provider, model: m })}
           />
+          <div className="flex flex-col gap-1">
+            <Label className="text-xs text-muted-foreground">System Prompt</Label>
+            <pre className="max-h-32 overflow-y-auto rounded-[6px] border border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.02)] p-2 text-xs text-muted-foreground whitespace-pre-wrap">
+              {template.systemPrompt}
+            </pre>
+          </div>
         </div>
       )}
     </div>
