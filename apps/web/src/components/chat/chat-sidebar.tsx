@@ -306,7 +306,7 @@ export function ChatSidebar() {
   if (!activeChat) return null;
 
   return (
-    <aside className="flex w-80 flex-col border-l border-border bg-background">
+    <aside className="flex w-96 flex-col border-l border-border bg-background">
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
         <div className="flex items-center gap-2">
