@@ -11,9 +11,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
-import { useAgentTemplates } from "@/hooks/use-agent-templates";
+import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { Badge } from "@/components/ui/badge";
-import { Archive, Bot, FolderKanban, Plus } from "lucide-react";
+import { Archive, FolderKanban, Plus } from "lucide-react";
+// Bot icon removed — now inside AgentTemplatePicker
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -38,9 +39,9 @@ export default function ProjectsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const { data: projects, isLoading } = useProjects(showArchived);
   const createProject = useCreateProject();
-  const { data: templates } = useAgentTemplates();
   const [name, setName] = useState("");
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
+  const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
   const [dialogOpen, setDialogOpen] = useState(false);
 
   function toggleTemplate(id: string) {
@@ -52,12 +53,17 @@ export default function ProjectsPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    await createProject.mutateAsync({
-      name: name.trim(),
-      agentTemplateIds: selectedTemplateIds.length > 0 ? selectedTemplateIds : undefined,
-    });
+    const agentTemplateIds = selectedTemplateIds.length > 0
+      ? selectedTemplateIds.map((id) => ({
+          id,
+          ...(templateOverrides[id]?.provider ? { provider: templateOverrides[id].provider } : {}),
+          ...(templateOverrides[id]?.model ? { model: templateOverrides[id].model } : {}),
+        }))
+      : undefined;
+    await createProject.mutateAsync({ name: name.trim(), agentTemplateIds });
     setName("");
     setSelectedTemplateIds([]);
+    setTemplateOverrides({});
     setDialogOpen(false);
   }
 
@@ -97,35 +103,12 @@ export default function ProjectsPage() {
                   autoFocus
                 />
               </div>
-              {templates && templates.length > 0 && (
-                <div className="flex flex-col gap-2">
-                  <Label className="flex items-center gap-1.5">
-                    <Bot className="h-3.5 w-3.5" />
-                    Team Agents
-                  </Label>
-                  <div className="flex flex-col gap-1.5">
-                    {templates.map((t) => (
-                      <label
-                        key={t.id}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-3 py-2 transition-colors hover:bg-[rgba(255,255,255,0.04)] has-[:checked]:border-primary/30 has-[:checked]:bg-primary/5"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedTemplateIds.includes(t.id)}
-                          onChange={() => toggleTemplate(t.id)}
-                          className="accent-primary h-3.5 w-3.5"
-                        />
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{t.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {t.persona} · {t.provider}/{t.model}
-                          </p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <AgentTemplatePicker
+                selectedIds={selectedTemplateIds}
+                onToggle={toggleTemplate}
+                overrides={templateOverrides}
+                onOverrideChange={(id, o) => setTemplateOverrides((prev) => ({ ...prev, [id]: o }))}
+              />
               <Button type="submit" disabled={createProject.isPending}>
                 Create
               </Button>

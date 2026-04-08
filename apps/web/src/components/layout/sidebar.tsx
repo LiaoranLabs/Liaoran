@@ -1,6 +1,6 @@
 import { useBoards } from "@/hooks/use-boards";
-import { useAgentTemplates } from "@/hooks/use-agent-templates";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -90,13 +90,13 @@ export function Sidebar() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const { data: projects } = useProjects();
   const createProject = useCreateProject();
-  const { data: templates } = useAgentTemplates();
   const { projectId, boardId } = useParams();
   const { pathname } = useLocation();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
+  const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
 
   useEffect(() => {
     if (projectId) {
@@ -152,12 +152,20 @@ export function Sidebar() {
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (!newProjectName.trim()) return;
+                      const agentTemplateIds = selectedTemplateIds.length > 0
+                        ? selectedTemplateIds.map((id) => ({
+                            id,
+                            ...(templateOverrides[id]?.provider ? { provider: templateOverrides[id].provider } : {}),
+                            ...(templateOverrides[id]?.model ? { model: templateOverrides[id].model } : {}),
+                          }))
+                        : undefined;
                       await createProject.mutateAsync({
                         name: newProjectName.trim(),
-                        agentTemplateIds: selectedTemplateIds.length > 0 ? selectedTemplateIds : undefined,
+                        agentTemplateIds,
                       });
                       setNewProjectName("");
                       setSelectedTemplateIds([]);
+                      setTemplateOverrides({});
                       setDialogOpen(false);
                     }}
                     className="flex flex-col gap-4"
@@ -172,32 +180,17 @@ export function Sidebar() {
                         autoFocus
                       />
                     </div>
-                    {templates && templates.length > 0 && (
-                      <div className="flex flex-col gap-1.5">
-                        <Label className="flex items-center gap-1.5">
-                          <Bot className="h-3.5 w-3.5" />
-                          Team Agents
-                        </Label>
-                        {templates.map((t) => (
-                          <label
-                            key={t.id}
-                            className="flex cursor-pointer items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[rgba(255,255,255,0.04)] has-[:checked]:border-primary/30 has-[:checked]:bg-primary/5"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={selectedTemplateIds.includes(t.id)}
-                              onChange={() =>
-                                setSelectedTemplateIds((prev) =>
-                                  prev.includes(t.id) ? prev.filter((k) => k !== t.id) : [...prev, t.id]
-                                )
-                              }
-                              className="accent-primary h-3.5 w-3.5"
-                            />
-                            <span className="font-medium">{t.name}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
+                    <AgentTemplatePicker
+                      selectedIds={selectedTemplateIds}
+                      onToggle={(id) =>
+                        setSelectedTemplateIds((prev) =>
+                          prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]
+                        )
+                      }
+                      overrides={templateOverrides}
+                      onOverrideChange={(id, o) => setTemplateOverrides((prev) => ({ ...prev, [id]: o }))}
+                      compact
+                    />
                     <Button type="submit" disabled={createProject.isPending}>
                       Create
                     </Button>
