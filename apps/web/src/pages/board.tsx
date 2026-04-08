@@ -23,7 +23,7 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Archive, LayoutList } from "lucide-react";
+import { Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
@@ -231,16 +231,6 @@ export default function BoardPage() {
           </Button>
         </div>
       </div>
-      {lists.length === 0 && !listsLoading ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3">
-          <LayoutList className="h-10 w-10 text-muted-foreground" />
-          <p className="text-lg font-medium">No lists yet</p>
-          <p className="text-sm text-muted-foreground">
-            Create your first list to start organizing tasks.
-          </p>
-          <AddList boardId={boardId!} existingLists={lists} />
-        </div>
-      ) : (
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
@@ -270,7 +260,6 @@ export default function BoardPage() {
           ) : null}
         </DragOverlay>
       </DndContext>
-      )}
       <CardDetailModal />
     </div>
   );
