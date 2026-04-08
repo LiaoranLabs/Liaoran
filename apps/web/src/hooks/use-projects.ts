@@ -24,7 +24,15 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (data: {
       name: string;
-      agentTemplateIds?: Array<{ id: string; provider?: string; model?: string }>;
+      agentTemplateIds?: Array<{
+        id: string;
+        name?: string;
+        persona?: string;
+        provider?: string;
+        model?: string;
+        systemPrompt?: string;
+        tools?: string[];
+      }>;
     }) => api.post<Project>("/projects", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });

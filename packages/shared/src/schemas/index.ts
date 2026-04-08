@@ -196,8 +196,12 @@ export const CreateProjectInput = z.object({
   description: z.string().max(2000).nullable().optional(),
   agentTemplateIds: z.array(z.object({
     id: z.string(),
+    name: z.string().optional(),
+    persona: z.string().optional(),
     provider: z.string().optional(),
     model: z.string().optional(),
+    systemPrompt: z.string().optional(),
+    tools: z.array(z.string()).optional(),
   })).optional(),
 });
 

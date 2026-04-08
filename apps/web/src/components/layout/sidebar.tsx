@@ -153,11 +153,10 @@ export function Sidebar() {
                       e.preventDefault();
                       if (!newProjectName.trim()) return;
                       const agentTemplateIds = selectedTemplateIds.length > 0
-                        ? selectedTemplateIds.map((id) => ({
-                            id,
-                            ...(templateOverrides[id]?.provider ? { provider: templateOverrides[id].provider } : {}),
-                            ...(templateOverrides[id]?.model ? { model: templateOverrides[id].model } : {}),
-                          }))
+                        ? selectedTemplateIds.map((id) => {
+                            const o = templateOverrides[id];
+                            return { id, ...o };
+                          })
                         : undefined;
                       await createProject.mutateAsync({
                         name: newProjectName.trim(),

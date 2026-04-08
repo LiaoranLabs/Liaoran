@@ -54,11 +54,10 @@ export default function ProjectsPage() {
     e.preventDefault();
     if (!name.trim()) return;
     const agentTemplateIds = selectedTemplateIds.length > 0
-      ? selectedTemplateIds.map((id) => ({
-          id,
-          ...(templateOverrides[id]?.provider ? { provider: templateOverrides[id].provider } : {}),
-          ...(templateOverrides[id]?.model ? { model: templateOverrides[id].model } : {}),
-        }))
+      ? selectedTemplateIds.map((id) => {
+          const o = templateOverrides[id];
+          return { id, ...o };
+        })
       : undefined;
     await createProject.mutateAsync({ name: name.trim(), agentTemplateIds });
     setName("");
