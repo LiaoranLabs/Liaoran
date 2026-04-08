@@ -61,8 +61,8 @@ export function ProviderModelSelector({
             </SelectTrigger>
             <SelectContent>
               {models.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {m}
+                <SelectItem key={m.id} value={m.id}>
+                  {m.name}
                 </SelectItem>
               ))}
             </SelectContent>

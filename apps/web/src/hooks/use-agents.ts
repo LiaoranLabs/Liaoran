@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 interface BotConfig {
-  provider: "ollama" | "claude" | "openai" | "openrouter";
+  provider: "ollama" | "claude" | "openai" | "openrouter" | "openai-codex";
   model: string;
   persona: string;
   systemPrompt: string;
@@ -53,7 +53,7 @@ export function useProviders() {
 export function useProviderModels(provider: string) {
   return useQuery({
     queryKey: ["ai-models", provider],
-    queryFn: () => api.get<string[]>(`/ai/providers/${provider}/models`),
+    queryFn: () => api.get<Array<{ id: string; name: string }>>(`/ai/providers/${provider}/models`),
     enabled: !!provider,
     retry: false,
   });
