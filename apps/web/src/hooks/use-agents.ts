@@ -182,3 +182,27 @@ export function useTestProvider() {
       ),
   });
 }
+
+export function useCodexStatus() {
+  return useQuery({
+    queryKey: ["codex-status"],
+    queryFn: () => api.get<{ configured: boolean; accountId?: string }>("/ai/oauth/openai-codex/status"),
+  });
+}
+
+export function useCodexLogin() {
+  return useMutation({
+    mutationFn: () => api.post<{ url: string }>("/ai/oauth/openai-codex/login"),
+  });
+}
+
+export function useCodexLogout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ success: boolean }>("/ai/oauth/openai-codex/logout"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["codex-status"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
+    },
+  });
+}
