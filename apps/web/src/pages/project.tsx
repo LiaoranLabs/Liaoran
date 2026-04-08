@@ -217,18 +217,6 @@ export default function ProjectPage() {
 
       {isLoading ? (
         <BoardsLoading />
-      ) : boards?.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
-          <LayoutGrid className="mb-4 h-10 w-10 text-muted-foreground" />
-          <p className="mb-2 text-lg font-medium">No boards yet</p>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Create your first board to start organizing tasks.
-          </p>
-          <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Board
-          </Button>
-        </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {boards?.map((board) => (
