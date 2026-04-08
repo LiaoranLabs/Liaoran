@@ -186,6 +186,19 @@ function handleSSEEvent(
         });
         break;
       }
+      case "text_delta": {
+        // Streaming: append delta to last assistant text entry, or create one
+        const lastEntry = updated[updated.length - 1];
+        if (lastEntry && lastEntry.type === "text" && lastEntry.role === "assistant") {
+          updated[updated.length - 1] = {
+            ...lastEntry,
+            content: lastEntry.content + parsed.content,
+          };
+        } else {
+          updated.push({ type: "text", role: "assistant", content: parsed.content });
+        }
+        break;
+      }
       case "error": {
         updated.push({ type: "text", role: "assistant", content: `Error: ${parsed.message}` });
         break;
