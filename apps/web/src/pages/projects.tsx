@@ -11,10 +11,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { usePersonas } from "@/hooks/use-agents";
 import { Badge } from "@/components/ui/badge";
-import { Archive, FolderKanban, Plus } from "lucide-react";
+import { Archive, Bot, FolderKanban, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
+
+const PERSONA_DESCRIPTIONS: Record<string, string> = {
+  "full-stack-developer": "Writes code, runs tests, commits changes",
+  "devops-engineer": "Handles CI/CD, infrastructure, deployment",
+  "project-manager": "Plans work, creates tasks, delegates to agents",
+};
 
 function ProjectsLoading() {
   return (
@@ -37,14 +44,26 @@ export default function ProjectsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const { data: projects, isLoading } = useProjects(showArchived);
   const createProject = useCreateProject();
+  const { data: personas } = usePersonas();
   const [name, setName] = useState("");
+  const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
+
+  function toggleTemplate(key: string) {
+    setSelectedTemplates((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    await createProject.mutateAsync({ name: name.trim() });
+    await createProject.mutateAsync({
+      name: name.trim(),
+      agentTemplates: selectedTemplates.length > 0 ? selectedTemplates : undefined,
+    });
     setName("");
+    setSelectedTemplates([]);
     setDialogOpen(false);
   }
 
@@ -84,6 +103,35 @@ export default function ProjectsPage() {
                   autoFocus
                 />
               </div>
+              {personas && Object.keys(personas).length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <Label className="flex items-center gap-1.5">
+                    <Bot className="h-3.5 w-3.5" />
+                    Team Agents
+                  </Label>
+                  <div className="flex flex-col gap-1.5">
+                    {Object.entries(personas).map(([key, persona]) => (
+                      <label
+                        key={key}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-3 py-2 transition-colors hover:bg-[rgba(255,255,255,0.04)] has-[:checked]:border-primary/30 has-[:checked]:bg-primary/5"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedTemplates.includes(key)}
+                          onChange={() => toggleTemplate(key)}
+                          className="accent-primary h-3.5 w-3.5"
+                        />
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{persona.persona}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {PERSONA_DESCRIPTIONS[key] ?? "AI agent"}
+                          </p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
               <Button type="submit" disabled={createProject.isPending}>
                 Create
               </Button>

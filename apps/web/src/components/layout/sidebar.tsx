@@ -1,4 +1,5 @@
 import { useBoards } from "@/hooks/use-boards";
+import { usePersonas } from "@/hooks/use-agents";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,11 +90,13 @@ export function Sidebar() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const { data: projects } = useProjects();
   const createProject = useCreateProject();
+  const { data: personas } = usePersonas();
   const { projectId, boardId } = useParams();
   const { pathname } = useLocation();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
+  const [selectedTemplates, setSelectedTemplates] = useState<string[]>([]);
 
   useEffect(() => {
     if (projectId) {
@@ -149,8 +152,12 @@ export function Sidebar() {
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (!newProjectName.trim()) return;
-                      await createProject.mutateAsync({ name: newProjectName.trim() });
+                      await createProject.mutateAsync({
+                        name: newProjectName.trim(),
+                        agentTemplates: selectedTemplates.length > 0 ? selectedTemplates : undefined,
+                      });
                       setNewProjectName("");
+                      setSelectedTemplates([]);
                       setDialogOpen(false);
                     }}
                     className="flex flex-col gap-4"
@@ -165,6 +172,32 @@ export function Sidebar() {
                         autoFocus
                       />
                     </div>
+                    {personas && Object.keys(personas).length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="flex items-center gap-1.5">
+                          <Bot className="h-3.5 w-3.5" />
+                          Team Agents
+                        </Label>
+                        {Object.entries(personas).map(([key, persona]) => (
+                          <label
+                            key={key}
+                            className="flex cursor-pointer items-center gap-2 rounded-[6px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-2.5 py-1.5 text-[13px] transition-colors hover:bg-[rgba(255,255,255,0.04)] has-[:checked]:border-primary/30 has-[:checked]:bg-primary/5"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedTemplates.includes(key)}
+                              onChange={() =>
+                                setSelectedTemplates((prev) =>
+                                  prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+                                )
+                              }
+                              className="accent-primary h-3.5 w-3.5"
+                            />
+                            <span className="font-medium">{persona.persona}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
                     <Button type="submit" disabled={createProject.isPending}>
                       Create
                     </Button>

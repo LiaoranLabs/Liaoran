@@ -22,7 +22,7 @@ export function useProject(projectId: string) {
 export function useCreateProject() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string }) => api.post<Project>("/projects", data),
+    mutationFn: (data: { name: string; agentTemplates?: string[] }) => api.post<Project>("/projects", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });
 }
