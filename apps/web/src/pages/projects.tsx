@@ -87,7 +87,7 @@ export default function ProjectsPage() {
               New Project
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[85vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Create Project</DialogTitle>
             </DialogHeader>

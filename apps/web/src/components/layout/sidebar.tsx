@@ -144,7 +144,7 @@ export function Sidebar() {
                   </TooltipTrigger>
                   <TooltipContent side="right">New project</TooltipContent>
                 </Tooltip>
-                <DialogContent>
+                <DialogContent className="max-h-[85vh] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle>Create Project</DialogTitle>
                   </DialogHeader>
