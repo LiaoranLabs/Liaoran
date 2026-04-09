@@ -136,6 +136,8 @@ export type List = z.infer<typeof ListSchema>;
 export const CardSchema = z.object({
   id: z.string().uuid(),
   listId: z.string().uuid(),
+  kind: z.enum(["work", "execution"]).default("work"),
+  parentCardId: z.string().uuid().nullable().optional(),
   name: z.string().min(1).max(255),
   description: z.string().nullable(),
   position: z.number(),
@@ -150,6 +152,8 @@ export const CardSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type Card = z.infer<typeof CardSchema>;
+export const CardKind = z.enum(["work", "execution"]);
+export type CardKind = z.infer<typeof CardKind>;
 
 export const CardMemberSchema = z.object({
   id: z.string().uuid(),
@@ -239,6 +243,8 @@ export const UpdateListInput = z.object({
 export const CreateCardInput = z.object({
   name: z.string().min(1).max(255),
   position: z.number(),
+  kind: CardKind.optional(),
+  parentCardId: z.string().uuid().nullable().optional(),
 });
 
 export const CardStatus = z.enum(["draft", "ready", "in_progress", "blocked", "done"]);
@@ -249,6 +255,8 @@ export const UpdateCardInput = z.object({
   description: z.string().nullable().optional(),
   position: z.number().optional(),
   listId: z.string().uuid().optional(),
+  kind: CardKind.optional(),
+  parentCardId: z.string().uuid().nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
   status: CardStatus.optional(),
   assigneeId: z.string().nullable().optional(),

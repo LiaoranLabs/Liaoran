@@ -94,6 +94,11 @@ export function CardItem({ card }: { card: Card }) {
           title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
         <p className="flex-1 min-w-0 truncate text-sm font-medium">{card.name}</p>
+        {card.kind === "execution" && (
+          <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+            execution
+          </span>
+        )}
         {isAgentRunning && (
           <span className="flex items-center gap-1 shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-amber-500" title="Agent running">
             <Bot className="h-3 w-3 animate-pulse" />

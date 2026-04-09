@@ -30,6 +30,8 @@ export function useCreateCard() {
       listId: string;
       name: string;
       position: number;
+      kind?: "work" | "execution";
+      parentCardId?: string | null;
     }) => api.post<Card>(`/cards/in/${listId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["cards"] }),
   });
@@ -47,8 +49,12 @@ export function useUpdateCard() {
       description?: string | null;
       position?: number;
       listId?: string;
+      kind?: "work" | "execution";
+      parentCardId?: string | null;
       dueDate?: Date | null;
-      status?: "draft" | "ready" | "in_progress" | "done";
+      status?: "draft" | "ready" | "in_progress" | "blocked" | "done";
+      assigneeId?: string | null;
+      blockerReason?: string | null;
       archived?: boolean;
     }) => api.patch<Card>(`/cards/${cardId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["cards"] }),
