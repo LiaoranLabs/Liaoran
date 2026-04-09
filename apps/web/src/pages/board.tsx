@@ -202,7 +202,7 @@ export default function BoardPage() {
         </div>
         <div className="flex flex-1 gap-3 p-4">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="flex w-72 shrink-0 flex-col rounded-[8px] border border-[rgba(255,255,255,0.05)] bg-[rgba(255,255,255,0.02)] p-3">
+            <div key={i} className="flex w-72 shrink-0 flex-col rounded-[8px] border border-[#1c1d1f] bg-[#141516] p-3">
               <Skeleton className="mb-3 h-5 w-24" />
               <div className="space-y-2">
                 <Skeleton className="h-16 w-full rounded-[8px]" />

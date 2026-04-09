@@ -43,7 +43,7 @@ function ProjectItem({
       <div className="flex items-center">
         <button
           onClick={onToggle}
-          className="rounded-[4px] p-1 hover:bg-[rgba(255,255,255,0.04)]"
+          className="rounded-[4px] p-1 hover:bg-[#1a1b1d]"
         >
           <ChevronRight
             className={cn(
@@ -55,10 +55,10 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}`}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#f7f8f8]",
+            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[#1a1b1d] hover:text-[#f7f8f8]",
             currentProjectId === project.id &&
               !currentBoardId &&
-              "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
+              "bg-[#1e1f21] text-[#f7f8f8]"
           )}
         >
           <FolderKanban className="h-4 w-4" />
@@ -72,8 +72,8 @@ function ProjectItem({
               key={board.id}
               to={`/projects/${project.id}/boards/${board.id}`}
               className={cn(
-                "flex items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] font-[510] text-[#8a8f98] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#d0d6e0]",
-                currentBoardId === board.id && "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
+                "flex items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] font-[510] text-[#8a8f98] transition-colors hover:bg-[#1a1b1d] hover:text-[#d0d6e0]",
+                currentBoardId === board.id && "bg-[#1e1f21] text-[#f7f8f8]"
               )}
             >
               <LayoutDashboard className="h-3 w-3" />
@@ -122,7 +122,7 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "flex flex-col border-r border-[rgba(255,255,255,0.05)] bg-[#0f1011] transition-[width,opacity] duration-200 ease-out overflow-hidden",
+        "flex flex-col border-r border-[#1c1d1f] bg-[#0f1011] transition-[width,opacity] duration-200 ease-out overflow-hidden",
         sidebarOpen ? "w-60 opacity-100" : "w-0 opacity-0 border-r-0"
       )}
     >
@@ -217,8 +217,8 @@ export function Sidebar() {
             <Link
               to="/agents"
               className={cn(
-                "flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.04)] hover:text-[#f7f8f8]",
-                pathname === "/agents" && "bg-[rgba(255,255,255,0.06)] text-[#f7f8f8]"
+                "flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[#1a1b1d] hover:text-[#f7f8f8]",
+                pathname === "/agents" && "bg-[#1e1f21] text-[#f7f8f8]"
               )}
             >
               <Bot className="h-4 w-4" />

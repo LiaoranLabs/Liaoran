@@ -64,7 +64,7 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
               required
-              className="rounded-[6px] border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
+              className="rounded-[6px] border-[#222326] bg-[#141516] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
             />
           </div>
           <div className="flex flex-col gap-1.5">
@@ -77,7 +77,7 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="rounded-[6px] border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
+              className="rounded-[6px] border-[#222326] bg-[#141516] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
             />
           </div>
           <Button type="submit" disabled={loading} className="mt-1 w-full">

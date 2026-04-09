@@ -55,7 +55,7 @@ function TemplateItem({
       className={`rounded-[6px] border transition-colors ${
         checked
           ? "border-primary/30 bg-primary/5"
-          : "border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)]"
+          : "border-[#222326] bg-[#141516]"
       }`}
     >
       <div
@@ -95,7 +95,7 @@ function TemplateItem({
         )}
       </div>
       {checked && expanded && (
-        <div className="border-t border-[rgba(255,255,255,0.06)] px-3 py-2.5 space-y-2.5">
+        <div className="border-t border-[#1e1f21] px-3 py-2.5 space-y-2.5">
           <div className="flex flex-col gap-2">
             <Label>Name</Label>
             <Input
