@@ -19,8 +19,10 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  useAllCardsForBoard,
   useAddCardMember,
   useCard,
+  useCreateCard,
   useRemoveCardMember,
   useUpdateCard,
 } from "@/hooks/use-cards";
@@ -37,6 +39,7 @@ import { useProjectUsers } from "@/hooks/use-users";
 import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
+import { useLists } from "@/hooks/use-lists";
 import {
   Bot,
   CheckCircle2,
@@ -49,6 +52,7 @@ import {
   Tag,
   Terminal,
   Archive,
+  Plus,
   UserPlus,
   Users,
   XCircle,
@@ -396,8 +400,131 @@ function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?
   );
 }
 
+function ExecutionChildrenPanel({
+  card,
+  boardId,
+}: {
+  card: { id: string; kind: "work" | "execution"; status: string; name: string };
+  boardId: string;
+}) {
+  const { data: lists = [] } = useLists(boardId);
+  const { data: boardCards = [] } = useAllCardsForBoard(
+    boardId,
+    lists.map((list) => list.id)
+  );
+  const createCard = useCreateCard();
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const [name, setName] = useState("");
+  const [selectedListId, setSelectedListId] = useState<string>("");
+
+  if (card.kind !== "work") return null;
+
+  const childCards = boardCards.filter(
+    (candidate) => candidate.parentCardId === card.id && candidate.kind === "execution"
+  );
+
+  async function handleCreateExecutionCard() {
+    const listId = selectedListId || lists[0]?.id;
+    if (!listId || !name.trim()) return;
+
+    const siblingCards = boardCards.filter((candidate) => candidate.listId === listId);
+    const maxPosition = siblingCards.reduce(
+      (max, candidate) => Math.max(max, candidate.position),
+      0
+    );
+
+    await createCard.mutateAsync({
+      listId,
+      name: name.trim(),
+      position: maxPosition + 65536,
+      kind: "execution",
+      parentCardId: card.id,
+    });
+
+    setName("");
+    setSelectedListId("");
+  }
+
+  return (
+    <>
+      <Separator />
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-medium">Execution cards</h3>
+            <p className="text-xs text-muted-foreground">
+              Break this work card into execution queue items for agents.
+            </p>
+          </div>
+          <Badge variant="outline">{childCards.length}</Badge>
+        </div>
+
+        {childCards.length > 0 ? (
+          <div className="space-y-2">
+            {childCards.map((child) => (
+              <button
+                key={child.id}
+                onClick={() => openCardDetail(child.id)}
+                className="flex w-full items-center justify-between rounded-md border border-border px-3 py-2 text-left hover:bg-accent"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium">{child.name}</span>
+                    <Badge variant="secondary" className="text-[10px]">
+                      {child.status}
+                    </Badge>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+            No execution cards yet.
+          </div>
+        )}
+
+        <div className="rounded-md border border-border p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <Plus className="h-4 w-4 text-primary" />
+            <span className="text-sm font-medium">Add execution card</span>
+          </div>
+          <Input
+            placeholder="Execution task name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Select
+            value={selectedListId || undefined}
+            onValueChange={setSelectedListId}
+          >
+            <SelectTrigger className="h-9">
+              <SelectValue placeholder="Choose target list" />
+            </SelectTrigger>
+            <SelectContent>
+              {lists.map((list) => (
+                <SelectItem key={list.id} value={list.id}>
+                  {list.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            onClick={handleCreateExecutionCard}
+            disabled={!name.trim() || createCard.isPending || lists.length === 0}
+          >
+            Create execution card
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function CardDetailModal() {
-  const { projectId } = useParams();
+  const { projectId, boardId } = useParams();
   const cardDetailId = useUiStore((s) => s.cardDetailId);
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
   const { data: card } = useCard(cardDetailId ?? "");
@@ -626,6 +753,8 @@ export function CardDetailModal() {
         </div>
 
         <Separator />
+
+        <ExecutionChildrenPanel card={card} boardId={boardId ?? ""} />
 
         {/* Labels */}
         <LabelEditor cardId={card.id} projectId={projectId ?? ""} />
