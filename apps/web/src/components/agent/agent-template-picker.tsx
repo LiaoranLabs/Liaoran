@@ -55,7 +55,7 @@ function TemplateItem({
       className={`rounded-[6px] border transition-colors ${
         checked
           ? "border-primary/30 bg-primary/5"
-          : "border-[#222326] bg-[#141516]"
+          : "border-[#1c1d1f] bg-[#141516]"
       }`}
     >
       <div

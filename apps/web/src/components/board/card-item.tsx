@@ -86,7 +86,7 @@ export function CardItem({ card }: { card: Card }) {
         }
       }}
       data-card-id={card.id}
-      className={`cursor-pointer rounded-[8px] border border-[#222326] bg-[#141516] p-3 transition-all duration-200 hover:bg-[#1c1d1f] hover:border-[#2a2b2f] hover:shadow-md hover:shadow-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
+      className={`cursor-pointer rounded-[8px] border border-[#1c1d1f] bg-[#141516] p-3 transition-all duration-200 hover:bg-[#1c1d1f] hover:border-[#2a2b2f] hover:shadow-md hover:shadow-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
