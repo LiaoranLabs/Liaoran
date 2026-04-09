@@ -44,6 +44,7 @@ export function ProviderModelSelector({
   const oauthLogin = useOAuthLogin(provider);
   const oauthLogout = useOAuthLogout(provider);
   const [polling, setPolling] = useState(false);
+  const [userCode, setUserCode] = useState("");
 
   // Show all providers — OAuth providers show even when not configured
   const availableProviders = (providers ?? []).filter(
@@ -64,7 +65,11 @@ export function ProviderModelSelector({
 
   const handleOAuthLogin = async () => {
     try {
-      const { url } = await oauthLogin.mutateAsync();
+      const result = await oauthLogin.mutateAsync();
+      const { url } = result as { url: string; userCode?: string };
+      if ((result as any).userCode) {
+        setUserCode((result as any).userCode);
+      }
       window.open(url, "_blank");
       setPolling(true);
     } catch (err) {
@@ -110,9 +115,12 @@ export function ProviderModelSelector({
               {polling ? "Waiting for login..." : oauthConfig.loginLabel}
             </Button>
             {polling && (
-              <p className="text-xs text-muted-foreground">
-                Complete the login in the opened browser tab.
-              </p>
+              <div className="text-xs text-muted-foreground space-y-1">
+                {userCode && (
+                  <p>Enter code: <span className="font-mono font-bold text-foreground">{userCode}</span></p>
+                )}
+                <p>Complete the login in the opened browser tab.</p>
+              </div>
             )}
           </div>
         ) : isOAuth && oauthConfigured ? (
