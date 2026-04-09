@@ -350,7 +350,7 @@ function DependencyChip({ cardId }: { cardId: string }) {
 
   const statusDot: Record<string, string> = {
     draft: "bg-zinc-500", ready: "bg-blue-500", in_progress: "bg-amber-500",
-    blocked: "bg-red-500", done: "bg-green-500",
+    discussion: "bg-violet-500", blocked: "bg-red-500", done: "bg-green-500",
   };
 
   return (
@@ -456,7 +456,7 @@ export function CardDetailModal() {
             <Select
               value={card.status ?? "draft"}
               onValueChange={(status) => {
-                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "blocked" | "done" });
+                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done" });
               }}
               disabled={isLocked}
             >
@@ -482,6 +482,12 @@ export function CardDetailModal() {
                     In Progress
                   </span>
                 </SelectItem>
+                <SelectItem value="discussion">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-violet-500" />
+                    Discussion
+                  </span>
+                </SelectItem>
                 <SelectItem value="blocked">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
@@ -505,6 +511,16 @@ export function CardDetailModal() {
             <div>
               <span className="font-medium">Blocked</span>
               {card.blockerReason && <span className="ml-1">— {card.blockerReason}</span>}
+            </div>
+          </div>
+        )}
+
+        {card.status === "discussion" && (
+          <div className="flex items-center gap-2 rounded-md border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-sm text-violet-300">
+            <MessageSquare className="h-4 w-4 shrink-0" />
+            <div>
+              <span className="font-medium">In discussion</span>
+              <span className="ml-1">— awaiting reassessment or agreement on next steps</span>
             </div>
           </div>
         )}

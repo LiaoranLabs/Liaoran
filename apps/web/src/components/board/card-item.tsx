@@ -42,6 +42,7 @@ const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
   draft:       { dot: "bg-[#62666d]", label: "Draft" },
   ready:       { dot: "bg-[#5e6ad2]", label: "Ready" },
   in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress" },
+  discussion:  { dot: "bg-violet-500 animate-pulse", label: "Discussion" },
   blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked" },
   done:        { dot: "bg-[#10b981]", label: "Done" },
 };

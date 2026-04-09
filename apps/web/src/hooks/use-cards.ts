@@ -52,7 +52,7 @@ export function useUpdateCard() {
       kind?: "work" | "execution";
       parentCardId?: string | null;
       dueDate?: Date | null;
-      status?: "draft" | "ready" | "in_progress" | "blocked" | "done";
+      status?: "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done";
       assigneeId?: string | null;
       blockerReason?: string | null;
       archived?: boolean;
