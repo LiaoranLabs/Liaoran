@@ -12,10 +12,16 @@ import {
 import {
   useProviders,
   useProviderModels,
-  useCodexStatus,
-  useCodexLogin,
-  useCodexLogout,
+  useOAuthStatus,
+  useOAuthLogin,
+  useOAuthLogout,
 } from "@/hooks/use-agents";
+
+/** Providers that require OAuth login */
+const OAUTH_PROVIDERS: Record<string, { loginLabel: string; disconnectLabel: string }> = {
+  "openai-codex": { loginLabel: "Login with OpenAI", disconnectLabel: "Disconnect OpenAI" },
+  "github-copilot": { loginLabel: "Login with GitHub", disconnectLabel: "Disconnect GitHub" },
+};
 
 interface ProviderModelSelectorProps {
   provider: string;
@@ -32,45 +38,46 @@ export function ProviderModelSelector({
 }: ProviderModelSelectorProps) {
   const { data: providers } = useProviders();
   const { data: models, isError } = useProviderModels(provider);
-  const { data: codexStatus, refetch: refetchCodexStatus } = useCodexStatus();
-  const codexLogin = useCodexLogin();
-  const codexLogout = useCodexLogout();
+  const oauthConfig = OAUTH_PROVIDERS[provider];
+  const isOAuth = !!oauthConfig;
+  const { data: oauthStatus, refetch: refetchOAuthStatus } = useOAuthStatus(isOAuth ? provider : "");
+  const oauthLogin = useOAuthLogin(provider);
+  const oauthLogout = useOAuthLogout(provider);
   const [polling, setPolling] = useState(false);
 
-  // Show all providers — codex shows even when not configured (login flow handles it)
+  // Show all providers — OAuth providers show even when not configured
   const availableProviders = (providers ?? []).filter(
-    (p) => p.configured || p.name === "openai-codex"
+    (p) => p.configured || p.name in OAUTH_PROVIDERS
   );
 
-  // Poll for codex status after initiating login
+  // Poll for OAuth status after initiating login
   useEffect(() => {
     if (!polling) return;
     const interval = setInterval(async () => {
-      const result = await refetchCodexStatus();
+      const result = await refetchOAuthStatus();
       if (result.data?.configured) {
         setPolling(false);
       }
     }, 2000);
     return () => clearInterval(interval);
-  }, [polling, refetchCodexStatus]);
+  }, [polling, refetchOAuthStatus]);
 
-  const handleCodexLogin = async () => {
+  const handleOAuthLogin = async () => {
     try {
-      const { url } = await codexLogin.mutateAsync();
+      const { url } = await oauthLogin.mutateAsync();
       window.open(url, "_blank");
       setPolling(true);
     } catch (err) {
-      console.error("Codex login failed:", err);
+      console.error(`${provider} login failed:`, err);
     }
   };
 
-  const handleCodexLogout = async () => {
-    await codexLogout.mutateAsync();
+  const handleOAuthLogout = async () => {
+    await oauthLogout.mutateAsync();
     onModelChange("");
   };
 
-  const isCodex = provider === "openai-codex";
-  const codexConfigured = codexStatus?.configured ?? false;
+  const oauthConfigured = oauthStatus?.configured ?? false;
 
   return (
     <>
@@ -92,15 +99,15 @@ export function ProviderModelSelector({
 
       <div className="flex flex-col gap-2">
         <Label>Model</Label>
-        {isCodex && !codexConfigured ? (
+        {isOAuth && !oauthConfigured ? (
           <div className="flex flex-col gap-2">
             <Button
               type="button"
               variant="outline"
-              onClick={handleCodexLogin}
-              disabled={codexLogin.isPending || polling}
+              onClick={handleOAuthLogin}
+              disabled={oauthLogin.isPending || polling}
             >
-              {polling ? "Waiting for login..." : "Login with OpenAI"}
+              {polling ? "Waiting for login..." : oauthConfig.loginLabel}
             </Button>
             {polling && (
               <p className="text-xs text-muted-foreground">
@@ -108,7 +115,7 @@ export function ProviderModelSelector({
               </p>
             )}
           </div>
-        ) : isCodex && codexConfigured ? (
+        ) : isOAuth && oauthConfigured ? (
           <div className="flex flex-col gap-2">
             <Select value={model || undefined} onValueChange={onModelChange}>
               <SelectTrigger>
@@ -126,11 +133,11 @@ export function ProviderModelSelector({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={handleCodexLogout}
-              disabled={codexLogout.isPending}
+              onClick={handleOAuthLogout}
+              disabled={oauthLogout.isPending}
               className="self-start text-xs"
             >
-              Disconnect OpenAI
+              {oauthConfig.disconnectLabel}
             </Button>
           </div>
         ) : !provider || isError || !models ? (

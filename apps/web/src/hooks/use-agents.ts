@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 interface BotConfig {
-  provider: "ollama" | "claude" | "openai" | "openrouter" | "openai-codex";
+  provider: "ollama" | "claude" | "openai" | "openrouter" | "openai-codex" | "github-copilot";
   model: string;
   persona: string;
   systemPrompt: string;
@@ -183,25 +183,28 @@ export function useTestProvider() {
   });
 }
 
-export function useCodexStatus() {
+/** Generic OAuth hooks — work for any OAuth provider (openai-codex, github-copilot, etc.) */
+
+export function useOAuthStatus(provider: string) {
   return useQuery({
-    queryKey: ["codex-status"],
-    queryFn: () => api.get<{ configured: boolean; accountId?: string }>("/ai/oauth/openai-codex/status"),
+    queryKey: ["oauth-status", provider],
+    queryFn: () => api.get<{ configured: boolean; accountId?: string }>(`/ai/oauth/${provider}/status`),
+    enabled: !!provider,
   });
 }
 
-export function useCodexLogin() {
+export function useOAuthLogin(provider: string) {
   return useMutation({
-    mutationFn: () => api.post<{ url: string }>("/ai/oauth/openai-codex/login"),
+    mutationFn: () => api.post<{ url: string }>(`/ai/oauth/${provider}/login`),
   });
 }
 
-export function useCodexLogout() {
+export function useOAuthLogout(provider: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ success: boolean }>("/ai/oauth/openai-codex/logout"),
+    mutationFn: () => api.post<{ success: boolean }>(`/ai/oauth/${provider}/logout`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["codex-status"] });
+      queryClient.invalidateQueries({ queryKey: ["oauth-status", provider] });
       queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
     },
   });
