@@ -34,7 +34,7 @@ import {
   getLabelClasses,
 } from "@/hooks/use-labels";
 import { useProjectUsers } from "@/hooks/use-users";
-import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
+import { useAgentTasks, useAgentTaskLogs, useRunAgent, type AgentStepLog } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -407,10 +407,12 @@ export function CardDetailModal() {
   const createComment = useCreateComment();
   const addMember = useAddCardMember();
   const removeMember = useRemoveCardMember();
+  const runAgent = useRunAgent();
 
   const [description, setDescription] = useState("");
   const [editingDesc, setEditingDesc] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [forceRunError, setForceRunError] = useState("");
 
   if (!card) {
     return (
@@ -428,6 +430,12 @@ export function CardDetailModal() {
   const isLocked = card.status === "in_progress";
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
   const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
+  const assignedBot =
+    card.assigneeId
+      ? allUsers.find((u) => u.id === card.assigneeId && !!(u as { isBot?: number }).isBot)
+      : undefined;
+  const botMember = members.find((u) => !!(u as { isBot?: number }).isBot);
+  const runnableAgent = assignedBot ?? botMember;
 
   async function handleSaveDescription() {
     await updateCard.mutateAsync({
@@ -445,6 +453,22 @@ export function CardDetailModal() {
       text: commentText.trim(),
     });
     setCommentText("");
+  }
+
+  async function handleForceRun() {
+    if (!runnableAgent) return;
+    setForceRunError("");
+    try {
+      if (card.assigneeId !== runnableAgent.id) {
+        await updateCard.mutateAsync({
+          cardId: card.id,
+          assigneeId: runnableAgent.id,
+        });
+      }
+      await runAgent.mutateAsync({ agentId: runnableAgent.id, cardId: card.id });
+    } catch (error) {
+      setForceRunError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   return (
@@ -524,6 +548,33 @@ export function CardDetailModal() {
             </div>
           </div>
         )}
+
+        {!isLocked &&
+          runnableAgent &&
+          (card.status === "ready" || card.status === "discussion") && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="font-medium text-primary">
+                  {card.assigneeId === runnableAgent.id
+                    ? `Force ${runnableAgent.name} to run this card`
+                    : `Assign ${runnableAgent.name} and force run`}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Use this when you want the assigned bot to start immediately instead of waiting for the normal trigger path.
+                </p>
+                {forceRunError && (
+                  <p className="mt-1 text-xs text-destructive">{forceRunError}</p>
+                )}
+              </div>
+              <Button
+                size="sm"
+                onClick={handleForceRun}
+                disabled={runAgent.isPending || updateCard.isPending}
+              >
+                {runAgent.isPending || updateCard.isPending ? "Starting..." : "Force agent run"}
+              </Button>
+            </div>
+          )}
 
         {isLocked && (
           <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">

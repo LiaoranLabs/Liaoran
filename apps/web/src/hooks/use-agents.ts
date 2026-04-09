@@ -167,6 +167,18 @@ export function useStopAgentTask() {
   });
 }
 
+export function useRunAgent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, cardId }: { agentId: string; cardId: string }) =>
+      api.post<{ id: string }>(`/agents/${agentId}/run`, { cardId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["cards"] });
+    },
+  });
+}
+
 export interface ToolInfo {
   name: string;
   description: string;
