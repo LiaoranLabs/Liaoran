@@ -17,6 +17,15 @@ export function useUsers() {
   return useQuery({
     queryKey: ["users"],
     queryFn: () => api.get<UserPublic[]>("/users"),
+    enabled: false,
+  });
+}
+
+export function useProjectUsers(projectId: string) {
+  return useQuery({
+    queryKey: ["users", projectId],
+    queryFn: () => api.get<UserPublic[]>(`/users?projectId=${projectId}`),
+    enabled: !!projectId,
   });
 }
 

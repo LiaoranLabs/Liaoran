@@ -1,8 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAgents } from "@/hooks/use-agents";
 import { useBoards } from "@/hooks/use-boards";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bot, Loader2, Send, Terminal, User } from "lucide-react";
@@ -235,8 +235,8 @@ function parseSSEBuffer(buffer: string): { events: Array<{ event: string; data: 
 
 export default function ChatPage() {
   const { projectId, agentId } = useParams();
-  const { data: agents } = useAgents();
-  const agent = agents?.find((a) => a.id === agentId);
+  const { data: agents = [] } = useProjectAgents(projectId ?? "");
+  const agent = agents.find((assignment) => assignment.agentId === agentId)?.agent;
   const { data: projectBoards } = useBoards(projectId ?? "");
   const queryClient = useQueryClient();
 

@@ -52,7 +52,7 @@ function EditAgentDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const updateAgent = useUpdateAgent();
+  const updateAgent = useUpdateAgent(projectId);
   const { data: tools = [] } = useAvailableTools();
 
   const [name, setName] = useState(agent.name);

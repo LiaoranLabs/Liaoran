@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAddProjectMember, useProjectMembers, useRemoveProjectMember, useUpdateProjectMember } from "@/hooks/use-project-members";
-import { useUsers } from "@/hooks/use-users";
+import { useProjectUsers } from "@/hooks/use-users";
 import type { ProjectRole } from "@liaoran/shared";
 import { UserPlus, X } from "lucide-react";
 import { useState } from "react";
@@ -22,7 +22,7 @@ export function MemberList({
   currentRole: string;
 }) {
   const { data: members = [] } = useProjectMembers(projectId);
-  const { data: allUsers = [] } = useUsers();
+  const { data: allUsers = [] } = useProjectUsers(projectId);
   const addMember = useAddProjectMember(projectId);
   const updateMember = useUpdateProjectMember(projectId);
   const removeMember = useRemoveProjectMember(projectId);

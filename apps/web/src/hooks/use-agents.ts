@@ -82,21 +82,27 @@ export function useCreateAgent() {
   });
 }
 
-export function useUpdateAgent() {
+export function useUpdateAgent(projectId?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       id,
+      projectId: overrideProjectId,
       ...data
     }: {
       id: string;
+      projectId?: string;
       name?: string;
       provider?: string;
       model?: string;
       persona?: string;
       systemPrompt?: string;
       tools?: string[];
-    }) => api.patch<Agent>(`/agents/${id}`, data),
+    }) => {
+      const scopedProjectId = overrideProjectId ?? projectId;
+      const qs = scopedProjectId ? `?projectId=${scopedProjectId}` : "";
+      return api.patch<Agent>(`/agents/${id}${qs}`, data);
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
   });
 }

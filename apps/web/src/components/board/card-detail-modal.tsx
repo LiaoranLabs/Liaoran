@@ -33,7 +33,7 @@ import {
   useRemoveCardLabel,
   getLabelClasses,
 } from "@/hooks/use-labels";
-import { useUsers } from "@/hooks/use-users";
+import { useProjectUsers } from "@/hooks/use-users";
 import { useAgentTasks, useAgentTaskLogs, type AgentStepLog } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
@@ -402,7 +402,7 @@ export function CardDetailModal() {
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
   const { data: card } = useCard(cardDetailId ?? "");
   const { data: comments = [] } = useComments(cardDetailId ?? "");
-  const { data: allUsers = [] } = useUsers();
+  const { data: allUsers = [] } = useProjectUsers(projectId ?? "");
   const updateCard = useUpdateCard();
   const createComment = useCreateComment();
   const addMember = useAddCardMember();
