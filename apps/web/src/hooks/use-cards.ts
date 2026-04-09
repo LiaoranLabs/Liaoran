@@ -12,20 +12,6 @@ export function useCards(listId: string) {
   });
 }
 
-export function useAllCardsForBoard(boardId: string, listIds: string[]) {
-  const hasBoard = !!boardId;
-  return useQuery({
-    queryKey: ["cards", "board", boardId, listIds],
-    queryFn: async () => {
-      const groups = await Promise.all(
-        listIds.map((listId) => api.get<Card[]>(`/cards?listId=${listId}`))
-      );
-      return groups.flat();
-    },
-    enabled: hasBoard && listIds.length > 0,
-  });
-}
-
 export function useCard(cardId: string) {
   return useQuery({
     queryKey: ["cards", cardId],
