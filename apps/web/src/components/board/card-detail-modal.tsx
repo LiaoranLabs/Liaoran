@@ -723,6 +723,7 @@ export function CardDetailModal() {
             </Button>
           )}
         </div>
+        <p className="mt-2 text-[10px] text-muted-foreground/40 select-all font-mono">{card?.id}</p>
       </DialogContent>
     </Dialog>
   );

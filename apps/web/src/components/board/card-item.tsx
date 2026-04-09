@@ -85,6 +85,7 @@ export function CardItem({ card }: { card: Card }) {
           openCardDetail(card.id);
         }
       }}
+      data-card-id={card.id}
       className={`cursor-pointer rounded-[8px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] p-3 transition-all duration-200 hover:bg-[rgba(255,255,255,0.05)] hover:border-[rgba(255,255,255,0.14)] hover:shadow-md hover:shadow-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-2">
@@ -92,7 +93,7 @@ export function CardItem({ card }: { card: Card }) {
           className={`h-2 w-2 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
           title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
         />
-        <p className="flex-1 text-sm font-medium">{card.name}</p>
+        <p className="flex-1 min-w-0 truncate text-sm font-medium">{card.name}</p>
         {isAgentRunning && (
           <span className="flex items-center gap-1 shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-amber-500" title="Agent running">
             <Bot className="h-3 w-3 animate-pulse" />
