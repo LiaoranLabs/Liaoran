@@ -6,6 +6,18 @@ import { useAgentLogStore } from "@/stores/agent-logs";
 
 let ws: WebSocket | null = null;
 
+// Simple pub/sub for WS message subscribers
+type WsSubscriber = (msg: WsServerMessage) => void;
+const subscribers = new Set<WsSubscriber>();
+
+/** Subscribe to raw WS messages. Call the returned cleanup in useEffect. */
+export function useWsSubscription(callback: WsSubscriber) {
+  useEffect(() => {
+    subscribers.add(callback);
+    return () => { subscribers.delete(callback); };
+  }, [callback]);
+}
+
 export function useWsConnection() {
   const queryClient = useQueryClient();
   const { setStatus } = useWsStore();
@@ -79,6 +91,10 @@ function handleMessage(
   msg: WsServerMessage,
   queryClient: ReturnType<typeof useQueryClient>
 ) {
+  // Notify raw subscribers
+  for (const sub of subscribers) {
+    try { sub(msg); } catch { /* ignore subscriber errors */ }
+  }
   // Track agent pending/running state on cards
   if (msg.type === "agent.queued") {
     useAgentLogStore.getState().markCardPending(msg.cardId);

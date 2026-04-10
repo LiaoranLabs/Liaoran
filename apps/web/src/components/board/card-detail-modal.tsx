@@ -51,6 +51,7 @@ import {
   Archive,
   UserPlus,
   Users,
+  Wrench,
   XCircle,
 } from "lucide-react";
 import { useState } from "react";
@@ -60,6 +61,143 @@ function formatTokens(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
   if (count >= 1_000) return `${(count / 1_000).toFixed(0)}K`;
   return String(count);
+}
+
+interface ToolGroup {
+  type: "group";
+  tools: Array<{ call: AgentStepLog; result?: AgentStepLog }>;
+  startTime: string;
+  endTime: string;
+}
+type GroupedStep = AgentStepLog | ToolGroup;
+
+function groupStepLogs(logs: AgentStepLog[]): GroupedStep[] {
+  const result: GroupedStep[] = [];
+  let currentGroup: ToolGroup | null = null;
+
+  function flushGroup() {
+    if (!currentGroup) return;
+    if (currentGroup.tools.length >= 2) {
+      result.push(currentGroup);
+    } else {
+      // Ungroup single tool pairs back into individual entries
+      for (const pair of currentGroup.tools) {
+        result.push(pair.call);
+        if (pair.result) result.push(pair.result);
+      }
+    }
+    currentGroup = null;
+  }
+
+  let i = 0;
+  while (i < logs.length) {
+    const log = logs[i];
+
+    if (log.type === "tool_call") {
+      // Check if the next entry is a matching tool_result
+      const next = logs[i + 1];
+      if (next && next.type === "tool_result" && next.toolName === log.toolName) {
+        // Paired tool call + result
+        if (!currentGroup) {
+          currentGroup = {
+            type: "group",
+            tools: [],
+            startTime: log.timestamp,
+            endTime: next.timestamp,
+          };
+        }
+        currentGroup.tools.push({ call: log, result: next });
+        currentGroup.endTime = next.timestamp;
+        i += 2;
+        continue;
+      } else {
+        // Standalone tool_call with no matching result — breaks the group
+        flushGroup();
+        result.push(log);
+        i++;
+        continue;
+      }
+    }
+
+    // text or error or standalone tool_result — breaks any active group
+    flushGroup();
+    result.push(log);
+    i++;
+  }
+
+  flushGroup();
+  return result;
+}
+
+function ToolGroupEntry({ group }: { group: ToolGroup }) {
+  const [expanded, setExpanded] = useState(false);
+  const [expandedTool, setExpandedTool] = useState<number | null>(null);
+
+  const startFmt = new Date(group.startTime).toLocaleTimeString();
+  const endFmt = new Date(group.endTime).toLocaleTimeString();
+  const timeRange = startFmt === endFmt ? startFmt : `${startFmt} – ${endFmt}`;
+
+  return (
+    <div className="py-1 text-xs">
+      <div
+        className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <Wrench className="h-3 w-3 text-muted-foreground" />
+        <span className="font-medium text-foreground">
+          Used {group.tools.length} tools
+        </span>
+        <span className="text-muted-foreground">{timeRange}</span>
+        {expanded ? (
+          <ChevronDown className="ml-auto h-3 w-3 text-muted-foreground" />
+        ) : (
+          <ChevronRight className="ml-auto h-3 w-3 text-muted-foreground" />
+        )}
+      </div>
+      {expanded && (
+        <div className="ml-4 mt-1 space-y-0 border-l border-border pl-3">
+          {group.tools.map((pair, idx) => {
+            const argsStr = pair.call.args ? JSON.stringify(pair.call.args) : "";
+            const preview = argsStr.length > 60 ? argsStr.slice(0, 60) + "..." : argsStr;
+            const isExpanded = expandedTool === idx;
+            const hasDetails = argsStr.length > 60 || (pair.result?.result?.length ?? 0) > 0;
+
+            return (
+              <div key={idx} className="py-0.5">
+                <div
+                  className={`flex items-center gap-1.5 ${hasDetails ? "cursor-pointer" : ""}`}
+                  onClick={() => hasDetails && setExpandedTool(isExpanded ? null : idx)}
+                >
+                  <CheckCircle2 className="h-3 w-3 shrink-0 text-green-500" />
+                  <code className="font-mono text-primary">{pair.call.toolName}</code>
+                  <span className="truncate text-muted-foreground">{preview}</span>
+                  {hasDetails && (
+                    isExpanded
+                      ? <ChevronDown className="ml-auto h-3 w-3 shrink-0 text-muted-foreground" />
+                      : <ChevronRight className="ml-auto h-3 w-3 shrink-0 text-muted-foreground" />
+                  )}
+                </div>
+                {isExpanded && (
+                  <div className="mt-1 space-y-1">
+                    {argsStr.length > 60 && (
+                      <pre className="max-h-32 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground">
+                        {JSON.stringify(pair.call.args, null, 2)}
+                      </pre>
+                    )}
+                    {pair.result?.result && (
+                      <pre className="max-h-32 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground whitespace-pre-wrap">
+                        {pair.result.result}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function StepLogEntry({ log }: { log: AgentStepLog }) {
@@ -140,16 +278,22 @@ function TaskLogs({ taskId }: { taskId: string }) {
   const live = liveLogs ?? [];
   const logs = stored.length >= live.length ? stored : live;
 
-  if (logs.length === 0) {
+  const grouped = groupStepLogs(logs);
+
+  if (grouped.length === 0) {
     return <p className="py-2 text-xs text-muted-foreground">No logs yet...</p>;
   }
 
   return (
     <div>
       <div className="space-y-0 py-1">
-        {logs.map((log, i) => (
-          <StepLogEntry key={i} log={log} />
-        ))}
+        {grouped.map((entry, i) =>
+          entry.type === "group" ? (
+            <ToolGroupEntry key={i} group={entry} />
+          ) : (
+            <StepLogEntry key={i} log={entry} />
+          )
+        )}
       </div>
     </div>
   );
