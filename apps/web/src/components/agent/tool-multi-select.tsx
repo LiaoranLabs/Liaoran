@@ -9,9 +9,11 @@ import { cn } from "@/lib/utils";
 
 import {
   getToolGroups,
+  getGroupToolNames,
   getTriggerBadgeNames,
   getVisibleToolNames,
   toggleToolSelection,
+  toggleGroupSelection,
   type ToolOption,
 } from "./tool-multi-select.helpers";
 
@@ -55,6 +57,10 @@ export function ToolMultiSelect({
 
   function handleToggle(toolName: string) {
     onChange(toggleToolSelection(selectedTools, toolName));
+  }
+
+  function handleToggleGroup(group: typeof groups[number]) {
+    onChange(toggleGroupSelection(selectedTools, getGroupToolNames(group)));
   }
 
   function handleSelectAll() {
@@ -147,65 +153,93 @@ export function ToolMultiSelect({
           </div>
 
           <div className="max-h-80 overflow-y-auto overscroll-contain border-t px-3 py-3">
-            <div className="space-y-3">
+            <div className="space-y-4">
               {groups.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
                   No tools match &quot;{query.trim()}&quot;.
                 </div>
               ) : (
-                groups.map((group) => (
-                  <div key={group.key} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                        {group.label}
-                      </p>
-                      <Badge variant="outline">{group.tools.length}</Badge>
-                    </div>
-                    <div className="space-y-1">
-                      {group.tools.map((tool) => {
-                        const checked = selectedTools.includes(tool.name);
-                        return (
-                          <div
-                            key={tool.name}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => handleToggle(tool.name)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter" || event.key === " ") {
-                                event.preventDefault();
-                                handleToggle(tool.name);
-                              }
-                            }}
-                            className={cn(
-                              "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-left transition-colors outline-none",
-                              checked
-                                ? "border-primary/40 bg-primary/5"
-                                : "border-border hover:bg-accent/50"
-                            )}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              readOnly
-                              tabIndex={-1}
-                              className="mt-0.5 h-4 w-4 rounded border-input pointer-events-none"
-                            />
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-medium">{tool.name}</span>
-                                {tool.isReadOnly && <Badge variant="outline">Read-only</Badge>}
+                groups.map((group) => {
+                  const groupNames = getGroupToolNames(group);
+                  const groupSelectedCount = groupNames.filter((n) => selectedTools.includes(n)).length;
+                  const allGroupSelected = groupSelectedCount === groupNames.length;
+
+                  return (
+                    <div key={group.key} className="space-y-2">
+                      <div
+                        className="flex cursor-pointer items-center justify-between"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleToggleGroup(group)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleToggleGroup(group);
+                          }
+                        }}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={allGroupSelected}
+                            readOnly
+                            tabIndex={-1}
+                            className="h-4 w-4 rounded border-input pointer-events-none"
+                          />
+                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                            {group.label}
+                          </p>
+                        </div>
+                        <Badge variant="outline">
+                          {groupSelectedCount}/{group.tools.length}
+                        </Badge>
+                      </div>
+                      <div className="space-y-1">
+                        {group.tools.map((tool) => {
+                          const checked = selectedTools.includes(tool.name);
+                          return (
+                            <div
+                              key={tool.name}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => handleToggle(tool.name)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                  event.preventDefault();
+                                  handleToggle(tool.name);
+                                }
+                              }}
+                              className={cn(
+                                "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-left transition-colors outline-none",
+                                checked
+                                  ? "border-primary/40 bg-primary/5"
+                                  : "border-border hover:bg-accent/50"
+                              )}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                readOnly
+                                tabIndex={-1}
+                                className="mt-0.5 h-4 w-4 rounded border-input pointer-events-none"
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-medium">{tool.name}</span>
+                                  {tool.isReadOnly && <Badge variant="outline">Read-only</Badge>}
+                                </div>
+                                <p className="text-xs leading-5 text-muted-foreground">
+                                  {tool.description}
+                                </p>
                               </div>
-                              <p className="text-xs leading-5 text-muted-foreground">
-                                {tool.description}
-                              </p>
+                              {checked && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
                             </div>
-                            {checked && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -213,7 +247,7 @@ export function ToolMultiSelect({
       )}
 
       <p className="text-xs text-muted-foreground">
-        Click to expand, then search or click a row to toggle selection.
+        Click to expand, then search or click a category header to select/deselect all tools in it.
       </p>
     </div>
   );

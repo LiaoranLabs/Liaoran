@@ -185,10 +185,13 @@ export function useRunAgent() {
   });
 }
 
+export type ToolCategory = "files" | "search" | "shell" | "board" | "memory" | "web" | "agent" | "code";
+
 export interface ToolInfo {
   name: string;
   description: string;
   isReadOnly: boolean;
+  category: ToolCategory;
 }
 
 export function useAvailableTools() {

@@ -1,18 +1,40 @@
-import type { ToolInfo } from "@/hooks/use-agents";
+import type { ToolInfo, ToolCategory } from "@/hooks/use-agents";
 
 export type ToolOption = ToolInfo;
 
 export interface ToolGroup {
-  key: "editable" | "read-only";
+  key: ToolCategory;
   label: string;
   tools: ToolOption[];
 }
+
+const CATEGORY_LABELS: Record<ToolCategory, string> = {
+  files: "File Operations",
+  search: "Search & Browse",
+  shell: "Shell & Git",
+  board: "Board Management",
+  memory: "Agent Memory",
+  web: "Web",
+  agent: "Agent & Skills",
+  code: "Code Intelligence",
+};
+
+const CATEGORY_ORDER: ToolCategory[] = [
+  "files",
+  "search",
+  "shell",
+  "code",
+  "board",
+  "memory",
+  "web",
+  "agent",
+];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
   const normalizedQuery = query.trim().toLowerCase();
   if (!normalizedQuery) return true;
 
-  return [tool.name, tool.description].some((value) =>
+  return [tool.name, tool.description, tool.category].some((value) =>
     value.toLowerCase().includes(normalizedQuery)
   );
 }
@@ -20,17 +42,28 @@ export function matchesToolQuery(tool: ToolOption, query: string) {
 export function getToolGroups(tools: ToolOption[], query: string): ToolGroup[] {
   const filteredTools = tools.filter((tool) => matchesToolQuery(tool, query));
 
-  const editable = filteredTools.filter((tool) => !tool.isReadOnly);
-  const readOnly = filteredTools.filter((tool) => tool.isReadOnly);
+  const byCategory = new Map<ToolCategory, ToolOption[]>();
+  for (const tool of filteredTools) {
+    const cat = tool.category;
+    if (!byCategory.has(cat)) byCategory.set(cat, []);
+    byCategory.get(cat)!.push(tool);
+  }
 
-  return [
-    { key: "editable", label: "Can modify state", tools: editable },
-    { key: "read-only", label: "Read-only", tools: readOnly },
-  ].filter((group) => group.tools.length > 0);
+  return CATEGORY_ORDER
+    .filter((cat) => byCategory.has(cat))
+    .map((cat) => ({
+      key: cat,
+      label: CATEGORY_LABELS[cat],
+      tools: byCategory.get(cat)!,
+    }));
 }
 
 export function getVisibleToolNames(groups: ToolGroup[]) {
   return groups.flatMap((group) => group.tools.map((tool) => tool.name));
+}
+
+export function getGroupToolNames(group: ToolGroup) {
+  return group.tools.map((tool) => tool.name);
 }
 
 export function getTriggerBadgeNames(
@@ -50,4 +83,13 @@ export function toggleToolSelection(selectedTools: string[], toolName: string) {
   return selectedTools.includes(toolName)
     ? selectedTools.filter((name) => name !== toolName)
     : [...selectedTools, toolName];
+}
+
+export function toggleGroupSelection(selectedTools: string[], groupToolNames: string[]) {
+  const allSelected = groupToolNames.every((name) => selectedTools.includes(name));
+  if (allSelected) {
+    const removeSet = new Set(groupToolNames);
+    return selectedTools.filter((name) => !removeSet.has(name));
+  }
+  return Array.from(new Set([...selectedTools, ...groupToolNames]));
 }
