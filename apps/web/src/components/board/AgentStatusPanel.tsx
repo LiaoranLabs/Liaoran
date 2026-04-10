@@ -1,10 +1,17 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type AgentTask } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
+import { useChatStore } from "@/stores/chat";
+import { useUiStore } from "@/stores/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Bot, ChevronDown, ChevronUp, Loader2, CheckCircle2, XCircle, Clock, Terminal } from "lucide-react";
+import {
+  Bot, ChevronDown, ChevronUp, Loader2, CheckCircle2, XCircle,
+  Clock, Terminal, MessageSquare, LayoutList,
+} from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/api/client";
 import { ContextMeter } from "@/components/agent/ContextMeter";
 
 function relativeTime(timestamp: string | null): string {
@@ -15,6 +22,44 @@ function relativeTime(timestamp: string | null): string {
   if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h ago`;
   return `${Math.floor(diff / 86_400_000)}d ago`;
 }
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: "text-muted-foreground",
+  ready: "text-blue-400",
+  in_progress: "text-primary",
+  blocked: "text-orange-400",
+  done: "text-green-500",
+  discussion: "text-yellow-400",
+};
+
+// ─── Hooks ───────────────────────────────────────────────
+
+interface AgentCard {
+  id: string;
+  name: string;
+  status: string;
+  listId: string;
+}
+
+function useAgentCards(agentId: string) {
+  return useQuery({
+    queryKey: ["agent-cards", agentId],
+    queryFn: () => api.get<AgentCard[]>(`/agents/${agentId}/cards`),
+    enabled: !!agentId,
+    refetchInterval: 10000,
+  });
+}
+
+function useAgentTasksByAgent(agentId: string) {
+  return useQuery({
+    queryKey: ["agent-tasks-by-agent", agentId],
+    queryFn: () => api.get<AgentTask[]>(`/agents/tasks?agentId=${agentId}`),
+    enabled: !!agentId,
+    refetchInterval: 5000,
+  });
+}
+
+// ─── Sub-components ──────────────────────────────────────
 
 function AgentTaskRow({ task }: { task: AgentTask }) {
   const openTerminal = useAgentLogStore((s) => s.openTerminal);
@@ -28,7 +73,7 @@ function AgentTaskRow({ task }: { task: AgentTask }) {
       {task.status === "failed" && <XCircle className="h-3 w-3 shrink-0 text-destructive" />}
 
       <span className="flex-1 truncate text-muted-foreground">
-        {task.status === "running" ? "Working..." : task.status === "pending" ? "Queued" : task.status}
+        {task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status}
         {task.startedAt && ` ${relativeTime(task.startedAt)}`}
       </span>
 
@@ -41,7 +86,7 @@ function AgentTaskRow({ task }: { task: AgentTask }) {
           variant="ghost"
           size="icon-xs"
           className="shrink-0"
-          onClick={() => openTerminal(task.id)}
+          onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
           title="Open terminal"
         >
           <Terminal className="h-3 w-3" />
@@ -51,14 +96,31 @@ function AgentTaskRow({ task }: { task: AgentTask }) {
   );
 }
 
-function AgentRowInner({ agent }: { agent: { id: string; name: string } }) {
-  // Fetch recent tasks for this agent (poll every 5s via the existing hook behavior)
-  // We reuse useAgentTasks but it's per-card — we need a per-agent query instead
-  // For now, query all tasks and filter client-side
-  const [expanded, setExpanded] = useState(false);
+function CardRow({ card }: { card: AgentCard }) {
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
 
-  // We'll use a dedicated query for agent tasks
+  return (
+    <div
+      className="flex items-center gap-2 rounded px-2 py-1 text-xs cursor-pointer hover:bg-muted/50"
+      onClick={() => openCardDetail(card.id)}
+    >
+      <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
+      <span className="flex-1 truncate">{card.name}</span>
+      <span className={`text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
+        {card.status}
+      </span>
+    </div>
+  );
+}
+
+// ─── Agent row ───────────────────────────────────────────
+
+function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; projectId: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const openChat = useChatStore((s) => s.openChat);
+
   const { data: allTasks = [] } = useAgentTasksByAgent(agent.id);
+  const { data: assignedCards = [] } = useAgentCards(agent.id);
 
   const runningTask = allTasks.find((t) => t.status === "running");
   const pendingTask = allTasks.find((t) => t.status === "pending");
@@ -67,6 +129,7 @@ function AgentRowInner({ agent }: { agent: { id: string; name: string } }) {
     .slice(0, 3);
 
   const status = runningTask ? "working" : pendingTask ? "queued" : "idle";
+  const activeTask = runningTask ?? pendingTask;
 
   const statusColor = {
     working: "bg-green-500",
@@ -74,57 +137,91 @@ function AgentRowInner({ agent }: { agent: { id: string; name: string } }) {
     idle: "bg-muted-foreground/40",
   }[status];
 
-  const activeTask = runningTask ?? pendingTask;
+  const activeCards = assignedCards.filter((c) => c.status !== "done");
 
   return (
     <div className="rounded-md border border-border bg-background">
-      <div
-        className="flex cursor-pointer items-center gap-2.5 px-3 py-2"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <div className="relative">
-          <Bot className="h-4 w-4 text-muted-foreground" />
-          <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium truncate">{agent.name}</span>
-            {status === "working" && (
-              <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
-                Working
-              </Badge>
-            )}
-            {status === "queued" && (
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Queued</Badge>
-            )}
-            {status === "idle" && (
-              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
-            )}
+      {/* Header */}
+      <div className="flex items-center gap-2.5 px-3 py-2">
+        <div
+          className="flex flex-1 cursor-pointer items-center gap-2.5 min-w-0"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <div className="relative shrink-0">
+            <Bot className="h-4 w-4 text-muted-foreground" />
+            <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
           </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium truncate">{agent.name}</span>
+              {status === "working" && (
+                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                  <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
+                  Working
+                </Badge>
+              )}
+              {status === "queued" && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Queued</Badge>
+              )}
+              {status === "idle" && (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
+              )}
+            </div>
+          </div>
+          {expanded ? (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          )}
         </div>
-        {expanded ? (
-          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        )}
+
+        {/* Chat button */}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0"
+          onClick={() => openChat(projectId, agent.id, agent.name)}
+          title={`Chat with ${agent.name}`}
+        >
+          <MessageSquare className="h-3.5 w-3.5" />
+        </Button>
       </div>
 
+      {/* Expanded content */}
       {expanded && (
-        <div className="border-t border-border px-2 py-1.5 space-y-0.5">
-          {activeTask && <AgentTaskRow task={activeTask} />}
+        <div className="border-t border-border px-2 py-1.5 space-y-2">
+          {/* Active task */}
+          {activeTask && (
+            <div>
+              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">Task</p>
+              <AgentTaskRow task={activeTask} />
+            </div>
+          )}
+
+          {/* Assigned cards */}
+          {activeCards.length > 0 && (
+            <div>
+              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">
+                Cards ({activeCards.length})
+              </p>
+              {activeCards.map((card) => (
+                <CardRow key={card.id} card={card} />
+              ))}
+            </div>
+          )}
+
+          {/* Recent tasks */}
           {recentCompleted.length > 0 && (
-            <>
-              {!activeTask && recentCompleted.length > 0 && (
-                <p className="px-2 pt-1 text-[10px] text-muted-foreground uppercase tracking-wider">Recent</p>
-              )}
+            <div>
+              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">Recent</p>
               {recentCompleted.map((task) => (
                 <AgentTaskRow key={task.id} task={task} />
               ))}
-            </>
+            </div>
           )}
-          {!activeTask && recentCompleted.length === 0 && (
-            <p className="px-2 py-2 text-xs text-muted-foreground">No recent tasks</p>
+
+          {!activeTask && activeCards.length === 0 && recentCompleted.length === 0 && (
+            <p className="px-2 py-2 text-xs text-muted-foreground">No activity</p>
           )}
         </div>
       )}
@@ -132,18 +229,7 @@ function AgentRowInner({ agent }: { agent: { id: string; name: string } }) {
   );
 }
 
-// Hook to fetch tasks for a specific agent
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
-
-function useAgentTasksByAgent(agentId: string) {
-  return useQuery({
-    queryKey: ["agent-tasks-by-agent", agentId],
-    queryFn: () => api.get<AgentTask[]>(`/agents/tasks?agentId=${agentId}`),
-    enabled: !!agentId,
-    refetchInterval: 5000,
-  });
-}
+// ─── Panel ───────────────────────────────────────────────
 
 export function AgentStatusPanel({ projectId }: { projectId: string }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
@@ -170,9 +256,10 @@ export function AgentStatusPanel({ projectId }: { projectId: string }) {
       {!collapsed && (
         <div className="w-64 overflow-y-auto p-2 space-y-2">
           {assignments.map((a) => (
-            <AgentRowInner
+            <AgentRow
               key={a.agentId}
               agent={{ id: a.agentId, name: a.agent.name }}
+              projectId={projectId}
             />
           ))}
         </div>
