@@ -118,7 +118,8 @@ export function useDeleteAgent() {
 export interface AgentTask {
   id: string;
   agentId: string;
-  cardId: string;
+  cardId: string | null;
+  kind: "card" | "chat";
   status: "pending" | "running" | "completed" | "failed";
   error: string | null;
   startedAt: string | null;

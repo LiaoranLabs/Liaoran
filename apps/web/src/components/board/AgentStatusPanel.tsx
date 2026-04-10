@@ -78,12 +78,18 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
       {statusIcon}
 
       <span
-        className={`flex-1 truncate ${cardName ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
-        onClick={cardName ? () => openCardDetail(task.cardId) : undefined}
+        className={`flex-1 truncate ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+        onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
         title={cardName}
       >
-        {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
-        {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
+        {task.kind === "chat" && !cardName ? (
+          <>💬 Chat {task.startedAt && relativeTime(task.startedAt)}</>
+        ) : (
+          <>
+            {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
+            {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
+          </>
+        )}
       </span>
 
       {tokens > 0 && task.contextWindow && (
