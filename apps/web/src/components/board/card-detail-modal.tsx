@@ -406,6 +406,9 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                         : `Queued ${new Date(task.createdAt).toLocaleString()}`}
                     </span>
                   </div>
+                  {task.summary && (
+                    <p className="mt-1 text-xs text-foreground">{task.summary}</p>
+                  )}
                   {task.error && (
                     <p className="mt-1 text-xs text-destructive">{task.error}</p>
                   )}
@@ -625,6 +628,8 @@ export function CardDetailModal() {
 
   const [description, setDescription] = useState("");
   const [editingDesc, setEditingDesc] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameValue, setNameValue] = useState("");
   const [commentText, setCommentText] = useState("");
   const [forceRunError, setForceRunError] = useState("");
 
@@ -726,7 +731,35 @@ export function CardDetailModal() {
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
       <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
         <DialogHeader>
-          <DialogTitle>{card.name}</DialogTitle>
+          <DialogTitle>
+            {editingName ? (
+              <input
+                autoFocus
+                className="w-full bg-transparent text-lg font-semibold outline-none border-b border-primary"
+                value={nameValue}
+                onChange={(e) => setNameValue(e.target.value)}
+                onBlur={() => {
+                  const trimmed = nameValue.trim();
+                  if (trimmed && trimmed !== card.name) {
+                    updateCard.mutate({ cardId: card.id, name: trimmed });
+                  }
+                  setEditingName(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (e.key === "Escape") { setEditingName(false); }
+                }}
+              />
+            ) : (
+              <span
+                className="cursor-pointer hover:text-primary transition-colors"
+                onDoubleClick={() => { setNameValue(card.name); setEditingName(true); }}
+                title="Double-click to rename"
+              >
+                {card.name}
+              </span>
+            )}
+          </DialogTitle>
           <div className="flex items-center gap-2 mt-1">
             <Select
               value={card.status ?? "draft"}

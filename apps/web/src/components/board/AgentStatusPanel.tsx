@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { ContextMeter } from "@/components/agent/ContextMeter";
+
 
 function relativeTime(timestamp: string | null): string {
   if (!timestamp) return "";
@@ -71,7 +71,6 @@ function AgentTaskRow({
 }) {
   const openTerminal = useAgentLogStore((s) => s.openTerminal);
   const openCardDetail = useUiStore((s) => s.openCardDetail);
-  const tokens = (task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0);
 
   const statusIcon = {
     running: <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" />,
@@ -80,7 +79,13 @@ function AgentTaskRow({
     failed: <XCircle className="h-3 w-3 shrink-0 text-destructive" />,
   }[task.status];
 
-  const label = `${cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}${!cardName && task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`;
+  const label = task.summary
+    ?? cardName
+    ?? `${task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status}${task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`;
+
+  const canClick = cardName && task.cardId;
+  const handleClick = canClick ? () => openCardDetail(task.cardId!) : undefined;
+  const tooltip = task.summary ? `${task.summary}${cardName ? ` — ${cardName}` : ""}` : cardName;
 
   if (compact) {
     return (
@@ -88,9 +93,9 @@ function AgentTaskRow({
         <div className="flex items-start gap-1.5 min-w-0">
           {statusIcon}
           <div
-            className={`min-w-0 flex-1 break-words leading-tight ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
-            onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
-            title={cardName}
+            className={`min-w-0 flex-1 break-words leading-tight ${canClick ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+            onClick={handleClick}
+            title={tooltip}
           >
             {label}
           </div>
@@ -106,11 +111,6 @@ function AgentTaskRow({
             </Button>
           )}
         </div>
-        {tokens > 0 && task.contextWindow && (
-          <div className="mt-1 ml-[1.125rem]">
-            <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} />
-          </div>
-        )}
       </div>
     );
   }
@@ -120,9 +120,9 @@ function AgentTaskRow({
       <div className="flex items-center gap-1.5 min-w-0">
         {statusIcon}
         <span
-          className={`flex-1 min-w-0 truncate ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
-          onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
-          title={cardName}
+          className={`flex-1 min-w-0 truncate ${canClick ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+          onClick={handleClick}
+          title={tooltip}
         >
           {label}
         </span>
@@ -138,11 +138,6 @@ function AgentTaskRow({
           </Button>
         )}
       </div>
-      {tokens > 0 && task.contextWindow && (
-        <div className="mt-0.5 ml-5">
-          <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} />
-        </div>
-      )}
     </div>
   );
 }

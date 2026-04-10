@@ -121,6 +121,7 @@ export interface AgentTask {
   cardId: string | null;
   kind: "card";
   status: "pending" | "running" | "completed" | "failed";
+  summary: string | null;
   error: string | null;
   startedAt: string | null;
   completedAt: string | null;
