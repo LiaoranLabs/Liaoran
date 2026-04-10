@@ -74,38 +74,39 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
   }[task.status];
 
   return (
-    <div className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50">
-      {statusIcon}
-
-      <span
-        className={`flex-1 truncate ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
-        onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
-        title={cardName}
-      >
-        {task.kind === "chat" && !cardName ? (
-          <>💬 Chat {task.startedAt && relativeTime(task.startedAt)}</>
-        ) : (
-          <>
-            {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
-            {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
-          </>
-        )}
-      </span>
-
-      {tokens > 0 && task.contextWindow && (
-        <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} />
-      )}
-
-      {(task.status === "running" || task.status === "completed" || task.status === "failed") && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0"
-          onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
-          title="Open terminal"
+    <div className="rounded px-2 py-1 text-xs hover:bg-muted/50 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
+        {statusIcon}
+        <span
+          className={`flex-1 truncate min-w-0 ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+          onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
+          title={cardName}
         >
-          <Terminal className="h-3 w-3" />
-        </Button>
+          {task.kind === "chat" && !cardName ? (
+            <>💬 Chat {task.startedAt && relativeTime(task.startedAt)}</>
+          ) : (
+            <>
+              {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
+              {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
+            </>
+          )}
+        </span>
+        {(task.status === "running" || task.status === "completed" || task.status === "failed") && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
+            title="Open terminal"
+          >
+            <Terminal className="h-3 w-3" />
+          </Button>
+        )}
+      </div>
+      {tokens > 0 && task.contextWindow && (
+        <div className="mt-0.5 ml-5">
+          <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} />
+        </div>
       )}
     </div>
   );
@@ -155,9 +156,9 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
   const activeCards = assignedCards.filter((c) => c.status !== "done");
 
   return (
-    <div className="rounded-md border border-border bg-background">
+    <div className="rounded-md border border-border bg-background overflow-hidden min-w-0">
       {/* Header */}
-      <div className="flex items-center gap-2.5 px-3 py-2">
+      <div className="flex items-center gap-2.5 px-3 py-2 min-w-0">
         <div className="relative shrink-0">
           <Bot className="h-4 w-4 text-muted-foreground" />
           <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
@@ -194,7 +195,7 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
 
       {/* Always visible: assigned cards + active task */}
       {(activeCards.length > 0 || activeTask) && (
-        <div className="border-t border-border px-2 py-1.5 space-y-0.5">
+        <div className="border-t border-border px-2 py-1.5 space-y-0.5 min-w-0 overflow-hidden">
           {/* Active task with card name from API */}
           {activeTask && (
             <AgentTaskRow task={activeTask} cardName={activeTask.cardName ?? undefined} />
@@ -259,7 +260,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
         )}
       </div>
       {!collapsed && (
-        <div className={isSidebar ? "space-y-1.5 mt-1" : "w-64 overflow-y-auto p-2 space-y-2"}>
+        <div className={isSidebar ? "space-y-1.5 mt-1 min-w-0" : "w-64 overflow-y-auto p-2 space-y-2"}>
           {assignments.map((a) => (
             <AgentRow
               key={a.agentId}
