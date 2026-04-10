@@ -23,6 +23,7 @@ import {
   useAvailableTools,
 } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
+import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
@@ -66,40 +67,14 @@ function ToolSelector({
 }) {
   const { data: tools = [] } = useAvailableTools();
 
-  function toggle(name: string) {
-    if (selected.includes(name)) {
-      onChange(selected.filter((t) => t !== name));
-    } else {
-      onChange([...selected, name]);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-2">
-      <Label>Tools</Label>
-      <div className="max-h-48 overflow-y-auto rounded-md border border-input p-2">
-        <div className="grid grid-cols-2 gap-1">
-          {tools.map((tool) => (
-            <label
-              key={tool.name}
-              className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-accent"
-            >
-              <input
-                type="checkbox"
-                checked={selected.includes(tool.name)}
-                onChange={() => toggle(tool.name)}
-                className="h-3.5 w-3.5 rounded border-input"
-              />
-              <span className="truncate" title={tool.description}>
-                {tool.name}
-              </span>
-              {tool.isReadOnly && (
-                <span className="shrink-0 text-[10px] text-muted-foreground">R</span>
-              )}
-            </label>
-          ))}
-        </div>
-      </div>
+      <ToolMultiSelect
+        selectedTools={selected}
+        onChange={onChange}
+        availableTools={tools}
+        label="Tools"
+      />
       <p className="text-xs text-muted-foreground">
         {selected.length} tool{selected.length !== 1 ? "s" : ""} selected
       </p>

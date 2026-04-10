@@ -1,5 +1,6 @@
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
+import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -79,11 +80,11 @@ function EditAgentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Edit Agent: {agent.name}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
+        <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label>Name</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} required />
@@ -103,29 +104,15 @@ function EditAgentDialog({
             <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Tools</Label>
-            <div className="max-h-48 overflow-y-auto rounded-md border border-input p-2">
-              <div className="grid grid-cols-2 gap-1">
-                {tools.map((tool) => (
-                  <label key={tool.name} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-accent">
-                    <input
-                      type="checkbox"
-                      checked={selectedTools.includes(tool.name)}
-                      onChange={() => {
-                        setSelectedTools((prev) =>
-                          prev.includes(tool.name)
-                            ? prev.filter((t) => t !== tool.name)
-                            : [...prev, tool.name]
-                        );
-                      }}
-                      className="h-3.5 w-3.5 rounded border-input"
-                    />
-                    <span className="truncate" title={tool.description}>{tool.name}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">{selectedTools.length} tools selected</p>
+            <ToolMultiSelect
+              selectedTools={selectedTools}
+              onChange={setSelectedTools}
+              availableTools={tools}
+              label="Tools"
+            />
+            <p className="text-xs text-muted-foreground">
+              {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
+            </p>
           </div>
           <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>Save</Button>
         </form>
