@@ -1,3 +1,4 @@
+import type { UIEvent } from "react";
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Search, Wrench } from "lucide-react";
 
@@ -41,6 +42,10 @@ export function ToolMultiSelect({
 }: ToolMultiSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+
+  function stopScrollPropagation(event: UIEvent<HTMLDivElement>) {
+    event.stopPropagation();
+  }
 
   const groups = useMemo(
     () => getToolGroups(availableTools, query),
@@ -112,49 +117,50 @@ export function ToolMultiSelect({
         <PopoverContent
           align="start"
           portalled={false}
-          className="w-[min(32rem,calc(100vw-2rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-hidden p-0"
+          onWheelCapture={stopScrollPropagation}
+          onTouchMoveCapture={stopScrollPropagation}
+          className="grid w-[min(32rem,calc(100vw-2rem))] max-h-[min(32rem,var(--radix-popover-content-available-height))] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0"
         >
-          <div className="flex max-h-full min-h-0 flex-col">
-            <div className="flex flex-col gap-3 p-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={placeholder}
-                  className="pl-9"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  {visibleSelectedCount}/{visibleToolNames.length || availableTools.length} visible selected
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={handleSelectAll}
-                    disabled={visibleToolNames.length === 0 || allVisibleSelected}
-                  >
-                    Select all
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={handleClear}
-                    disabled={selectedTools.length === 0}
-                  >
-                    Clear
-                  </Button>
-                </div>
-              </div>
+          <div className="flex flex-col gap-3 p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={placeholder}
+                className="pl-9"
+              />
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto border-t px-3 py-3">
-              <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {visibleSelectedCount}/{visibleToolNames.length || availableTools.length} visible selected
+              </span>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleSelectAll}
+                  disabled={visibleToolNames.length === 0 || allVisibleSelected}
+                >
+                  Select all
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={handleClear}
+                  disabled={selectedTools.length === 0}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="min-h-0 overflow-y-auto overscroll-contain border-t px-3 py-3">
+            <div className="space-y-3">
                 {groups.length === 0 ? (
                   <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
                     No tools match “{query.trim()}”.
