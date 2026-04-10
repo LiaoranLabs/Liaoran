@@ -1,5 +1,6 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,9 +20,68 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
+import { useChatStore } from "@/stores/chat";
+import { useAgentLogStore } from "@/stores/agent-logs";
+import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Loader2, MessageSquare, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
+
+function SidebarAgentItem({
+  agent,
+  projectId,
+}: {
+  agent: { id: string; name: string };
+  projectId: string;
+}) {
+  const openChat = useChatStore((s) => s.openChat);
+  const runningCardIds = useAgentLogStore((s) => s.runningCardIds);
+  const pendingCardIds = useAgentLogStore((s) => s.pendingCardIds);
+
+  // Simple status detection — not per-agent accurate, but good enough for sidebar
+  const isWorking = runningCardIds.size > 0;
+  const isPending = pendingCardIds.size > 0;
+
+  return (
+    <div
+      className="group flex items-center gap-2 rounded-[6px] px-2 py-1 text-[13px] font-[510] text-[#8a8f98] transition-colors hover:bg-[#1a1b1d] hover:text-[#d0d6e0] cursor-pointer"
+      onClick={() => openChat(projectId, agent.id, agent.name)}
+      title={`Chat with ${agent.name}`}
+    >
+      <div className="relative shrink-0">
+        <Bot className="h-3 w-3" />
+        {isWorking && (
+          <span className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-green-500 border border-[#0f1011]" />
+        )}
+        {!isWorking && isPending && (
+          <span className="absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-blue-400 border border-[#0f1011]" />
+        )}
+      </div>
+      <span className="flex-1 truncate">{agent.name}</span>
+      {isWorking && <Loader2 className="h-2.5 w-2.5 shrink-0 animate-spin text-green-500" />}
+      <MessageSquare className="h-3 w-3 shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground" />
+    </div>
+  );
+}
+
+function SidebarAgentList({ projectId }: { projectId: string }) {
+  const { data: assignments = [] } = useProjectAgents(projectId);
+  if (assignments.length === 0) return null;
+
+  return (
+    <div className="mt-1 space-y-0.5">
+      <span className="px-2 text-[10px] font-[510] uppercase tracking-wide text-[#62666d]">
+        Agents
+      </span>
+      {assignments.map((a) => (
+        <SidebarAgentItem
+          key={a.agentId}
+          agent={{ id: a.agentId, name: a.agent.name }}
+          projectId={projectId}
+        />
+      ))}
+    </div>
+  );
+}
 
 function ProjectItem({
   project,
@@ -65,9 +125,9 @@ function ProjectItem({
           {project.name}
         </Link>
       </div>
-      {isExpanded && boards && (
+      {isExpanded && (
         <div className="ml-6 mt-1 space-y-0.5">
-          {boards.map((board) => (
+          {boards?.map((board) => (
             <Link
               key={board.id}
               to={`/projects/${project.id}/boards/${board.id}`}
@@ -80,6 +140,7 @@ function ProjectItem({
               {board.name}
             </Link>
           ))}
+          <SidebarAgentList projectId={project.id} />
         </div>
       )}
     </div>
