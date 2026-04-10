@@ -33,8 +33,8 @@ export function AgentSkillsPanel({ agentId, projectId }: AgentSkillsPanelProps) 
   const skills = data?.skills ?? [];
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="size-4" />
           <h3 className="text-sm font-medium">Agent Skills</h3>
@@ -114,16 +114,16 @@ function SkillRow({
   const deleteMutation = useDeleteAgentSkill(agentId, projectId);
 
   return (
-    <div className="group flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/50">
+    <div className="group flex min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/50">
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       <button
-        className="flex-1 text-left truncate"
+        className="min-w-0 flex-1 text-left"
         onClick={onSelect}
       >
-        <span className="font-medium">{skill.name}</span>
-        <span className="ml-2 text-muted-foreground">{skill.description}</span>
+        <div className="truncate font-medium">{skill.name}</div>
+        <div className="truncate text-muted-foreground">{skill.description}</div>
       </button>
-      <div className="hidden gap-1 group-hover:flex">
+      <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
         <Button size="icon-xs" variant="ghost" onClick={onEdit}>
           <Pencil className="size-3" />
         </Button>
@@ -158,32 +158,32 @@ function SkillDetailDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>{skill?.name ?? name}</DialogTitle>
         </DialogHeader>
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Loading...</div>
         ) : skill ? (
-          <div className="space-y-3">
-            <div className="text-xs text-muted-foreground">
+          <div className="min-w-0 space-y-3">
+            <div className="break-words text-xs text-muted-foreground">
               {skill.description}
             </div>
             {skill.whenToUse && (
-              <div className="text-xs text-muted-foreground">
+              <div className="break-words text-xs text-muted-foreground">
                 <span className="font-medium">When to use:</span> {skill.whenToUse}
               </div>
             )}
             {skill.companionFiles.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {skill.companionFiles.map((f) => (
-                  <Badge key={f} variant="secondary" className="text-xs">
+                  <Badge key={f} variant="secondary" className="max-w-full break-all text-xs">
                     {f}
                   </Badge>
                 ))}
               </div>
             )}
-            <div className="max-h-80 overflow-y-auto rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap">
+            <div className="max-h-80 overflow-y-auto overflow-x-hidden rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words">
               {skill.content}
             </div>
           </div>
