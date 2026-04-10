@@ -61,20 +61,29 @@ function useAgentTasksByAgent(agentId: string) {
 
 // ─── Sub-components ──────────────────────────────────────
 
-function AgentTaskRow({ task }: { task: AgentTask }) {
+function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }) {
   const openTerminal = useAgentLogStore((s) => s.openTerminal);
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
   const tokens = (task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0);
+
+  const statusIcon = {
+    running: <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" />,
+    pending: <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />,
+    completed: <CheckCircle2 className="h-3 w-3 shrink-0 text-green-500" />,
+    failed: <XCircle className="h-3 w-3 shrink-0 text-destructive" />,
+  }[task.status];
 
   return (
     <div className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted/50">
-      {task.status === "running" && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-primary" />}
-      {task.status === "pending" && <Clock className="h-3 w-3 shrink-0 text-muted-foreground" />}
-      {task.status === "completed" && <CheckCircle2 className="h-3 w-3 shrink-0 text-green-500" />}
-      {task.status === "failed" && <XCircle className="h-3 w-3 shrink-0 text-destructive" />}
+      {statusIcon}
 
-      <span className="flex-1 truncate text-muted-foreground">
-        {task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status}
-        {task.startedAt && ` ${relativeTime(task.startedAt)}`}
+      <span
+        className={`flex-1 truncate ${cardName ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+        onClick={cardName ? () => openCardDetail(task.cardId) : undefined}
+        title={cardName}
+      >
+        {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
+        {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
       </span>
 
       {tokens > 0 && task.contextWindow && (
@@ -116,7 +125,7 @@ function CardRow({ card }: { card: AgentCard }) {
 // ─── Agent row ───────────────────────────────────────────
 
 function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; projectId: string }) {
-  const [expanded, setExpanded] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const openChat = useChatStore((s) => s.openChat);
 
   const { data: allTasks = [] } = useAgentTasksByAgent(agent.id);
@@ -139,40 +148,33 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
 
   const activeCards = assignedCards.filter((c) => c.status !== "done");
 
+  // Build a cardId → name lookup for task rows
+  const cardNameMap = new Map(assignedCards.map((c) => [c.id, c.name]));
+
   return (
     <div className="rounded-md border border-border bg-background">
       {/* Header */}
       <div className="flex items-center gap-2.5 px-3 py-2">
-        <div
-          className="flex flex-1 cursor-pointer items-center gap-2.5 min-w-0"
-          onClick={() => setExpanded(!expanded)}
-        >
-          <div className="relative shrink-0">
-            <Bot className="h-4 w-4 text-muted-foreground" />
-            <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
+        <div className="relative shrink-0">
+          <Bot className="h-4 w-4 text-muted-foreground" />
+          <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium truncate">{agent.name}</span>
+            {status === "working" && (
+              <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
+                Working
+              </Badge>
+            )}
+            {status === "queued" && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Queued</Badge>
+            )}
+            {status === "idle" && (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
+            )}
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium truncate">{agent.name}</span>
-              {status === "working" && (
-                <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                  <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
-                  Working
-                </Badge>
-              )}
-              {status === "queued" && (
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Queued</Badge>
-              )}
-              {status === "idle" && (
-                <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
-              )}
-            </div>
-          </div>
-          {expanded ? (
-            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          )}
         </div>
 
         {/* Chat button */}
@@ -187,41 +189,39 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
         </Button>
       </div>
 
-      {/* Expanded content */}
-      {expanded && (
-        <div className="border-t border-border px-2 py-1.5 space-y-2">
-          {/* Active task */}
+      {/* Always visible: assigned cards + active task */}
+      {(activeCards.length > 0 || activeTask) && (
+        <div className="border-t border-border px-2 py-1.5 space-y-0.5">
+          {/* Active task with card name */}
           {activeTask && (
-            <div>
-              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">Task</p>
-              <AgentTaskRow task={activeTask} />
-            </div>
+            <AgentTaskRow task={activeTask} cardName={cardNameMap.get(activeTask.cardId)} />
           )}
 
-          {/* Assigned cards */}
-          {activeCards.length > 0 && (
-            <div>
-              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">
-                Cards ({activeCards.length})
-              </p>
-              {activeCards.map((card) => (
-                <CardRow key={card.id} card={card} />
-              ))}
-            </div>
-          )}
+          {/* Other assigned cards (not the one being worked on) */}
+          {activeCards
+            .filter((c) => c.id !== activeTask?.cardId)
+            .map((card) => (
+              <CardRow key={card.id} card={card} />
+            ))}
+        </div>
+      )}
 
-          {/* Recent tasks */}
-          {recentCompleted.length > 0 && (
-            <div>
-              <p className="px-2 pt-0.5 text-[10px] text-muted-foreground uppercase tracking-wider">Recent</p>
+      {/* Expandable: recent task history */}
+      {recentCompleted.length > 0 && (
+        <div className="border-t border-border">
+          <div
+            className="flex cursor-pointer items-center gap-1 px-3 py-1 text-[10px] text-muted-foreground hover:text-foreground"
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            {showHistory ? <ChevronUp className="h-2.5 w-2.5" /> : <ChevronDown className="h-2.5 w-2.5" />}
+            <span className="uppercase tracking-wider">History ({recentCompleted.length})</span>
+          </div>
+          {showHistory && (
+            <div className="px-2 pb-1.5 space-y-0.5">
               {recentCompleted.map((task) => (
-                <AgentTaskRow key={task.id} task={task} />
+                <AgentTaskRow key={task.id} task={task} cardName={cardNameMap.get(task.cardId)} />
               ))}
             </div>
-          )}
-
-          {!activeTask && activeCards.length === 0 && recentCompleted.length === 0 && (
-            <p className="px-2 py-2 text-xs text-muted-foreground">No activity</p>
           )}
         </div>
       )}
