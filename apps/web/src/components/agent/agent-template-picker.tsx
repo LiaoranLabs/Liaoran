@@ -2,6 +2,11 @@ import type { AgentTemplate } from "@/hooks/use-agent-templates";
 import { useAgentTemplates } from "@/hooks/use-agent-templates";
 import { useAvailableTools } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "./provider-model-selector";
+import { ToolMultiSelect } from "./tool-multi-select";
+import {
+  getTemplateSelectedTools,
+  updateTemplateToolsOverride,
+} from "./agent-template-picker.helpers";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,7 +53,7 @@ function TemplateItem({
   const name = override?.name ?? template.name;
   const persona = override?.persona ?? template.persona;
   const systemPrompt = override?.systemPrompt ?? template.systemPrompt;
-  const selectedTools = override?.tools ?? template.tools;
+  const selectedTools = getTemplateSelectedTools(template.tools, override);
 
   return (
     <div
@@ -95,7 +100,7 @@ function TemplateItem({
         )}
       </div>
       {checked && expanded && (
-        <div className="border-t border-[#1e1f21] px-3 py-2.5 space-y-2.5">
+        <div className="min-w-0 space-y-2.5 border-t border-[#1e1f21] px-3 py-2.5">
           <div className="flex flex-col gap-2">
             <Label>Name</Label>
             <Input
@@ -124,29 +129,19 @@ function TemplateItem({
               rows={6}
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label>Tools</Label>
-            <div className="max-h-48 overflow-y-auto rounded-md border border-input p-2">
-              <div className="grid grid-cols-2 gap-1">
-                {availableTools.map((tool) => (
-                  <label key={tool.name} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-sm hover:bg-accent">
-                    <input
-                      type="checkbox"
-                      checked={selectedTools.includes(tool.name)}
-                      onChange={() => {
-                        const next = selectedTools.includes(tool.name)
-                          ? selectedTools.filter((t) => t !== tool.name)
-                          : [...selectedTools, tool.name];
-                        onOverrideChange({ ...override, tools: next });
-                      }}
-                      className="h-3.5 w-3.5 rounded border-input"
-                    />
-                    <span className="truncate" title={tool.description}>{tool.name}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">{selectedTools.length} tools selected</p>
+          <div className="flex min-w-0 flex-col gap-2">
+            <ToolMultiSelect
+              selectedTools={selectedTools}
+              onChange={(tools) =>
+                onOverrideChange(updateTemplateToolsOverride(override, tools))
+              }
+              availableTools={availableTools}
+              label="Tools"
+              className="min-w-0"
+            />
+            <p className="text-xs text-muted-foreground">
+              {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
+            </p>
           </div>
         </div>
       )}
