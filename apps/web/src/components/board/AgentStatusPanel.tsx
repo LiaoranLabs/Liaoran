@@ -234,20 +234,22 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
 
 // ─── Panel ───────────────────────────────────────────────
 
-export function AgentStatusPanel({ projectId }: { projectId: string }) {
+export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: string; variant?: "panel" | "sidebar" }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
   const [collapsed, setCollapsed] = useState(false);
 
   if (assignments.length === 0) return null;
 
+  const isSidebar = variant === "sidebar";
+
   return (
-    <div className="flex flex-col border-l border-border bg-background/50">
+    <div className={isSidebar ? "" : "flex flex-col border-l border-border bg-background/50"}>
       <div
-        className="flex cursor-pointer items-center gap-2 px-3 py-2 border-b border-border"
+        className={`flex cursor-pointer items-center gap-2 px-${isSidebar ? "2" : "3"} py-2 ${isSidebar ? "" : "border-b border-border"}`}
         onClick={() => setCollapsed(!collapsed)}
       >
         <Bot className="h-4 w-4 text-muted-foreground" />
-        <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider flex-1">
+        <span className={`${isSidebar ? "text-[11px] font-[510] text-[#62666d]" : "text-xs font-medium text-muted-foreground"} uppercase tracking-wider flex-1`}>
           Agents ({assignments.length})
         </span>
         {collapsed ? (
@@ -257,7 +259,7 @@ export function AgentStatusPanel({ projectId }: { projectId: string }) {
         )}
       </div>
       {!collapsed && (
-        <div className="w-64 overflow-y-auto p-2 space-y-2">
+        <div className={isSidebar ? "space-y-1.5 mt-1" : "w-64 overflow-y-auto p-2 space-y-2"}>
           {assignments.map((a) => (
             <AgentRow
               key={a.agentId}

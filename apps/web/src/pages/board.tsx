@@ -2,7 +2,6 @@ import { BoardHeader } from "@/components/board/board-header";
 import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
-import { AgentStatusPanel } from "@/components/board/AgentStatusPanel";
 import { useBoards } from "@/hooks/use-boards";
 import { useUpdateCard } from "@/hooks/use-cards";
 import { useLists } from "@/hooks/use-lists";
@@ -262,7 +261,6 @@ export default function BoardPage() {
           ) : null}
         </DragOverlay>
       </DndContext>
-      {projectId && <AgentStatusPanel projectId={projectId} />}
       </div>
       <CardDetailModal />
     </div>

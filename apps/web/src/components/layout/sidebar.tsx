@@ -1,6 +1,7 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
+import { AgentStatusPanel } from "@/components/board/AgentStatusPanel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -208,6 +209,11 @@ export function Sidebar() {
               />
             ))}
           </div>
+          {projectId && (
+            <div className="mb-4">
+              <AgentStatusPanel projectId={projectId} variant="sidebar" />
+            </div>
+          )}
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
               <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
