@@ -124,7 +124,7 @@ export function Sidebar() {
     <aside
       className={cn(
         "flex flex-col border-r border-[#1c1d1f] bg-[#0f1011] transition-[width,opacity] duration-200 ease-out overflow-hidden",
-        sidebarOpen ? "w-60 opacity-100" : "w-0 opacity-0 border-r-0"
+        sidebarOpen ? "w-72 opacity-100" : "w-0 opacity-0 border-r-0"
       )}
     >
       <ScrollArea className="flex-1">
