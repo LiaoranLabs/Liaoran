@@ -78,7 +78,7 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
       <div className="flex items-center gap-2 min-w-0">
         {statusIcon}
         <span
-          className={`flex-1 truncate min-w-0 ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+          className={`flex-1 min-w-0 line-clamp-2 break-words ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
           onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
           title={cardName}
         >
@@ -121,7 +121,7 @@ function CardRow({ card }: { card: AgentCard }) {
       onClick={() => openCardDetail(card.id)}
     >
       <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
-      <span className="flex-1 truncate min-w-0" title={card.name}>{card.name}</span>
+      <span className="flex-1 min-w-0 line-clamp-2 break-words" title={card.name}>{card.name}</span>
       <span className={`text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
         {card.status}
       </span>
