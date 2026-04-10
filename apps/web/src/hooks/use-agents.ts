@@ -129,6 +129,8 @@ export interface AgentTask {
   totalCost: number | null;
   turnCount: number | null;
   resumeFromTaskId: string | null;
+  modelId: string | null;
+  contextWindow: number | null;
   createdAt: string;
 }
 

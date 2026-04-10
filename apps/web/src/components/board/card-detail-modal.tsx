@@ -419,7 +419,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                       </p>
                       <ContextMeter
                         usedTokens={(task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0)}
-                        maxTokens={200000}
+                        maxTokens={task.contextWindow ?? 0}
                       />
                     </div>
                   )}
