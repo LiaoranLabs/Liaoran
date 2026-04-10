@@ -1,13 +1,23 @@
 import Markdown from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useChatStore, type ChatEntry, type TextMessage } from "@/stores/chat";
+import { cn } from "@/lib/utils";
+import {
+  CHAT_SIDEBAR_DEFAULT_WIDTH,
+  useChatStore,
+  type ChatEntry,
+  type TextMessage,
+} from "@/stores/chat";
 import { useBoards } from "@/hooks/use-boards";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Loader2, Send, X } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, GripVertical, Loader2, Send, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
+import {
+  getChatSidebarDisplayWidth,
+  getResizedChatSidebarWidth,
+} from "./chat-sidebar.helpers";
 
 const EMPTY_ENTRIES: ChatEntry[] = [];
 
@@ -183,7 +193,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
         { type: "text", role: "user", content: `[Switched to board: ${boardName}]` },
       ]);
     }
-  }, [currentBoardId, boards]);
+  }, [currentBoardId, boards, entries, storeSetEntries, projectId, agentId]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -251,7 +261,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
       queryClient.invalidateQueries({ queryKey: ["boards"] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     }
-  }, [input, isStreaming, entries, projectId, agentId, queryClient, storeSetEntries]);
+  }, [input, isStreaming, entries, projectId, agentId, queryClient, storeSetEntries, currentBoardId]);
 
   return (
     <>
@@ -291,7 +301,7 @@ function ChatContent({ projectId, agentId, agentName }: { projectId: string; age
             }}
             disabled={isStreaming}
             autoFocus
-            className="flex-1 h-8 text-xs"
+            className="h-8 flex-1 text-xs"
           />
           <Button onClick={sendMessage} disabled={isStreaming || !input.trim()} size="icon-xs">
             {isStreaming ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />}
@@ -308,6 +318,16 @@ export function ChatSidebar() {
   const { projectId: routeProjectId } = useParams();
   const activeChat = useChatStore((s) => s.activeChat);
   const closeChat = useChatStore((s) => s.closeChat);
+  const sidebarMode = useChatStore((s) => s.sidebarMode);
+  const sidebarWidth = useChatStore((s) => s.sidebarWidth);
+  const toggleSidebar = useChatStore((s) => s.toggleSidebar);
+  const setSidebarWidth = useChatStore((s) => s.setSidebarWidth);
+
+  const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
+
+  const isCollapsed = sidebarMode === "collapsed";
+  const displayWidth = getChatSidebarDisplayWidth(sidebarMode, sidebarWidth);
 
   // Auto-close chat when navigating to a different project
   useEffect(() => {
@@ -316,27 +336,111 @@ export function ChatSidebar() {
     }
   }, [routeProjectId, activeChat, closeChat]);
 
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!resizeState.current) return;
+      const deltaX = event.clientX - resizeState.current.startX;
+      setSidebarWidth(getResizedChatSidebarWidth(resizeState.current.startWidth, deltaX));
+    };
+
+    const stopResizing = () => {
+      resizeState.current = null;
+      setIsResizing(false);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResizing);
+    window.addEventListener("pointercancel", stopResizing);
+
+    return () => {
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", stopResizing);
+      window.removeEventListener("pointercancel", stopResizing);
+    };
+  }, [isResizing, setSidebarWidth]);
+
   if (!activeChat) return null;
 
   return (
-    <aside className="flex w-96 flex-col border-l border-border bg-background">
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
-        <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium">{activeChat.agentName}</span>
+    <aside
+      className={cn(
+        "relative flex shrink-0 flex-col border-l border-border bg-background",
+        isResizing ? "select-none transition-none" : "transition-[width] duration-150 ease-out",
+      )}
+      style={{ width: displayWidth }}
+    >
+      {!isCollapsed && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize chat sidebar"
+          className="absolute inset-y-0 left-0 z-10 flex w-2 cursor-col-resize touch-none items-center justify-center"
+          onDoubleClick={() => setSidebarWidth(CHAT_SIDEBAR_DEFAULT_WIDTH)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            resizeState.current = { startX: event.clientX, startWidth: sidebarWidth };
+            setIsResizing(true);
+          }}
+        >
+          <span className="h-10 w-px rounded-full bg-border/80" />
         </div>
-        <Button variant="ghost" size="icon-xs" onClick={closeChat}>
-          <X className="h-3 w-3" />
-        </Button>
+      )}
+
+      <div
+        className={cn(
+          "shrink-0 border-border",
+          isCollapsed
+            ? "flex h-full flex-col items-center gap-3 px-2 py-3"
+            : "flex items-center justify-between border-b px-3 py-2 pl-4",
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2",
+            isCollapsed && "flex-col gap-3",
+          )}
+          title={activeChat.agentName}
+        >
+          <Bot className="h-4 w-4 shrink-0 text-primary" />
+          {!isCollapsed && <span className="truncate text-sm font-medium">{activeChat.agentName}</span>}
+        </div>
+
+        <div className={cn("flex items-center gap-1", isCollapsed && "flex-col")}>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={toggleSidebar}
+            aria-label={isCollapsed ? "Expand chat sidebar" : "Collapse chat sidebar"}
+            title={isCollapsed ? "Expand chat" : "Collapse chat"}
+          >
+            {isCollapsed ? <ChevronLeft className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          </Button>
+          <Button variant="ghost" size="icon-xs" onClick={closeChat} aria-label="Close chat" title="Close chat">
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
       </div>
 
-      {/* Chat content */}
-      <ChatContent
-        projectId={activeChat.projectId}
-        agentId={activeChat.agentId}
-        agentName={activeChat.agentName}
-      />
+      {!isCollapsed ? (
+        <ChatContent
+          projectId={activeChat.projectId}
+          agentId={activeChat.agentId}
+          agentName={activeChat.agentName}
+        />
+      ) : (
+        <div className="flex flex-1 items-start justify-center px-2 pt-1">
+          <GripVertical className="h-4 w-4 text-muted-foreground/40" />
+        </div>
+      )}
     </aside>
   );
 }
