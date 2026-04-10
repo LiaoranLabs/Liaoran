@@ -241,7 +241,7 @@ export function AgentStatusPanel({ projectId }: { projectId: string }) {
   if (assignments.length === 0) return null;
 
   return (
-    <div className="flex flex-col border-l border-border bg-background/50">
+    <div className="flex shrink-0 flex-col border-r border-border bg-background/50">
       <div
         className="flex cursor-pointer items-center gap-2 px-3 py-2 border-b border-border"
         onClick={() => setCollapsed(!collapsed)}

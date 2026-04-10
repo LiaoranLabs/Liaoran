@@ -232,37 +232,37 @@ export default function BoardPage() {
           </Button>
         </div>
       </div>
-      <div className="flex flex-1 min-h-0">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="flex flex-1 gap-3 overflow-x-auto p-4">
-          <SortableContext
-            items={lists.map((l) => l.id)}
-            strategy={horizontalListSortingStrategy}
-          >
-            {lists.map((list) => (
-              <ListColumn key={list.id} list={list} />
-            ))}
-          </SortableContext>
-          <AddList boardId={boardId!} existingLists={lists} />
-        </div>
-        <DragOverlay>
-          {activeCard ? (
-            <div className="w-72 rotate-[2deg] scale-105 rounded-[8px] border border-primary/30 bg-card p-3 shadow-2xl shadow-primary/10 transition-transform">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
-                <p className="flex-1 text-sm font-medium">{activeCard.name}</p>
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {projectId && <AgentStatusPanel projectId={projectId} />}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="flex min-w-0 flex-1 gap-3 overflow-x-auto p-4">
+            <SortableContext
+              items={lists.map((l) => l.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {lists.map((list) => (
+                <ListColumn key={list.id} list={list} />
+              ))}
+            </SortableContext>
+            <AddList boardId={boardId!} existingLists={lists} />
+          </div>
+          <DragOverlay>
+            {activeCard ? (
+              <div className="w-72 rotate-[2deg] scale-105 rounded-[8px] border border-primary/30 bg-card p-3 shadow-2xl shadow-primary/10 transition-transform">
+                <div className="flex items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                  <p className="flex-1 text-sm font-medium">{activeCard.name}</p>
+                </div>
               </div>
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
-      {projectId && <AgentStatusPanel projectId={projectId} />}
+            ) : null}
+          </DragOverlay>
+        </DndContext>
       </div>
       <CardDetailModal />
     </div>
