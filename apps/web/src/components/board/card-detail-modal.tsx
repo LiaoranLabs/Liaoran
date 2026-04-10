@@ -56,6 +56,12 @@ import {
 import { useState } from "react";
 import { useParams } from "react-router";
 
+function formatTokens(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+  if (count >= 1_000) return `${(count / 1_000).toFixed(0)}K`;
+  return String(count);
+}
+
 function StepLogEntry({ log }: { log: AgentStepLog }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -209,6 +215,14 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                   </div>
                   {task.error && (
                     <p className="mt-1 text-xs text-destructive">{task.error}</p>
+                  )}
+                  {(task.turnCount ?? 0) > 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {task.turnCount} turn{task.turnCount !== 1 ? "s" : ""}
+                      {" · "}
+                      {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} tokens
+                      {(task.totalCost ?? 0) > 0 && ` · $${task.totalCost!.toFixed(4)}`}
+                    </p>
                   )}
                 </div>
                 <Button

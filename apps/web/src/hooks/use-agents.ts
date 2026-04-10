@@ -123,6 +123,12 @@ export interface AgentTask {
   error: string | null;
   startedAt: string | null;
   completedAt: string | null;
+  totalInputTokens: number | null;
+  totalOutputTokens: number | null;
+  totalCacheReadTokens: number | null;
+  totalCost: number | null;
+  turnCount: number | null;
+  resumeFromTaskId: string | null;
   createdAt: string;
 }
 

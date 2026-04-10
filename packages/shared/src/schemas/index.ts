@@ -303,6 +303,12 @@ export const AgentTaskSchema = z.object({
   error: z.string().nullable(),
   startedAt: z.coerce.date().nullable(),
   completedAt: z.coerce.date().nullable(),
+  totalInputTokens: z.number().nullable().optional(),
+  totalOutputTokens: z.number().nullable().optional(),
+  totalCacheReadTokens: z.number().nullable().optional(),
+  totalCost: z.number().nullable().optional(),
+  turnCount: z.number().nullable().optional(),
+  resumeFromTaskId: z.string().nullable().optional(),
   createdAt: z.coerce.date(),
 });
 export type AgentTask = z.infer<typeof AgentTaskSchema>;
