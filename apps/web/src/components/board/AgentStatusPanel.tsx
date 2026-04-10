@@ -61,7 +61,15 @@ function useAgentTasksByAgent(agentId: string) {
 
 // ─── Sub-components ──────────────────────────────────────
 
-function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }) {
+function AgentTaskRow({
+  task,
+  cardName,
+  compact = false,
+}: {
+  task: AgentTask;
+  cardName?: string;
+  compact?: boolean;
+}) {
   const openTerminal = useAgentLogStore((s) => s.openTerminal);
   const openCardDetail = useUiStore((s) => s.openCardDetail);
   const tokens = (task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0);
@@ -73,6 +81,43 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
     failed: <XCircle className="h-3 w-3 shrink-0 text-destructive" />,
   }[task.status];
 
+  const label = task.kind === "chat" && !cardName
+    ? `💬 Chat${task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`
+    : `${cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}${!cardName && task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`;
+
+  if (compact) {
+    return (
+      <div className="rounded px-2 py-1 text-[11px] hover:bg-muted/50 min-w-0">
+        <div className="flex items-start gap-1.5 min-w-0">
+          {statusIcon}
+          <div
+            className={`min-w-0 flex-1 break-words leading-tight ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+            onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
+            title={cardName}
+          >
+            {label}
+          </div>
+          {(task.status === "running" || task.status === "completed" || task.status === "failed") && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="shrink-0"
+              onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
+              title="Open terminal"
+            >
+              <Terminal className="h-3 w-3" />
+            </Button>
+          )}
+        </div>
+        {tokens > 0 && task.contextWindow && (
+          <div className="mt-1 ml-[1.125rem]">
+            <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded px-2 py-0.5 text-[11px] hover:bg-muted/50 min-w-0">
       <div className="flex items-center gap-1.5 min-w-0">
@@ -82,14 +127,7 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
           onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
           title={cardName}
         >
-          {task.kind === "chat" && !cardName ? (
-            <>💬 Chat {task.startedAt && relativeTime(task.startedAt)}</>
-          ) : (
-            <>
-              {cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}
-              {!cardName && task.startedAt && ` ${relativeTime(task.startedAt)}`}
-            </>
-          )}
+          {label}
         </span>
         {(task.status === "running" || task.status === "completed" || task.status === "failed") && (
           <Button
@@ -112,8 +150,25 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
   );
 }
 
-function CardRow({ card }: { card: AgentCard }) {
+function CardRow({ card, compact = false }: { card: AgentCard; compact?: boolean }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
+
+  if (compact) {
+    return (
+      <div
+        className="flex items-start gap-1.5 rounded px-2 py-1 text-[11px] cursor-pointer hover:bg-muted/50 min-w-0"
+        onClick={() => openCardDetail(card.id)}
+      >
+        <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <div className="break-words leading-tight" title={card.name}>{card.name}</div>
+          <div className={`mt-0.5 text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
+            {card.status}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -131,7 +186,15 @@ function CardRow({ card }: { card: AgentCard }) {
 
 // ─── Agent row ───────────────────────────────────────────
 
-function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; projectId: string }) {
+function AgentRow({
+  agent,
+  projectId,
+  compact = false,
+}: {
+  agent: { id: string; name: string };
+  projectId: string;
+  compact?: boolean;
+}) {
   const [showHistory, setShowHistory] = useState(false);
   const openChat = useChatStore((s) => s.openChat);
 
@@ -198,14 +261,14 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
         <div className="border-t border-border px-2 py-1.5 space-y-0.5 min-w-0 overflow-hidden">
           {/* Active task with card name from API */}
           {activeTask && (
-            <AgentTaskRow task={activeTask} cardName={activeTask.cardName ?? undefined} />
+            <AgentTaskRow task={activeTask} cardName={activeTask.cardName ?? undefined} compact={compact} />
           )}
 
           {/* Other assigned cards (not the one being worked on) */}
           {activeCards
             .filter((c) => c.id !== activeTask?.cardId)
             .map((card) => (
-              <CardRow key={card.id} card={card} />
+              <CardRow key={card.id} card={card} compact={compact} />
             ))}
         </div>
       )}
@@ -223,7 +286,7 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
           {showHistory && (
             <div className="px-2 pb-1.5 space-y-0.5">
               {recentCompleted.map((task) => (
-                <AgentTaskRow key={task.id} task={task} cardName={task.cardName ?? undefined} />
+                <AgentTaskRow key={task.id} task={task} cardName={task.cardName ?? undefined} compact={compact} />
               ))}
             </div>
           )}
@@ -266,6 +329,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
               key={a.agentId}
               agent={{ id: a.agentId, name: a.agent.name }}
               projectId={projectId}
+              compact={isSidebar}
             />
           ))}
         </div>

@@ -21,8 +21,27 @@ import {
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
+
+const SIDEBAR_MIN_WIDTH = 288;
+const SIDEBAR_MAX_WIDTH = 480;
+const SIDEBAR_DEFAULT_WIDTH = 320;
+const SIDEBAR_WIDTH_STORAGE_KEY = "liaoran-sidebar-width";
+
+function clampSidebarWidth(width: number) {
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
+}
+
+function getInitialSidebarWidth() {
+  if (typeof window === "undefined") return SIDEBAR_DEFAULT_WIDTH;
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY);
+    return raw ? clampSidebarWidth(Number(raw)) : SIDEBAR_DEFAULT_WIDTH;
+  } catch {
+    return SIDEBAR_DEFAULT_WIDTH;
+  }
+}
 
 function ProjectItem({
   project,
@@ -98,6 +117,19 @@ export function Sidebar() {
   const [newProjectName, setNewProjectName] = useState("");
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
   const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
+  const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  function persistSidebarWidth(width: number) {
+    const clamped = clampSidebarWidth(width);
+    setSidebarWidth(clamped);
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   useEffect(() => {
     if (projectId) {
@@ -120,13 +152,63 @@ export function Sidebar() {
     });
   }
 
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (!resizeState.current) return;
+      const deltaX = event.clientX - resizeState.current.startX;
+      persistSidebarWidth(resizeState.current.startWidth + deltaX);
+    };
+
+    const stopResizing = () => {
+      resizeState.current = null;
+      setIsResizing(false);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResizing);
+    window.addEventListener("pointercancel", stopResizing);
+
+    return () => {
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", stopResizing);
+      window.removeEventListener("pointercancel", stopResizing);
+    };
+  }, [isResizing]);
+
   return (
     <aside
       className={cn(
-        "flex flex-col border-r border-[#1c1d1f] bg-[#0f1011] transition-[width,opacity] duration-200 ease-out overflow-hidden",
-        sidebarOpen ? "w-60 opacity-100" : "w-0 opacity-0 border-r-0"
+        "relative flex shrink-0 flex-col border-r border-[#1c1d1f] bg-[#0f1011] overflow-hidden",
+        isResizing ? "select-none transition-none" : "transition-[width,opacity] duration-200 ease-out",
+        sidebarOpen ? "opacity-100" : "opacity-0 border-r-0"
       )}
+      style={{ width: sidebarOpen ? sidebarWidth : 0 }}
     >
+      {sidebarOpen && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          className="absolute inset-y-0 right-0 z-10 flex w-2 cursor-col-resize touch-none items-center justify-center"
+          onDoubleClick={() => persistSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            resizeState.current = { startX: event.clientX, startWidth: sidebarWidth };
+            setIsResizing(true);
+          }}
+        >
+          <span className="h-10 w-px rounded-full bg-border/80" />
+        </div>
+      )}
       <ScrollArea className="flex-1">
         <div className="p-3">
           <div className="mb-4">
