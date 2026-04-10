@@ -138,30 +138,37 @@ function SidebarTaskRow({ task }: { task: AgentTask }) {
     : (task.cardName ?? task.status);
 
   return (
-    <div className="group flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] hover:bg-[#1a1b1d]">
-      {icon}
-      <span
-        className={cn(
-          "flex-1 truncate text-[#8a8f98]",
-          task.cardId && task.cardName && "cursor-pointer hover:text-[#d0d6e0]"
-        )}
-        onClick={task.cardId ? () => openCardDetail(task.cardId!) : undefined}
-      >
-        {label}
-      </span>
-      {tokens > 0 && task.contextWindow && (
-        <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} className="scale-75 origin-right" />
+    <div className="group rounded px-2 py-1 text-[11px] hover:bg-[#1a1b1d]">
+      <div className="flex items-start gap-1.5">
+        <span className="mt-0.5">{icon}</span>
+        <span
+          className={cn(
+            "flex-1 break-words leading-[1.4] text-[#8a8f98]",
+            task.cardId && task.cardName && "cursor-pointer hover:text-[#d0d6e0]"
+          )}
+          onClick={task.cardId ? () => openCardDetail(task.cardId!) : undefined}
+          title={label}
+        >
+          {label}
+        </span>
+        <button
+          className="mt-0.5 shrink-0 opacity-0 group-hover:opacity-100 text-[#62666d] hover:text-[#d0d6e0]"
+          onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
+          title="Terminal"
+        >
+          <Terminal className="h-2.5 w-2.5" />
+        </button>
+      </div>
+      {(tokens > 0 || task.startedAt) && (
+        <div className="ml-4 mt-0.5 flex items-center gap-2 text-[10px] text-[#62666d]">
+          {task.startedAt && <span>{relativeTime(task.startedAt)}</span>}
+          {tokens > 0 && <span>{tokens >= 1000 ? `${(tokens / 1000).toFixed(0)}k` : tokens} tok</span>}
+          {(task.totalCost ?? 0) > 0 && <span>${task.totalCost!.toFixed(2)}</span>}
+          {tokens > 0 && task.contextWindow && (
+            <ContextMeter usedTokens={tokens} maxTokens={task.contextWindow} className="scale-75 origin-left" />
+          )}
+        </div>
       )}
-      {task.startedAt && (
-        <span className="shrink-0 text-[10px] text-[#62666d]">{relativeTime(task.startedAt)}</span>
-      )}
-      <button
-        className="shrink-0 opacity-0 group-hover:opacity-100 text-[#62666d] hover:text-[#d0d6e0]"
-        onClick={(e) => { e.stopPropagation(); openTerminal(task.id); }}
-        title="Terminal"
-      >
-        <Terminal className="h-2.5 w-2.5" />
-      </button>
     </div>
   );
 }
