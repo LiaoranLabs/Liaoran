@@ -2,7 +2,7 @@ import { BoardHeader } from "@/components/board/board-header";
 import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
-
+import { AgentStatusPanel } from "@/components/board/AgentStatusPanel";
 import { useBoards } from "@/hooks/use-boards";
 import { useUpdateCard } from "@/hooks/use-cards";
 import { useLists } from "@/hooks/use-lists";
@@ -233,6 +233,7 @@ export default function BoardPage() {
         </div>
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
+        {projectId && <AgentStatusPanel projectId={projectId} />}
         <DndContext
           sensors={sensors}
           collisionDetection={pointerWithin}
