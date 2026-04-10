@@ -35,6 +35,8 @@ import {
 } from "@/hooks/use-labels";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useAgentTasks, useAgentTaskLogs, useRunAgent, type AgentStepLog } from "@/hooks/use-agents";
+import { ContextMeter } from "@/components/agent/ContextMeter";
+import { DiffView, FileContentView } from "@/components/agent/DiffView";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -224,6 +226,53 @@ function StepLogEntry({ log }: { log: AgentStepLog }) {
   if (log.type === "tool_call") {
     const argsStr = log.args ? JSON.stringify(log.args) : "";
     const isLong = argsStr.length > 100;
+
+    // Render DiffView for file_edit tool calls
+    if (log.toolName === "file_edit" && log.args?.path && log.args?.old_string && log.args?.new_string) {
+      return (
+        <div className="py-1 text-xs">
+          <div
+            className="flex cursor-pointer items-center gap-1"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+            <Terminal className="h-3 w-3 text-primary" />
+            <code className="font-mono text-primary">file_edit</code>
+            <span className="text-muted-foreground truncate">{String(log.args.path)}</span>
+            {expanded ? <ChevronDown className="ml-auto h-3 w-3" /> : <ChevronRight className="ml-auto h-3 w-3" />}
+          </div>
+          {expanded && (
+            <div className="mt-1">
+              <DiffView filePath={String(log.args.path)} oldText={String(log.args.old_string)} newText={String(log.args.new_string)} />
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Render FileContentView for file_write tool calls
+    if (log.toolName === "file_write" && log.args?.path && log.args?.content) {
+      return (
+        <div className="py-1 text-xs">
+          <div
+            className="flex cursor-pointer items-center gap-1"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+            <Terminal className="h-3 w-3 text-primary" />
+            <code className="font-mono text-primary">file_write</code>
+            <span className="text-muted-foreground truncate">{String(log.args.path)}</span>
+            {expanded ? <ChevronDown className="ml-auto h-3 w-3" /> : <ChevronRight className="ml-auto h-3 w-3" />}
+          </div>
+          {expanded && (
+            <div className="mt-1">
+              <FileContentView filePath={String(log.args.path)} content={String(log.args.content)} />
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="py-1 text-xs">
         <div
@@ -361,12 +410,18 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                     <p className="mt-1 text-xs text-destructive">{task.error}</p>
                   )}
                   {(task.turnCount ?? 0) > 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {task.turnCount} turn{task.turnCount !== 1 ? "s" : ""}
-                      {" · "}
-                      {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} tokens
-                      {(task.totalCost ?? 0) > 0 && ` · $${task.totalCost!.toFixed(4)}`}
-                    </p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <p className="text-xs text-muted-foreground">
+                        {task.turnCount} turn{task.turnCount !== 1 ? "s" : ""}
+                        {" · "}
+                        {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} tokens
+                        {(task.totalCost ?? 0) > 0 && ` · $${task.totalCost!.toFixed(4)}`}
+                      </p>
+                      <ContextMeter
+                        usedTokens={(task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0)}
+                        maxTokens={200000}
+                      />
+                    </div>
                   )}
                 </div>
                 <Button

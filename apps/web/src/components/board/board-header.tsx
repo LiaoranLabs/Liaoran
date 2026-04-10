@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
+import { ProposalInbox } from "@/components/proposals/ProposalInbox";
+import { ActivitySparkline } from "@/components/board/ActivitySparkline";
 import type { Board } from "@liaoran/shared";
 import { Archive, ChevronRight, MoreHorizontal, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
@@ -86,7 +88,9 @@ export function BoardHeader({ board }: { board: Board }) {
       <Separator orientation="vertical" className="mx-2 h-4" />
       <span className="text-xs text-muted-foreground">Board</span>
 
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-2">
+        <ActivitySparkline boardId={board.id} />
+        {projectId && <ProposalInbox projectId={projectId} />}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-xs">
