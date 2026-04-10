@@ -117,11 +117,11 @@ function CardRow({ card }: { card: AgentCard }) {
 
   return (
     <div
-      className="flex items-center gap-2 rounded px-2 py-1 text-xs cursor-pointer hover:bg-muted/50"
+      className="flex items-center gap-2 rounded px-2 py-1 text-xs cursor-pointer hover:bg-muted/50 min-w-0"
       onClick={() => openCardDetail(card.id)}
     >
       <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
-      <span className="flex-1 truncate">{card.name}</span>
+      <span className="flex-1 truncate min-w-0" title={card.name}>{card.name}</span>
       <span className={`text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
         {card.status}
       </span>
@@ -164,8 +164,8 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
           <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium truncate">{agent.name}</span>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-medium truncate min-w-0">{agent.name}</span>
             {status === "working" && (
               <Badge variant="default" className="text-[10px] px-1.5 py-0">
                 <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
@@ -244,9 +244,9 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
   const isSidebar = variant === "sidebar";
 
   return (
-    <div className={isSidebar ? "" : "flex flex-col border-l border-border bg-background/50"}>
+    <div className={isSidebar ? "w-full overflow-hidden" : "flex flex-col border-l border-border bg-background/50"}>
       <div
-        className={`flex cursor-pointer items-center gap-2 px-${isSidebar ? "2" : "3"} py-2 ${isSidebar ? "" : "border-b border-border"}`}
+        className={`flex cursor-pointer items-center gap-2 ${isSidebar ? "px-2" : "px-3"} py-2 ${isSidebar ? "" : "border-b border-border"}`}
         onClick={() => setCollapsed(!collapsed)}
       >
         <Bot className="h-4 w-4 text-muted-foreground" />
@@ -260,7 +260,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
         )}
       </div>
       {!collapsed && (
-        <div className={isSidebar ? "space-y-1.5 mt-1 min-w-0" : "w-64 overflow-y-auto p-2 space-y-2"}>
+        <div className={isSidebar ? "space-y-1.5 mt-1 overflow-hidden" : "w-64 overflow-y-auto p-2 space-y-2"}>
           {assignments.map((a) => (
             <AgentRow
               key={a.agentId}

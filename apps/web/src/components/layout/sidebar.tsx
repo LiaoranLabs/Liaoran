@@ -210,7 +210,7 @@ export function Sidebar() {
             ))}
           </div>
           {projectId && (
-            <div className="mb-4">
+            <div className="mb-4 overflow-hidden">
               <AgentStatusPanel projectId={projectId} variant="sidebar" />
             </div>
           )}
