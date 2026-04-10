@@ -48,9 +48,7 @@ export function Header() {
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-[4px] bg-[#5e6ad2]">
-            <span className="text-xs font-[590] text-white">L</span>
-          </div>
+          <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
           <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
         </div>
       </div>

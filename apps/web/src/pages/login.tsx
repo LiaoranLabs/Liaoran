@@ -33,9 +33,11 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="mb-8 flex flex-col items-center">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-[8px] bg-[#5e6ad2]">
-            <span className="text-lg font-[590] text-white">L</span>
-          </div>
+          <img
+            src="/logo.svg"
+            alt="Liaoran logo"
+            className="mb-4 h-12 w-12"
+          />
           <h1 className="text-[24px] font-[510] tracking-[-0.29px] text-[#f7f8f8]">
             Sign in to Liaoran
           </h1>

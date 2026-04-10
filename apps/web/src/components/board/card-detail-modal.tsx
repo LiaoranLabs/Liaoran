@@ -415,6 +415,7 @@ export function CardDetailModal() {
   const cardDetailId = useUiStore((s) => s.cardDetailId);
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
   const { data: card } = useCard(cardDetailId ?? "");
+  const { data: tasks = [] } = useAgentTasks(cardDetailId ?? "");
   const { data: comments = [] } = useComments(cardDetailId ?? "");
   const { data: allUsers = [] } = useProjectUsers(projectId ?? "");
   const updateCard = useUpdateCard();
@@ -441,7 +442,17 @@ export function CardDetailModal() {
     );
   }
 
-  const isLocked = card.status === "in_progress";
+  const runningTask = tasks.find((task) => task.status === "running");
+  const pendingTask = tasks.find((task) => task.status === "pending");
+  const activeTask = runningTask ?? pendingTask;
+  const latestTask = tasks.reduce<typeof tasks[number] | null>((latest, task) => {
+    if (!latest) return task;
+    const latestAt = new Date(latest.startedAt ?? latest.createdAt).getTime();
+    const taskAt = new Date(task.startedAt ?? task.createdAt).getTime();
+    return taskAt > latestAt ? task : latest;
+  }, null);
+  const isLocked = Boolean(runningTask);
+  const staleInProgress = card.status === "in_progress" && !runningTask;
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
   const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
   const assignedBot =
@@ -473,12 +484,39 @@ export function CardDetailModal() {
     if (!runnableAgent) return;
     setForceRunError("");
     try {
+      if (activeTask) {
+        setForceRunError(
+          activeTask.status === "running"
+            ? "This card already has a running agent task."
+            : "This card is already queued for the agent."
+        );
+        return;
+      }
+
+      let autoQueued = false;
+
       if (card.assigneeId !== runnableAgent.id) {
         await updateCard.mutateAsync({
           cardId: card.id,
           assigneeId: runnableAgent.id,
         });
+        if (card.status === "ready") {
+          autoQueued = true;
+        }
       }
+      if (card.status === "in_progress") {
+        await updateCard.mutateAsync({
+          cardId: card.id,
+          status: "ready",
+        });
+        autoQueued = true;
+      }
+
+      if (autoQueued) {
+        setForceRunError("Queued automatically. The agent should start shortly.");
+        return;
+      }
+
       await runAgent.mutateAsync({ agentId: runnableAgent.id, cardId: card.id });
     } catch (error) {
       setForceRunError(error instanceof Error ? error.message : String(error));
@@ -563,9 +601,24 @@ export function CardDetailModal() {
           </div>
         )}
 
+        {staleInProgress && (
+          <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
+            <XCircle className="h-4 w-4 shrink-0" />
+            <div>
+              <span className="font-medium">This card is stuck in progress</span>
+              <span className="ml-1">
+                — there is no running agent task for it now.
+                {latestTask?.status === "failed" && latestTask.error
+                  ? ` Last failure: ${latestTask.error}`
+                  : " You can change the status or force the agent to run again."}
+              </span>
+            </div>
+          </div>
+        )}
+
         {!isLocked &&
           runnableAgent &&
-          (card.status === "ready" || card.status === "discussion") && (
+          (card.status === "ready" || card.status === "discussion" || staleInProgress) && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="font-medium text-primary">
@@ -574,7 +627,9 @@ export function CardDetailModal() {
                     : `Assign ${runnableAgent.name} and force run`}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Use this when you want the assigned bot to start immediately instead of waiting for the normal trigger path.
+                  {staleInProgress
+                    ? "This will first recover the card back to ready, then queue the assigned bot again."
+                    : "Use this when you want the assigned bot to start immediately instead of waiting for the normal trigger path."}
                 </p>
                 {forceRunError && (
                   <p className="mt-1 text-xs text-destructive">{forceRunError}</p>
@@ -585,7 +640,7 @@ export function CardDetailModal() {
                 onClick={handleForceRun}
                 disabled={runAgent.isPending || updateCard.isPending}
               >
-                {runAgent.isPending || updateCard.isPending ? "Starting..." : "Force agent run"}
+                {runAgent.isPending || updateCard.isPending ? "Starting..." : "Run"}
               </Button>
             </div>
           )}
@@ -593,7 +648,14 @@ export function CardDetailModal() {
         {isLocked && (
           <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Agent is working on this card. Editing is disabled until the task completes.
+            Agent is actively working on this card. Editing is disabled until the running task completes.
+          </div>
+        )}
+
+        {!isLocked && pendingTask && (
+          <div className="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-300">
+            <Loader2 className="h-4 w-4 shrink-0" />
+            This card already has a queued agent task. It should start shortly.
           </div>
         )}
 

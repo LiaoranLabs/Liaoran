@@ -16,6 +16,7 @@ import {
   useOAuthLogin,
   useOAuthLogout,
 } from "@/hooks/use-agents";
+import { openExternal } from "@/lib/desktop";
 
 /** Providers that require OAuth login */
 const OAUTH_PROVIDERS: Record<string, { loginLabel: string; disconnectLabel: string }> = {
@@ -70,7 +71,7 @@ export function ProviderModelSelector({
       if ((result as any).userCode) {
         setUserCode((result as any).userCode);
       }
-      window.open(url, "_blank");
+      await openExternal(url);
       setPolling(true);
     } catch (err) {
       console.error(`${provider} login failed:`, err);

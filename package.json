@@ -2,8 +2,9 @@
   "name": "liaoran",
   "private": true,
   "scripts": {
+    "native:rebuild": "pnpm --filter @liaoran/server run native:rebuild",
     "build": "turbo build",
-    "dev": "turbo dev",
+    "dev": "pnpm run native:rebuild && turbo dev",
     "lint": "turbo lint",
     "test": "turbo test",
     "db:generate": "turbo db:generate",

@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProject, useUpdateProject } from "@/hooks/use-projects";
+import { chooseDirectory, hasDesktopDirectoryPicker } from "@/lib/desktop";
 import {
   useProjectWorkspaces,
   useCreateWorkspace,
@@ -34,7 +35,9 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
   const deleteWorkspace = useDeleteWorkspace(projectId);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
+  const [pickerError, setPickerError] = useState<string | null>(null);
   const isAdmin = currentRole === "admin" || currentRole === "editor";
+  const canBrowseForDirectory = hasDesktopDirectoryPicker();
 
   async function handleAdd() {
     if (!newName.trim() || !newPath.trim()) return;
@@ -45,6 +48,23 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
     });
     setNewName("");
     setNewPath("");
+    setPickerError(null);
+  }
+
+  async function handleBrowseForWorkspace() {
+    try {
+      setPickerError(null);
+      const selectedPath = await chooseDirectory({
+        title: "Choose a workspace folder",
+        defaultPath: newPath.trim() || undefined,
+      });
+      if (selectedPath) {
+        setNewPath(selectedPath);
+      }
+    } catch (error) {
+      console.error("Failed to choose workspace folder", error);
+      setPickerError("Could not open the desktop folder picker. You can still paste the path manually.");
+    }
   }
 
   return (
@@ -120,7 +140,13 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
               <Plus className="h-4 w-4 text-muted-foreground" />
               <h4 className="text-sm font-medium">Add Workspace</h4>
             </div>
-            <div className="grid gap-3 md:grid-cols-[1fr_2fr_auto]">
+            <div
+              className={
+                canBrowseForDirectory
+                  ? "grid gap-3 md:grid-cols-[1fr_2fr_auto_auto]"
+                  : "grid gap-3 md:grid-cols-[1fr_2fr_auto]"
+              }
+            >
               <Input
                 placeholder="Name (e.g. Frontend)"
                 value={newName}
@@ -128,12 +154,23 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                 className="h-9"
               />
               <Input
-                placeholder="/absolute/path/to/project"
+                placeholder={canBrowseForDirectory ? "Choose a folder or paste a path" : "/absolute/path/to/project"}
                 value={newPath}
                 onChange={(e) => setNewPath(e.target.value)}
                 className="h-9 font-mono text-sm"
               />
+              {canBrowseForDirectory && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9"
+                  onClick={handleBrowseForWorkspace}
+                >
+                  Browse…
+                </Button>
+              )}
               <Button
+                type="button"
                 className="h-9"
                 disabled={!newName.trim() || !newPath.trim() || createWorkspace.isPending}
                 onClick={handleAdd}
@@ -141,6 +178,14 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                 Add
               </Button>
             </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {canBrowseForDirectory
+                ? "Desktop app: use Browse to pick a local folder, or paste a path manually."
+                : "Enter the absolute path to the project folder."}
+            </p>
+            {pickerError && (
+              <p className="mt-1 text-xs text-destructive">{pickerError}</p>
+            )}
           </div>
         )}
       </CardContent>
