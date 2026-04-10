@@ -131,6 +131,7 @@ export interface AgentTask {
   resumeFromTaskId: string | null;
   modelId: string | null;
   contextWindow: number | null;
+  cardName: string | null;
   createdAt: string;
 }
 

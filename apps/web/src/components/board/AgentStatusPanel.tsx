@@ -148,9 +148,6 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
 
   const activeCards = assignedCards.filter((c) => c.status !== "done");
 
-  // Build a cardId → name lookup for task rows
-  const cardNameMap = new Map(assignedCards.map((c) => [c.id, c.name]));
-
   return (
     <div className="rounded-md border border-border bg-background">
       {/* Header */}
@@ -192,9 +189,9 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
       {/* Always visible: assigned cards + active task */}
       {(activeCards.length > 0 || activeTask) && (
         <div className="border-t border-border px-2 py-1.5 space-y-0.5">
-          {/* Active task with card name */}
+          {/* Active task with card name from API */}
           {activeTask && (
-            <AgentTaskRow task={activeTask} cardName={cardNameMap.get(activeTask.cardId)} />
+            <AgentTaskRow task={activeTask} cardName={activeTask.cardName ?? undefined} />
           )}
 
           {/* Other assigned cards (not the one being worked on) */}
@@ -206,7 +203,7 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
         </div>
       )}
 
-      {/* Expandable: recent task history */}
+      {/* Expandable: recent task history with card names */}
       {recentCompleted.length > 0 && (
         <div className="border-t border-border">
           <div
@@ -219,7 +216,7 @@ function AgentRow({ agent, projectId }: { agent: { id: string; name: string }; p
           {showHistory && (
             <div className="px-2 pb-1.5 space-y-0.5">
               {recentCompleted.map((task) => (
-                <AgentTaskRow key={task.id} task={task} cardName={cardNameMap.get(task.cardId)} />
+                <AgentTaskRow key={task.id} task={task} cardName={task.cardName ?? undefined} />
               ))}
             </div>
           )}
