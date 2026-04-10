@@ -30,8 +30,7 @@ import {
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
-import { useChatStore } from "@/stores/chat";
-import { Bot, Crown, MessageSquare, Pencil, UserPlus, X } from "lucide-react";
+import { Bot, Crown, Pencil, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 function formatPersona(persona?: string | null) {
@@ -210,13 +209,6 @@ export function AgentTeamList({
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => useChatStore.getState().openChat(projectId, assignment.agentId, agent.name)}
-                  >
-                    <MessageSquare className="h-4 w-4" />
-                  </Button>
                   {isAdmin && (
                     <Button
                       variant="ghost"

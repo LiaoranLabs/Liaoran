@@ -3,18 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
-import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
-import { useChatStore } from "@/stores/chat";
-import { Archive, Bot, LayoutGrid, MessageSquare, Pencil, Plus, Settings2 } from "lucide-react";
+import { Archive, LayoutGrid, Pencil, Plus, Settings2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -44,7 +36,7 @@ export default function ProjectPage() {
   const createBoard = useCreateBoard();
   const updateBoard = useUpdateBoard();
   const updateProject = useUpdateProject();
-  const { data: agentAssignments = [] } = useProjectAgents(projectId ?? "");
+
   const navigate = useNavigate();
   const [editingName, setEditingName] = useState(false);
   const [projectName, setProjectName] = useState("");
@@ -100,27 +92,6 @@ export default function ProjectPage() {
           </h2>
         )}
         <div className="flex items-center gap-2">
-          {agentAssignments.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline">
-                  <MessageSquare className="mr-2 h-4 w-4" />
-                  Chat
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {agentAssignments.map((a) => (
-                  <DropdownMenuItem
-                    key={a.agentId}
-                    onClick={() => useChatStore.getState().openChat(projectId!, a.agentId, a.agent.name)}
-                  >
-                    <Bot className="h-4 w-4" />
-                    {a.agent.name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
           <Button
             variant={showArchived ? "secondary" : "ghost"}
             size="sm"

@@ -119,7 +119,7 @@ export interface AgentTask {
   id: string;
   agentId: string;
   cardId: string | null;
-  kind: "card" | "chat";
+  kind: "card";
   status: "pending" | "running" | "completed" | "failed";
   error: string | null;
   startedAt: string | null;

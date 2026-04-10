@@ -1,13 +1,12 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type AgentTask } from "@/hooks/use-agents";
 import { useAgentLogStore } from "@/stores/agent-logs";
-import { useChatStore } from "@/stores/chat";
 import { useUiStore } from "@/stores/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Bot, ChevronDown, ChevronUp, Loader2, CheckCircle2, XCircle,
-  Clock, Terminal, MessageSquare, LayoutList,
+  Clock, Terminal, LayoutList,
 } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -81,9 +80,7 @@ function AgentTaskRow({
     failed: <XCircle className="h-3 w-3 shrink-0 text-destructive" />,
   }[task.status];
 
-  const label = task.kind === "chat" && !cardName
-    ? `💬 Chat${task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`
-    : `${cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}${!cardName && task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`;
+  const label = `${cardName ?? (task.status === "running" ? "Working" : task.status === "pending" ? "Queued" : task.status)}${!cardName && task.startedAt ? ` ${relativeTime(task.startedAt)}` : ""}`;
 
   if (compact) {
     return (
@@ -196,7 +193,6 @@ function AgentRow({
   compact?: boolean;
 }) {
   const [showHistory, setShowHistory] = useState(false);
-  const openChat = useChatStore((s) => s.openChat);
 
   const { data: allTasks = [] } = useAgentTasksByAgent(agent.id);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
@@ -244,16 +240,6 @@ function AgentRow({
           </div>
         </div>
 
-        {/* Chat button */}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0"
-          onClick={() => openChat(projectId, agent.id, agent.name)}
-          title={`Chat with ${agent.name}`}
-        >
-          <MessageSquare className="h-3.5 w-3.5" />
-        </Button>
       </div>
 
       {/* Always visible: assigned cards + active task */}
