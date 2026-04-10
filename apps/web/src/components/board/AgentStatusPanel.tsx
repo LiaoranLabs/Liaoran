@@ -74,11 +74,11 @@ function AgentTaskRow({ task, cardName }: { task: AgentTask; cardName?: string }
   }[task.status];
 
   return (
-    <div className="rounded px-2 py-1 text-xs hover:bg-muted/50 min-w-0">
-      <div className="flex items-center gap-2 min-w-0">
+    <div className="rounded px-2 py-0.5 text-[11px] hover:bg-muted/50 min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
         {statusIcon}
         <span
-          className={`flex-1 min-w-0 line-clamp-2 break-words ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
+          className={`flex-1 min-w-0 truncate ${cardName && task.cardId ? "cursor-pointer hover:text-foreground" : ""} text-muted-foreground`}
           onClick={cardName && task.cardId ? () => openCardDetail(task.cardId!) : undefined}
           title={cardName}
         >
@@ -117,11 +117,11 @@ function CardRow({ card }: { card: AgentCard }) {
 
   return (
     <div
-      className="flex items-center gap-2 rounded px-2 py-1 text-xs cursor-pointer hover:bg-muted/50 min-w-0"
+      className="flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] cursor-pointer hover:bg-muted/50 min-w-0"
       onClick={() => openCardDetail(card.id)}
     >
       <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
-      <span className="flex-1 min-w-0 line-clamp-2 break-words" title={card.name}>{card.name}</span>
+      <span className="flex-1 min-w-0 truncate" title={card.name}>{card.name}</span>
       <span className={`text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
         {card.status}
       </span>
