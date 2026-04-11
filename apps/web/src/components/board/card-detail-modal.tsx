@@ -658,7 +658,7 @@ export function CardDetailModal() {
               }}
             >
               {card.description ? (
-                <div className="max-h-[min(38vh,26rem)] overflow-y-auto overflow-x-hidden pr-1">
+                <div>
                   <MarkdownViewer
                     content={card.description}
                     className="break-words text-sm"
@@ -784,8 +784,8 @@ export function CardDetailModal() {
               </Button>
             </div>
           </form>
-          <div className="min-w-0 rounded-lg border bg-muted/10 p-3 sm:p-4">
-            <div className="max-h-[min(45vh,32rem)] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
+          <div className="min-w-0 rounded-lg border border-border bg-muted/10 p-3 sm:p-4">
+            <div className="space-y-3">
               {comments.map((comment) => {
                 const author = allUsers.find((u) => u.id === comment.userId);
                 const isBot = !!(author as { isBot?: number } | undefined)?.isBot;
