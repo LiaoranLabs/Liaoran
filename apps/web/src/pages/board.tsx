@@ -24,8 +24,14 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Archive, MessageSquare } from "lucide-react";
+import { useProjectAgents } from "@/hooks/use-project-agents";
+import { Archive, Bot, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
@@ -42,6 +48,8 @@ export default function BoardPage() {
   const createList = useCreateList();
   const createCard = useCreateCard();
   const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
+  const [chatPopoverOpen, setChatPopoverOpen] = useState(false);
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<Card | null>(null);
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
@@ -196,7 +204,9 @@ export default function BoardPage() {
     });
   }
 
-  async function handleNewChat() {
+  async function handleNewChat(agentId: string, agentName: string) {
+    setChatPopoverOpen(false);
+
     let chatList = lists.find((l) => l.kind === "chat");
 
     if (!chatList) {
@@ -214,8 +224,15 @@ export default function BoardPage() {
 
     const card = await createCard.mutateAsync({
       listId: chatList.id,
-      name: "New Chat",
+      name: `Chat with ${agentName}`,
       position: lastCardPosition + POSITION_GAP,
+    });
+
+    // Set assignee and status to ready so the agent can respond to comments
+    await updateCard.mutateAsync({
+      cardId: card.id,
+      assigneeId: agentId,
+      status: "ready",
     });
 
     openCardDetail(card.id);
@@ -257,15 +274,34 @@ export default function BoardPage() {
       <div className="flex items-center justify-between">
         <BoardHeader board={board} />
         <div className="flex items-center gap-2 px-4">
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleNewChat}
-            disabled={createList.isPending || createCard.isPending}
-          >
-            <MessageSquare className="mr-2 h-4 w-4" />
-            New Chat
-          </Button>
+          <Popover open={chatPopoverOpen} onOpenChange={setChatPopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="default"
+                size="sm"
+                disabled={createList.isPending || createCard.isPending}
+              >
+                <MessageSquare className="mr-2 h-4 w-4" />
+                New Chat
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56 p-1">
+              {projectAgents.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-muted-foreground">No agents in this project</p>
+              ) : (
+                projectAgents.map((pa) => (
+                  <button
+                    key={pa.agentId}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"
+                    onClick={() => handleNewChat(pa.agentId, pa.agent.name)}
+                  >
+                    <Bot className="h-4 w-4 text-primary" />
+                    {pa.agent.name}
+                  </button>
+                ))
+              )}
+            </PopoverContent>
+          </Popover>
           <Button
             variant={showArchived ? "secondary" : "ghost"}
             size="sm"
