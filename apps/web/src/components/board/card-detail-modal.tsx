@@ -457,8 +457,8 @@ export function CardDetailModal() {
 
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-      <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-4xl sm:p-6 xl:max-w-5xl">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>
             {editingName ? (
               <input
@@ -619,20 +619,21 @@ export function CardDetailModal() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-4 pr-1">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden pr-1">
         {/* Dependencies */}
         <CardDependencies card={card} />
 
         {/* Description */}
-        <div>
-          <h3 className="mb-2 text-sm font-medium">Description</h3>
+        <div className="min-w-0 space-y-2">
+          <h3 className="text-sm font-medium">Description</h3>
           {editingDesc ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:p-4">
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Add a description..."
-                rows={4}
+                rows={8}
+                className="min-h-[180px]"
               />
               <div className="flex gap-2">
                 <Button size="sm" onClick={handleSaveDescription}>
@@ -649,7 +650,7 @@ export function CardDetailModal() {
             </div>
           ) : (
             <div
-              className="cursor-pointer rounded-md p-2 text-sm text-muted-foreground hover:bg-accent"
+              className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 sm:p-4"
               onClick={() => {
                 if (isLocked) return;
                 setDescription(card.description ?? "");
@@ -657,10 +658,12 @@ export function CardDetailModal() {
               }}
             >
               {card.description ? (
-                <MarkdownViewer
-                  content={card.description}
-                  className="text-sm"
-                />
+                <div className="max-h-[min(38vh,26rem)] overflow-y-auto overflow-x-hidden pr-1">
+                  <MarkdownViewer
+                    content={card.description}
+                    className="break-words text-sm"
+                  />
+                </div>
               ) : (
                 <p>{isLocked ? "(no description)" : "Click to add description..."}</p>
               )}
@@ -740,16 +743,19 @@ export function CardDetailModal() {
         <Separator />
 
         {/* Comments */}
-        <div>
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+        <div className="min-w-0 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-medium">
             <MessageSquare className="h-4 w-4" />
             Comments
-          </h3>
+            <Badge variant="secondary" className="ml-1 text-[10px]">
+              {comments.length}
+            </Badge>
+          </div>
           <form
             onSubmit={handleAddComment}
-            className="mb-4 rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
+            className="rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
           >
-            <div className="mb-2 flex items-center justify-between gap-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground/80">
                 Reply here
               </p>
@@ -778,28 +784,28 @@ export function CardDetailModal() {
               </Button>
             </div>
           </form>
-          <div>
-            <div className="space-y-3">
+          <div className="min-w-0 rounded-lg border bg-muted/10 p-3 sm:p-4">
+            <div className="max-h-[min(45vh,32rem)] space-y-3 overflow-y-auto overflow-x-hidden pr-1">
               {comments.map((comment) => {
                 const author = allUsers.find((u) => u.id === comment.userId);
                 const isBot = !!(author as { isBot?: number } | undefined)?.isBot;
                 return (
                   <div
                     key={comment.id}
-                    className={`flex gap-2 ${isBot ? "rounded-md border border-primary/20 bg-primary/5 p-2" : ""}`}
+                    className={`flex gap-2 rounded-md p-2 sm:p-3 ${isBot ? "border border-primary/20 bg-primary/5" : "bg-background/70"}`}
                   >
-                    <Avatar className="h-6 w-6">
+                    <Avatar className="h-6 w-6 shrink-0">
                       <AvatarFallback className={`text-xs ${isBot ? "bg-primary/20 text-primary" : ""}`}>
                         {isBot ? <Bot className="h-3 w-3" /> : (author?.name?.[0] ?? "?")}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium">
                           {author?.name ?? "Unknown"}
                         </span>
                         {isBot && (
-                          <Badge variant="outline" className="text-[10px] px-1 py-0">
+                          <Badge variant="outline" className="px-1 py-0 text-[10px]">
                             bot
                           </Badge>
                         )}
@@ -818,12 +824,15 @@ export function CardDetailModal() {
                       <MarkdownViewer
                         content={comment.text}
                         compact
-                        className="text-sm"
+                        className="break-words text-sm"
                       />
                     </div>
                   </div>
                 );
               })}
+              {comments.length === 0 && (
+                <p className="text-sm text-muted-foreground">No comments yet.</p>
+              )}
             </div>
           </div>
         </div>
