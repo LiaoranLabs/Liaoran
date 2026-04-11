@@ -112,48 +112,39 @@ export default function BoardPage() {
     }
 
     const sourceListId = movedRef.current?.listId ?? card.listId;
-    if (sourceListId === targetListId && !overCardInList) return;
 
-    // Calculate position
+    // Same-list reorders are handled entirely in handleDragEnd
+    if (sourceListId === targetListId) return;
+
+    // Cross-list move: calculate position and do optimistic cache update
     const targetCards = getCardsForList(targetListId).filter(
       (c) => c.id !== card.id
     );
 
     let newPosition: number;
-    if (overCardInList && targetListId === sourceListId) {
-      // Reordering within the same list
-      const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
-      const before = targetCards[overIndex - 1]?.position ?? null;
-      const after = targetCards[overIndex]?.position ?? null;
-      newPosition = getPositionBetween(before, after);
-    } else if (overCardInList) {
-      // Dropping onto a card in a different list
+    if (overCardInList) {
       const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
       const before = targetCards[overIndex - 1]?.position ?? null;
       const after = targetCards[overIndex]?.position ?? null;
       newPosition = getPositionBetween(before, after);
     } else {
-      // Dropping onto an empty list or the list itself
       const lastCard = targetCards[targetCards.length - 1];
       newPosition = lastCard ? lastCard.position + POSITION_GAP : POSITION_GAP;
     }
 
-    // Optimistic update: move card between lists in the cache
-    if (sourceListId !== targetListId) {
-      // Remove from source
-      queryClient.setQueryData<Card[]>(
-        ["cards", { listId: sourceListId }],
-        (old) => (old ?? []).filter((c) => c.id !== card.id)
-      );
-      // Add to target
-      queryClient.setQueryData<Card[]>(
-        ["cards", { listId: targetListId }],
-        (old) => [
-          ...(old ?? []).filter((c) => c.id !== card.id),
-          { ...card, listId: targetListId, position: newPosition },
-        ].sort((a, b) => a.position - b.position)
-      );
-    }
+    // Remove from source
+    queryClient.setQueryData<Card[]>(
+      ["cards", { listId: sourceListId }],
+      (old) => (old ?? []).filter((c) => c.id !== card.id)
+    );
+    // Add to target
+    queryClient.setQueryData<Card[]>(
+      ["cards", { listId: targetListId }],
+      (old) => [
+        ...(old ?? []).filter((c) => c.id !== card.id),
+        { ...card, listId: targetListId, position: newPosition },
+      ].sort((a, b) => a.position - b.position)
+    );
 
     movedRef.current = { cardId: card.id, listId: targetListId, position: newPosition };
   }
