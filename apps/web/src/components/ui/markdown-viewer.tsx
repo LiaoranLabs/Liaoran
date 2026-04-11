@@ -64,8 +64,8 @@ function createComponents(compact: boolean): Components {
     p: ({ className, ...props }) => (
       <p
         className={cn(
-          "leading-7 text-foreground [&:not(:first-child)]:mt-3",
-          compact && "text-sm leading-6 [&:not(:first-child)]:mt-2",
+          "leading-6 text-foreground [&:not(:first-child)]:mt-3",
+          compact && "text-sm leading-5 [&:not(:first-child)]:mt-2",
           className
         )}
         {...props}
