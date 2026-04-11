@@ -89,31 +89,48 @@ export function NewChatDialog() {
             Chat with {pendingChat?.agentName}
           </DialogTitle>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSend();
+          }}
+          className="rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
+        >
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground/80">
+              Message
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Enter to send • Shift+Enter for a new line
+            </p>
+          </div>
           <Textarea
-            placeholder="Type your message..."
+            variant="composer"
+            placeholder={`Message ${pendingChat?.agentName ?? "agent"}…`}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                handleSend();
+                void handleSend();
               }
             }}
             autoFocus
             rows={3}
+            className="min-h-[96px] resize-y"
           />
-          <div className="flex justify-end">
+          <div className="mt-3 flex justify-end">
             <Button
-              onClick={handleSend}
+              type="submit"
               disabled={!message.trim() || sending}
               size="sm"
+              className="min-w-24"
             >
-              <Send className="mr-2 h-4 w-4" />
-              Send
+              <Send className="h-4 w-4" />
+              {sending ? "Sending..." : "Send"}
             </Button>
           </div>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

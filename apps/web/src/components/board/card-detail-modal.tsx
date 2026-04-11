@@ -757,12 +757,13 @@ export function CardDetailModal() {
               </p>
             </div>
             <Textarea
+              variant="composer"
               placeholder="Write a comment…"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               onKeyDown={handleCommentKeyDown}
               rows={3}
-              className="min-h-[96px] resize-y border-border/70 bg-background/80 shadow-none focus-visible:ring-primary/20"
+              className="min-h-[96px] resize-y"
             />
             <div className="mt-3 flex justify-end">
               <Button
