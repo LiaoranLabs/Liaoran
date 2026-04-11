@@ -3,6 +3,7 @@ import { Brain, Plus, Trash2, Pencil, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -217,8 +218,11 @@ function MemoryDetailDialog({
                 {memory.description}
               </span>
             </div>
-            <div className="max-h-80 overflow-y-auto overflow-x-hidden rounded-md bg-muted/50 p-3 text-sm whitespace-pre-wrap break-words">
-              {memory.content}
+            <div className="max-h-80 overflow-y-auto overflow-x-hidden rounded-md bg-muted/50 p-3">
+              <MarkdownViewer
+                content={memory.content}
+                className="break-words text-sm"
+              />
             </div>
           </div>
         ) : (
