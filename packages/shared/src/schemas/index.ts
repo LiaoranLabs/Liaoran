@@ -172,6 +172,7 @@ export const CommentSchema = z.object({
   id: z.string().uuid(),
   cardId: z.string().uuid(),
   userId: z.string(),
+  agentTaskId: z.string().uuid().nullable().optional(),
   text: z.string().min(1),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
