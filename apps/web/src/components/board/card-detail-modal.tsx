@@ -1,7 +1,7 @@
-import Markdown from "react-markdown";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Dialog,
   DialogContent,
@@ -657,9 +657,10 @@ export function CardDetailModal() {
               }}
             >
               {card.description ? (
-                <Markdown className="prose prose-sm dark:prose-invert max-w-none [&_pre]:bg-muted [&_pre]:p-3 [&_pre]:rounded-md [&_code]:text-xs [&_a]:text-primary [&_a]:underline">
-                  {card.description}
-                </Markdown>
+                <MarkdownViewer
+                  content={card.description}
+                  className="text-sm"
+                />
               ) : (
                 <p>{isLocked ? "(no description)" : "Click to add description..."}</p>
               )}
@@ -814,9 +815,11 @@ export function CardDetailModal() {
                           {new Date(comment.createdAt).toLocaleString()}
                         </span>
                       </div>
-                      <Markdown className="prose prose-sm dark:prose-invert max-w-none text-sm [&_pre]:bg-muted [&_pre]:p-2 [&_pre]:rounded-md [&_pre]:text-xs [&_code]:text-xs [&_a]:text-primary [&_a]:underline [&_p]:my-1">
-                        {comment.text}
-                      </Markdown>
+                      <MarkdownViewer
+                        content={comment.text}
+                        compact
+                        className="text-sm"
+                      />
                     </div>
                   </div>
                 );
