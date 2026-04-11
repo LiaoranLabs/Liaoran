@@ -697,28 +697,19 @@ export function CardDetailModal() {
         return;
       }
 
-      let autoQueued = false;
-
+      // Ensure card is assigned to the agent
       if (card.assigneeId !== runnableAgent.id) {
         await updateCard.mutateAsync({
           cardId: card.id,
           assigneeId: runnableAgent.id,
         });
-        if (card.status === "ready") {
-          autoQueued = true;
-        }
       }
+      // Reset to ready if in_progress so agent can pick it up
       if (card.status === "in_progress") {
         await updateCard.mutateAsync({
           cardId: card.id,
           status: "ready",
         });
-        autoQueued = true;
-      }
-
-      if (autoQueued) {
-        setForceRunError("Queued automatically. The agent should start shortly.");
-        return;
       }
 
       await runAgent.mutateAsync({ agentId: runnableAgent.id, cardId: card.id });

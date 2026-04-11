@@ -218,6 +218,40 @@ function UserMessageLine({ text, timestamp }: { text: string; timestamp: string 
   );
 }
 
+/**
+ * Reorder logs so each tool_call is immediately followed by its tool_result.
+ * When tools run in parallel, the raw order is [call A, call B, result A, result B].
+ * This groups them as [call A, result A, call B, result B].
+ */
+function groupToolLogs(logs: AgentStepLog[]): AgentStepLog[] {
+  const result: AgentStepLog[] = [];
+  const pendingCalls: AgentStepLog[] = [];
+
+  for (const entry of logs) {
+    if (entry.type === "tool_call") {
+      pendingCalls.push(entry);
+    } else if (entry.type === "tool_result" && pendingCalls.length > 0) {
+      // Find the matching call by toolName
+      const matchIdx = pendingCalls.findIndex((c) => c.toolName === entry.toolName);
+      if (matchIdx >= 0) {
+        result.push(pendingCalls[matchIdx], entry);
+        pendingCalls.splice(matchIdx, 1);
+      } else {
+        // No matching call found — flush oldest pending call, then add result
+        result.push(pendingCalls.shift()!, entry);
+      }
+    } else {
+      // Flush any remaining pending calls before non-tool entries
+      result.push(...pendingCalls.splice(0), entry);
+    }
+  }
+
+  // Flush any remaining pending calls (tools still running)
+  result.push(...pendingCalls);
+
+  return result;
+}
+
 /** Inner content — only mounts when taskId is non-null */
 function TerminalContent({ taskId }: { taskId: string }) {
   const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
@@ -348,7 +382,7 @@ function TerminalContent({ taskId }: { taskId: string }) {
           </div>
         ) : (
           <div>
-            {logs.map((entry, i) => (
+            {groupToolLogs(logs).map((entry, i) => (
               <TerminalLine key={`log-${i}`} entry={entry} />
             ))}
             {userMessages.map((msg, i) => (
