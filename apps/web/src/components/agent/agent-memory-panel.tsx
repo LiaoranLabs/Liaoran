@@ -199,15 +199,15 @@ function MemoryDetailDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg overflow-x-hidden">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-3xl sm:p-6 lg:max-w-4xl">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>{memory?.name ?? filename}</DialogTitle>
         </DialogHeader>
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Loading...</div>
         ) : memory ? (
-          <div className="min-w-0 space-y-3">
-            <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Badge
                 variant="secondary"
                 className={TYPE_COLORS[memory.type] ?? ""}
@@ -218,7 +218,7 @@ function MemoryDetailDialog({
                 {memory.description}
               </span>
             </div>
-            <div className="max-h-80 overflow-y-auto overflow-x-hidden rounded-md bg-muted/50 p-3">
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-md border bg-muted/30 p-3 sm:p-4">
               <MarkdownViewer
                 content={memory.content}
                 className="break-words text-sm"

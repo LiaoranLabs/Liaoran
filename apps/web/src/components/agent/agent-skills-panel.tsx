@@ -159,32 +159,34 @@ function SkillDetailDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-lg overflow-x-hidden">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-3xl sm:p-6 lg:max-w-4xl">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>{skill?.name ?? name}</DialogTitle>
         </DialogHeader>
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Loading...</div>
         ) : skill ? (
-          <div className="min-w-0 space-y-3">
-            <div className="break-words text-xs text-muted-foreground">
-              {skill.description}
-            </div>
-            {skill.whenToUse && (
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
+            <div className="space-y-3 shrink-0">
               <div className="break-words text-xs text-muted-foreground">
-                <span className="font-medium">When to use:</span> {skill.whenToUse}
+                {skill.description}
               </div>
-            )}
-            {skill.companionFiles.length > 0 && (
-              <div className="flex flex-wrap gap-1">
-                {skill.companionFiles.map((f) => (
-                  <Badge key={f} variant="secondary" className="max-w-full break-all text-xs">
-                    {f}
-                  </Badge>
-                ))}
-              </div>
-            )}
-            <div className="max-h-80 overflow-y-auto overflow-x-hidden rounded-md bg-muted/50 p-3">
+              {skill.whenToUse && (
+                <div className="break-words text-xs text-muted-foreground">
+                  <span className="font-medium">When to use:</span> {skill.whenToUse}
+                </div>
+              )}
+              {skill.companionFiles.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {skill.companionFiles.map((f) => (
+                    <Badge key={f} variant="secondary" className="max-w-full break-all text-xs">
+                      {f}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-md border bg-muted/30 p-3 sm:p-4">
               <MarkdownViewer
                 content={skill.content}
                 className="break-words text-sm"
