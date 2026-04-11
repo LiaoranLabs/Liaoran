@@ -122,10 +122,14 @@ export const BoardSchema = z.object({
 });
 export type Board = z.infer<typeof BoardSchema>;
 
+export const ListKind = z.enum(["standard", "chat"]);
+export type ListKind = z.infer<typeof ListKind>;
+
 export const ListSchema = z.object({
   id: z.string().uuid(),
   boardId: z.string().uuid(),
   name: z.string().min(1).max(255),
+  kind: ListKind.default("standard"),
   position: z.number(),
   archivedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
@@ -133,10 +137,13 @@ export const ListSchema = z.object({
 });
 export type List = z.infer<typeof ListSchema>;
 
+export const CardKind = z.enum(["work", "execution", "chat"]);
+export type CardKind = z.infer<typeof CardKind>;
+
 export const CardSchema = z.object({
   id: z.string().uuid(),
   listId: z.string().uuid(),
-  kind: z.enum(["work", "execution"]).default("work"),
+  kind: CardKind.default("work"),
   parentCardId: z.string().uuid().nullable().optional(),
   name: z.string().min(1).max(255),
   description: z.string().nullable(),
@@ -152,8 +159,6 @@ export const CardSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type Card = z.infer<typeof CardSchema>;
-export const CardKind = z.enum(["work", "execution"]);
-export type CardKind = z.infer<typeof CardKind>;
 
 export const CardMemberSchema = z.object({
   id: z.string().uuid(),
@@ -232,6 +237,7 @@ export const UpdateBoardInput = z.object({
 export const CreateListInput = z.object({
   name: z.string().min(1).max(255),
   position: z.number(),
+  kind: ListKind.optional(),
 });
 
 export const UpdateListInput = z.object({
