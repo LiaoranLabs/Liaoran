@@ -1,11 +1,7 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type AgentTask } from "@/hooks/use-agents";
-import { useCreateCard, useUpdateCard } from "@/hooks/use-cards";
-import { useLists, useCreateList } from "@/hooks/use-lists";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
-import { POSITION_GAP } from "@liaoran/shared";
-import type { Card } from "@liaoran/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,7 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 
@@ -193,47 +189,14 @@ function AgentRow({
   compact?: boolean;
 }) {
   const { boardId } = useParams();
-  const queryClient = useQueryClient();
-  const createList = useCreateList();
-  const createCard = useCreateCard();
-  const updateCard = useUpdateCard();
-  const openCardDetail = useUiStore((s) => s.openCardDetail);
-  const { data: lists = [] } = useLists(boardId ?? "");
+  const openNewChat = useUiStore((s) => s.openNewChat);
   const [showHistory, setShowHistory] = useState(false);
 
   const { data: allTasks = [] } = useAgentTasksByAgent(agent.id);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
 
-  async function handleStartChat() {
-    if (!boardId) return;
-
-    let chatList = lists.find((l) => l.kind === "chat");
-    if (!chatList) {
-      const lastPosition = lists.length > 0 ? lists[lists.length - 1].position : 0;
-      chatList = await createList.mutateAsync({
-        boardId,
-        name: "Chat",
-        position: lastPosition + POSITION_GAP,
-        kind: "chat",
-      });
-    }
-
-    const chatCards = queryClient.getQueryData<Card[]>(["cards", { listId: chatList.id }]) ?? [];
-    const lastCardPosition = chatCards.length > 0 ? chatCards[chatCards.length - 1].position : 0;
-
-    const card = await createCard.mutateAsync({
-      listId: chatList.id,
-      name: `Chat with ${agent.name}`,
-      position: lastCardPosition + POSITION_GAP,
-    });
-
-    await updateCard.mutateAsync({
-      cardId: card.id,
-      assigneeId: agent.id,
-      status: "discussion",
-    });
-
-    openCardDetail(card.id);
+  function handleStartChat() {
+    openNewChat(agent.id, agent.name);
   }
 
   const runningTask = allTasks.find((t) => t.status === "running");

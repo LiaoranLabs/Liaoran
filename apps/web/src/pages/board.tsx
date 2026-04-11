@@ -3,8 +3,9 @@ import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
-import { useUpdateCard, useCreateCard } from "@/hooks/use-cards";
-import { useLists, useCreateList, useUpdateList } from "@/hooks/use-lists";
+import { NewChatDialog } from "@/components/board/new-chat-dialog";
+import { useUpdateCard } from "@/hooks/use-cards";
+import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { useUiStore } from "@/stores/ui";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
@@ -45,10 +46,8 @@ export default function BoardPage() {
   const [showArchived, setShowArchived] = useState(false);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
-  const createList = useCreateList();
   const updateList = useUpdateList();
-  const createCard = useCreateCard();
-  const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
   const [chatPopoverOpen, setChatPopoverOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -232,38 +231,9 @@ export default function BoardPage() {
     });
   }
 
-  async function handleNewChat(agentId: string, agentName: string) {
+  function handleNewChat(agentId: string, agentName: string) {
     setChatPopoverOpen(false);
-
-    let chatList = lists.find((l) => l.kind === "chat");
-
-    if (!chatList) {
-      const lastPosition = lists.length > 0 ? lists[lists.length - 1].position : 0;
-      chatList = await createList.mutateAsync({
-        boardId: boardId!,
-        name: "Chat",
-        position: lastPosition + POSITION_GAP,
-        kind: "chat",
-      });
-    }
-
-    const chatCards = queryClient.getQueryData<Card[]>(["cards", { listId: chatList.id }]) ?? [];
-    const lastCardPosition = chatCards.length > 0 ? chatCards[chatCards.length - 1].position : 0;
-
-    const card = await createCard.mutateAsync({
-      listId: chatList.id,
-      name: `Chat with ${agentName}`,
-      position: lastCardPosition + POSITION_GAP,
-    });
-
-    // Set assignee and status to discussion — chat cards stay in discussion permanently
-    await updateCard.mutateAsync({
-      cardId: card.id,
-      assigneeId: agentId,
-      status: "discussion",
-    });
-
-    openCardDetail(card.id);
+    openNewChat(agentId, agentName);
   }
 
   if (!board) {
@@ -307,7 +277,6 @@ export default function BoardPage() {
               <Button
                 variant="default"
                 size="sm"
-                disabled={createList.isPending || createCard.isPending}
               >
                 <MessageSquare className="mr-2 h-4 w-4" />
                 New Chat
@@ -372,6 +341,7 @@ export default function BoardPage() {
       </DndContext>
       </div>
       <CardDetailModal />
+      <NewChatDialog />
     </div>
   );
 }

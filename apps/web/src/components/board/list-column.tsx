@@ -1,6 +1,5 @@
 import type { List } from "@liaoran/shared";
-import { POSITION_GAP } from "@liaoran/shared";
-import { useCards, useCreateCard, useUpdateCard } from "@/hooks/use-cards";
+import { useCards } from "@/hooks/use-cards";
 import { useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useUiStore } from "@/stores/ui";
@@ -36,9 +35,7 @@ export function ListColumn({ list }: { list: List }) {
   const { projectId } = useParams();
   const { data: cards = [] } = useCards(list.id);
   const updateList = useUpdateList();
-  const createCard = useCreateCard();
-  const updateCard = useUpdateCard();
-  const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
@@ -94,20 +91,9 @@ export function ListColumn({ list }: { list: List }) {
     setEditing(true);
   }
 
-  async function handleNewChatInList(agentId: string, agentName: string) {
+  function handleNewChatInList(agentId: string, agentName: string) {
     setChatPopoverOpen(false);
-    const lastPosition = cards.length > 0 ? cards[cards.length - 1].position : 0;
-    const card = await createCard.mutateAsync({
-      listId: list.id,
-      name: `Chat with ${agentName}`,
-      position: lastPosition + POSITION_GAP,
-    });
-    await updateCard.mutateAsync({
-      cardId: card.id,
-      assigneeId: agentId,
-      status: "discussion",
-    });
-    openCardDetail(card.id);
+    openNewChat(agentId, agentName);
   }
 
   function commitRename() {
@@ -212,7 +198,6 @@ export function ListColumn({ list }: { list: List }) {
               <Button
                 variant="ghost"
                 className="w-full justify-start text-muted-foreground"
-                disabled={createCard.isPending}
               >
                 <MessageSquare className="mr-2 h-4 w-4" />
                 New Chat
