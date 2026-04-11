@@ -45,37 +45,37 @@ function getMarkdownTheme(compact: boolean): MarkdownTheme {
       compact && "text-sm"
     ),
     paragraph: cn(
-      "text-[0.95rem] leading-6 text-foreground/95 [&:not(:first-child)]:mt-3",
-      compact && "text-sm leading-5 [&:not(:first-child)]:mt-2"
+      "text-[0.95rem] leading-5 text-foreground/95 [&:not(:first-child)]:mt-2",
+      compact && "text-sm leading-5 [&:not(:first-child)]:mt-1.5"
     ),
     list: cn(
-      "my-3 ml-6 space-y-1.5 text-[0.95rem] text-foreground/95 marker:text-muted-foreground",
-      compact && "my-2 space-y-1 text-sm"
+      "my-2 ml-5 space-y-1 text-[0.95rem] leading-5 text-foreground/95 marker:text-muted-foreground",
+      compact && "my-1.5 ml-4 space-y-0.5 text-sm"
     ),
-    listItem: "pl-1",
+    listItem: "pl-0.5",
     blockquote: cn(
-      "my-4 rounded-r-lg border-l-[3px] border-primary/45 bg-muted/35 px-4 py-3 text-[0.95rem] leading-6 text-muted-foreground",
-      compact && "my-3 text-sm leading-5"
+      "my-3 rounded-r-lg border-l-[3px] border-primary/45 bg-muted/30 px-3 py-2 text-[0.95rem] leading-5 text-muted-foreground",
+      compact && "my-2 text-sm leading-5"
     ),
-    rule: "my-6 border-border/80",
+    rule: "my-4 border-border/80",
     link: "font-medium text-primary underline decoration-primary/35 underline-offset-4 transition-colors hover:text-primary/80 hover:decoration-primary/60",
-    tableWrapper: "my-4 w-full overflow-x-auto rounded-xl border border-border/80 bg-background/70 shadow-sm",
+    tableWrapper: "my-3 w-full overflow-x-auto rounded-xl border border-border/80 bg-background/70 shadow-sm",
     table: cn("w-full min-w-full border-collapse text-left", compact && "text-sm"),
     thead: "bg-muted/50",
     th: cn(
-      "border-b border-border/80 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground",
-      compact && "px-2.5 py-2"
+      "border-b border-border/80 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground",
+      compact && "px-2.5 py-1.5"
     ),
     td: cn(
-      "border-t border-border/70 px-3 py-2 align-top text-[0.95rem] text-foreground/95",
-      compact && "px-2.5 py-2 text-sm"
+      "border-t border-border/70 px-3 py-1.5 align-top text-[0.95rem] leading-5 text-foreground/95",
+      compact && "px-2.5 py-1.5 text-sm"
     ),
     inlineCode:
       "rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.85em] text-foreground",
-    codeBlock: "my-4 overflow-hidden rounded-xl border border-border/80 bg-[#09090f] shadow-sm",
+    codeBlock: "my-3 overflow-hidden rounded-xl border border-border/80 bg-[#09090f] shadow-sm",
     codeBlockLabel:
-      "border-b border-white/10 bg-white/[0.03] px-3 py-2 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400",
-    codeBlockPre: "overflow-x-auto p-4 text-sm leading-6 text-zinc-100",
+      "border-b border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400",
+    codeBlockPre: "overflow-x-auto p-3 text-sm leading-5 text-zinc-100",
   };
 }
 
@@ -97,29 +97,29 @@ function createComponents(compact: boolean): Components {
     h1: createHeading(
       "h1",
       cn(
-        "mt-6 mb-3 scroll-m-20 border-b border-border pb-2 font-semibold tracking-tight text-foreground first:mt-0",
-        compact ? "text-xl" : "text-[1.65rem]"
+        "mt-5 mb-2 scroll-m-20 border-b border-border pb-1.5 font-semibold tracking-tight text-foreground first:mt-0",
+        compact ? "text-lg" : "text-[1.5rem]"
       )
     ),
     h2: createHeading(
       "h2",
       cn(
-        "mt-6 mb-3 scroll-m-20 border-b border-border/70 pb-2 font-semibold tracking-tight text-foreground first:mt-0",
-        compact ? "text-lg" : "text-[1.35rem]"
+        "mt-5 mb-2 scroll-m-20 border-b border-border/70 pb-1.5 font-semibold tracking-tight text-foreground first:mt-0",
+        compact ? "text-base" : "text-[1.25rem]"
       )
     ),
     h3: createHeading(
       "h3",
       cn(
-        "mt-5 mb-2 scroll-m-20 font-semibold tracking-tight text-foreground first:mt-0",
-        compact ? "text-base" : "text-lg"
+        "mt-4 mb-1.5 scroll-m-20 font-semibold tracking-tight text-foreground first:mt-0",
+        compact ? "text-sm" : "text-base"
       )
     ),
     h4: createHeading(
       "h4",
       cn(
-        "mt-4 mb-2 scroll-m-20 font-semibold text-foreground first:mt-0",
-        compact ? "text-sm" : "text-base"
+        "mt-3 mb-1.5 scroll-m-20 font-semibold text-foreground first:mt-0",
+        compact ? "text-sm" : "text-[0.95rem]"
       )
     ),
     p: ({ className, ...props }) => <p className={cn(theme.paragraph, className)} {...props} />,
