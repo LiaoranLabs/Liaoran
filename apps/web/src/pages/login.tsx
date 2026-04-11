@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-const LOCAL_DOMAIN = "local";
+const LOCAL_DOMAIN = "local.liaoran.app";
 const LOCAL_PASSWORD = "liaoran-local-auth";
 
 export default function LoginPage() {
