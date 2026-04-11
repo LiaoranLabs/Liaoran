@@ -1,31 +1,48 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { signIn } from "@/lib/auth";
+import { signIn, signUp } from "@/lib/auth";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
+const LOCAL_DOMAIN = "local";
+const LOCAL_PASSWORD = "liaoran-local-auth";
+
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const name = username.trim();
+    if (!name) return;
+
     setError("");
     setLoading(true);
 
-    const result = await signIn.email({ email, password });
+    const email = `${name.toLowerCase().replace(/\s+/g, "-")}@${LOCAL_DOMAIN}`;
+
+    // Try sign in first
+    const result = await signIn.email({ email, password: LOCAL_PASSWORD });
 
     if (result.error) {
-      setError(result.error.message ?? "Login failed");
-      setLoading(false);
-    } else {
-      navigate("/projects");
+      // User doesn't exist — create and sign in
+      const signUpResult = await signUp.email({
+        name,
+        email,
+        password: LOCAL_PASSWORD,
+      });
+
+      if (signUpResult.error) {
+        setError(signUpResult.error.message ?? "Login failed");
+        setLoading(false);
+        return;
+      }
     }
+
+    navigate("/projects");
   }
 
   return (
@@ -39,10 +56,10 @@ export default function LoginPage() {
             className="mb-4 h-12 w-12"
           />
           <h1 className="text-[24px] font-[510] tracking-[-0.29px] text-[#f7f8f8]">
-            Sign in to Liaoran
+            Welcome to Liaoran
           </h1>
           <p className="mt-1 text-[15px] text-[#8a8f98]">
-            Enter your credentials to continue
+            Enter your name to get started
           </p>
         </div>
 
@@ -57,46 +74,28 @@ export default function LoginPage() {
             </div>
           )}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email" className="text-[13px] font-[510] text-[#d0d6e0]">Email</Label>
             <Input
-              id="email"
-              type="email"
-              placeholder="admin@liaoran.local"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
+              id="username"
+              type="text"
+              placeholder="Your name"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="name"
+              autoFocus
               required
               className="rounded-[6px] border-[#1c1d1f] bg-[#141516] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="password" className="text-[13px] font-[510] text-[#d0d6e0]">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="Enter your password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              className="rounded-[6px] border-[#1c1d1f] bg-[#141516] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
-            />
-          </div>
-          <Button type="submit" disabled={loading} className="mt-1 w-full">
+          <Button type="submit" disabled={loading || !username.trim()} className="mt-1 w-full">
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Signing in...
               </>
             ) : (
-              "Sign in"
+              "Continue"
             )}
           </Button>
-          {window.location.hostname === "localhost" && (
-            <p className="text-center text-[12px] text-[#62666d]">
-              Default: admin@liaoran.local / admin123
-            </p>
-          )}
         </form>
       </div>
     </div>
