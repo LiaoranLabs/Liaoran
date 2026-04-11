@@ -4,6 +4,8 @@ node_modules/
 
 # Build output
 dist/
+apps/desktop/server/
+apps/desktop/web/
 
 # Turbo
 .turbo/
