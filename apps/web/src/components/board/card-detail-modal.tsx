@@ -48,6 +48,7 @@ import {
   Link2,
   Loader2,
   MessageSquare,
+  Send,
   Tag,
   Terminal,
   Archive,
@@ -398,14 +399,26 @@ export function CardDetailModal() {
     setEditingDesc(false);
   }
 
-  async function handleAddComment(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitComment() {
     if (!commentText.trim()) return;
     await createComment.mutateAsync({
       cardId: card!.id,
       text: commentText.trim(),
     });
     setCommentText("");
+  }
+
+  async function handleAddComment(e: React.FormEvent) {
+    e.preventDefault();
+    await submitComment();
+  }
+
+  function handleCommentKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!commentText.trim() || createComment.isPending) return;
+      void submitComment();
+    }
   }
 
   async function handleForceRun() {
@@ -731,15 +744,37 @@ export function CardDetailModal() {
             <MessageSquare className="h-4 w-4" />
             Comments
           </h3>
-          <form onSubmit={handleAddComment} className="mb-4 flex gap-2">
-            <Input
-              placeholder="Write a comment..."
+          <form
+            onSubmit={handleAddComment}
+            className="mb-4 rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
+          >
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground/80">
+                Reply here
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Enter to send • Shift+Enter for a new line
+              </p>
+            </div>
+            <Textarea
+              placeholder="Write a comment…"
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
+              onKeyDown={handleCommentKeyDown}
+              rows={3}
+              className="min-h-[96px] resize-y border-border/70 bg-background/80 shadow-none focus-visible:ring-primary/20"
             />
-            <Button type="submit" size="sm" disabled={createComment.isPending}>
-              Send
-            </Button>
+            <div className="mt-3 flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={createComment.isPending || !commentText.trim()}
+                className="min-w-24"
+              >
+                <Send className="h-4 w-4" />
+                {createComment.isPending ? "Sending..." : "Send"}
+              </Button>
+            </div>
           </form>
           <div>
             <div className="space-y-3">
