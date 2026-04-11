@@ -1,6 +1,9 @@
 import type { List } from "@liaoran/shared";
-import { useCards } from "@/hooks/use-cards";
+import { POSITION_GAP } from "@liaoran/shared";
+import { useCards, useCreateCard, useUpdateCard } from "@/hooks/use-cards";
 import { useUpdateList } from "@/hooks/use-lists";
+import { useProjectAgents } from "@/hooks/use-project-agents";
+import { useUiStore } from "@/stores/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,19 +20,32 @@ import {
 } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
-import { Archive, MoreHorizontal, Pencil } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Archive, Bot, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 
 export function ListColumn({ list }: { list: List }) {
+  const { projectId } = useParams();
   const { data: cards = [] } = useCards(list.id);
   const updateList = useUpdateList();
+  const createCard = useCreateCard();
+  const updateCard = useUpdateCard();
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [chatPopoverOpen, setChatPopoverOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const isChat = list.kind === "chat";
 
   const {
     attributes,
@@ -76,6 +92,22 @@ export function ListColumn({ list }: { list: List }) {
   function startEditing() {
     setName(list.name);
     setEditing(true);
+  }
+
+  async function handleNewChatInList(agentId: string, agentName: string) {
+    setChatPopoverOpen(false);
+    const lastPosition = cards.length > 0 ? cards[cards.length - 1].position : 0;
+    const card = await createCard.mutateAsync({
+      listId: list.id,
+      name: `Chat with ${agentName}`,
+      position: lastPosition + POSITION_GAP,
+    });
+    await updateCard.mutateAsync({
+      cardId: card.id,
+      assigneeId: agentId,
+      status: "discussion",
+    });
+    openCardDetail(card.id);
   }
 
   function commitRename() {
@@ -174,7 +206,38 @@ export function ListColumn({ list }: { list: List }) {
         </div>
       </div>
       <div className="p-2">
-        <AddCard listId={list.id} existingCards={cards} />
+        {isChat ? (
+          <Popover open={chatPopoverOpen} onOpenChange={setChatPopoverOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                className="w-full justify-start text-muted-foreground"
+                disabled={createCard.isPending}
+              >
+                <MessageSquare className="mr-2 h-4 w-4" />
+                New Chat
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-56 p-1">
+              {projectAgents.length === 0 ? (
+                <p className="px-3 py-2 text-sm text-muted-foreground">No agents in this project</p>
+              ) : (
+                projectAgents.map((pa) => (
+                  <button
+                    key={pa.agentId}
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"
+                    onClick={() => handleNewChatInList(pa.agentId, pa.agent.name)}
+                  >
+                    <Bot className="h-4 w-4 text-primary" />
+                    {pa.agent.name}
+                  </button>
+                ))
+              )}
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <AddCard listId={list.id} existingCards={cards} />
+        )}
       </div>
       <ConfirmDialog
         open={confirmArchive}
