@@ -228,11 +228,11 @@ export default function BoardPage() {
       position: lastCardPosition + POSITION_GAP,
     });
 
-    // Set assignee and status to ready so the agent can respond to comments
+    // Set assignee and status to discussion — chat cards stay in discussion permanently
     await updateCard.mutateAsync({
       cardId: card.id,
       assigneeId: agentId,
-      status: "ready",
+      status: "discussion",
     });
 
     openCardDetail(card.id);
