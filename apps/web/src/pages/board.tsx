@@ -179,10 +179,18 @@ export default function BoardPage() {
 
       const activeList = activeData.list;
       const overList = overData.list;
+      const oldIndex = lists.findIndex((l) => l.id === activeList.id);
+      const overIdx = lists.findIndex((l) => l.id === overList.id);
+      const movingRight = oldIndex < overIdx;
+
       const otherLists = lists.filter((l) => l.id !== activeList.id);
-      const overIndex = otherLists.findIndex((l) => l.id === overList.id);
-      const before = otherLists[overIndex - 1]?.position ?? null;
-      const after = otherLists[overIndex]?.position ?? null;
+      const targetIndex = otherLists.findIndex((l) => l.id === overList.id);
+      const before = movingRight
+        ? otherLists[targetIndex]?.position ?? null
+        : otherLists[targetIndex - 1]?.position ?? null;
+      const after = movingRight
+        ? otherLists[targetIndex + 1]?.position ?? null
+        : otherLists[targetIndex]?.position ?? null;
       const newPosition = getPositionBetween(before, after);
 
       updateList.mutate({ listId: activeList.id, position: newPosition });
@@ -211,12 +219,19 @@ export default function BoardPage() {
     const overCard = overData.type === "card" ? overData.card : null;
     if (!overCard || overCard.id === card.id) return;
 
-    const targetCards = getCardsForList(card.listId).filter(
-      (c) => c.id !== card.id
-    );
-    const overIndex = targetCards.findIndex((c) => c.id === overCard.id);
-    const before = targetCards[overIndex - 1]?.position ?? null;
-    const after = targetCards[overIndex]?.position ?? null;
+    const allCards = getCardsForList(card.listId);
+    const oldIndex = allCards.findIndex((c) => c.id === card.id);
+    const overIdx = allCards.findIndex((c) => c.id === overCard.id);
+    const movingDown = oldIndex < overIdx;
+
+    const targetCards = allCards.filter((c) => c.id !== card.id);
+    const targetIndex = targetCards.findIndex((c) => c.id === overCard.id);
+    const before = movingDown
+      ? targetCards[targetIndex]?.position ?? null
+      : targetCards[targetIndex - 1]?.position ?? null;
+    const after = movingDown
+      ? targetCards[targetIndex + 1]?.position ?? null
+      : targetCards[targetIndex]?.position ?? null;
     const newPosition = getPositionBetween(before, after);
 
     updateCard.mutate({
