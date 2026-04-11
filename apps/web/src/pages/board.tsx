@@ -89,9 +89,6 @@ export default function BoardPage() {
 
     const card: Card = activeData.card;
 
-    // Block drag for chat cards
-    if (card.kind === "chat") return;
-
     // Determine the target list
     let targetListId: string | null = null;
     let overCardInList: Card | null = null;
@@ -105,9 +102,14 @@ export default function BoardPage() {
 
     if (!targetListId) return;
 
-    // Block drops onto chat lists
-    const targetList = lists.find((l) => l.id === targetListId);
-    if (targetList?.kind === "chat") return;
+    // Chat cards can reorder within their list but not move to other lists
+    if (card.kind === "chat") {
+      if (targetListId !== card.listId) return;
+    } else {
+      // Block non-chat cards from dropping onto chat lists
+      const targetList = lists.find((l) => l.id === targetListId);
+      if (targetList?.kind === "chat") return;
+    }
 
     const sourceListId = movedRef.current?.listId ?? card.listId;
     if (sourceListId === targetListId && !overCardInList) return;
