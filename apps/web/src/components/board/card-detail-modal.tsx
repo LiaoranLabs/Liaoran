@@ -228,7 +228,15 @@ function StepLogEntry({ log }: { log: AgentStepLog }) {
     const isLong = argsStr.length > 100;
 
     // Render DiffView for file_edit tool calls
-    if (log.toolName === "file_edit" && log.args?.path && log.args?.old_string && log.args?.new_string) {
+    const fileEditPath = log.args?.path;
+    const fileEditOldString = log.args?.old_string;
+    const fileEditNewString = log.args?.new_string;
+    const hasFileEditDiffArgs =
+      typeof fileEditPath === "string" &&
+      typeof fileEditOldString === "string" &&
+      typeof fileEditNewString === "string";
+
+    if (log.toolName === "file_edit" && hasFileEditDiffArgs) {
       return (
         <div className="py-1 text-xs">
           <div
@@ -238,12 +246,12 @@ function StepLogEntry({ log }: { log: AgentStepLog }) {
             <span className="shrink-0 text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
             <Terminal className="h-3 w-3 text-primary" />
             <code className="font-mono text-primary">file_edit</code>
-            <span className="text-muted-foreground truncate">{String(log.args.path)}</span>
+            <span className="text-muted-foreground truncate">{fileEditPath}</span>
             {expanded ? <ChevronDown className="ml-auto h-3 w-3" /> : <ChevronRight className="ml-auto h-3 w-3" />}
           </div>
           {expanded && (
             <div className="mt-1">
-              <DiffView filePath={String(log.args.path)} oldText={String(log.args.old_string)} newText={String(log.args.new_string)} />
+              <DiffView filePath={fileEditPath} oldText={fileEditOldString} newText={fileEditNewString} />
             </div>
           )}
         </div>
