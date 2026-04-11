@@ -1,15 +1,20 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type AgentTask } from "@/hooks/use-agents";
+import { useCreateCard, useUpdateCard } from "@/hooks/use-cards";
+import { useLists, useCreateList } from "@/hooks/use-lists";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
+import { POSITION_GAP } from "@liaoran/shared";
+import type { Card } from "@liaoran/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Bot, ChevronDown, ChevronUp, Loader2, CheckCircle2, XCircle,
-  Clock, Terminal, LayoutList,
+  Clock, Terminal, LayoutList, MessageSquare,
 } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 
@@ -187,10 +192,49 @@ function AgentRow({
   projectId: string;
   compact?: boolean;
 }) {
+  const { boardId } = useParams();
+  const queryClient = useQueryClient();
+  const createList = useCreateList();
+  const createCard = useCreateCard();
+  const updateCard = useUpdateCard();
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+  const { data: lists = [] } = useLists(boardId ?? "");
   const [showHistory, setShowHistory] = useState(false);
 
   const { data: allTasks = [] } = useAgentTasksByAgent(agent.id);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
+
+  async function handleStartChat() {
+    if (!boardId) return;
+
+    let chatList = lists.find((l) => l.kind === "chat");
+    if (!chatList) {
+      const lastPosition = lists.length > 0 ? lists[lists.length - 1].position : 0;
+      chatList = await createList.mutateAsync({
+        boardId,
+        name: "Chat",
+        position: lastPosition + POSITION_GAP,
+        kind: "chat",
+      });
+    }
+
+    const chatCards = queryClient.getQueryData<Card[]>(["cards", { listId: chatList.id }]) ?? [];
+    const lastCardPosition = chatCards.length > 0 ? chatCards[chatCards.length - 1].position : 0;
+
+    const card = await createCard.mutateAsync({
+      listId: chatList.id,
+      name: `Chat with ${agent.name}`,
+      position: lastCardPosition + POSITION_GAP,
+    });
+
+    await updateCard.mutateAsync({
+      cardId: card.id,
+      assigneeId: agent.id,
+      status: "discussion",
+    });
+
+    openCardDetail(card.id);
+  }
 
   const runningTask = allTasks.find((t) => t.status === "running");
   const pendingTask = allTasks.find((t) => t.status === "pending");
@@ -234,7 +278,17 @@ function AgentRow({
             )}
           </div>
         </div>
-
+        {boardId && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            onClick={handleStartChat}
+            title={`Chat with ${agent.name}`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
 
       {/* Always visible: assigned cards + active task */}
