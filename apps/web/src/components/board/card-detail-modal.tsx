@@ -1047,7 +1047,7 @@ export function CardDetailModal() {
                             className="text-[10px] text-primary hover:underline"
                             onClick={() => useAgentLogStore.getState().openTerminal(comment.agentTaskId!)}
                           >
-                            View logs
+                            Thought
                           </button>
                         )}
                         <span className="text-xs text-muted-foreground">
