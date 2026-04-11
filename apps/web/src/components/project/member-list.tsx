@@ -58,7 +58,6 @@ export function MemberList({
                 <div className="flex items-center gap-2">
                   <span>{user?.name ?? member.userId}</span>
                 </div>
-                <p className="text-xs text-muted-foreground">{user?.email}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -111,7 +110,7 @@ export function MemberList({
               <SelectContent>
                 {nonMembers.map((user) => (
                   <SelectItem key={user.id} value={user.id}>
-                    {user.name} ({user.email})
+                    {user.name}
                   </SelectItem>
                 ))}
               </SelectContent>

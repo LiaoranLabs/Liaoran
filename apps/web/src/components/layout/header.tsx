@@ -114,9 +114,6 @@ export function Header() {
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>
               <p className="text-sm font-medium">{session?.user.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {session?.user.email}
-              </p>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem
