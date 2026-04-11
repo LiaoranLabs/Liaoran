@@ -136,8 +136,7 @@ export default function ProjectPage() {
             onClick={() => {
               if (!projectId) return;
               const position = (boards?.length ?? 0) * POSITION_GAP;
-              const boardName = "default";
-              createBoard.mutate({ projectId, name: boardName, position });
+              createBoard.mutate({ projectId, position });
             }}
             disabled={createBoard.isPending}
           >
@@ -159,7 +158,7 @@ export default function ProjectPage() {
           <Button
             onClick={() => {
               if (!projectId) return;
-              createBoard.mutate({ projectId, name: "default", position: POSITION_GAP });
+              createBoard.mutate({ projectId, position: POSITION_GAP });
             }}
             disabled={createBoard.isPending}
           >

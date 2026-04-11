@@ -18,7 +18,7 @@ export function useCreateBoard() {
       ...data
     }: {
       projectId: string;
-      name: string;
+      name?: string;
       position: number;
     }) => api.post<Board>(`/boards/in/${projectId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["boards"] }),
