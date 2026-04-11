@@ -24,6 +24,8 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { Bell, LogOut, Menu, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 
+const isElectron = navigator.userAgent.includes("Electron");
+
 export function Header() {
   const { data: session } = useSession();
   const { data: notifications } = useNotifications();
@@ -31,8 +33,8 @@ export function Header() {
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
 
   return (
-    <header className="flex h-12 items-center justify-between border-b border-[#1c1d1f] bg-[#0f1011] px-4">
-      <div className="flex items-center gap-3">
+    <header className={`flex h-12 items-center justify-between border-b border-[#1c1d1f] bg-[#0f1011] px-4 ${isElectron ? "pl-20" : ""}`} style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
+      <div className="flex items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon" onClick={toggleSidebar}>
@@ -46,7 +48,7 @@ export function Header() {
           <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Popover>
           <Tooltip>
             <TooltipTrigger asChild>
