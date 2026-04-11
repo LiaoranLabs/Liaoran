@@ -1042,6 +1042,14 @@ export function CardDetailModal() {
                             bot
                           </Badge>
                         )}
+                        {comment.agentTaskId && (
+                          <button
+                            className="text-[10px] text-primary hover:underline"
+                            onClick={() => useAgentLogStore.getState().openTerminal(comment.agentTaskId!)}
+                          >
+                            View logs
+                          </button>
+                        )}
                         <span className="text-xs text-muted-foreground">
                           {new Date(comment.createdAt).toLocaleString()}
                         </span>
