@@ -4,7 +4,7 @@ import { ListColumn } from "@/components/board/list-column";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
 import { useUpdateCard, useCreateCard } from "@/hooks/use-cards";
-import { useLists, useCreateList } from "@/hooks/use-lists";
+import { useLists, useCreateList, useUpdateList } from "@/hooks/use-lists";
 import { useUiStore } from "@/stores/ui";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
@@ -46,6 +46,7 @@ export default function BoardPage() {
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
   const createList = useCreateList();
+  const updateList = useUpdateList();
   const createCard = useCreateCard();
   const openCardDetail = useUiStore((s) => s.openCardDetail);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
@@ -161,18 +162,37 @@ export default function BoardPage() {
 
     if (!over) {
       movedRef.current = null;
-      // Revert: refetch all cards
       queryClient.invalidateQueries({ queryKey: ["cards"] });
       return;
     }
 
     const activeData = active.data.current;
-    if (!activeData || activeData.type !== "card") return;
+    if (!activeData) return;
+
+    // List reordering
+    if (activeData.type === "list") {
+      const overData = over.data.current;
+      if (!overData || overData.type !== "list") return;
+      if (active.id === over.id) return;
+
+      const activeList = activeData.list;
+      const overList = overData.list;
+      const otherLists = lists.filter((l) => l.id !== activeList.id);
+      const overIndex = otherLists.findIndex((l) => l.id === overList.id);
+      const before = otherLists[overIndex - 1]?.position ?? null;
+      const after = otherLists[overIndex]?.position ?? null;
+      const newPosition = getPositionBetween(before, after);
+
+      updateList.mutate({ listId: activeList.id, position: newPosition });
+      return;
+    }
+
+    // Card reordering
+    if (activeData.type !== "card") return;
 
     const card: Card = activeData.card;
 
     if (movedRef.current) {
-      // Commit the move to the server
       updateCard.mutate({
         cardId: movedRef.current.cardId,
         listId: movedRef.current.listId,
