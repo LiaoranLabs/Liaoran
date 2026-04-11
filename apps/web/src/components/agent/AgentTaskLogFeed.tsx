@@ -1,10 +1,12 @@
+import { DiffView, FileContentView } from "@/components/agent/DiffView";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
 import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import {
-  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Loader2,
   SendHorizonal,
   Square,
@@ -90,8 +92,18 @@ function isKanbanOutput(result: string, toolName?: string): boolean {
   return /^[─═]{2,}|^\s+[○◎▶✖✔]/.test(result);
 }
 
-function ToolResultBlock({ result, isError, toolName }: { result: string; isError: boolean; toolName?: string }) {
-  const [expanded, setExpanded] = useState(false);
+function ToolResultBlock({
+  result,
+  isError,
+  toolName,
+  defaultExpanded,
+}: {
+  result: string;
+  isError: boolean;
+  toolName?: string;
+  defaultExpanded: boolean;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const lines = result.split("\n");
   const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
   const kanban = isKanbanOutput(result, toolName);
@@ -126,35 +138,87 @@ function ToolResultBlock({ result, isError, toolName }: { result: string; isErro
   );
 }
 
-function TerminalLine({ entry }: { entry: AgentStepLog }) {
-  const ts = new Date(entry.timestamp).toLocaleTimeString("en-US", {
+function formatTimestamp(timestamp: string): string {
+  return new Date(timestamp).toLocaleTimeString("en-US", {
     hour12: false,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
+}
 
-  if (entry.type === "tool_call") {
-    return (
-      <div className="mt-2">
-        <div className="flex items-baseline gap-2">
-          <span className="select-none text-zinc-600">{ts}</span>
-          <span className="select-none text-green-500">$</span>
-          <span className="text-blue-400">{entry.toolName}</span>
-          <span className="text-green-300">{formatCommand(entry)}</span>
-        </div>
-      </div>
-    );
-  }
+function renderToolPreview(entry: AgentStepLog) {
+  const filePath = entry.args?.path;
 
-  if (entry.type === "tool_result") {
-    const result = entry.result ?? "";
-    const isError = result.startsWith("ERROR:");
-    if (!result || result === "(no output)") {
-      return <div className="pl-[4.5rem] text-zinc-600">(no output)</div>;
+  if (entry.toolName === "file_edit") {
+    const oldText = entry.args?.old_string;
+    const newText = entry.args?.new_string;
+    if (typeof filePath === "string" && typeof oldText === "string" && typeof newText === "string") {
+      return <DiffView filePath={filePath} oldText={oldText} newText={newText} />;
     }
-    return <ToolResultBlock result={result} isError={isError} toolName={entry.toolName} />;
   }
+
+  if (entry.toolName === "file_write" && typeof filePath === "string" && typeof entry.args?.content === "string") {
+    return <FileContentView filePath={filePath} content={entry.args.content} />;
+  }
+
+  return null;
+}
+
+function ToolCallBlock({
+  call,
+  result,
+  defaultExpanded,
+}: {
+  call: AgentStepLog;
+  result?: AgentStepLog;
+  defaultExpanded: boolean;
+}) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const ts = formatTimestamp(call.timestamp);
+  const preview = renderToolPreview(call);
+  const resultText = result?.result ?? "";
+  const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
+  const hasDetails = Boolean(preview) || hasResultOutput;
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        className={`flex w-full items-start gap-2 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
+        onClick={() => {
+          if (hasDetails) setExpanded((value) => !value);
+        }}
+      >
+        <span className="select-none text-zinc-600">{ts}</span>
+        <span className="select-none text-green-500">$</span>
+        <span className="text-blue-400">{call.toolName}</span>
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">{formatCommand(call)}</span>
+        {hasDetails && (
+          expanded
+            ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
+            : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
+        )}
+      </button>
+      {expanded && preview && <div className="mt-2 pl-[4.5rem]">{preview}</div>}
+      {expanded && result && (
+        hasResultOutput ? (
+          <ToolResultBlock
+            result={resultText}
+            isError={resultText.startsWith("ERROR:")}
+            toolName={result.toolName}
+            defaultExpanded={defaultExpanded}
+          />
+        ) : (
+          <div className="pl-[4.5rem] text-zinc-600">(no output)</div>
+        )
+      )}
+    </div>
+  );
+}
+
+function TerminalLine({ entry }: { entry: AgentStepLog }) {
+  const ts = formatTimestamp(entry.timestamp);
 
   if (entry.type === "text") {
     return (
@@ -195,8 +259,12 @@ function UserMessageLine({ text, timestamp }: { text: string; timestamp: string 
   );
 }
 
-function groupToolLogs(logs: AgentStepLog[]): AgentStepLog[] {
-  const result: AgentStepLog[] = [];
+type FeedEntry =
+  | { type: "tool"; call: AgentStepLog; result?: AgentStepLog }
+  | { type: "log"; entry: AgentStepLog };
+
+function groupToolLogs(logs: AgentStepLog[]): FeedEntry[] {
+  const result: FeedEntry[] = [];
   const pendingCalls: AgentStepLog[] = [];
 
   for (const entry of logs) {
@@ -205,17 +273,18 @@ function groupToolLogs(logs: AgentStepLog[]): AgentStepLog[] {
     } else if (entry.type === "tool_result" && pendingCalls.length > 0) {
       const matchIdx = pendingCalls.findIndex((c) => c.toolName === entry.toolName);
       if (matchIdx >= 0) {
-        result.push(pendingCalls[matchIdx], entry);
+        result.push({ type: "tool", call: pendingCalls[matchIdx], result: entry });
         pendingCalls.splice(matchIdx, 1);
       } else {
-        result.push(pendingCalls.shift()!, entry);
+        result.push({ type: "tool", call: pendingCalls.shift()!, result: entry });
       }
     } else {
-      result.push(...pendingCalls.splice(0), entry);
+      result.push(...pendingCalls.splice(0).map((call) => ({ type: "tool", call }) as FeedEntry));
+      result.push({ type: "log", entry });
     }
   }
 
-  result.push(...pendingCalls);
+  result.push(...pendingCalls.map((call) => ({ type: "tool", call }) as FeedEntry));
   return result;
 }
 
@@ -223,10 +292,12 @@ export function AgentTaskLogFeed({
   taskId,
   showInput = false,
   className = "",
+  defaultToolExpanded = true,
 }: {
   taskId: string;
   showInput?: boolean;
   className?: string;
+  defaultToolExpanded?: boolean;
 }) {
   const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -306,7 +377,16 @@ export function AgentTaskLogFeed({
         ) : (
           <div>
             {groupToolLogs(logs).map((entry, i) => (
-              <TerminalLine key={`log-${i}`} entry={entry} />
+              entry.type === "tool" ? (
+                <ToolCallBlock
+                  key={`log-${i}`}
+                  call={entry.call}
+                  result={entry.result}
+                  defaultExpanded={defaultToolExpanded}
+                />
+              ) : (
+                <TerminalLine key={`log-${i}`} entry={entry.entry} />
+              )
             ))}
             {userMessages.map((msg, i) => (
               <UserMessageLine key={`msg-${i}`} text={msg.text} timestamp={msg.timestamp} />

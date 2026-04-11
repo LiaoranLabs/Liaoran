@@ -67,7 +67,7 @@ function formatTokens(count: number): string {
 function TaskLogs({ taskId }: { taskId: string }) {
   return (
     <div className="overflow-hidden rounded-md border border-zinc-800 bg-[#09090f]">
-      <AgentTaskLogFeed taskId={taskId} className="max-h-[28rem]" />
+      <AgentTaskLogFeed taskId={taskId} className="max-h-[28rem]" defaultToolExpanded={false} />
     </div>
   );
 }
