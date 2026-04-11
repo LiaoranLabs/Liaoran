@@ -30,7 +30,7 @@ export function useCreateCard() {
       listId: string;
       name: string;
       position: number;
-      kind?: "work" | "execution";
+      kind?: "work" | "execution" | "chat";
       parentCardId?: string | null;
     }) => api.post<Card>(`/cards/in/${listId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["cards"] }),

@@ -20,6 +20,7 @@ export function useCreateList() {
       boardId: string;
       name: string;
       position: number;
+      kind?: "standard" | "chat";
     }) => api.post<List>(`/lists/in/${boardId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lists"] }),
   });
