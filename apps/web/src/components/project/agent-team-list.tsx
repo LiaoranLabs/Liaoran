@@ -24,13 +24,14 @@ import { ProviderModelSelector } from "@/components/agent/provider-model-selecto
 import {
   useAgentTemplates,
   useCreateAgentFromTemplate,
+  useSaveAgentAsTemplate,
 } from "@/hooks/use-agent-templates";
 import {
   useAddProjectAgent,
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
-import { Bot, Crown, Pencil, UserPlus, X } from "lucide-react";
+import { Bot, Crown, Copy, Pencil, UserPlus, X } from "lucide-react";
 import { useState } from "react";
 
 function formatPersona(persona?: string | null) {
@@ -140,6 +141,7 @@ export function AgentTeamList({
   const addProjectAgent = useAddProjectAgent(projectId);
   const removeProjectAgent = useRemoveProjectAgent(projectId);
   const createFromTemplate = useCreateAgentFromTemplate(projectId);
+  const saveAsTemplate = useSaveAgentAsTemplate();
   const [pendingTemplateId, setPendingTemplateId] = useState("");
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
 
@@ -209,6 +211,17 @@ export function AgentTeamList({
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
+                  {isAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      title="Save as template"
+                      onClick={() => saveAsTemplate.mutate({ agentId: agent.id })}
+                      disabled={saveAsTemplate.isPending}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  )}
                   {isAdmin && (
                     <Button
                       variant="ghost"

@@ -63,6 +63,15 @@ export function useDeleteAgentTemplate() {
   });
 }
 
+export function useSaveAgentAsTemplate() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { agentId: string; name?: string }) =>
+      api.post<AgentTemplate>("/agent-templates/from-agent", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agent-templates"] }),
+  });
+}
+
 export function useCreateAgentFromTemplate(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
