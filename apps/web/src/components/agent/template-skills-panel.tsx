@@ -14,9 +14,11 @@ import {
   useTemplateSkills,
   useTemplateSkill,
   useBrowseSkills,
+  useSearchSkills,
   useInstallSkill,
   useDeleteTemplateSkill,
   type TemplateSkillEntry,
+  type BrowseSkillEntry,
 } from "@/hooks/use-template-skills";
 
 interface TemplateSkillsPanelProps {
@@ -104,70 +106,119 @@ function InstalledSkillRow({
   );
 }
 
-function BrowseSection({ templateId }: { templateId: string }) {
-  const [repo, setRepo] = useState("");
-  const browse = useBrowseSkills(templateId);
-  const install = useInstallSkill(templateId);
-  const results = browse.data?.skills ?? [];
+function SkillResultRow({
+  skill,
+  onInstall,
+  installing,
+}: {
+  skill: BrowseSkillEntry;
+  onInstall: () => void;
+  installing: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md bg-muted/30 px-2.5 py-1.5 text-sm">
+      <div className="min-w-0">
+        <div className="truncate font-medium">{skill.name}</div>
+        {skill.description && (
+          <div className="line-clamp-2 text-xs text-muted-foreground">{skill.description}</div>
+        )}
+        {skill.repo && (
+          <div className="truncate text-[10px] text-muted-foreground/60">{skill.repo}</div>
+        )}
+      </div>
+      <Button
+        size="xs"
+        variant="outline"
+        className="shrink-0"
+        onClick={onInstall}
+        disabled={installing}
+      >
+        {installing ? <Loader2 className="size-3 animate-spin" /> : <Download className="size-3" />}
+        Install
+      </Button>
+    </div>
+  );
+}
 
-  function handleBrowse() {
-    if (!repo.trim()) return;
-    browse.mutate(repo.trim());
+function BrowseSection({ templateId }: { templateId: string }) {
+  const [mode, setMode] = useState<"browse" | "search">("browse");
+  const [input, setInput] = useState("");
+  const browse = useBrowseSkills(templateId);
+  const search = useSearchSkills(templateId);
+  const install = useInstallSkill(templateId);
+
+  const results = mode === "browse"
+    ? (browse.data?.skills ?? [])
+    : (search.data?.skills ?? []);
+  const isPending = mode === "browse" ? browse.isPending : search.isPending;
+  const error = mode === "browse" ? browse.error : search.error;
+  const isError = mode === "browse" ? browse.isError : search.isError;
+
+  function handleSubmit() {
+    if (!input.trim()) return;
+    if (mode === "browse") {
+      browse.mutate(input.trim());
+    } else {
+      search.mutate(input.trim());
+    }
   }
 
   return (
     <div className="space-y-2 rounded-md border border-dashed border-border p-3">
-      <p className="text-xs font-medium text-muted-foreground">Browse skills from repo</p>
+      <div className="flex items-center gap-2">
+        <button
+          className={`text-xs font-medium ${mode === "browse" ? "text-foreground underline underline-offset-2" : "text-muted-foreground"}`}
+          onClick={() => setMode("browse")}
+        >
+          Browse Repo
+        </button>
+        <span className="text-xs text-muted-foreground/40">|</span>
+        <button
+          className={`text-xs font-medium ${mode === "search" ? "text-foreground underline underline-offset-2" : "text-muted-foreground"}`}
+          onClick={() => setMode("search")}
+        >
+          Search skills.sh
+        </button>
+      </div>
       <div className="flex gap-2">
         <Input
-          placeholder="e.g. anthropics/skills"
-          value={repo}
-          onChange={(e) => setRepo(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") handleBrowse(); }}
+          placeholder={mode === "browse" ? "e.g. anthropics/skills" : "e.g. pdf generation"}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") handleSubmit(); }}
           className="h-8 text-sm"
         />
         <Button
           size="sm"
           variant="outline"
-          onClick={handleBrowse}
-          disabled={browse.isPending || !repo.trim()}
+          onClick={handleSubmit}
+          disabled={isPending || !input.trim()}
           className="shrink-0"
         >
-          {browse.isPending ? <Loader2 className="size-3 animate-spin" /> : <Search className="size-3" />}
-          Browse
+          {isPending ? <Loader2 className="size-3 animate-spin" /> : <Search className="size-3" />}
+          {mode === "browse" ? "Browse" : "Search"}
         </Button>
       </div>
 
-      {browse.isError && (
+      {isError && (
         <p className="text-xs text-destructive">
-          {browse.error instanceof Error ? browse.error.message : "Failed to browse repo"}
+          {error instanceof Error ? error.message : "Request failed"}
         </p>
       )}
 
       {results.length > 0 && (
-        <div className="max-h-48 space-y-1 overflow-y-auto">
+        <div className="max-h-56 space-y-1 overflow-y-auto">
           {results.map((skill) => (
-            <div
-              key={skill.name}
-              className="flex items-center justify-between gap-2 rounded-md bg-muted/30 px-2.5 py-1.5 text-sm"
-            >
-              <div className="min-w-0">
-                <div className="truncate font-medium">{skill.name}</div>
-                {skill.description && (
-                  <div className="truncate text-xs text-muted-foreground">{skill.description}</div>
-                )}
-              </div>
-              <Button
-                size="xs"
-                variant="outline"
-                className="shrink-0"
-                onClick={() => install.mutate({ repo: repo.trim(), skill: skill.name })}
-                disabled={install.isPending}
-              >
-                <Download className="size-3" />
-                Install
-              </Button>
-            </div>
+            <SkillResultRow
+              key={`${skill.repo ?? ""}/${skill.name}`}
+              skill={skill}
+              onInstall={() => {
+                const repo = skill.repo || input.trim();
+                if (!repo) return;
+                install.mutate({ repo, skill: skill.name });
+              }}
+              installing={install.isPending}
+            />
           ))}
         </div>
       )}

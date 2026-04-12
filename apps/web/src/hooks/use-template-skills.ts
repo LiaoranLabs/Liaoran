@@ -18,6 +18,7 @@ export interface TemplateSkillFull {
 export interface BrowseSkillEntry {
   name: string;
   description: string;
+  repo?: string;
 }
 
 export function useTemplateSkills(templateId: string) {
@@ -48,6 +49,16 @@ export function useBrowseSkills(templateId: string) {
       api.post<{ skills: BrowseSkillEntry[] }>(
         `/agent-templates/${templateId}/skills/browse`,
         { repo },
+      ),
+  });
+}
+
+export function useSearchSkills(templateId: string) {
+  return useMutation({
+    mutationFn: (query: string) =>
+      api.post<{ skills: BrowseSkillEntry[] }>(
+        `/agent-templates/${templateId}/skills/search`,
+        { query },
       ),
   });
 }
