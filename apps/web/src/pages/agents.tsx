@@ -25,7 +25,7 @@ import {
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function TemplatesLoading() {
   return (
@@ -91,6 +91,7 @@ function CreateTemplateDialog({
 }) {
   const createTemplate = useCreateAgentTemplate();
   const { data: personas } = usePersonas();
+  const { data: availableTools = [] } = useAvailableTools();
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
@@ -98,6 +99,14 @@ function CreateTemplateDialog({
   const [model, setModel] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [tools, setTools] = useState<string[]>([]);
+  const [toolsInitialized, setToolsInitialized] = useState(false);
+
+  useEffect(() => {
+    if (!toolsInitialized && availableTools.length > 0) {
+      setTools(availableTools.map((t) => t.name));
+      setToolsInitialized(true);
+    }
+  }, [availableTools, toolsInitialized]);
 
   function handlePersonaChange(p: string) {
     setPersona(p);
@@ -111,7 +120,8 @@ function CreateTemplateDialog({
     setPersona("");
     setModel("");
     setSystemPrompt("");
-    setTools([]);
+    setTools(availableTools.map((t) => t.name));
+    setToolsInitialized(false);
   }
 
   async function handleCreate(e: React.FormEvent) {
