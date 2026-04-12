@@ -1,29 +1,35 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
-import { defineConfig } from "vite";
-// @ts-ignore no type declarations
-import { viteObfuscateFile } from "vite-plugin-obfuscator";
+import { defineConfig, type Plugin } from "vite";
+import { browserObfuscationOptions, obfuscateCode } from "../server/scripts/obfuscate-file.mjs";
+
+function obfuscateBuildAssets(): Plugin {
+  return {
+    name: "liaoran:web-obfuscate",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      console.log("\nObfuscate files");
+
+      for (const [fileName, output] of Object.entries(bundle)) {
+        if (output.type !== "chunk" || !fileName.endsWith(".js")) {
+          continue;
+        }
+
+        console.log(`Obfuscating ${fileName}...`);
+        output.code = obfuscateCode(output.code, browserObfuscationOptions);
+      }
+
+      console.log("Obfuscate done");
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // @ts-ignore plugin uses deprecated vite 5 API but works fine
-    viteObfuscateFile({
-      compact: true,
-      controlFlowFlattening: true,
-      controlFlowFlatteningThreshold: 0.5,
-      deadCodeInjection: true,
-      deadCodeInjectionThreshold: 0.3,
-      stringArray: true,
-      stringArrayEncoding: ["base64"],
-      stringArrayThreshold: 0.5,
-      renameGlobals: false,
-      selfDefending: false,
-      splitStrings: true,
-      splitStringsChunkLength: 8,
-    }),
+    obfuscateBuildAssets(),
   ],
   resolve: {
     alias: {
