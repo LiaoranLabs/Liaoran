@@ -23,8 +23,8 @@ import { type Agent, useUpdateAgent, useAvailableTools } from "@/hooks/use-agent
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import {
   useAgentTemplates,
+  useCreateAgentTemplate,
   useCreateAgentFromTemplate,
-  useSaveAgentAsTemplate,
 } from "@/hooks/use-agent-templates";
 import {
   useAddProjectAgent,
@@ -125,6 +125,84 @@ function EditAgentDialog({
   );
 }
 
+function SaveAsTemplateDialog({
+  agent,
+  open,
+  onOpenChange,
+}: {
+  agent: Agent;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const createTemplate = useCreateAgentTemplate();
+  const { data: tools = [] } = useAvailableTools();
+
+  const [name, setName] = useState(agent.name);
+  const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
+  const [provider, setProvider] = useState(agent.botConfig?.provider ?? "ollama");
+  const [model, setModel] = useState(agent.botConfig?.model ?? "");
+  const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
+  const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !model.trim()) return;
+    await createTemplate.mutateAsync({
+      name: name.trim(),
+      persona: persona.trim(),
+      provider,
+      model: model.trim(),
+      systemPrompt,
+      tools: selectedTools,
+    });
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Save as Template</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label>Template Name</Label>
+            <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label>Persona</Label>
+            <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
+          </div>
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => { setProvider(p); setModel(""); }}
+            model={model}
+            onModelChange={setModel}
+          />
+          <div className="flex flex-col gap-2">
+            <Label>System Prompt</Label>
+            <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <ToolMultiSelect
+              selectedTools={selectedTools}
+              onChange={setSelectedTools}
+              availableTools={tools}
+              label="Tools"
+            />
+            <p className="text-xs text-muted-foreground">
+              {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
+            </p>
+          </div>
+          <Button type="submit" disabled={createTemplate.isPending || !model.trim()}>
+            Save Template
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function AgentTeamList({
   projectId,
   currentRole,
@@ -141,9 +219,9 @@ export function AgentTeamList({
   const addProjectAgent = useAddProjectAgent(projectId);
   const removeProjectAgent = useRemoveProjectAgent(projectId);
   const createFromTemplate = useCreateAgentFromTemplate(projectId);
-  const saveAsTemplate = useSaveAgentAsTemplate();
   const [pendingTemplateId, setPendingTemplateId] = useState("");
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
+  const [savingAsTemplate, setSavingAsTemplate] = useState<Agent | null>(null);
 
   const isAdmin = currentRole === "admin";
 
@@ -216,8 +294,7 @@ export function AgentTeamList({
                       variant="ghost"
                       size="icon-sm"
                       title="Save as template"
-                      onClick={() => saveAsTemplate.mutate({ agentId: agent.id })}
-                      disabled={saveAsTemplate.isPending}
+                      onClick={() => setSavingAsTemplate(agent)}
                     >
                       <Copy className="h-4 w-4" />
                     </Button>
@@ -295,6 +372,13 @@ export function AgentTeamList({
           projectId={projectId}
           open={!!editingAgent}
           onOpenChange={(open) => { if (!open) setEditingAgent(null); }}
+        />
+      )}
+      {savingAsTemplate && (
+        <SaveAsTemplateDialog
+          agent={savingAsTemplate}
+          open={!!savingAsTemplate}
+          onOpenChange={(open) => { if (!open) setSavingAsTemplate(null); }}
         />
       )}
     </div>
