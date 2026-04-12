@@ -24,6 +24,7 @@ import {
 } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
+import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -323,6 +324,8 @@ function EditTemplateDialog({
             Save
           </Button>
         </form>
+        <hr className="my-2 border-border" />
+        <TemplateSkillsPanel templateId={template.id} />
       </DialogContent>
     </Dialog>
   );
