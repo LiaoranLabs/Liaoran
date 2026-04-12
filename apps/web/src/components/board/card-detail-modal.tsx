@@ -627,7 +627,7 @@ export function CardDetailModal() {
         <div className="min-w-0 space-y-2">
           <h3 className="text-sm font-medium">Description</h3>
           {editingDesc ? (
-            <div className="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:p-4">
+            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/20 p-3 sm:p-4">
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -650,7 +650,7 @@ export function CardDetailModal() {
             </div>
           ) : (
             <div
-              className="rounded-md border bg-muted/20 p-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 sm:p-4"
+              className="rounded-md border border-border bg-muted/20 p-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 sm:p-4"
               onClick={() => {
                 if (isLocked) return;
                 setDescription(card.description ?? "");
