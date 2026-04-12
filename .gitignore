@@ -6,6 +6,7 @@ node_modules/
 dist/
 apps/desktop/server/
 apps/desktop/web/
+apps/desktop/.packaged/
 
 # Turbo
 .turbo/
