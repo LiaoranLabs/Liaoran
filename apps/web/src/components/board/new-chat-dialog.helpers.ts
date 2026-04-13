@@ -5,12 +5,12 @@ export function buildPendingChatCardTitle(agentName: string, firstMessage: strin
   const normalizedMessage = firstMessage.trim().replace(/\s+/g, " ");
 
   if (!normalizedMessage) {
-    return `Chat with ${normalizedAgentName}`;
+    return normalizedAgentName;
   }
 
   const snippet = normalizedMessage.length > CHAT_TITLE_SNIPPET_LENGTH
     ? `${normalizedMessage.slice(0, CHAT_TITLE_SNIPPET_LENGTH).trimEnd()}…`
     : normalizedMessage;
 
-  return `Chat with ${normalizedAgentName}: ${snippet}`;
+  return `${normalizedAgentName}: ${snippet}`;
 }
