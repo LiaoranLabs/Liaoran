@@ -86,6 +86,28 @@ export function useUpdateAgentMemory(agentId: string, projectId?: string) {
   });
 }
 
+export function useOpenAgentMemoryDir(agentId: string, projectId?: string) {
+  const qs = projectId ? `?projectId=${projectId}` : "";
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ ok: boolean; path: string }>(
+        `/agents/${agentId}/memories/open-dir${qs}`,
+      ),
+  });
+}
+
+export function useRefreshAgentMemories(agentId: string, projectId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => Promise.resolve(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["agent-memories", agentId],
+      });
+    },
+  });
+}
+
 export function useDeleteAgentMemory(agentId: string, projectId?: string) {
   const queryClient = useQueryClient();
   const qs = projectId ? `?projectId=${projectId}` : "";

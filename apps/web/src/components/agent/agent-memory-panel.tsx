@@ -1,9 +1,8 @@
 import { useState, useEffect } from "react";
-import { Brain, Plus, Trash2, Pencil, FileText } from "lucide-react";
+import { Brain, Plus, Trash2, Pencil, FileText, FolderOpen, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -25,6 +24,8 @@ import {
   useCreateAgentMemory,
   useUpdateAgentMemory,
   useDeleteAgentMemory,
+  useOpenAgentMemoryDir,
+  useRefreshAgentMemories,
   type AgentMemoryEntry,
 } from "@/hooks/use-agent-memories";
 
@@ -41,7 +42,6 @@ interface AgentMemoryPanelProps {
 }
 
 export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [editingMemory, setEditingMemory] = useState<AgentMemoryEntry | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -52,6 +52,8 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
     typeFilter === "all"
       ? memories
       : memories.filter((m) => m.type === typeFilter);
+  const openDir = useOpenAgentMemoryDir(agentId, projectId);
+  const refreshMemories = useRefreshAgentMemories(agentId, projectId);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -62,6 +64,23 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
           <Badge variant="secondary" className="text-xs">
             {memories.length}
           </Badge>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            title="Refresh memories"
+            disabled={refreshMemories.isPending}
+            onClick={() => refreshMemories.mutate()}
+          >
+            <RefreshCw className={`size-3.5 ${refreshMemories.isPending ? "animate-spin" : ""}`} />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            title="Open memory directory"
+            onClick={() => openDir.mutate()}
+          >
+            <FolderOpen className="size-3.5" />
+          </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -97,20 +116,11 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
               memory={memory}
               agentId={agentId}
               projectId={projectId}
-              onSelect={() => setSelectedFile(memory.filename)}
+              onOpenDir={() => openDir.mutate()}
               onEdit={() => setEditingMemory(memory)}
             />
           ))}
         </div>
-      )}
-
-      {selectedFile && (
-        <MemoryDetailDialog
-          agentId={agentId}
-          projectId={projectId}
-          filename={selectedFile}
-          onClose={() => setSelectedFile(null)}
-        />
       )}
 
       {showCreate && (
@@ -137,13 +147,13 @@ function MemoryRow({
   memory,
   agentId,
   projectId,
-  onSelect,
+  onOpenDir,
   onEdit,
 }: {
   memory: AgentMemoryEntry;
   agentId: string;
   projectId?: string;
-  onSelect: () => void;
+  onOpenDir: () => void;
   onEdit: () => void;
 }) {
   const deleteMutation = useDeleteAgentMemory(agentId, projectId);
@@ -153,7 +163,7 @@ function MemoryRow({
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       <button
         className="min-w-0 flex-1 text-left"
-        onClick={onSelect}
+        onClick={onOpenDir}
       >
         <div className="truncate font-medium">{memory.name}</div>
         <div className="truncate text-muted-foreground">{memory.description}</div>
@@ -184,55 +194,6 @@ function MemoryRow({
   );
 }
 
-function MemoryDetailDialog({
-  agentId,
-  projectId,
-  filename,
-  onClose,
-}: {
-  agentId: string;
-  projectId?: string;
-  filename: string;
-  onClose: () => void;
-}) {
-  const { data: memory, isLoading } = useAgentMemory(agentId, filename, projectId);
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-3xl sm:p-6 lg:max-w-4xl">
-        <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>{memory?.name ?? filename}</DialogTitle>
-        </DialogHeader>
-        {isLoading ? (
-          <div className="text-sm text-muted-foreground">Loading...</div>
-        ) : memory ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Badge
-                variant="secondary"
-                className={TYPE_COLORS[memory.type] ?? ""}
-              >
-                {memory.type}
-              </Badge>
-              <span className="min-w-0 break-words text-xs text-muted-foreground">
-                {memory.description}
-              </span>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-md border bg-muted/30 p-3 sm:p-4">
-              <MarkdownViewer
-                content={memory.content}
-                className="break-words text-sm"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-muted-foreground">Memory not found.</div>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function MemoryFormDialog({
   agentId,
   projectId,
@@ -246,7 +207,7 @@ function MemoryFormDialog({
 }) {
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
-  const [type, setType] = useState(existing?.type ?? "project");
+  const [type, setType] = useState<string>(existing?.type ?? "project");
   const [content, setContent] = useState("");
 
   const createMutation = useCreateAgentMemory(agentId, projectId);
