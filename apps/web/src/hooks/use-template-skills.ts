@@ -15,12 +15,6 @@ export interface TemplateSkillFull {
   content: string;
 }
 
-export interface BrowseSkillEntry {
-  name: string;
-  description: string;
-  repo?: string;
-}
-
 export function useTemplateSkills(templateId: string) {
   return useQuery({
     queryKey: ["template-skills", templateId],
@@ -43,39 +37,12 @@ export function useTemplateSkill(templateId: string, name: string) {
   });
 }
 
-export function useBrowseSkills(templateId: string) {
+export function useOpenSkillsDir(templateId: string) {
   return useMutation({
-    mutationFn: (repo: string) =>
-      api.post<{ skills: BrowseSkillEntry[] }>(
-        `/agent-templates/${templateId}/skills/browse`,
-        { repo },
+    mutationFn: () =>
+      api.post<{ ok: boolean; path: string }>(
+        `/agent-templates/${templateId}/skills/open-dir`,
       ),
-  });
-}
-
-export function useSearchSkills(templateId: string) {
-  return useMutation({
-    mutationFn: (query: string) =>
-      api.post<{ skills: BrowseSkillEntry[] }>(
-        `/agent-templates/${templateId}/skills/search`,
-        { query },
-      ),
-  });
-}
-
-export function useInstallSkill(templateId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: { repo: string; skill: string }) =>
-      api.post<TemplateSkillEntry>(
-        `/agent-templates/${templateId}/skills/install`,
-        data,
-      ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["template-skills", templateId],
-      });
-    },
   });
 }
 

@@ -42,25 +42,13 @@ export function useAgentSkill(
   });
 }
 
-export function useUpsertAgentSkill(agentId: string, projectId?: string) {
-  const queryClient = useQueryClient();
+export function useOpenAgentSkillsDir(agentId: string, projectId?: string) {
   const qs = projectId ? `?projectId=${projectId}` : "";
   return useMutation({
-    mutationFn: (data: {
-      name: string;
-      description: string;
-      whenToUse?: string;
-      content: string;
-    }) =>
-      api.put<AgentSkillFull>(
-        `/agents/${agentId}/skills/${data.name}${qs}`,
-        data
+    mutationFn: () =>
+      api.post<{ ok: boolean; path: string }>(
+        `/agents/${agentId}/skills/open-dir${qs}`,
       ),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["agent-skills", agentId],
-      });
-    },
   });
 }
 
