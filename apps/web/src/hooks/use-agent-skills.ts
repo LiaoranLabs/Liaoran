@@ -52,6 +52,22 @@ export function useOpenAgentSkillsDir(agentId: string, projectId?: string) {
   });
 }
 
+export function useRefreshAgentSkills(agentId: string, projectId?: string) {
+  const queryClient = useQueryClient();
+  const qs = projectId ? `?projectId=${projectId}&refresh=1` : "?refresh=1";
+  return useMutation({
+    mutationFn: () =>
+      api.get<{ skills: AgentSkillEntry[] }>(
+        `/agents/${agentId}/skills${qs}`,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["agent-skills", agentId],
+      });
+    },
+  });
+}
+
 export function useDeleteAgentSkill(agentId: string, projectId?: string) {
   const queryClient = useQueryClient();
   const qs = projectId ? `?projectId=${projectId}` : "";

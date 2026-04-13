@@ -1,18 +1,10 @@
-import { useState } from "react";
-import { Sparkles, Trash2, FileText, FolderOpen } from "lucide-react";
+import { Sparkles, Trash2, FileText, FolderOpen, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { MarkdownViewer } from "@/components/ui/markdown-viewer";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   useAgentSkills,
-  useAgentSkill,
   useOpenAgentSkillsDir,
+  useRefreshAgentSkills,
   useDeleteAgentSkill,
   type AgentSkillEntry,
 } from "@/hooks/use-agent-skills";
@@ -23,11 +15,10 @@ interface AgentSkillsPanelProps {
 }
 
 export function AgentSkillsPanel({ agentId, projectId }: AgentSkillsPanelProps) {
-  const [selectedSkill, setSelectedSkill] = useState<string | null>(null);
-
   const { data, isLoading } = useAgentSkills(agentId, projectId);
   const skills = data?.skills ?? [];
   const openDir = useOpenAgentSkillsDir(agentId, projectId);
+  const refreshSkills = useRefreshAgentSkills(agentId, projectId);
 
   return (
     <div className="min-w-0 space-y-4">
@@ -37,6 +28,15 @@ export function AgentSkillsPanel({ agentId, projectId }: AgentSkillsPanelProps) 
         <Badge variant="secondary" className="text-xs">
           {skills.length}
         </Badge>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          title="Refresh skills"
+          disabled={refreshSkills.isPending}
+          onClick={() => refreshSkills.mutate()}
+        >
+          <RefreshCw className={`size-3.5 ${refreshSkills.isPending ? "animate-spin" : ""}`} />
+        </Button>
         <Button
           size="icon-xs"
           variant="ghost"
@@ -61,19 +61,10 @@ export function AgentSkillsPanel({ agentId, projectId }: AgentSkillsPanelProps) 
               skill={skill}
               agentId={agentId}
               projectId={projectId}
-              onSelect={() => setSelectedSkill(skill.name)}
+              onOpenDir={() => openDir.mutate()}
             />
           ))}
         </div>
-      )}
-
-      {selectedSkill && (
-        <SkillDetailDialog
-          agentId={agentId}
-          projectId={projectId}
-          name={selectedSkill}
-          onClose={() => setSelectedSkill(null)}
-        />
       )}
     </div>
   );
@@ -83,12 +74,12 @@ function SkillRow({
   skill,
   agentId,
   projectId,
-  onSelect,
+  onOpenDir,
 }: {
   skill: AgentSkillEntry;
   agentId: string;
   projectId?: string;
-  onSelect: () => void;
+  onOpenDir: () => void;
 }) {
   const deleteMutation = useDeleteAgentSkill(agentId, projectId);
 
@@ -97,7 +88,7 @@ function SkillRow({
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       <button
         className="min-w-0 flex-1 text-left"
-        onClick={onSelect}
+        onClick={onOpenDir}
       >
         <div className="truncate font-medium">{skill.name}</div>
         <div className="truncate text-muted-foreground">{skill.description}</div>
@@ -115,62 +106,5 @@ function SkillRow({
         <Trash2 className="size-3" />
       </Button>
     </div>
-  );
-}
-
-function SkillDetailDialog({
-  agentId,
-  projectId,
-  name,
-  onClose,
-}: {
-  agentId: string;
-  projectId?: string;
-  name: string;
-  onClose: () => void;
-}) {
-  const { data: skill, isLoading } = useAgentSkill(agentId, name, projectId);
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-3xl sm:p-6 lg:max-w-4xl">
-        <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>{skill?.name ?? name}</DialogTitle>
-        </DialogHeader>
-        {isLoading ? (
-          <div className="text-sm text-muted-foreground">Loading...</div>
-        ) : skill ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
-            <div className="space-y-3 shrink-0">
-              <div className="break-words text-xs text-muted-foreground">
-                {skill.description}
-              </div>
-              {skill.whenToUse && (
-                <div className="break-words text-xs text-muted-foreground">
-                  <span className="font-medium">When to use:</span> {skill.whenToUse}
-                </div>
-              )}
-              {skill.companionFiles.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {skill.companionFiles.map((f) => (
-                    <Badge key={f} variant="secondary" className="max-w-full break-all text-xs">
-                      {f}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-md border bg-muted/30 p-3 sm:p-4">
-              <MarkdownViewer
-                content={skill.content}
-                className="break-words text-sm"
-              />
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-muted-foreground">Skill not found.</div>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

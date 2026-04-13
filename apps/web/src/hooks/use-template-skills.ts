@@ -46,6 +46,21 @@ export function useOpenSkillsDir(templateId: string) {
   });
 }
 
+export function useRefreshTemplateSkills(templateId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.get<{ skills: TemplateSkillEntry[] }>(
+        `/agent-templates/${templateId}/skills?refresh=1`,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ["template-skills", templateId],
+      });
+    },
+  });
+}
+
 export function useDeleteTemplateSkill(templateId: string) {
   const queryClient = useQueryClient();
   return useMutation({
