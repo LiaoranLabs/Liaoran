@@ -149,7 +149,7 @@ function MemoryRow({
   const deleteMutation = useDeleteAgentMemory(agentId, projectId);
 
   return (
-    <div className="group flex min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted/50">
+    <div className="group flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/50">
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
       <button
         className="min-w-0 flex-1 text-left"
