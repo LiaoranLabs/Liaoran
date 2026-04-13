@@ -22,12 +22,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { type Agent, useUpdateAgent, useAvailableTools } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import {
+  type AgentTemplate,
   useAgentTemplates,
   useCreateAgentTemplate,
   useCreateAgentFromTemplate,
 } from "@/hooks/use-agent-templates";
 import {
-  useAddProjectAgent,
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
@@ -42,39 +42,62 @@ function formatPersona(persona?: string | null) {
     .join(" ");
 }
 
+interface AgentFormInit {
+  name: string;
+  persona: string;
+  provider: string;
+  model: string;
+  systemPrompt: string;
+  tools: string[];
+}
+
 /**
- * Unified agent dialog — handles both "Edit Agent" and "Save as Template" modes.
+ * Unified agent dialog — handles "Edit Agent", "Save as Template",
+ * and "Create from Template" modes.
  */
 function AgentFormDialog({
   agent,
+  templateId,
   projectId,
   mode,
   open,
   onOpenChange,
+  initial,
 }: {
-  agent: Agent;
+  agent?: Agent;
+  templateId?: string;
   projectId?: string;
-  mode: "edit" | "save-as-template";
+  mode: "edit" | "save-as-template" | "create-from-template";
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initial?: AgentFormInit;
 }) {
-  const isEdit = mode === "edit";
+  const init = initial ?? {
+    name: agent?.name ?? "",
+    persona: agent?.botConfig?.persona ?? "",
+    provider: agent?.botConfig?.provider ?? "ollama",
+    model: agent?.botConfig?.model ?? "",
+    systemPrompt: agent?.botConfig?.systemPrompt ?? "",
+    tools: agent?.botConfig?.tools ?? [],
+  };
+
   const updateAgent = useUpdateAgent(projectId ?? "");
   const createTemplate = useCreateAgentTemplate();
+  const createFromTemplate = useCreateAgentFromTemplate(projectId ?? "");
   const { data: tools = [] } = useAvailableTools();
 
-  const [name, setName] = useState(agent.name);
-  const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
-  const [provider, setProvider] = useState<string>(agent.botConfig?.provider ?? "ollama");
-  const [model, setModel] = useState(agent.botConfig?.model ?? "");
-  const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
-  const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
+  const [name, setName] = useState(init.name);
+  const [persona, setPersona] = useState(init.persona);
+  const [provider, setProvider] = useState<string>(init.provider);
+  const [model, setModel] = useState(init.model);
+  const [systemPrompt, setSystemPrompt] = useState(init.systemPrompt);
+  const [selectedTools, setSelectedTools] = useState<string[]>(init.tools);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !model.trim()) return;
 
-    if (isEdit) {
+    if (mode === "edit" && agent) {
       await updateAgent.mutateAsync({
         id: agent.id,
         name: name.trim(),
@@ -84,8 +107,18 @@ function AgentFormDialog({
         systemPrompt,
         tools: selectedTools,
       });
-    } else {
+    } else if (mode === "save-as-template") {
       await createTemplate.mutateAsync({
+        name: name.trim(),
+        persona: persona.trim(),
+        provider,
+        model: model.trim(),
+        systemPrompt,
+        tools: selectedTools,
+      });
+    } else if (mode === "create-from-template" && templateId) {
+      await createFromTemplate.mutateAsync({
+        templateId,
         name: name.trim(),
         persona: persona.trim(),
         provider,
@@ -97,24 +130,29 @@ function AgentFormDialog({
     onOpenChange(false);
   }
 
-  const isPending = isEdit ? updateAgent.isPending : createTemplate.isPending;
+  const isPending =
+    mode === "edit" ? updateAgent.isPending :
+    mode === "create-from-template" ? createFromTemplate.isPending :
+    createTemplate.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {isEdit ? `Edit Agent: ${agent.name}` : "Save as Template"}
+            {mode === "edit" ? `Edit Agent: ${agent?.name ?? ""}` :
+             mode === "create-from-template" ? "Create Agent from Template" :
+             "Save as Template"}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>{isEdit ? "Name" : "Template Name"}</Label>
+            <Label>{mode === "save-as-template" ? "Template Name" : "Name"}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              autoFocus={!isEdit}
+              autoFocus={mode !== "edit"}
             />
           </div>
           <div className="flex flex-col gap-2">
@@ -143,10 +181,13 @@ function AgentFormDialog({
             </p>
           </div>
           <Button type="submit" disabled={isPending || !model.trim()}>
-            {isPending ? "Saving..." : isEdit ? "Save" : "Save Template"}
+            {isPending ? "Saving..." :
+             mode === "edit" ? "Save" :
+             mode === "create-from-template" ? "Create Agent" :
+             "Save Template"}
           </Button>
         </form>
-        {isEdit && projectId && (
+        {mode === "edit" && projectId && agent && (
           <>
             <hr className="my-2 border-border" />
             <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
@@ -172,12 +213,11 @@ export function AgentTeamList({
 }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
   const { data: templates = [] } = useAgentTemplates();
-  const addProjectAgent = useAddProjectAgent(projectId);
   const removeProjectAgent = useRemoveProjectAgent(projectId);
-  const createFromTemplate = useCreateAgentFromTemplate(projectId);
   const [pendingTemplateId, setPendingTemplateId] = useState("");
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
   const [savingAsTemplate, setSavingAsTemplate] = useState<Agent | null>(null);
+  const [creatingFromTemplate, setCreatingFromTemplate] = useState<AgentTemplate | null>(null);
 
   const isAdmin = currentRole === "admin";
 
@@ -305,16 +345,13 @@ export function AgentTeamList({
             </Select>
             <Button
               className="h-9"
-              disabled={!pendingTemplateId || createFromTemplate.isPending}
+              disabled={!pendingTemplateId}
               onClick={() => {
-                createFromTemplate.mutate(
-                  { templateId: pendingTemplateId },
-                  {
-                    onSuccess: () => {
-                      setPendingTemplateId("");
-                    },
-                  }
-                );
+                const tmpl = templates.find((t) => t.id === pendingTemplateId);
+                if (tmpl) {
+                  setCreatingFromTemplate(tmpl);
+                  setPendingTemplateId("");
+                }
               }}
             >
               Add from Template
@@ -337,6 +374,23 @@ export function AgentTeamList({
           mode="save-as-template"
           open={!!savingAsTemplate}
           onOpenChange={(open) => { if (!open) setSavingAsTemplate(null); }}
+        />
+      )}
+      {creatingFromTemplate && (
+        <AgentFormDialog
+          templateId={creatingFromTemplate.id}
+          projectId={projectId}
+          mode="create-from-template"
+          open={!!creatingFromTemplate}
+          onOpenChange={(open) => { if (!open) setCreatingFromTemplate(null); }}
+          initial={{
+            name: creatingFromTemplate.name,
+            persona: creatingFromTemplate.persona,
+            provider: creatingFromTemplate.provider,
+            model: creatingFromTemplate.model,
+            systemPrompt: creatingFromTemplate.systemPrompt,
+            tools: creatingFromTemplate.tools,
+          }}
         />
       )}
     </div>

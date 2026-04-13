@@ -66,8 +66,15 @@ export function useDeleteAgentTemplate() {
 export function useCreateAgentFromTemplate(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { templateId: string; name?: string }) =>
-      api.post(`/projects/${projectId}/agents/from-template`, data),
+    mutationFn: (data: {
+      templateId: string;
+      name?: string;
+      persona?: string;
+      provider?: string;
+      model?: string;
+      systemPrompt?: string;
+      tools?: string[];
+    }) => api.post(`/projects/${projectId}/agents/from-template`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-agents"] });
       queryClient.invalidateQueries({ queryKey: ["agents"] });

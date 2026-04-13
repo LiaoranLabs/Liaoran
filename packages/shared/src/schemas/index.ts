@@ -380,7 +380,12 @@ export const UpdateAgentTemplateInput = z.object({
 
 export const CreateAgentFromTemplateInput = z.object({
   templateId: z.string().uuid(),
-  name: z.string().min(1).max(255).optional(), // Override name, defaults to template name
+  name: z.string().min(1).max(255).optional(),
+  persona: z.string().min(1).optional(),
+  provider: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  systemPrompt: z.string().optional(),
+  tools: z.array(z.string()).optional(),
 });
 
 export {
