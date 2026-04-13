@@ -61,19 +61,6 @@ export function useRefreshTemplateSkills(templateId: string) {
   });
 }
 
-export function useCopySkillFromTemplate(templateId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: { sourceTemplateId: string; skillName: string }) =>
-      api.post(`/agent-templates/${templateId}/skills/copy-from`, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["template-skills", templateId],
-      });
-    },
-  });
-}
-
 export function useDeleteTemplateSkill(templateId: string) {
   const queryClient = useQueryClient();
   return useMutation({
