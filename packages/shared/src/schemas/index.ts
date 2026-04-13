@@ -366,6 +366,7 @@ export const CreateAgentTemplateInput = z.object({
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
+  defaultSkills: z.array(z.string()).optional(), // which default skills to install
 });
 
 export const UpdateAgentTemplateInput = z.object({

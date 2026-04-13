@@ -31,6 +31,7 @@ export function useCreateAgentTemplate() {
       model: string;
       systemPrompt?: string;
       tools?: string[];
+      defaultSkills?: string[];
     }) => api.post<AgentTemplate>("/agent-templates", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agent-templates"] }),
   });

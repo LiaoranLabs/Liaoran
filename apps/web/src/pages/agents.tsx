@@ -25,7 +25,8 @@ import {
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
-import { DefaultSkillsPreview } from "@/components/agent/default-skills-preview";
+import { DefaultSkillsSelector } from "@/components/agent/default-skills-preview";
+import { useDefaultSkills } from "@/hooks/use-agents";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -110,14 +111,23 @@ function TemplateFormDialog({
   const [systemPrompt, setSystemPrompt] = useState(template?.systemPrompt ?? "");
   const [tools, setTools] = useState<string[]>(template?.tools ?? []);
   const [toolsInitialized, setToolsInitialized] = useState(isEdit);
+  const { data: defaultSkillsData } = useDefaultSkills();
+  const allDefaultSkillNames = (defaultSkillsData?.skills ?? []).map((s) => s.name);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
 
-  // For create mode: default to all tools
+  // For create mode: default to all tools and all skills
   useEffect(() => {
     if (!toolsInitialized && availableTools.length > 0 && !isEdit) {
       setTools(availableTools.map((t) => t.name));
       setToolsInitialized(true);
     }
   }, [availableTools, toolsInitialized, isEdit]);
+
+  useEffect(() => {
+    if (!isEdit && allDefaultSkillNames.length > 0 && selectedSkills.length === 0) {
+      setSelectedSkills(allDefaultSkillNames);
+    }
+  }, [allDefaultSkillNames.length, isEdit]);
 
   // Sync state when template changes (edit mode)
   useEffect(() => {
@@ -145,6 +155,7 @@ function TemplateFormDialog({
     setSystemPrompt("");
     setTools(availableTools.map((t) => t.name));
     setToolsInitialized(false);
+    setSelectedSkills(allDefaultSkillNames);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -169,6 +180,7 @@ function TemplateFormDialog({
         model: model.trim(),
         systemPrompt: systemPrompt.trim() || undefined,
         tools: tools.length > 0 ? tools : undefined,
+        defaultSkills: selectedSkills.length > 0 ? selectedSkills : undefined,
       });
       resetForm();
     }
@@ -251,7 +263,7 @@ function TemplateFormDialog({
         {isEdit ? (
           <TemplateSkillsPanel templateId={template.id} />
         ) : (
-          <DefaultSkillsPreview />
+          <DefaultSkillsSelector selected={selectedSkills} onChange={setSelectedSkills} />
         )}
       </DialogContent>
     </Dialog>
