@@ -1,6 +1,6 @@
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
-import { DefaultSkillsPreview } from "@/components/agent/default-skills-preview";
+import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -196,10 +196,10 @@ function AgentFormDialog({
             <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
           </>
         )}
-        {mode === "create-from-template" && (
+        {mode === "create-from-template" && templateId && (
           <>
             <hr className="my-2 border-border" />
-            <DefaultSkillsPreview />
+            <TemplateSkillsPanel templateId={templateId} />
           </>
         )}
       </DialogContent>
