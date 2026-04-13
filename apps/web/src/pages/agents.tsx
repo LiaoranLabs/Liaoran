@@ -84,33 +84,89 @@ function ToolSelector({
   );
 }
 
-function CreateTemplateDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const createTemplate = useCreateAgentTemplate();
-  const { data: personas } = usePersonas();
-  const { data: availableTools = [] } = useAvailableTools();
+function DefaultSkillsPreview() {
   const { data: defaultSkillsData } = useDefaultSkills();
   const defaultSkills = defaultSkillsData?.skills ?? [];
 
-  const [name, setName] = useState("");
-  const [persona, setPersona] = useState("");
-  const [provider, setProvider] = useState("");
-  const [model, setModel] = useState("");
-  const [systemPrompt, setSystemPrompt] = useState("");
-  const [tools, setTools] = useState<string[]>([]);
-  const [toolsInitialized, setToolsInitialized] = useState(false);
+  if (defaultSkills.length === 0) return null;
 
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Sparkles className="size-4 text-muted-foreground" />
+        <Label className="text-sm text-muted-foreground">
+          Default Skills ({defaultSkills.length})
+        </Label>
+      </div>
+      <div className="space-y-1">
+        {defaultSkills.map((skill) => (
+          <div
+            key={skill.name}
+            className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
+          >
+            <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+            <div className="min-w-0">
+              <span className="font-medium">{skill.name}</span>
+              {skill.description && (
+                <span className="ml-2 text-muted-foreground">{skill.description}</span>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        These skills are automatically installed for all agents.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Unified create/edit dialog for agent templates.
+ * Pass `template` to edit, omit to create.
+ */
+function TemplateFormDialog({
+  template,
+  open,
+  onOpenChange,
+}: {
+  template?: AgentTemplate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const isEdit = !!template;
+  const createTemplate = useCreateAgentTemplate();
+  const updateTemplate = useUpdateAgentTemplate();
+  const { data: personas } = usePersonas();
+  const { data: availableTools = [] } = useAvailableTools();
+
+  const [name, setName] = useState(template?.name ?? "");
+  const [persona, setPersona] = useState(template?.persona ?? "");
+  const [provider, setProvider] = useState(template?.provider ?? "");
+  const [model, setModel] = useState(template?.model ?? "");
+  const [systemPrompt, setSystemPrompt] = useState(template?.systemPrompt ?? "");
+  const [tools, setTools] = useState<string[]>(template?.tools ?? []);
+  const [toolsInitialized, setToolsInitialized] = useState(isEdit);
+
+  // For create mode: default to all tools
   useEffect(() => {
-    if (!toolsInitialized && availableTools.length > 0) {
+    if (!toolsInitialized && availableTools.length > 0 && !isEdit) {
       setTools(availableTools.map((t) => t.name));
       setToolsInitialized(true);
     }
-  }, [availableTools, toolsInitialized]);
+  }, [availableTools, toolsInitialized, isEdit]);
+
+  // Sync state when template changes (edit mode)
+  useEffect(() => {
+    if (template) {
+      setName(template.name);
+      setPersona(template.persona);
+      setProvider(template.provider ?? "");
+      setModel(template.model);
+      setSystemPrompt(template.systemPrompt ?? "");
+      setTools(template.tools ?? []);
+    }
+  }, [template]);
 
   function handlePersonaChange(p: string) {
     setPersona(p);
@@ -128,28 +184,43 @@ function CreateTemplateDialog({
     setToolsInitialized(false);
   }
 
-  async function handleCreate(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !persona || !model.trim()) return;
-    await createTemplate.mutateAsync({
-      name: name.trim(),
-      persona,
-      provider,
-      model: model.trim(),
-      systemPrompt: systemPrompt.trim() || undefined,
-      tools: tools.length > 0 ? tools : undefined,
-    });
-    resetForm();
+
+    if (isEdit) {
+      await updateTemplate.mutateAsync({
+        id: template.id,
+        name: name.trim(),
+        persona,
+        provider,
+        model: model.trim(),
+        systemPrompt: systemPrompt.trim(),
+        tools,
+      });
+    } else {
+      await createTemplate.mutateAsync({
+        name: name.trim(),
+        persona,
+        provider,
+        model: model.trim(),
+        systemPrompt: systemPrompt.trim() || undefined,
+        tools: tools.length > 0 ? tools : undefined,
+      });
+      resetForm();
+    }
     onOpenChange(false);
   }
+
+  const isPending = isEdit ? updateTemplate.isPending : createTemplate.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Create Template</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit Template" : "Create Template"}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleCreate} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="template-name">Name</Label>
             <Input
@@ -208,157 +279,17 @@ function CreateTemplateDialog({
 
           <ToolSelector selected={tools} onChange={setTools} />
 
-          {defaultSkills.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-muted-foreground" />
-                <Label className="text-sm text-muted-foreground">
-                  Default Skills ({defaultSkills.length})
-                </Label>
-              </div>
-              <div className="space-y-1">
-                {defaultSkills.map((skill) => (
-                  <div
-                    key={skill.name}
-                    className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
-                  >
-                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <span className="font-medium">{skill.name}</span>
-                      {skill.description && (
-                        <span className="ml-2 text-muted-foreground">{skill.description}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                These skills will be automatically installed when the template is created.
-              </p>
-            </div>
-          )}
-
-          <Button type="submit" disabled={createTemplate.isPending || !model.trim()}>
-            Save
+          <Button type="submit" disabled={isPending || !model.trim()}>
+            {isPending ? "Saving..." : "Save"}
           </Button>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
-function EditTemplateDialog({
-  template,
-  open,
-  onOpenChange,
-}: {
-  template: AgentTemplate;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const updateTemplate = useUpdateAgentTemplate();
-  const { data: personas } = usePersonas();
-
-  const [name, setName] = useState(template.name);
-  const [persona, setPersona] = useState(template.persona);
-  const [provider, setProvider] = useState(template.provider ?? "ollama");
-  const [model, setModel] = useState(template.model);
-  const [systemPrompt, setSystemPrompt] = useState(template.systemPrompt ?? "");
-  const [tools, setTools] = useState<string[]>(template.tools ?? []);
-
-  function handlePersonaChange(p: string) {
-    setPersona(p);
-    const pt = personas?.[p];
-    if (pt?.tools) setTools(pt.tools);
-    if (pt?.systemPrompt) setSystemPrompt(pt.systemPrompt);
-  }
-
-  async function handleUpdate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !model.trim()) return;
-    await updateTemplate.mutateAsync({
-      id: template.id,
-      name: name.trim(),
-      persona,
-      provider,
-      model: model.trim(),
-      systemPrompt: systemPrompt.trim(),
-      tools,
-    });
-    onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Edit Template</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleUpdate} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-template-name">Name</Label>
-            <Input
-              id="edit-template-name"
-              placeholder="My Agent Template"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-template-persona">Persona</Label>
-            <Input
-              id="edit-template-persona"
-              placeholder="e.g., full-stack-developer"
-              value={persona}
-              onChange={(e) => setPersona(e.target.value)}
-              required
-            />
-            {personas && (
-              <div className="flex flex-wrap gap-1">
-                {Object.keys(personas).map((key) => (
-                  <Button
-                    key={key}
-                    type="button"
-                    variant={persona === key ? "secondary" : "outline"}
-                    size="xs"
-                    onClick={() => handlePersonaChange(key)}
-                  >
-                    {formatPersona(key)}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <ProviderModelSelector
-            provider={provider}
-            onProviderChange={(p) => { setProvider(p); setModel(""); }}
-            model={model}
-            onModelChange={setModel}
-          />
-
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="edit-template-system-prompt">System Prompt</Label>
-            <Textarea
-              id="edit-template-system-prompt"
-              placeholder="Instructions for the agent..."
-              value={systemPrompt}
-              onChange={(e) => setSystemPrompt(e.target.value)}
-              rows={6}
-            />
-          </div>
-
-          <ToolSelector selected={tools} onChange={setTools} />
-
-          <Button type="submit" disabled={updateTemplate.isPending || !model.trim()}>
-            Save
-          </Button>
-        </form>
         <hr className="my-2 border-border" />
-        <TemplateSkillsPanel templateId={template.id} />
+        {isEdit ? (
+          <TemplateSkillsPanel templateId={template.id} />
+        ) : (
+          <DefaultSkillsPreview />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -427,7 +358,7 @@ function TemplateCard({ template }: { template: AgentTemplate }) {
           </div>
         </CardContent>
       </Card>
-      <EditTemplateDialog template={template} open={editOpen} onOpenChange={setEditOpen} />
+      <TemplateFormDialog template={template} open={editOpen} onOpenChange={setEditOpen} />
     </>
   );
 }
@@ -473,7 +404,7 @@ export default function AgentsPage() {
         </div>
       )}
 
-      <CreateTemplateDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <TemplateFormDialog open={createOpen} onOpenChange={setCreateOpen} />
     </div>
   );
 }
