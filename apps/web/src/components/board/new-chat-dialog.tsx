@@ -6,6 +6,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { buildPendingChatCardTitle } from "./new-chat-dialog.helpers";
 import { useCreateCard, useUpdateCard } from "@/hooks/use-cards";
 import { useCreateComment } from "@/hooks/use-comments";
 import { useCreateList, useLists } from "@/hooks/use-lists";
@@ -32,7 +33,8 @@ export function NewChatDialog() {
   const [sending, setSending] = useState(false);
 
   async function handleSend() {
-    if (!message.trim() || !pendingChat || !boardId) return;
+    const firstMessage = message.trim();
+    if (!firstMessage || !pendingChat || !boardId) return;
     setSending(true);
 
     try {
@@ -54,7 +56,7 @@ export function NewChatDialog() {
 
       const card = await createCard.mutateAsync({
         listId: chatList.id,
-        name: `Chat with ${pendingChat.agentName}`,
+        name: buildPendingChatCardTitle(pendingChat.agentName, firstMessage),
         position: lastCardPosition + POSITION_GAP,
       });
 
@@ -68,7 +70,7 @@ export function NewChatDialog() {
       // Post first comment
       await createComment.mutateAsync({
         cardId: card.id,
-        text: message.trim(),
+        text: firstMessage,
       });
 
       // Open card detail and close dialog
