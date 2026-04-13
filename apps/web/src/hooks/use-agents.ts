@@ -206,6 +206,13 @@ export function useAvailableTools() {
   });
 }
 
+export function useDefaultSkills() {
+  return useQuery({
+    queryKey: ["default-skills"],
+    queryFn: () => api.get<{ skills: Array<{ name: string; description: string }> }>("/ai/default-skills"),
+  });
+}
+
 export function useTestProvider() {
   return useMutation({
     mutationFn: (provider: string) =>

@@ -21,11 +21,12 @@ import {
 import {
   usePersonas,
   useAvailableTools,
+  useDefaultSkills,
 } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
-import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
+import { Bot, Cpu, FileText, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function TemplatesLoading() {
@@ -93,6 +94,8 @@ function CreateTemplateDialog({
   const createTemplate = useCreateAgentTemplate();
   const { data: personas } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();
+  const { data: defaultSkillsData } = useDefaultSkills();
+  const defaultSkills = defaultSkillsData?.skills ?? [];
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
@@ -204,6 +207,36 @@ function CreateTemplateDialog({
           </div>
 
           <ToolSelector selected={tools} onChange={setTools} />
+
+          {defaultSkills.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-4 text-muted-foreground" />
+                <Label className="text-sm text-muted-foreground">
+                  Default Skills ({defaultSkills.length})
+                </Label>
+              </div>
+              <div className="space-y-1">
+                {defaultSkills.map((skill) => (
+                  <div
+                    key={skill.name}
+                    className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
+                  >
+                    <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <span className="font-medium">{skill.name}</span>
+                      {skill.description && (
+                        <span className="ml-2 text-muted-foreground">{skill.description}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                These skills will be automatically installed when the template is created.
+              </p>
+            </div>
+          )}
 
           <Button type="submit" disabled={createTemplate.isPending || !model.trim()}>
             Save
