@@ -52,6 +52,8 @@ Thumbs.db
 
 docs/superpowers
 apps/server/workspaces/
+apps/server/.agent-templates
+
 workspaces/
 .omx/
 .superpowers/
