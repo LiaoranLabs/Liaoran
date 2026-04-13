@@ -11,9 +11,10 @@ import {
 
 interface TemplateSkillsPanelProps {
   templateId: string;
+  readOnly?: boolean;
 }
 
-export function TemplateSkillsPanel({ templateId }: TemplateSkillsPanelProps) {
+export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPanelProps) {
   const { data, isLoading } = useTemplateSkills(templateId);
   const skills = data?.skills ?? [];
   const openDir = useOpenSkillsDir(templateId);
@@ -27,23 +28,27 @@ export function TemplateSkillsPanel({ templateId }: TemplateSkillsPanelProps) {
         <Badge variant="secondary" className="text-xs">
           {skills.length}
         </Badge>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          title="Refresh skills"
-          disabled={refreshSkills.isPending}
-          onClick={() => refreshSkills.mutate()}
-        >
-          <RefreshCw className={`size-3.5 ${refreshSkills.isPending ? "animate-spin" : ""}`} />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          title="Open skills directory"
-          onClick={() => openDir.mutate()}
-        >
-          <FolderOpen className="size-3.5" />
-        </Button>
+        {!readOnly && (
+          <>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              title="Refresh skills"
+              disabled={refreshSkills.isPending}
+              onClick={() => refreshSkills.mutate()}
+            >
+              <RefreshCw className={`size-3.5 ${refreshSkills.isPending ? "animate-spin" : ""}`} />
+            </Button>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              title="Open skills directory"
+              onClick={() => openDir.mutate()}
+            >
+              <FolderOpen className="size-3.5" />
+            </Button>
+          </>
+        )}
       </div>
 
       {isLoading ? (
@@ -59,6 +64,7 @@ export function TemplateSkillsPanel({ templateId }: TemplateSkillsPanelProps) {
               key={skill.filename}
               skill={skill}
               templateId={templateId}
+              readOnly={readOnly}
               onOpenDir={() => openDir.mutate()}
             />
           ))}
@@ -71,10 +77,12 @@ export function TemplateSkillsPanel({ templateId }: TemplateSkillsPanelProps) {
 function InstalledSkillRow({
   skill,
   templateId,
+  readOnly,
   onOpenDir,
 }: {
   skill: TemplateSkillEntry;
   templateId: string;
+  readOnly?: boolean;
   onOpenDir: () => void;
 }) {
   const deleteMutation = useDeleteTemplateSkill(templateId);
@@ -82,22 +90,24 @@ function InstalledSkillRow({
   return (
     <div className="group flex min-w-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-muted/50">
       <FileText className="size-3.5 shrink-0 text-muted-foreground" />
-      <button className="min-w-0 flex-1 text-left" onClick={onOpenDir}>
+      <div className="min-w-0 flex-1 text-left">
         <div className="truncate font-medium">{skill.name}</div>
         <div className="truncate text-muted-foreground">{skill.description}</div>
-      </button>
-      <Button
-        size="icon-xs"
-        variant="ghost"
-        className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
-        onClick={() => {
-          if (confirm(`Delete skill "${skill.name}"?`)) {
-            deleteMutation.mutate(skill.name);
-          }
-        }}
-      >
-        <Trash2 className="size-3" />
-      </Button>
+      </div>
+      {!readOnly && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+          onClick={() => {
+            if (confirm(`Delete skill "${skill.name}"?`)) {
+              deleteMutation.mutate(skill.name);
+            }
+          }}
+        >
+          <Trash2 className="size-3" />
+        </Button>
+      )}
     </div>
   );
 }

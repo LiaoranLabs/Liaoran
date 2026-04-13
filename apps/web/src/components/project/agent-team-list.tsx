@@ -199,7 +199,7 @@ function AgentFormDialog({
         {mode === "create-from-template" && templateId && (
           <>
             <hr className="my-2 border-border" />
-            <TemplateSkillsPanel templateId={templateId} />
+            <TemplateSkillsPanel templateId={templateId} readOnly />
           </>
         )}
       </DialogContent>
