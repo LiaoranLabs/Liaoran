@@ -190,7 +190,7 @@ export function useRunAgent() {
   });
 }
 
-export type ToolCategory = "files" | "search" | "shell" | "board" | "memory" | "web" | "agent" | "code";
+export type ToolCategory = "files" | "search" | "shell" | "board" | "memory" | "web" | "agent" | "code" | "browser";
 
 export interface ToolInfo {
   name: string;

@@ -17,6 +17,7 @@ const CATEGORY_LABELS: Record<ToolCategory, string> = {
   web: "Web",
   agent: "Agent & Skills",
   code: "Code Intelligence",
+  browser: "Browser Automation",
 };
 
 const CATEGORY_ORDER: ToolCategory[] = [
@@ -28,6 +29,7 @@ const CATEGORY_ORDER: ToolCategory[] = [
   "memory",
   "web",
   "agent",
+  "browser",
 ];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
