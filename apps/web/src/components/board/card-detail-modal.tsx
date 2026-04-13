@@ -811,10 +811,13 @@ export function CardDetailModal() {
                         )}
                         {comment.agentTaskId && (
                           <button
+                            type="button"
                             className="text-[10px] text-primary hover:underline"
+                            title="Open agent log"
+                            aria-label="Open agent log"
                             onClick={() => useAgentLogStore.getState().openTerminal(comment.agentTaskId!)}
                           >
-                            Thought
+                            Log
                           </button>
                         )}
                         <span className="text-xs text-muted-foreground">
