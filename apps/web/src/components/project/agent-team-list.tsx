@@ -42,132 +42,80 @@ function formatPersona(persona?: string | null) {
     .join(" ");
 }
 
-function EditAgentDialog({
+/**
+ * Unified agent dialog — handles both "Edit Agent" and "Save as Template" modes.
+ */
+function AgentFormDialog({
   agent,
   projectId,
+  mode,
   open,
   onOpenChange,
 }: {
   agent: Agent;
-  projectId: string;
+  projectId?: string;
+  mode: "edit" | "save-as-template";
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const updateAgent = useUpdateAgent(projectId);
-  const { data: tools = [] } = useAvailableTools();
-
-  const [name, setName] = useState(agent.name);
-  const [provider, setProvider] = useState(agent.botConfig?.provider ?? "ollama");
-  const [model, setModel] = useState(agent.botConfig?.model ?? "");
-  const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
-  const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
-  const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !model.trim()) return;
-    await updateAgent.mutateAsync({
-      id: agent.id,
-      name: name.trim(),
-      provider,
-      model: model.trim(),
-      persona: persona.trim(),
-      systemPrompt,
-      tools: selectedTools,
-    });
-    onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Edit Agent: {agent.name}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label>Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label>Persona</Label>
-            <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
-          </div>
-          <ProviderModelSelector
-            provider={provider}
-            onProviderChange={(p) => { setProvider(p); setModel(""); }}
-            model={model}
-            onModelChange={setModel}
-          />
-          <div className="flex flex-col gap-2">
-            <Label>System Prompt</Label>
-            <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
-          </div>
-          <div className="flex flex-col gap-2">
-            <ToolMultiSelect
-              selectedTools={selectedTools}
-              onChange={setSelectedTools}
-              availableTools={tools}
-              label="Tools"
-            />
-            <p className="text-xs text-muted-foreground">
-              {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
-            </p>
-          </div>
-          <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>Save</Button>
-        </form>
-        <hr className="my-2 border-border" />
-        <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
-        <hr className="my-2 border-border" />
-        <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SaveAsTemplateDialog({
-  agent,
-  open,
-  onOpenChange,
-}: {
-  agent: Agent;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
+  const isEdit = mode === "edit";
+  const updateAgent = useUpdateAgent(projectId ?? "");
   const createTemplate = useCreateAgentTemplate();
   const { data: tools = [] } = useAvailableTools();
 
   const [name, setName] = useState(agent.name);
   const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
-  const [provider, setProvider] = useState(agent.botConfig?.provider ?? "ollama");
+  const [provider, setProvider] = useState<string>(agent.botConfig?.provider ?? "ollama");
   const [model, setModel] = useState(agent.botConfig?.model ?? "");
   const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
   const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
 
-  async function handleSave(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !model.trim()) return;
-    await createTemplate.mutateAsync({
-      name: name.trim(),
-      persona: persona.trim(),
-      provider,
-      model: model.trim(),
-      systemPrompt,
-      tools: selectedTools,
-    });
+
+    if (isEdit) {
+      await updateAgent.mutateAsync({
+        id: agent.id,
+        name: name.trim(),
+        provider,
+        model: model.trim(),
+        persona: persona.trim(),
+        systemPrompt,
+        tools: selectedTools,
+      });
+    } else {
+      await createTemplate.mutateAsync({
+        name: name.trim(),
+        persona: persona.trim(),
+        provider,
+        model: model.trim(),
+        systemPrompt,
+        tools: selectedTools,
+      });
+    }
     onOpenChange(false);
   }
+
+  const isPending = isEdit ? updateAgent.isPending : createTemplate.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Save as Template</DialogTitle>
+          <DialogTitle>
+            {isEdit ? `Edit Agent: ${agent.name}` : "Save as Template"}
+          </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>Template Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+            <Label>{isEdit ? "Name" : "Template Name"}</Label>
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              autoFocus={!isEdit}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <Label>Persona</Label>
@@ -194,10 +142,18 @@ function SaveAsTemplateDialog({
               {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
             </p>
           </div>
-          <Button type="submit" disabled={createTemplate.isPending || !model.trim()}>
-            Save Template
+          <Button type="submit" disabled={isPending || !model.trim()}>
+            {isPending ? "Saving..." : isEdit ? "Save" : "Save Template"}
           </Button>
         </form>
+        {isEdit && projectId && (
+          <>
+            <hr className="my-2 border-border" />
+            <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
+            <hr className="my-2 border-border" />
+            <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -367,16 +323,18 @@ export function AgentTeamList({
         </div>
       )}
       {editingAgent && (
-        <EditAgentDialog
+        <AgentFormDialog
           agent={editingAgent}
           projectId={projectId}
+          mode="edit"
           open={!!editingAgent}
           onOpenChange={(open) => { if (!open) setEditingAgent(null); }}
         />
       )}
       {savingAsTemplate && (
-        <SaveAsTemplateDialog
+        <AgentFormDialog
           agent={savingAsTemplate}
+          mode="save-as-template"
           open={!!savingAsTemplate}
           onOpenChange={(open) => { if (!open) setSavingAsTemplate(null); }}
         />
