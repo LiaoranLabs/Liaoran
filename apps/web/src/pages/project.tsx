@@ -189,7 +189,7 @@ export default function ProjectPage() {
             </Link>
           ))}
           <Card
-            className="flex cursor-pointer items-center justify-center border-dashed transition-all duration-150 hover:border-primary/30 hover:text-foreground"
+            className="cursor-pointer border-dashed transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5"
             onClick={() => {
               if (!projectId) return;
               const position = (boards?.length ?? 0) * POSITION_GAP;
