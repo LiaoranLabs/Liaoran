@@ -33,7 +33,7 @@ export function Header() {
   const unreadCount = notifications?.filter((n) => !n.isRead).length ?? 0;
 
   return (
-    <header className={`flex h-12 items-center justify-between border-b border-[#1c1d1f] bg-[#0f1011] px-4 ${isElectron ? "pl-20" : ""}`} style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
+    <header className="flex h-12 items-center justify-between border-b border-[#1c1d1f] bg-[#0f1011] px-4" style={{ WebkitAppRegion: "drag" } as React.CSSProperties}>
       <div className="flex items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -43,6 +43,7 @@ export function Header() {
           </TooltipTrigger>
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
+        {isElectron && <div className="w-12" />}
         <div className="flex items-center gap-2">
           <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
           <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
