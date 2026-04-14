@@ -127,26 +127,26 @@ function AgentRow({
             )}
           </div>
         </div>
-        {boardId && (
+        <div className="flex shrink-0 items-center">
+          {boardId && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => openNewChat(agent.id, agent.name)}
+              title={`Chat with ${agent.name}`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-xs"
-            className="shrink-0"
-            onClick={() => openNewChat(agent.id, agent.name)}
-            title={`Chat with ${agent.name}`}
+            onClick={() => setEditOpen(true)}
+            title="Agent settings"
           >
-            <MessageSquare className="h-3.5 w-3.5" />
+            <Settings className="h-3.5 w-3.5" />
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="shrink-0"
-          onClick={() => setEditOpen(true)}
-          title="Agent settings"
-        >
-          <Settings className="h-3.5 w-3.5" />
-        </Button>
+        </div>
       </div>
       {editOpen && (
         <AgentFormDialog
