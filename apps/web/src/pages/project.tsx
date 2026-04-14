@@ -132,17 +132,6 @@ export default function ProjectPage() {
               Archive
             </Button>
           )}
-          <Button
-            onClick={() => {
-              if (!projectId) return;
-              const position = (boards?.length ?? 0) * POSITION_GAP;
-              createBoard.mutate({ projectId, position });
-            }}
-            disabled={createBoard.isPending}
-          >
-            <Plus className="mr-2 h-4 w-4" />
-            New Board
-          </Button>
         </div>
       </div>
 
@@ -199,6 +188,18 @@ export default function ProjectPage() {
               </Card>
             </Link>
           ))}
+          <button
+            className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border py-8 text-sm font-[510] text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
+            onClick={() => {
+              if (!projectId) return;
+              const position = (boards?.length ?? 0) * POSITION_GAP;
+              createBoard.mutate({ projectId, position });
+            }}
+            disabled={createBoard.isPending}
+          >
+            <Plus className="h-4 w-4" />
+            New Board
+          </button>
         </div>
       )}
     </div>
