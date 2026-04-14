@@ -13,13 +13,14 @@ import { CheckCircle2, Loader2, Terminal, XCircle } from "lucide-react";
 function TerminalContent({ taskId }: { taskId: string }) {
   const { data: taskData } = useAgentTaskLogs(taskId);
   const status = taskData?.status;
+  const agentName = (taskData as any)?.agentName ?? null;
 
   return (
     <>
       <SheetHeader className="shrink-0 border-b border-zinc-800 bg-[#0c0c14] px-4 pt-4 pb-3 pr-14">
         <SheetTitle className="flex min-w-0 flex-wrap items-center gap-3 pr-2 text-zinc-200">
           <Terminal className="h-4 w-4 text-green-500" />
-          <span className="font-mono text-sm">Agent Terminal</span>
+          <span className="font-mono text-sm">{agentName ?? "Agent Terminal"}</span>
           {status === "running" && (
             <Badge variant="default" className="gap-1 font-mono text-[10px]">
               <Loader2 className="h-3 w-3 animate-spin" />
