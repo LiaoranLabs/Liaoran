@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus } from "lucide-react";
+import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 
@@ -60,10 +60,10 @@ function ProjectItem({
 
   return (
     <div>
-      <div className="flex items-center">
+      <div className="group flex items-center">
         <button
           onClick={onToggle}
-          className="rounded-[4px] p-1 hover:bg-[#1a1b1d]"
+          className="rounded-[4px] p-1 hover:bg-[rgba(255,255,255,0.05)]"
         >
           <ChevronRight
             className={cn(
@@ -75,14 +75,21 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}`}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[#1a1b1d] hover:text-[#f7f8f8]",
+            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[#f7f8f8]",
             currentProjectId === project.id &&
               !currentBoardId &&
-              "bg-[#1e1f21] text-[#f7f8f8]"
+              "bg-[rgba(255,255,255,0.05)] text-[#f7f8f8]"
           )}
         >
           <FolderKanban className="h-4 w-4" />
-          {project.name}
+          <span className="flex-1 truncate">{project.name}</span>
+        </Link>
+        <Link
+          to={`/projects/${project.id}/settings`}
+          className="shrink-0 rounded-[4px] p-1 text-[#62666d] opacity-0 transition-opacity hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] group-hover:opacity-100"
+          title="Project settings"
+        >
+          <Settings className="h-3 w-3" />
         </Link>
       </div>
       {isExpanded && boards && (
