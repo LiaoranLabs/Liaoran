@@ -1,7 +1,9 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { useProjectAgents } from "@/hooks/use-project-agents";
+import { type Agent } from "@/hooks/use-agents";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
+import { AgentFormDialog } from "@/components/project/agent-team-list";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,7 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { Bot, ChevronRight, FolderKanban, LayoutDashboard, MessageSquare, Pencil, Plus, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 
@@ -108,6 +110,9 @@ function ProjectItem({
 
 function SidebarAgentList({ projectId }: { projectId: string }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
+  const { boardId } = useParams();
+  const openNewChat = useUiStore((s) => s.openNewChat);
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
 
   if (assignments.length === 0) return null;
 
@@ -122,13 +127,54 @@ function SidebarAgentList({ projectId }: { projectId: string }) {
         {assignments.map((a) => (
           <div
             key={a.agentId}
-            className="flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0]"
+            className="group flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] hover:bg-[rgba(255,255,255,0.05)]"
           >
-            <Bot className="h-4 w-4 text-muted-foreground" />
+            <Bot className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="flex-1 truncate">{a.agent.name}</span>
+            <div className="flex shrink-0 gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+              {boardId && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => openNewChat(a.agentId, a.agent.name)}
+                    >
+                      <MessageSquare className="h-3 w-3" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Chat</TooltipContent>
+                </Tooltip>
+              )}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setEditingAgentId(a.agentId)}
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right">Settings</TooltipContent>
+              </Tooltip>
+            </div>
           </div>
         ))}
       </div>
+      {editingAgentId && (() => {
+        const assignment = assignments.find((a) => a.agentId === editingAgentId);
+        if (!assignment) return null;
+        return (
+          <AgentFormDialog
+            agent={assignment.agent as Agent}
+            projectId={projectId}
+            mode="edit"
+            open
+            onOpenChange={(open) => { if (!open) setEditingAgentId(null); }}
+          />
+        );
+      })()}
     </div>
   );
 }

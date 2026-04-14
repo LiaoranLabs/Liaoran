@@ -56,7 +56,7 @@ interface AgentFormInit {
  * Unified agent dialog — handles "Edit Agent", "Save as Template",
  * and "Create from Template" modes.
  */
-function AgentFormDialog({
+export function AgentFormDialog({
   agent,
   templateId,
   projectId,
