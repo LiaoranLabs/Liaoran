@@ -2,10 +2,9 @@ import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type Agent } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
 import { AgentFormDialog } from "@/components/project/agent-team-list";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  Bot, ChevronDown, ChevronUp, Loader2,
+  Bot, ChevronDown, ChevronUp,
   LayoutList, MessageSquare, Settings,
 } from "lucide-react";
 import { useState } from "react";
@@ -103,30 +102,14 @@ function AgentRow({
       : "bg-muted-foreground/40";
 
   return (
-    <div className="rounded-md border border-border bg-background overflow-hidden min-w-0">
+    <div className="rounded-md border border-border bg-background overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-2.5 px-3 py-2 min-w-0">
+      <div className="flex items-center gap-1.5 px-2 py-1.5">
         <div className="relative shrink-0">
-          <Bot className="h-4 w-4 text-muted-foreground" />
-          <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
+          <Bot className="h-3.5 w-3.5 text-muted-foreground" />
+          <span className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full border border-background ${statusColor}`} />
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-sm font-medium truncate min-w-0">{agent.name}</span>
-            {isWorking && (
-              <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
-                Working
-              </Badge>
-            )}
-            {!isWorking && hasWork && (
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{activeCards.length} cards</Badge>
-            )}
-            {!hasWork && (
-              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
-            )}
-          </div>
-        </div>
+        <span className="flex-1 min-w-0 truncate text-[13px] font-[510]">{agent.name}</span>
         <div className="flex shrink-0 items-center">
           {boardId && (
             <Button
@@ -135,7 +118,7 @@ function AgentRow({
               onClick={() => openNewChat(agent.id, agent.name)}
               title={`Chat with ${agent.name}`}
             >
-              <MessageSquare className="h-3.5 w-3.5" />
+              <MessageSquare className="h-3 w-3" />
             </Button>
           )}
           <Button
@@ -144,7 +127,7 @@ function AgentRow({
             onClick={() => setEditOpen(true)}
             title="Agent settings"
           >
-            <Settings className="h-3.5 w-3.5" />
+            <Settings className="h-3 w-3" />
           </Button>
         </div>
       </div>
