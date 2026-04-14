@@ -14,9 +14,9 @@ import {
   useUpdateWorkspace,
   useDeleteWorkspace,
 } from "@/hooks/use-workspaces";
-import { ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 function SettingsLoading() {
   return (
@@ -197,6 +197,7 @@ export default function ProjectSettingsPage() {
   const { projectId } = useParams();
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
+  const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [backgroundUrl, setBackgroundUrl] = useState("");
@@ -322,6 +323,52 @@ export default function ProjectSettingsPage() {
               })
             }
           />
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/30">
+        <CardHeader>
+          <CardTitle className="text-destructive">Danger Zone</CardTitle>
+          <CardDescription>
+            Irreversible actions that affect the entire project.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {project.archivedAt ? (
+            <div className="flex items-center justify-between rounded-lg border border-border p-4">
+              <div>
+                <p className="text-sm font-medium">Unarchive project</p>
+                <p className="text-xs text-muted-foreground">Restore this project and all its boards.</p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => updateProject.mutate({ projectId: projectId!, archived: false })}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                Unarchive
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between rounded-lg border border-border p-4">
+              <div>
+                <p className="text-sm font-medium">Archive project</p>
+                <p className="text-xs text-muted-foreground">All boards, lists, and cards will be archived.</p>
+              </div>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  if (!confirm(`Archive project "${project.name}"? All boards, lists, and cards will be archived.`)) return;
+                  updateProject.mutate({ projectId: projectId!, archived: true });
+                  navigate("/projects");
+                }}
+              >
+                <Archive className="mr-2 h-4 w-4" />
+                Archive Project
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

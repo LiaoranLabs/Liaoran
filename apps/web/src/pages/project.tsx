@@ -4,11 +4,11 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
 import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
-import { useProjects, useUpdateProject } from "@/hooks/use-projects";
+import { useProjects } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
 import { Archive, LayoutGrid, Plus, Settings2 } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 function BoardsLoading() {
   return (
@@ -36,8 +36,6 @@ export default function ProjectPage() {
   const { data: boards, isLoading } = useBoards(projectId ?? "", showArchived);
   const createBoard = useCreateBoard();
   const updateBoard = useUpdateBoard();
-  const updateProject = useUpdateProject();
-  const navigate = useNavigate();
 
   return (
     <div className="flex h-full flex-col">
@@ -49,9 +47,6 @@ export default function ProjectPage() {
       )}
       <PageHeader
         title={project?.name ?? "Project"}
-        onRename={(newName) => {
-          if (projectId) updateProject.mutate({ projectId, name: newName });
-        }}
         badge="Project"
         actions={
           <>
@@ -69,30 +64,6 @@ export default function ProjectPage() {
                 Settings
               </Link>
             </Button>
-            {project?.archivedAt ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => updateProject.mutate({ projectId: projectId!, archived: false })}
-              >
-                <Archive className="mr-2 h-4 w-4" />
-                Unarchive
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                onClick={() => {
-                  if (!confirm(`Archive project "${project?.name}"?`)) return;
-                  updateProject.mutate({ projectId: projectId!, archived: true });
-                  navigate("/projects");
-                }}
-              >
-                <Archive className="mr-2 h-4 w-4" />
-                Archive
-              </Button>
-            )}
           </>
         }
       />
