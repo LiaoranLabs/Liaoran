@@ -1,5 +1,6 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -101,6 +102,33 @@ function ProjectItem({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function SidebarAgentList({ projectId }: { projectId: string }) {
+  const { data: assignments = [] } = useProjectAgents(projectId);
+
+  if (assignments.length === 0) return null;
+
+  return (
+    <div className="mb-4">
+      <div className="mb-2 px-2">
+        <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
+          Agents ({assignments.length})
+        </span>
+      </div>
+      <div className="space-y-0.5">
+        {assignments.map((a) => (
+          <div
+            key={a.agentId}
+            className="flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0]"
+          >
+            <Bot className="h-4 w-4 text-muted-foreground" />
+            <span className="flex-1 truncate">{a.agent.name}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -290,6 +318,8 @@ export function Sidebar() {
               />
             ))}
           </div>
+          {projectId && <SidebarAgentList projectId={projectId} />}
+
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
               <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
