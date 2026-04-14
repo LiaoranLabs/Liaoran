@@ -124,13 +124,20 @@ export function ProviderModelSelector({
 
   const handleApiKeyConnect = async () => {
     if (!apiKeyInput.trim()) return;
-    const result = await updateSettings.mutateAsync({
-      provider,
-      apiKey: apiKeyInput.trim(),
-    });
-    setConnectResult(result);
-    if (result.ok) {
-      setApiKeyInput(""); // clear after success
+    try {
+      const result = await updateSettings.mutateAsync({
+        provider,
+        apiKey: apiKeyInput.trim(),
+      });
+      setConnectResult(result);
+      if (result.ok) {
+        setApiKeyInput("");
+      }
+    } catch (err) {
+      setConnectResult({
+        ok: false,
+        error: err instanceof Error ? err.message : "Connection failed",
+      });
     }
   };
 
@@ -141,11 +148,18 @@ export function ProviderModelSelector({
   };
 
   const handleOllamaConnect = async () => {
-    const result = await updateSettings.mutateAsync({
-      provider: "ollama",
-      baseUrl: ollamaUrl.trim() || "http://localhost:11434",
-    });
-    setConnectResult(result);
+    try {
+      const result = await updateSettings.mutateAsync({
+        provider: "ollama",
+        baseUrl: ollamaUrl.trim() || "http://localhost:11434",
+      });
+      setConnectResult(result);
+    } catch (err) {
+      setConnectResult({
+        ok: false,
+        error: err instanceof Error ? err.message : "Connection failed",
+      });
+    }
   };
 
   const oauthConfigured = oauthStatus?.configured ?? false;
