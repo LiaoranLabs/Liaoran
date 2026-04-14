@@ -98,6 +98,7 @@ export function useUpdateAgent(projectId?: string) {
       persona?: string;
       systemPrompt?: string;
       tools?: string[];
+      ollamaBaseUrl?: string;
     }) => {
       const scopedProjectId = overrideProjectId ?? projectId;
       const qs = scopedProjectId ? `?projectId=${scopedProjectId}` : "";

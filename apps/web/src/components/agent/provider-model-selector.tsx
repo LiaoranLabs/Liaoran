@@ -29,6 +29,8 @@ interface ProviderModelSelectorProps {
   onProviderChange: (p: string) => void;
   model: string;
   onModelChange: (m: string) => void;
+  ollamaBaseUrl?: string;
+  onOllamaBaseUrlChange?: (url: string) => void;
 }
 
 export function ProviderModelSelector({
@@ -36,6 +38,8 @@ export function ProviderModelSelector({
   onProviderChange,
   model,
   onModelChange,
+  ollamaBaseUrl,
+  onOllamaBaseUrlChange,
 }: ProviderModelSelectorProps) {
   const { data: providers } = useProviders();
   const { data: models, isError } = useProviderModels(provider);
@@ -102,6 +106,20 @@ export function ProviderModelSelector({
           </SelectContent>
         </Select>
       </div>
+
+      {provider === "ollama" && onOllamaBaseUrlChange && (
+        <div className="flex flex-col gap-2">
+          <Label>Ollama Host</Label>
+          <Input
+            placeholder="http://localhost:11434"
+            value={ollamaBaseUrl ?? ""}
+            onChange={(e) => onOllamaBaseUrlChange(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Default: http://localhost:11434
+          </p>
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
         <Label>Model</Label>

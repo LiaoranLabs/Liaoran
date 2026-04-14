@@ -31,6 +31,7 @@ export function useCreateAgentTemplate() {
       model: string;
       systemPrompt?: string;
       tools?: string[];
+      ollamaBaseUrl?: string;
       defaultSkills?: string[];
     }) => api.post<AgentTemplate>("/agent-templates", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agent-templates"] }),
@@ -51,6 +52,7 @@ export function useUpdateAgentTemplate() {
       model?: string;
       systemPrompt?: string;
       tools?: string[];
+      ollamaBaseUrl?: string;
     }) => api.patch<AgentTemplate>(`/agent-templates/${id}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agent-templates"] }),
   });
