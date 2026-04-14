@@ -81,10 +81,6 @@ export default function ProjectsPage() {
               <Archive className="mr-2 h-4 w-4" />
               {showArchived ? "Hide Archived" : "Show Archived"}
             </Button>
-            <Button size="sm" onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              New Project
-            </Button>
           </>
         }
       />
@@ -124,6 +120,17 @@ export default function ProjectsPage() {
                 </Card>
               </Link>
             ))}
+            <Card
+              className="cursor-pointer border-dashed transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5"
+              onClick={() => setDialogOpen(true)}
+            >
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-muted-foreground">
+                  <Plus className="h-5 w-5" />
+                  New Project
+                </CardTitle>
+              </CardHeader>
+            </Card>
           </div>
         )}
       </div>
