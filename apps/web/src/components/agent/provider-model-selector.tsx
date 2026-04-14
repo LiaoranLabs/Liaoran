@@ -22,18 +22,14 @@ import {
 import { openExternal } from "@/lib/desktop";
 import { Check, Loader2, X } from "lucide-react";
 
-/** Providers that require OAuth login */
-const OAUTH_PROVIDERS: Record<string, { loginLabel: string; disconnectLabel: string }> = {
-  "openai-codex": { loginLabel: "Login with OpenAI", disconnectLabel: "Disconnect OpenAI" },
-  "github-copilot": { loginLabel: "Login with GitHub", disconnectLabel: "Disconnect GitHub" },
-};
-
-/** Providers that need API key configuration */
-const API_KEY_PROVIDERS: Record<string, { label: string; placeholder: string }> = {
-  claude: { label: "Anthropic API Key", placeholder: "sk-ant-..." },
-  openai: { label: "OpenAI API Key", placeholder: "sk-..." },
-  openrouter: { label: "OpenRouter API Key", placeholder: "sk-or-..." },
-};
+interface ProviderInfo {
+  name: string;
+  label: string;
+  configured: boolean;
+  auth: string;
+  keyLabel?: string;
+  keyPlaceholder?: string;
+}
 
 interface ProviderModelSelectorProps {
   provider: string;
@@ -54,23 +50,23 @@ export function ProviderModelSelector({
   const updateSettings = useUpdateProviderSettings();
   const deleteSettings = useDeleteProviderSettings();
 
+  // Find current provider info from the API response
+  const providerInfo = (providers ?? []).find((p) => p.name === provider) as ProviderInfo | undefined;
+  const authType = providerInfo?.auth ?? "none";
+  const isOAuth = authType === "oauth";
+  const isApiKey = authType === "api-key";
+  const isBaseUrl = authType === "base-url";
+
   // OAuth state
-  const oauthConfig = OAUTH_PROVIDERS[provider];
-  const isOAuth = !!oauthConfig;
   const { data: oauthStatus, refetch: refetchOAuthStatus } = useOAuthStatus(isOAuth ? provider : "");
   const oauthLogin = useOAuthLogin(provider);
   const oauthLogout = useOAuthLogout(provider);
   const [polling, setPolling] = useState(false);
   const [userCode, setUserCode] = useState("");
-
-  // API key input state
-  const apiKeyConfig = API_KEY_PROVIDERS[provider];
-  const isApiKey = !!apiKeyConfig;
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [connectResult, setConnectResult] = useState<{ ok: boolean; error?: string; modelCount?: number } | null>(null);
 
-  // Ollama state
-  const isOllama = provider === "ollama";
+  // Base URL state (e.g. Ollama)
   const [ollamaUrl, setOllamaUrl] = useState("");
 
   // Reset input states when provider changes
@@ -80,16 +76,15 @@ export function ProviderModelSelector({
     setOllamaUrl("");
   }, [provider]);
 
-  // Load existing ollama URL from settings
+  // Load existing base URL from settings
   useEffect(() => {
-    if (isOllama && providerSettings?.ollama?.baseUrl) {
+    if (isBaseUrl && providerSettings?.ollama?.baseUrl) {
       setOllamaUrl(providerSettings.ollama.baseUrl);
     }
-  }, [isOllama, providerSettings]);
+  }, [isBaseUrl, providerSettings]);
 
-  const availableProviders = (providers ?? []).filter(
-    (p) => p.configured || p.name in OAUTH_PROVIDERS || p.name in API_KEY_PROVIDERS || p.name === "ollama"
-  );
+  // Show all providers — they can all be configured via UI
+  const availableProviders = providers ?? [];
 
   // Poll for OAuth
   useEffect(() => {
@@ -188,7 +183,7 @@ export function ProviderModelSelector({
       </div>
 
       {/* Ollama host config */}
-      {isOllama && (
+      {isBaseUrl && (
         <div className="flex flex-col gap-2">
           <Label>Ollama Host</Label>
           <div className="flex gap-2">
@@ -218,7 +213,7 @@ export function ProviderModelSelector({
       {/* API key config */}
       {isApiKey && (
         <div className="flex flex-col gap-2">
-          <Label>{apiKeyConfig.label}</Label>
+          <Label>{providerInfo?.keyLabel ?? "API Key"}</Label>
           {isApiKeyConfigured ? (
             <div className="flex items-center gap-2">
               <div className="flex-1 rounded-md border border-input bg-[rgba(255,255,255,0.02)] px-3 py-2 text-sm text-muted-foreground">
@@ -239,7 +234,7 @@ export function ProviderModelSelector({
               <div className="flex gap-2">
                 <Input
                   type="password"
-                  placeholder={apiKeyConfig.placeholder}
+                  placeholder={providerInfo?.keyPlaceholder ?? "sk-..."}
                   value={apiKeyInput}
                   onChange={(e) => { setApiKeyInput(e.target.value); setConnectResult(null); }}
                   className="flex-1"
@@ -272,7 +267,7 @@ export function ProviderModelSelector({
             onClick={handleOAuthLogin}
             disabled={oauthLogin.isPending || polling}
           >
-            {polling ? "Waiting for login..." : oauthConfig.loginLabel}
+            {polling ? "Waiting for login..." : `Login with ${providerInfo?.label ?? provider}`}
           </Button>
           {polling && (
             <div className="text-xs text-muted-foreground space-y-1">
@@ -310,7 +305,7 @@ export function ProviderModelSelector({
               disabled={oauthLogout.isPending}
               className="self-start text-xs"
             >
-              {oauthConfig.disconnectLabel}
+              {`Disconnect ${providerInfo?.label ?? provider}`}
             </Button>
           </div>
         ) : !provider || isError || !models || models.length === 0 ? (
