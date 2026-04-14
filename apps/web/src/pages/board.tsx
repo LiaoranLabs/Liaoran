@@ -6,7 +6,6 @@ import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
 import { useUpdateCard } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
-import { useUiStore } from "@/stores/ui";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
 import {
@@ -25,14 +24,8 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { useProjectAgents } from "@/hooks/use-project-agents";
-import { Archive, Bot, MessageSquare } from "lucide-react";
+import { Archive } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
@@ -47,9 +40,6 @@ export default function BoardPage() {
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
-  const openNewChat = useUiStore((s) => s.openNewChat);
-  const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
-  const [chatPopoverOpen, setChatPopoverOpen] = useState(false);
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<Card | null>(null);
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
@@ -231,11 +221,6 @@ export default function BoardPage() {
     });
   }
 
-  function handleNewChat(agentId: string, agentName: string) {
-    setChatPopoverOpen(false);
-    openNewChat(agentId, agentName);
-  }
-
   if (!board) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -272,33 +257,6 @@ export default function BoardPage() {
       <div className="flex items-center justify-between">
         <BoardHeader board={board} />
         <div className="flex items-center gap-2 px-4">
-          <Popover open={chatPopoverOpen} onOpenChange={setChatPopoverOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                variant="default"
-                size="sm"
-              >
-                <MessageSquare className="mr-2 h-4 w-4" />
-                New Chat
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-1">
-              {projectAgents.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-muted-foreground">No agents in this project</p>
-              ) : (
-                projectAgents.map((pa) => (
-                  <button
-                    key={pa.agentId}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"
-                    onClick={() => handleNewChat(pa.agentId, pa.agent.name)}
-                  >
-                    <Bot className="h-4 w-4 text-primary" />
-                    {pa.agent.name}
-                  </button>
-                ))
-              )}
-            </PopoverContent>
-          </Popover>
           <Button
             variant={showArchived ? "secondary" : "ghost"}
             size="sm"
