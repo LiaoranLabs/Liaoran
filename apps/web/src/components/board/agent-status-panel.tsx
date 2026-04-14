@@ -1,0 +1,189 @@
+import { useProjectAgents } from "@/hooks/use-project-agents";
+import { useUiStore } from "@/stores/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Bot, ChevronDown, ChevronUp, Loader2,
+  LayoutList, MessageSquare,
+} from "lucide-react";
+import { useState } from "react";
+import { useParams } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/api/client";
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: "text-muted-foreground",
+  ready: "text-blue-400",
+  in_progress: "text-primary",
+  blocked: "text-orange-400",
+  done: "text-green-500",
+  discussion: "text-yellow-400",
+};
+
+// ─── Hooks ───────────────────────────────────────────────
+
+interface AgentCard {
+  id: string;
+  name: string;
+  status: string;
+  listId: string;
+}
+
+function useAgentCards(agentId: string) {
+  return useQuery({
+    queryKey: ["agent-cards", agentId],
+    queryFn: () => api.get<AgentCard[]>(`/agents/${agentId}/cards`),
+    enabled: !!agentId,
+    refetchInterval: 10000,
+  });
+}
+
+// ─── Sub-components ──────────────────────────────────────
+
+function CardRow({ card, compact = false }: { card: AgentCard; compact?: boolean }) {
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+
+  if (compact) {
+    return (
+      <div
+        className="flex items-start gap-1.5 rounded px-2 py-1 text-[11px] cursor-pointer hover:bg-muted/50 min-w-0"
+        onClick={() => openCardDetail(card.id)}
+      >
+        <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <div className="break-words leading-tight" title={card.name}>{card.name}</div>
+          <div className={`mt-0.5 text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
+            {card.status}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] cursor-pointer hover:bg-muted/50 min-w-0"
+      onClick={() => openCardDetail(card.id)}
+    >
+      <LayoutList className="h-3 w-3 shrink-0 text-muted-foreground" />
+      <span className="flex-1 min-w-0 truncate" title={card.name}>{card.name}</span>
+      <span className={`text-[10px] ${STATUS_COLORS[card.status] ?? "text-muted-foreground"}`}>
+        {card.status}
+      </span>
+    </div>
+  );
+}
+
+// ─── Agent row ───────────────────────────────────────────
+
+function AgentRow({
+  agent,
+  compact = false,
+}: {
+  agent: { id: string; name: string };
+  compact?: boolean;
+}) {
+  const { boardId } = useParams();
+  const openNewChat = useUiStore((s) => s.openNewChat);
+  const { data: assignedCards = [] } = useAgentCards(agent.id);
+
+  const activeCards = assignedCards.filter((c) => c.status !== "done");
+  const hasWork = activeCards.length > 0;
+  const isWorking = activeCards.some((c) => c.status === "in_progress");
+
+  const statusColor = isWorking
+    ? "bg-green-500"
+    : hasWork
+      ? "bg-blue-400"
+      : "bg-muted-foreground/40";
+
+  return (
+    <div className="rounded-md border border-border bg-background overflow-hidden min-w-0">
+      {/* Header */}
+      <div className="flex items-center gap-2.5 px-3 py-2 min-w-0">
+        <div className="relative shrink-0">
+          <Bot className="h-4 w-4 text-muted-foreground" />
+          <span className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-background ${statusColor}`} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-sm font-medium truncate min-w-0">{agent.name}</span>
+            {isWorking && (
+              <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                <Loader2 className="mr-1 h-2.5 w-2.5 animate-spin" />
+                Working
+              </Badge>
+            )}
+            {!isWorking && hasWork && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{activeCards.length} cards</Badge>
+            )}
+            {!hasWork && (
+              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground">Idle</Badge>
+            )}
+          </div>
+        </div>
+        {boardId && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            onClick={() => openNewChat(agent.id, agent.name)}
+            title={`Chat with ${agent.name}`}
+          >
+            <MessageSquare className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </div>
+
+      {/* Assigned cards */}
+      {activeCards.length > 0 && (
+        <div className="border-t border-border px-2 py-1.5 space-y-0.5 min-w-0 overflow-hidden">
+          {activeCards.map((card) => (
+            <CardRow key={card.id} card={card} compact={compact} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Panel ───────────────────────────────────────────────
+
+export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: string; variant?: "panel" | "sidebar" }) {
+  const { data: assignments = [] } = useProjectAgents(projectId);
+  const [collapsed, setCollapsed] = useState(false);
+
+  if (assignments.length === 0) return null;
+
+  const isSidebar = variant === "sidebar";
+
+  return (
+    <div className={isSidebar ? "w-full overflow-hidden" : "flex flex-col border-l border-border bg-background/50"}>
+      <div
+        className={`flex cursor-pointer items-center gap-2 ${isSidebar ? "px-2" : "px-3"} py-2 ${isSidebar ? "" : "border-b border-border"}`}
+        onClick={() => setCollapsed(!collapsed)}
+      >
+        <Bot className="h-4 w-4 text-muted-foreground" />
+        <span className={`${isSidebar ? "text-[11px] font-[510] text-[#62666d]" : "text-xs font-medium text-muted-foreground"} uppercase tracking-wider flex-1`}>
+          Agents ({assignments.length})
+        </span>
+        {collapsed ? (
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        ) : (
+          <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
+        )}
+      </div>
+      {!collapsed && (
+        <div className={isSidebar ? "space-y-1.5 mt-1 overflow-hidden" : "w-64 overflow-y-auto p-2 space-y-2"}>
+          {assignments.map((a) => (
+            <AgentRow
+              key={a.agentId}
+              agent={{ id: a.agentId, name: a.agent.name }}
+              compact={isSidebar}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

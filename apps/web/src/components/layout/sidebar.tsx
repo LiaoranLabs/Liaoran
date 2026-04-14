@@ -1,7 +1,7 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
-import { AgentStatusPanel } from "@/components/board/AgentStatusPanel";
+import { AgentStatusPanel } from "@/components/board/agent-status-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
