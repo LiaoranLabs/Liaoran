@@ -24,8 +24,6 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { Bell, LogOut, Menu, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 
-const isElectron = navigator.userAgent.includes("Electron");
-
 export function Header() {
   const { data: session } = useSession();
   const { data: notifications } = useNotifications();
@@ -43,7 +41,6 @@ export function Header() {
           </TooltipTrigger>
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
-        {isElectron && <div className="w-12" />}
         <div className="flex items-center gap-2">
           <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
           <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
