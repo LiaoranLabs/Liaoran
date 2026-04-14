@@ -25,6 +25,7 @@ import {
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUiStore } from "@/stores/ui";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import type { Card } from "@liaoran/shared";
@@ -34,7 +35,8 @@ export default function BoardPage() {
   const { projectId, boardId } = useParams();
   const { data: boards } = useBoards(projectId ?? "");
   const board = boards?.find((b) => b.id === boardId);
-  const [showArchived, setShowArchived] = useState(false);
+  const showArchived = useUiStore((s) => s.showArchived);
+  const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
@@ -255,7 +257,7 @@ export default function BoardPage() {
       <BoardHeader
         board={board}
         showArchived={showArchived}
-        onToggleArchived={() => setShowArchived(!showArchived)}
+        onToggleArchived={toggleShowArchived}
       />
       <div className="flex flex-1 min-h-0">
       <DndContext

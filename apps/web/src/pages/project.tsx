@@ -7,7 +7,7 @@ import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { POSITION_GAP } from "@liaoran/shared";
 import { Archive, LayoutGrid, Plus, Settings2 } from "lucide-react";
-import { useState } from "react";
+import { useUiStore } from "@/stores/ui";
 import { Link, useNavigate, useParams } from "react-router";
 
 function BoardsLoading() {
@@ -31,7 +31,8 @@ export default function ProjectPage() {
   const { projectId } = useParams();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
-  const [showArchived, setShowArchived] = useState(false);
+  const showArchived = useUiStore((s) => s.showArchived);
+  const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: boards, isLoading } = useBoards(projectId ?? "", showArchived);
   const createBoard = useCreateBoard();
   const updateBoard = useUpdateBoard();
@@ -57,7 +58,7 @@ export default function ProjectPage() {
             <Button
               variant={showArchived ? "secondary" : "ghost"}
               size="sm"
-              onClick={() => setShowArchived(!showArchived)}
+              onClick={toggleShowArchived}
             >
               <Archive className="mr-2 h-4 w-4" />
               {showArchived ? "Hide Archived" : "Show Archived"}
