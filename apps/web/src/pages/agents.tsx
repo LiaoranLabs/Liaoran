@@ -108,7 +108,6 @@ function TemplateFormDialog({
   const [persona, setPersona] = useState(template?.persona ?? "");
   const [provider, setProvider] = useState(template?.provider ?? "");
   const [model, setModel] = useState(template?.model ?? "");
-  const [ollamaBaseUrl, setOllamaBaseUrl] = useState(template?.ollamaBaseUrl ?? "");
   const [systemPrompt, setSystemPrompt] = useState(template?.systemPrompt ?? "");
   const [tools, setTools] = useState<string[]>(template?.tools ?? []);
   const [toolsInitialized, setToolsInitialized] = useState(isEdit);
@@ -172,7 +171,6 @@ function TemplateFormDialog({
         model: model.trim(),
         systemPrompt: systemPrompt.trim(),
         tools,
-        ollamaBaseUrl: ollamaBaseUrl.trim() || undefined,
       });
     } else {
       await createTemplate.mutateAsync({
@@ -181,7 +179,6 @@ function TemplateFormDialog({
         provider,
         model: model.trim(),
         systemPrompt: systemPrompt.trim() || undefined,
-        ollamaBaseUrl: ollamaBaseUrl.trim() || undefined,
         tools: tools.length > 0 ? tools : undefined,
         defaultSkills: selectedSkills.length > 0 ? selectedSkills : undefined,
       });
@@ -242,8 +239,6 @@ function TemplateFormDialog({
             onProviderChange={(p) => { setProvider(p); setModel(""); }}
             model={model}
             onModelChange={setModel}
-            ollamaBaseUrl={ollamaBaseUrl}
-            onOllamaBaseUrlChange={setOllamaBaseUrl}
           />
 
           <div className="flex flex-col gap-2">

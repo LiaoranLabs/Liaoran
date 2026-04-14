@@ -50,7 +50,6 @@ interface AgentFormInit {
   model: string;
   systemPrompt: string;
   tools: string[];
-  ollamaBaseUrl: string;
 }
 
 /**
@@ -81,7 +80,6 @@ function AgentFormDialog({
     model: agent?.botConfig?.model ?? "",
     systemPrompt: agent?.botConfig?.systemPrompt ?? "",
     tools: agent?.botConfig?.tools ?? [],
-    ollamaBaseUrl: agent?.botConfig?.ollamaBaseUrl ?? "",
   };
 
   const updateAgent = useUpdateAgent(projectId ?? "");
@@ -93,15 +91,12 @@ function AgentFormDialog({
   const [persona, setPersona] = useState(init.persona);
   const [provider, setProvider] = useState<string>(init.provider);
   const [model, setModel] = useState(init.model);
-  const [ollamaBaseUrl, setOllamaBaseUrl] = useState(init.ollamaBaseUrl);
   const [systemPrompt, setSystemPrompt] = useState(init.systemPrompt);
   const [selectedTools, setSelectedTools] = useState<string[]>(init.tools);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || !model.trim()) return;
-
-    const ollamaUrl = ollamaBaseUrl.trim() || undefined;
 
     if (mode === "edit" && agent) {
       await updateAgent.mutateAsync({
@@ -112,7 +107,6 @@ function AgentFormDialog({
         persona: persona.trim(),
         systemPrompt,
         tools: selectedTools,
-        ollamaBaseUrl: ollamaUrl,
       });
     } else if (mode === "save-as-template") {
       await createTemplate.mutateAsync({
@@ -122,7 +116,6 @@ function AgentFormDialog({
         model: model.trim(),
         systemPrompt,
         tools: selectedTools,
-        ollamaBaseUrl: ollamaUrl,
       });
     } else if (mode === "create-from-template" && templateId) {
       await createFromTemplate.mutateAsync({
@@ -172,8 +165,6 @@ function AgentFormDialog({
             onProviderChange={(p) => { setProvider(p); setModel(""); }}
             model={model}
             onModelChange={setModel}
-            ollamaBaseUrl={ollamaBaseUrl}
-            onOllamaBaseUrlChange={setOllamaBaseUrl}
           />
           <div className="flex flex-col gap-2">
             <Label>System Prompt</Label>
@@ -406,7 +397,6 @@ export function AgentTeamList({
             model: creatingFromTemplate.model,
             systemPrompt: creatingFromTemplate.systemPrompt,
             tools: creatingFromTemplate.tools,
-            ollamaBaseUrl: creatingFromTemplate.ollamaBaseUrl ?? "",
           }}
         />
       )}

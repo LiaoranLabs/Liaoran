@@ -214,6 +214,38 @@ export function useDefaultSkills() {
   });
 }
 
+export function useProviderSettings() {
+  return useQuery({
+    queryKey: ["provider-settings"],
+    queryFn: () => api.get<Record<string, { configured: boolean; baseUrl?: string; maskedKey?: string }>>("/ai/provider-settings"),
+  });
+}
+
+export function useUpdateProviderSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ provider, ...data }: { provider: string; apiKey?: string; baseUrl?: string }) =>
+      api.put<{ ok: boolean; modelCount?: number; error?: string }>(`/ai/provider-settings/${provider}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["provider-settings"] });
+      queryClient.invalidateQueries({ queryKey: ["providers"] });
+      queryClient.invalidateQueries({ queryKey: ["provider-models"] });
+    },
+  });
+}
+
+export function useDeleteProviderSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: string) =>
+      api.delete(`/ai/provider-settings/${provider}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["provider-settings"] });
+      queryClient.invalidateQueries({ queryKey: ["providers"] });
+    },
+  });
+}
+
 export function useTestProvider() {
   return useMutation({
     mutationFn: (provider: string) =>
