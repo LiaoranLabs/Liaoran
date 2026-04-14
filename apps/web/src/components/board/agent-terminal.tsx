@@ -1,4 +1,4 @@
-import { AgentTaskLogFeed } from "@/components/agent/AgentTaskLogFeed";
+import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { Badge } from "@/components/ui/badge";
 import {
   Sheet,

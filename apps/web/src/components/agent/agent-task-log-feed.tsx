@@ -1,4 +1,4 @@
-import { DiffView, FileContentView } from "@/components/agent/DiffView";
+import { DiffView, FileContentView } from "@/components/agent/diff-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";

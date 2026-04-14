@@ -17,6 +17,12 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@mariozechner/pi-agent-core':
+        specifier: ^0.66.0
+        version: 0.66.1(ws@8.20.0)(zod@3.25.76)
+      '@mariozechner/pi-ai':
+        specifier: ^0.66.0
+        version: 0.66.1(ws@8.20.0)(zod@3.25.76)
       agent-browser:
         specifier: ^0.13.0
         version: 0.13.0

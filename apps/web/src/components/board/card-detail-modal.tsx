@@ -35,8 +35,8 @@ import {
 } from "@/hooks/use-labels";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useAgentTasks, useRunAgent } from "@/hooks/use-agents";
-import { AgentTaskLogFeed } from "@/components/agent/AgentTaskLogFeed";
-import { ContextMeter } from "@/components/agent/ContextMeter";
+import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
+import { ContextMeter } from "@/components/agent/context-meter";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
 import {
