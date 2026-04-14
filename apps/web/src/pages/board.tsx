@@ -24,8 +24,6 @@ import {
   SortableContext,
   horizontalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { Archive } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
@@ -254,19 +252,11 @@ export default function BoardPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between">
-        <BoardHeader board={board} />
-        <div className="flex items-center gap-2 px-4">
-          <Button
-            variant={showArchived ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setShowArchived(!showArchived)}
-          >
-            <Archive className="mr-2 h-4 w-4" />
-            {showArchived ? "Hide Archived" : "Show Archived"}
-          </Button>
-        </div>
-      </div>
+      <BoardHeader
+        board={board}
+        showArchived={showArchived}
+        onToggleArchived={() => setShowArchived(!showArchived)}
+      />
       <div className="flex flex-1 min-h-0">
       <DndContext
         sensors={sensors}
