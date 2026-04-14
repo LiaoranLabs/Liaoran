@@ -7,7 +7,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
-import { ProposalInbox } from "@/components/proposals/proposal-inbox";
 import { ActivitySparkline } from "@/components/board/activity-sparkline";
 import { PageHeader } from "@/components/layout/page-header";
 import type { Board } from "@liaoran/shared";
@@ -54,7 +53,6 @@ export function BoardHeader({
             </Button>
           )}
           <ActivitySparkline boardId={board.id} />
-          {projectId && <ProposalInbox projectId={projectId} />}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-xs">
