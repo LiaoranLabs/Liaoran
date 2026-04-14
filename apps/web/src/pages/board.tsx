@@ -33,7 +33,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 export default function BoardPage() {
   const { projectId, boardId } = useParams();
-  const { data: boards } = useBoards(projectId ?? "");
+  const { data: boards } = useBoards(projectId ?? "", true);
   const board = boards?.find((b) => b.id === boardId);
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
