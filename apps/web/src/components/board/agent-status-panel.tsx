@@ -1,10 +1,15 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
-import { type Agent } from "@/hooks/use-agents";
+import { type Agent, useProviders } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
 import { AgentFormDialog } from "@/components/project/agent-team-list";
 import { Button } from "@/components/ui/button";
 import {
-  Bot, ChevronDown, ChevronUp,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  AlertTriangle, Bot, ChevronDown, ChevronUp,
   LayoutList, MessageSquare, Settings,
 } from "lucide-react";
 import { useState } from "react";
@@ -80,10 +85,12 @@ function CardRow({ card, compact = false }: { card: AgentCard; compact?: boolean
 function AgentRow({
   agent,
   projectId,
+  providerConfigured,
   compact = false,
 }: {
   agent: Agent;
   projectId: string;
+  providerConfigured: boolean;
   compact?: boolean;
 }) {
   const { boardId } = useParams();
@@ -95,21 +102,36 @@ function AgentRow({
   const hasWork = activeCards.length > 0;
   const isWorking = activeCards.some((c) => c.status === "in_progress");
 
-  const statusColor = isWorking
-    ? "bg-green-500"
-    : hasWork
-      ? "bg-blue-400"
-      : "bg-muted-foreground/40";
+  const statusColor = !providerConfigured
+    ? "bg-orange-500"
+    : isWorking
+      ? "bg-green-500"
+      : hasWork
+        ? "bg-blue-400"
+        : "bg-muted-foreground/40";
 
   return (
-    <div className="rounded-md border border-border bg-background overflow-hidden">
+    <div className={`rounded-md border overflow-hidden ${
+      providerConfigured ? "border-border bg-background" : "border-orange-500/40 bg-orange-500/5"
+    }`}>
       {/* Header */}
       <div className="flex items-center gap-1.5 px-2 py-1.5">
         <div className="relative shrink-0">
-          <Bot className="h-3.5 w-3.5 text-muted-foreground" />
+          {providerConfigured ? (
+            <Bot className="h-3.5 w-3.5 text-muted-foreground" />
+          ) : (
+            <Tooltip>
+              <TooltipTrigger>
+                <AlertTriangle className="h-3.5 w-3.5 text-orange-500" />
+              </TooltipTrigger>
+              <TooltipContent>
+                Provider not configured — click settings to fix
+              </TooltipContent>
+            </Tooltip>
+          )}
           <span className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full border border-background ${statusColor}`} />
         </div>
-        <span className="flex-1 min-w-0 truncate text-[13px] font-[510]">{agent.name}</span>
+        <span className={`flex-1 min-w-0 truncate text-[13px] font-[510] ${!providerConfigured ? "text-orange-400" : ""}`}>{agent.name}</span>
         <div className="flex shrink-0 items-center">
           {boardId && (
             <Button
@@ -157,7 +179,12 @@ function AgentRow({
 
 export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: string; variant?: "panel" | "sidebar" }) {
   const { data: assignments = [] } = useProjectAgents(projectId);
+  const { data: providers = [] } = useProviders();
   const [collapsed, setCollapsed] = useState(false);
+
+  const configuredProviders = new Set(
+    providers.filter((p) => p.configured).map((p) => p.name)
+  );
 
   if (assignments.length === 0) return null;
 
@@ -186,6 +213,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
               key={a.agentId}
               agent={a.agent as Agent}
               projectId={projectId}
+              providerConfigured={configuredProviders.has((a.agent as Agent).botConfig?.provider ?? "")}
               compact={isSidebar}
             />
           ))}
