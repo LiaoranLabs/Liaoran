@@ -13,7 +13,7 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const COLLAPSE_LINE_THRESHOLD = 25;
 
@@ -318,6 +318,8 @@ export function AgentTaskLogFeed({
   const logs = stored.length >= live.length ? stored : live;
   const isActive = status === "running" || status === "pending";
 
+  const feedEntries = useMemo(() => groupToolLogs(logs), [logs]);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -376,16 +378,16 @@ export function AgentTaskLogFeed({
           </div>
         ) : (
           <div>
-            {groupToolLogs(logs).map((entry, i) => (
+            {feedEntries.map((entry) => (
               entry.type === "tool" ? (
                 <ToolCallBlock
-                  key={`log-${i}`}
+                  key={`tool-${entry.call.step}`}
                   call={entry.call}
                   result={entry.result}
                   defaultExpanded={defaultToolExpanded}
                 />
               ) : (
-                <TerminalLine key={`log-${i}`} entry={entry.entry} />
+                <TerminalLine key={`line-${entry.entry.step}`} entry={entry.entry} />
               )
             ))}
             {userMessages.map((msg, i) => (
