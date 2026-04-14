@@ -329,9 +329,6 @@ export default function ProjectSettingsPage() {
       <Card className="border-destructive/30">
         <CardHeader>
           <CardTitle className="text-destructive">Danger Zone</CardTitle>
-          <CardDescription>
-            Irreversible actions that affect the entire project.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           {project.archivedAt ? (
