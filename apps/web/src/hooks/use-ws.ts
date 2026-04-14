@@ -70,7 +70,6 @@ const EVENT_QUERY_MAP: Record<string, string[]> = {
   "board.":   ["boards"],
   "project.": ["projects"],
   "comment.": ["comments"],
-  "notification": ["notifications"],
   "agent.":   ["agent-tasks", "cards", "lists", "boards", "projects"],
 };
 
