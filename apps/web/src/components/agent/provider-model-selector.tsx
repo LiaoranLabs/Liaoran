@@ -149,11 +149,8 @@ export function ProviderModelSelector({
   };
 
   const oauthConfigured = oauthStatus?.configured ?? false;
-  const isConfigured = isOAuth
-    ? oauthConfigured
-    : isApiKey
-      ? !!providerSettings?.[provider as keyof typeof providerSettings]?.configured
-      : isOllama;
+  const currentProviderSettings = providerSettings?.[provider] as { configured?: boolean; maskedKey?: string; baseUrl?: string } | undefined;
+  const isApiKeyConfigured = isApiKey && !!currentProviderSettings?.configured;
 
   return (
     <>
@@ -208,10 +205,10 @@ export function ProviderModelSelector({
       {isApiKey && (
         <div className="flex flex-col gap-2">
           <Label>{apiKeyConfig.label}</Label>
-          {providerSettings?.[provider as keyof typeof providerSettings]?.configured ? (
+          {isApiKeyConfigured ? (
             <div className="flex items-center gap-2">
               <div className="flex-1 rounded-md border border-input bg-[rgba(255,255,255,0.02)] px-3 py-2 text-sm text-muted-foreground">
-                {(providerSettings[provider as keyof typeof providerSettings] as any)?.maskedKey ?? "Configured"}
+                {currentProviderSettings?.maskedKey ?? "Configured"}
               </div>
               <Button
                 type="button"
