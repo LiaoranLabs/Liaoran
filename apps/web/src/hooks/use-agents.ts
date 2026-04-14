@@ -104,7 +104,10 @@ export function useUpdateAgent(projectId?: string) {
       const qs = scopedProjectId ? `?projectId=${scopedProjectId}` : "";
       return api.patch<Agent>(`/agents/${id}${qs}`, data);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["project-agents"] });
+    },
   });
 }
 
