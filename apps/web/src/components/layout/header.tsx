@@ -23,6 +23,7 @@ import { signOut, useSession } from "@/lib/auth";
 import { useNotifications } from "@/hooks/use-notifications";
 import { Bell, LogOut, Menu, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
+import { Link } from "react-router";
 
 export function Header() {
   const { data: session } = useSession();
@@ -41,10 +42,10 @@ export function Header() {
           </TooltipTrigger>
           <TooltipContent>Toggle sidebar</TooltipContent>
         </Tooltip>
-        <div className="flex items-center gap-2">
+        <Link to="/projects" className="flex items-center gap-2 transition-opacity hover:opacity-80">
           <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
           <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
-        </div>
+        </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Popover>
