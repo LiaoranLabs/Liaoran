@@ -1,10 +1,12 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
+import { type Agent } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
+import { AgentFormDialog } from "@/components/project/agent-team-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Bot, ChevronDown, ChevronUp, Loader2,
-  LayoutList, MessageSquare,
+  LayoutList, MessageSquare, Settings,
 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -78,13 +80,16 @@ function CardRow({ card, compact = false }: { card: AgentCard; compact?: boolean
 
 function AgentRow({
   agent,
+  projectId,
   compact = false,
 }: {
-  agent: { id: string; name: string };
+  agent: Agent;
+  projectId: string;
   compact?: boolean;
 }) {
   const { boardId } = useParams();
   const openNewChat = useUiStore((s) => s.openNewChat);
+  const [editOpen, setEditOpen] = useState(false);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
 
   const activeCards = assignedCards.filter((c) => c.status !== "done");
@@ -133,7 +138,25 @@ function AgentRow({
             <MessageSquare className="h-3.5 w-3.5" />
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="shrink-0"
+          onClick={() => setEditOpen(true)}
+          title="Agent settings"
+        >
+          <Settings className="h-3.5 w-3.5" />
+        </Button>
       </div>
+      {editOpen && (
+        <AgentFormDialog
+          agent={agent}
+          projectId={projectId}
+          mode="edit"
+          open
+          onOpenChange={(open) => { if (!open) setEditOpen(false); }}
+        />
+      )}
 
       {/* Assigned cards */}
       {activeCards.length > 0 && (
@@ -178,7 +201,8 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
           {assignments.map((a) => (
             <AgentRow
               key={a.agentId}
-              agent={{ id: a.agentId, name: a.agent.name }}
+              agent={a.agent as Agent}
+              projectId={projectId}
               compact={isSidebar}
             />
           ))}
