@@ -220,9 +220,12 @@ export function Sidebar() {
         <div className="p-3">
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
+              <Link
+                to="/projects"
+                className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d] transition-colors hover:text-[#d0d6e0]"
+              >
                 Projects
-              </span>
+              </Link>
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <Tooltip>
                   <TooltipTrigger asChild>
