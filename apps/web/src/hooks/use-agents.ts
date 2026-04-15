@@ -170,6 +170,14 @@ export function useAgentTasks(cardId: string) {
   });
 }
 
+export function useAgentTasksByAgent(agentId: string) {
+  return useQuery({
+    queryKey: ["agent-tasks-by-agent", agentId],
+    queryFn: () => api.get<AgentTask[]>(`/agents/tasks?agentId=${agentId}`),
+    enabled: !!agentId,
+  });
+}
+
 export function useStopAgentTask() {
   const queryClient = useQueryClient();
   return useMutation({

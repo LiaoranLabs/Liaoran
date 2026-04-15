@@ -13,7 +13,7 @@ import {
   LayoutList, MessageSquare, Settings,
 } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
@@ -94,6 +94,7 @@ function AgentRow({
   compact?: boolean;
 }) {
   const { boardId } = useParams();
+  const navigate = useNavigate();
   const openNewChat = useUiStore((s) => s.openNewChat);
   const [editOpen, setEditOpen] = useState(false);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
@@ -111,9 +112,12 @@ function AgentRow({
         : "bg-muted-foreground/40";
 
   return (
-    <div className={`rounded-md border overflow-hidden ${
-      providerConfigured ? "border-border bg-background" : "border-orange-500/40 bg-orange-500/5"
-    }`}>
+    <div
+      className={`rounded-md border overflow-hidden cursor-pointer transition-colors hover:bg-muted/50 ${
+        providerConfigured ? "border-border bg-background" : "border-orange-500/40 bg-orange-500/5"
+      }`}
+      onClick={() => navigate(`/projects/${projectId}/agents/${agent.id}`)}
+    >
       {/* Header */}
       <div className="flex items-center gap-1.5 px-2 py-1.5">
         <div className="relative shrink-0">
@@ -132,7 +136,7 @@ function AgentRow({
           <span className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full border border-background ${statusColor}`} />
         </div>
         <span className={`flex-1 min-w-0 truncate text-[13px] font-[510] ${!providerConfigured ? "text-orange-400" : ""}`}>{agent.name}</span>
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
           {boardId && (
             <Button
               variant="ghost"
