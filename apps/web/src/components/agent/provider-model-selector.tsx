@@ -32,6 +32,42 @@ interface ProviderInfo {
   keyPlaceholder?: string;
 }
 
+function TestModelButton({
+  provider,
+  model,
+  testModel,
+  testResult,
+  setTestResult,
+}: {
+  provider: string;
+  model: string;
+  testModel: ReturnType<typeof useTestModel>;
+  testResult: { ok: boolean; response?: string; error?: string } | null;
+  setTestResult: (r: { ok: boolean; response?: string; error?: string } | null) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="shrink-0"
+      disabled={testModel.isPending}
+      onClick={async () => {
+        setTestResult(null);
+        try {
+          const result = await testModel.mutateAsync({ provider, model });
+          setTestResult(result);
+        } catch (err) {
+          setTestResult({ ok: false, error: err instanceof Error ? err.message : "Test failed" });
+        }
+      }}
+    >
+      {testModel.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Check className="mr-1 size-3" />}
+      Test
+    </Button>
+  );
+}
+
 interface ProviderModelSelectorProps {
   provider: string;
   onProviderChange: (p: string) => void;
@@ -267,55 +303,38 @@ export function ProviderModelSelector({
             </Button>
           </div>
         ) : !provider || isError || !models || models.length === 0 ? (
-          <Input
-            placeholder={provider ? "e.g., model-name" : "Select a provider first"}
-            value={model}
-            onChange={(e) => onModelChange(e.target.value)}
-            disabled={!provider}
-            required
-          />
-        ) : (
-          <Select value={model || undefined} onValueChange={onModelChange}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select a model" />
-            </SelectTrigger>
-            <SelectContent>
-              {models.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-
-        {/* Test button — verify model works with a minimal LLM call */}
-        {provider && model && (
-          <div className="flex items-center gap-2 mt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={testModel.isPending}
-              onClick={async () => {
-                setTestResult(null);
-                try {
-                  const result = await testModel.mutateAsync({ provider, model });
-                  setTestResult(result);
-                } catch (err) {
-                  setTestResult({ ok: false, error: err instanceof Error ? err.message : "Test failed" });
-                }
-              }}
-            >
-              {testModel.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Check className="mr-1 size-3" />}
-              Test
-            </Button>
-            {testResult && (
-              <span className={`text-xs ${testResult.ok ? "text-emerald-500" : "text-destructive"}`}>
-                {testResult.ok ? `Model responded: "${testResult.response}"` : testResult.error}
-              </span>
-            )}
+          <div className="flex gap-2">
+            <Input
+              placeholder={provider ? "e.g., model-name" : "Select a provider first"}
+              value={model}
+              onChange={(e) => onModelChange(e.target.value)}
+              disabled={!provider}
+              required
+              className="flex-1"
+            />
+            {provider && model && <TestModelButton provider={provider} model={model} testModel={testModel} testResult={testResult} setTestResult={setTestResult} />}
           </div>
+        ) : (
+          <div className="flex gap-2">
+            <Select value={model || undefined} onValueChange={onModelChange}>
+              <SelectTrigger className="flex-1">
+                <SelectValue placeholder="Select a model" />
+              </SelectTrigger>
+              <SelectContent>
+                {models.map((m) => (
+                  <SelectItem key={m.id} value={m.id}>
+                    {m.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {model && <TestModelButton provider={provider} model={model} testModel={testModel} testResult={testResult} setTestResult={setTestResult} />}
+          </div>
+        )}
+        {testResult && (
+          <p className={`text-xs ${testResult.ok ? "text-emerald-500" : "text-destructive"}`}>
+            {testResult.ok ? `Model responded: "${testResult.response}"` : testResult.error}
+          </p>
         )}
       </div>
     </>
