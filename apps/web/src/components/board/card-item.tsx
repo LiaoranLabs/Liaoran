@@ -1,3 +1,4 @@
+import { parseUTC } from "@/lib/utils";
 import type { Card } from "@liaoran/shared";
 import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
@@ -155,7 +156,7 @@ export function CardItem({ card }: { card: Card }) {
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
           <Calendar className="h-3 w-3" />
-          {new Date(card.dueDate).toLocaleDateString()}
+          {parseUTC(card.dueDate).toLocaleDateString()}
         </div>
       )}
     </div>

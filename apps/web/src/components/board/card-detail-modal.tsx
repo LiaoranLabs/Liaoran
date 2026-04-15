@@ -1,3 +1,4 @@
+import { parseUTC } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -127,8 +128,8 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                     </Badge>
                     <span className="text-xs text-muted-foreground">
                       {task.startedAt
-                        ? `Started ${new Date(task.startedAt).toLocaleString()}`
-                        : `Queued ${new Date(task.createdAt).toLocaleString()}`}
+                        ? `Started ${parseUTC(task.startedAt).toLocaleString()}`
+                        : `Queued ${parseUTC(task.createdAt).toLocaleString()}`}
                     </span>
                   </div>
                   {task.summary && (
@@ -821,7 +822,7 @@ export function CardDetailModal() {
                           </button>
                         )}
                         <span className="text-xs text-muted-foreground">
-                          {new Date(comment.createdAt).toLocaleString()}
+                          {parseUTC(comment.createdAt).toLocaleString()}
                         </span>
                       </div>
                       <MarkdownViewer

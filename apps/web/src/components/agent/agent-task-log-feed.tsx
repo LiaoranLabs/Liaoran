@@ -1,3 +1,4 @@
+import { parseUTC } from "@/lib/utils";
 import { DiffView, FileContentView } from "@/components/agent/diff-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -139,7 +140,7 @@ function ToolResultBlock({
 }
 
 function formatTimestamp(timestamp: string): string {
-  return new Date(timestamp).toLocaleTimeString("en-US", {
+  return parseUTC(timestamp).toLocaleTimeString("en-US", {
     hour12: false,
     hour: "2-digit",
     minute: "2-digit",
@@ -243,7 +244,7 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
 }
 
 function UserMessageLine({ text, timestamp }: { text: string; timestamp: string }) {
-  const ts = new Date(timestamp).toLocaleTimeString("en-US", {
+  const ts = parseUTC(timestamp).toLocaleTimeString("en-US", {
     hour12: false,
     hour: "2-digit",
     minute: "2-digit",

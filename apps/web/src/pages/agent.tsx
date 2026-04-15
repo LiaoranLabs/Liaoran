@@ -18,6 +18,7 @@ import {
   useAvailableTools,
   useAgentTasksByAgent,
 } from "@/hooks/use-agents";
+import { parseUTC } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import {
   ArrowLeft,
@@ -130,7 +131,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 function formatRelativeTime(dateStr: string): string {
   const now = Date.now();
-  const then = new Date(dateStr).getTime();
+  const then = parseUTC(dateStr).getTime();
   const diff = now - then;
   const mins = Math.floor(diff / 60000);
   if (mins < 1) return "just now";
@@ -139,6 +140,10 @@ function formatRelativeTime(dateStr: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
+}
+
+function formatLocalTime(dateStr: string): string {
+  return parseUTC(dateStr).toLocaleString();
 }
 
 function TaskRow({ task }: { task: AgentTask }) {
@@ -176,7 +181,7 @@ function TaskRow({ task }: { task: AgentTask }) {
         <Badge variant="outline" className="text-[10px] shrink-0">
           {STATUS_LABEL[task.status] ?? task.status}
         </Badge>
-        <span className="text-[11px] text-muted-foreground shrink-0">
+        <span className="text-[11px] text-muted-foreground shrink-0" title={formatLocalTime(task.createdAt)}>
           {formatRelativeTime(task.createdAt)}
         </span>
       </div>

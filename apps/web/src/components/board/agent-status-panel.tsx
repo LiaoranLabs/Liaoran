@@ -1,7 +1,6 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { type Agent, useProviders } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
-import { AgentFormDialog } from "@/components/project/agent-team-list";
 import { Button } from "@/components/ui/button";
 import {
   Tooltip,
@@ -10,7 +9,7 @@ import {
 } from "@/components/ui/tooltip";
 import {
   AlertTriangle, Bot, ChevronDown, ChevronUp,
-  LayoutList, MessageSquare, Settings,
+  LayoutList, MessageSquare,
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
@@ -96,7 +95,6 @@ function AgentRow({
   const { boardId } = useParams();
   const navigate = useNavigate();
   const openNewChat = useUiStore((s) => s.openNewChat);
-  const [editOpen, setEditOpen] = useState(false);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
 
   const activeCards = assignedCards.filter((c) => c.status !== "done");
@@ -136,8 +134,8 @@ function AgentRow({
           <span className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full border border-background ${statusColor}`} />
         </div>
         <span className={`flex-1 min-w-0 truncate text-[13px] font-[510] ${!providerConfigured ? "text-orange-400" : ""}`}>{agent.name}</span>
-        <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
-          {boardId && (
+        {boardId && (
+          <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
             <Button
               variant="ghost"
               size="icon-xs"
@@ -146,26 +144,9 @@ function AgentRow({
             >
               <MessageSquare className="h-3 w-3" />
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => setEditOpen(true)}
-            title="Agent settings"
-          >
-            <Settings className="h-3 w-3" />
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
-      {editOpen && (
-        <AgentFormDialog
-          agent={agent}
-          projectId={projectId}
-          mode="edit"
-          open
-          onOpenChange={(open) => { if (!open) setEditOpen(false); }}
-        />
-      )}
 
       {/* Assigned cards */}
       {activeCards.length > 0 && (
