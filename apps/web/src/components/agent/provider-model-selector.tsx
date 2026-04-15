@@ -16,6 +16,7 @@ import {
   useUpdateProviderSettings,
   useDeleteProviderSettings,
   useOAuthStatus,
+  useTestModel,
   useOAuthLogin,
   useOAuthLogout,
 } from "@/hooks/use-agents";
@@ -65,6 +66,8 @@ export function ProviderModelSelector({
   const [userCode, setUserCode] = useState("");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [connectResult, setConnectResult] = useState<{ ok: boolean; error?: string; modelCount?: number } | null>(null);
+  const testModel = useTestModel();
+  const [testResult, setTestResult] = useState<{ ok: boolean; response?: string; error?: string } | null>(null);
 
   // Base URL state (e.g. Ollama)
   const [ollamaUrl, setOllamaUrl] = useState("");
@@ -73,6 +76,7 @@ export function ProviderModelSelector({
   useEffect(() => {
     setApiKeyInput("");
     setConnectResult(null);
+    setTestResult(null);
     setOllamaUrl("");
   }, [provider]);
 
@@ -329,6 +333,35 @@ export function ProviderModelSelector({
               ))}
             </SelectContent>
           </Select>
+        )}
+
+        {/* Test button — verify model works with a minimal LLM call */}
+        {provider && model && (
+          <div className="flex items-center gap-2 mt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={testModel.isPending}
+              onClick={async () => {
+                setTestResult(null);
+                try {
+                  const result = await testModel.mutateAsync({ provider, model });
+                  setTestResult(result);
+                } catch (err) {
+                  setTestResult({ ok: false, error: err instanceof Error ? err.message : "Test failed" });
+                }
+              }}
+            >
+              {testModel.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Check className="mr-1 size-3" />}
+              Test
+            </Button>
+            {testResult && (
+              <span className={`text-xs ${testResult.ok ? "text-emerald-500" : "text-destructive"}`}>
+                {testResult.ok ? `Model responded: "${testResult.response}"` : testResult.error}
+              </span>
+            )}
+          </div>
         )}
       </div>
     </>

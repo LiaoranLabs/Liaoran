@@ -258,6 +258,13 @@ export function useTestProvider() {
   });
 }
 
+export function useTestModel() {
+  return useMutation({
+    mutationFn: (data: { provider: string; model: string }) =>
+      api.post<{ ok: boolean; response?: string; error?: string }>("/ai/test-model", data),
+  });
+}
+
 /** Generic OAuth hooks — work for any OAuth provider (openai-codex, github-copilot, etc.) */
 
 export function useOAuthStatus(provider: string) {
