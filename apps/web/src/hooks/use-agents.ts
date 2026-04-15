@@ -1,20 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-const AGENT_POLL_INTERVAL_MS = 3000;
-
-function isActiveTaskStatus(status: AgentTask["status"] | undefined): boolean {
-  return status === "pending" || status === "running";
-}
-
-function getAgentTaskRefetchInterval(data: AgentTask | AgentTask[] | undefined): number | false {
-  if (!data) return AGENT_POLL_INTERVAL_MS;
-  if (Array.isArray(data)) {
-    return data.some((task) => isActiveTaskStatus(task.status)) ? AGENT_POLL_INTERVAL_MS : false;
-  }
-  return isActiveTaskStatus(data.status) ? AGENT_POLL_INTERVAL_MS : false;
-}
-
 interface BotConfig {
   provider: "ollama" | "claude" | "openai" | "openrouter" | "openai-codex" | "github-copilot";
   model: string;
@@ -171,8 +157,7 @@ export function useAgentTaskLogs(taskId: string) {
     queryFn: () =>
       api.get<AgentTask & { logs: AgentStepLog[] }>(`/agents/tasks/${taskId}`),
     enabled: !!taskId,
-    placeholderData: (previousData) => previousData,
-    refetchInterval: (query) => getAgentTaskRefetchInterval(query.state.data),
+    refetchInterval: 3000,
   });
 }
 
@@ -181,8 +166,7 @@ export function useAgentTasks(cardId: string) {
     queryKey: ["agent-tasks", cardId],
     queryFn: () => api.get<AgentTask[]>(`/agents/tasks?cardId=${cardId}`),
     enabled: !!cardId,
-    placeholderData: (previousData) => previousData,
-    refetchInterval: (query) => getAgentTaskRefetchInterval(query.state.data),
+    refetchInterval: 3000, // Poll every 3s to get live updates
   });
 }
 
@@ -191,8 +175,6 @@ export function useAgentTasksByAgent(agentId: string) {
     queryKey: ["agent-tasks-by-agent", agentId],
     queryFn: () => api.get<AgentTask[]>(`/agents/tasks?agentId=${agentId}`),
     enabled: !!agentId,
-    placeholderData: (previousData) => previousData,
-    refetchInterval: (query) => getAgentTaskRefetchInterval(query.state.data),
   });
 }
 
