@@ -1,5 +1,4 @@
 import { parseUTC } from "@/lib/utils";
-import { DiffView, FileContentView } from "@/components/agent/diff-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
@@ -18,15 +17,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const COLLAPSE_LINE_THRESHOLD = 25;
 
+const KANBAN_TOOL_LABELS: Record<string, (args: Record<string, unknown>) => string> = {
+  board_view: () => "view board",
+  project_view: () => "view project",
+  card_create: (a) => `create card${a.name ? ` "${a.name}"` : ""}`,
+  card_update: (a) => `update card${a.name ? ` "${a.name}"` : ""}`,
+  card_comment: () => "add comment",
+  list_create: (a) => `create list${a.name ? ` "${a.name}"` : ""}`,
+  list_update: (a) => `update list${a.name ? ` "${a.name}"` : ""}`,
+};
+
 function formatCommand(entry: AgentStepLog): string {
   const args = entry.args ?? {};
+
+  const kanbanFmt = entry.toolName ? KANBAN_TOOL_LABELS[entry.toolName] : undefined;
+  if (kanbanFmt) return kanbanFmt(args);
+
   const parts: string[] = [];
 
   for (const [key, value] of Object.entries(args)) {
     const str = typeof value === "string" ? value : JSON.stringify(value);
-    if (str.length > 200) {
-      parts.push(`${key}="${str.slice(0, 80)}..." (${str.length} chars)`);
-    } else if (str.includes(" ") || str.includes("\n")) {
+    if (str.includes(" ") || str.includes("\n")) {
       parts.push(`${key}="${str}"`);
     } else {
       parts.push(str);
@@ -114,7 +125,7 @@ function ToolResultBlock({
 
   return (
     <div className="pl-[4.5rem]">
-      <pre className={`whitespace-pre-wrap break-all ${isError ? "text-red-400" : "text-zinc-400"}`}>
+      <pre className={`${kanban ? "whitespace-pre overflow-x-auto" : "whitespace-pre-wrap break-all"} ${isError ? "text-red-400" : "text-zinc-400"}`}>
         {kanban
           ? visibleLines.map((line, i) => <div key={i}>{colorizeKanbanOutput(line)}</div>)
           : visibleLines.join("\n")}
@@ -148,23 +159,6 @@ function formatTimestamp(timestamp: string): string {
   });
 }
 
-function renderToolPreview(entry: AgentStepLog) {
-  const filePath = entry.args?.path;
-
-  if (entry.toolName === "file_edit") {
-    const oldText = entry.args?.old_string;
-    const newText = entry.args?.new_string;
-    if (typeof filePath === "string" && typeof oldText === "string" && typeof newText === "string") {
-      return <DiffView filePath={filePath} oldText={oldText} newText={newText} />;
-    }
-  }
-
-  if (entry.toolName === "file_write" && typeof filePath === "string" && typeof entry.args?.content === "string") {
-    return <FileContentView filePath={filePath} content={entry.args.content} />;
-  }
-
-  return null;
-}
 
 function ToolCallBlock({
   call,
@@ -177,31 +171,28 @@ function ToolCallBlock({
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const ts = formatTimestamp(call.timestamp);
-  const preview = renderToolPreview(call);
   const resultText = result?.result ?? "";
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
-  const hasDetails = Boolean(preview) || hasResultOutput;
 
   return (
     <div className="mt-2">
       <button
         type="button"
-        className={`flex w-full items-start gap-2 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
+        className={`flex w-full items-start gap-2 text-left ${hasResultOutput ? "cursor-pointer" : "cursor-default"}`}
         onClick={() => {
-          if (hasDetails) setExpanded((value) => !value);
+          if (hasResultOutput) setExpanded((value) => !value);
         }}
       >
         <span className="select-none text-zinc-600">{ts}</span>
         <span className="select-none text-green-500">$</span>
         <span className="text-blue-400">{call.toolName}</span>
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">{formatCommand(call)}</span>
-        {hasDetails && (
+        {hasResultOutput && (
           expanded
             ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
             : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
         )}
       </button>
-      {expanded && preview && <div className="mt-2 pl-[4.5rem]">{preview}</div>}
       {expanded && result && (
         hasResultOutput ? (
           <ToolResultBlock
