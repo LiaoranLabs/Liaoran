@@ -1,4 +1,10 @@
 import { parseUTC } from "@/lib/utils";
+import {
+  formatCommand,
+  shouldFoldByDefault,
+  renderCustomResult,
+  getResultFormat,
+} from "@/components/agent/tools/index";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
@@ -17,93 +23,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const COLLAPSE_LINE_THRESHOLD = 25;
 
-const KANBAN_TOOL_LABELS: Record<string, (args: Record<string, unknown>) => string> = {
-  board_view: () => "view board",
-  project_view: () => "view project",
-  card_create: (a) => `create card${a.name ? ` "${a.name}"` : ""}`,
-  card_update: (a) => `update card${a.name ? ` "${a.name}"` : ""}`,
-  card_comment: () => "add comment",
-  list_create: (a) => `create list${a.name ? ` "${a.name}"` : ""}`,
-  list_update: (a) => `update list${a.name ? ` "${a.name}"` : ""}`,
-};
-
-function formatCommand(entry: AgentStepLog): string {
-  const args = entry.args ?? {};
-
-  const kanbanFmt = entry.toolName ? KANBAN_TOOL_LABELS[entry.toolName] : undefined;
-  if (kanbanFmt) return kanbanFmt(args);
-
-  const parts: string[] = [];
-
-  for (const [key, value] of Object.entries(args)) {
-    const str = typeof value === "string" ? value : JSON.stringify(value);
-    if (str.includes(" ") || str.includes("\n")) {
-      parts.push(`${key}="${str}"`);
-    } else {
-      parts.push(str);
-    }
-  }
-
-  return parts.length > 0 ? parts.join(" ") : "(no args)";
-}
-
-function colorizeKanbanOutput(line: string): React.ReactNode {
-  if (/^[─═]{2,}/.test(line)) {
-    return <span className="font-semibold text-purple-400">{line}</span>;
-  }
-  if (line.startsWith("✔")) {
-    return <span className="text-green-400">{line}</span>;
-  }
-  if (line.includes("✖")) {
-    return <span className="text-red-400">{line}</span>;
-  }
-  if (/^\s+[○◎▶✖✔]/.test(line)) {
-    const match = line.match(/^(\s+)([○◎▶✖✔])\s(.+)$/);
-    if (match) {
-      const iconColor: Record<string, string> = {
-        "○": "text-zinc-500",
-        "◎": "text-cyan-400",
-        "▶": "text-yellow-400",
-        "✖": "text-red-400",
-        "✔": "text-green-400",
-      };
-      return (
-        <span>
-          <span>{match[1]}</span>
-          <span className={iconColor[match[2]] ?? "text-zinc-400"}>{match[2]}</span>
-          <span className="text-zinc-200"> {match[3]}</span>
-        </span>
-      );
-    }
-  }
-  if (/^\s+(id|status|assignee|assigned|labels|Boards|Members|Agents):/.test(line)) {
-    const match = line.match(/^(\s+)([\w]+):\s*(.*)$/);
-    if (match) {
-      return (
-        <span>
-          <span>{match[1]}</span>
-          <span className="text-zinc-500">{match[2]}:</span>
-          <span className="text-zinc-400"> {match[3]}</span>
-        </span>
-      );
-    }
-  }
-  if (/^\s+[←→]/.test(line)) {
-    return <span className="text-orange-400/80">{line}</span>;
-  }
-  if (/^\s+•/.test(line)) {
-    return <span className="text-zinc-400">{line}</span>;
-  }
-  return <span>{line}</span>;
-}
-
-function isKanbanOutput(result: string, toolName?: string): boolean {
-  if (toolName && /^(board_view|project_view|card_create|card_update|card_comment|list_create|list_update)$/.test(toolName)) {
-    return true;
-  }
-  return /^[─═]{2,}|^\s+[○◎▶✖✔]/.test(result);
-}
-
 function ToolResultBlock({
   result,
   isError,
@@ -116,18 +35,18 @@ function ToolResultBlock({
   defaultExpanded: boolean;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const { colorizeLine, preserveFormatting } = getResultFormat(toolName);
   const lines = result.split("\n");
   const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
-  const kanban = isKanbanOutput(result, toolName);
 
   const visibleLines = isLong && !expanded ? lines.slice(0, COLLAPSE_LINE_THRESHOLD) : lines;
   const hiddenCount = lines.length - COLLAPSE_LINE_THRESHOLD;
 
   return (
     <div className="pl-[4.5rem]">
-      <pre className={`${kanban ? "whitespace-pre overflow-x-auto" : "whitespace-pre-wrap break-all"} ${isError ? "text-red-400" : "text-zinc-400"}`}>
-        {kanban
-          ? visibleLines.map((line, i) => <div key={i}>{colorizeKanbanOutput(line)}</div>)
+      <pre className={`${preserveFormatting ? "whitespace-pre overflow-x-auto" : "whitespace-pre-wrap break-all"} ${isError ? "text-red-400" : "text-zinc-400"}`}>
+        {colorizeLine
+          ? visibleLines.map((line, i) => <div key={i}>{colorizeLine(line)}</div>)
           : visibleLines.join("\n")}
       </pre>
       {isLong && !expanded && (
@@ -169,31 +88,36 @@ function ToolCallBlock({
   result?: AgentStepLog;
   defaultExpanded: boolean;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const customView = renderCustomResult(call);
+  const [expanded, setExpanded] = useState(shouldFoldByDefault(call.toolName) ? false : defaultExpanded);
   const ts = formatTimestamp(call.timestamp);
   const resultText = result?.result ?? "";
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
+  const hasDetails = hasResultOutput || !!customView;
 
   return (
     <div className="mt-2">
       <button
         type="button"
-        className={`flex w-full items-start gap-2 text-left ${hasResultOutput ? "cursor-pointer" : "cursor-default"}`}
+        className={`flex w-full items-start gap-2 text-left ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
         onClick={() => {
-          if (hasResultOutput) setExpanded((value) => !value);
+          if (hasDetails) setExpanded((value) => !value);
         }}
       >
         <span className="select-none text-zinc-600">{ts}</span>
         <span className="select-none text-green-500">$</span>
         <span className="text-blue-400">{call.toolName}</span>
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">{formatCommand(call)}</span>
-        {hasResultOutput && (
+        {hasDetails && (
           expanded
             ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
             : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
         )}
       </button>
-      {expanded && result && (
+      {expanded && customView && (
+        <div className="mt-2 pl-[4.5rem]">{customView}</div>
+      )}
+      {expanded && !customView && result && (
         hasResultOutput ? (
           <ToolResultBlock
             result={resultText}
