@@ -36,7 +36,6 @@ function TestModelButton({
   provider,
   model,
   testModel,
-  testResult,
   setTestResult,
 }: {
   provider: string;
@@ -104,22 +103,25 @@ export function ProviderModelSelector({
   const testModel = useTestModel();
   const [testResult, setTestResult] = useState<{ ok: boolean; response?: string; error?: string } | null>(null);
 
-  // Base URL state (e.g. Ollama)
-  const [ollamaUrl, setOllamaUrl] = useState("");
+  // Base URL state (for base-url auth providers)
+  const [baseUrlInput, setBaseUrlInput] = useState("");
 
   // Reset input states when provider changes
   useEffect(() => {
     setApiKeyInput("");
     setTestResult(null);
-    setOllamaUrl("");
+    setBaseUrlInput("");
   }, [provider]);
+
+  const currentProviderSettings = providerSettings?.[provider] as { configured?: boolean; maskedKey?: string; baseUrl?: string } | undefined;
+  const isApiKeyConfigured = isApiKey && !!currentProviderSettings?.configured;
 
   // Load existing base URL from settings
   useEffect(() => {
-    if (isBaseUrl && providerSettings?.ollama?.baseUrl) {
-      setOllamaUrl(providerSettings.ollama.baseUrl);
+    if (isBaseUrl && currentProviderSettings?.baseUrl) {
+      setBaseUrlInput(currentProviderSettings.baseUrl);
     }
-  }, [isBaseUrl, providerSettings]);
+  }, [isBaseUrl, currentProviderSettings]);
 
   // Show all providers — they can all be configured via UI
   const availableProviders = providers ?? [];
@@ -158,10 +160,15 @@ export function ProviderModelSelector({
   const saveApiKey = async () => {
     if (!apiKeyInput.trim()) return;
     try {
-      await updateSettings.mutateAsync({ provider, apiKey: apiKeyInput.trim() });
-      setApiKeyInput("");
-    } catch {
-      // silently fail — Test button will surface errors
+      const res = await updateSettings.mutateAsync({ provider, apiKey: apiKeyInput.trim() });
+      if (res.ok) {
+        setApiKeyInput("");
+        setTestResult(null);
+      } else {
+        setTestResult({ ok: false, error: res.error ?? "Failed to save API key" });
+      }
+    } catch (err) {
+      setTestResult({ ok: false, error: err instanceof Error ? err.message : "Failed to save API key" });
     }
   };
 
@@ -170,20 +177,23 @@ export function ProviderModelSelector({
     onModelChange("");
   };
 
-  const saveOllamaUrl = async () => {
+  const saveBaseUrl = async () => {
     try {
-      await updateSettings.mutateAsync({
-        provider: "ollama",
-        baseUrl: ollamaUrl.trim() || "http://localhost:11434",
+      const res = await updateSettings.mutateAsync({
+        provider,
+        baseUrl: baseUrlInput.trim() || undefined,
       });
-    } catch {
-      // silently fail — Test button will surface errors
+      if (!res.ok) {
+        setTestResult({ ok: false, error: res.error ?? `Failed to connect to ${providerInfo?.label ?? provider}` });
+      } else {
+        setTestResult(null);
+      }
+    } catch (err) {
+      setTestResult({ ok: false, error: err instanceof Error ? err.message : `Failed to connect to ${providerInfo?.label ?? provider}` });
     }
   };
 
   const oauthConfigured = oauthStatus?.configured ?? false;
-  const currentProviderSettings = providerSettings?.[provider] as { configured?: boolean; maskedKey?: string; baseUrl?: string } | undefined;
-  const isApiKeyConfigured = isApiKey && !!currentProviderSettings?.configured;
 
   return (
     <>
@@ -206,16 +216,16 @@ export function ProviderModelSelector({
         </Select>
       </div>
 
-      {/* Ollama host config */}
+      {/* Base URL config (e.g. Ollama) */}
       {isBaseUrl && (
         <div className="flex flex-col gap-2">
-          <Label>Ollama Host</Label>
+          <Label>{providerInfo?.label ?? provider} Host</Label>
           <Input
             placeholder="http://localhost:11434"
-            value={ollamaUrl}
-            onChange={(e) => setOllamaUrl(e.target.value)}
-            onBlur={saveOllamaUrl}
-            onKeyDown={(e) => { if (e.key === "Enter") saveOllamaUrl(); }}
+            value={baseUrlInput}
+            onChange={(e) => setBaseUrlInput(e.target.value)}
+            onBlur={saveBaseUrl}
+            onKeyDown={(e) => { if (e.key === "Enter") saveBaseUrl(); }}
           />
         </div>
       )}
@@ -279,18 +289,21 @@ export function ProviderModelSelector({
         <Label>Model</Label>
         {isOAuth && oauthConfigured ? (
           <div className="flex flex-col gap-2">
-            <Select value={model || undefined} onValueChange={onModelChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a model" />
-              </SelectTrigger>
-              <SelectContent>
-                {(models ?? []).map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2">
+              <Select value={model || undefined} onValueChange={onModelChange}>
+                <SelectTrigger className="flex-1">
+                  <SelectValue placeholder="Select a model" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(models ?? []).map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {model && <TestModelButton provider={provider} model={model} testModel={testModel} testResult={testResult} setTestResult={setTestResult} />}
+            </div>
             <Button
               type="button"
               variant="ghost"
@@ -333,7 +346,7 @@ export function ProviderModelSelector({
         )}
         {testResult && (
           <p className={`text-xs ${testResult.ok ? "text-emerald-500" : "text-destructive"}`}>
-            {testResult.ok ? `Model responded: "${testResult.response}"` : testResult.error}
+            {testResult.ok ? `Model responded: "${testResult.response}"` : (testResult.error || "Unknown error")}
           </p>
         )}
       </div>
