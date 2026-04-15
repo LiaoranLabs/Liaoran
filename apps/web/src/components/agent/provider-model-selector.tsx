@@ -65,7 +65,6 @@ export function ProviderModelSelector({
   const [polling, setPolling] = useState(false);
   const [userCode, setUserCode] = useState("");
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [connectResult, setConnectResult] = useState<{ ok: boolean; error?: string; modelCount?: number } | null>(null);
   const testModel = useTestModel();
   const [testResult, setTestResult] = useState<{ ok: boolean; response?: string; error?: string } | null>(null);
 
@@ -75,7 +74,6 @@ export function ProviderModelSelector({
   // Reset input states when provider changes
   useEffect(() => {
     setApiKeyInput("");
-    setConnectResult(null);
     setTestResult(null);
     setOllamaUrl("");
   }, [provider]);
@@ -121,43 +119,29 @@ export function ProviderModelSelector({
     onModelChange("");
   };
 
-  const handleApiKeyConnect = async () => {
+  const saveApiKey = async () => {
     if (!apiKeyInput.trim()) return;
     try {
-      const result = await updateSettings.mutateAsync({
-        provider,
-        apiKey: apiKeyInput.trim(),
-      });
-      setConnectResult(result);
-      if (result.ok) {
-        setApiKeyInput("");
-      }
-    } catch (err) {
-      setConnectResult({
-        ok: false,
-        error: err instanceof Error ? err.message : "Connection failed",
-      });
+      await updateSettings.mutateAsync({ provider, apiKey: apiKeyInput.trim() });
+      setApiKeyInput("");
+    } catch {
+      // silently fail — Test button will surface errors
     }
   };
 
   const handleApiKeyDisconnect = async () => {
     await deleteSettings.mutateAsync(provider);
-    setConnectResult(null);
     onModelChange("");
   };
 
-  const handleOllamaConnect = async () => {
+  const saveOllamaUrl = async () => {
     try {
-      const result = await updateSettings.mutateAsync({
+      await updateSettings.mutateAsync({
         provider: "ollama",
         baseUrl: ollamaUrl.trim() || "http://localhost:11434",
       });
-      setConnectResult(result);
-    } catch (err) {
-      setConnectResult({
-        ok: false,
-        error: err instanceof Error ? err.message : "Connection failed",
-      });
+    } catch {
+      // silently fail — Test button will surface errors
     }
   };
 
@@ -190,27 +174,13 @@ export function ProviderModelSelector({
       {isBaseUrl && (
         <div className="flex flex-col gap-2">
           <Label>Ollama Host</Label>
-          <div className="flex gap-2">
-            <Input
-              placeholder="http://localhost:11434"
-              value={ollamaUrl}
-              onChange={(e) => { setOllamaUrl(e.target.value); setConnectResult(null); }}
-              className="flex-1"
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleOllamaConnect}
-              disabled={updateSettings.isPending}
-            >
-              {updateSettings.isPending ? <Loader2 className="size-4 animate-spin" /> : "Connect"}
-            </Button>
-          </div>
-          {connectResult && (
-            <p className={`text-xs ${connectResult.ok ? "text-emerald-500" : "text-destructive"}`}>
-              {connectResult.ok ? `Connected — ${connectResult.modelCount} models found` : connectResult.error}
-            </p>
-          )}
+          <Input
+            placeholder="http://localhost:11434"
+            value={ollamaUrl}
+            onChange={(e) => setOllamaUrl(e.target.value)}
+            onBlur={saveOllamaUrl}
+            onKeyDown={(e) => { if (e.key === "Enter") saveOllamaUrl(); }}
+          />
         </div>
       )}
 
@@ -234,30 +204,14 @@ export function ProviderModelSelector({
               </Button>
             </div>
           ) : (
-            <>
-              <div className="flex gap-2">
-                <Input
-                  type="password"
-                  placeholder={providerInfo?.keyPlaceholder ?? "sk-..."}
-                  value={apiKeyInput}
-                  onChange={(e) => { setApiKeyInput(e.target.value); setConnectResult(null); }}
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleApiKeyConnect}
-                  disabled={updateSettings.isPending || !apiKeyInput.trim()}
-                >
-                  {updateSettings.isPending ? <Loader2 className="size-4 animate-spin" /> : "Connect"}
-                </Button>
-              </div>
-              {connectResult && (
-                <p className={`text-xs ${connectResult.ok ? "text-emerald-500" : "text-destructive"}`}>
-                  {connectResult.ok ? `Connected — ${connectResult.modelCount} models available` : connectResult.error}
-                </p>
-              )}
-            </>
+            <Input
+              type="password"
+              placeholder={providerInfo?.keyPlaceholder ?? "sk-..."}
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              onBlur={saveApiKey}
+              onKeyDown={(e) => { if (e.key === "Enter") saveApiKey(); }}
+            />
           )}
         </div>
       )}
