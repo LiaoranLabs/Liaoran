@@ -52,6 +52,11 @@
 }
 
 /* Inter Variable with Linear's OpenType features */
+html, body {
+  height: 100%;
+  overflow: hidden;
+}
+
 body {
   font-family: var(--font-sans);
   font-feature-settings: "cv01", "ss03";
