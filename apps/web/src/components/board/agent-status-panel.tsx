@@ -134,8 +134,11 @@ function AgentRow({
           <span className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full border border-background ${statusColor}`} />
         </div>
         <span className={`flex-1 min-w-0 truncate text-[13px] font-[510] ${!providerConfigured ? "text-orange-400" : ""}`}>{agent.name}</span>
-        {boardId && (
-          <div className="flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="flex h-7 w-7 shrink-0 items-center justify-center"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {boardId ? (
             <Button
               variant="ghost"
               size="icon-xs"
@@ -144,8 +147,8 @@ function AgentRow({
             >
               <MessageSquare className="h-3 w-3" />
             </Button>
-          </div>
-        )}
+          ) : null}
+        </div>
       </div>
 
       {/* Assigned cards */}
