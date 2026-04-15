@@ -1,5 +1,7 @@
 import { useSession } from "@/lib/auth";
+import { posthog } from "@/lib/posthog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useEffect } from "react";
 import { Navigate, Outlet } from "react-router";
 
 function LoadingScreen() {
@@ -15,6 +17,15 @@ function LoadingScreen() {
 
 function ProtectedRoute() {
   const { data: session, isPending } = useSession();
+
+  useEffect(() => {
+    if (session?.user) {
+      posthog.identify(session.user.id, {
+        name: session.user.name,
+        email: session.user.email,
+      });
+    }
+  }, [session?.user?.id]);
 
   if (isPending) return <LoadingScreen />;
   if (!session) return <Navigate to="/login" replace />;

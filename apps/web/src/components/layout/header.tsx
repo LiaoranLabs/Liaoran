@@ -14,6 +14,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { signOut, useSession } from "@/lib/auth";
+import { posthog } from "@/lib/posthog";
 import { LogOut, Menu, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link } from "react-router";
@@ -59,7 +60,7 @@ export function Header() {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() =>
-                signOut().then(() => window.location.assign("/login"))
+                signOut().then(() => { posthog.reset(); window.location.assign("/login"); })
               }
             >
               <LogOut className="h-4 w-4" />

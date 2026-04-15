@@ -12,7 +12,10 @@ import AgentsPage from "./pages/agents";
 import AgentPage from "./pages/agent";
 
 import { GuestRoute, ProtectedRoute } from "./router";
+import { initPostHog } from "./lib/posthog";
 import "./styles/globals.css";
+
+initPostHog();
 
 const queryClient = new QueryClient({
   defaultOptions: {
