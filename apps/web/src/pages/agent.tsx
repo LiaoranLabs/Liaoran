@@ -146,8 +146,15 @@ function formatLocalTime(dateStr: string): string {
   return parseUTC(dateStr).toLocaleString();
 }
 
-function TaskRow({ task }: { task: AgentTask }) {
-  const [expanded, setExpanded] = useState(false);
+function TaskRow({
+  task,
+  expanded,
+  onToggle,
+}: {
+  task: AgentTask;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
   return (
@@ -156,7 +163,7 @@ function TaskRow({ task }: { task: AgentTask }) {
         <button
           type="button"
           className="flex flex-1 min-w-0 items-center gap-2 text-left"
-          onClick={() => setExpanded(!expanded)}
+          onClick={onToggle}
         >
           {expanded ? (
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -219,6 +226,7 @@ function TaskRow({ task }: { task: AgentTask }) {
 
 function AgentActivityFeed({ agentId }: { agentId: string }) {
   const { data: tasks, isLoading } = useAgentTasksByAgent(agentId);
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   if (isLoading) {
     return (
@@ -242,7 +250,12 @@ function AgentActivityFeed({ agentId }: { agentId: string }) {
   return (
     <div className="space-y-2">
       {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} />
+        <TaskRow
+          key={task.id}
+          task={task}
+          expanded={expandedTaskId === task.id}
+          onToggle={() => setExpandedTaskId((current) => (current === task.id ? null : task.id))}
+        />
       ))}
     </div>
   );

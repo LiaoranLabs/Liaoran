@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
 import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
+import { mergeAgentTaskLogs } from "./agent-task-log-feed.helpers";
 import {
   ChevronDown,
   ChevronRight,
@@ -307,7 +308,7 @@ export function AgentTaskLogFeed({
 
   const live = liveLogs ?? [];
   const stored = storedLogs ?? [];
-  const logs = stored.length >= live.length ? stored : live;
+  const logs = useMemo(() => mergeAgentTaskLogs(stored, live), [stored, live]);
   const isActive = status === "running" || status === "pending";
 
   const feedEntries = useMemo(() => groupToolLogs(logs), [logs]);
