@@ -22,7 +22,6 @@ function ProtectedRoute() {
     if (session?.user) {
       posthog.identify(session.user.id, {
         name: session.user.name,
-        email: session.user.email,
       });
     }
   }, [session?.user?.id]);

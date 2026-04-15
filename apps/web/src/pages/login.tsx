@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 
-const LOCAL_DOMAIN = "local.liaoran.app";
+const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
 
 export default function LoginPage() {
@@ -22,7 +22,8 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
-    const email = `${name.toLowerCase().replace(/\s+/g, "-")}@${LOCAL_DOMAIN}`;
+    const slug = name.toLowerCase().replace(/[@\s]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/^-|-$/g, "") || "user";
+    const email = `${slug}@${LOCAL_DOMAIN}`;
 
     // Try sign in first
     const result = await signIn.email({ email, password: LOCAL_PASSWORD });
