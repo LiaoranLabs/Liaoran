@@ -9,7 +9,7 @@ on:
       platforms:
         description: 'Platforms to build (comma-separated: mac,linux,win)'
         required: false
-        default: 'mac,linux'
+        default: 'mac,linux,win'
 
 permissions:
   contents: write
@@ -83,7 +83,7 @@ jobs:
           if-no-files-found: warn
 
   build-win:
-    if: contains(github.event.inputs.platforms || 'mac,linux,win', 'win') || startsWith(github.ref, 'refs/tags/')
+    if: contains(github.event.inputs.platforms || 'mac,linux,win', 'win') || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -111,8 +111,8 @@ jobs:
           if-no-files-found: warn
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [build-mac, build-linux]
+    if: startsWith(github.ref, 'refs/tags/') && !failure() && !cancelled()
+    needs: [build-mac, build-linux, build-win]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
