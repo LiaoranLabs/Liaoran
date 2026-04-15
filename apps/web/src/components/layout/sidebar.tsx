@@ -216,7 +216,7 @@ export function Sidebar() {
           <span className="h-10 w-px rounded-full bg-border/80" />
         </div>
       )}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="p-3">
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
@@ -302,7 +302,7 @@ export function Sidebar() {
             ))}
           </div>
           {projectId && (
-            <div className="mb-4 overflow-hidden">
+            <div className="mb-4">
               <AgentStatusPanel projectId={projectId} variant="sidebar" />
             </div>
           )}

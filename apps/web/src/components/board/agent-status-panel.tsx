@@ -179,7 +179,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
   const isSidebar = variant === "sidebar";
 
   return (
-    <div className={isSidebar ? "w-full overflow-hidden" : "flex flex-col border-l border-border bg-background/50"}>
+    <div className={isSidebar ? "w-full" : "flex flex-col border-l border-border bg-background/50"}>
       <div
         className={`flex cursor-pointer items-center gap-2 ${isSidebar ? "px-2" : "px-3"} py-2 ${isSidebar ? "" : "border-b border-border"}`}
         onClick={() => setCollapsed(!collapsed)}
@@ -195,7 +195,7 @@ export function AgentStatusPanel({ projectId, variant = "panel" }: { projectId: 
         )}
       </div>
       {!collapsed && (
-        <div className={isSidebar ? "space-y-1.5 mt-1 overflow-hidden" : "w-64 overflow-y-auto p-2 space-y-2"}>
+        <div className={isSidebar ? "space-y-1.5 mt-1" : "w-64 overflow-y-auto p-2 space-y-2"}>
           {assignments.map((a) => (
             <AgentRow
               key={a.agentId}
