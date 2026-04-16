@@ -41,6 +41,9 @@ export interface ProviderInfo {
   name: string;
   label: string;
   configured: boolean;
+  auth: string;
+  keyLabel?: string;
+  keyPlaceholder?: string;
 }
 
 export function useProviders() {

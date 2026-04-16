@@ -13,6 +13,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { Badge } from "@/components/ui/badge";
+import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { TemplateFormDialog } from "@/pages/agents";
 import { useUiStore } from "@/stores/ui";
 import { Archive, FolderKanban, Plus } from "lucide-react";
 import { useState } from "react";
@@ -42,6 +44,7 @@ export default function ProjectsPage() {
   const createProject = useCreateProject();
   const [name, setName] = useState("");
   const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
+  const [templateCreateOpen, setTemplateCreateOpen] = useState(false);
   const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -89,17 +92,10 @@ export default function ProjectsPage() {
         {isLoading ? (
           <ProjectsLoading />
         ) : projects?.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
-            <FolderKanban className="mb-4 h-10 w-10 text-muted-foreground" />
-            <p className="mb-2 text-lg font-medium">No projects yet</p>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Create your first project to get started.
-            </p>
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              New Project
-            </Button>
-          </div>
+          <>
+            <OnboardingWizard onOpenCreateTemplate={() => setTemplateCreateOpen(true)} />
+            <TemplateFormDialog open={templateCreateOpen} onOpenChange={setTemplateCreateOpen} />
+          </>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {projects?.map((project) => (

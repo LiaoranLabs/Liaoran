@@ -89,7 +89,7 @@ function ToolSelector({
  * Unified create/edit dialog for agent templates.
  * Pass `template` to edit, omit to create.
  */
-function TemplateFormDialog({
+export function TemplateFormDialog({
   template,
   open,
   onOpenChange,
