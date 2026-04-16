@@ -107,7 +107,7 @@ function ToolCallBlock({
         <span className="select-none text-zinc-600">{ts}</span>
         <span className="select-none text-green-500">$</span>
         <span className="text-blue-400">{call.toolName}</span>
-        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">{formatCommand(call)}</span>
+        <span className="min-w-0 flex-1 truncate text-green-300">{formatCommand(call)}</span>
         {hasDetails && (
           expanded
             ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
