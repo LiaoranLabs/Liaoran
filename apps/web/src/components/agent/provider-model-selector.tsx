@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -80,6 +81,7 @@ export function ProviderModelSelector({
   model,
   onModelChange,
 }: ProviderModelSelectorProps) {
+  const queryClient = useQueryClient();
   const { data: providers } = useProviders();
   const { data: providerSettings } = useProviderSettings();
   const { data: models, isError } = useProviderModels(provider);
@@ -133,6 +135,7 @@ export function ProviderModelSelector({
       const result = await refetchOAuthStatus();
       if (result.data?.configured) {
         setPolling(false);
+        queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
       }
     }, 2000);
     return () => clearInterval(interval);
