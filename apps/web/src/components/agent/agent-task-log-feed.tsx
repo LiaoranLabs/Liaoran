@@ -21,50 +21,26 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const COLLAPSE_LINE_THRESHOLD = 25;
-
 function ToolResultBlock({
   result,
   isError,
   toolName,
-  defaultExpanded,
 }: {
   result: string;
   isError: boolean;
   toolName?: string;
-  defaultExpanded: boolean;
+  defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(defaultExpanded);
   const { colorizeLine, preserveFormatting } = getResultFormat(toolName);
   const lines = result.split("\n");
-  const isLong = lines.length > COLLAPSE_LINE_THRESHOLD;
-
-  const visibleLines = isLong && !expanded ? lines.slice(0, COLLAPSE_LINE_THRESHOLD) : lines;
-  const hiddenCount = lines.length - COLLAPSE_LINE_THRESHOLD;
 
   return (
     <div className="pl-[4.5rem]">
       <pre className={`${preserveFormatting ? "whitespace-pre overflow-x-auto" : "whitespace-pre-wrap break-all"} ${isError ? "text-red-400" : "text-zinc-400"}`}>
         {colorizeLine
-          ? visibleLines.map((line, i) => <div key={i}>{colorizeLine(line)}</div>)
-          : visibleLines.join("\n")}
+          ? lines.map((line, i) => <div key={i}>{colorizeLine(line)}</div>)
+          : lines.join("\n")}
       </pre>
-      {isLong && !expanded && (
-        <button
-          onClick={() => setExpanded(true)}
-          className="mt-1 text-xs text-zinc-500 transition-colors hover:text-zinc-300"
-        >
-          … +{hiddenCount} lines (click to expand)
-        </button>
-      )}
-      {isLong && expanded && (
-        <button
-          onClick={() => setExpanded(false)}
-          className="mt-1 text-xs text-zinc-500 transition-colors hover:text-zinc-300"
-        >
-          (collapse)
-        </button>
-      )}
     </div>
   );
 }
@@ -107,7 +83,7 @@ function ToolCallBlock({
         <span className="select-none text-zinc-600">{ts}</span>
         <span className="select-none text-green-500">$</span>
         <span className="text-blue-400">{call.toolName}</span>
-        <span className="min-w-0 flex-1 truncate text-green-300">{formatCommand(call)}</span>
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">{formatCommand(call)}</span>
         {hasDetails && (
           expanded
             ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />

@@ -9,7 +9,7 @@ export const navigate: ToolRenderer = {
   ...base,
   formatCommand: (a) => {
     const url = typeof a.url === "string" ? a.url : "";
-    try { return `navigate ${new URL(url).hostname}`; } catch { return url ? `navigate ${url.slice(0, 40)}` : "navigate"; }
+    try { return `navigate ${new URL(url).hostname}`; } catch { return url ? `navigate ${url}` : "navigate"; }
   },
 };
 
@@ -27,7 +27,7 @@ export const type_: ToolRenderer = {
   ...base,
   formatCommand: (a) => {
     const ref = typeof a.ref === "string" ? a.ref : "";
-    const text = typeof a.text === "string" ? (a.text.length > 20 ? a.text.slice(0, 17) + "..." : a.text) : "";
+    const text = typeof a.text === "string" ? a.text : "";
     return `type ${ref} "${text}"`.trim();
   },
 };
@@ -62,6 +62,6 @@ export const console_: ToolRenderer = {
   ...base,
   formatCommand: (a) => {
     const js = typeof a.javascript === "string" ? a.javascript : "";
-    return js ? `console ${js.length > 30 ? js.slice(0, 27) + "..." : js}` : "console";
+    return js ? `console ${js}` : "console";
   },
 };

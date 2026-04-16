@@ -6,7 +6,7 @@ export const renderer: ToolRenderer = {
     try {
       return `fetch ${new URL(url).hostname}`;
     } catch {
-      return url ? `fetch ${url.slice(0, 40)}` : "fetch";
+      return url ? `fetch ${url}` : "fetch";
     }
   },
   foldByDefault: true,
