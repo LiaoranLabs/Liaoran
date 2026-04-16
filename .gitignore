@@ -60,6 +60,7 @@ workspaces/
 .gstack/
 .agents/
 .npm/
+.liaoran/
 linear.app/
 docs
 tasks
