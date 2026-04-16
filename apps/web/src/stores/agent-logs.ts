@@ -22,13 +22,15 @@ interface AgentLogState {
   runningCardIds: Set<string>;
   /** Card IDs where the agent failed, with error and agentId */
   failedCards: Map<string, { error: string; agentId: string }>;
+  /** cardId → { taskId, agentId } for accessing logs from cards */
+  cardTaskMap: Map<string, { taskId: string; agentId: string }>;
 
   addLog: (taskId: string, entry: AgentStepLog) => void;
   openTerminal: (taskId: string) => void;
   closeTerminal: () => void;
   clearLogs: (taskId: string) => void;
   markCardPending: (cardId: string) => void;
-  markCardRunning: (cardId: string) => void;
+  markCardRunning: (cardId: string, taskId: string, agentId: string) => void;
   markCardStopped: (cardId: string) => void;
   markCardFailed: (cardId: string, error: string, agentId: string) => void;
   clearCardFailed: (cardId: string) => void;
@@ -41,6 +43,7 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
   pendingCardIds: new Set(),
   runningCardIds: new Set(),
   failedCards: new Map(),
+  cardTaskMap: new Map(),
 
   addLog: (taskId, entry) =>
     set((s) => ({
@@ -69,7 +72,7 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       next.add(cardId);
       return { pendingCardIds: next };
     }),
-  markCardRunning: (cardId) =>
+  markCardRunning: (cardId, taskId, agentId) =>
     set((s) => {
       const nextPending = new Set(s.pendingCardIds);
       nextPending.delete(cardId);
@@ -77,7 +80,9 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       nextRunning.add(cardId);
       const nextFailed = new Map(s.failedCards);
       nextFailed.delete(cardId);
-      return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed };
+      const nextMap = new Map(s.cardTaskMap);
+      nextMap.set(cardId, { taskId, agentId });
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed, cardTaskMap: nextMap };
     }),
   markCardStopped: (cardId) =>
     set((s) => {
@@ -85,7 +90,9 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       nextPending.delete(cardId);
       const nextRunning = new Set(s.runningCardIds);
       nextRunning.delete(cardId);
-      return { pendingCardIds: nextPending, runningCardIds: nextRunning };
+      const nextMap = new Map(s.cardTaskMap);
+      nextMap.delete(cardId);
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning, cardTaskMap: nextMap };
     }),
   markCardFailed: (cardId, error, agentId) =>
     set((s) => {
@@ -104,5 +111,5 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       return { failedCards: nextFailed };
     }),
   resetAgentStatus: () =>
-    set({ pendingCardIds: new Set(), runningCardIds: new Set(), failedCards: new Map() }),
+    set({ pendingCardIds: new Set(), runningCardIds: new Set(), failedCards: new Map(), cardTaskMap: new Map() }),
 }));

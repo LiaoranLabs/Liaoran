@@ -56,8 +56,12 @@ import {
   UserPlus,
   Users,
   XCircle,
+  CheckSquare,
+  Plus,
+  Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
+import type { ChecklistItem } from "@liaoran/shared";
 import { useParams } from "react-router";
 
 function formatTokens(count: number): string {
@@ -70,6 +74,133 @@ function TaskLogs({ taskId }: { taskId: string }) {
   return (
     <div className="overflow-hidden rounded-md border border-zinc-800 bg-[#09090f]">
       <AgentTaskLogFeed taskId={taskId} className="max-h-[28rem]" defaultToolExpanded={false} />
+    </div>
+  );
+}
+
+function parseChecklist(value: string | null | undefined): ChecklistItem[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function CardChecklistEditor({
+  card,
+  updateCard,
+  isLocked,
+}: {
+  card: { id: string; checklist?: string | null };
+  updateCard: { mutate: (params: { cardId: string; checklist: string | null }) => void };
+  isLocked: boolean;
+}) {
+  const items = parseChecklist(card.checklist);
+  const [newItemText, setNewItemText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const doneCount = items.filter((i) => i.done).length;
+
+  function save(updated: ChecklistItem[]) {
+    updateCard.mutate({
+      cardId: card.id,
+      checklist: updated.length > 0 ? JSON.stringify(updated) : null,
+    });
+  }
+
+  function toggleItem(itemId: string) {
+    save(items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)));
+  }
+
+  function addItem() {
+    const text = newItemText.trim();
+    if (!text) return;
+    save([...items, { id: crypto.randomUUID(), text, done: false }]);
+    setNewItemText("");
+    setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function removeItem(itemId: string) {
+    save(items.filter((i) => i.id !== itemId));
+  }
+
+  return (
+    <div className="space-y-2">
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        <CheckSquare className="h-4 w-4" />
+        Checklist
+        {items.length > 0 && (
+          <span className="text-xs text-muted-foreground">
+            {doneCount}/{items.length}
+          </span>
+        )}
+      </h3>
+
+      {items.length > 0 && (
+        <>
+          <div className="h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#10b981] transition-all duration-500"
+              style={{ width: `${(doneCount / items.length) * 100}%` }}
+            />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]"
+              >
+                <input
+                  type="checkbox"
+                  checked={item.done}
+                  onChange={() => toggleItem(item.id)}
+                  disabled={isLocked}
+                  className="h-4 w-4 rounded border-white/20 bg-transparent accent-[#10b981] cursor-pointer disabled:cursor-not-allowed"
+                />
+                <span
+                  className={`flex-1 text-sm ${item.done ? "text-muted-foreground line-through" : ""}`}
+                >
+                  {item.text}
+                </span>
+                {!isLocked && (
+                  <button
+                    className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-opacity"
+                    onClick={() => removeItem(item.id)}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {!isLocked && (
+        <div className="flex items-center gap-2">
+          <input
+            ref={inputRef}
+            type="text"
+            value={newItemText}
+            onChange={(e) => setNewItemText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") addItem();
+            }}
+            placeholder="Add an item..."
+            className="flex-1 rounded-md border border-border bg-transparent px-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring/30"
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={addItem}
+            disabled={!newItemText.trim()}
+          >
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -671,6 +802,9 @@ export function CardDetailModal() {
             </div>
           )}
         </div>
+
+        {/* Checklist */}
+        <CardChecklistEditor card={card} updateCard={updateCard} isLocked={isLocked} />
 
         <Separator />
 

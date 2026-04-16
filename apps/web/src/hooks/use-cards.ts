@@ -54,6 +54,7 @@ export function useUpdateCard() {
       dueDate?: Date | null;
       status?: "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done";
       assigneeId?: string | null;
+      checklist?: string | null;
       blockerReason?: string | null;
       archived?: boolean;
     }) => api.patch<Card>(`/cards/${cardId}`, data),

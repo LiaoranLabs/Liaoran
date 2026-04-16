@@ -140,6 +140,13 @@ export type List = z.infer<typeof ListSchema>;
 export const CardKind = z.enum(["work", "execution", "chat"]);
 export type CardKind = z.infer<typeof CardKind>;
 
+export const ChecklistItemSchema = z.object({
+  id: z.string(),
+  text: z.string().min(1).max(500),
+  done: z.boolean(),
+});
+export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
+
 export const CardSchema = z.object({
   id: z.string().uuid(),
   listId: z.string().uuid(),
@@ -151,6 +158,7 @@ export const CardSchema = z.object({
   dueDate: z.coerce.date().nullable(),
   status: z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done"]).default("draft"),
   assigneeId: z.string().uuid().nullable().optional(),
+  checklist: z.string().nullable().optional(),
   blocks: z.string().nullable().optional(),
   blockedBy: z.string().nullable().optional(),
   blockerReason: z.string().nullable().optional(),
@@ -267,6 +275,7 @@ export const UpdateCardInput = z.object({
   dueDate: z.coerce.date().nullable().optional(),
   status: CardStatus.optional(),
   assigneeId: z.string().nullable().optional(),
+  checklist: z.string().nullable().optional(),
   blocks: z.string().nullable().optional(),
   blockedBy: z.string().nullable().optional(),
   blockerReason: z.string().nullable().optional(),

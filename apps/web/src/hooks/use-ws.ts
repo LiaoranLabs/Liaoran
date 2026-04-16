@@ -98,7 +98,7 @@ function handleMessage(
   if (msg.type === "agent.queued") {
     useAgentLogStore.getState().markCardPending(msg.cardId);
   } else if (msg.type === "agent.started") {
-    useAgentLogStore.getState().markCardRunning(msg.cardId);
+    useAgentLogStore.getState().markCardRunning(msg.cardId, msg.taskId, msg.agentId);
   } else if (msg.type === "agent.completed") {
     useAgentLogStore.getState().markCardStopped(msg.cardId);
   } else if (msg.type === "agent.failed") {

@@ -157,6 +157,11 @@ label, [data-slot="label"] {
   animation: fade-in-up 200ms ease-out;
 }
 
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,
