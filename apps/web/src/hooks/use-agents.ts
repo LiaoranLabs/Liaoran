@@ -178,6 +178,7 @@ export function useAgentTasksByAgent(agentId: string) {
     queryKey: ["agent-tasks-by-agent", agentId],
     queryFn: () => api.get<AgentTask[]>(`/agents/tasks?agentId=${agentId}`),
     enabled: !!agentId,
+    refetchInterval: 5000,
   });
 }
 
@@ -242,7 +243,7 @@ export function useUpdateProviderSettings() {
       api.put<{ ok: boolean; modelCount?: number; error?: string }>(`/ai/provider-settings/${provider}`, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["provider-settings"] });
-      queryClient.invalidateQueries({ queryKey: ["providers"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
       queryClient.invalidateQueries({ queryKey: ["provider-models"] });
     },
   });
@@ -255,7 +256,7 @@ export function useDeleteProviderSettings() {
       api.delete(`/ai/provider-settings/${provider}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["provider-settings"] });
-      queryClient.invalidateQueries({ queryKey: ["providers"] });
+      queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
     },
   });
 }
