@@ -2,12 +2,15 @@ import { parseUTC } from "@/lib/utils";
 import type { Card, ChecklistItem } from "@liaoran/shared";
 import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
 import { useUpdateCard } from "@/hooks/use-cards";
+import { useProjectUsers } from "@/hooks/use-users";
 import { useUiStore } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useAgents } from "@/hooks/use-agents";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Clock, Calendar, Link2, RotateCw, Check, Loader2, CheckSquare } from "lucide-react";
+import { useParams } from "react-router";
+import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, Check, Loader2, CheckSquare } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
 
 function parseJsonArray(value: string | null | undefined): string[] {
@@ -61,23 +64,50 @@ function CardChecklist({ card }: { card: Card }) {
       </div>
       <div className="flex flex-col gap-0.5">
         {items.map((item) => (
-          <label
+          <div
             key={item.id}
-            className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.03] cursor-pointer"
+            className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.03]"
             onClick={(e) => e.stopPropagation()}
           >
-            <input
-              type="checkbox"
+            <Checkbox
+              size="sm"
               checked={item.done}
               onChange={() => toggleItem(item.id)}
-              className="h-3 w-3 rounded border-white/20 bg-transparent accent-[#10b981] cursor-pointer"
             />
             <span className={item.done ? "text-[#62666d] line-through" : "text-[#8a8f98]"}>
               {item.text}
             </span>
-          </label>
+          </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function CardMembers({ memberIds }: { memberIds: string[] }) {
+  const { projectId } = useParams();
+  const { data: users = [] } = useProjectUsers(projectId ?? "");
+
+  if (memberIds.length === 0) return null;
+
+  const members = memberIds
+    .map((id) => users.find((u) => u.id === id))
+    .filter((u): u is NonNullable<typeof u> => !!u);
+
+  if (members.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {members.map((u) => (
+        <span
+          key={u.id}
+          title={u.name}
+          className="inline-flex items-center gap-1 shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[#d0d6e0]"
+        >
+          {u.isBot && <Bot className="h-2.5 w-2.5 text-primary" />}
+          {u.name}
+        </span>
+      ))}
     </div>
   );
 }
@@ -188,7 +218,7 @@ function AgentBadge({ cardId }: { cardId: string }) {
   );
 }
 
-export function CardItem({ card }: { card: Card }) {
+export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
   const blockedByIds = parseJsonArray(card.blockedBy);
   const blocksIds = parseJsonArray(card.blocks);
@@ -234,7 +264,7 @@ export function CardItem({ card }: { card: Card }) {
       {/* Title row */}
       <p className="text-sm font-[510] leading-[1.4] text-[#d0d6e0] line-clamp-2">{card.name}</p>
 
-      {/* Meta row: status dot + tags + agent badge */}
+      {/* Meta row: status dot + tags + agent badge + members */}
       <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
         <span
           className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
@@ -259,6 +289,7 @@ export function CardItem({ card }: { card: Card }) {
         {card.archivedAt && (
           <span className="text-[10px] text-muted-foreground">(archived)</span>
         )}
+        <CardMembers memberIds={card.memberIds ?? []} />
       </div>
 
       {/* Blocker reason */}

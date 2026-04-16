@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   useAddCardMember,
   useCard,
@@ -152,12 +153,10 @@ function CardChecklistEditor({
                 key={item.id}
                 className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]"
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={item.done}
                   onChange={() => toggleItem(item.id)}
                   disabled={isLocked}
-                  className="h-4 w-4 rounded border-white/20 bg-transparent accent-[#10b981] cursor-pointer disabled:cursor-not-allowed"
                 />
                 <span
                   className={`flex-1 text-sm ${item.done ? "text-muted-foreground line-through" : ""}`}

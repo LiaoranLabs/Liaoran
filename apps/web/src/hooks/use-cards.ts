@@ -7,7 +7,7 @@ type CardWithMembers = Card & { memberIds: string[] };
 export function useCards(listId: string) {
   return useQuery({
     queryKey: ["cards", { listId }],
-    queryFn: () => api.get<Card[]>(`/cards?listId=${listId}`),
+    queryFn: () => api.get<CardWithMembers[]>(`/cards?listId=${listId}`),
     enabled: !!listId,
   });
 }
