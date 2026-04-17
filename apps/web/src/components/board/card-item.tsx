@@ -83,7 +83,13 @@ function CardChecklist({ card }: { card: Card }) {
   );
 }
 
-function CardMembers({ memberIds }: { memberIds: string[] }) {
+function CardMembers({
+  memberIds,
+  activeAgentId,
+}: {
+  memberIds: string[];
+  activeAgentId?: string | null;
+}) {
   const { projectId } = useParams();
   const { data: users = [] } = useProjectUsers(projectId ?? "");
 
@@ -97,16 +103,20 @@ function CardMembers({ memberIds }: { memberIds: string[] }) {
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {members.map((u) => (
-        <span
-          key={u.id}
-          title={u.name}
-          className="inline-flex items-center gap-1 shrink-0 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[#d0d6e0]"
-        >
-          {u.isBot && <Bot className="h-2.5 w-2.5 text-primary" />}
-          {u.name}
-        </span>
-      ))}
+      {members.map((u) => {
+        const isActiveAgent = u.id === activeAgentId;
+
+        return (
+          <span
+            key={u.id}
+            title={isActiveAgent ? `${u.name} is currently working` : u.name}
+            className={`inline-flex items-center gap-1 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${isActiveAgent ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40" : "bg-white/[0.05] text-[#d0d6e0]"}`}
+          >
+            {u.isBot && <Bot className={`h-2.5 w-2.5 ${isActiveAgent ? "text-amber-300" : "text-primary"}`} />}
+            {u.name}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -270,7 +280,10 @@ export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
         {card.archivedAt && (
           <span className="text-[10px] text-muted-foreground">(archived)</span>
         )}
-        <CardMembers memberIds={card.memberIds ?? []} />
+        <CardMembers
+          memberIds={card.memberIds ?? []}
+          activeAgentId={isAgentRunning ? card.assigneeId : null}
+        />
       </div>
 
       {/* Blocker reason */}
