@@ -127,6 +127,7 @@ export const en: TranslationDictionary = {
   "board.labels": "Labels",
   "board.addLabel": "Add label...",
   "board.comments": "Comments",
+  "board.unreadComments": "Unread comments",
   "board.replyHere": "Reply here",
   "board.writeComment": "Write a comment…",
   "board.unknown": "Unknown",

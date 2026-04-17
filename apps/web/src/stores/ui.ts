@@ -20,6 +20,9 @@ type UiState = {
   closeNewChat: () => void;
   locale: Locale;
   setLocale: (locale: Locale) => void;
+  cardReadAtByUser: Record<string, Record<string, string>>;
+  markCardRead: (userId: string, cardId: string, readAt?: string) => void;
+  getCardReadAt: (userId: string, cardId: string) => string | null;
 };
 
 function getInitialLocale(): Locale {
@@ -29,7 +32,7 @@ function getInitialLocale(): Locale {
 
 export const useUiStore = create<UiState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       sidebarOpen: true,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       cardDetailId: null,
@@ -42,10 +45,30 @@ export const useUiStore = create<UiState>()(
       closeNewChat: () => set({ pendingChat: null }),
       locale: getInitialLocale(),
       setLocale: (locale) => set({ locale }),
+      cardReadAtByUser: {},
+      markCardRead: (userId, cardId, readAt) =>
+        set((state) => {
+          const currentReadAt = state.cardReadAtByUser[userId]?.[cardId];
+          const nextReadAt = readAt ?? new Date().toISOString();
+          if (currentReadAt && currentReadAt >= nextReadAt) {
+            return state;
+          }
+          return {
+            cardReadAtByUser: {
+              ...state.cardReadAtByUser,
+              [userId]: {
+                ...(state.cardReadAtByUser[userId] ?? {}),
+                [cardId]: nextReadAt,
+              },
+            },
+          };
+        }),
+      getCardReadAt: (userId, cardId) =>
+        get().cardReadAtByUser[userId]?.[cardId] ?? null,
     }),
     {
       name: "liaoran-ui",
-      partialize: (state) => ({ locale: state.locale }),
+      partialize: (state) => ({ locale: state.locale, cardReadAtByUser: state.cardReadAtByUser }),
       merge: (persistedState, currentState) => ({
         ...currentState,
         locale:
@@ -55,6 +78,14 @@ export const useUiStore = create<UiState>()(
           typeof persistedState.locale === "string"
             ? resolveLocale(persistedState.locale)
             : currentState.locale,
+        cardReadAtByUser:
+          typeof persistedState === "object" &&
+          persistedState &&
+          "cardReadAtByUser" in persistedState &&
+          typeof persistedState.cardReadAtByUser === "object" &&
+          persistedState.cardReadAtByUser
+            ? persistedState.cardReadAtByUser as Record<string, Record<string, string>>
+            : currentState.cardReadAtByUser,
       }),
     },
   ),

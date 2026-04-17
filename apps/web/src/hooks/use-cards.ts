@@ -2,7 +2,11 @@ import type { Card } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-type CardWithMembers = Card & { memberIds: string[] };
+export type CardWithMembers = Card & {
+  memberIds: string[];
+  latestCommentAt?: string | null;
+  latestCommentUserId?: string | null;
+};
 
 export function useCards(listId: string) {
   return useQuery({

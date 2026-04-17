@@ -136,6 +136,7 @@ export const messageKeys = [
   "board.labels",
   "board.addLabel",
   "board.comments",
+  "board.unreadComments",
   "board.replyHere",
   "board.writeComment",
   "board.unknown",

@@ -127,6 +127,7 @@ export const zhCN: TranslationDictionary = {
   "board.labels": "标签",
   "board.addLabel": "添加标签...",
   "board.comments": "评论",
+  "board.unreadComments": "未读评论",
   "board.replyHere": "在此回复",
   "board.writeComment": "写一条评论…",
   "board.unknown": "未知",

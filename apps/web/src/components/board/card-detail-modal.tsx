@@ -48,6 +48,7 @@ import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { ContextMeter } from "@/components/agent/context-meter";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
+import { useSession } from "@/lib/auth";
 import {
   Bot,
   CheckCircle2,
@@ -525,8 +526,10 @@ function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?
 export function CardDetailModal() {
   const { projectId } = useParams();
   const { t, locale } = useI18n();
+  const { data: session } = useSession();
   const cardDetailId = useUiStore((s) => s.cardDetailId);
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
+  const markCardRead = useUiStore((s) => s.markCardRead);
   const { data: card } = useCard(cardDetailId ?? "");
   const { data: tasks = [] } = useAgentTasks(cardDetailId ?? "");
   const { data: comments = [] } = useComments(cardDetailId ?? "");
@@ -552,6 +555,12 @@ export function CardDetailModal() {
     setCommentText("");
     setForceRunError("");
   }, [cardDetailId]);
+
+  useEffect(() => {
+    if (!cardDetailId || !session?.user?.id || comments.length === 0) return;
+    const latestComment = comments[0];
+    markCardRead(session.user.id, cardDetailId, new Date(latestComment.createdAt).toISOString());
+  }, [cardDetailId, comments, markCardRead, session?.user?.id]);
 
   if (!card) {
     return (

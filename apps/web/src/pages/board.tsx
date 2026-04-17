@@ -5,7 +5,7 @@ import { CardContent } from "@/components/board/card-item";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
-import { useUpdateCard } from "@/hooks/use-cards";
+import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
@@ -32,7 +32,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
-import type { Card } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 
 const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
@@ -53,7 +52,7 @@ export default function BoardPage() {
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
-  const [activeCard, setActiveCard] = useState<Card | null>(null);
+  const [activeCard, setActiveCard] = useState<CardWithMembers | null>(null);
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
 
   const sensors = useSensors(
@@ -68,8 +67,8 @@ export default function BoardPage() {
     }
   }, [boardId]);
 
-  function getCardsForList(listId: string): Card[] {
-    return queryClient.getQueryData<Card[]>(["cards", { listId }]) ?? [];
+  function getCardsForList(listId: string): CardWithMembers[] {
+    return queryClient.getQueryData<CardWithMembers[]>(["cards", { listId }]) ?? [];
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -88,7 +87,7 @@ export default function BoardPage() {
     const overData = over.data.current;
     if (!activeData || activeData.type !== "card") return;
 
-    const card: Card = activeData.card;
+    const card: CardWithMembers = activeData.card;
 
     let targetListId: string | null = null;
     let overCardInList: Card | null = null;
@@ -136,11 +135,11 @@ export default function BoardPage() {
       newPosition = lastCard ? lastCard.position + POSITION_GAP : POSITION_GAP;
     }
 
-    queryClient.setQueryData<Card[]>(
+    queryClient.setQueryData<CardWithMembers[]>(
       ["cards", { listId: sourceListId }],
       (old) => (old ?? []).filter((c) => c.id !== card.id)
     );
-    queryClient.setQueryData<Card[]>(
+    queryClient.setQueryData<CardWithMembers[]>(
       ["cards", { listId: targetListId }],
       (old) => [
         ...(old ?? []).filter((c) => c.id !== card.id),
@@ -191,7 +190,7 @@ export default function BoardPage() {
 
     if (activeData.type !== "card") return;
 
-    const card: Card = activeData.card;
+    const card: CardWithMembers = activeData.card;
 
     if (movedRef.current) {
       updateCard.mutate({
@@ -224,7 +223,7 @@ export default function BoardPage() {
       : targetCards[targetIndex]?.position ?? null;
     const newPosition = getPositionBetween(before, after);
 
-    queryClient.setQueryData<Card[]>(
+    queryClient.setQueryData<CardWithMembers[]>(
       ["cards", { listId: card.listId }],
       (old) =>
         (old ?? [])
