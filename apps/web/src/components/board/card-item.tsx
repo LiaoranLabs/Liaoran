@@ -5,7 +5,6 @@ import { useUpdateCard } from "@/hooks/use-cards";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useUiStore } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
-import { useAgents } from "@/hooks/use-agents";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useParams } from "react-router";
@@ -201,23 +200,6 @@ function AgentActivity({ cardId }: { cardId: string }) {
   );
 }
 
-function AgentBadge({ cardId }: { cardId: string }) {
-  const taskInfo = useAgentLogStore((s) => s.cardTaskMap.get(cardId));
-  const { data: agents } = useAgents();
-
-  if (!taskInfo) return null;
-
-  const agent = agents?.find((a) => a.id === taskInfo.agentId);
-  const name = agent?.name ?? "Agent";
-
-  return (
-    <span className="inline-flex items-center gap-1 shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-500">
-      <span className="h-1 w-1 rounded-full bg-amber-500 animate-pulse" />
-      {name}
-    </span>
-  );
-}
-
 export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
   const blockedByIds = parseJsonArray(card.blockedBy);
@@ -275,7 +257,6 @@ export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
             execution
           </span>
         )}
-        {isAgentRunning && <AgentBadge cardId={card.id} />}
         {isAgentPending && !isAgentRunning && (
           <span className="flex items-center gap-1 shrink-0 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-500" title="Agent queued">
             <Clock className="h-2.5 w-2.5" /> Queued
