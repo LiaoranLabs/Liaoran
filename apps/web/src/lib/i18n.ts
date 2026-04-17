@@ -1,0 +1,45 @@
+import { createContext, createElement, useContext, useEffect, useMemo, type ReactNode } from "react";
+import { dictionaries, defaultLocale } from "@/locales";
+import { localeLabels, supportedLocales, type Locale, type TranslationKey } from "@/locales";
+import { useUiStore } from "@/stores/ui";
+
+type I18nContextValue = {
+  locale: Locale;
+  locales: typeof supportedLocales;
+  localeLabels: typeof localeLabels;
+  setLocale: (locale: Locale) => void;
+  t: (key: TranslationKey) => string;
+};
+
+const I18nContext = createContext<I18nContextValue | null>(null);
+
+export function translate(locale: Locale, key: TranslationKey) {
+  return dictionaries[locale][key] ?? dictionaries[defaultLocale][key] ?? key;
+}
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const locale = useUiStore((state) => state.locale);
+  const setLocale = useUiStore((state) => state.setLocale);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const value = useMemo<I18nContextValue>(() => ({
+    locale,
+    locales: supportedLocales,
+    localeLabels,
+    setLocale,
+    t: (key) => translate(locale, key),
+  }), [locale, setLocale]);
+
+  return createElement(I18nContext.Provider, { value }, children);
+}
+
+export function useI18n() {
+  const context = useContext(I18nContext);
+  if (!context) {
+    throw new Error("useI18n must be used within an I18nProvider");
+  }
+  return context;
+}

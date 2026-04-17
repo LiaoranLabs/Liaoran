@@ -18,6 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
@@ -57,6 +58,7 @@ function ProjectItem({
   currentBoardId?: string;
 }) {
   const { data: boards } = useBoards(isExpanded ? project.id : "");
+  const { t } = useI18n();
 
   return (
     <div>
@@ -87,7 +89,7 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}/settings`}
           className="shrink-0 rounded-[4px] p-1 text-[#62666d] opacity-0 transition-opacity hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] group-hover:opacity-100"
-          title="Project settings"
+          title={t("sidebar.projectSettings")}
         >
           <Settings className="h-3 w-3" />
         </Link>
@@ -115,6 +117,7 @@ function ProjectItem({
 
 export function Sidebar() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
+  const { t } = useI18n();
   const { data: projects } = useProjects();
   const createProject = useCreateProject();
   const { projectId, boardId } = useParams();
@@ -204,7 +207,7 @@ export function Sidebar() {
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize sidebar"
+          aria-label={t("sidebar.resizeSidebar")}
           className="absolute inset-y-0 right-0 z-10 flex w-2 cursor-col-resize touch-none items-center justify-center"
           onDoubleClick={() => persistSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
           onPointerDown={(event) => {
@@ -224,7 +227,7 @@ export function Sidebar() {
                 to="/projects"
                 className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d] transition-colors hover:text-[#d0d6e0]"
               >
-                Projects
+                {t("sidebar.projects")}
               </Link>
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <Tooltip>
@@ -235,11 +238,11 @@ export function Sidebar() {
                       </Button>
                     </DialogTrigger>
                   </TooltipTrigger>
-                  <TooltipContent side="right">New project</TooltipContent>
+                  <TooltipContent side="right">{t("sidebar.newProject")}</TooltipContent>
                 </Tooltip>
                 <DialogContent className="max-h-[85vh] overflow-y-auto">
                   <DialogHeader>
-                    <DialogTitle>Create Project</DialogTitle>
+                    <DialogTitle>{t("sidebar.createProject")}</DialogTitle>
                   </DialogHeader>
                   <form
                     onSubmit={async (e) => {
@@ -263,10 +266,10 @@ export function Sidebar() {
                     className="flex flex-col gap-4"
                   >
                     <div className="flex flex-col gap-2">
-                      <Label htmlFor="sidebar-project-name">Project name</Label>
+                      <Label htmlFor="sidebar-project-name">{t("sidebar.projectName")}</Label>
                       <Input
                         id="sidebar-project-name"
-                        placeholder="My project"
+                        placeholder={t("sidebar.projectNamePlaceholder")}
                         value={newProjectName}
                         onChange={(e) => setNewProjectName(e.target.value)}
                         autoFocus
@@ -284,7 +287,7 @@ export function Sidebar() {
                       compact
                     />
                     <Button type="submit" disabled={createProject.isPending}>
-                      Create
+                      {t("sidebar.createProject")}
                     </Button>
                   </form>
                 </DialogContent>
@@ -309,7 +312,7 @@ export function Sidebar() {
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between px-2">
               <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
-                Agent Templates
+                {t("sidebar.agentTemplates")}
               </span>
             </div>
             <Link
@@ -320,7 +323,7 @@ export function Sidebar() {
               )}
             >
               <Bot className="h-4 w-4" />
-              Templates
+              {t("sidebar.templates")}
             </Link>
           </div>
         </div>

@@ -13,6 +13,7 @@ import AgentPage from "./pages/agent";
 
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
+import { I18nProvider } from "./lib/i18n";
 import "./styles/globals.css";
 
 initPostHog();
@@ -29,26 +30,28 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
-          <Route element={<GuestRoute />}>
-            <Route path="/login" element={<LoginPage />} />
-          </Route>
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AppShell />}>
-              <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/projects/:projectId" element={<ProjectPage />} />
-              <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-              <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
-              <Route path="/projects/:projectId/agents/:agentId" element={<AgentPage />} />
-
-              <Route path="/settings" element={<div>Settings</div>} />
-              <Route path="/agents" element={<AgentsPage />} />
+      <I18nProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<GuestRoute />}>
+              <Route path="/login" element={<LoginPage />} />
             </Route>
-          </Route>
-          <Route path="*" element={<Navigate to="/projects" replace />} />
-        </Routes>
-      </BrowserRouter>
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppShell />}>
+                <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/projects/:projectId" element={<ProjectPage />} />
+                <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+                <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
+                <Route path="/projects/:projectId/agents/:agentId" element={<AgentPage />} />
+
+                <Route path="/settings" element={<div>Settings</div>} />
+                <Route path="/agents" element={<AgentsPage />} />
+              </Route>
+            </Route>
+            <Route path="*" element={<Navigate to="/projects" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </I18nProvider>
     </QueryClientProvider>
   </StrictMode>
 );
