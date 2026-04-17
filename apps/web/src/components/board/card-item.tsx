@@ -5,7 +5,7 @@ import { useUpdateCard } from "@/hooks/use-cards";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useUiStore } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
-import { useSortable } from "@dnd-kit/sortable";
+import { defaultAnimateLayoutChanges, useSortable, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useParams } from "react-router";
 import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, Check, Loader2, CheckSquare } from "lucide-react";
@@ -142,6 +142,12 @@ function CardLabels({ cardId }: { cardId: string }) {
   );
 }
 
+// Always-animate layout changes so reflow stays smooth when cards change height
+// (checklist toggled, members added, status pill shown/hidden). Matches the
+// dnd-kit "dynamic feedback" pattern — item sizes can change freely.
+const animateLayoutChanges: AnimateLayoutChanges = (args) =>
+  defaultAnimateLayoutChanges({ ...args, wasDragging: true });
+
 const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
   draft:       { dot: "bg-[#62666d]", label: "Draft" },
   ready:       { dot: "bg-[#5e6ad2]", label: "Ready" },
@@ -210,8 +216,13 @@ function AgentActivity({ cardId }: { cardId: string }) {
   );
 }
 
-export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
-  const openCardDetail = useUiStore((s) => s.openCardDetail);
+export function CardContent({
+  card,
+  isDragOverlay = false,
+}: {
+  card: Card & { memberIds?: string[] };
+  isDragOverlay?: boolean;
+}) {
   const blockedByIds = parseJsonArray(card.blockedBy);
   const blocksIds = parseJsonArray(card.blocks);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
@@ -220,38 +231,10 @@ export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
   const agentError = failedInfo?.error;
   const isDone = card.status === "done";
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: card.id, data: { type: "card", card }, disabled: card.status === "in_progress" });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
-
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      role="button"
-      tabIndex={0}
-      onClick={() => openCardDetail(card.id)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openCardDetail(card.id);
-        }
-      }}
       data-card-id={card.id}
-      className={`cursor-pointer rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98] ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt || isDone ? "opacity-55" : ""}`}
+      className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt || isDone ? "opacity-55" : ""}`}
     >
       {/* Title row */}
       <p className="text-sm font-[510] leading-[1.4] text-[#d0d6e0] line-clamp-2">{card.name}</p>
@@ -340,6 +323,50 @@ export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
 
       {/* Inline agent activity feed */}
       {isAgentRunning && <AgentActivity cardId={card.id} />}
+    </div>
+  );
+}
+
+export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: card.id,
+    data: { type: "card", card },
+    disabled: card.status === "in_progress",
+    animateLayoutChanges,
+  });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      role="button"
+      tabIndex={0}
+      onClick={() => openCardDetail(card.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openCardDetail(card.id);
+        }
+      }}
+    >
+      <CardContent card={card} />
     </div>
   );
 }

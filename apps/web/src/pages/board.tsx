@@ -1,6 +1,7 @@
 import { BoardHeader } from "@/components/board/board-header";
 import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
+import { CardContent } from "@/components/board/card-item";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
@@ -11,6 +12,7 @@ import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
 import {
   DndContext,
   DragOverlay,
+  MeasuringStrategy,
   MouseSensor,
   TouchSensor,
   pointerWithin,
@@ -19,6 +21,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type MeasuringConfiguration,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -26,10 +29,16 @@ import {
 } from "@dnd-kit/sortable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import type { Card } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
+
+const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
+const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 250, tolerance: 5 } };
+const MEASURING: MeasuringConfiguration = {
+  droppable: { strategy: MeasuringStrategy.Always },
+};
 
 export default function BoardPage() {
   const { projectId, boardId } = useParams();
@@ -38,6 +47,7 @@ export default function BoardPage() {
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
+  const listIds = useMemo(() => lists.map((list) => list.id), [lists]);
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
@@ -45,8 +55,8 @@ export default function BoardPage() {
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
 
   const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } })
+    useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
+    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS)
   );
 
   useEffect(() => {
@@ -91,6 +101,13 @@ export default function BoardPage() {
 
     if (!targetListId) return;
 
+    // Guard: after an optimistic cross-list insert, the dragged card is itself
+    // a sortable droppable in the target list, so pointerWithin may report it
+    // as the `over` target. `findIndex(card.id)` inside targetCards (which
+    // excludes the dragged card) would return -1 and blow up the position
+    // calc. Keep the last-known movedRef.current instead of recomputing.
+    if (overCardInList && overCardInList.id === card.id) return;
+
     // Chat cards can reorder within their list but not move to other lists
     if (card.kind === "chat") {
       if (targetListId !== card.listId) return;
@@ -113,8 +130,19 @@ export default function BoardPage() {
     let newPosition: number;
     if (overCardInList) {
       const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
-      const before = targetCards[overIndex - 1]?.position ?? null;
-      const after = targetCards[overIndex]?.position ?? null;
+
+      // dnd-kit reference pattern: "below over item" means the dragged card's
+      // top has moved past the over-card's bottom. This is strict on purpose —
+      // while the dragged card still overlaps the over-card, treat the insert
+      // point as BEFORE it.
+      const translated = active.rect.current.translated;
+      const isBelowOverItem =
+        translated != null &&
+        translated.top > over.rect.top + over.rect.height;
+      const insertIdx = overIndex + (isBelowOverItem ? 1 : 0);
+
+      const before = targetCards[insertIdx - 1]?.position ?? null;
+      const after = targetCards[insertIdx]?.position ?? null;
       newPosition = getPositionBetween(before, after);
     } else {
       const lastCard = targetCards[targetCards.length - 1];
@@ -214,6 +242,18 @@ export default function BoardPage() {
       : targetCards[targetIndex]?.position ?? null;
     const newPosition = getPositionBetween(before, after);
 
+    // Optimistic update: reorder the cache now so the card sits at its new
+    // position when the drag overlay plays its drop animation. Without this,
+    // the overlay animates back to the card's original rect and only after the
+    // server responds does the card jump to where it should be.
+    queryClient.setQueryData<Card[]>(
+      ["cards", { listId: card.listId }],
+      (old) =>
+        (old ?? [])
+          .map((c) => (c.id === card.id ? { ...c, position: newPosition } : c))
+          .sort((a, b) => a.position - b.position)
+    );
+
     updateCard.mutate({
       cardId: card.id,
       listId: card.listId,
@@ -263,13 +303,14 @@ export default function BoardPage() {
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
+        measuring={MEASURING}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
         <div className="flex flex-1 gap-3 overflow-x-auto p-4">
           <SortableContext
-            items={lists.map((l) => l.id)}
+            items={listIds}
             strategy={horizontalListSortingStrategy}
           >
             {lists.map((list) => (
@@ -280,11 +321,8 @@ export default function BoardPage() {
         </div>
         <DragOverlay>
           {activeCard ? (
-            <div className="w-72 rotate-[2deg] scale-105 rounded-[8px] border border-primary/30 bg-card p-3 shadow-2xl shadow-primary/10 transition-transform">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
-                <p className="flex-1 text-sm font-medium">{activeCard.name}</p>
-              </div>
+            <div className="w-[17rem]">
+              <CardContent card={activeCard} isDragOverlay />
             </div>
           ) : null}
         </DragOverlay>

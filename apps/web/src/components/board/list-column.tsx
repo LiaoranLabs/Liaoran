@@ -25,7 +25,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Archive, Bot, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
@@ -34,6 +34,7 @@ import { CardItem } from "./card-item";
 export function ListColumn({ list }: { list: List }) {
   const { projectId } = useParams();
   const { data: cards = [] } = useCards(list.id);
+  const cardIds = useMemo(() => cards.map((c) => c.id), [cards]);
   const updateList = useUpdateList();
   const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
@@ -180,7 +181,7 @@ export function ListColumn({ list }: { list: List }) {
           className={`transition-all duration-200 rounded ${isOver ? "bg-primary/10 ring-1 ring-primary/20" : ""}`}
         >
           <SortableContext
-            items={cards.map((c) => c.id)}
+            items={cardIds}
             strategy={verticalListSortingStrategy}
           >
             <div className="flex flex-col gap-2 pb-2" style={{ minHeight: 20 }}>
