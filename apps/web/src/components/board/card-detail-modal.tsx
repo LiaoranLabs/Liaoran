@@ -13,6 +13,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -338,6 +343,7 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
   const addLabel = useAddCardLabel(cardId);
   const removeLabel = useRemoveCardLabel(cardId);
   const [input, setInput] = useState("");
+  const [labelPickerOpen, setLabelPickerOpen] = useState(false);
 
   const availableLabels = projectLabels.filter(
     (pl) => !cardLabels.some((cl) => cl.id === pl.id)
@@ -346,16 +352,24 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
     ? availableLabels.filter((l) => l.name.toLowerCase().includes(input.toLowerCase()))
     : availableLabels;
 
+  useEffect(() => {
+    setInput("");
+    setLabelPickerOpen(false);
+  }, [cardId]);
+
   async function handleAdd(labelId: string) {
     await addLabel.mutateAsync({ labelId });
     setInput("");
+    setLabelPickerOpen(true);
   }
 
   async function handleCreate() {
-    if (!input.trim()) return;
-    const label = await createLabel.mutateAsync({ name: input.trim() });
+    const trimmedInput = input.trim();
+    if (!trimmedInput) return;
+    const label = await createLabel.mutateAsync({ name: trimmedInput });
     await addLabel.mutateAsync({ labelId: label.id });
     setInput("");
+    setLabelPickerOpen(true);
   }
 
   return (
@@ -378,33 +392,52 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
           );
         })}
       </div>
-      <div className="relative">
-        <Input
-          placeholder={t("board.addLabel")}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && input.trim()) {
-              e.preventDefault();
-              const exact = availableLabels.find(
-                (l) => l.name.toLowerCase() === input.toLowerCase()
-              );
-              if (exact) {
-                void handleAdd(exact.id);
-              } else {
-                void handleCreate();
-              }
-            }
-          }}
-          className="h-8 text-sm"
-        />
-        {input && filtered.length > 0 && (
-          <div className="absolute z-10 mt-1 w-full rounded-md border border-border bg-popover p-1 shadow-md">
+      <Popover open={labelPickerOpen} onOpenChange={setLabelPickerOpen}>
+        <PopoverAnchor asChild>
+          <div>
+            <Input
+              placeholder={t("board.addLabel")}
+              value={input}
+              onFocus={() => setLabelPickerOpen(true)}
+              onClick={() => setLabelPickerOpen(true)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                setLabelPickerOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setLabelPickerOpen(false);
+                  return;
+                }
+                if (e.key === "Enter" && input.trim()) {
+                  e.preventDefault();
+                  const exact = availableLabels.find(
+                    (l) => l.name.toLowerCase() === input.trim().toLowerCase()
+                  );
+                  if (exact) {
+                    void handleAdd(exact.id);
+                  } else {
+                    void handleCreate();
+                  }
+                }
+              }}
+              className="h-8 text-sm"
+            />
+          </div>
+        </PopoverAnchor>
+        {filtered.length > 0 && (
+          <PopoverContent
+            portalled={false}
+            align="start"
+            className="w-[var(--radix-popover-trigger-width)] p-1"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+          >
             {filtered.slice(0, 8).map((label) => {
               const colors = getLabelClasses(label.color);
               return (
                 <button
                   key={label.id}
+                  type="button"
                   onClick={() => void handleAdd(label.id)}
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
                 >
@@ -413,9 +446,9 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
                 </button>
               );
             })}
-          </div>
+          </PopoverContent>
         )}
-      </div>
+      </Popover>
     </div>
   );
 }
