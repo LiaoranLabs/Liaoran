@@ -1,3 +1,4 @@
+import { useI18n } from "@/lib/i18n";
 import { parseUTC } from "@/lib/utils";
 import {
   formatCommand,
@@ -11,6 +12,7 @@ import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/u
 import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import {
+  ArrowDown,
   ChevronDown,
   ChevronRight,
   Loader2,
@@ -180,23 +182,30 @@ function groupToolLogs(logs: AgentStepLog[]): FeedEntry[] {
   return result;
 }
 
+function isNearBottom(element: HTMLDivElement, threshold = 50) {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
+}
+
 export function AgentTaskLogFeed({
   taskId,
   showInput = false,
   className = "",
   defaultToolExpanded = true,
+  showJumpToEnd = false,
 }: {
   taskId: string;
   showInput?: boolean;
   className?: string;
   defaultToolExpanded?: boolean;
+  showJumpToEnd?: boolean;
 }) {
+  const { t } = useI18n();
   const liveLogs = useAgentLogStore((s) => s.logs[taskId]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const userScrolledUp = useRef(false);
   const [inputValue, setInputValue] = useState("");
   const [userMessages, setUserMessages] = useState<Array<{ text: string; timestamp: string }>>([]);
+  const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
   const { data: taskData } = useAgentTaskLogs(taskId);
   const storedLogs = taskData?.logs;
@@ -212,18 +221,28 @@ export function AgentTaskLogFeed({
 
   const feedEntries = useMemo(() => groupToolLogs(logs), [logs]);
 
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+    setIsAwayFromBottom(false);
+  }, []);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    userScrolledUp.current = distanceFromBottom > 50;
+    setIsAwayFromBottom(!isNearBottom(el));
   }, []);
 
   useEffect(() => {
-    if (!userScrolledUp.current && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = scrollRef.current;
+    if (!el) return;
+    if (!isAwayFromBottom) {
+      el.scrollTop = el.scrollHeight;
+      return;
     }
-  }, [logs.length, userMessages.length]);
+    setIsAwayFromBottom(!isNearBottom(el));
+  }, [isAwayFromBottom, logs.length, status, userMessages.length]);
 
   useEffect(() => {
     if (showInput && isActive && inputRef.current) {
@@ -249,11 +268,11 @@ export function AgentTaskLogFeed({
   };
 
   return (
-    <>
+    <div className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}>
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className={`overflow-y-auto bg-[#09090f] px-4 py-3 font-mono text-[13px] leading-[1.6] ${className}`.trim()}
+        className="min-h-0 flex-1 overflow-y-auto bg-[#09090f] px-4 py-3 font-mono text-[13px] leading-[1.6]"
       >
         {logs.length === 0 && userMessages.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
@@ -308,6 +327,20 @@ export function AgentTaskLogFeed({
         )}
       </div>
 
+      {showJumpToEnd && isAwayFromBottom && (
+        <div className={`pointer-events-none absolute right-4 z-10 ${showInput && isActive ? "bottom-[4.75rem]" : "bottom-4"}`}>
+          <Button
+            type="button"
+            size="sm"
+            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-zinc-700 bg-zinc-950/95 px-3 text-xs text-zinc-100 shadow-lg hover:bg-zinc-900"
+            onClick={() => scrollToBottom()}
+          >
+            <ArrowDown className="h-3.5 w-3.5" />
+            {t("board.jumpToLatest")}
+          </Button>
+        </div>
+      )}
+
       {showInput && isActive && (
         <div className="shrink-0 border-t border-zinc-800 bg-[#0c0c14] px-4 py-3">
           <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -357,6 +390,6 @@ export function AgentTaskLogFeed({
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

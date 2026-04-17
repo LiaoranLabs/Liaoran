@@ -95,6 +95,7 @@ export const zhCN: TranslationDictionary = {
   "board.turnPlural": "轮",
   "board.tokens": "tokens",
   "board.openTerminal": "打开终端",
+  "board.jumpToLatest": "跳转到最新输出",
   "board.dependencies": "依赖关系",
   "board.blockedBy": "被阻塞于",
   "board.blocks": "阻塞",

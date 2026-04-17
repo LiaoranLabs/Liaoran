@@ -47,7 +47,7 @@ function TerminalContent({ taskId }: { taskId: string }) {
         </SheetTitle>
       </SheetHeader>
 
-      <AgentTaskLogFeed taskId={taskId} showInput className="flex-1" defaultToolExpanded />
+      <AgentTaskLogFeed taskId={taskId} showInput showJumpToEnd className="min-h-0 flex-1" defaultToolExpanded />
     </>
   );
 }

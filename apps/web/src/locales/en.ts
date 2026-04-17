@@ -95,6 +95,7 @@ export const en: TranslationDictionary = {
   "board.turnPlural": "turns",
   "board.tokens": "tokens",
   "board.openTerminal": "Open terminal",
+  "board.jumpToLatest": "Jump to latest",
   "board.dependencies": "Dependencies",
   "board.blockedBy": "Blocked by",
   "board.blocks": "Blocks",

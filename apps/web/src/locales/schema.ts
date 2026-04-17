@@ -104,6 +104,7 @@ export const messageKeys = [
   "board.turnPlural",
   "board.tokens",
   "board.openTerminal",
+  "board.jumpToLatest",
   "board.dependencies",
   "board.blockedBy",
   "board.blocks",
