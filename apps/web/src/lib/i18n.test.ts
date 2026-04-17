@@ -12,5 +12,7 @@ describe("i18n", () => {
   it("returns translated copy for each supported locale", () => {
     expect(translate("en", "header.signOut")).toBe("Sign out");
     expect(translate("zh-CN", "header.signOut")).toBe("退出登录");
+    expect(translate("en", "projects.title")).toBe("Projects");
+    expect(translate("zh-CN", "projects.title")).toBe("项目");
   });
 });

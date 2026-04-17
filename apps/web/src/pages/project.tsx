@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
 import { useBoards, useCreateBoard, useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
+import { useI18n } from "@/lib/i18n";
 import { POSITION_GAP } from "@liaoran/shared";
 import { Archive, LayoutGrid, Plus, Settings2 } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
@@ -29,6 +30,7 @@ function BoardsLoading() {
 
 export default function ProjectPage() {
   const { projectId } = useParams();
+  const { t } = useI18n();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
   const showArchived = useUiStore((s) => s.showArchived);
@@ -42,12 +44,12 @@ export default function ProjectPage() {
       {project?.archivedAt && (
         <div className="flex items-center gap-2 border-b border-muted-foreground/30 bg-muted/50 px-6 py-2 text-sm text-muted-foreground">
           <Archive className="h-4 w-4" />
-          This project is archived. Unarchive to make changes.
+          {t("project.archivedBanner")}
         </div>
       )}
       <PageHeader
-        title={project?.name ?? "Project"}
-        badge="Project"
+        title={project?.name ?? t("project.fallbackTitle")}
+        badge={t("project.badge")}
         actions={
           <>
             <Button
@@ -56,12 +58,12 @@ export default function ProjectPage() {
               onClick={toggleShowArchived}
             >
               <Archive className="mr-2 h-4 w-4" />
-              {showArchived ? "Hide Archived" : "Show Archived"}
+              {showArchived ? t("project.hideArchived") : t("project.showArchived")}
             </Button>
             <Button variant="outline" size="sm" asChild>
               <Link to={`/projects/${projectId}/settings`}>
                 <Settings2 className="mr-2 h-4 w-4" />
-                Settings
+                {t("project.settings")}
               </Link>
             </Button>
           </>
@@ -74,9 +76,9 @@ export default function ProjectPage() {
         ) : boards?.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
             <LayoutGrid className="mb-4 h-10 w-10 text-muted-foreground" />
-            <p className="mb-2 text-lg font-medium">No boards yet</p>
+            <p className="mb-2 text-lg font-medium">{t("project.noBoardsTitle")}</p>
             <p className="mb-4 text-sm text-muted-foreground">
-              Create your first board to start organizing tasks.
+              {t("project.noBoardsDescription")}
             </p>
             <Button
               onClick={() => {
@@ -86,7 +88,7 @@ export default function ProjectPage() {
               disabled={createBoard.isPending}
             >
               <Plus className="mr-2 h-4 w-4" />
-              New Board
+              {t("project.newBoard")}
             </Button>
           </div>
         ) : (
@@ -103,7 +105,7 @@ export default function ProjectPage() {
                       {board.name}
                       {board.archivedAt && (
                         <>
-                          <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                          <Badge variant="outline" className="text-xs opacity-70">{t("projects.archivedBadge")}</Badge>
                           <Button
                             variant="outline"
                             size="xs"
@@ -113,7 +115,7 @@ export default function ProjectPage() {
                               updateBoard.mutate({ boardId: board.id, archived: false });
                             }}
                           >
-                            Unarchive
+                            {t("project.unarchive")}
                           </Button>
                         </>
                       )}
@@ -133,7 +135,7 @@ export default function ProjectPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-muted-foreground">
                   <Plus className="h-5 w-5" />
-                  New Board
+                  {t("project.newBoard")}
                 </CardTitle>
               </CardHeader>
             </Card>

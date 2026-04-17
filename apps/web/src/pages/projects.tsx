@@ -15,6 +15,7 @@ import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/a
 import { Badge } from "@/components/ui/badge";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { TemplateFormDialog } from "@/pages/agents";
+import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { Archive, FolderKanban, Plus } from "lucide-react";
 import { useState } from "react";
@@ -38,6 +39,7 @@ function ProjectsLoading() {
 }
 
 export default function ProjectsPage() {
+  const { t } = useI18n();
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: projects, isLoading } = useProjects(showArchived);
@@ -73,7 +75,7 @@ export default function ProjectsPage() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Projects"
+        title={t("projects.title")}
         actions={
           <>
             <Button
@@ -82,7 +84,7 @@ export default function ProjectsPage() {
               onClick={toggleShowArchived}
             >
               <Archive className="mr-2 h-4 w-4" />
-              {showArchived ? "Hide Archived" : "Show Archived"}
+              {showArchived ? t("projects.hideArchived") : t("projects.showArchived")}
             </Button>
           </>
         }
@@ -106,7 +108,7 @@ export default function ProjectsPage() {
                       <FolderKanban className="h-5 w-5 text-primary/70" />
                       {project.name}
                       {project.archivedAt && (
-                        <Badge variant="outline" className="text-xs opacity-70">Archived</Badge>
+                        <Badge variant="outline" className="text-xs opacity-70">{t("projects.archivedBadge")}</Badge>
                       )}
                     </CardTitle>
                     {project.description && (
@@ -123,7 +125,7 @@ export default function ProjectsPage() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-muted-foreground">
                   <Plus className="h-5 w-5" />
-                  New Project
+                  {t("projects.newProject")}
                 </CardTitle>
               </CardHeader>
             </Card>
@@ -134,14 +136,14 @@ export default function ProjectsPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Project</DialogTitle>
+            <DialogTitle>{t("projects.createProject")}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreate} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="project-name">Project name</Label>
+              <Label htmlFor="project-name">{t("projects.projectName")}</Label>
               <Input
                 id="project-name"
-                placeholder="My project"
+                placeholder={t("projects.projectNamePlaceholder")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 autoFocus
@@ -154,7 +156,7 @@ export default function ProjectsPage() {
               onOverrideChange={(id, o) => setTemplateOverrides((prev) => ({ ...prev, [id]: o }))}
             />
             <Button type="submit" disabled={createProject.isPending}>
-              Create
+              {t("projects.create")}
             </Button>
           </form>
         </DialogContent>

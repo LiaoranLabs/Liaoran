@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -10,6 +11,7 @@ const LOCAL_PASSWORD = "liaoran-local-auth";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -37,7 +39,7 @@ export default function LoginPage() {
       });
 
       if (signUpResult.error) {
-        setError(signUpResult.error.message ?? "Login failed");
+        setError(signUpResult.error.message ?? t("login.failed"));
         setLoading(false);
         return;
       }
@@ -53,14 +55,14 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center">
           <img
             src="/logo.svg"
-            alt="Liaoran logo"
+            alt={t("login.logoAlt")}
             className="mb-4 h-12 w-12"
           />
           <h1 className="text-[24px] font-[510] tracking-[-0.29px] text-[#f7f8f8]">
-            Welcome to Liaoran
+            {t("login.title")}
           </h1>
           <p className="mt-1 text-[15px] text-[#8a8f98]">
-            Enter your name to get started
+            {t("login.subtitle")}
           </p>
         </div>
 
@@ -78,7 +80,7 @@ export default function LoginPage() {
             <Input
               id="username"
               type="text"
-              placeholder="Your name"
+              placeholder={t("login.namePlaceholder")}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="name"
@@ -91,10 +93,10 @@ export default function LoginPage() {
             {loading ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Signing in...
+                {t("login.signingIn")}
               </>
             ) : (
-              "Continue"
+              t("login.continue")
             )}
           </Button>
         </form>
