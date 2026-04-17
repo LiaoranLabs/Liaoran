@@ -1,4 +1,6 @@
 import { parseUTC } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
+import type { TranslationKey } from "@/locales";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,6 +73,18 @@ function formatTokens(count: number): string {
   return String(count);
 }
 
+function formatStatusLabel(t: (key: TranslationKey) => string, status: string) {
+  const keyMap: Record<string, TranslationKey> = {
+    draft: "board.status.draft",
+    ready: "board.status.ready",
+    in_progress: "board.status.in_progress",
+    discussion: "board.status.discussion",
+    blocked: "board.status.blocked",
+    done: "board.status.done",
+  };
+  return t(keyMap[status] ?? "board.status.draft");
+}
+
 function TaskLogs({ taskId }: { taskId: string }) {
   return (
     <div className="overflow-hidden rounded-md border border-zinc-800 bg-[#09090f]">
@@ -98,6 +112,7 @@ function CardChecklistEditor({
   updateCard: { mutate: (params: { cardId: string; checklist: string | null }) => void };
   isLocked: boolean;
 }) {
+  const { t } = useI18n();
   const items = parseChecklist(card.checklist);
   const [newItemText, setNewItemText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -131,7 +146,7 @@ function CardChecklistEditor({
     <div className="space-y-2">
       <h3 className="flex items-center gap-2 text-sm font-medium">
         <CheckSquare className="h-4 w-4" />
-        Checklist
+        {t("board.checklist")}
         {items.length > 0 && (
           <span className="text-xs text-muted-foreground">
             {doneCount}/{items.length}
@@ -141,7 +156,7 @@ function CardChecklistEditor({
 
       {items.length > 0 && (
         <>
-          <div className="h-1.5 rounded-full bg-white/[0.04] overflow-hidden">
+          <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.04]">
             <div
               className="h-full rounded-full bg-[#10b981] transition-all duration-500"
               style={{ width: `${(doneCount / items.length) * 100}%` }}
@@ -165,7 +180,7 @@ function CardChecklistEditor({
                 </span>
                 {!isLocked && (
                   <button
-                    className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-opacity"
+                    className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-400"
                     onClick={() => removeItem(item.id)}
                   >
                     <Trash2 className="h-3 w-3" />
@@ -187,7 +202,7 @@ function CardChecklistEditor({
             onKeyDown={(e) => {
               if (e.key === "Enter") addItem();
             }}
-            placeholder="Add an item..."
+            placeholder={t("board.addChecklistItem")}
             className="flex-1 rounded-md border border-border bg-transparent px-3 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring/30"
           />
           <Button
@@ -205,6 +220,7 @@ function CardChecklistEditor({
 }
 
 function AgentTaskStatus({ cardId }: { cardId: string }) {
+  const { t, locale } = useI18n();
   const { data: tasks = [] } = useAgentTasks(cardId);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
@@ -216,13 +232,13 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
       <div className="min-w-0">
         <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
           <Bot className="h-4 w-4" />
-          Agent Activity
+          {t("board.agentActivity")}
         </h3>
         <div className="space-y-2">
           {tasks.map((task) => (
             <div
               key={task.id}
-              className="rounded-md border border-border bg-background overflow-hidden"
+              className="overflow-hidden rounded-md border border-border bg-background"
             >
               <div
                 className="flex cursor-pointer items-center gap-3 px-3 py-2"
@@ -240,7 +256,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                 {task.status === "failed" && (
                   <XCircle className="h-4 w-4 shrink-0 text-destructive" />
                 )}
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <Badge
                       variant={
@@ -254,12 +270,12 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                       }
                       className="text-xs"
                     >
-                      {task.status}
+                      {formatStatusLabel(t, task.status)}
                     </Badge>
                     <span className="text-xs text-muted-foreground">
                       {task.startedAt
-                        ? `Started ${parseUTC(task.startedAt).toLocaleString()}`
-                        : `Queued ${parseUTC(task.createdAt).toLocaleString()}`}
+                        ? `${t("board.started")} ${parseUTC(task.startedAt).toLocaleString(locale)}`
+                        : `${t("board.queuedAt")} ${parseUTC(task.createdAt).toLocaleString(locale)}`}
                     </span>
                   </div>
                   {task.summary && (
@@ -271,9 +287,9 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                   {(task.turnCount ?? 0) > 0 && (
                     <div className="mt-1 flex items-center gap-2">
                       <p className="text-xs text-muted-foreground">
-                        {task.turnCount} turn{task.turnCount !== 1 ? "s" : ""}
+                        {task.turnCount} {task.turnCount === 1 ? t("board.turnSingular") : t("board.turnPlural")}
                         {" · "}
-                        {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} tokens
+                        {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} {t("board.tokens")}
                         {(task.totalCost ?? 0) > 0 && ` · $${task.totalCost!.toFixed(4)}`}
                       </p>
                       <ContextMeter
@@ -291,7 +307,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                     e.stopPropagation();
                     useAgentLogStore.getState().openTerminal(task.id);
                   }}
-                  title="Open terminal"
+                  title={t("board.openTerminal")}
                 >
                   <Terminal className="h-3 w-3" />
                 </Button>
@@ -315,6 +331,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
 }
 
 function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string }) {
+  const { t } = useI18n();
   const { data: cardLabels = [] } = useCardLabels(cardId);
   const { data: projectLabels = [] } = useProjectLabels(projectId);
   const createLabel = useCreateLabel(projectId);
@@ -345,16 +362,15 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
     <div>
       <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
         <Tag className="h-4 w-4" />
-        Labels
+        {t("board.labels")}
       </h3>
-      {/* Current labels */}
-      <div className="flex flex-wrap gap-1.5 mb-2">
+      <div className="mb-2 flex flex-wrap gap-1.5">
         {cardLabels.map((label) => {
           const colors = getLabelClasses(label.color);
           return (
             <span
               key={label.id}
-              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium cursor-pointer ${colors.bg} ${colors.text}`}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-xs font-medium ${colors.bg} ${colors.text}`}
               onClick={() => removeLabel.mutate(label.id)}
             >
               {label.name} ×
@@ -362,10 +378,9 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
           );
         })}
       </div>
-      {/* Add label input */}
       <div className="relative">
         <Input
-          placeholder="Add label..."
+          placeholder={t("board.addLabel")}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -375,15 +390,14 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
                 (l) => l.name.toLowerCase() === input.toLowerCase()
               );
               if (exact) {
-                handleAdd(exact.id);
+                void handleAdd(exact.id);
               } else {
-                handleCreate();
+                void handleCreate();
               }
             }
           }}
           className="h-8 text-sm"
         />
-        {/* Autocomplete dropdown */}
         {input && filtered.length > 0 && (
           <div className="absolute z-10 mt-1 w-full rounded-md border border-border bg-popover p-1 shadow-md">
             {filtered.slice(0, 8).map((label) => {
@@ -391,7 +405,7 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
               return (
                 <button
                   key={label.id}
-                  onClick={() => handleAdd(label.id)}
+                  onClick={() => void handleAdd(label.id)}
                   className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
                 >
                   <span className={`h-2.5 w-2.5 rounded-full ${colors.bg.replace('/20', '')}`} />
@@ -417,18 +431,24 @@ function parseJsonArray(value: string | null | undefined): string[] {
 }
 
 function DependencyChip({ cardId }: { cardId: string }) {
+  const { t } = useI18n();
   const { data: card } = useCard(cardId);
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
   const statusDot: Record<string, string> = {
-    draft: "bg-zinc-500", ready: "bg-blue-500", in_progress: "bg-amber-500",
-    discussion: "bg-violet-500", blocked: "bg-red-500", done: "bg-green-500",
+    draft: "bg-zinc-500",
+    ready: "bg-blue-500",
+    in_progress: "bg-amber-500",
+    discussion: "bg-violet-500",
+    blocked: "bg-red-500",
+    done: "bg-green-500",
   };
 
   return (
     <button
       onClick={() => openCardDetail(cardId)}
-      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs hover:bg-accent transition-colors"
+      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs transition-colors hover:bg-accent"
+      title={card?.status ? formatStatusLabel(t, card.status) : undefined}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${statusDot[card?.status ?? "draft"] ?? "bg-zinc-500"}`} />
       <span className="max-w-[150px] truncate">{card?.name ?? cardId.slice(0, 8)}</span>
@@ -437,6 +457,7 @@ function DependencyChip({ cardId }: { cardId: string }) {
 }
 
 function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?: string | null } }) {
+  const { t } = useI18n();
   const blockedBy = parseJsonArray(card.blockedBy);
   const blocks = parseJsonArray(card.blocks);
 
@@ -446,11 +467,11 @@ function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?
     <div className="space-y-2">
       <h3 className="flex items-center gap-1.5 text-sm font-medium">
         <Link2 className="h-3.5 w-3.5" />
-        Dependencies
+        {t("board.dependencies")}
       </h3>
       {blockedBy.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs text-orange-400">Blocked by ({blockedBy.length})</p>
+          <p className="text-xs text-orange-400">{t("board.blockedBy")} ({blockedBy.length})</p>
           <div className="flex flex-wrap gap-1.5">
             {blockedBy.map((id) => <DependencyChip key={id} cardId={id} />)}
           </div>
@@ -458,7 +479,7 @@ function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?
       )}
       {blocks.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs text-blue-400">Blocks ({blocks.length})</p>
+          <p className="text-xs text-blue-400">{t("board.blocks")} ({blocks.length})</p>
           <div className="flex flex-wrap gap-1.5">
             {blocks.map((id) => <DependencyChip key={id} cardId={id} />)}
           </div>
@@ -470,6 +491,7 @@ function CardDependencies({ card }: { card: { blockedBy?: string | null; blocks?
 
 export function CardDetailModal() {
   const { projectId } = useParams();
+  const { t, locale } = useI18n();
   const cardDetailId = useUiStore((s) => s.cardDetailId);
   const closeCardDetail = useUiStore((s) => s.closeCardDetail);
   const { data: card } = useCard(cardDetailId ?? "");
@@ -494,9 +516,9 @@ export function CardDetailModal() {
       <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle className="sr-only">Loading card</DialogTitle>
+            <DialogTitle className="sr-only">{t("board.loadingCardTitle")}</DialogTitle>
           </DialogHeader>
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">{t("board.loading")}</p>
         </DialogContent>
       </Dialog>
     );
@@ -524,7 +546,7 @@ export function CardDetailModal() {
 
   async function handleSaveDescription() {
     await updateCard.mutateAsync({
-      cardId: card!.id,
+      cardId: card.id,
       description: description || null,
     });
     setEditingDesc(false);
@@ -533,7 +555,7 @@ export function CardDetailModal() {
   async function submitComment() {
     if (!commentText.trim()) return;
     await createComment.mutateAsync({
-      cardId: card!.id,
+      cardId: card.id,
       text: commentText.trim(),
     });
     setCommentText("");
@@ -559,20 +581,18 @@ export function CardDetailModal() {
       if (activeTask) {
         setForceRunError(
           activeTask.status === "running"
-            ? "This card already has a running agent task."
-            : "This card is already queued for the agent."
+            ? t("board.forceRunAlreadyRunning")
+            : t("board.forceRunAlreadyQueued")
         );
         return;
       }
 
-      // Ensure card is assigned to the agent
       if (card.assigneeId !== runnableAgent.id) {
         await updateCard.mutateAsync({
           cardId: card.id,
           assigneeId: runnableAgent.id,
         });
       }
-      // Reset to ready if in_progress so agent can pick it up
       if (card.status === "in_progress") {
         await updateCard.mutateAsync({
           cardId: card.id,
@@ -586,6 +606,12 @@ export function CardDetailModal() {
     }
   }
 
+  const forceRunTitle = runnableAgent
+    ? (card.assigneeId === runnableAgent.id
+        ? t("board.forceRunAssigned")
+        : t("board.forceRunAssignAndRun")).replace("{agent}", runnableAgent.name)
+    : "";
+
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
       <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-4xl sm:p-6 xl:max-w-5xl">
@@ -594,7 +620,7 @@ export function CardDetailModal() {
             {editingName ? (
               <input
                 autoFocus
-                className="w-full bg-transparent text-lg font-semibold outline-none border-b border-primary"
+                className="w-full border-b border-primary bg-transparent text-lg font-semibold outline-none"
                 value={nameValue}
                 onChange={(e) => setNameValue(e.target.value)}
                 onBlur={() => {
@@ -606,24 +632,26 @@ export function CardDetailModal() {
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                  if (e.key === "Escape") { setEditingName(false); }
+                  if (e.key === "Escape") {
+                    setEditingName(false);
+                  }
                 }}
               />
             ) : (
               <span
-                className="cursor-pointer hover:text-primary transition-colors"
+                className="cursor-pointer transition-colors hover:text-primary"
                 onDoubleClick={() => { setNameValue(card.name); setEditingName(true); }}
-                title="Double-click to rename"
+                title={t("board.doubleClickToRename")}
               >
                 {card.name}
               </span>
             )}
           </DialogTitle>
-          <div className="flex items-center gap-2 mt-1">
+          <div className="mt-1 flex items-center gap-2">
             <Select
               value={card.status ?? "draft"}
               onValueChange={(status) => {
-                updateCard.mutate({ cardId: card!.id, status: status as "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done" });
+                updateCard.mutate({ cardId: card.id, status: status as "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done" });
               }}
               disabled={isLocked}
             >
@@ -634,37 +662,37 @@ export function CardDetailModal() {
                 <SelectItem value="draft">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-zinc-500" />
-                    Draft
+                    {t("board.status.draft")}
                   </span>
                 </SelectItem>
                 <SelectItem value="ready">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-blue-500" />
-                    Ready
+                    {t("board.status.ready")}
                   </span>
                 </SelectItem>
                 <SelectItem value="in_progress">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    In Progress
+                    {t("board.status.in_progress")}
                   </span>
                 </SelectItem>
                 <SelectItem value="discussion">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-violet-500" />
-                    Discussion
+                    {t("board.status.discussion")}
                   </span>
                 </SelectItem>
                 <SelectItem value="blocked">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
-                    Blocked
+                    {t("board.status.blocked")}
                   </span>
                 </SelectItem>
                 <SelectItem value="done">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-green-500" />
-                    Done
+                    {t("board.status.done")}
                   </span>
                 </SelectItem>
               </SelectContent>
@@ -676,7 +704,7 @@ export function CardDetailModal() {
           <div className="flex items-center gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
             <XCircle className="h-4 w-4 shrink-0" />
             <div>
-              <span className="font-medium">Blocked</span>
+              <span className="font-medium">{t("board.blocked")}</span>
               {card.blockerReason && <span className="ml-1">— {card.blockerReason}</span>}
             </div>
           </div>
@@ -686,8 +714,8 @@ export function CardDetailModal() {
           <div className="flex items-center gap-2 rounded-md border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-sm text-violet-300">
             <MessageSquare className="h-4 w-4 shrink-0" />
             <div>
-              <span className="font-medium">In discussion</span>
-              <span className="ml-1">— awaiting reassessment or agreement on next steps</span>
+              <span className="font-medium">{t("board.inDiscussion")}</span>
+              <span className="ml-1">— {t("board.discussionHelp")}</span>
             </div>
           </div>
         )}
@@ -696,12 +724,12 @@ export function CardDetailModal() {
           <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-300">
             <XCircle className="h-4 w-4 shrink-0" />
             <div>
-              <span className="font-medium">This card is stuck in progress</span>
+              <span className="font-medium">{t("board.stuckInProgress")}</span>
               <span className="ml-1">
-                — there is no running agent task for it now.
+                — {t("board.noRunningTask")}
                 {latestTask?.status === "failed" && latestTask.error
-                  ? ` Last failure: ${latestTask.error}`
-                  : " You can change the status or force the agent to run again."}
+                  ? ` ${t("board.lastFailure")} ${latestTask.error}`
+                  : ` ${t("board.changeStatusOrRunAgain")}`}
               </span>
             </div>
           </div>
@@ -712,15 +740,11 @@ export function CardDetailModal() {
           (card.status === "ready" || card.status === "discussion" || staleInProgress) && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
               <div className="min-w-0">
-                <p className="font-medium text-primary">
-                  {card.assigneeId === runnableAgent.id
-                    ? `Force ${runnableAgent.name} to run this card`
-                    : `Assign ${runnableAgent.name} and force run`}
-                </p>
+                <p className="font-medium text-primary">{forceRunTitle}</p>
                 <p className="text-xs text-muted-foreground">
                   {staleInProgress
-                    ? "This will first recover the card back to ready, then queue the assigned bot again."
-                    : "Use this when you want the assigned bot to start immediately instead of waiting for the normal trigger path."}
+                    ? t("board.forceRunRecoverHint")
+                    : t("board.forceRunHint")}
                 </p>
                 {forceRunError && (
                   <p className="mt-1 text-xs text-destructive">{forceRunError}</p>
@@ -731,7 +755,7 @@ export function CardDetailModal() {
                 onClick={handleForceRun}
                 disabled={runAgent.isPending || updateCard.isPending}
               >
-                {runAgent.isPending || updateCard.isPending ? "Starting..." : "Run"}
+                {runAgent.isPending || updateCard.isPending ? t("board.starting") : t("board.run")}
               </Button>
             </div>
           )}
@@ -739,256 +763,246 @@ export function CardDetailModal() {
         {isLocked && (
           <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
             <Loader2 className="h-4 w-4 animate-spin" />
-            Agent is actively working on this card. Editing is disabled until the running task completes.
+            {t("board.agentWorkingLock")}
           </div>
         )}
 
         {!isLocked && pendingTask && (
           <div className="flex items-center gap-2 rounded-md border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-sm text-blue-300">
             <Loader2 className="h-4 w-4 shrink-0" />
-            This card already has a queued agent task. It should start shortly.
+            {t("board.agentQueuedHint")}
           </div>
         )}
 
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden pr-1">
-        {/* Dependencies */}
-        <CardDependencies card={card} />
+          <CardDependencies card={card} />
 
-        {/* Description */}
-        <div className="min-w-0 space-y-2">
-          <h3 className="text-sm font-medium">Description</h3>
-          {editingDesc ? (
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/20 p-3 sm:p-4">
-              <Textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Add a description..."
-                rows={8}
-                className="min-h-[180px]"
-              />
-              <div className="flex gap-2">
-                <Button size="sm" onClick={handleSaveDescription}>
-                  Save
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setEditingDesc(false)}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div
-              className="rounded-md border border-border bg-muted/20 p-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 sm:p-4"
-              onClick={() => {
-                if (isLocked) return;
-                setDescription(card.description ?? "");
-                setEditingDesc(true);
-              }}
-            >
-              {card.description ? (
-                <div>
-                  <MarkdownViewer
-                    content={card.description}
-                    className="break-words text-sm"
-                  />
+          <div className="min-w-0 space-y-2">
+            <h3 className="text-sm font-medium">{t("board.description")}</h3>
+            {editingDesc ? (
+              <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/20 p-3 sm:p-4">
+                <Textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={t("board.addDescription")}
+                  rows={8}
+                  className="min-h-[180px]"
+                />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={handleSaveDescription}>
+                    {t("board.save")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setEditingDesc(false)}
+                  >
+                    {t("board.cancel")}
+                  </Button>
                 </div>
-              ) : (
-                <p>{isLocked ? "(no description)" : "Click to add description..."}</p>
-              )}
-            </div>
-          )}
-        </div>
+              </div>
+            ) : (
+              <div
+                className="rounded-md border border-border bg-muted/20 p-3 text-sm text-muted-foreground transition-colors hover:bg-accent/60 sm:p-4"
+                onClick={() => {
+                  if (isLocked) return;
+                  setDescription(card.description ?? "");
+                  setEditingDesc(true);
+                }}
+              >
+                {card.description ? (
+                  <div>
+                    <MarkdownViewer
+                      content={card.description}
+                      className="break-words text-sm"
+                    />
+                  </div>
+                ) : (
+                  <p>{isLocked ? t("board.noDescription") : t("board.addDescription")}</p>
+                )}
+              </div>
+            )}
+          </div>
 
-        {/* Checklist */}
-        <CardChecklistEditor card={card} updateCard={updateCard} isLocked={isLocked} />
+          <CardChecklistEditor card={card} updateCard={updateCard} isLocked={isLocked} />
 
-        <Separator />
+          <Separator />
 
-        {/* Members */}
-        <div>
-          <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
-            <Users className="h-4 w-4" />
-            Members
-          </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            {members.map((user) => {
-              const isBot = !!(user as { isBot?: number }).isBot;
-              return (
-                <Badge
-                  key={user.id}
-                  variant="secondary"
-                  className={isLocked ? "" : "cursor-pointer"}
-                  onClick={() => {
-                    if (isLocked) return;
-                    removeMember.mutate({
-                      cardId: card!.id,
-                      userId: user.id,
+          <div>
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-medium">
+              <Users className="h-4 w-4" />
+              {t("board.members")}
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {members.map((user) => {
+                const isBot = !!(user as { isBot?: number }).isBot;
+                return (
+                  <Badge
+                    key={user.id}
+                    variant="secondary"
+                    className={isLocked ? "" : "cursor-pointer"}
+                    onClick={() => {
+                      if (isLocked) return;
+                      removeMember.mutate({
+                        cardId: card.id,
+                        userId: user.id,
+                      });
+                    }}
+                  >
+                    {isBot && <Bot className="mr-1 h-3 w-3" />}
+                    {user.name} &times;
+                  </Badge>
+                );
+              })}
+              {!isLocked && nonMembers.length > 0 && (
+                <Select
+                  value=""
+                  onValueChange={(userId) => {
+                    addMember.mutate({
+                      cardId: card.id,
+                      userId,
                     });
                   }}
                 >
-                  {isBot && <Bot className="mr-1 h-3 w-3" />}
-                  {user.name} &times;
-                </Badge>
-              );
-            })}
-            {!isLocked && nonMembers.length > 0 && (
-              <Select
-                value=""
-                onValueChange={(userId) => {
-                  addMember.mutate({
-                    cardId: card!.id,
-                    userId,
-                  });
-                }}
-              >
-                <SelectTrigger className="h-8 w-[160px]">
-                  <UserPlus className="h-3 w-3" />
-                  <SelectValue placeholder="Add member" />
-                </SelectTrigger>
-                <SelectContent>
-                  {nonMembers.map((user) => {
-                    const isBot = !!(user as { isBot?: number }).isBot;
-                    return (
-                      <SelectItem key={user.id} value={user.id}>
-                        <span className="flex items-center gap-1.5">
-                          {isBot && <Bot className="h-3 w-3 text-primary" />}
-                          {user.name}
-                        </span>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        </div>
-
-        <Separator />
-
-        {/* Labels */}
-        <LabelEditor cardId={card.id} projectId={projectId ?? ""} />
-
-        {/* Agent Activity */}
-        <AgentTaskStatus cardId={card.id} />
-
-        <Separator />
-
-        {/* Comments */}
-        <div className="min-w-0 space-y-3">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <MessageSquare className="h-4 w-4" />
-            Comments
-            <Badge variant="secondary" className="ml-1 text-[10px]">
-              {comments.length}
-            </Badge>
-          </div>
-          <form
-            onSubmit={handleAddComment}
-            className="rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-              <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground/80">
-                Reply here
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Enter to send • Shift+Enter for a new line
-              </p>
-            </div>
-            <Textarea
-              variant="composer"
-              placeholder="Write a comment…"
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              onKeyDown={handleCommentKeyDown}
-              rows={3}
-              className="min-h-[96px] resize-y"
-            />
-            <div className="mt-3 flex justify-end">
-              <Button
-                type="submit"
-                size="sm"
-                disabled={createComment.isPending || !commentText.trim()}
-                className="min-w-24"
-              >
-                <Send className="h-4 w-4" />
-                {createComment.isPending ? "Sending..." : "Send"}
-              </Button>
-            </div>
-          </form>
-          <div className="min-w-0 rounded-lg border border-border bg-muted/10 p-3 sm:p-4">
-            <div className="space-y-3">
-              {comments.map((comment) => {
-                const author = allUsers.find((u) => u.id === comment.userId);
-                const isBot = !!(author as { isBot?: number } | undefined)?.isBot;
-                return (
-                  <div
-                    key={comment.id}
-                    className={`flex gap-2 rounded-md p-2 sm:p-3 ${isBot ? "border border-primary/20 bg-primary/5" : "bg-background/70"}`}
-                  >
-                    <Avatar className="h-6 w-6 shrink-0">
-                      <AvatarFallback className={`text-xs ${isBot ? "bg-primary/20 text-primary" : ""}`}>
-                        {isBot ? <Bot className="h-3 w-3" /> : (author?.name?.[0] ?? "?")}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium">
-                          {author?.name ?? "Unknown"}
-                        </span>
-                        {isBot && (
-                          <Badge variant="outline" className="px-1 py-0 text-[10px]">
-                            bot
-                          </Badge>
-                        )}
-                        {comment.agentTaskId && (
-                          <button
-                            type="button"
-                            className="text-[10px] text-primary hover:underline"
-                            title="Open agent log"
-                            aria-label="Open agent log"
-                            onClick={() => useAgentLogStore.getState().openTerminal(comment.agentTaskId!)}
-                          >
-                            Log
-                          </button>
-                        )}
-                        <span className="text-xs text-muted-foreground">
-                          {parseUTC(comment.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      <MarkdownViewer
-                        content={comment.text}
-                        compact
-                        className="break-words text-sm"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              {comments.length === 0 && (
-                <p className="text-sm text-muted-foreground">No comments yet.</p>
+                  <SelectTrigger className="h-8 w-[160px]">
+                    <UserPlus className="h-3 w-3" />
+                    <SelectValue placeholder={t("board.addMember")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {nonMembers.map((user) => {
+                      const isBot = !!(user as { isBot?: number }).isBot;
+                      return (
+                        <SelectItem key={user.id} value={user.id}>
+                          <span className="flex items-center gap-1.5">
+                            {isBot && <Bot className="h-3 w-3 text-primary" />}
+                            {user.name}
+                          </span>
+                        </SelectItem>
+                      );
+                    })}
+                  </SelectContent>
+                </Select>
               )}
             </div>
           </div>
-        </div>
 
+          <Separator />
+
+          <LabelEditor cardId={card.id} projectId={projectId ?? ""} />
+          <AgentTaskStatus cardId={card.id} />
+
+          <Separator />
+
+          <div className="min-w-0 space-y-3">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <MessageSquare className="h-4 w-4" />
+              {t("board.comments")}
+              <Badge variant="secondary" className="ml-1 text-[10px]">
+                {comments.length}
+              </Badge>
+            </div>
+            <form
+              onSubmit={handleAddComment}
+              className="rounded-xl border border-border/80 bg-muted/30 p-3 shadow-sm transition-colors focus-within:border-primary/60 focus-within:bg-background focus-within:shadow-[0_0_0_1px_rgba(113,112,255,0.18)]"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground/80">
+                  {t("board.replyHere")}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {t("board.enterToSendHint")}
+                </p>
+              </div>
+              <Textarea
+                variant="composer"
+                placeholder={t("board.writeComment")}
+                value={commentText}
+                onChange={(e) => setCommentText(e.target.value)}
+                onKeyDown={handleCommentKeyDown}
+                rows={3}
+                className="min-h-[96px] resize-y"
+              />
+              <div className="mt-3 flex justify-end">
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={createComment.isPending || !commentText.trim()}
+                  className="min-w-24"
+                >
+                  <Send className="h-4 w-4" />
+                  {createComment.isPending ? t("board.sending") : t("board.send")}
+                </Button>
+              </div>
+            </form>
+            <div className="min-w-0 rounded-lg border border-border bg-muted/10 p-3 sm:p-4">
+              <div className="space-y-3">
+                {comments.map((comment) => {
+                  const author = allUsers.find((u) => u.id === comment.userId);
+                  const isBot = !!(author as { isBot?: number } | undefined)?.isBot;
+                  return (
+                    <div
+                      key={comment.id}
+                      className={`flex gap-2 rounded-md p-2 sm:p-3 ${isBot ? "border border-primary/20 bg-primary/5" : "bg-background/70"}`}
+                    >
+                      <Avatar className="h-6 w-6 shrink-0">
+                        <AvatarFallback className={`text-xs ${isBot ? "bg-primary/20 text-primary" : ""}`}>
+                          {isBot ? <Bot className="h-3 w-3" /> : (author?.name?.[0] ?? "?")}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium">
+                            {author?.name ?? t("board.unknown")}
+                          </span>
+                          {isBot && (
+                            <Badge variant="outline" className="px-1 py-0 text-[10px]">
+                              {t("board.bot")}
+                            </Badge>
+                          )}
+                          {comment.agentTaskId && (
+                            <button
+                              type="button"
+                              className="text-[10px] text-primary hover:underline"
+                              title={t("board.openAgentLog")}
+                              aria-label={t("board.openAgentLog")}
+                              onClick={() => useAgentLogStore.getState().openTerminal(comment.agentTaskId!)}
+                            >
+                              {t("board.log")}
+                            </button>
+                          )}
+                          <span className="text-xs text-muted-foreground">
+                            {parseUTC(comment.createdAt).toLocaleString(locale)}
+                          </span>
+                        </div>
+                        <MarkdownViewer
+                          content={comment.text}
+                          compact
+                          className="break-words text-sm"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+                {comments.length === 0 && (
+                  <p className="text-sm text-muted-foreground">{t("board.noComments")}</p>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
         <Separator className="shrink-0" />
 
-        {/* Actions — always visible at bottom */}
         <div className="flex shrink-0 justify-end gap-2 pt-1">
           {card.archivedAt ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
-                updateCard.mutate({ cardId: card!.id, archived: false });
+                updateCard.mutate({ cardId: card.id, archived: false });
               }}
             >
-              Unarchive
+              {t("board.unarchive")}
             </Button>
           ) : (
             <Button
@@ -996,17 +1010,17 @@ export function CardDetailModal() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                updateCard.mutate({ cardId: card!.id, archived: true });
+                updateCard.mutate({ cardId: card.id, archived: true });
                 closeCardDetail();
               }}
               disabled={isLocked}
             >
               <Archive className="mr-2 h-4 w-4" />
-              Archive
+              {t("board.archive")}
             </Button>
           )}
         </div>
-        <p className="mt-2 text-[10px] text-muted-foreground/40 select-all font-mono">{card?.id}</p>
+        <p className="mt-2 select-all font-mono text-[10px] text-muted-foreground/40">{card.id}</p>
       </DialogContent>
     </Dialog>
   );

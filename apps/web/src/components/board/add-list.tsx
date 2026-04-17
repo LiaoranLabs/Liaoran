@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateList } from "@/hooks/use-lists";
+import { useI18n } from "@/lib/i18n";
 import { POSITION_GAP } from "@liaoran/shared";
 import type { List } from "@liaoran/shared";
 import { Plus, X } from "lucide-react";
@@ -13,6 +14,7 @@ export function AddList({
   boardId: string;
   existingLists: List[];
 }) {
+  const { t } = useI18n();
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState("");
   const createList = useCreateList();
@@ -44,7 +46,7 @@ export function AddList({
         onClick={() => setIsAdding(true)}
       >
         <Plus className="mr-2 h-4 w-4" />
-        Add a list
+        {t("board.addList")}
       </Button>
     );
   }
@@ -53,14 +55,14 @@ export function AddList({
     <div className="w-72 shrink-0 rounded-lg border border-border bg-secondary/50 p-3">
       <form onSubmit={handleSubmit} className="flex flex-col gap-2">
         <Input
-          placeholder="List name"
+          placeholder={t("board.listNamePlaceholder")}
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoFocus
         />
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={createList.isPending}>
-            Add list
+            {t("board.addListAction")}
           </Button>
           <Button
             type="button"

@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateCard } from "@/hooks/use-cards";
+import { useI18n } from "@/lib/i18n";
 import { POSITION_GAP } from "@liaoran/shared";
 import type { Card } from "@liaoran/shared";
 import { Plus, X } from "lucide-react";
@@ -13,6 +14,7 @@ export function AddCard({
   listId: string;
   existingCards: Card[];
 }) {
+  const { t } = useI18n();
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState("");
   const createCard = useCreateCard();
@@ -43,7 +45,7 @@ export function AddCard({
         onClick={() => setIsAdding(true)}
       >
         <Plus className="mr-2 h-4 w-4" />
-        Add a card
+        {t("board.addCard")}
       </Button>
     );
   }
@@ -51,7 +53,7 @@ export function AddCard({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <Input
-        placeholder="Card name"
+        placeholder={t("board.cardNamePlaceholder")}
         value={name}
         onChange={(e) => setName(e.target.value)}
         autoFocus
@@ -61,7 +63,7 @@ export function AddCard({
       />
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={createCard.isPending}>
-          Add
+          {t("board.addAction")}
         </Button>
         <Button
           type="button"

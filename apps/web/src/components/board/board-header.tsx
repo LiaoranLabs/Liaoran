@@ -9,6 +9,7 @@ import { useUpdateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
 import { ActivitySparkline } from "@/components/board/activity-sparkline";
 import { PageHeader } from "@/components/layout/page-header";
+import { useI18n } from "@/lib/i18n";
 import type { Board } from "@liaoran/shared";
 import { Archive, MoreHorizontal } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
@@ -24,12 +25,15 @@ export function BoardHeader({
 }) {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const { t } = useI18n();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
   const updateBoard = useUpdateBoard();
 
   function handleArchive() {
-    if (!confirm(`Archive board "${board.name}" and all its lists and cards?`)) return;
+    if (!confirm(`${t("board.archiveBoardConfirmPrefix")}${board.name}${t("board.archiveBoardConfirmMiddle")}${t("board.archiveBoardConfirmSuffix")}`)) {
+      return;
+    }
     updateBoard.mutate({ boardId: board.id, archived: true });
     navigate(`/projects/${projectId}`);
   }
@@ -39,7 +43,7 @@ export function BoardHeader({
       breadcrumbs={project ? [{ label: project.name, to: `/projects/${projectId}` }] : []}
       title={board.name}
       onRename={(newName) => updateBoard.mutate({ boardId: board.id, name: newName })}
-      badge="Board"
+      badge={t("board.badge")}
       actions={
         <>
           {onToggleArchived && (
@@ -49,7 +53,7 @@ export function BoardHeader({
               onClick={onToggleArchived}
             >
               <Archive className="mr-2 h-4 w-4" />
-              {showArchived ? "Hide Archived" : "Show Archived"}
+              {showArchived ? t("board.hideArchived") : t("board.showArchived")}
             </Button>
           )}
           <ActivitySparkline boardId={board.id} />
@@ -62,7 +66,7 @@ export function BoardHeader({
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={handleArchive}>
                 <Archive className="h-4 w-4" />
-                Archive Board
+                {t("board.archiveBoard")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

@@ -8,6 +8,7 @@ import { NewChatDialog } from "@/components/board/new-chat-dialog";
 import { useUpdateCard } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
+import { useI18n } from "@/lib/i18n";
 import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
 import {
   DndContext,
@@ -42,6 +43,7 @@ const MEASURING: MeasuringConfiguration = {
 
 export default function BoardPage() {
   const { projectId, boardId } = useParams();
+  const { t } = useI18n();
   const { data: boards } = useBoards(projectId ?? "", true);
   const board = boards?.find((b) => b.id === boardId);
   const showArchived = useUiStore((s) => s.showArchived);
@@ -88,7 +90,6 @@ export default function BoardPage() {
 
     const card: Card = activeData.card;
 
-    // Determine the target list
     let targetListId: string | null = null;
     let overCardInList: Card | null = null;
 
@@ -101,40 +102,26 @@ export default function BoardPage() {
 
     if (!targetListId) return;
 
-    // Guard: after an optimistic cross-list insert, the dragged card is itself
-    // a sortable droppable in the target list, so pointerWithin may report it
-    // as the `over` target. `findIndex(card.id)` inside targetCards (which
-    // excludes the dragged card) would return -1 and blow up the position
-    // calc. Keep the last-known movedRef.current instead of recomputing.
     if (overCardInList && overCardInList.id === card.id) return;
 
-    // Chat cards can reorder within their list but not move to other lists
     if (card.kind === "chat") {
       if (targetListId !== card.listId) return;
     } else {
-      // Block non-chat cards from dropping onto chat lists
       const targetList = lists.find((l) => l.id === targetListId);
       if (targetList?.kind === "chat") return;
     }
 
     const sourceListId = movedRef.current?.listId ?? card.listId;
 
-    // Same-list reorders are handled entirely in handleDragEnd
     if (sourceListId === targetListId) return;
 
-    // Cross-list move: calculate position and do optimistic cache update
     const targetCards = getCardsForList(targetListId).filter(
       (c) => c.id !== card.id
     );
 
     let newPosition: number;
     if (overCardInList) {
-      const overIndex = targetCards.findIndex((c) => c.id === overCardInList!.id);
-
-      // dnd-kit reference pattern: "below over item" means the dragged card's
-      // top has moved past the over-card's bottom. This is strict on purpose —
-      // while the dragged card still overlaps the over-card, treat the insert
-      // point as BEFORE it.
+      const overIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
       const translated = active.rect.current.translated;
       const isBelowOverItem =
         translated != null &&
@@ -149,12 +136,10 @@ export default function BoardPage() {
       newPosition = lastCard ? lastCard.position + POSITION_GAP : POSITION_GAP;
     }
 
-    // Remove from source
     queryClient.setQueryData<Card[]>(
       ["cards", { listId: sourceListId }],
       (old) => (old ?? []).filter((c) => c.id !== card.id)
     );
-    // Add to target
     queryClient.setQueryData<Card[]>(
       ["cards", { listId: targetListId }],
       (old) => [
@@ -179,7 +164,6 @@ export default function BoardPage() {
     const activeData = active.data.current;
     if (!activeData) return;
 
-    // List reordering
     if (activeData.type === "list") {
       const overData = over.data.current;
       if (!overData || overData.type !== "list") return;
@@ -205,7 +189,6 @@ export default function BoardPage() {
       return;
     }
 
-    // Card reordering
     if (activeData.type !== "card") return;
 
     const card: Card = activeData.card;
@@ -220,7 +203,6 @@ export default function BoardPage() {
       return;
     }
 
-    // Same-list reorder when no dragOver fired a cross-list move
     const overData = over.data.current;
     if (!overData) return;
 
@@ -242,10 +224,6 @@ export default function BoardPage() {
       : targetCards[targetIndex]?.position ?? null;
     const newPosition = getPositionBetween(before, after);
 
-    // Optimistic update: reorder the cache now so the card sits at its new
-    // position when the drag overlay plays its drop animation. Without this,
-    // the overlay animates back to the card's original rect and only after the
-    // server responds does the card jump to where it should be.
     queryClient.setQueryData<Card[]>(
       ["cards", { listId: card.listId }],
       (old) =>
@@ -264,7 +242,7 @@ export default function BoardPage() {
   if (!board) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-muted-foreground">Board not found</p>
+        <p className="text-muted-foreground">{t("board.notFound")}</p>
       </div>
     );
   }
@@ -299,34 +277,34 @@ export default function BoardPage() {
         showArchived={showArchived}
         onToggleArchived={toggleShowArchived}
       />
-      <div className="flex flex-1 min-h-0">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        measuring={MEASURING}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="flex flex-1 gap-3 overflow-x-auto p-4">
-          <SortableContext
-            items={listIds}
-            strategy={horizontalListSortingStrategy}
-          >
-            {lists.map((list) => (
-              <ListColumn key={list.id} list={list} />
-            ))}
-          </SortableContext>
-          <AddList boardId={boardId!} existingLists={lists} />
-        </div>
-        <DragOverlay>
-          {activeCard ? (
-            <div className="w-[17rem]">
-              <CardContent card={activeCard} isDragOverlay />
-            </div>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      <div className="flex min-h-0 flex-1">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={pointerWithin}
+          measuring={MEASURING}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="flex flex-1 gap-3 overflow-x-auto p-4">
+            <SortableContext
+              items={listIds}
+              strategy={horizontalListSortingStrategy}
+            >
+              {lists.map((list) => (
+                <ListColumn key={list.id} list={list} />
+              ))}
+            </SortableContext>
+            <AddList boardId={boardId!} existingLists={lists} />
+          </div>
+          <DragOverlay>
+            {activeCard ? (
+              <div className="w-[17rem]">
+                <CardContent card={activeCard} isDragOverlay />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
       </div>
       <CardDetailModal />
       <NewChatDialog />

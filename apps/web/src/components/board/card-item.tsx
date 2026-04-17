@@ -1,4 +1,5 @@
 import { parseUTC } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 import type { Card, ChecklistItem } from "@liaoran/shared";
 import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
 import { useUpdateCard } from "@/hooks/use-cards";
@@ -33,6 +34,7 @@ function parseChecklist(value: string | null | undefined): ChecklistItem[] {
 }
 
 function CardChecklist({ card }: { card: Card }) {
+  const { t } = useI18n();
   const items = parseChecklist(card.checklist);
   if (items.length === 0) return null;
 
@@ -53,8 +55,10 @@ function CardChecklist({ card }: { card: Card }) {
     <div className="mt-2 border-t border-white/[0.06] pt-2">
       <div className="mb-1 flex items-center gap-1.5 text-[10px] text-[#62666d]">
         <CheckSquare className="h-3 w-3" />
-        <span>{doneCount}/{items.length}</span>
-        <div className="flex-1 h-[3px] rounded-full bg-white/[0.04] overflow-hidden">
+        <span>
+          {t("board.checklist")} {doneCount}/{items.length}
+        </span>
+        <div className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/[0.04]">
           <div
             className="h-full rounded-full bg-[#10b981] transition-all duration-500"
             style={{ width: `${(doneCount / items.length) * 100}%` }}
@@ -91,6 +95,7 @@ function CardMembers({
   activeAgentId?: string | null;
 }) {
   const { projectId } = useParams();
+  const { t } = useI18n();
   const { data: users = [] } = useProjectUsers(projectId ?? "");
 
   if (memberIds.length === 0) return null;
@@ -109,8 +114,8 @@ function CardMembers({
         return (
           <span
             key={u.id}
-            title={isActiveAgent ? `${u.name} is currently working` : u.name}
-            className={`inline-flex items-center gap-1 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${isActiveAgent ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40" : "bg-white/[0.05] text-[#d0d6e0]"}`}
+            title={isActiveAgent ? `${u.name} · ${t("board.agentActivity")}` : u.name}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${isActiveAgent ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40" : "bg-white/[0.05] text-[#d0d6e0]"}`}
           >
             {u.isBot && <Bot className={`h-2.5 w-2.5 ${isActiveAgent ? "text-amber-300" : "text-primary"}`} />}
             {u.name}
@@ -142,19 +147,25 @@ function CardLabels({ cardId }: { cardId: string }) {
   );
 }
 
-// Always-animate layout changes so reflow stays smooth when cards change height
-// (checklist toggled, members added, status pill shown/hidden). Matches the
-// dnd-kit "dynamic feedback" pattern — item sizes can change freely.
 const animateLayoutChanges: AnimateLayoutChanges = (args) =>
   defaultAnimateLayoutChanges({ ...args, wasDragging: true });
 
-const STATUS_STYLES: Record<string, { dot: string; label: string }> = {
-  draft:       { dot: "bg-[#62666d]", label: "Draft" },
-  ready:       { dot: "bg-[#5e6ad2]", label: "Ready" },
-  in_progress: { dot: "bg-amber-500 animate-pulse", label: "In Progress" },
-  discussion:  { dot: "bg-violet-500 animate-pulse", label: "Discussion" },
-  blocked:     { dot: "bg-red-500 animate-pulse", label: "Blocked" },
-  done:        { dot: "bg-[#10b981]", label: "Done" },
+const STATUS_STYLE_KEYS = {
+  draft: "board.status.draft",
+  ready: "board.status.ready",
+  in_progress: "board.status.in_progress",
+  discussion: "board.status.discussion",
+  blocked: "board.status.blocked",
+  done: "board.status.done",
+} as const;
+
+const STATUS_DOT_STYLES: Record<string, string> = {
+  draft: "bg-[#62666d]",
+  ready: "bg-[#5e6ad2]",
+  in_progress: "bg-amber-500 animate-pulse",
+  discussion: "bg-violet-500 animate-pulse",
+  blocked: "bg-red-500 animate-pulse",
+  done: "bg-[#10b981]",
 };
 
 function TypingDots() {
@@ -173,7 +184,6 @@ function AgentActivity({ cardId }: { cardId: string }) {
 
   if (!taskInfo || !logs || logs.length === 0) return null;
 
-  // Show last 3 meaningful entries (tool_call results and text)
   const entries: { icon: "done" | "running" | "info"; text: string }[] = [];
   for (let i = logs.length - 1; i >= 0 && entries.length < 3; i--) {
     const log = logs[i];
@@ -223,6 +233,7 @@ export function CardContent({
   card: Card & { memberIds?: string[] };
   isDragOverlay?: boolean;
 }) {
+  const { t, locale } = useI18n();
   const blockedByIds = parseJsonArray(card.blockedBy);
   const blocksIds = parseJsonArray(card.blocks);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
@@ -230,38 +241,37 @@ export function CardContent({
   const failedInfo = useAgentLogStore((s) => s.failedCards.get(card.id));
   const agentError = failedInfo?.error;
   const isDone = card.status === "done";
+  const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
 
   return (
     <div
       data-card-id={card.id}
       className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt || isDone ? "opacity-55" : ""}`}
     >
-      {/* Title row */}
-      <p className="text-sm font-[510] leading-[1.4] text-[#d0d6e0] line-clamp-2">{card.name}</p>
+      <p className="line-clamp-2 text-sm font-[510] leading-[1.4] text-[#d0d6e0]">{card.name}</p>
 
-      {/* Meta row: status dot + tags + agent badge + members */}
-      <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_STYLES[card.status ?? "draft"]?.dot ?? "bg-zinc-500"}`}
-          title={STATUS_STYLES[card.status ?? "draft"]?.label ?? "Draft"}
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_STYLES[card.status ?? "draft"] ?? "bg-zinc-500"}`}
+          title={t(statusKey)}
         />
         {card.kind === "execution" && (
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-            execution
+            {t("board.execution")}
           </span>
         )}
         {isAgentPending && !isAgentRunning && (
-          <span className="flex items-center gap-1 shrink-0 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-500" title="Agent queued">
-            <Clock className="h-2.5 w-2.5" /> Queued
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-500" title={t("board.agentQueued")}>
+            <Clock className="h-2.5 w-2.5" /> {t("board.agentQueued")}
           </span>
         )}
         {agentError && (
-          <span className="flex items-center gap-1 shrink-0 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-500" title={agentError}>
+          <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-500" title={agentError}>
             <AlertTriangle className="h-2.5 w-2.5" />
           </span>
         )}
         {card.archivedAt && (
-          <span className="text-[10px] text-muted-foreground">(archived)</span>
+          <span className="text-[10px] text-muted-foreground">({t("board.archived")})</span>
         )}
         <CardMembers
           memberIds={card.memberIds ?? []}
@@ -269,19 +279,17 @@ export function CardContent({
         />
       </div>
 
-      {/* Blocker reason */}
       {card.status === "blocked" && card.blockerReason && (
-        <p className="mt-1 text-[11px] text-red-400 line-clamp-2">{card.blockerReason}</p>
+        <p className="mt-1 line-clamp-2 text-[11px] text-red-400">{card.blockerReason}</p>
       )}
 
-      {/* Agent error with retry */}
       {agentError && (
         <div className="mt-1 flex items-start gap-1.5">
-          <p className="flex-1 text-[11px] text-red-400 line-clamp-2">Agent failed: {agentError}</p>
+          <p className="flex-1 line-clamp-2 text-[11px] text-red-400">{t("board.agentFailed")} {agentError}</p>
           {failedInfo?.agentId && (
             <button
               className="shrink-0 rounded p-0.5 text-red-400 hover:bg-red-500/10 hover:text-red-300"
-              title="Retry agent"
+              title={t("board.retryAgent")}
               onClick={(e) => {
                 e.stopPropagation();
                 useAgentLogStore.getState().clearCardFailed(card.id);
@@ -294,34 +302,28 @@ export function CardContent({
         </div>
       )}
 
-      {/* Dependency links */}
       {(blockedByIds.length > 0 || blocksIds.length > 0) && (
         <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
           <Link2 className="h-3 w-3" />
           {blockedByIds.length > 0 && (
-            <span className="text-orange-400">← {blockedByIds.length} blocker{blockedByIds.length !== 1 ? "s" : ""}</span>
+            <span className="text-orange-400">← {t("board.blockedBy")} {blockedByIds.length}</span>
           )}
           {blocksIds.length > 0 && (
-            <span className="text-blue-400">→ blocks {blocksIds.length}</span>
+            <span className="text-blue-400">→ {t("board.blocks")} {blocksIds.length}</span>
           )}
         </div>
       )}
 
-      {/* Labels */}
       <CardLabels cardId={card.id} />
-
-      {/* Checklist */}
       <CardChecklist card={card} />
 
-      {/* Due date */}
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
           <Calendar className="h-3 w-3" />
-          {parseUTC(card.dueDate).toLocaleDateString()}
+          {parseUTC(card.dueDate).toLocaleDateString(locale)}
         </div>
       )}
 
-      {/* Inline agent activity feed */}
       {isAgentRunning && <AgentActivity cardId={card.id} />}
     </div>
   );
