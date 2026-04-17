@@ -33,9 +33,14 @@ function parseChecklist(value: string | null | undefined): ChecklistItem[] {
   }
 }
 
-function CardChecklist({ card }: { card: Card }) {
+function CardChecklist({
+  card,
+  items = parseChecklist(card.checklist),
+}: {
+  card: Card;
+  items?: ChecklistItem[];
+}) {
   const { t } = useI18n();
-  const items = parseChecklist(card.checklist);
   if (items.length === 0) return null;
 
   const doneCount = items.filter((i) => i.done).length;
@@ -240,6 +245,8 @@ export function CardContent({
   const isAgentRunning = useAgentLogStore((s) => s.runningCardIds.has(card.id));
   const failedInfo = useAgentLogStore((s) => s.failedCards.get(card.id));
   const agentError = failedInfo?.error;
+  const checklistItems = parseChecklist(card.checklist);
+  const hasChecklist = checklistItems.length > 0;
   const isDone = card.status === "done";
   const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
 
@@ -315,7 +322,7 @@ export function CardContent({
       )}
 
       <CardLabels cardId={card.id} />
-      <CardChecklist card={card} />
+      <CardChecklist card={card} items={checklistItems} />
 
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
@@ -324,7 +331,7 @@ export function CardContent({
         </div>
       )}
 
-      {isAgentRunning && <AgentActivity cardId={card.id} />}
+      {isAgentRunning && !hasChecklist && <AgentActivity cardId={card.id} />}
     </div>
   );
 }
