@@ -63,7 +63,7 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChecklistItem } from "@liaoran/shared";
 import { useParams } from "react-router";
 
@@ -510,6 +510,15 @@ export function CardDetailModal() {
   const [nameValue, setNameValue] = useState("");
   const [commentText, setCommentText] = useState("");
   const [forceRunError, setForceRunError] = useState("");
+
+  useEffect(() => {
+    setEditingDesc(false);
+    setDescription("");
+    setEditingName(false);
+    setNameValue("");
+    setCommentText("");
+    setForceRunError("");
+  }, [cardDetailId]);
 
   if (!card) {
     return (
