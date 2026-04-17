@@ -2,9 +2,10 @@ import { parseUTC } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import type { Card, ChecklistItem } from "@liaoran/shared";
 import { useCardLabels, getLabelClasses } from "@/hooks/use-labels";
-import { useUpdateCard } from "@/hooks/use-cards";
+import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useUiStore } from "@/stores/ui";
+import { useSession } from "@/lib/auth";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { defaultAnimateLayoutChanges, useSortable, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -152,6 +153,18 @@ function CardLabels({ cardId }: { cardId: string }) {
   );
 }
 
+function hasUnreadComments(
+  card: Pick<CardWithMembers, "latestCommentAt" | "latestCommentUserId">,
+  currentUserId: string | undefined,
+  lastReadAt: string | null,
+) {
+  if (!currentUserId || !card.latestCommentAt) return false;
+  if (card.latestCommentUserId === currentUserId) return false;
+  if (!lastReadAt) return true;
+
+  return new Date(card.latestCommentAt).getTime() > new Date(lastReadAt).getTime();
+}
+
 const animateLayoutChanges: AnimateLayoutChanges = (args) =>
   defaultAnimateLayoutChanges({ ...args, wasDragging: true });
 
@@ -235,10 +248,15 @@ export function CardContent({
   card,
   isDragOverlay = false,
 }: {
-  card: Card & { memberIds?: string[] };
+  card: CardWithMembers;
   isDragOverlay?: boolean;
 }) {
   const { t, locale } = useI18n();
+  const { data: session } = useSession();
+  const currentUserId = session?.user?.id;
+  const lastReadAt = useUiStore((s) =>
+    currentUserId ? s.cardReadAtByUser[currentUserId]?.[card.id] ?? null : null,
+  );
   const blockedByIds = parseJsonArray(card.blockedBy);
   const blocksIds = parseJsonArray(card.blocks);
   const isAgentPending = useAgentLogStore((s) => s.pendingCardIds.has(card.id));
@@ -249,13 +267,23 @@ export function CardContent({
   const hasChecklist = checklistItems.length > 0;
   const isDone = card.status === "done";
   const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
+  const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
 
   return (
     <div
       data-card-id={card.id}
       className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt || isDone ? "opacity-55" : ""}`}
     >
-      <p className="line-clamp-2 text-sm font-[510] leading-[1.4] text-[#d0d6e0]">{card.name}</p>
+      <div className="flex items-start gap-2">
+        <p className="line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0]">{card.name}</p>
+        {unreadComments && (
+          <span
+            className="mt-0.5 inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400 ring-2 ring-[#141516]"
+            title={t("board.unreadComments")}
+            aria-label={t("board.unreadComments")}
+          />
+        )}
+      </div>
 
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <span
@@ -336,7 +364,7 @@ export function CardContent({
   );
 }
 
-export function CardItem({ card }: { card: Card & { memberIds?: string[] } }) {
+export function CardItem({ card }: { card: CardWithMembers }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
   const {
