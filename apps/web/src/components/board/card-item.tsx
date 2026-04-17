@@ -278,7 +278,7 @@ export function CardContent({
         <p className="line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0]">{card.name}</p>
         {unreadComments && (
           <span
-            className="mt-0.5 inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400 ring-2 ring-[#141516]"
+            className="mt-0.5 inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ring-2 ring-[#141516] shadow-[0_0_0_1px_rgba(239,68,68,0.35)]"
             title={t("board.unreadComments")}
             aria-label={t("board.unreadComments")}
           />
