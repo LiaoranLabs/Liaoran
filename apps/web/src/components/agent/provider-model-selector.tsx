@@ -22,6 +22,7 @@ import {
   useOAuthLogout,
 } from "@/hooks/use-agents";
 import { openExternal } from "@/lib/desktop";
+import { useI18n } from "@/lib/i18n";
 import { Check, Loader2, X } from "lucide-react";
 
 interface ProviderInfo {
@@ -45,6 +46,8 @@ function TestModelButton({
   testResult: { ok: boolean; response?: string; error?: string } | null;
   setTestResult: (r: { ok: boolean; response?: string; error?: string } | null) => void;
 }) {
+  const { t } = useI18n();
+
   return (
     <Button
       type="button"
@@ -58,12 +61,12 @@ function TestModelButton({
           const result = await testModel.mutateAsync({ provider, model });
           setTestResult(result);
         } catch (err) {
-          setTestResult({ ok: false, error: err instanceof Error ? err.message : "Test failed" });
+          setTestResult({ ok: false, error: err instanceof Error ? err.message : t("provider.testFailed") });
         }
       }}
     >
       {testModel.isPending ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Check className="mr-1 size-3" />}
-      Test
+      {t("provider.test")}
     </Button>
   );
 }
@@ -81,6 +84,7 @@ export function ProviderModelSelector({
   model,
   onModelChange,
 }: ProviderModelSelectorProps) {
+  const { locale, t } = useI18n();
   const queryClient = useQueryClient();
   const { data: providers } = useProviders();
   const { data: providerSettings } = useProviderSettings();
@@ -168,10 +172,10 @@ export function ProviderModelSelector({
         setApiKeyInput("");
         setTestResult(null);
       } else {
-        setTestResult({ ok: false, error: res.error ?? "Failed to save API key" });
+        setTestResult({ ok: false, error: res.error ?? t("provider.failedToSaveApiKey") });
       }
     } catch (err) {
-      setTestResult({ ok: false, error: err instanceof Error ? err.message : "Failed to save API key" });
+      setTestResult({ ok: false, error: err instanceof Error ? err.message : t("provider.failedToSaveApiKey") });
     }
   };
 
@@ -187,12 +191,12 @@ export function ProviderModelSelector({
         baseUrl: baseUrlInput.trim() || undefined,
       });
       if (!res.ok) {
-        setTestResult({ ok: false, error: res.error ?? `Failed to connect to ${providerInfo?.label ?? provider}` });
+        setTestResult({ ok: false, error: res.error ?? `${t("provider.failedToConnect")} ${providerInfo?.label ?? provider}` });
       } else {
         setTestResult(null);
       }
     } catch (err) {
-      setTestResult({ ok: false, error: err instanceof Error ? err.message : `Failed to connect to ${providerInfo?.label ?? provider}` });
+      setTestResult({ ok: false, error: err instanceof Error ? err.message : `${t("provider.failedToConnect")} ${providerInfo?.label ?? provider}` });
     }
   };
 
@@ -201,10 +205,10 @@ export function ProviderModelSelector({
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Label>Provider</Label>
+        <Label>{t("provider.provider")}</Label>
         <Select value={provider} onValueChange={onProviderChange}>
           <SelectTrigger>
-            <SelectValue placeholder="Select provider" />
+            <SelectValue placeholder={t("provider.selectProvider")} />
           </SelectTrigger>
           <SelectContent>
             {availableProviders.map((p) => (
@@ -222,7 +226,7 @@ export function ProviderModelSelector({
       {/* Base URL config (e.g. Ollama) */}
       {isBaseUrl && (
         <div className="flex flex-col gap-2">
-          <Label>{providerInfo?.label ?? provider} Host</Label>
+          <Label>{`${providerInfo?.label ?? provider} ${t("provider.host")}`}</Label>
           <Input
             placeholder="http://localhost:11434"
             value={baseUrlInput}
@@ -236,11 +240,11 @@ export function ProviderModelSelector({
       {/* API key config */}
       {isApiKey && (
         <div className="flex flex-col gap-2">
-          <Label>{providerInfo?.keyLabel ?? "API Key"}</Label>
+          <Label>{providerInfo?.keyLabel ?? t("provider.apiKey")}</Label>
           {isApiKeyConfigured ? (
             <div className="flex items-center gap-2">
               <div className="flex-1 rounded-md border border-input bg-[rgba(255,255,255,0.02)] px-3 py-2 text-sm text-muted-foreground">
-                {currentProviderSettings?.maskedKey ?? "Configured"}
+                {currentProviderSettings?.maskedKey ?? t("provider.configured")}
               </div>
               <Button
                 type="button"
@@ -274,14 +278,14 @@ export function ProviderModelSelector({
             onClick={handleOAuthLogin}
             disabled={oauthLogin.isPending || polling}
           >
-            {polling ? "Waiting for login..." : `Login with ${providerInfo?.label ?? provider}`}
+            {polling ? t("provider.waitingForLogin") : `${t("provider.loginWith")} ${providerInfo?.label ?? provider}`}
           </Button>
           {polling && (
             <div className="text-xs text-muted-foreground space-y-1">
               {userCode && (
-                <p>Enter code: <span className="font-mono font-bold text-foreground">{userCode}</span></p>
+                <p>{t("provider.enterCode")} <span className="font-mono font-bold text-foreground">{userCode}</span></p>
               )}
-              <p>Complete the login in the opened browser tab.</p>
+              <p>{t("provider.completeLogin")}</p>
             </div>
           )}
         </div>
@@ -289,13 +293,13 @@ export function ProviderModelSelector({
 
       {/* Model selector — show when provider is configured */}
       <div className="flex flex-col gap-2">
-        <Label>Model</Label>
+        <Label>{t("provider.model")}</Label>
         {isOAuth && oauthConfigured ? (
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
               <Select value={model || undefined} onValueChange={onModelChange}>
                 <SelectTrigger className="flex-1">
-                  <SelectValue placeholder="Select a model" />
+                  <SelectValue placeholder={t("provider.selectModel")} />
                 </SelectTrigger>
                 <SelectContent>
                   {(models ?? []).map((m) => (
@@ -315,13 +319,13 @@ export function ProviderModelSelector({
               disabled={oauthLogout.isPending}
               className="self-start text-xs"
             >
-              {`Disconnect ${providerInfo?.label ?? provider}`}
+              {`${t("provider.disconnect")} ${providerInfo?.label ?? provider}`}
             </Button>
           </div>
         ) : !provider || isError || !models || models.length === 0 ? (
           <div className="flex gap-2">
             <Input
-              placeholder={provider ? "e.g., model-name" : "Select a provider first"}
+              placeholder={provider ? t("provider.modelPlaceholder") : t("provider.selectProviderFirst")}
               value={model}
               onChange={(e) => onModelChange(e.target.value)}
               disabled={!provider}
@@ -334,7 +338,7 @@ export function ProviderModelSelector({
           <div className="flex gap-2">
             <Select value={model || undefined} onValueChange={onModelChange}>
               <SelectTrigger className="flex-1">
-                <SelectValue placeholder="Select a model" />
+                <SelectValue placeholder={t("provider.selectModel")} />
               </SelectTrigger>
               <SelectContent>
                 {models.map((m) => (
@@ -349,7 +353,11 @@ export function ProviderModelSelector({
         )}
         {testResult && (
           <p className={`text-xs ${testResult.ok ? "text-emerald-500" : "text-destructive"}`}>
-            {testResult.ok ? `Model responded: "${testResult.response}"` : (testResult.error || "Unknown error")}
+            {testResult.ok
+              ? (locale === "zh-CN"
+                ? `模型返回：\"${testResult.response}\"`
+                : `Model responded: \"${testResult.response}\"`)
+              : (testResult.error || t("provider.unknownError"))}
           </p>
         )}
       </div>

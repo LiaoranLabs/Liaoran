@@ -14,6 +14,7 @@ import {
   useUpdateWorkspace,
   useDeleteWorkspace,
 } from "@/hooks/use-workspaces";
+import { useI18n } from "@/lib/i18n";
 import { Archive, ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -29,6 +30,7 @@ function SettingsLoading() {
 }
 
 function WorkspacesSection({ projectId, currentRole }: { projectId: string; currentRole: string }) {
+  const { t } = useI18n();
   const { data: workspaces = [] } = useProjectWorkspaces(projectId);
   const createWorkspace = useCreateWorkspace(projectId);
   const updateWorkspace = useUpdateWorkspace(projectId);
@@ -55,7 +57,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
     try {
       setPickerError(null);
       const selectedPath = await chooseDirectory({
-        title: "Choose a workspace folder",
+        title: t("projectSettings.workspacePickerTitle"),
         defaultPath: newPath.trim() || undefined,
       });
       if (selectedPath) {
@@ -63,7 +65,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
       }
     } catch (error) {
       console.error("Failed to choose workspace folder", error);
-      setPickerError("Could not open the desktop folder picker. You can still paste the path manually.");
+      setPickerError(t("projectSettings.workspacePickerError"));
     }
   }
 
@@ -72,10 +74,10 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <FolderOpen className="h-5 w-5" />
-          Workspaces
+          {t("projectSettings.workspaces")}
         </CardTitle>
         <CardDescription>
-          Directories where AI agents read/write files and run commands. The default workspace is used for new agent tasks.
+          {t("projectSettings.workspacesDescription")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -91,7 +93,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                 {ws.isDefault === 1 && (
                   <Badge variant="secondary" className="text-[10px] gap-1">
                     <Star className="h-2.5 w-2.5" />
-                    Default
+                    {t("projectSettings.default")}
                   </Badge>
                 )}
               </div>
@@ -103,7 +105,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    title="Set as default"
+                    title={t("projectSettings.setAsDefault")}
                     onClick={() =>
                       updateWorkspace.mutate({ workspaceId: ws.id, isDefault: true })
                     }
@@ -116,7 +118,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                   size="icon-xs"
                   className="text-destructive hover:text-destructive"
                   onClick={() => {
-                    if (confirm(`Remove workspace "${ws.name}"?`)) {
+                    if (confirm(`${t("projectSettings.removeWorkspaceConfirmPrefix")}${ws.name}${t("projectSettings.removeWorkspaceConfirmMiddle")}${t("projectSettings.removeWorkspaceConfirmSuffix")}`)) {
                       deleteWorkspace.mutate(ws.id);
                     }
                   }}
@@ -130,7 +132,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
 
         {workspaces.length === 0 && (
           <p className="py-4 text-center text-sm text-muted-foreground">
-            No workspaces configured. Agents will use a default directory.
+            {t("projectSettings.noWorkspaces")}
           </p>
         )}
 
@@ -138,7 +140,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
           <div className="rounded-lg border border-dashed border-border p-4">
             <div className="mb-3 flex items-center gap-2">
               <Plus className="h-4 w-4 text-muted-foreground" />
-              <h4 className="text-sm font-medium">Add Workspace</h4>
+              <h4 className="text-sm font-medium">{t("projectSettings.addWorkspace")}</h4>
             </div>
             <div
               className={
@@ -148,13 +150,13 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
               }
             >
               <Input
-                placeholder="Name (e.g. Frontend)"
+                placeholder={t("projectSettings.workspaceNamePlaceholder")}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 className="h-9"
               />
               <Input
-                placeholder={canBrowseForDirectory ? "Choose a folder or paste a path" : "/absolute/path/to/project"}
+                placeholder={canBrowseForDirectory ? t("projectSettings.workspacePathPlaceholderDesktop") : t("projectSettings.workspacePathPlaceholderManual")}
                 value={newPath}
                 onChange={(e) => setNewPath(e.target.value)}
                 className="h-9 font-mono text-sm"
@@ -166,7 +168,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                   className="h-9"
                   onClick={handleBrowseForWorkspace}
                 >
-                  Browse…
+                  {t("projectSettings.browse")}
                 </Button>
               )}
               <Button
@@ -175,13 +177,13 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                 disabled={!newName.trim() || !newPath.trim() || createWorkspace.isPending}
                 onClick={handleAdd}
               >
-                Add
+                {t("projectSettings.add")}
               </Button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {canBrowseForDirectory
-                ? "Desktop app: use Browse to pick a local folder, or paste a path manually."
-                : "Enter the absolute path to the project folder."}
+                ? t("projectSettings.desktopBrowseHint")
+                : t("projectSettings.manualPathHint")}
             </p>
             {pickerError && (
               <p className="mt-1 text-xs text-destructive">{pickerError}</p>
@@ -195,6 +197,7 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
 
 export default function ProjectSettingsPage() {
   const { projectId } = useParams();
+  const { t } = useI18n();
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
   const navigate = useNavigate();
@@ -225,17 +228,15 @@ export default function ProjectSettingsPage() {
             className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to project
+            {t("projectSettings.backToProject")}
           </Link>
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
               <FolderCog className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight">Project Settings</h1>
-              <p className="text-sm text-muted-foreground">
-                Manage project properties and the AI agent team assigned to this project.
-              </p>
+              <h1 className="text-2xl font-semibold tracking-tight">{t("projectSettings.title")}</h1>
+              <p className="text-sm text-muted-foreground">{t("projectSettings.subtitle")}</p>
             </div>
           </div>
         </div>
@@ -244,24 +245,22 @@ export default function ProjectSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>General</CardTitle>
-          <CardDescription>
-            Update the project name and background URL.
-          </CardDescription>
+          <CardTitle>{t("projectSettings.general")}</CardTitle>
+          <CardDescription>{t("projectSettings.generalDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="project-name">Project Name</Label>
+              <Label htmlFor="project-name">{t("projectSettings.projectName")}</Label>
               <Input
                 id="project-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Project name"
+                placeholder={t("projectSettings.projectNamePlaceholder")}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="project-background">Background URL</Label>
+              <Label htmlFor="project-background">{t("projectSettings.backgroundUrl")}</Label>
               <Input
                 id="project-background"
                 value={backgroundUrl}
@@ -271,16 +270,16 @@ export default function ProjectSettingsPage() {
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="project-description">Description</Label>
+            <Label htmlFor="project-description">{t("projectSettings.description")}</Label>
             <Textarea
               id="project-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe the project goals, tech stack, and context so AI agents understand what they're working on..."
+              placeholder={t("projectSettings.descriptionPlaceholder")}
               rows={4}
             />
             <p className="text-xs text-muted-foreground">
-              This description is shown to AI agents when they view the project, helping them understand the codebase and goals.
+              {t("projectSettings.descriptionHelp")}
             </p>
           </div>
           <div className="flex justify-end">
@@ -296,7 +295,7 @@ export default function ProjectSettingsPage() {
               }
             >
               <Save className="mr-2 h-4 w-4" />
-              Save Changes
+              {t("projectSettings.saveChanges")}
             </Button>
           </div>
         </CardContent>
@@ -306,10 +305,8 @@ export default function ProjectSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Team</CardTitle>
-          <CardDescription>
-            Each project has its own AI team and one PM agent.
-          </CardDescription>
+          <CardTitle>{t("projectSettings.team")}</CardTitle>
+          <CardDescription>{t("projectSettings.teamDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           <AgentTeamList
@@ -328,14 +325,14 @@ export default function ProjectSettingsPage() {
 
       <Card className="border-destructive/30">
         <CardHeader>
-          <CardTitle className="text-destructive">Danger Zone</CardTitle>
+          <CardTitle className="text-destructive">{t("projectSettings.dangerZone")}</CardTitle>
         </CardHeader>
         <CardContent>
           {project.archivedAt ? (
             <div className="flex items-center justify-between rounded-lg border border-border p-4">
               <div>
-                <p className="text-sm font-medium">Unarchive project</p>
-                <p className="text-xs text-muted-foreground">Restore this project and all its boards.</p>
+                <p className="text-sm font-medium">{t("projectSettings.unarchiveProject")}</p>
+                <p className="text-xs text-muted-foreground">{t("projectSettings.unarchiveDescription")}</p>
               </div>
               <Button
                 variant="outline"
@@ -343,26 +340,26 @@ export default function ProjectSettingsPage() {
                 onClick={() => updateProject.mutate({ projectId: projectId!, archived: false })}
               >
                 <Archive className="mr-2 h-4 w-4" />
-                Unarchive
+                {t("projectSettings.unarchive")}
               </Button>
             </div>
           ) : (
             <div className="flex items-center justify-between rounded-lg border border-border p-4">
               <div>
-                <p className="text-sm font-medium">Archive project</p>
-                <p className="text-xs text-muted-foreground">All boards, lists, and cards will be archived.</p>
+                <p className="text-sm font-medium">{t("projectSettings.archiveProject")}</p>
+                <p className="text-xs text-muted-foreground">{t("projectSettings.archiveDescription")}</p>
               </div>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={() => {
-                  if (!confirm(`Archive project "${project.name}"? All boards, lists, and cards will be archived.`)) return;
+                  if (!confirm(`${t("projectSettings.archiveProjectConfirmPrefix")}${project.name}${t("projectSettings.archiveProjectConfirmMiddle")}${t("projectSettings.archiveProjectConfirmSuffix")}`)) return;
                   updateProject.mutate({ projectId: projectId!, archived: true });
                   navigate("/projects");
                 }}
               >
                 <Archive className="mr-2 h-4 w-4" />
-                Archive Project
+                {t("projectSettings.archiveProjectAction")}
               </Button>
             </div>
           )}

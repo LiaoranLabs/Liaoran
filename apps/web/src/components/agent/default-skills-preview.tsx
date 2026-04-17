@@ -1,11 +1,13 @@
 import { FileText, Sparkles } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { useDefaultSkills } from "@/hooks/use-agents";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Read-only preview of default skills.
  */
 export function DefaultSkillsPreview() {
+  const { t } = useI18n();
   const { data: defaultSkillsData } = useDefaultSkills();
   const defaultSkills = defaultSkillsData?.skills ?? [];
 
@@ -16,7 +18,7 @@ export function DefaultSkillsPreview() {
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-muted-foreground" />
         <Label className="text-sm text-muted-foreground">
-          Default Skills ({defaultSkills.length})
+          {t("skills.defaultTitle")} ({defaultSkills.length})
         </Label>
       </div>
       <div className="space-y-1">
@@ -36,7 +38,7 @@ export function DefaultSkillsPreview() {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        These skills are automatically installed for all agents.
+        {t("skills.defaultAutoInstalled")}
       </p>
     </div>
   );
@@ -53,6 +55,7 @@ export function DefaultSkillsSelector({
   selected: string[];
   onChange: (names: string[]) => void;
 }) {
+  const { locale, t } = useI18n();
   const { data: defaultSkillsData } = useDefaultSkills();
   const defaultSkills = defaultSkillsData?.skills ?? [];
 
@@ -82,14 +85,14 @@ export function DefaultSkillsSelector({
       <div className="flex items-center gap-2">
         <Sparkles className="size-4 text-muted-foreground" />
         <Label className="text-sm">
-          Default Skills
+          {t("skills.defaultTitle")}
         </Label>
         <button
           type="button"
           className="text-xs text-muted-foreground hover:text-foreground"
           onClick={toggleAll}
         >
-          {allSelected ? "Deselect all" : "Select all"}
+          {allSelected ? t("skills.deselectAll") : t("skills.selectAll")}
         </button>
       </div>
       <div className="space-y-1">
@@ -115,7 +118,9 @@ export function DefaultSkillsSelector({
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        {selected.length} of {defaultSkills.length} skills selected
+        {locale === "zh-CN"
+          ? `已选择 ${defaultSkills.length} 个技能中的 ${selected.length} 个`
+          : `${selected.length} of ${defaultSkills.length} skills selected`}
       </p>
     </div>
   );

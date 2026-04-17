@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useI18n } from "@/lib/i18n";
 import {
   useAgentMemories,
   useAgentMemory,
@@ -36,12 +37,28 @@ const TYPE_COLORS: Record<string, string> = {
   context: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
 };
 
+function getMemoryTypeLabel(t: (key: "memory.filterProject" | "memory.filterFeedback" | "memory.filterReference" | "memory.filterContext") => string, type: string) {
+  switch (type) {
+    case "project":
+      return t("memory.filterProject");
+    case "feedback":
+      return t("memory.filterFeedback");
+    case "reference":
+      return t("memory.filterReference");
+    case "context":
+      return t("memory.filterContext");
+    default:
+      return type;
+  }
+}
+
 interface AgentMemoryPanelProps {
   agentId: string;
   projectId?: string;
 }
 
 export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) {
+  const { t } = useI18n();
   const [showCreate, setShowCreate] = useState(false);
   const [editingMemory, setEditingMemory] = useState<AgentMemoryEntry | null>(null);
   const [typeFilter, setTypeFilter] = useState<string>("all");
@@ -60,14 +77,14 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Brain className="size-4" />
-          <h3 className="text-sm font-medium">Agent Memory</h3>
+          <h3 className="text-sm font-medium">{t("memory.title")}</h3>
           <Badge variant="secondary" className="text-xs">
             {memories.length}
           </Badge>
           <Button
             size="icon-xs"
             variant="ghost"
-            title="Refresh memories"
+            title={t("memory.refresh")}
             disabled={refreshMemories.isPending}
             onClick={() => refreshMemories.mutate()}
           >
@@ -76,7 +93,7 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
           <Button
             size="icon-xs"
             variant="ghost"
-            title="Open memory directory"
+            title={t("memory.openDirectory")}
             onClick={() => openDir.mutate()}
           >
             <FolderOpen className="size-3.5" />
@@ -88,25 +105,25 @@ export function AgentMemoryPanel({ agentId, projectId }: AgentMemoryPanelProps) 
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              <SelectItem value="project">Project</SelectItem>
-              <SelectItem value="feedback">Feedback</SelectItem>
-              <SelectItem value="reference">Reference</SelectItem>
-              <SelectItem value="context">Context</SelectItem>
+              <SelectItem value="all">{t("memory.filterAll")}</SelectItem>
+              <SelectItem value="project">{t("memory.filterProject")}</SelectItem>
+              <SelectItem value="feedback">{t("memory.filterFeedback")}</SelectItem>
+              <SelectItem value="reference">{t("memory.filterReference")}</SelectItem>
+              <SelectItem value="context">{t("memory.filterContext")}</SelectItem>
             </SelectContent>
           </Select>
           <Button size="xs" variant="outline" onClick={() => setShowCreate(true)}>
             <Plus className="size-3" />
-            Add
+            {t("memory.add")}
           </Button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Loading memories...</div>
+        <div className="text-sm text-muted-foreground">{t("memory.loading")}</div>
       ) : filtered.length === 0 ? (
         <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-          No memories yet. Agents will save memories as they work, or you can add them manually.
+          {t("memory.empty")}
         </div>
       ) : (
         <div className="space-y-1">
@@ -156,6 +173,7 @@ function MemoryRow({
   onOpenDir: () => void;
   onEdit: () => void;
 }) {
+  const { t } = useI18n();
   const deleteMutation = useDeleteAgentMemory(agentId, projectId);
 
   return (
@@ -172,7 +190,7 @@ function MemoryRow({
         variant="secondary"
         className={`max-w-[7rem] truncate text-[10px] shrink-0 ${TYPE_COLORS[memory.type] ?? ""}`}
       >
-        {memory.type}
+        {getMemoryTypeLabel(t, memory.type)}
       </Badge>
       <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
         <Button size="icon-xs" variant="ghost" onClick={onEdit}>
@@ -182,7 +200,7 @@ function MemoryRow({
           size="icon-xs"
           variant="ghost"
           onClick={() => {
-            if (confirm(`Delete memory "${memory.name}"?`)) {
+            if (confirm(`${t("memory.deleteConfirmPrefix")}${memory.name}${t("memory.deleteConfirmMiddle")}${t("memory.deleteConfirmSuffix")}`)) {
               deleteMutation.mutate(memory.filename);
             }
           }}
@@ -205,6 +223,7 @@ function MemoryFormDialog({
   existing?: AgentMemoryEntry;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState(existing?.name ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [type, setType] = useState<string>(existing?.type ?? "project");
@@ -249,17 +268,17 @@ function MemoryFormDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {existing ? "Edit Memory" : "Add Memory"}
+            {existing ? t("memory.editTitle") : t("memory.addTitle")}
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <Input
-            placeholder="Memory name"
+            placeholder={t("memory.namePlaceholder")}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
           <Input
-            placeholder="Short description (for the index)"
+            placeholder={t("memory.descriptionPlaceholder")}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -268,14 +287,14 @@ function MemoryFormDialog({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="project">Project</SelectItem>
-              <SelectItem value="feedback">Feedback</SelectItem>
-              <SelectItem value="reference">Reference</SelectItem>
-              <SelectItem value="context">Context</SelectItem>
+              <SelectItem value="project">{t("memory.filterProject")}</SelectItem>
+              <SelectItem value="feedback">{t("memory.filterFeedback")}</SelectItem>
+              <SelectItem value="reference">{t("memory.filterReference")}</SelectItem>
+              <SelectItem value="context">{t("memory.filterContext")}</SelectItem>
             </SelectContent>
           </Select>
           <Textarea
-            placeholder="Memory content (markdown)"
+            placeholder={t("memory.contentPlaceholder")}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             rows={8}
@@ -283,13 +302,13 @@ function MemoryFormDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {t("memory.cancel")}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!name || !description || !content || isPending}
           >
-            {isPending ? "Saving..." : existing ? "Update" : "Create"}
+            {isPending ? t("agent.saving") : existing ? t("memory.update") : t("memory.create")}
           </Button>
         </DialogFooter>
       </DialogContent>

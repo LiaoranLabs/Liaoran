@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 import {
@@ -32,11 +33,14 @@ export function ToolMultiSelect({
   selectedTools,
   onChange,
   availableTools,
-  label = "Tools",
-  placeholder = "Search tools...",
+  label,
+  placeholder,
   className,
   disabled,
 }: ToolMultiSelectProps) {
+  const { locale, t } = useI18n();
+  const resolvedLabel = label ?? t("toolSelect.tools");
+  const resolvedPlaceholder = placeholder ?? t("toolSelect.searchPlaceholder");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -82,9 +86,18 @@ export function ToolMultiSelect({
     onChange(selectedTools.filter((name) => !visibleSet.has(name)));
   }
 
+  const selectedSummary =
+    locale === "zh-CN"
+      ? `已选择 ${selectedTools.length} 个工具`
+      : `${selectedTools.length} tool${selectedTools.length !== 1 ? "s" : ""} selected`;
+  const visibleSelectedSummary =
+    locale === "zh-CN"
+      ? `${visibleSelectedCount}/${visibleToolNames.length || availableTools.length}${t("toolSelect.visibleSelected")}`
+      : `${visibleSelectedCount}/${visibleToolNames.length || availableTools.length} ${t("toolSelect.visibleSelected")}`;
+
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <Label>{label}</Label>
+      <Label>{resolvedLabel}</Label>
       <Button
         type="button"
         variant="outline"
@@ -96,9 +109,7 @@ export function ToolMultiSelect({
           <Wrench className="h-4 w-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-medium">
-                {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
-              </span>
+              <span className="text-sm font-medium">{selectedSummary}</span>
               {triggerBadges.map((toolName) => (
                 <Badge key={toolName} variant="secondary" className="max-w-full truncate">
                   {toolName}
@@ -125,15 +136,13 @@ export function ToolMultiSelect({
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={placeholder}
+                placeholder={resolvedPlaceholder}
                 className="pl-9"
               />
             </div>
 
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {visibleSelectedCount}/{visibleToolNames.length || availableTools.length} visible selected
-              </span>
+              <span>{visibleSelectedSummary}</span>
               <div className="flex items-center gap-1">
                 <Button
                   type="button"
@@ -142,7 +151,7 @@ export function ToolMultiSelect({
                   onClick={handleSelectAll}
                   disabled={visibleToolNames.length === 0 || allVisibleSelected}
                 >
-                  Select all
+                  {t("toolSelect.selectAll")}
                 </Button>
                 <Button
                   type="button"
@@ -151,7 +160,7 @@ export function ToolMultiSelect({
                   onClick={handleClear}
                   disabled={selectedTools.length === 0}
                 >
-                  Clear
+                  {t("toolSelect.clear")}
                 </Button>
               </div>
             </div>
@@ -161,7 +170,7 @@ export function ToolMultiSelect({
             <div className="space-y-4">
               {groups.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
-                  No tools match &quot;{query.trim()}&quot;.
+                  {t("toolSelect.noToolsMatchPrefix")}{query.trim()}{t("toolSelect.noToolsMatchSuffix")}
                 </div>
               ) : (
                 groups.map((group) => {
@@ -231,7 +240,7 @@ export function ToolMultiSelect({
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-sm font-medium">{tool.name}</span>
-                                  {tool.isReadOnly && <Badge variant="outline">Read-only</Badge>}
+                                  {tool.isReadOnly && <Badge variant="outline">{t("toolSelect.readOnly")}</Badge>}
                                 </div>
                                 <p className="text-xs leading-5 text-muted-foreground">
                                   {tool.description}
@@ -251,9 +260,7 @@ export function ToolMultiSelect({
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">
-        Click to expand, then search or click a category header to select/deselect all tools in it.
-      </p>
+      <p className="text-xs text-muted-foreground">{t("toolSelect.instructions")}</p>
     </div>
   );
 }

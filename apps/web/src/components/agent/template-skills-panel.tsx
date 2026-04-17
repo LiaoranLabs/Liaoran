@@ -1,6 +1,7 @@
 import { FileText, FolderOpen, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import {
   useTemplateSkills,
   useOpenSkillsDir,
@@ -15,6 +16,7 @@ interface TemplateSkillsPanelProps {
 }
 
 export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPanelProps) {
+  const { t } = useI18n();
   const { data, isLoading } = useTemplateSkills(templateId);
   const skills = data?.skills ?? [];
   const openDir = useOpenSkillsDir(templateId);
@@ -24,7 +26,7 @@ export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPane
     <div className="min-w-0 space-y-4">
       <div className="flex items-center gap-2">
         <Sparkles className="size-4" />
-        <h3 className="text-sm font-medium">Skills</h3>
+        <h3 className="text-sm font-medium">{t("skills.templateTitle")}</h3>
         <Badge variant="secondary" className="text-xs">
           {skills.length}
         </Badge>
@@ -33,7 +35,7 @@ export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPane
             <Button
               size="icon-xs"
               variant="ghost"
-              title="Refresh skills"
+              title={t("skills.refresh")}
               disabled={refreshSkills.isPending}
               onClick={() => refreshSkills.mutate()}
             >
@@ -42,7 +44,7 @@ export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPane
             <Button
               size="icon-xs"
               variant="ghost"
-              title="Open skills directory"
+              title={t("skills.openDirectory")}
               onClick={() => openDir.mutate()}
             >
               <FolderOpen className="size-3.5" />
@@ -52,10 +54,10 @@ export function TemplateSkillsPanel({ templateId, readOnly }: TemplateSkillsPane
       </div>
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Loading skills...</div>
+        <div className="text-sm text-muted-foreground">{t("skills.loading")}</div>
       ) : skills.length === 0 ? (
         <div className="rounded-md border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
-          No skills installed.
+          {t("skills.templateEmpty")}
         </div>
       ) : (
         <div className="space-y-1">
@@ -85,6 +87,7 @@ function InstalledSkillRow({
   readOnly?: boolean;
   onOpenDir: () => void;
 }) {
+  const { t } = useI18n();
   const deleteMutation = useDeleteTemplateSkill(templateId);
 
   return (
@@ -100,7 +103,7 @@ function InstalledSkillRow({
           variant="ghost"
           className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
           onClick={() => {
-            if (confirm(`Delete skill "${skill.name}"?`)) {
+            if (confirm(`${t("skills.deleteConfirmPrefix")}${skill.name}${t("skills.deleteConfirmMiddle")}${t("skills.deleteConfirmSuffix")}`)) {
               deleteMutation.mutate(skill.name);
             }
           }}

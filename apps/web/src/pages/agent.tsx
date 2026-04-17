@@ -18,6 +18,7 @@ import {
   useAvailableTools,
   useAgentTasksByAgent,
 } from "@/hooks/use-agents";
+import { useI18n } from "@/lib/i18n";
 import { parseUTC } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -36,7 +37,14 @@ import { Link, useParams } from "react-router";
 
 // ─── Edit form ──────────────────────────────────────────
 
+function formatSelectedTools(locale: string, count: number) {
+  return locale === "zh-CN"
+    ? `已选择 ${count} 个工具`
+    : `${count} tool${count !== 1 ? "s" : ""} selected`;
+}
+
 function AgentEditForm({ agent, projectId }: { agent: Agent; projectId: string }) {
+  const { locale, t } = useI18n();
   const updateAgent = useUpdateAgent(projectId);
   const { data: tools = [] } = useAvailableTools();
 
@@ -73,11 +81,11 @@ function AgentEditForm({ agent, projectId }: { agent: Agent; projectId: string }
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
-        <Label>Name</Label>
+        <Label>{t("agent.name")}</Label>
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </div>
       <div className="flex flex-col gap-2">
-        <Label>Persona</Label>
+        <Label>{t("agent.persona")}</Label>
         <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
       </div>
       <ProviderModelSelector
@@ -87,7 +95,7 @@ function AgentEditForm({ agent, projectId }: { agent: Agent; projectId: string }
         onModelChange={setModel}
       />
       <div className="flex flex-col gap-2">
-        <Label>System Prompt</Label>
+        <Label>{t("agent.systemPrompt")}</Label>
         <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
       </div>
       <div className="flex flex-col gap-2">
@@ -95,14 +103,12 @@ function AgentEditForm({ agent, projectId }: { agent: Agent; projectId: string }
           selectedTools={selectedTools}
           onChange={setSelectedTools}
           availableTools={tools}
-          label="Tools"
+          label={t("agent.tools")}
         />
-        <p className="text-xs text-muted-foreground">
-          {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
-        </p>
+        <p className="text-xs text-muted-foreground">{formatSelectedTools(locale, selectedTools.length)}</p>
       </div>
       <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>
-        {updateAgent.isPending ? "Saving..." : "Save"}
+        {updateAgent.isPending ? t("agent.saving") : t("agent.save")}
       </Button>
 
       <hr className="my-2 border-border" />
@@ -122,31 +128,44 @@ const STATUS_ICON: Record<string, React.ReactNode> = {
   pending: <Clock className="h-3.5 w-3.5 text-muted-foreground" />,
 };
 
-const STATUS_LABEL: Record<string, string> = {
-  completed: "Completed",
-  failed: "Failed",
-  running: "Running",
-  pending: "Pending",
-};
+function getStatusLabel(
+  t: (key: "agent.completed" | "agent.failed" | "agent.running" | "agent.pending") => string,
+  status: string
+): string {
+  switch (status) {
+    case "completed":
+      return t("agent.completed");
+    case "failed":
+      return t("agent.failed");
+    case "running":
+      return t("agent.running");
+    case "pending":
+      return t("agent.pending");
+    default:
+      return status;
+  }
+}
 
-function formatRelativeTime(dateStr: string): string {
+function formatRelativeTime(dateStr: string, locale: string): string {
   const now = Date.now();
   const then = parseUTC(dateStr).getTime();
   const diff = now - then;
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (mins < 1) return formatter.format(0, "minute");
+  if (mins < 60) return formatter.format(-mins, "minute");
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return formatter.format(-hours, "hour");
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return formatter.format(-days, "day");
 }
 
-function formatLocalTime(dateStr: string): string {
-  return parseUTC(dateStr).toLocaleString();
+function formatLocalTime(dateStr: string, locale: string): string {
+  return parseUTC(dateStr).toLocaleString(locale);
 }
 
 function TaskRow({ task }: { task: AgentTask }) {
+  const { locale, t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
@@ -165,7 +184,7 @@ function TaskRow({ task }: { task: AgentTask }) {
           )}
           {STATUS_ICON[task.status] ?? STATUS_ICON.pending}
           <span className="flex-1 min-w-0 truncate text-sm">
-            {task.cardName ?? task.summary ?? `Task ${task.id.slice(0, 8)}`}
+            {task.cardName ?? task.summary ?? `${t("agent.taskPrefix")} ${task.id.slice(0, 8)}`}
           </span>
         </button>
         {task.cardId && (
@@ -173,16 +192,16 @@ function TaskRow({ task }: { task: AgentTask }) {
             type="button"
             className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
             onClick={() => openCardDetail(task.cardId!)}
-            title="Open card"
+            title={t("agent.openCard")}
           >
             <ExternalLink className="h-3.5 w-3.5" />
           </button>
         )}
         <Badge variant="outline" className="text-[10px] shrink-0">
-          {STATUS_LABEL[task.status] ?? task.status}
+          {getStatusLabel(t, task.status)}
         </Badge>
-        <span className="text-[11px] text-muted-foreground shrink-0" title={formatLocalTime(task.createdAt)}>
-          {formatRelativeTime(task.createdAt)}
+        <span className="text-[11px] text-muted-foreground shrink-0" title={formatLocalTime(task.createdAt, locale)}>
+          {formatRelativeTime(task.createdAt, locale)}
         </span>
       </div>
       {expanded && (
@@ -204,9 +223,9 @@ function TaskRow({ task }: { task: AgentTask }) {
           />
           {task.totalCost != null && (
             <div className="flex items-center gap-3 px-3 py-1.5 border-t border-border text-[11px] text-muted-foreground">
-              <span>Cost: ${task.totalCost.toFixed(4)}</span>
-              {task.turnCount != null && <span>Turns: {task.turnCount}</span>}
-              {task.modelId && <span>Model: {task.modelId}</span>}
+              <span>{t("agent.cost")}: ${task.totalCost.toFixed(4)}</span>
+              {task.turnCount != null && <span>{t("agent.turns")}: {task.turnCount}</span>}
+              {task.modelId && <span>{t("agent.model")}: {task.modelId}</span>}
             </div>
           )}
         </div>
@@ -218,6 +237,7 @@ function TaskRow({ task }: { task: AgentTask }) {
 // ─── Activity feed ──────────────────────────────────────
 
 function AgentActivityFeed({ agentId }: { agentId: string }) {
+  const { t } = useI18n();
   const { data: tasks, isLoading } = useAgentTasksByAgent(agentId);
 
   if (isLoading) {
@@ -234,7 +254,7 @@ function AgentActivityFeed({ agentId }: { agentId: string }) {
     return (
       <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12 text-center">
         <Bot className="mb-3 h-8 w-8 text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">No activity yet</p>
+        <p className="text-sm text-muted-foreground">{t("agent.noActivity")}</p>
       </div>
     );
   }
@@ -252,6 +272,7 @@ function AgentActivityFeed({ agentId }: { agentId: string }) {
 
 export default function AgentPage() {
   const { projectId, agentId } = useParams<{ projectId: string; agentId: string }>();
+  const { t } = useI18n();
   const { data: agents, isLoading } = useAgents();
 
   const agent = agents?.find((a) => a.id === agentId);
@@ -271,9 +292,9 @@ export default function AgentPage() {
   if (!agent || !projectId || !agentId) {
     return (
       <div className="p-6">
-        <p className="text-muted-foreground">Agent not found.</p>
+        <p className="text-muted-foreground">{t("agent.notFound")}</p>
         <Link to={`/projects/${projectId}/settings`} className="text-sm text-primary hover:underline mt-2 inline-block">
-          Back to project settings
+          {t("agent.backToProjectSettings")}
         </Link>
       </div>
     );
@@ -305,7 +326,7 @@ export default function AgentPage() {
         {/* Left: Edit form */}
         <div>
           <h3 className="mb-4 text-sm font-medium text-muted-foreground uppercase tracking-wider">
-            Configuration
+            {t("agent.configuration")}
           </h3>
           <AgentEditForm agent={agent} projectId={projectId} />
         </div>
@@ -313,7 +334,7 @@ export default function AgentPage() {
         {/* Right: Activity feed */}
         <div>
           <h3 className="mb-4 text-sm font-medium text-muted-foreground uppercase tracking-wider">
-            Activity
+            {t("agent.activity")}
           </h3>
           <AgentActivityFeed agentId={agentId} />
         </div>

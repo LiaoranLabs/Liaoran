@@ -22,6 +22,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { type Agent, useUpdateAgent, useAvailableTools } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
+import { useI18n } from "@/lib/i18n";
 import {
   type AgentTemplate,
   useAgentTemplates,
@@ -35,8 +36,8 @@ import {
 import { Bot, Crown, Copy, Pencil, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-function formatPersona(persona?: string | null) {
-  if (!persona) return "Unknown persona";
+function formatPersona(persona?: string | null, fallback?: string) {
+  if (!persona) return fallback ?? "Unknown persona";
   return persona
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
@@ -73,6 +74,7 @@ export function AgentFormDialog({
   onOpenChange: (open: boolean) => void;
   initial?: AgentFormInit;
 }) {
+  const { locale, t } = useI18n();
   const init = initial ?? {
     name: agent?.name ?? "",
     persona: agent?.botConfig?.persona ?? "",
@@ -159,14 +161,16 @@ export function AgentFormDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {mode === "edit" ? `Edit Agent: ${agent?.name ?? ""}` :
-             mode === "create-from-template" ? "Create Agent from Template" :
-             "Save as Template"}
+            {mode === "edit"
+              ? (locale === "zh-CN" ? `编辑 Agent：${agent?.name ?? ""}` : `Edit Agent: ${agent?.name ?? ""}`)
+              : mode === "create-from-template"
+                ? t("agents.createAgentFromTemplate")
+                : t("agentTeam.saveAsTemplate")}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>{mode === "save-as-template" ? "Template Name" : "Name"}</Label>
+            <Label>{mode === "save-as-template" ? t("agents.templateName") : t("agent.name")}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -175,7 +179,7 @@ export function AgentFormDialog({
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label>Persona</Label>
+            <Label>{t("agent.persona")}</Label>
             <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
           </div>
           <ProviderModelSelector
@@ -185,7 +189,7 @@ export function AgentFormDialog({
             onModelChange={setModel}
           />
           <div className="flex flex-col gap-2">
-            <Label>System Prompt</Label>
+            <Label>{t("agent.systemPrompt")}</Label>
             <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
           </div>
           <div className="flex flex-col gap-2">
@@ -193,17 +197,19 @@ export function AgentFormDialog({
               selectedTools={selectedTools}
               onChange={setSelectedTools}
               availableTools={tools}
-              label="Tools"
+              label={t("agent.tools")}
             />
             <p className="text-xs text-muted-foreground">
-              {selectedTools.length} tool{selectedTools.length !== 1 ? "s" : ""} selected
+              {locale === "zh-CN"
+                ? `已选择 ${selectedTools.length} 个工具`
+                : `${selectedTools.length} tool${selectedTools.length !== 1 ? "s" : ""} selected`}
             </p>
           </div>
           <Button type="submit" disabled={isPending || !model.trim()}>
-            {isPending ? "Saving..." :
-             mode === "edit" ? "Save" :
-             mode === "create-from-template" ? "Create Agent" :
-             "Save Template"}
+            {isPending ? t("agent.saving") :
+             mode === "edit" ? t("agent.save") :
+             mode === "create-from-template" ? t("agents.createAgentFromTemplate") :
+             t("agents.saveTemplate")}
           </Button>
         </form>
         {mode === "edit" && projectId && agent && (
@@ -236,6 +242,7 @@ export function AgentTeamList({
   pmAgentId: string | null;
   onPmChange?: (agentId: string) => void;
 }) {
+  const { t } = useI18n();
   const { data: assignments = [] } = useProjectAgents(projectId);
   const { data: templates = [] } = useAgentTemplates();
   const removeProjectAgent = useRemoveProjectAgent(projectId);
@@ -249,21 +256,19 @@ export function AgentTeamList({
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <h3 className="text-sm font-medium">AI Team</h3>
-        <p className="text-sm text-muted-foreground">
-          Assign a dedicated AI team to this project and pick one agent as the PM.
-        </p>
+        <h3 className="text-sm font-medium">{t("agentTeam.title")}</h3>
+        <p className="text-sm text-muted-foreground">{t("agentTeam.description")}</p>
       </div>
 
       <div className="space-y-2 rounded-lg border border-border p-4">
-        <Label htmlFor="project-pm-agent">Project Manager Agent</Label>
+        <Label htmlFor="project-pm-agent">{t("agentTeam.pmLabel")}</Label>
         <Select
           value={pmAgentId ?? undefined}
           onValueChange={(agentId) => onPmChange?.(agentId)}
           disabled={!isAdmin || assignments.length === 0}
         >
           <SelectTrigger id="project-pm-agent">
-            <SelectValue placeholder="Select the PM agent" />
+            <SelectValue placeholder={t("agentTeam.selectPmPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             {assignments.map((assignment) => (
@@ -277,7 +282,7 @@ export function AgentTeamList({
 
       {assignments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">
-          No AI agents assigned yet.
+          {t("agentTeam.noAgents")}
         </div>
       ) : (
         <div className="space-y-3">
@@ -300,12 +305,12 @@ export function AgentTeamList({
                       {isPm && (
                         <Badge variant="secondary" className="gap-1">
                           <Crown className="h-3 w-3" />
-                          PM
+                          {t("agentTeam.pmBadge")}
                         </Badge>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {formatPersona(agent.botConfig?.persona)} · {agent.botConfig?.model ?? "No model"}
+                      {formatPersona(agent.botConfig?.persona, t("agentTeam.unknownPersona"))} · {agent.botConfig?.model ?? t("agentTeam.noModel")}
                     </p>
                   </div>
                 </div>
@@ -314,7 +319,7 @@ export function AgentTeamList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      title="Save as template"
+                      title={t("agentTeam.saveAsTemplate")}
                       onClick={() => setSavingAsTemplate(agent)}
                     >
                       <Copy className="h-4 w-4" />
@@ -324,6 +329,7 @@ export function AgentTeamList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      title={t("agentTeam.editAgent")}
                       onClick={() => setEditingAgent(agent)}
                     >
                       <Pencil className="h-4 w-4" />
@@ -333,6 +339,7 @@ export function AgentTeamList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      title={t("agentTeam.removeAgent")}
                       disabled={isPm}
                       onClick={() => removeProjectAgent.mutate(assignment.agentId)}
                     >
@@ -350,7 +357,7 @@ export function AgentTeamList({
         <div className="rounded-lg border border-dashed border-border p-4">
           <div className="mb-3 flex items-center gap-2">
             <UserPlus className="h-4 w-4 text-muted-foreground" />
-            <h4 className="text-sm font-medium">Add Agent From Template</h4>
+            <h4 className="text-sm font-medium">{t("agentTeam.addFromTemplate")}</h4>
           </div>
           <div className="grid gap-3 md:grid-cols-[1fr_auto]">
             <Select
@@ -358,7 +365,7 @@ export function AgentTeamList({
               onValueChange={setPendingTemplateId}
             >
               <SelectTrigger className="h-9">
-                <SelectValue placeholder="Choose a template" />
+                <SelectValue placeholder={t("agentTeam.chooseTemplate")} />
               </SelectTrigger>
               <SelectContent>
                 {templates.map((template) => (
@@ -379,7 +386,7 @@ export function AgentTeamList({
                 }
               }}
             >
-              Add from Template
+              {t("agentTeam.addFromTemplateAction")}
             </Button>
           </div>
         </div>

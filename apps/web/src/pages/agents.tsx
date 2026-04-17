@@ -27,6 +27,7 @@ import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
 import { DefaultSkillsSelector } from "@/components/agent/default-skills-preview";
 import { useDefaultSkills } from "@/hooks/use-agents";
+import { useI18n } from "@/lib/i18n";
 import { Bot, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -61,6 +62,12 @@ function formatPersona(persona: string) {
     .join(" ");
 }
 
+function formatSelectedTools(locale: string, count: number) {
+  return locale === "zh-CN"
+    ? `已选择 ${count} 个工具`
+    : `${count} tool${count !== 1 ? "s" : ""} selected`;
+}
+
 function ToolSelector({
   selected,
   onChange,
@@ -68,6 +75,7 @@ function ToolSelector({
   selected: string[];
   onChange: (tools: string[]) => void;
 }) {
+  const { locale, t } = useI18n();
   const { data: tools = [] } = useAvailableTools();
 
   return (
@@ -76,11 +84,9 @@ function ToolSelector({
         selectedTools={selected}
         onChange={onChange}
         availableTools={tools}
-        label="Tools"
+        label={t("agent.tools")}
       />
-      <p className="text-xs text-muted-foreground">
-        {selected.length} tool{selected.length !== 1 ? "s" : ""} selected
-      </p>
+      <p className="text-xs text-muted-foreground">{formatSelectedTools(locale, selected.length)}</p>
     </div>
   );
 }
@@ -98,6 +104,7 @@ export function TemplateFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { t } = useI18n();
   const isEdit = !!template;
   const createTemplate = useCreateAgentTemplate();
   const updateTemplate = useUpdateAgentTemplate();
@@ -193,14 +200,14 @@ export function TemplateFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit Template" : "Create Template"}</DialogTitle>
+          <DialogTitle>{isEdit ? t("agents.editTemplate") : t("agents.createTemplate")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="template-name">Name</Label>
+            <Label htmlFor="template-name">{t("agents.templateName")}</Label>
             <Input
               id="template-name"
-              placeholder="My Agent Template"
+              placeholder={t("agents.templateNamePlaceholder")}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
@@ -209,10 +216,10 @@ export function TemplateFormDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="template-persona">Persona</Label>
+            <Label htmlFor="template-persona">{t("agent.persona")}</Label>
             <Input
               id="template-persona"
-              placeholder="e.g., full-stack-developer"
+              placeholder={t("agents.personaPlaceholder")}
               value={persona}
               onChange={(e) => setPersona(e.target.value)}
               required
@@ -242,10 +249,10 @@ export function TemplateFormDialog({
           />
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="template-system-prompt">System Prompt</Label>
+            <Label htmlFor="template-system-prompt">{t("agent.systemPrompt")}</Label>
             <Textarea
               id="template-system-prompt"
-              placeholder="Instructions for the agent..."
+              placeholder={t("agents.systemPromptPlaceholder")}
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               rows={6}
@@ -255,7 +262,7 @@ export function TemplateFormDialog({
           <ToolSelector selected={tools} onChange={setTools} />
 
           <Button type="submit" disabled={isPending || !model.trim()}>
-            {isPending ? "Saving..." : "Save"}
+            {isPending ? t("agent.saving") : isEdit ? t("agent.save") : t("agents.createTemplate")}
           </Button>
         </form>
 
@@ -271,11 +278,14 @@ export function TemplateFormDialog({
 }
 
 function TemplateCard({ template }: { template: AgentTemplate }) {
+  const { locale, t } = useI18n();
   const deleteTemplate = useDeleteAgentTemplate();
   const [editOpen, setEditOpen] = useState(false);
 
   async function handleDelete() {
-    if (!confirm(`Delete template "${template.name}"? This cannot be undone.`))
+    if (!confirm(locale === "zh-CN"
+      ? `要删除模板“${template.name}”吗？此操作无法撤销。`
+      : `Delete template "${template.name}"? This cannot be undone.`))
       return;
     await deleteTemplate.mutateAsync(template.id);
   }
@@ -307,7 +317,7 @@ function TemplateCard({ template }: { template: AgentTemplate }) {
             )}
             {template.tools?.length > 0 && (
               <Badge variant="outline">
-                {template.tools.length} tool{template.tools.length !== 1 ? "s" : ""}
+                {locale === "zh-CN" ? `${template.tools.length} 个工具` : `${template.tools.length} tool${template.tools.length !== 1 ? "s" : ""}`}
               </Badge>
             )}
           </div>
@@ -318,7 +328,7 @@ function TemplateCard({ template }: { template: AgentTemplate }) {
               onClick={() => setEditOpen(true)}
             >
               <Pencil className="mr-1 h-3.5 w-3.5" />
-              Edit
+              {t("agents.edit")}
             </Button>
             <Button
               variant="ghost"
@@ -328,7 +338,7 @@ function TemplateCard({ template }: { template: AgentTemplate }) {
               disabled={deleteTemplate.isPending}
             >
               <Trash2 className="mr-1 h-3.5 w-3.5" />
-              Delete
+              {t("agents.delete")}
             </Button>
           </div>
         </CardContent>
@@ -339,6 +349,7 @@ function TemplateCard({ template }: { template: AgentTemplate }) {
 }
 
 export default function AgentsPage() {
+  const { t } = useI18n();
   const { data: templates, isLoading } = useAgentTemplates();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -346,14 +357,12 @@ export default function AgentsPage() {
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold">Agent Templates</h2>
-          <p className="text-sm text-muted-foreground">
-            Reusable agent blueprints. Create agents from templates in project settings.
-          </p>
+          <h2 className="text-2xl font-bold">{t("agents.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("agents.subtitle")}</p>
         </div>
         <Button onClick={() => setCreateOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
-          New Template
+          {t("agents.newTemplate")}
         </Button>
       </div>
 
@@ -362,13 +371,11 @@ export default function AgentsPage() {
       ) : templates?.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
           <Bot className="mb-4 h-10 w-10 text-muted-foreground" />
-          <p className="mb-2 text-lg font-medium">No agent templates yet</p>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Create your first template to get started.
-          </p>
+          <p className="mb-2 text-lg font-medium">{t("agents.noTemplates")}</p>
+          <p className="mb-4 text-sm text-muted-foreground">{t("agents.noTemplatesDescription")}</p>
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            New Template
+            {t("agents.newTemplate")}
           </Button>
         </div>
       ) : (
