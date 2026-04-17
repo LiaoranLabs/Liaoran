@@ -33,7 +33,7 @@ import {
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
 import { Bot, Crown, Copy, Pencil, UserPlus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 function formatPersona(persona?: string | null) {
   if (!persona) return "Unknown persona";
@@ -93,6 +93,24 @@ export function AgentFormDialog({
   const [model, setModel] = useState(init.model);
   const [systemPrompt, setSystemPrompt] = useState(init.systemPrompt);
   const [selectedTools, setSelectedTools] = useState<string[]>(init.tools);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(init.name);
+    setPersona(init.persona);
+    setProvider(init.provider);
+    setModel(init.model);
+    setSystemPrompt(init.systemPrompt);
+    setSelectedTools(init.tools);
+  }, [
+    open,
+    init.name,
+    init.persona,
+    init.provider,
+    init.model,
+    init.systemPrompt,
+    init.tools,
+  ]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -368,6 +386,7 @@ export function AgentTeamList({
       )}
       {editingAgent && (
         <AgentFormDialog
+          key={`edit-${editingAgent.id}`}
           agent={editingAgent}
           projectId={projectId}
           mode="edit"
@@ -377,6 +396,7 @@ export function AgentTeamList({
       )}
       {savingAsTemplate && (
         <AgentFormDialog
+          key={`template-${savingAsTemplate.id}`}
           agent={savingAsTemplate}
           mode="save-as-template"
           open={!!savingAsTemplate}
@@ -385,6 +405,7 @@ export function AgentTeamList({
       )}
       {creatingFromTemplate && (
         <AgentFormDialog
+          key={`from-template-${creatingFromTemplate.id}`}
           templateId={creatingFromTemplate.id}
           projectId={projectId}
           mode="create-from-template"

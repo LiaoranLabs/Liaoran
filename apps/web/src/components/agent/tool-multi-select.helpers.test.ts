@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   getToolGroups,
   getTriggerBadgeNames,
+  mergeSelectedToolsWithCatalog,
   toggleToolSelection,
   toggleGroupSelection,
   type ToolOption,
@@ -72,6 +73,17 @@ describe("tool multi select helpers", () => {
     expect(getTriggerBadgeNames(["web_search", "board_view"], tools, 2)).toEqual([
       "board_view",
       "web_search",
+    ]);
+  });
+
+  it("keeps selected tools visible even when they are outside the fetched catalog", () => {
+    expect(
+      mergeSelectedToolsWithCatalog(["board_view", "shell"], tools).map((tool) => tool.name)
+    ).toEqual(["board_view", "card_update", "web_search", "file_read", "shell"]);
+
+    expect(getTriggerBadgeNames(["shell", "board_view"], tools, 2)).toEqual([
+      "board_view",
+      "shell",
     ]);
   });
 

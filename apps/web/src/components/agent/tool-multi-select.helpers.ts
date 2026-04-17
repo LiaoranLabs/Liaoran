@@ -68,17 +68,37 @@ export function getGroupToolNames(group: ToolGroup) {
   return group.tools.map((tool) => tool.name);
 }
 
+export function mergeSelectedToolsWithCatalog(
+  selectedTools: string[],
+  availableTools: ToolOption[]
+) {
+  if (selectedTools.length === 0) return availableTools;
+
+  const catalogNames = new Set(availableTools.map((tool) => tool.name));
+  const missingSelectedTools = selectedTools
+    .filter((toolName) => !catalogNames.has(toolName))
+    .map<ToolOption>((toolName) => ({
+      name: toolName,
+      description: "Selected tool not present in the current catalog.",
+      isReadOnly: false,
+      category: "agent",
+    }));
+
+  return [...availableTools, ...missingSelectedTools];
+}
+
 export function getTriggerBadgeNames(
   selectedTools: string[],
   availableTools: ToolOption[],
   maxVisible: number
 ) {
   const selectedSet = new Set(selectedTools);
-
-  return availableTools
+  const catalogMatches = availableTools
     .filter((tool) => selectedSet.has(tool.name))
-    .map((tool) => tool.name)
-    .slice(0, maxVisible);
+    .map((tool) => tool.name);
+  const missingMatches = selectedTools.filter((toolName) => !catalogMatches.includes(toolName));
+
+  return [...catalogMatches, ...missingMatches].slice(0, maxVisible);
 }
 
 export function toggleToolSelection(selectedTools: string[], toolName: string) {

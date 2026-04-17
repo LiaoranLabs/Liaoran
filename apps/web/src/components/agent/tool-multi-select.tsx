@@ -12,6 +12,7 @@ import {
   getGroupToolNames,
   getTriggerBadgeNames,
   getVisibleToolNames,
+  mergeSelectedToolsWithCatalog,
   toggleToolSelection,
   toggleGroupSelection,
   type ToolOption,
@@ -39,14 +40,18 @@ export function ToolMultiSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
+  const catalogTools = useMemo(
+    () => mergeSelectedToolsWithCatalog(selectedTools, availableTools),
+    [availableTools, selectedTools]
+  );
   const groups = useMemo(
-    () => getToolGroups(availableTools, query),
-    [availableTools, query]
+    () => getToolGroups(catalogTools, query),
+    [catalogTools, query]
   );
   const visibleToolNames = useMemo(() => getVisibleToolNames(groups), [groups]);
   const triggerBadges = useMemo(
-    () => getTriggerBadgeNames(selectedTools, availableTools, 3),
-    [availableTools, selectedTools]
+    () => getTriggerBadgeNames(selectedTools, catalogTools, 3),
+    [catalogTools, selectedTools]
   );
 
   const visibleSelectedCount = visibleToolNames.filter((name) =>
