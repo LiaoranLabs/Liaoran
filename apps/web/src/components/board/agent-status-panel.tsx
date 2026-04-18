@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { getAgentRowState } from "./agent-status-panel.helpers";
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "text-muted-foreground",
@@ -99,12 +100,16 @@ function AgentRow({
   const { data: boards = [] } = useBoards(projectId);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
 
-  const fallbackBoardId = boards[0]?.id;
-  const chatBoardId = boardId ?? fallbackBoardId;
-
-  const activeCards = assignedCards.filter((c) => c.status !== "done");
-  const hasWork = activeCards.length > 0;
-  const isWorking = activeCards.some((c) => c.status === "in_progress");
+  const {
+    activeCards,
+    hasWork,
+    isWorking,
+    chat,
+  } = getAgentRowState({
+    currentBoardId: boardId,
+    boards,
+    assignedCards,
+  });
 
   const statusColor = !providerConfigured
     ? "bg-orange-500"
@@ -115,12 +120,12 @@ function AgentRow({
         : "bg-muted-foreground/40";
 
   function handleChatClick() {
-    if (!chatBoardId) return;
+    if (!chat.boardId) return;
 
     openNewChat(agent.id, agent.name);
 
-    if (!boardId) {
-      navigate(`/projects/${projectId}/boards/${chatBoardId}`);
+    if (chat.shouldNavigateToBoard) {
+      navigate(`/projects/${projectId}/boards/${chat.boardId}`);
     }
   }
 
@@ -157,8 +162,8 @@ function AgentRow({
             variant="ghost"
             size="icon-xs"
             onClick={handleChatClick}
-            disabled={!chatBoardId}
-            title={chatBoardId
+            disabled={chat.disabled}
+            title={chat.boardId
               ? `Chat with ${agent.name}`
               : `Open a board in this project to chat with ${agent.name}`}
           >
