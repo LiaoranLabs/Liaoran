@@ -9,7 +9,7 @@ import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
-import { getPositionBetween, POSITION_GAP } from "@liaoran/shared";
+import { getPositionBetween, POSITION_GAP, type List } from "@liaoran/shared";
 import {
   DndContext,
   DragOverlay,
@@ -53,7 +53,9 @@ export default function BoardPage() {
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<CardWithMembers | null>(null);
+  const [activeList, setActiveList] = useState<List | null>(null);
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
+  const movedListRef = useRef<{ listId: string; position: number } | null>(null);
 
   const sensors = useSensors(
     useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
@@ -75,8 +77,11 @@ export default function BoardPage() {
     const data = event.active.data.current;
     if (data?.type === "card") {
       setActiveCard(data.card);
+    } else if (data?.type === "list") {
+      setActiveList(data.list);
     }
     movedRef.current = null;
+    movedListRef.current = null;
   }
 
   function handleDragOver(event: DragOverEvent) {
@@ -85,7 +90,42 @@ export default function BoardPage() {
 
     const activeData = active.data.current;
     const overData = over.data.current;
-    if (!activeData || activeData.type !== "card") return;
+    if (!activeData) return;
+
+    if (activeData.type === "list") {
+      if (!overData || overData.type !== "list") return;
+      if (active.id === over.id) return;
+
+      const activeList = activeData.list;
+      const overList = overData.list;
+      const oldIndex = lists.findIndex((l) => l.id === activeList.id);
+      const overIdx = lists.findIndex((l) => l.id === overList.id);
+      if (oldIndex === -1 || overIdx === -1 || oldIndex === overIdx) return;
+      const movingRight = oldIndex < overIdx;
+
+      const otherLists = lists.filter((l) => l.id !== activeList.id);
+      const targetIndex = otherLists.findIndex((l) => l.id === overList.id);
+      const before = movingRight
+        ? otherLists[targetIndex]?.position ?? null
+        : otherLists[targetIndex - 1]?.position ?? null;
+      const after = movingRight
+        ? otherLists[targetIndex + 1]?.position ?? null
+        : otherLists[targetIndex]?.position ?? null;
+      const newPosition = getPositionBetween(before, after);
+
+      queryClient.setQueriesData<List[]>({ queryKey: ["lists"] }, (old) =>
+        old
+          ? old
+              .map((l) => (l.id === activeList.id ? { ...l, position: newPosition } : l))
+              .sort((a, b) => a.position - b.position)
+          : old
+      );
+
+      movedListRef.current = { listId: activeList.id, position: newPosition };
+      return;
+    }
+
+    if (activeData.type !== "card") return;
 
     const card: CardWithMembers = activeData.card;
 
@@ -153,6 +193,7 @@ export default function BoardPage() {
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     setActiveCard(null);
+    setActiveList(null);
 
     if (!over) {
       movedRef.current = null;
@@ -164,27 +205,13 @@ export default function BoardPage() {
     if (!activeData) return;
 
     if (activeData.type === "list") {
-      const overData = over.data.current;
-      if (!overData || overData.type !== "list") return;
-      if (active.id === over.id) return;
-
-      const activeList = activeData.list;
-      const overList = overData.list;
-      const oldIndex = lists.findIndex((l) => l.id === activeList.id);
-      const overIdx = lists.findIndex((l) => l.id === overList.id);
-      const movingRight = oldIndex < overIdx;
-
-      const otherLists = lists.filter((l) => l.id !== activeList.id);
-      const targetIndex = otherLists.findIndex((l) => l.id === overList.id);
-      const before = movingRight
-        ? otherLists[targetIndex]?.position ?? null
-        : otherLists[targetIndex - 1]?.position ?? null;
-      const after = movingRight
-        ? otherLists[targetIndex + 1]?.position ?? null
-        : otherLists[targetIndex]?.position ?? null;
-      const newPosition = getPositionBetween(before, after);
-
-      updateList.mutate({ listId: activeList.id, position: newPosition });
+      if (movedListRef.current) {
+        updateList.mutate({
+          listId: movedListRef.current.listId,
+          position: movedListRef.current.position,
+        });
+        movedListRef.current = null;
+      }
       return;
     }
 
@@ -300,6 +327,12 @@ export default function BoardPage() {
             {activeCard ? (
               <div className="w-[17rem]">
                 <CardContent card={activeCard} isDragOverlay />
+              </div>
+            ) : activeList ? (
+              <div className="flex h-full w-72 shrink-0 flex-col rounded-[8px] border border-[#1c1d1f] bg-[#141516] shadow-2xl">
+                <div className="flex items-center gap-2 px-3 py-2 font-medium">
+                  {activeList.name}
+                </div>
               </div>
             ) : null}
           </DragOverlay>
