@@ -32,10 +32,10 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 
-export function ListColumn({ list }: { list: List }) {
+export function ListColumn({ list, includeArchived = false }: { list: List; includeArchived?: boolean }) {
   const { projectId } = useParams();
   const { t } = useI18n();
-  const { data: cards = [] } = useCards(list.id);
+  const { data: cards = [] } = useCards(list.id, includeArchived);
   const cardIds = useMemo(() => cards.map((c) => c.id), [cards]);
   const updateList = useUpdateList();
   const openNewChat = useUiStore((s) => s.openNewChat);

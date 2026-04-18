@@ -8,10 +8,13 @@ export type CardWithMembers = Card & {
   latestCommentUserId?: string | null;
 };
 
-export function useCards(listId: string) {
+export function useCards(listId: string, includeArchived = false) {
   return useQuery({
-    queryKey: ["cards", { listId }],
-    queryFn: () => api.get<CardWithMembers[]>(`/cards?listId=${listId}`),
+    queryKey: ["cards", { listId, includeArchived }],
+    queryFn: () =>
+      api.get<CardWithMembers[]>(
+        `/cards?listId=${listId}${includeArchived ? "&includeArchived=true" : ""}`
+      ),
     enabled: !!listId,
   });
 }

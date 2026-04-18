@@ -70,7 +70,7 @@ export default function BoardPage() {
   }, [boardId]);
 
   function getCardsForList(listId: string): CardWithMembers[] {
-    return queryClient.getQueryData<CardWithMembers[]>(["cards", { listId }]) ?? [];
+    return queryClient.getQueryData<CardWithMembers[]>(["cards", { listId, includeArchived: showArchived }]) ?? [];
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -176,11 +176,11 @@ export default function BoardPage() {
     }
 
     queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: sourceListId }],
+      ["cards", { listId: sourceListId, includeArchived: showArchived }],
       (old) => (old ?? []).filter((c) => c.id !== card.id)
     );
     queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: targetListId }],
+      ["cards", { listId: targetListId, includeArchived: showArchived }],
       (old) => [
         ...(old ?? []).filter((c) => c.id !== card.id),
         { ...card, listId: targetListId, position: newPosition },
@@ -251,7 +251,7 @@ export default function BoardPage() {
     const newPosition = getPositionBetween(before, after);
 
     queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: card.listId }],
+      ["cards", { listId: card.listId, includeArchived: showArchived }],
       (old) =>
         (old ?? [])
           .map((c) => (c.id === card.id ? { ...c, position: newPosition } : c))
@@ -318,7 +318,7 @@ export default function BoardPage() {
               strategy={horizontalListSortingStrategy}
             >
               {lists.map((list) => (
-                <ListColumn key={list.id} list={list} />
+                <ListColumn key={list.id} list={list} includeArchived={showArchived} />
               ))}
             </SortableContext>
             <AddList boardId={boardId!} existingLists={lists} />
