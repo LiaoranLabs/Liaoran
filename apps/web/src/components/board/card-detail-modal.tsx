@@ -66,6 +66,7 @@ import {
   Users,
   XCircle,
   CheckSquare,
+  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -115,15 +116,36 @@ function CardChecklistEditor({
   isLocked,
 }: {
   card: { id: string; checklist?: string | null };
-  updateCard: { mutate: (params: { cardId: string; checklist: string | null }) => void };
+  updateCard: {
+    mutate: (params: { cardId: string; checklist: string | null }) => void;
+    isPending: boolean;
+  };
   isLocked: boolean;
 }) {
   const { t } = useI18n();
   const items = parseChecklist(card.checklist);
   const [newItemText, setNewItemText] = useState("");
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const doneCount = items.filter((i) => i.done).length;
+  const checklistLocked = isLocked || updateCard.isPending;
+
+  useEffect(() => {
+    if (checklistLocked) {
+      setEditingItemId(null);
+      setEditingText("");
+    }
+  }, [checklistLocked]);
+
+  useEffect(() => {
+    if (!editingItemId) return;
+    if (!items.some((item) => item.id === editingItemId)) {
+      setEditingItemId(null);
+      setEditingText("");
+    }
+  }, [editingItemId, items]);
 
   function save(updated: ChecklistItem[]) {
     updateCard.mutate({
@@ -144,7 +166,34 @@ function CardChecklistEditor({
     setTimeout(() => inputRef.current?.focus(), 0);
   }
 
+  function startEditing(item: ChecklistItem) {
+    if (checklistLocked) return;
+    setEditingItemId(item.id);
+    setEditingText(item.text);
+  }
+
+  function cancelEditing() {
+    setEditingItemId(null);
+    setEditingText("");
+  }
+
+  function saveEditing() {
+    if (!editingItemId) return;
+    const trimmed = editingText.trim();
+    const originalItem = items.find((item) => item.id === editingItemId);
+    if (!originalItem) return;
+    if (!trimmed || trimmed === originalItem.text) {
+      cancelEditing();
+      return;
+    }
+    save(items.map((item) => (item.id === editingItemId ? { ...item, text: trimmed } : item)));
+    cancelEditing();
+  }
+
   function removeItem(itemId: string) {
+    if (editingItemId === itemId) {
+      cancelEditing();
+    }
     save(items.filter((i) => i.id !== itemId));
   }
 
@@ -169,36 +218,94 @@ function CardChecklistEditor({
             />
           </div>
           <div className="flex flex-col gap-0.5">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]"
-              >
-                <Checkbox
-                  checked={item.done}
-                  onChange={() => toggleItem(item.id)}
-                  disabled={isLocked}
-                />
-                <span
-                  className={`flex-1 text-sm ${item.done ? "text-muted-foreground line-through" : ""}`}
+            {items.map((item) => {
+              const isEditing = editingItemId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-white/[0.03]"
                 >
-                  {item.text}
-                </span>
-                {!isLocked && (
-                  <button
-                    className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-400"
-                    onClick={() => removeItem(item.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            ))}
+                  <Checkbox
+                    checked={item.done}
+                    onChange={() => toggleItem(item.id)}
+                    disabled={checklistLocked || isEditing}
+                    className="mt-0.5"
+                  />
+                  {isEditing ? (
+                    <div className="flex-1 space-y-2">
+                      <Input
+                        autoFocus
+                        value={editingText}
+                        onChange={(e) => setEditingText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            saveEditing();
+                          }
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            cancelEditing();
+                          }
+                        }}
+                        disabled={checklistLocked}
+                        className="h-8 text-sm"
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={saveEditing}
+                          disabled={!editingText.trim() || checklistLocked}
+                        >
+                          {t("board.save")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={cancelEditing}
+                          disabled={checklistLocked}
+                        >
+                          {t("board.cancel")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={`flex-1 text-left text-sm ${item.done ? "text-muted-foreground line-through" : ""}`}
+                        onClick={() => startEditing(item)}
+                        disabled={checklistLocked}
+                      >
+                        {item.text}
+                      </button>
+                      {!checklistLocked && (
+                        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                          <button
+                            type="button"
+                            className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            onClick={() => startEditing(item)}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            className="rounded p-0.5 text-muted-foreground hover:bg-red-500/10 hover:text-red-400"
+                            onClick={() => removeItem(item.id)}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </>
       )}
 
-      {!isLocked && (
+      {!checklistLocked && (
         <div className="flex items-center gap-2">
           <input
             ref={inputRef}
