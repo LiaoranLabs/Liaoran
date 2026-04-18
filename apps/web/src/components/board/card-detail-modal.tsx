@@ -72,6 +72,14 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ChecklistItem } from "@liaoran/shared";
+import {
+  applyChecklistItemEdit,
+  cancelChecklistItemEdit,
+  parseChecklist,
+  serializeChecklist,
+  startChecklistItemEdit,
+  syncChecklistItemEdit,
+} from "./card-detail-modal.helpers";
 import { useParams } from "react-router";
 
 function formatTokens(count: number): string {
@@ -100,16 +108,6 @@ function TaskLogs({ taskId }: { taskId: string }) {
   );
 }
 
-function parseChecklist(value: string | null | undefined): ChecklistItem[] {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 function CardChecklistEditor({
   card,
   updateCard,
@@ -133,24 +131,24 @@ function CardChecklistEditor({
   const checklistLocked = isLocked || updateCard.isPending;
 
   useEffect(() => {
-    if (checklistLocked) {
-      setEditingItemId(null);
-      setEditingText("");
+    const nextState = syncChecklistItemEdit(
+      items,
+      { editingItemId, editingText },
+      checklistLocked,
+    );
+    if (
+      nextState.editingItemId !== editingItemId ||
+      nextState.editingText !== editingText
+    ) {
+      setEditingItemId(nextState.editingItemId);
+      setEditingText(nextState.editingText);
     }
-  }, [checklistLocked]);
-
-  useEffect(() => {
-    if (!editingItemId) return;
-    if (!items.some((item) => item.id === editingItemId)) {
-      setEditingItemId(null);
-      setEditingText("");
-    }
-  }, [editingItemId, items]);
+  }, [checklistLocked, editingItemId, editingText, items]);
 
   function save(updated: ChecklistItem[]) {
     updateCard.mutate({
       cardId: card.id,
-      checklist: updated.length > 0 ? JSON.stringify(updated) : null,
+      checklist: serializeChecklist(updated),
     });
   }
 
@@ -167,27 +165,27 @@ function CardChecklistEditor({
   }
 
   function startEditing(item: ChecklistItem) {
-    if (checklistLocked) return;
-    setEditingItemId(item.id);
-    setEditingText(item.text);
+    const nextState = startChecklistItemEdit(item, checklistLocked);
+    setEditingItemId(nextState.editingItemId);
+    setEditingText(nextState.editingText);
   }
 
   function cancelEditing() {
-    setEditingItemId(null);
-    setEditingText("");
+    const nextState = cancelChecklistItemEdit();
+    setEditingItemId(nextState.editingItemId);
+    setEditingText(nextState.editingText);
   }
 
   function saveEditing() {
-    if (!editingItemId) return;
-    const trimmed = editingText.trim();
-    const originalItem = items.find((item) => item.id === editingItemId);
-    if (!originalItem) return;
-    if (!trimmed || trimmed === originalItem.text) {
-      cancelEditing();
-      return;
+    const { updatedItems, nextState } = applyChecklistItemEdit(items, {
+      editingItemId,
+      editingText,
+    });
+    if (updatedItems) {
+      save(updatedItems);
     }
-    save(items.map((item) => (item.id === editingItemId ? { ...item, text: trimmed } : item)));
-    cancelEditing();
+    setEditingItemId(nextState.editingItemId);
+    setEditingText(nextState.editingText);
   }
 
   function removeItem(itemId: string) {

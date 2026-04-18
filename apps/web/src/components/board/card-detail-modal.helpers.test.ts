@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import type { ChecklistItem } from "@liaoran/shared";
+
+import {
+  applyChecklistItemEdit,
+  cancelChecklistItemEdit,
+  parseChecklist,
+  serializeChecklist,
+  startChecklistItemEdit,
+  syncChecklistItemEdit,
+} from "./card-detail-modal.helpers";
+
+const checklistItems: ChecklistItem[] = [
+  { id: "item-1", text: "Original title", done: false },
+  { id: "item-2", text: "Done item", done: true },
+];
+
+describe("card detail modal helpers", () => {
+  describe("parseChecklist", () => {
+    it("returns checklist items for valid serialized arrays", () => {
+      expect(parseChecklist(JSON.stringify(checklistItems))).toEqual(checklistItems);
+    });
+
+    it("returns an empty list for invalid or non-array payloads", () => {
+      expect(parseChecklist(null)).toEqual([]);
+      expect(parseChecklist("")).toEqual([]);
+      expect(parseChecklist("not json")).toEqual([]);
+      expect(parseChecklist(JSON.stringify({ id: "item-1" }))).toEqual([]);
+    });
+  });
+
+  describe("serializeChecklist", () => {
+    it("serializes non-empty checklists and clears empty ones", () => {
+      expect(serializeChecklist(checklistItems)).toBe(JSON.stringify(checklistItems));
+      expect(serializeChecklist([])).toBeNull();
+    });
+  });
+
+  describe("editing state", () => {
+    it("starts editing with the existing item text unless the checklist is locked", () => {
+      expect(startChecklistItemEdit(checklistItems[0], false)).toEqual({
+        editingItemId: "item-1",
+        editingText: "Original title",
+      });
+
+      expect(startChecklistItemEdit(checklistItems[0], true)).toEqual(
+        cancelChecklistItemEdit(),
+      );
+    });
+
+    it("cancels editing when the checklist locks or the edited item disappears", () => {
+      expect(
+        syncChecklistItemEdit(
+          checklistItems,
+          { editingItemId: "item-1", editingText: "Draft title" },
+          true,
+        ),
+      ).toEqual(cancelChecklistItemEdit());
+
+      expect(
+        syncChecklistItemEdit(
+          checklistItems.slice(1),
+          { editingItemId: "item-1", editingText: "Draft title" },
+          false,
+        ),
+      ).toEqual(cancelChecklistItemEdit());
+    });
+
+    it("keeps the current edit state while the item still exists and remains unlocked", () => {
+      expect(
+        syncChecklistItemEdit(
+          checklistItems,
+          { editingItemId: "item-1", editingText: "Draft title" },
+          false,
+        ),
+      ).toEqual({
+        editingItemId: "item-1",
+        editingText: "Draft title",
+      });
+    });
+  });
+
+  describe("applyChecklistItemEdit", () => {
+    it("renames an item with trimmed text and exits edit mode", () => {
+      expect(
+        applyChecklistItemEdit(checklistItems, {
+          editingItemId: "item-1",
+          editingText: "  Renamed item  ",
+        }),
+      ).toEqual({
+        updatedItems: [
+          { id: "item-1", text: "Renamed item", done: false },
+          checklistItems[1],
+        ],
+        nextState: cancelChecklistItemEdit(),
+      });
+    });
+
+    it("treats blank or unchanged text as cancel-only without mutating the checklist", () => {
+      expect(
+        applyChecklistItemEdit(checklistItems, {
+          editingItemId: "item-1",
+          editingText: "   ",
+        }),
+      ).toEqual({
+        updatedItems: null,
+        nextState: cancelChecklistItemEdit(),
+      });
+
+      expect(
+        applyChecklistItemEdit(checklistItems, {
+          editingItemId: "item-1",
+          editingText: "Original title",
+        }),
+      ).toEqual({
+        updatedItems: null,
+        nextState: cancelChecklistItemEdit(),
+      });
+    });
+
+    it("cancels safely when the edit state is stale or empty", () => {
+      expect(
+        applyChecklistItemEdit(checklistItems, {
+          editingItemId: null,
+          editingText: "Renamed item",
+        }),
+      ).toEqual({
+        updatedItems: null,
+        nextState: cancelChecklistItemEdit(),
+      });
+
+      expect(
+        applyChecklistItemEdit(checklistItems, {
+          editingItemId: "missing-item",
+          editingText: "Renamed item",
+        }),
+      ).toEqual({
+        updatedItems: null,
+        nextState: cancelChecklistItemEdit(),
+      });
+    });
+  });
+});
