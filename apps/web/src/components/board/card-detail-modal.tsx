@@ -504,6 +504,7 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
             <Input
               placeholder={t("board.addLabel")}
               value={input}
+              onFocus={() => setLabelPickerOpen(true)}
               onClick={() => setLabelPickerOpen(true)}
               onChange={(e) => {
                 setInput(e.target.value);
@@ -769,7 +770,10 @@ export function CardDetailModal() {
 
   return (
     <Dialog open={!!cardDetailId} onOpenChange={() => closeCardDetail()}>
-      <DialogContent className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-4xl sm:p-6 xl:max-w-5xl">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="flex max-h-[90vh] max-w-[calc(100%-1rem)] flex-col overflow-hidden p-4 sm:max-w-4xl sm:p-6 xl:max-w-5xl"
+      >
         <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>
             {editingName ? (
