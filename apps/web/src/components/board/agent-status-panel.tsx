@@ -1,4 +1,5 @@
 import { useProjectAgents } from "@/hooks/use-project-agents";
+import { useBoards } from "@/hooks/use-boards";
 import { type Agent, useProviders } from "@/hooks/use-agents";
 import { useUiStore } from "@/stores/ui";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,11 @@ function AgentRow({
   const { boardId } = useParams();
   const navigate = useNavigate();
   const openNewChat = useUiStore((s) => s.openNewChat);
+  const { data: boards = [] } = useBoards(projectId);
   const { data: assignedCards = [] } = useAgentCards(agent.id);
+
+  const fallbackBoardId = boards[0]?.id;
+  const chatBoardId = boardId ?? fallbackBoardId;
 
   const activeCards = assignedCards.filter((c) => c.status !== "done");
   const hasWork = activeCards.length > 0;
@@ -108,6 +113,16 @@ function AgentRow({
       : hasWork
         ? "bg-blue-400"
         : "bg-muted-foreground/40";
+
+  function handleChatClick() {
+    if (!chatBoardId) return;
+
+    openNewChat(agent.id, agent.name);
+
+    if (!boardId) {
+      navigate(`/projects/${projectId}/boards/${chatBoardId}`);
+    }
+  }
 
   return (
     <div
@@ -138,16 +153,17 @@ function AgentRow({
           className="flex h-7 w-7 shrink-0 items-center justify-center"
           onClick={(e) => e.stopPropagation()}
         >
-          {boardId ? (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => openNewChat(agent.id, agent.name)}
-              title={`Chat with ${agent.name}`}
-            >
-              <MessageSquare className="h-3 w-3" />
-            </Button>
-          ) : null}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={handleChatClick}
+            disabled={!chatBoardId}
+            title={chatBoardId
+              ? `Chat with ${agent.name}`
+              : `Open a board in this project to chat with ${agent.name}`}
+          >
+            <MessageSquare className="h-3 w-3" />
+          </Button>
         </div>
       </div>
 
