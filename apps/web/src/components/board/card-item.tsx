@@ -10,7 +10,7 @@ import { useAgentLogStore } from "@/stores/agent-logs";
 import { defaultAnimateLayoutChanges, useSortable, type AnimateLayoutChanges } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useParams } from "react-router";
-import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, Check, Loader2, CheckSquare } from "lucide-react";
+import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
 
@@ -186,64 +186,6 @@ const STATUS_DOT_STYLES: Record<string, string> = {
   done: "bg-[#10b981]",
 };
 
-function TypingDots() {
-  return (
-    <span className="inline-flex items-center gap-[3px] py-0.5">
-      <span className="h-1 w-1 rounded-full bg-[#3a3d42] animate-[typingBounce_1.4s_infinite]" />
-      <span className="h-1 w-1 rounded-full bg-[#3a3d42] animate-[typingBounce_1.4s_infinite_0.2s]" />
-      <span className="h-1 w-1 rounded-full bg-[#3a3d42] animate-[typingBounce_1.4s_infinite_0.4s]" />
-    </span>
-  );
-}
-
-function AgentActivity({ cardId }: { cardId: string }) {
-  const taskInfo = useAgentLogStore((s) => s.cardTaskMap.get(cardId));
-  const logs = useAgentLogStore((s) => taskInfo ? s.logs[taskInfo.taskId] : undefined);
-
-  if (!taskInfo || !logs || logs.length === 0) return null;
-
-  const entries: { icon: "done" | "running" | "info"; text: string }[] = [];
-  for (let i = logs.length - 1; i >= 0 && entries.length < 3; i--) {
-    const log = logs[i];
-    if (log.type === "tool_result" && log.toolName) {
-      entries.unshift({ icon: "done", text: `${log.toolName}` });
-    } else if (log.type === "tool_call" && log.toolName) {
-      entries.unshift({ icon: i === logs.length - 1 ? "running" : "done", text: log.toolName });
-    } else if (log.type === "text" && log.text) {
-      const short = log.text.length > 40 ? log.text.slice(0, 40) + "…" : log.text;
-      entries.unshift({ icon: "info", text: short });
-    }
-  }
-
-  if (entries.length === 0) return null;
-
-  return (
-    <div className="mt-2 flex flex-col gap-1 border-t border-white/[0.06] pt-2">
-      {entries.map((entry, i) => (
-        <div key={i} className="flex items-center gap-1.5 text-[11px] text-[#62666d]">
-          {entry.icon === "done" && (
-            <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded bg-emerald-500/15 text-emerald-500">
-              <Check className="h-2 w-2" />
-            </span>
-          )}
-          {entry.icon === "running" && (
-            <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded bg-amber-500/15 text-amber-500">
-              <Loader2 className="h-2 w-2 animate-spin" />
-            </span>
-          )}
-          {entry.icon === "info" && (
-            <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded bg-[#5e6ad2]/15 text-[#7170ff]">
-              <span className="text-[8px]">→</span>
-            </span>
-          )}
-          <span className="truncate">{entry.text}</span>
-          {entry.icon === "running" && <TypingDots />}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function CardContent({
   card,
   isDragOverlay = false,
@@ -264,7 +206,6 @@ export function CardContent({
   const failedInfo = useAgentLogStore((s) => s.failedCards.get(card.id));
   const agentError = failedInfo?.error;
   const checklistItems = parseChecklist(card.checklist);
-  const hasChecklist = checklistItems.length > 0;
   const isDone = card.status === "done";
   const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
@@ -359,7 +300,6 @@ export function CardContent({
         </div>
       )}
 
-      {isAgentRunning && !hasChecklist && <AgentActivity cardId={card.id} />}
     </div>
   );
 }
