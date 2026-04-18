@@ -504,7 +504,6 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
             <Input
               placeholder={t("board.addLabel")}
               value={input}
-              onFocus={() => setLabelPickerOpen(true)}
               onClick={() => setLabelPickerOpen(true)}
               onChange={(e) => {
                 setInput(e.target.value);
