@@ -159,26 +159,26 @@ type FeedEntry =
 
 function groupToolLogs(logs: AgentStepLog[]): FeedEntry[] {
   const result: FeedEntry[] = [];
-  const pendingCalls: AgentStepLog[] = [];
+  const toolIndexByStep = new Map<number, number>();
 
   for (const entry of logs) {
     if (entry.type === "tool_call") {
-      pendingCalls.push(entry);
-    } else if (entry.type === "tool_result" && pendingCalls.length > 0) {
-      const matchIdx = pendingCalls.findIndex((c) => c.toolName === entry.toolName);
-      if (matchIdx >= 0) {
-        result.push({ type: "tool", call: pendingCalls[matchIdx], result: entry });
-        pendingCalls.splice(matchIdx, 1);
-      } else {
-        result.push({ type: "tool", call: pendingCalls.shift()!, result: entry });
+      toolIndexByStep.set(entry.step, result.length);
+      result.push({ type: "tool", call: entry });
+    } else if (entry.type === "tool_result") {
+      const idx = toolIndexByStep.get(entry.step);
+      if (idx !== undefined) {
+        const existing = result[idx];
+        if (existing.type === "tool") {
+          result[idx] = { type: "tool", call: existing.call, result: entry };
+        }
+        toolIndexByStep.delete(entry.step);
       }
     } else {
-      result.push(...pendingCalls.splice(0).map((call) => ({ type: "tool", call }) as FeedEntry));
       result.push({ type: "log", entry });
     }
   }
 
-  result.push(...pendingCalls.map((call) => ({ type: "tool", call }) as FeedEntry));
   return result;
 }
 
