@@ -1,7 +1,8 @@
 # Dependencies
 node_modules/
 .pnpm-store/
-
+.tmp/
+tmp/
 # Build output
 dist/
 apps/desktop/server/
