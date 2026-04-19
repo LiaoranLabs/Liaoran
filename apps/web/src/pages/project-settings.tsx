@@ -13,6 +13,7 @@ import {
   useCreateWorkspace,
   useUpdateWorkspace,
   useDeleteWorkspace,
+  useOpenWorkspaceDir,
 } from "@/hooks/use-workspaces";
 import { useI18n } from "@/lib/i18n";
 import { Archive, ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
@@ -35,11 +36,20 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
   const createWorkspace = useCreateWorkspace(projectId);
   const updateWorkspace = useUpdateWorkspace(projectId);
   const deleteWorkspace = useDeleteWorkspace(projectId);
+  const openWorkspaceDir = useOpenWorkspaceDir(projectId);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
   const [pickerError, setPickerError] = useState<string | null>(null);
   const isAdmin = currentRole === "admin" || currentRole === "editor";
   const canBrowseForDirectory = hasDesktopDirectoryPicker();
+
+  async function handleOpenWorkspace(workspaceId: string) {
+    try {
+      await openWorkspaceDir.mutateAsync(workspaceId);
+    } catch {
+      alert(t("projectSettings.openWorkspaceError"));
+    }
+  }
 
   async function handleAdd() {
     if (!newName.trim() || !newPath.trim()) return;
@@ -99,20 +109,37 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
               </div>
               <p className="truncate font-mono text-xs text-muted-foreground">{ws.path}</p>
             </div>
-            {isAdmin && (
-              <div className="flex items-center gap-1">
-                {ws.isDefault !== 1 && (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    title={t("projectSettings.setAsDefault")}
-                    onClick={() =>
-                      updateWorkspace.mutate({ workspaceId: ws.id, isDefault: true })
-                    }
-                  >
-                    <Star className="h-3 w-3" />
-                  </Button>
-                )}
+            <div className="flex items-center gap-1">
+              {isAdmin && ws.isDefault !== 1 && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  title={t("projectSettings.setAsDefault")}
+                  onClick={() =>
+                    updateWorkspace.mutate({ workspaceId: ws.id, isDefault: true })
+                  }
+                >
+                  <Star className="h-3 w-3" />
+                </Button>
+              )}
+              <Badge
+                variant="outline"
+                role="button"
+                tabIndex={0}
+                title={t("projectSettings.openWorkspace")}
+                aria-label={t("projectSettings.openWorkspace")}
+                className="cursor-pointer p-1 hover:bg-accent hover:text-accent-foreground"
+                onClick={() => handleOpenWorkspace(ws.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleOpenWorkspace(ws.id);
+                  }
+                }}
+              >
+                <FolderOpen className="h-3 w-3" />
+              </Badge>
+              {isAdmin && (
                 <Button
                   variant="ghost"
                   size="icon-xs"
@@ -125,8 +152,8 @@ function WorkspacesSection({ projectId, currentRole }: { projectId: string; curr
                 >
                   <Trash2 className="h-3 w-3" />
                 </Button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         ))}
 

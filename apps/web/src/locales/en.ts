@@ -204,6 +204,8 @@ export const en: TranslationDictionary = {
   "projectSettings.workspacesDescription": "Directories where AI agents read/write files and run commands. The default workspace is used for new agent tasks.",
   "projectSettings.default": "Default",
   "projectSettings.setAsDefault": "Set as default",
+  "projectSettings.openWorkspace": "Open",
+  "projectSettings.openWorkspaceError": "Could not open this folder. It may have been moved or deleted.",
   "projectSettings.removeWorkspaceConfirmPrefix": "Remove workspace \"",
   "projectSettings.removeWorkspaceConfirmMiddle": "\"?",
   "projectSettings.removeWorkspaceConfirmSuffix": "",

@@ -54,3 +54,12 @@ export function useDeleteWorkspace(projectId: string) {
       queryClient.invalidateQueries({ queryKey: ["project-workspaces", projectId] }),
   });
 }
+
+export function useOpenWorkspaceDir(projectId: string) {
+  return useMutation({
+    mutationFn: (workspaceId: string) =>
+      api.post<{ ok: boolean; path: string }>(
+        `/workspaces/${projectId}/${workspaceId}/open-dir`,
+      ),
+  });
+}

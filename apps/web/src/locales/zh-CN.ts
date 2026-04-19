@@ -204,6 +204,8 @@ export const zhCN: TranslationDictionary = {
   "projectSettings.workspacesDescription": "AI Agent 读取/写入文件并运行命令的目录。默认工作区会用于新的 Agent 任务。",
   "projectSettings.default": "默认",
   "projectSettings.setAsDefault": "设为默认",
+  "projectSettings.openWorkspace": "打开",
+  "projectSettings.openWorkspaceError": "无法打开该文件夹，可能已被移动或删除。",
   "projectSettings.removeWorkspaceConfirmPrefix": "要移除工作区“",
   "projectSettings.removeWorkspaceConfirmMiddle": "”吗？",
   "projectSettings.removeWorkspaceConfirmSuffix": "",

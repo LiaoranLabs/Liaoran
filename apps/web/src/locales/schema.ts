@@ -213,6 +213,8 @@ export const messageKeys = [
   "projectSettings.workspacesDescription",
   "projectSettings.default",
   "projectSettings.setAsDefault",
+  "projectSettings.openWorkspace",
+  "projectSettings.openWorkspaceError",
   "projectSettings.removeWorkspaceConfirmPrefix",
   "projectSettings.removeWorkspaceConfirmMiddle",
   "projectSettings.removeWorkspaceConfirmSuffix",
