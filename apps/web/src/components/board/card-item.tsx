@@ -76,7 +76,6 @@ function CardChecklist({
           <div
             key={item.id}
             className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[11px] hover:bg-white/[0.03]"
-            onClick={(e) => e.stopPropagation()}
           >
             <Checkbox
               size="sm"
@@ -134,6 +133,7 @@ function CardMembers({
 
 function CardLabels({ cardId }: { cardId: string }) {
   const { data: labels } = useCardLabels(cardId);
+  const openCardDetail = useUiStore((s) => s.openCardDetail);
   if (!labels || labels.length === 0) return null;
 
   return (
@@ -141,12 +141,18 @@ function CardLabels({ cardId }: { cardId: string }) {
       {labels.map((label) => {
         const colors = getLabelClasses(label.color);
         return (
-          <span
+          <button
             key={label.id}
+            type="button"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              openCardDetail(cardId);
+            }}
             className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${colors.bg} ${colors.text}`}
           >
             {label.name}
-          </span>
+          </button>
         );
       })}
     </div>
@@ -206,17 +212,17 @@ export function CardContent({
   const failedInfo = useAgentLogStore((s) => s.failedCards.get(card.id));
   const agentError = failedInfo?.error;
   const checklistItems = parseChecklist(card.checklist);
-  const isDone = card.status === "done";
+  const isArchived = !!card.archivedAt;
   const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
 
   return (
     <div
       data-card-id={card.id}
-      className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${card.archivedAt || isDone ? "opacity-55" : ""}`}
+      className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${isArchived ? "border-dashed opacity-40 bg-[#0f1011]" : ""}`}
     >
       <div className="flex items-start gap-2">
-        <p className="line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0]">{card.name}</p>
+        <p className={`line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0] ${isArchived ? "line-through decoration-muted-foreground/60" : ""}`}>{card.name}</p>
         {unreadComments && (
           <span
             className="mt-0.5 inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ring-2 ring-[#141516] shadow-[0_0_0_1px_rgba(239,68,68,0.35)]"
@@ -246,8 +252,10 @@ export function CardContent({
             <AlertTriangle className="h-2.5 w-2.5" />
           </span>
         )}
-        {card.archivedAt && (
-          <span className="text-[10px] text-muted-foreground">({t("board.archived")})</span>
+        {isArchived && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-muted-foreground/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("board.archived")}
+          </span>
         )}
         <CardMembers
           memberIds={card.memberIds ?? []}
