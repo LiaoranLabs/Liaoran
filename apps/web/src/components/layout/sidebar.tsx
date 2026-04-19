@@ -1,18 +1,9 @@
 import { useBoards } from "@/hooks/use-boards";
-import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { useProjects } from "@/hooks/use-projects";
 import { useOpenWorkspaceDir, useProjectWorkspaces } from "@/hooks/use-workspaces";
-import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { AgentStatusPanel } from "@/components/board/agent-status-panel";
+import { CreateProjectDialog } from "@/components/project/create-project-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Tooltip,
@@ -163,14 +154,10 @@ export function Sidebar() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const { t } = useI18n();
   const { data: projects } = useProjects();
-  const createProject = useCreateProject();
   const { projectId, boardId } = useParams();
   const { pathname } = useLocation();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newProjectName, setNewProjectName] = useState("");
-  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
-  const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -273,69 +260,23 @@ export function Sidebar() {
               >
                 {t("sidebar.projects")}
               </Link>
-              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DialogTrigger asChild>
-                      <Button variant="ghost" size="icon-xs">
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                    </DialogTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{t("sidebar.newProject")}</TooltipContent>
-                </Tooltip>
-                <DialogContent className="max-h-[85vh] overflow-y-auto">
-                  <DialogHeader>
-                    <DialogTitle>{t("sidebar.createProject")}</DialogTitle>
-                  </DialogHeader>
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault();
-                      if (!newProjectName.trim()) return;
-                      const agentTemplateIds = selectedTemplateIds.length > 0
-                        ? selectedTemplateIds.map((id) => {
-                            const o = templateOverrides[id];
-                            return { id, ...o };
-                          })
-                        : undefined;
-                      await createProject.mutateAsync({
-                        name: newProjectName.trim(),
-                        agentTemplateIds,
-                      });
-                      setNewProjectName("");
-                      setSelectedTemplateIds([]);
-                      setTemplateOverrides({});
-                      setDialogOpen(false);
-                    }}
-                    className="flex flex-col gap-4"
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setDialogOpen(true)}
                   >
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="sidebar-project-name">{t("sidebar.projectName")}</Label>
-                      <Input
-                        id="sidebar-project-name"
-                        placeholder={t("sidebar.projectNamePlaceholder")}
-                        value={newProjectName}
-                        onChange={(e) => setNewProjectName(e.target.value)}
-                        autoFocus
-                      />
-                    </div>
-                    <AgentTemplatePicker
-                      selectedIds={selectedTemplateIds}
-                      onToggle={(id) =>
-                        setSelectedTemplateIds((prev) =>
-                          prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]
-                        )
-                      }
-                      overrides={templateOverrides}
-                      onOverrideChange={(id, o) => setTemplateOverrides((prev) => ({ ...prev, [id]: o }))}
-                      compact
-                    />
-                    <Button type="submit" disabled={createProject.isPending}>
-                      {t("sidebar.createProject")}
-                    </Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right">{t("sidebar.newProject")}</TooltipContent>
+              </Tooltip>
+              <CreateProjectDialog
+                open={dialogOpen}
+                onOpenChange={setDialogOpen}
+                idPrefix="sidebar-project"
+              />
             </div>
             {projects?.map((project) => (
               <ProjectItem

@@ -212,6 +212,7 @@ export type Action = z.infer<typeof ActionSchema>;
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
+  workspacePath: z.string().min(1),
   agentTemplateIds: z.array(z.object({
     id: z.string(),
     name: z.string().optional(),

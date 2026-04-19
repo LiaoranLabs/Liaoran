@@ -1,19 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/layout/page-header";
-import { useCreateProject, useProjects } from "@/hooks/use-projects";
-import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
+import { useProjects } from "@/hooks/use-projects";
 import { Badge } from "@/components/ui/badge";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
+import { CreateProjectDialog } from "@/components/project/create-project-dialog";
 import { TemplateFormDialog } from "@/pages/agents";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
@@ -43,34 +35,8 @@ export default function ProjectsPage() {
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: projects, isLoading } = useProjects(showArchived);
-  const createProject = useCreateProject();
-  const [name, setName] = useState("");
-  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
   const [templateCreateOpen, setTemplateCreateOpen] = useState(false);
-  const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
   const [dialogOpen, setDialogOpen] = useState(false);
-
-  function toggleTemplate(id: string) {
-    setSelectedTemplateIds((prev) =>
-      prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]
-    );
-  }
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    const agentTemplateIds = selectedTemplateIds.length > 0
-      ? selectedTemplateIds.map((id) => {
-          const o = templateOverrides[id];
-          return { id, ...o };
-        })
-      : undefined;
-    await createProject.mutateAsync({ name: name.trim(), agentTemplateIds });
-    setName("");
-    setSelectedTemplateIds([]);
-    setTemplateOverrides({});
-    setDialogOpen(false);
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -133,34 +99,11 @@ export default function ProjectsPage() {
         )}
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{t("projects.createProject")}</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleCreate} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="project-name">{t("projects.projectName")}</Label>
-              <Input
-                id="project-name"
-                placeholder={t("projects.projectNamePlaceholder")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <AgentTemplatePicker
-              selectedIds={selectedTemplateIds}
-              onToggle={toggleTemplate}
-              overrides={templateOverrides}
-              onOverrideChange={(id, o) => setTemplateOverrides((prev) => ({ ...prev, [id]: o }))}
-            />
-            <Button type="submit" disabled={createProject.isPending}>
-              {t("projects.create")}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <CreateProjectDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        idPrefix="projects-page"
+      />
     </div>
   );
 }

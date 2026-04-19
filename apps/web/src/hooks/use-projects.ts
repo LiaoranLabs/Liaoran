@@ -24,6 +24,7 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (data: {
       name: string;
+      workspacePath: string;
       agentTemplateIds?: Array<{
         id: string;
         name?: string;

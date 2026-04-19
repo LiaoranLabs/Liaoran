@@ -9,6 +9,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.createProject": "创建项目",
   "sidebar.projectName": "项目名称",
   "sidebar.projectNamePlaceholder": "我的项目",
+  "sidebar.workspacePath": "工作区路径",
   "sidebar.projectSettings": "项目设置",
   "sidebar.agentTemplates": "Agent 模板",
   "sidebar.templates": "模板",

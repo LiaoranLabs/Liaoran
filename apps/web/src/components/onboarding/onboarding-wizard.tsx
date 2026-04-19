@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { WorkspacePathField } from "@/components/project/workspace-path-field";
 import { useAgentTemplates } from "@/hooks/use-agent-templates";
 import { useCreateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
@@ -65,17 +66,19 @@ function ProjectStep() {
   const { data: templates = [] } = useAgentTemplates();
   const createProject = useCreateProject();
   const [projectName, setProjectName] = useState("");
+  const [workspacePath, setWorkspacePath] = useState("");
   const [selectedTemplates, setSelectedTemplates] = useState<string[] | null>(null);
 
   const effectiveSelected = selectedTemplates ?? templates.map((template) => template.id);
 
   async function handleCreate() {
-    if (!projectName.trim()) return;
+    if (!projectName.trim() || !workspacePath.trim()) return;
     const agentTemplateIds = effectiveSelected.length > 0
       ? effectiveSelected.map((id) => ({ id }))
       : undefined;
     const project = await createProject.mutateAsync({
       name: projectName.trim(),
+      workspacePath: workspacePath.trim(),
       agentTemplateIds,
     });
     navigate(`/projects/${project.id}`);
@@ -99,6 +102,8 @@ function ProjectStep() {
           autoFocus
         />
       </div>
+
+      <WorkspacePathField value={workspacePath} onChange={setWorkspacePath} />
 
       {templates.length > 0 && (
         <div className="flex flex-col gap-2">
@@ -134,7 +139,7 @@ function ProjectStep() {
 
       <Button
         onClick={handleCreate}
-        disabled={!projectName.trim() || createProject.isPending}
+        disabled={!projectName.trim() || !workspacePath.trim() || createProject.isPending}
       >
         {createProject.isPending ? t("onboarding.creatingProject") : (
           <>
