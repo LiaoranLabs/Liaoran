@@ -40,6 +40,7 @@ import {
   useCreateLabel,
   useAddCardLabel,
   useRemoveCardLabel,
+  useDeleteLabel,
   getLabelClasses,
 } from "@/hooks/use-labels";
 import { useProjectUsers } from "@/hooks/use-users";
@@ -448,6 +449,7 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
   const createLabel = useCreateLabel(projectId);
   const addLabel = useAddCardLabel(cardId);
   const removeLabel = useRemoveCardLabel(cardId);
+  const deleteLabel = useDeleteLabel(projectId);
   const [input, setInput] = useState("");
   const [labelPickerOpen, setLabelPickerOpen] = useState(false);
 
@@ -541,15 +543,32 @@ function LabelEditor({ cardId, projectId }: { cardId: string; projectId: string 
             {filtered.slice(0, 8).map((label) => {
               const colors = getLabelClasses(label.color);
               return (
-                <button
+                <div
                   key={label.id}
-                  type="button"
-                  onClick={() => void handleAdd(label.id)}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
+                  className="group/row flex items-center rounded hover:bg-accent"
                 >
-                  <span className={`h-2.5 w-2.5 rounded-full ${colors.bg.replace('/20', '')}`} />
-                  {label.name}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleAdd(label.id)}
+                    className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${colors.bg.replace('/20', '')}`} />
+                    {label.name}
+                  </button>
+                  <button
+                    type="button"
+                    title={t("board.deleteLabel")}
+                    className="mr-1 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/20 hover:text-destructive group-hover/row:opacity-100 focus:opacity-100"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm(`${t("board.deleteLabelConfirmPrefix")}${label.name}${t("board.deleteLabelConfirmSuffix")}`)) {
+                        deleteLabel.mutate(label.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
               );
             })}
           </PopoverContent>

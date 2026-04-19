@@ -35,6 +35,18 @@ export function useCreateLabel(projectId: string) {
   });
 }
 
+export function useDeleteLabel(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (labelId: string) =>
+      api.delete(`/labels/${projectId}/${labelId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["labels", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["card-labels"] });
+    },
+  });
+}
+
 export function useAddCardLabel(cardId: string) {
   const queryClient = useQueryClient();
   return useMutation({
