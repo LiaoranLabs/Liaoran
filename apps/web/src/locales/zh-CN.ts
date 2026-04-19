@@ -12,6 +12,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.projectSettings": "项目设置",
   "sidebar.agentTemplates": "Agent 模板",
   "sidebar.templates": "模板",
+  "sidebar.workspaces": "工作区",
   "sidebar.resizeSidebar": "调整侧边栏宽度",
   "login.logoAlt": "Liaoran 标志",
   "login.title": "欢迎使用 Liaoran",

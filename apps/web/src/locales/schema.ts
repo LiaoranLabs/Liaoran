@@ -21,6 +21,7 @@ export const messageKeys = [
   "sidebar.projectSettings",
   "sidebar.agentTemplates",
   "sidebar.templates",
+  "sidebar.workspaces",
   "sidebar.resizeSidebar",
   "login.logoAlt",
   "login.title",

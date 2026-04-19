@@ -12,6 +12,7 @@ export const en: TranslationDictionary = {
   "sidebar.projectSettings": "Project settings",
   "sidebar.agentTemplates": "Agent Templates",
   "sidebar.templates": "Templates",
+  "sidebar.workspaces": "Workspaces",
   "sidebar.resizeSidebar": "Resize sidebar",
   "login.logoAlt": "Liaoran logo",
   "login.title": "Welcome to Liaoran",

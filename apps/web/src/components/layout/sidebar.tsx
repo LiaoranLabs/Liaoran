@@ -1,5 +1,6 @@
 import { useBoards } from "@/hooks/use-boards";
 import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { useOpenWorkspaceDir, useProjectWorkspaces } from "@/hooks/use-workspaces";
 import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
 import { AgentStatusPanel } from "@/components/board/agent-status-panel";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { Bot, ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Settings, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 
@@ -111,6 +112,49 @@ function ProjectItem({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function WorkspacesSection({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
+  const { data: workspaces } = useProjectWorkspaces(projectId);
+  const openWorkspaceDir = useOpenWorkspaceDir(projectId);
+
+  async function handleOpenWorkspace(workspaceId: string) {
+    try {
+      await openWorkspaceDir.mutateAsync(workspaceId);
+    } catch {
+      alert(t("projectSettings.openWorkspaceError"));
+    }
+  }
+
+  if (!workspaces || workspaces.length === 0) return null;
+
+  return (
+    <div className="mb-4">
+      <div className="mb-2 flex items-center justify-between px-2">
+        <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
+          {t("sidebar.workspaces")}
+        </span>
+      </div>
+      <div className="space-y-0.5">
+        {workspaces.map((ws) => (
+          <button
+            key={ws.id}
+            type="button"
+            onClick={() => handleOpenWorkspace(ws.id)}
+            title={ws.path}
+            className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[#1a1b1d] hover:text-[#f7f8f8]"
+          >
+            <FolderOpen className="h-4 w-4" />
+            <span className="flex-1 truncate">{ws.name}</span>
+            {ws.isDefault === 1 && (
+              <Star className="h-2.5 w-2.5 shrink-0 text-[#62666d]" />
+            )}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -304,6 +348,7 @@ export function Sidebar() {
               />
             ))}
           </div>
+          {projectId && <WorkspacesSection projectId={projectId} />}
           {projectId && (
             <div className="mb-4">
               <AgentStatusPanel projectId={projectId} variant="sidebar" />
