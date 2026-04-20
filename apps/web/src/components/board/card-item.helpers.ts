@@ -51,7 +51,11 @@ export function matchesBoardCardFilters(
     return false;
   }
 
-  if (filters.assigneeId !== "all" && card.assigneeId !== filters.assigneeId) {
+  if (filters.assigneeId === "none") {
+    if (card.assigneeId) {
+      return false;
+    }
+  } else if (filters.assigneeId !== "all" && card.assigneeId !== filters.assigneeId) {
     return false;
   }
 

@@ -83,6 +83,7 @@ export const messageKeys = [
   "board.filter.statusAny",
   "board.filter.assignee",
   "board.filter.assigneeAny",
+  "board.filter.assigneeNone",
   "board.filter.reset",
   "board.archiveBoard",
   "board.archiveList",

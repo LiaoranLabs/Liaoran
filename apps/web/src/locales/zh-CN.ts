@@ -74,6 +74,7 @@ export const zhCN: TranslationDictionary = {
   "board.filter.statusAny": "任意状态",
   "board.filter.assignee": "负责人",
   "board.filter.assigneeAny": "任意负责人",
+  "board.filter.assigneeNone": "未分配负责人",
   "board.filter.reset": "重置",
   "board.archiveBoard": "归档看板",
   "board.archiveList": "归档列表",

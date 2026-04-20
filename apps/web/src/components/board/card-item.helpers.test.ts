@@ -138,4 +138,27 @@ describe("card item helpers", () => {
       })),
     ).toEqual([cards[0]]);
   });
+
+  it("supports filtering for cards without an assignee", () => {
+    const cards = [
+      {
+        id: "1",
+        name: "Backend",
+        description: null,
+        status: "ready" as const,
+        assigneeId: "agent-1",
+        checklist: null,
+      },
+      {
+        id: "2",
+        name: "Frontend",
+        description: null,
+        status: "done" as const,
+        assigneeId: null,
+        checklist: null,
+      },
+    ];
+
+    expect(filterCardsForBoard(cards, { search: "", status: "all", assigneeId: "none" })).toEqual([cards[1]]);
+  });
 });

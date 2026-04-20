@@ -16,10 +16,12 @@ export type BoardCardFilterStatus =
   | "blocked"
   | "done";
 
+export type BoardCardAssigneeFilter = "all" | "none" | string;
+
 export type BoardCardFilters = {
   search: string;
   status: BoardCardFilterStatus;
-  assigneeId: string | "all";
+  assigneeId: BoardCardAssigneeFilter;
 };
 
 export const defaultBoardCardFilters: BoardCardFilters = {

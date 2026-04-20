@@ -160,6 +160,7 @@ export function BoardHeader({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("board.filter.assigneeAny")}</SelectItem>
+            <SelectItem value="none">{t("board.filter.assigneeNone")}</SelectItem>
             {assigneeOptions.map((assignee) => (
               <SelectItem key={assignee.id} value={assignee.id}>
                 {assignee.name}

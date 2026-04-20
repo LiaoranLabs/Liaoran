@@ -74,6 +74,7 @@ export const en: TranslationDictionary = {
   "board.filter.statusAny": "Any status",
   "board.filter.assignee": "Assignee",
   "board.filter.assigneeAny": "Any assignee",
+  "board.filter.assigneeNone": "No assignee",
   "board.filter.reset": "Reset",
   "board.archiveBoard": "Archive Board",
   "board.archiveList": "Archive list",
