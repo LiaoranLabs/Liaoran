@@ -1,6 +1,160 @@
 import { createElement } from "react";
-import { FileReadView } from "@/components/agent/diff-view";
+import { FileCode2 } from "lucide-react";
 import type { ToolRenderer } from "./types";
+
+interface FileReadLine {
+  lineNumber?: number;
+  text: string;
+}
+
+interface FileReadViewProps {
+  filePath: string;
+  content?: string;
+  offset?: number;
+  limit?: number;
+}
+
+function parseFileReadLines(content: string): FileReadLine[] {
+  if (!content) {
+    return [];
+  }
+
+  const lines = content.split("\n");
+  const numbered = lines.every((line) => /^\d+\t/.test(line));
+
+  return lines.map((line, index) => {
+    if (!numbered) {
+      return { lineNumber: index + 1, text: line };
+    }
+
+    const [lineNumber, ...rest] = line.split("\t");
+    return {
+      lineNumber: Number(lineNumber),
+      text: rest.join("\t"),
+    };
+  });
+}
+
+function renderLineText(text: string) {
+  if (text.length === 0 || text === "␠ empty file") {
+    return createElement(
+      "span",
+      { className: "italic text-muted-foreground/60" },
+      text.length === 0 ? "␠ empty line" : text,
+    );
+  }
+
+  return createElement("span", { className: "whitespace-pre-wrap break-all" }, text);
+}
+
+function renderRow(lineNumber: number | string, text: string, key: string) {
+  return createElement(
+    "tr",
+    { key, className: "align-top border-l-2 border-l-blue-400/60 bg-blue-500/5" },
+    createElement(
+      "td",
+      {
+        className:
+          "w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-1 text-right tabular-nums text-blue-300",
+      },
+      lineNumber,
+    ),
+    createElement(
+      "td",
+      {
+        className:
+          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-1 text-center text-[10px] font-semibold text-blue-300",
+      },
+      "›",
+    ),
+    createElement(
+      "td",
+      { className: "border-b border-l border-border/60 px-3 py-1.5 text-foreground" },
+      renderLineText(text),
+    ),
+  );
+}
+
+function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
+  const isWaitingForOutput = content === undefined;
+  const isEmptyRange = content === "(requested range is empty)";
+  const lines = parseFileReadLines(content ?? "");
+  const rangeLabel = offset !== undefined || limit !== undefined
+    ? `Showing ${lines.length} line${lines.length !== 1 ? "s" : ""}${offset !== undefined ? ` from ${offset}` : ""}`
+    : `${lines.length} line${lines.length !== 1 ? "s" : ""} in file`;
+
+  const header = createElement(
+    "div",
+    { className: "flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5" },
+    createElement(
+      "div",
+      { className: "flex min-w-0 items-start gap-2.5" },
+      createElement(
+        "div",
+        { className: "mt-0.5 rounded-md border border-border bg-background p-1 text-muted-foreground" },
+        createElement(FileCode2, { className: "h-3.5 w-3.5" }),
+      ),
+      createElement(
+        "div",
+        { className: "min-w-0" },
+        createElement(
+          "div",
+          { className: "truncate font-mono text-[11px] text-foreground" },
+          filePath,
+        ),
+        createElement(
+          "div",
+          { className: "mt-0.5 text-[11px] text-muted-foreground" },
+          isWaitingForOutput ? "Waiting for file contents…" : rangeLabel,
+        ),
+      ),
+    ),
+    createElement(
+      "span",
+      {
+        className:
+          "inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 font-medium text-blue-300",
+      },
+      "READ",
+    ),
+  );
+
+  let body;
+  if (isWaitingForOutput) {
+    body = createElement(
+      "div",
+      { className: "px-3 py-3 font-mono text-[11px] text-muted-foreground" },
+      "Tool result pending…",
+    );
+  } else if (isEmptyRange) {
+    body = createElement(
+      "div",
+      { className: "px-3 py-3 font-mono text-[11px] text-muted-foreground" },
+      "Requested line range is empty.",
+    );
+  } else {
+    const rows = lines.length > 0
+      ? lines.map((line, idx) => renderRow(line.lineNumber ?? "", line.text, `${idx}`))
+      : [renderRow(1, "␠ empty file", "empty-file")];
+
+    body = createElement(
+      "div",
+      { className: "overflow-x-auto" },
+      createElement(
+        "table",
+        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-5" },
+        createElement("tbody", null, rows),
+      ),
+    );
+  }
+
+  return createElement(
+    "div",
+    { className: "overflow-hidden rounded-lg border border-border bg-background text-xs shadow-sm" },
+    header,
+    body,
+  );
+}
 
 export const renderer: ToolRenderer = {
   formatCommand: (a) => {

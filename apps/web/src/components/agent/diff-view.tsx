@@ -175,32 +175,6 @@ interface FileContentViewProps {
   content: string;
 }
 
-interface FileReadLine {
-  lineNumber?: number;
-  text: string;
-}
-
-function parseFileReadLines(content: string): FileReadLine[] {
-  if (!content) {
-    return [];
-  }
-
-  const lines = content.split("\n");
-  const numbered = lines.every((line) => /^\d+\t/.test(line));
-
-  return lines.map((line, index) => {
-    if (!numbered) {
-      return { lineNumber: index + 1, text: line };
-    }
-
-    const [lineNumber, ...rest] = line.split("\t");
-    return {
-      lineNumber: Number(lineNumber),
-      text: rest.join("\t"),
-    };
-  });
-}
-
 export function FileContentView({ filePath, content }: FileContentViewProps) {
   const lines = content.split("\n");
 
@@ -245,76 +219,3 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
   );
 }
 
-interface FileReadViewProps {
-  filePath: string;
-  content?: string;
-  offset?: number;
-  limit?: number;
-}
-
-export function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
-  const isWaitingForOutput = content === undefined;
-  const isEmptyRange = content === "(requested range is empty)";
-  const lines = parseFileReadLines(content ?? "");
-  const rangeLabel = offset !== undefined || limit !== undefined
-    ? `Showing ${lines.length} line${lines.length !== 1 ? "s" : ""}${offset !== undefined ? ` from ${offset}` : ""}`
-    : `${lines.length} line${lines.length !== 1 ? "s" : ""} in file`;
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background text-xs shadow-sm">
-      <div className="flex items-start justify-between gap-3 border-b border-border bg-muted/40 px-3 py-2.5">
-        <div className="flex min-w-0 items-start gap-2.5">
-          <div className="mt-0.5 rounded-md border border-border bg-background p-1 text-muted-foreground">
-            <FileCode2 className="h-3.5 w-3.5" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate font-mono text-[11px] text-foreground">{filePath}</div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
-              {isWaitingForOutput ? "Waiting for file contents…" : rangeLabel}
-            </div>
-          </div>
-        </div>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 font-medium text-blue-300">
-          READ
-        </span>
-      </div>
-      {isWaitingForOutput ? (
-        <div className="px-3 py-3 font-mono text-[11px] text-muted-foreground">Tool result pending…</div>
-      ) : isEmptyRange ? (
-        <div className="px-3 py-3 font-mono text-[11px] text-muted-foreground">Requested line range is empty.</div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-5">
-            <tbody>
-              {lines.length > 0 ? lines.map((line, idx) => (
-                <tr key={idx} className="align-top border-l-2 border-l-blue-400/60 bg-blue-500/5">
-                  <td className="w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-1 text-right tabular-nums text-blue-300">
-                    {line.lineNumber ?? ""}
-                  </td>
-                  <td className="w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-1 text-center text-[10px] font-semibold text-blue-300">
-                    ›
-                  </td>
-                  <td className="border-b border-l border-border/60 px-3 py-1.5 text-foreground">
-                    <DiffContent text={line.text} />
-                  </td>
-                </tr>
-              )) : (
-                <tr className="align-top border-l-2 border-l-blue-400/60 bg-blue-500/5">
-                  <td className="w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-1 text-right tabular-nums text-blue-300">
-                    1
-                  </td>
-                  <td className="w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-1 text-center text-[10px] font-semibold text-blue-300">
-                    ›
-                  </td>
-                  <td className="border-b border-l border-border/60 px-3 py-1.5 text-foreground">
-                    <span className="italic text-muted-foreground/60">␠ empty file</span>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
