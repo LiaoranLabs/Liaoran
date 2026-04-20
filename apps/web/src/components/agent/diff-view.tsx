@@ -130,13 +130,13 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] border-separate border-spacing-0 font-mono text-[11px] leading-5">
+        <table className="w-full min-w-[520px] border-separate border-spacing-0 font-mono text-[11px] leading-4">
           <tbody>
             {diff.map((line, idx) => (
               <tr key={idx} className={cn("align-top", getRowClasses(line.type))}>
                 <td
                   className={cn(
-                    "w-11 select-none border-b border-border/60 px-2 py-1 text-right tabular-nums",
+                    "w-11 select-none border-b border-border/60 px-2 py-0.5 text-right tabular-nums",
                     getGutterClasses(line.type),
                   )}
                 >
@@ -144,7 +144,7 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
                 </td>
                 <td
                   className={cn(
-                    "w-11 select-none border-b border-l border-border/60 px-2 py-1 text-right tabular-nums",
+                    "w-11 select-none border-b border-l border-border/60 px-2 py-0.5 text-right tabular-nums",
                     getGutterClasses(line.type),
                   )}
                 >
@@ -152,13 +152,13 @@ export function DiffView({ filePath, oldText, newText }: DiffViewProps) {
                 </td>
                 <td
                   className={cn(
-                    "w-8 select-none border-b border-l border-border/60 px-2 py-1 text-center text-[10px] font-semibold",
+                    "w-8 select-none border-b border-l border-border/60 px-2 py-0.5 text-center text-[10px] font-semibold",
                     getGutterClasses(line.type),
                   )}
                 >
                   {getMarker(line.type)}
                 </td>
-                <td className="border-b border-l border-border/60 px-3 py-1.5 text-foreground">
+                <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">
                   <DiffContent text={line.text} />
                 </td>
               </tr>
@@ -197,17 +197,17 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
         </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-5">
+        <table className="w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-4">
           <tbody>
             {lines.map((line, idx) => (
               <tr key={idx} className="align-top border-l-2 border-l-green-400/70 bg-green-500/5">
-                <td className="w-11 select-none border-b border-border/60 bg-green-500/5 px-2 py-1 text-right tabular-nums text-green-300">
+                <td className="w-11 select-none border-b border-border/60 bg-green-500/5 px-2 py-0.5 text-right tabular-nums text-green-300">
                   {idx + 1}
                 </td>
-                <td className="w-8 select-none border-b border-l border-border/60 bg-green-500/5 px-2 py-1 text-center text-[10px] font-semibold text-green-300">
+                <td className="w-8 select-none border-b border-l border-border/60 bg-green-500/5 px-2 py-0.5 text-center text-[10px] font-semibold text-green-300">
                   +
                 </td>
-                <td className="border-b border-l border-border/60 px-3 py-1.5 text-foreground">
+                <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">
                   <DiffContent text={line} />
                 </td>
               </tr>

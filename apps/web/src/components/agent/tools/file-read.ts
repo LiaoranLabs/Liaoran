@@ -55,7 +55,7 @@ function renderRow(lineNumber: number | string, text: string, key: string) {
       "td",
       {
         className:
-          "w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-1 text-right tabular-nums text-blue-300",
+          "w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-0.5 text-right tabular-nums text-blue-300",
       },
       lineNumber,
     ),
@@ -63,13 +63,13 @@ function renderRow(lineNumber: number | string, text: string, key: string) {
       "td",
       {
         className:
-          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-1 text-center text-[10px] font-semibold text-blue-300",
+          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-0.5 text-center text-[10px] font-semibold text-blue-300",
       },
       "›",
     ),
     createElement(
       "td",
-      { className: "border-b border-l border-border/60 px-3 py-1.5 text-foreground" },
+      { className: "border-b border-l border-border/60 px-3 py-1 text-foreground" },
       renderLineText(text),
     ),
   );
@@ -142,7 +142,7 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
       { className: "overflow-x-auto" },
       createElement(
         "table",
-        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-5" },
+        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-4" },
         createElement("tbody", null, rows),
       ),
     );
