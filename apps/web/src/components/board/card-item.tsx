@@ -12,6 +12,7 @@ import { useParams } from "react-router";
 import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
+import { isCardDragDisabled } from "./card-item.helpers";
 
 function parseJsonArray(value: string | null | undefined): string[] {
   if (!value) return [];
@@ -318,7 +319,7 @@ export function CardItem({ card, index }: { card: CardWithMembers; index: number
     accept: "card",
     group: card.listId,
     data: { type: "card", card },
-    disabled: card.status === "in_progress",
+    disabled: isCardDragDisabled(card),
   });
 
   return (
