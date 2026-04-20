@@ -65,7 +65,7 @@ function CardChecklist({
 
   return (
     <div className="mt-2 border-t border-white/[0.06] pt-2">
-      <div className="mb-1 flex items-center gap-1.5 text-[10px] text-[#62666d]">
+      <div className="mb-1 flex items-center gap-1.5 text-[10px] text-[#98a1ad]">
         <CheckSquare className="h-3 w-3" />
         <span>
           {t("board.checklist")} {doneCount}/{items.length}
@@ -88,7 +88,7 @@ function CardChecklist({
               checked={item.done}
               onChange={() => toggleItem(item.id)}
             />
-            <span className={item.done ? "text-[#62666d] line-through" : "text-[#8a8f98]"}>
+            <span className={item.done ? "text-[#8f97a3] line-through" : "text-[#b8bec8]"}>
               {item.text}
             </span>
           </div>
@@ -215,7 +215,8 @@ export function CardContent({
     isAgentRunning,
   });
   const statusKey = BOARD_DISPLAY_STATE_LABEL_KEYS[displayState] ?? "board.status.draft";
-  const typeKey = getBoardCardTypeLabelKey(card.kind);
+  const isChatCard = card.kind === "chat";
+  const typeKey = isChatCard ? getBoardCardTypeLabelKey(card.kind) : null;
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
   const hasMembers = (card.memberIds?.length ?? 0) > 0;
 
@@ -225,14 +226,16 @@ export function CardContent({
       className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${isArchived ? "border-dashed bg-[#101112]" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-1.5">
+        {typeKey && (
+          <span className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-[#d8dde5]">
+            {t(typeKey)}
+          </span>
+        )}
         <span
           className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${DISPLAY_STATE_BADGE_STYLES[displayState] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
           title={t(statusKey)}
         >
           {t(statusKey)}
-        </span>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-[#cfd4dc]">
-          {t(typeKey)}
         </span>
         {unreadComments && (
           <span
@@ -290,7 +293,7 @@ export function CardContent({
       {card.kind !== "chat" && <CardChecklist card={card} items={checklistItems} />}
 
       {(blockedByIds.length > 0 || blocksIds.length > 0) && (
-        <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+        <div className="mt-1.5 flex items-center gap-2 text-[10px] text-[#98a1ad]">
           <Link2 className="h-3 w-3" />
           {blockedByIds.length > 0 && (
             <span className="text-orange-400">← {t("board.blockedBy")} {blockedByIds.length}</span>
@@ -304,7 +307,7 @@ export function CardContent({
       <CardLabels cardId={card.id} />
 
       {card.dueDate && (
-        <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="mt-2 flex items-center gap-1 text-[11px] text-[#98a1ad]">
           <Calendar className="h-3 w-3" />
           {parseUTC(card.dueDate).toLocaleDateString(locale)}
         </div>
