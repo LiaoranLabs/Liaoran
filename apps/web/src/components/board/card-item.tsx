@@ -8,6 +8,7 @@ import { useUiStore } from "@/stores/ui";
 import { useSession } from "@/lib/auth";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/react/sortable";
+import { SORTABLE_PLUGINS } from "@/components/board/dnd";
 import { useParams } from "react-router";
 import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -320,6 +321,7 @@ export function CardItem({ card, index }: { card: CardWithMembers; index: number
     group: card.listId,
     data: { type: "card", card },
     disabled: isCardDragDisabled(card),
+    plugins: SORTABLE_PLUGINS,
   });
 
   return (

@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { CollisionPriority } from "@dnd-kit/abstract";
-import { LIST_GROUP } from "@/components/board/dnd";
+import { LIST_GROUP, SORTABLE_PLUGINS } from "@/components/board/dnd";
 import {
   Popover,
   PopoverContent,
@@ -59,6 +59,7 @@ export function ListColumn({
     accept: "list",
     group: LIST_GROUP,
     handle: handleRef,
+    plugins: SORTABLE_PLUGINS,
     data: { type: "list", list },
   });
 
