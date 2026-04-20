@@ -64,7 +64,7 @@ describe("card item helpers", () => {
     expect(
       matchesBoardCardFilters(
         card,
-        { search: "verify label", status: "all", assigneeId: "all" },
+        { search: "verify", status: "all", assigneeId: "all" },
         { assigneeName: "Board Bot" },
       ),
     ).toBe(true);
@@ -78,6 +78,38 @@ describe("card item helpers", () => {
     expect(
       matchesBoardCardFilters(card, { search: "in progress", status: "all", assigneeId: "all" }),
     ).toBe(true);
+  });
+
+  it("supports multi-term search across different searchable fields", () => {
+    const card = {
+      name: "Topic planner",
+      description: "Weekly review",
+      status: "ready" as const,
+      assigneeId: "agent-1",
+      checklist: JSON.stringify([{ id: "1", text: "Confirm roadmap", done: false }]),
+    };
+
+    expect(
+      matchesBoardCardFilters(
+        card,
+        { search: "agent topic urgent roadmap", status: "all", assigneeId: "all" },
+        {
+          assigneeName: "Agent Smith",
+          labelNames: ["urgent"],
+        },
+      ),
+    ).toBe(true);
+
+    expect(
+      matchesBoardCardFilters(
+        card,
+        { search: "agent topic missing", status: "all", assigneeId: "all" },
+        {
+          assigneeName: "Agent Smith",
+          labelNames: ["urgent"],
+        },
+      ),
+    ).toBe(false);
   });
 
   it("filters a card list with per-card search data", () => {

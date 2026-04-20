@@ -55,12 +55,17 @@ export function matchesBoardCardFilters(
     return false;
   }
 
-  const query = filters.search.trim().toLocaleLowerCase();
-  if (!query) {
+  const searchTerms = filters.search
+    .trim()
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (searchTerms.length === 0) {
     return true;
   }
 
-  return getBoardCardSearchTexts(card, searchData).some((value) => value.toLocaleLowerCase().includes(query));
+  const searchableTexts = getBoardCardSearchTexts(card, searchData).map((value) => value.toLocaleLowerCase());
+  return searchTerms.every((term) => searchableTexts.some((value) => value.includes(term)));
 }
 
 export function filterCardsForBoard<T extends Pick<Card, "name" | "description" | "status" | "assigneeId" | "checklist">>(
