@@ -51,6 +51,7 @@ interface AgentFormInit {
   model: string;
   systemPrompt: string;
   tools: string[];
+  thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high";
 }
 
 /**
@@ -82,6 +83,7 @@ export function AgentFormDialog({
     model: agent?.botConfig?.model ?? "",
     systemPrompt: agent?.botConfig?.systemPrompt ?? "",
     tools: agent?.botConfig?.tools ?? [],
+    thinkingLevel: agent?.botConfig?.thinkingLevel ?? "medium",
   };
 
   const updateAgent = useUpdateAgent(projectId ?? "");
@@ -95,6 +97,9 @@ export function AgentFormDialog({
   const [model, setModel] = useState(init.model);
   const [systemPrompt, setSystemPrompt] = useState(init.systemPrompt);
   const [selectedTools, setSelectedTools] = useState<string[]>(init.tools);
+  const [thinkingLevel, setThinkingLevel] = useState<"off" | "minimal" | "low" | "medium" | "high">(
+    init.thinkingLevel ?? "medium",
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -104,6 +109,7 @@ export function AgentFormDialog({
     setModel(init.model);
     setSystemPrompt(init.systemPrompt);
     setSelectedTools(init.tools);
+    setThinkingLevel(init.thinkingLevel ?? "medium");
   }, [
     open,
     init.name,
@@ -112,6 +118,7 @@ export function AgentFormDialog({
     init.model,
     init.systemPrompt,
     init.tools,
+    init.thinkingLevel,
   ]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -127,6 +134,7 @@ export function AgentFormDialog({
         persona: persona.trim(),
         systemPrompt,
         tools: selectedTools,
+        thinkingLevel,
       });
     } else if (mode === "save-as-template") {
       await createTemplate.mutateAsync({
@@ -187,6 +195,8 @@ export function AgentFormDialog({
             onProviderChange={(p) => { setProvider(p); setModel(""); }}
             model={model}
             onModelChange={setModel}
+            thinkingLevel={thinkingLevel}
+            onThinkingLevelChange={setThinkingLevel}
           />
           <div className="flex flex-col gap-2">
             <Label>{t("agent.systemPrompt")}</Label>

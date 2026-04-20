@@ -72,11 +72,15 @@ function TestModelButton({
   );
 }
 
+type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high";
+
 interface ProviderModelSelectorProps {
   provider: string;
   onProviderChange: (p: string) => void;
   model: string;
   onModelChange: (m: string) => void;
+  thinkingLevel?: ThinkingLevel;
+  onThinkingLevelChange?: (level: ThinkingLevel) => void;
 }
 
 export function ProviderModelSelector({
@@ -84,6 +88,8 @@ export function ProviderModelSelector({
   onProviderChange,
   model,
   onModelChange,
+  thinkingLevel,
+  onThinkingLevelChange,
 }: ProviderModelSelectorProps) {
   const { locale, t } = useI18n();
   const queryClient = useQueryClient();
@@ -416,6 +422,28 @@ export function ProviderModelSelector({
           </p>
         )}
       </div>
+
+      {onThinkingLevelChange && (
+        <div className="flex flex-col gap-2">
+          <Label>{t("provider.thinkingLevel")}</Label>
+          <Select
+            value={thinkingLevel ?? "medium"}
+            onValueChange={(v) => onThinkingLevelChange(v as ThinkingLevel)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="off">{t("provider.thinkingOff")}</SelectItem>
+              <SelectItem value="minimal">{t("provider.thinkingMinimal")}</SelectItem>
+              <SelectItem value="low">{t("provider.thinkingLow")}</SelectItem>
+              <SelectItem value="medium">{t("provider.thinkingMedium")}</SelectItem>
+              <SelectItem value="high">{t("provider.thinkingHigh")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">{t("provider.thinkingHint")}</p>
+        </div>
+      )}
     </>
   );
 }

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high";
+
 interface BotConfig {
   provider: "ollama" | "claude" | "openai" | "openrouter" | "openai-codex" | "github-copilot";
   model: string;
@@ -8,6 +10,7 @@ interface BotConfig {
   systemPrompt: string;
   tools: string[];
   ollamaBaseUrl?: string;
+  thinkingLevel?: ThinkingLevel;
 }
 
 export interface Agent {
@@ -80,6 +83,7 @@ export function useCreateAgent() {
       model: string;
       systemPrompt?: string;
       tools?: string[];
+      thinkingLevel?: ThinkingLevel;
     }) => api.post<Agent>("/agents", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
   });
@@ -102,6 +106,7 @@ export function useUpdateAgent(projectId?: string) {
       systemPrompt?: string;
       tools?: string[];
       ollamaBaseUrl?: string;
+      thinkingLevel?: ThinkingLevel;
     }) => {
       const scopedProjectId = overrideProjectId ?? projectId;
       const qs = scopedProjectId ? `?projectId=${scopedProjectId}` : "";

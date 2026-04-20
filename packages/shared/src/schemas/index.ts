@@ -302,6 +302,9 @@ export const UpdateProjectMemberInput = z.object({
 
 // === AI Agent Schemas ===
 
+export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high"]);
+export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
+
 export const BotConfigSchema = z.object({
   provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]),
   model: z.string().min(1),
@@ -309,6 +312,7 @@ export const BotConfigSchema = z.object({
   systemPrompt: z.string(),
   tools: z.array(z.string()),
   ollamaBaseUrl: z.string().optional(),
+  thinkingLevel: ThinkingLevelSchema.optional(),
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
 
@@ -338,6 +342,7 @@ export const CreateAgentInput = z.object({
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
+  thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
 export const UpdateAgentInput = z.object({
@@ -348,6 +353,7 @@ export const UpdateAgentInput = z.object({
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
+  thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
 export const RunAgentInput = z.object({
