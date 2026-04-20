@@ -1,3 +1,4 @@
+import { buildFeedEntries } from "@/components/agent/agent-task-log-feed.helpers";
 import { useI18n } from "@/lib/i18n";
 import { parseUTC } from "@/lib/utils";
 import {
@@ -153,35 +154,6 @@ function UserMessageLine({ text, timestamp }: { text: string; timestamp: string 
   );
 }
 
-type FeedEntry =
-  | { type: "tool"; call: AgentStepLog; result?: AgentStepLog }
-  | { type: "log"; entry: AgentStepLog };
-
-function groupToolLogs(logs: AgentStepLog[]): FeedEntry[] {
-  const result: FeedEntry[] = [];
-  const toolIndexByStep = new Map<number, number>();
-
-  for (const entry of logs) {
-    if (entry.type === "tool_call") {
-      toolIndexByStep.set(entry.step, result.length);
-      result.push({ type: "tool", call: entry });
-    } else if (entry.type === "tool_result") {
-      const idx = toolIndexByStep.get(entry.step);
-      if (idx !== undefined) {
-        const existing = result[idx];
-        if (existing.type === "tool") {
-          result[idx] = { type: "tool", call: existing.call, result: entry };
-        }
-        toolIndexByStep.delete(entry.step);
-      }
-    } else {
-      result.push({ type: "log", entry });
-    }
-  }
-
-  return result;
-}
-
 function isNearBottom(element: HTMLDivElement, threshold = 50) {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
 }
@@ -216,10 +188,13 @@ export function AgentTaskLogFeed({
 
   const live = liveLogs ?? [];
   const stored = storedLogs ?? [];
-  const logs = stored.length >= live.length ? stored : live;
   const isActive = status === "running" || status === "pending";
 
-  const feedEntries = useMemo(() => groupToolLogs(logs), [logs]);
+  const feedEntries = useMemo(() => buildFeedEntries(stored, live), [stored, live]);
+  const logs = useMemo(
+    () => feedEntries.flatMap((entry) => (entry.type === "tool" ? [entry.call, ...(entry.result ? [entry.result] : [])] : [entry.entry])),
+    [feedEntries],
+  );
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = scrollRef.current;
