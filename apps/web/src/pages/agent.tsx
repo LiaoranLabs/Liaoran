@@ -1,21 +1,15 @@
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
-import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
-import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
+import { AgentFormDialog } from "@/components/project/agent-team-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import {
   type Agent,
   type AgentTask,
   useAgents,
-  useUpdateAgent,
-  useAvailableTools,
   useAgentTasksByAgent,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
@@ -30,92 +24,63 @@ import {
   Clock,
   ExternalLink,
   Loader2,
+  Pencil,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-// ─── Edit form ──────────────────────────────────────────
+// ─── Configuration summary ──────────────────────────────
 
-function formatSelectedTools(locale: string, count: number) {
-  return locale === "zh-CN"
-    ? `已选择 ${count} 个工具`
-    : `${count} tool${count !== 1 ? "s" : ""} selected`;
-}
-
-function AgentEditForm({ agent, projectId }: { agent: Agent; projectId: string }) {
-  const { locale, t } = useI18n();
-  const updateAgent = useUpdateAgent(projectId);
-  const { data: tools = [] } = useAvailableTools();
-
-  const [name, setName] = useState(agent.name);
-  const [persona, setPersona] = useState(agent.botConfig?.persona ?? "");
-  const [provider, setProvider] = useState<string>(agent.botConfig?.provider ?? "ollama");
-  const [model, setModel] = useState(agent.botConfig?.model ?? "");
-  const [systemPrompt, setSystemPrompt] = useState(agent.botConfig?.systemPrompt ?? "");
-  const [selectedTools, setSelectedTools] = useState<string[]>(agent.botConfig?.tools ?? []);
-
-  useEffect(() => {
-    setName(agent.name);
-    setPersona(agent.botConfig?.persona ?? "");
-    setProvider(agent.botConfig?.provider ?? "ollama");
-    setModel(agent.botConfig?.model ?? "");
-    setSystemPrompt(agent.botConfig?.systemPrompt ?? "");
-    setSelectedTools(agent.botConfig?.tools ?? []);
-  }, [agent]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !model.trim()) return;
-    await updateAgent.mutateAsync({
-      id: agent.id,
-      name: name.trim(),
-      provider,
-      model: model.trim(),
-      persona: persona.trim(),
-      systemPrompt,
-      tools: selectedTools,
-    });
-  }
+function AgentConfigSummary({ agent, projectId }: { agent: Agent; projectId: string }) {
+  const { t } = useI18n();
+  const [editing, setEditing] = useState(false);
+  const cfg = agent.botConfig;
+  const toolCount = cfg?.tools?.length ?? 0;
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <Label>{t("agent.name")}</Label>
-        <Input value={name} onChange={(e) => setName(e.target.value)} required />
+    <div className="flex flex-col gap-4">
+      <div className="rounded-md border border-border p-4">
+        <div className="mb-3 flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium">{agent.name}</p>
+            {cfg?.persona && <p className="text-xs text-muted-foreground">{cfg.persona}</p>}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil className="mr-1.5 h-3.5 w-3.5" />
+            {t("agentTeam.editAgent")}
+          </Button>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+          <dt className="text-muted-foreground">{t("provider.provider")}</dt>
+          <dd className="font-mono">{cfg?.provider ?? "—"}</dd>
+          <dt className="text-muted-foreground">{t("provider.model")}</dt>
+          <dd className="font-mono">{cfg?.model ?? "—"}</dd>
+          <dt className="text-muted-foreground">{t("provider.thinkingLevel")}</dt>
+          <dd className="font-mono">{cfg?.thinkingLevel ?? "medium"}</dd>
+          <dt className="text-muted-foreground">{t("agent.tools")}</dt>
+          <dd>{toolCount}</dd>
+        </dl>
       </div>
-      <div className="flex flex-col gap-2">
-        <Label>{t("agent.persona")}</Label>
-        <Input value={persona} onChange={(e) => setPersona(e.target.value)} />
-      </div>
-      <ProviderModelSelector
-        provider={provider}
-        onProviderChange={(p) => { setProvider(p); setModel(""); }}
-        model={model}
-        onModelChange={setModel}
-      />
-      <div className="flex flex-col gap-2">
-        <Label>{t("agent.systemPrompt")}</Label>
-        <Textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={6} />
-      </div>
-      <div className="flex flex-col gap-2">
-        <ToolMultiSelect
-          selectedTools={selectedTools}
-          onChange={setSelectedTools}
-          availableTools={tools}
-          label={t("agent.tools")}
-        />
-        <p className="text-xs text-muted-foreground">{formatSelectedTools(locale, selectedTools.length)}</p>
-      </div>
-      <Button type="submit" disabled={updateAgent.isPending || !model.trim()}>
-        {updateAgent.isPending ? t("agent.saving") : t("agent.save")}
-      </Button>
 
-      <hr className="my-2 border-border" />
       <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
-      <hr className="my-2 border-border" />
       <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
-    </form>
+
+      {editing && (
+        <AgentFormDialog
+          key={`edit-${agent.id}`}
+          agent={agent}
+          projectId={projectId}
+          mode="edit"
+          open={editing}
+          onOpenChange={(open) => { if (!open) setEditing(false); }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -328,7 +293,7 @@ export default function AgentPage() {
           <h3 className="mb-4 text-sm font-medium text-muted-foreground uppercase tracking-wider">
             {t("agent.configuration")}
           </h3>
-          <AgentEditForm agent={agent} projectId={projectId} />
+          <AgentConfigSummary agent={agent} projectId={projectId} />
         </div>
 
         {/* Right: Activity feed */}
