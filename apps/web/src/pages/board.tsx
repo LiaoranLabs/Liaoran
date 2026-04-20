@@ -2,6 +2,7 @@ import { BoardHeader } from "@/components/board/board-header";
 import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
 import { CardContent } from "@/components/board/card-item";
+import { filterCardsForBoard } from "@/components/board/card-item.helpers";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
@@ -253,6 +254,7 @@ export default function BoardPage() {
                 key={list.id}
                 list={list}
                 index={index}
+                filters={boardCardFilters}
                 includeArchived={showArchived}
               />
             ))}
@@ -270,7 +272,7 @@ export default function BoardPage() {
                 </div>
                 <div className="min-h-0 flex-1 overflow-hidden px-2">
                   <div className="flex flex-col gap-2 pb-2">
-                    {getCards(activeList.id).map((card) => (
+                    {filterCardsForBoard(getCards(activeList.id), boardCardFilters).map((card) => (
                       <CardContent key={card.id} card={card} />
                     ))}
                   </div>

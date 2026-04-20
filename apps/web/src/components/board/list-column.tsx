@@ -3,7 +3,7 @@ import { useCards } from "@/hooks/use-cards";
 import { useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useI18n } from "@/lib/i18n";
-import { useUiStore } from "@/stores/ui";
+import { useUiStore, type BoardCardFilters } from "@/stores/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,19 +23,22 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Archive, Bot, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
+import { filterCardsForBoard } from "./card-item.helpers";
 
 export function ListColumn({
   list,
   index,
+  filters,
   includeArchived = false,
 }: {
   list: List;
   index: number;
+  filters: BoardCardFilters;
   includeArchived?: boolean;
 }) {
   const { projectId } = useParams();
@@ -51,6 +54,7 @@ export function ListColumn({
   const inputRef = useRef<HTMLInputElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const isChat = list.kind === "chat";
+  const filteredCards = useMemo(() => filterCardsForBoard(cards, filters), [cards, filters]);
 
   const { ref: setSortableRef, isDragging } = useSortable({
     id: `list-sortable:${list.id}`,
@@ -140,7 +144,7 @@ export function ListColumn({
           >
             {list.name}
             <Badge variant="secondary" className="text-xs">
-              {cards.length}
+              {filteredCards.length}
             </Badge>
           </div>
         )}
@@ -178,7 +182,7 @@ export function ListColumn({
         className={`min-h-0 flex-1 overflow-y-auto px-2 transition-colors duration-200 ${isOver ? "bg-primary/10 ring-1 ring-inset ring-primary/20" : ""}`}
       >
         <div className="flex h-full flex-col gap-2 pb-2">
-          {cards.map((card, cardIndex) => (
+          {filteredCards.map((card, cardIndex) => (
             <CardItem key={card.id} card={card} index={cardIndex} />
           ))}
         </div>
