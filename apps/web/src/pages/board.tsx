@@ -9,6 +9,7 @@ import { NewChatDialog } from "@/components/board/new-chat-dialog";
 import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
+import type { Label } from "@/hooks/use-labels";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { getPositionBetween, type List } from "@liaoran/shared";
@@ -64,6 +65,10 @@ export default function BoardPage() {
     () => projectAgents.map((assignment) => ({ id: assignment.agentId, name: assignment.agent.name })),
     [projectAgents],
   );
+  const assigneeNameById = useMemo(
+    () => Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
+    [projectAgents],
+  );
 
   useEffect(() => {
     if (boardId) {
@@ -88,6 +93,11 @@ export default function BoardPage() {
     }
     return null;
   };
+
+  const getCardSearchData = (card: CardWithMembers) => ({
+    assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
+    labelNames: queryClient.getQueryData<Label[]>(["card-labels", card.id])?.map((label) => label.name) ?? [],
+  });
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as DragData | undefined;
@@ -272,7 +282,7 @@ export default function BoardPage() {
                 </div>
                 <div className="min-h-0 flex-1 overflow-hidden px-2">
                   <div className="flex flex-col gap-2 pb-2">
-                    {filterCardsForBoard(getCards(activeList.id), boardCardFilters).map((card) => (
+                    {filterCardsForBoard(getCards(activeList.id), boardCardFilters, getCardSearchData).map((card) => (
                       <CardContent key={card.id} card={card} />
                     ))}
                   </div>

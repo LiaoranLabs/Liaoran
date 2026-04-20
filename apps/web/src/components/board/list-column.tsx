@@ -1,7 +1,9 @@
 import type { List } from "@liaoran/shared";
+import { api } from "@/api/client";
 import { useCards } from "@/hooks/use-cards";
 import { useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
+import type { Label } from "@/hooks/use-labels";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore, type BoardCardFilters } from "@/stores/ui";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +26,7 @@ import {
 } from "@/components/ui/popover";
 import { Archive, Bot, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { useParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
@@ -54,7 +57,34 @@ export function ListColumn({
   const inputRef = useRef<HTMLInputElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const isChat = list.kind === "chat";
-  const filteredCards = useMemo(() => filterCardsForBoard(cards, filters), [cards, filters]);
+  const hasSearchQuery = filters.search.trim().length > 0;
+  const cardLabelQueries = useQueries({
+    queries: hasSearchQuery
+      ? cards.map((card) => ({
+          queryKey: ["card-labels", card.id],
+          queryFn: () => api.get<Label[]>(`/cards/${card.id}/labels`),
+        }))
+      : [],
+  });
+  const labelNamesByCardId = useMemo(
+    () =>
+      Object.fromEntries(
+        cards.map((card, index) => [card.id, (cardLabelQueries[index]?.data ?? []).map((label) => label.name)]),
+      ) as Record<string, string[]>,
+    [cardLabelQueries, cards],
+  );
+  const assigneeNameById = useMemo(
+    () => Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
+    [projectAgents],
+  );
+  const filteredCards = useMemo(
+    () =>
+      filterCardsForBoard(cards, filters, (card) => ({
+        assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
+        labelNames: labelNamesByCardId[card.id] ?? [],
+      })),
+    [assigneeNameById, cards, filters, labelNamesByCardId],
+  );
 
   const { ref: setSortableRef, isDragging } = useSortable({
     id: `list-sortable:${list.id}`,

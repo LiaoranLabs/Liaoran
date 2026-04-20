@@ -2,13 +2,50 @@ import type { Card } from "@liaoran/shared";
 
 import type { BoardCardFilters } from "@/stores/ui";
 
+export type BoardCardSearchData = {
+  assigneeName?: string | null;
+  labelNames?: string[];
+  searchableTexts?: string[];
+};
+
 export function isCardDragDisabled(card: Pick<Card, "kind" | "status">) {
   return card.kind === "chat" || card.status === "in_progress";
 }
 
+function parseChecklistSearchTexts(checklist: string | null | undefined) {
+  if (!checklist) return [];
+
+  try {
+    const parsed = JSON.parse(checklist) as Array<{ text?: unknown }>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((item) => (typeof item?.text === "string" ? item.text : null))
+      .filter((value): value is string => !!value);
+  } catch {
+    return [];
+  }
+}
+
+export function getBoardCardSearchTexts(
+  card: Pick<Card, "name" | "description" | "status" | "checklist">,
+  searchData: BoardCardSearchData = {},
+) {
+  return [
+    card.name,
+    card.description,
+    card.status,
+    card.status.replaceAll("_", " "),
+    searchData.assigneeName,
+    ...parseChecklistSearchTexts(card.checklist),
+    ...(searchData.labelNames ?? []),
+    ...(searchData.searchableTexts ?? []),
+  ].filter((value): value is string => !!value);
+}
+
 export function matchesBoardCardFilters(
-  card: Pick<Card, "name" | "description" | "status" | "assigneeId">,
+  card: Pick<Card, "name" | "description" | "status" | "assigneeId" | "checklist">,
   filters: BoardCardFilters,
+  searchData: BoardCardSearchData = {},
 ) {
   if (filters.status !== "all" && card.status !== filters.status) {
     return false;
@@ -23,14 +60,13 @@ export function matchesBoardCardFilters(
     return true;
   }
 
-  return [card.name, card.description]
-    .filter((value): value is string => !!value)
-    .some((value) => value.toLocaleLowerCase().includes(query));
+  return getBoardCardSearchTexts(card, searchData).some((value) => value.toLocaleLowerCase().includes(query));
 }
 
-export function filterCardsForBoard<T extends Pick<Card, "name" | "description" | "status" | "assigneeId">>(
+export function filterCardsForBoard<T extends Pick<Card, "name" | "description" | "status" | "assigneeId" | "checklist">>(
   cards: T[],
   filters: BoardCardFilters,
+  getSearchData?: (card: T) => BoardCardSearchData,
 ) {
-  return cards.filter((card) => matchesBoardCardFilters(card, filters));
+  return cards.filter((card) => matchesBoardCardFilters(card, filters, getSearchData?.(card)));
 }
