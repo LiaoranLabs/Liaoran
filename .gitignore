@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+node-compile-cache/
 .pnpm-store/
 .tmp/
 tmp/
