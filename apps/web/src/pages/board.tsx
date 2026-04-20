@@ -7,6 +7,7 @@ import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
 import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { getPositionBetween, type List } from "@liaoran/shared";
@@ -21,8 +22,8 @@ import {
 import { PointerActivationConstraints } from "@dnd-kit/dom";
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useUiStore } from "@/stores/ui";
-import { useEffect, useRef, useState } from "react";
+import { defaultBoardCardFilters, useUiStore } from "@/stores/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -45,13 +46,23 @@ export default function BoardPage() {
   const board = boards?.find((b) => b.id === boardId);
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
+  const boardCardFilters = useUiStore((s) =>
+    boardId ? (s.boardCardFiltersByBoard[boardId] ?? defaultBoardCardFilters) : defaultBoardCardFilters,
+  );
+  const setBoardCardFilters = useUiStore((s) => s.setBoardCardFilters);
+  const resetBoardCardFilters = useUiStore((s) => s.resetBoardCardFilters);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
+  const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<CardWithMembers | null>(null);
   const [activeList, setActiveList] = useState<List | null>(null);
   const dragOriginRef = useRef<{ type: "card" | "list"; id: string; listId?: string; index: number } | null>(null);
+  const assigneeOptions = useMemo(
+    () => projectAgents.map((assignment) => ({ id: assignment.agentId, name: assignment.agent.name })),
+    [projectAgents],
+  );
 
   useEffect(() => {
     if (boardId) {
@@ -218,6 +229,16 @@ export default function BoardPage() {
         board={board}
         showArchived={showArchived}
         onToggleArchived={toggleShowArchived}
+        filters={boardCardFilters}
+        assigneeOptions={assigneeOptions}
+        onFiltersChange={(filters) => {
+          if (!boardId) return;
+          setBoardCardFilters(boardId, filters);
+        }}
+        onResetFilters={() => {
+          if (!boardId) return;
+          resetBoardCardFilters(boardId);
+        }}
       />
       <div className="flex min-h-0 flex-1">
         <DragDropProvider
