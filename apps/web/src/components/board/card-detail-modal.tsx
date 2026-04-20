@@ -78,6 +78,7 @@ import {
   cancelChecklistItemEdit,
   parseChecklist,
   serializeChecklist,
+  shouldSkipDirectRunAfterForceRunPrep,
   startChecklistItemEdit,
   syncChecklistItemEdit,
 } from "./card-detail-modal.helpers";
@@ -762,6 +763,12 @@ export function CardDetailModal() {
         return;
       }
 
+      const shouldSkipDirectRun = shouldSkipDirectRunAfterForceRunPrep({
+        cardStatus: card.status,
+        currentAssigneeId: card.assigneeId,
+        runnableAgentId: runnableAgent.id,
+      });
+
       if (card.assigneeId !== runnableAgent.id) {
         await updateCard.mutateAsync({
           cardId: card.id,
@@ -773,6 +780,10 @@ export function CardDetailModal() {
           cardId: card.id,
           status: "ready",
         });
+      }
+
+      if (shouldSkipDirectRun) {
+        return;
       }
 
       await runAgent.mutateAsync({ agentId: runnableAgent.id, cardId: card.id });

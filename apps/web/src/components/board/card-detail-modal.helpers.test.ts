@@ -6,6 +6,7 @@ import {
   cancelChecklistItemEdit,
   parseChecklist,
   serializeChecklist,
+  shouldSkipDirectRunAfterForceRunPrep,
   startChecklistItemEdit,
   syncChecklistItemEdit,
 } from "./card-detail-modal.helpers";
@@ -77,6 +78,46 @@ describe("card detail modal helpers", () => {
         editingItemId: "item-1",
         editingText: "Draft title",
       });
+    });
+  });
+
+  describe("shouldSkipDirectRunAfterForceRunPrep", () => {
+    it("skips the explicit run when recovering an in-progress card", () => {
+      expect(
+        shouldSkipDirectRunAfterForceRunPrep({
+          cardStatus: "in_progress",
+          currentAssigneeId: "agent-1",
+          runnableAgentId: "agent-1",
+        }),
+      ).toBe(true);
+    });
+
+    it("skips the explicit run when reassigning a ready card to the runnable agent", () => {
+      expect(
+        shouldSkipDirectRunAfterForceRunPrep({
+          cardStatus: "ready",
+          currentAssigneeId: "agent-1",
+          runnableAgentId: "agent-2",
+        }),
+      ).toBe(true);
+    });
+
+    it("keeps the direct run for ready cards already assigned to the runnable agent and discussion cards", () => {
+      expect(
+        shouldSkipDirectRunAfterForceRunPrep({
+          cardStatus: "ready",
+          currentAssigneeId: "agent-1",
+          runnableAgentId: "agent-1",
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldSkipDirectRunAfterForceRunPrep({
+          cardStatus: "discussion",
+          currentAssigneeId: "agent-1",
+          runnableAgentId: "agent-2",
+        }),
+      ).toBe(false);
     });
   });
 

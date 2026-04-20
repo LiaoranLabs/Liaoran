@@ -49,6 +49,17 @@ export function syncChecklistItemEdit(
   return state;
 }
 
+export function shouldSkipDirectRunAfterForceRunPrep(params: {
+  cardStatus: string;
+  currentAssigneeId: string | null;
+  runnableAgentId: string;
+}): boolean {
+  return (
+    params.cardStatus === "in_progress" ||
+    (params.cardStatus === "ready" && params.currentAssigneeId !== params.runnableAgentId)
+  );
+}
+
 export function applyChecklistItemEdit(
   items: ChecklistItem[],
   state: ChecklistEditState,
