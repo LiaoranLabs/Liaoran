@@ -1,4 +1,5 @@
 import { buildFeedEntries } from "@/components/agent/agent-task-log-feed.helpers";
+import { isExecuteCodeFailureResult } from "@/components/agent/tools/execute-code.helpers";
 import { useI18n } from "@/lib/i18n";
 import { parseUTC } from "@/lib/utils";
 import {
@@ -68,11 +69,20 @@ function ToolCallBlock({
   defaultExpanded: boolean;
 }) {
   const customView = renderCustomResult(call, result);
-  const [expanded, setExpanded] = useState(shouldFoldByDefault(call.toolName) ? false : defaultExpanded);
-  const ts = formatTimestamp(call.timestamp);
   const resultText = result?.result ?? "";
+  const hasExecuteCodeFailure = call.toolName === "execute_code" && isExecuteCodeFailureResult(resultText);
+  const [expanded, setExpanded] = useState(
+    shouldFoldByDefault(call.toolName) ? hasExecuteCodeFailure : defaultExpanded || hasExecuteCodeFailure,
+  );
+  const ts = formatTimestamp(call.timestamp);
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
   const hasDetails = hasResultOutput || !!customView;
+
+  useEffect(() => {
+    if (hasExecuteCodeFailure) {
+      setExpanded(true);
+    }
+  }, [hasExecuteCodeFailure]);
 
   return (
     <div className="mt-2">
