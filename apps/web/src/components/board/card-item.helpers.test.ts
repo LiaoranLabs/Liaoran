@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOARD_DISPLAY_STATE_LABEL_KEYS,
   BOARD_STATUS_LABEL_KEYS,
   filterCardsForBoard,
+  getBoardCardDisplayState,
   getBoardCardSearchTexts,
   getBoardCardTypeLabelKey,
   isCardDragDisabled,
@@ -21,7 +23,7 @@ describe("card item helpers", () => {
     expect(isCardDragDisabled({ kind: "execution", status: "draft" })).toBe(false);
   });
 
-  it("builds searchable card text from action-first status, type, checklist, labels, and assignee", () => {
+  it("builds searchable card text from the derived display state, type, checklist, labels, and assignee", () => {
     expect(
       getBoardCardSearchTexts(
         {
@@ -34,6 +36,8 @@ describe("card item helpers", () => {
         {
           assigneeName: "Board Bot",
           labelNames: ["frontend", "urgent"],
+          isAgentRunning: false,
+          isAgentPending: false,
         },
       ),
     ).toEqual([
@@ -43,7 +47,8 @@ describe("card item helpers", () => {
       "task",
       "in_progress",
       "in progress",
-      "running",
+      "needs_review",
+      "needs review",
       "Board Bot",
       "Verify label search",
       "frontend",
@@ -51,7 +56,7 @@ describe("card item helpers", () => {
     ]);
   });
 
-  it("matches search queries against labels, checklist items, assignee names, and status text", () => {
+  it("matches search queries against labels, checklist items, assignee names, and derived display-state text", () => {
     const card = {
       name: "Ship filter UI",
       description: null,
@@ -83,7 +88,21 @@ describe("card item helpers", () => {
       ),
     ).toBe(true);
     expect(
-      matchesBoardCardFilters(card, { search: "running", status: "all", assigneeId: "all" }),
+      matchesBoardCardFilters(card, { search: "needs review", status: "all", assigneeId: "all" }),
+    ).toBe(true);
+    expect(
+      matchesBoardCardFilters(
+        card,
+        { search: "running", status: "all", assigneeId: "all" },
+        { isAgentRunning: true },
+      ),
+    ).toBe(true);
+    expect(
+      matchesBoardCardFilters(
+        card,
+        { search: "queued", status: "all", assigneeId: "all" },
+        { isAgentPending: true },
+      ),
     ).toBe(true);
     expect(
       matchesBoardCardFilters(card, { search: "task", status: "all", assigneeId: "all" }),
@@ -123,7 +142,7 @@ describe("card item helpers", () => {
     ).toBe(false);
   });
 
-  it("maps workflow statuses and card kinds to shared board label keys", () => {
+  it("maps workflow and derived display states to shared board label keys", () => {
     expect(BOARD_STATUS_LABEL_KEYS).toEqual({
       draft: "board.status.draft",
       ready: "board.status.ready",
@@ -132,6 +151,23 @@ describe("card item helpers", () => {
       blocked: "board.status.blocked",
       done: "board.status.done",
     });
+    expect(BOARD_DISPLAY_STATE_LABEL_KEYS).toEqual({
+      not_ready: "board.status.draft",
+      ready: "board.status.ready",
+      queued: "board.agentQueued",
+      running: "board.status.in_progress",
+      waiting_for_reply: "board.status.discussion",
+      needs_review: "board.displayState.needs_review",
+      blocked: "board.status.blocked",
+      done: "board.status.done",
+    });
+    expect(getBoardCardDisplayState({ status: "draft" })).toBe("not_ready");
+    expect(getBoardCardDisplayState({ status: "ready" })).toBe("ready");
+    expect(getBoardCardDisplayState({ status: "ready", isAgentPending: true })).toBe("queued");
+    expect(getBoardCardDisplayState({ status: "discussion" })).toBe("waiting_for_reply");
+    expect(getBoardCardDisplayState({ status: "in_progress" })).toBe("needs_review");
+    expect(getBoardCardDisplayState({ status: "in_progress", isAgentRunning: true })).toBe("running");
+    expect(getBoardCardDisplayState({ status: "blocked", isAgentRunning: true })).toBe("running");
     expect(getBoardCardTypeLabelKey("chat")).toBe("board.cardKind.chat");
     expect(getBoardCardTypeLabelKey("work")).toBe("board.cardKind.task");
     expect(getBoardCardTypeLabelKey("execution")).toBe("board.cardKind.task");

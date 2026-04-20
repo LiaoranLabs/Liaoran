@@ -177,6 +177,7 @@ export const messageKeys = [
   "board.cardKind.task",
   "board.execution",
   "board.agentQueued",
+  "board.displayState.needs_review",
   "board.archived",
   "board.agentFailed",
   "board.retryAgent",

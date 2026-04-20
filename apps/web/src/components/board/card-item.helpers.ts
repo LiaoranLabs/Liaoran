@@ -1,8 +1,9 @@
 import type { Card } from "@liaoran/shared";
 
+import type { TranslationKey } from "@/locales";
 import type { BoardCardFilters } from "@/stores/ui";
 
-export const BOARD_STATUS_LABEL_KEYS = {
+export const BOARD_STATUS_LABEL_KEYS: Record<Card["status"], TranslationKey> = {
   draft: "board.status.draft",
   ready: "board.status.ready",
   in_progress: "board.status.in_progress",
@@ -11,11 +12,43 @@ export const BOARD_STATUS_LABEL_KEYS = {
   done: "board.status.done",
 } as const;
 
-const BOARD_STATUS_SEARCH_TEXTS: Record<keyof typeof BOARD_STATUS_LABEL_KEYS, string[]> = {
-  draft: ["needs setup"],
-  ready: ["ready to run"],
-  in_progress: ["running"],
-  discussion: ["waiting for reply"],
+export type BoardCardDisplayState =
+  | "not_ready"
+  | "ready"
+  | "queued"
+  | "running"
+  | "waiting_for_reply"
+  | "needs_review"
+  | "blocked"
+  | "done";
+
+export const BOARD_DISPLAY_STATE_LABEL_KEYS: Record<BoardCardDisplayState, TranslationKey> = {
+  not_ready: "board.status.draft",
+  ready: "board.status.ready",
+  queued: "board.agentQueued",
+  running: "board.status.in_progress",
+  waiting_for_reply: "board.status.discussion",
+  needs_review: "board.displayState.needs_review",
+  blocked: "board.status.blocked",
+  done: "board.status.done",
+};
+
+export const BOARD_STATUS_DISPLAY_STATES: Record<Card["status"], BoardCardDisplayState> = {
+  draft: "not_ready",
+  ready: "ready",
+  in_progress: "needs_review",
+  discussion: "waiting_for_reply",
+  blocked: "blocked",
+  done: "done",
+};
+
+const BOARD_DISPLAY_STATE_SEARCH_TEXTS: Record<BoardCardDisplayState, string[]> = {
+  not_ready: ["not ready"],
+  ready: ["ready"],
+  queued: ["queued"],
+  running: ["running"],
+  waiting_for_reply: ["waiting for reply"],
+  needs_review: ["needs review"],
   blocked: ["blocked"],
   done: ["done"],
 };
@@ -30,7 +63,29 @@ export type BoardCardSearchData = {
   assigneeName?: string | null;
   labelNames?: string[];
   searchableTexts?: string[];
+  isAgentPending?: boolean;
+  isAgentRunning?: boolean;
 };
+
+export function getBoardCardDisplayState({
+  status,
+  isAgentPending = false,
+  isAgentRunning = false,
+}: {
+  status: Card["status"];
+  isAgentPending?: boolean;
+  isAgentRunning?: boolean;
+}): BoardCardDisplayState {
+  if (isAgentRunning) {
+    return "running";
+  }
+
+  if (isAgentPending) {
+    return "queued";
+  }
+
+  return BOARD_STATUS_DISPLAY_STATES[status] ?? "not_ready";
+}
 
 export function isCardDragDisabled(card: Pick<Card, "kind" | "status">) {
   return card.kind === "chat" || card.status === "in_progress";
@@ -58,22 +113,29 @@ export function getBoardCardSearchTexts(
   card: Pick<Card, "name" | "description" | "kind" | "status" | "checklist">,
   searchData: BoardCardSearchData = {},
 ) {
-  const statusSearchTexts = BOARD_STATUS_SEARCH_TEXTS[card.status as keyof typeof BOARD_STATUS_SEARCH_TEXTS] ?? [];
+  const displayState = getBoardCardDisplayState({
+    status: card.status,
+    isAgentPending: searchData.isAgentPending,
+    isAgentRunning: searchData.isAgentRunning,
+  });
+  const displayStateSearchTexts = BOARD_DISPLAY_STATE_SEARCH_TEXTS[displayState] ?? [];
   const kindSearchTexts = BOARD_CARD_KIND_SEARCH_TEXTS[card.kind as keyof typeof BOARD_CARD_KIND_SEARCH_TEXTS] ?? [];
 
-  return [
+  return [...new Set([
     card.name,
     card.description,
     card.kind,
     ...kindSearchTexts,
     card.status,
     card.status.replaceAll("_", " "),
-    ...statusSearchTexts,
+    displayState,
+    displayState.replaceAll("_", " "),
+    ...displayStateSearchTexts,
     searchData.assigneeName,
     ...parseChecklistSearchTexts(card.checklist),
     ...(searchData.labelNames ?? []),
     ...(searchData.searchableTexts ?? []),
-  ].filter((value): value is string => !!value);
+  ].filter((value): value is string => !!value))];
 }
 
 export function matchesBoardCardFilters(

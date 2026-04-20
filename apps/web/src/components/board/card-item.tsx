@@ -10,11 +10,12 @@ import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { SORTABLE_PLUGINS } from "@/components/board/dnd";
 import { useParams } from "react-router";
-import { AlertTriangle, Bot, Clock, Calendar, Link2, MessageSquare, RotateCw, CheckSquare } from "lucide-react";
+import { Bot, Calendar, Link2, MessageSquare, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
 import {
-  BOARD_STATUS_LABEL_KEYS,
+  BOARD_DISPLAY_STATE_LABEL_KEYS,
+  getBoardCardDisplayState,
   getBoardCardTypeLabelKey,
   isCardDragDisabled,
 } from "./card-item.helpers";
@@ -176,11 +177,13 @@ function hasUnreadComments(
   return new Date(card.latestCommentAt).getTime() > new Date(lastReadAt).getTime();
 }
 
-const STATUS_BADGE_STYLES: Record<string, string> = {
-  draft: "border-white/10 bg-white/[0.05] text-[#c2c7cf]",
+const DISPLAY_STATE_BADGE_STYLES: Record<string, string> = {
+  not_ready: "border-white/10 bg-white/[0.05] text-[#c2c7cf]",
   ready: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  discussion: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  queued: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  running: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  waiting_for_reply: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  needs_review: "border-amber-500/30 bg-amber-500/10 text-amber-300",
   blocked: "border-red-500/30 bg-red-500/10 text-red-300",
   done: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
 };
@@ -206,7 +209,12 @@ export function CardContent({
   const agentError = failedInfo?.error;
   const checklistItems = parseChecklist(card.checklist);
   const isArchived = !!card.archivedAt;
-  const statusKey = BOARD_STATUS_LABEL_KEYS[card.status as keyof typeof BOARD_STATUS_LABEL_KEYS] ?? "board.status.draft";
+  const displayState = getBoardCardDisplayState({
+    status: card.status,
+    isAgentPending,
+    isAgentRunning,
+  });
+  const statusKey = BOARD_DISPLAY_STATE_LABEL_KEYS[displayState] ?? "board.status.draft";
   const typeKey = getBoardCardTypeLabelKey(card.kind);
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
   const hasMembers = (card.memberIds?.length ?? 0) > 0;
@@ -218,7 +226,7 @@ export function CardContent({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span
-          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE_STYLES[card.status ?? "draft"] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
+          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${DISPLAY_STATE_BADGE_STYLES[displayState] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
           title={t(statusKey)}
         >
           {t(statusKey)}
@@ -234,11 +242,6 @@ export function CardContent({
           >
             <MessageSquare className="h-3 w-3" />
             {t("board.unreadComments")}
-          </span>
-        )}
-        {isAgentPending && !isAgentRunning && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300" title={t("board.agentQueued")}>
-            <Clock className="h-3 w-3" /> {t("board.agentQueued")}
           </span>
         )}
         {isArchived && (

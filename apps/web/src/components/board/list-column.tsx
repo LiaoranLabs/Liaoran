@@ -6,6 +6,7 @@ import { useProjectAgents } from "@/hooks/use-project-agents";
 import type { Label } from "@/hooks/use-labels";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore, type BoardCardFilters } from "@/stores/ui";
+import { useAgentLogStore } from "@/stores/agent-logs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +54,8 @@ export function ListColumn({
   const updateList = useUpdateList();
   const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
+  const pendingCardIds = useAgentLogStore((s) => s.pendingCardIds);
+  const runningCardIds = useAgentLogStore((s) => s.runningCardIds);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -85,8 +88,10 @@ export function ListColumn({
       filterCardsForBoard(cards, filters, (card) => ({
         assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
         labelNames: labelNamesByCardId[card.id] ?? [],
+        isAgentPending: pendingCardIds.has(card.id),
+        isAgentRunning: runningCardIds.has(card.id),
       })),
-    [assigneeNameById, cards, filters, labelNamesByCardId],
+    [assigneeNameById, cards, filters, labelNamesByCardId, pendingCardIds, runningCardIds],
   );
   const emptyState = getListEmptyState({
     listKind: list.kind,
