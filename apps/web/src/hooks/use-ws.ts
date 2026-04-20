@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { useWsStore } from "@/stores/ws";
 import { useAgentLogStore } from "@/stores/agent-logs";
+import { getInvalidationKeysForWsType } from "./use-ws.helpers";
 
 let ws: WebSocket | null = null;
 
@@ -63,26 +64,11 @@ export function useWsConnection() {
   }, [connect]);
 }
 
-/** Map event type prefix → query keys to invalidate */
-const EVENT_QUERY_MAP: Record<string, string[]> = {
-  "card.":    ["cards"],
-  "list.":    ["lists"],
-  "board.":   ["boards"],
-  "project.": ["projects"],
-  "comment.": ["comments"],
-  "agent.":   ["agent-tasks", "cards", "lists", "boards", "projects"],
-};
-
 const ALL_BOARD_KEYS = ["cards", "lists", "boards", "projects"];
 
 function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryClient>) {
-  for (const [prefix, keys] of Object.entries(EVENT_QUERY_MAP)) {
-    if (type.startsWith(prefix)) {
-      for (const key of keys) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
-      return;
-    }
+  for (const key of getInvalidationKeysForWsType(type)) {
+    queryClient.invalidateQueries({ queryKey: [key] });
   }
 }
 
