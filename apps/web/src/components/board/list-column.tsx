@@ -53,7 +53,7 @@ export function ListColumn({
   const isChat = list.kind === "chat";
 
   const { ref: setSortableRef, isDragging } = useSortable({
-    id: list.id,
+    id: `list-sortable:${list.id}`,
     index,
     type: "list",
     accept: "list",
@@ -63,11 +63,11 @@ export function ListColumn({
   });
 
   const { ref: setDroppableRef, isDropTarget: isOver } = useDroppable({
-    id: `list-drop-${list.id}`,
-    type: "list",
+    id: list.id,
+    type: "column",
     accept: "card",
     collisionPriority: CollisionPriority.Low,
-    data: { type: "list", list },
+    data: { type: "column", list },
   });
 
   useEffect(() => {

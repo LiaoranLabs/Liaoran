@@ -13,6 +13,7 @@
   "dependencies": {
     "@dnd-kit/abstract": "0.4.0",
     "@dnd-kit/dom": "0.4.0",
+    "@dnd-kit/helpers": "0.4.0",
     "@dnd-kit/react": "0.4.0",
     "@liaoran/shared": "workspace:*",
     "@tanstack/react-query": "^5.75.0",

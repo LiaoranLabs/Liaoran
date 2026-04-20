@@ -9,7 +9,7 @@ import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
-import { getPositionBetween, POSITION_GAP, type Card, type List } from "@liaoran/shared";
+import { getPositionBetween, type List } from "@liaoran/shared";
 import {
   DragDropProvider,
   DragOverlay,
@@ -19,6 +19,8 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/react";
 import { PointerActivationConstraints } from "@dnd-kit/dom";
+import { isSortable } from "@dnd-kit/react/sortable";
+import { arrayMove, move } from "@dnd-kit/helpers";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui";
 import { useEffect, useRef, useState } from "react";
@@ -31,6 +33,11 @@ const POINTER_SENSOR = PointerSensor.configure({
       ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })]
       : [new PointerActivationConstraints.Distance({ value: 5 })],
 });
+
+type DragData =
+  | { type: "card"; card: CardWithMembers }
+  | { type: "list"; list: List }
+  | { type: "column"; list: List };
 
 export default function BoardPage() {
   const { projectId, boardId } = useParams();
@@ -45,8 +52,7 @@ export default function BoardPage() {
   const queryClient = useQueryClient();
   const [activeCard, setActiveCard] = useState<CardWithMembers | null>(null);
   const [activeList, setActiveList] = useState<List | null>(null);
-  const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
-  const movedListRef = useRef<{ listId: string; position: number } | null>(null);
+  const dragOriginRef = useRef<{ type: "card" | "list"; id: string; listId?: string; index: number } | null>(null);
 
   useEffect(() => {
     if (boardId) {
@@ -55,223 +61,122 @@ export default function BoardPage() {
     }
   }, [boardId]);
 
-  function getCardsForList(listId: string): CardWithMembers[] {
-    return queryClient.getQueryData<CardWithMembers[]>(["cards", { listId, includeArchived: showArchived }]) ?? [];
-  }
+  const cardsKey = (listId: string) => ["cards", { listId, includeArchived: showArchived }] as const;
+  const getCards = (listId: string) =>
+    queryClient.getQueryData<CardWithMembers[]>(cardsKey(listId)) ?? [];
+  const setCards = (listId: string, cards: CardWithMembers[]) =>
+    queryClient.setQueryData<CardWithMembers[]>(cardsKey(listId), cards);
+  const buildCardsByList = () =>
+    Object.fromEntries(lists.map((l) => [l.id, getCards(l.id)])) as Record<string, CardWithMembers[]>;
+
+  const findCardLocation = (cardId: string) => {
+    for (const list of lists) {
+      const cards = getCards(list.id);
+      const index = cards.findIndex((c) => c.id === cardId);
+      if (index !== -1) return { listId: list.id, index, cards };
+    }
+    return null;
+  };
 
   function handleDragStart(event: DragStartEvent) {
-    const data = event.operation.source?.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
-    if (data?.type === "card" && data.card) {
+    const data = event.operation.source?.data as DragData | undefined;
+    if (data?.type === "card") {
       setActiveCard(data.card);
-    } else if (data?.type === "list" && data.list) {
+      const loc = findCardLocation(data.card.id);
+      dragOriginRef.current = { type: "card", id: data.card.id, listId: loc?.listId, index: loc?.index ?? -1 };
+    } else if (data?.type === "list") {
       setActiveList(data.list);
+      const index = lists.findIndex((l) => l.id === data.list.id);
+      dragOriginRef.current = { type: "list", id: data.list.id, index };
     }
-    movedRef.current = null;
-    movedListRef.current = null;
   }
 
   function handleDragOver(event: DragOverEvent) {
     const { source, target } = event.operation;
     if (!source || !target) return;
+    const sourceData = source.data as DragData | undefined;
+    const targetData = target.data as DragData | undefined;
 
-    const sourceData = source.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
-    const targetData = target.data as { type?: string; card?: Card; list?: List } | undefined;
-    if (!sourceData) return;
-
-    if (sourceData.type === "list") {
-      if (!targetData || targetData.type !== "list" || !targetData.list || !sourceData.list) return;
-      if (source.id === target.id) return;
-
-      const activeList = sourceData.list;
-      const overList = targetData.list;
-      const oldIndex = lists.findIndex((l) => l.id === activeList.id);
-      const overIdx = lists.findIndex((l) => l.id === overList.id);
-      if (oldIndex === -1 || overIdx === -1 || oldIndex === overIdx) return;
-      const movingRight = oldIndex < overIdx;
-
-      const otherLists = lists.filter((l) => l.id !== activeList.id);
-      const targetIndex = otherLists.findIndex((l) => l.id === overList.id);
-      const before = movingRight
-        ? otherLists[targetIndex]?.position ?? null
-        : otherLists[targetIndex - 1]?.position ?? null;
-      const after = movingRight
-        ? otherLists[targetIndex + 1]?.position ?? null
-        : otherLists[targetIndex]?.position ?? null;
-      const newPosition = getPositionBetween(before, after);
-
-      queryClient.setQueriesData<List[]>({ queryKey: ["lists"] }, (old) =>
-        old
-          ? old
-              .map((l) => (l.id === activeList.id ? { ...l, position: newPosition } : l))
-              .sort((a, b) => a.position - b.position)
-          : old
-      );
-
-      movedListRef.current = { listId: activeList.id, position: newPosition };
+    if (sourceData?.type === "list") {
+      if (!isSortable(source)) return;
+      const desiredIndex = source.index;
+      queryClient.setQueriesData<List[]>({ queryKey: ["lists"] }, (old) => {
+        if (!old) return old;
+        const currentIndex = old.findIndex((l) => l.id === sourceData.list.id);
+        if (currentIndex === -1 || currentIndex === desiredIndex) return old;
+        return arrayMove(old, currentIndex, desiredIndex);
+      });
       return;
     }
 
-    if (sourceData.type !== "card" || !sourceData.card) return;
+    if (sourceData?.type !== "card") return;
 
-    const card: CardWithMembers = sourceData.card;
-
-    let targetListId: string | null = null;
-    let overCardInList: Card | null = null;
-
-    if (targetData?.type === "card" && targetData.card) {
-      targetListId = targetData.card.listId;
-      overCardInList = targetData.card;
-    } else if (targetData?.type === "list" && targetData.list) {
-      targetListId = targetData.list.id;
-    }
-
+    const targetListId =
+      targetData?.type === "card" ? targetData.card.listId
+      : targetData?.type === "column" ? targetData.list.id
+      : null;
     if (!targetListId) return;
 
-    if (overCardInList && overCardInList.id === card.id) return;
+    const targetList = lists.find((l) => l.id === targetListId);
+    if (targetList?.kind === "chat" && targetListId !== sourceData.card.listId) return;
 
-    if (card.kind === "chat") {
-      if (targetListId !== card.listId) return;
-    } else {
-      const targetList = lists.find((l) => l.id === targetListId);
-      if (targetList?.kind === "chat") return;
-    }
-
-    const sourceListId = movedRef.current?.listId ?? card.listId;
-    const sourceCards = getCardsForList(sourceListId);
-    const sourceIndex = sourceCards.findIndex((c) => c.id === card.id);
-
-    let newPosition: number;
-    if (sourceListId === targetListId) {
-      if (!overCardInList) return;
-      const overIndex = sourceCards.findIndex((c) => c.id === overCardInList.id);
-      if (overIndex === -1 || overIndex === sourceIndex) return;
-      const movingDown = sourceIndex < overIndex;
-      const targetCards = sourceCards.filter((c) => c.id !== card.id);
-      const targetIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
-      const before = movingDown
-        ? targetCards[targetIndex]?.position ?? null
-        : targetCards[targetIndex - 1]?.position ?? null;
-      const after = movingDown
-        ? targetCards[targetIndex + 1]?.position ?? null
-        : targetCards[targetIndex]?.position ?? null;
-      newPosition = getPositionBetween(before, after);
-
-      queryClient.setQueryData<CardWithMembers[]>(
-        ["cards", { listId: sourceListId, includeArchived: showArchived }],
-        (old) =>
-          (old ?? [])
-            .map((c) => (c.id === card.id ? { ...c, position: newPosition } : c))
-            .sort((a, b) => a.position - b.position)
+    const before = buildCardsByList();
+    const after = move(before, event);
+    for (const list of lists) {
+      if (before[list.id] === after[list.id]) continue;
+      setCards(
+        list.id,
+        after[list.id].map((c) => (c.listId === list.id ? c : { ...c, listId: list.id })),
       );
-
-      movedRef.current = { cardId: card.id, listId: sourceListId, position: newPosition };
-      return;
     }
-
-    const targetCards = getCardsForList(targetListId).filter(
-      (c) => c.id !== card.id
-    );
-
-    if (overCardInList) {
-      const overIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
-      const before = targetCards[overIndex - 1]?.position ?? null;
-      const after = targetCards[overIndex]?.position ?? null;
-      newPosition = getPositionBetween(before, after);
-    } else {
-      const lastCard = targetCards[targetCards.length - 1];
-      newPosition = lastCard ? lastCard.position + POSITION_GAP : POSITION_GAP;
-    }
-
-    queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: sourceListId, includeArchived: showArchived }],
-      (old) => (old ?? []).filter((c) => c.id !== card.id)
-    );
-    queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: targetListId, includeArchived: showArchived }],
-      (old) => [
-        ...(old ?? []).filter((c) => c.id !== card.id),
-        { ...card, listId: targetListId, position: newPosition },
-      ].sort((a, b) => a.position - b.position)
-    );
-
-    movedRef.current = { cardId: card.id, listId: targetListId, position: newPosition };
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    const { source, target } = event.operation;
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
     setActiveCard(null);
     setActiveList(null);
 
-    if (event.canceled || !target) {
-      movedRef.current = null;
-      movedListRef.current = null;
+    if (event.canceled || !origin) {
       queryClient.invalidateQueries({ queryKey: ["cards"] });
       queryClient.invalidateQueries({ queryKey: ["lists"] });
       return;
     }
 
-    const sourceData = source?.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
-    if (!sourceData) return;
-
-    if (sourceData.type === "list") {
-      if (movedListRef.current) {
-        updateList.mutate({
-          listId: movedListRef.current.listId,
-          position: movedListRef.current.position,
-        });
-        movedListRef.current = null;
-      }
+    if (origin.type === "list") {
+      const updatedLists = queryClient.getQueryData<List[]>(["lists", { boardId, includeArchived: showArchived }]) ?? lists;
+      const idx = updatedLists.findIndex((l) => l.id === origin.id);
+      if (idx === -1 || idx === origin.index) return;
+      const position = getPositionBetween(
+        updatedLists[idx - 1]?.position ?? null,
+        updatedLists[idx + 1]?.position ?? null,
+      );
+      queryClient.setQueriesData<List[]>({ queryKey: ["lists"] }, (old) =>
+        old
+          ? old
+              .map((l) => (l.id === origin.id ? { ...l, position } : l))
+              .sort((a, b) => a.position - b.position)
+          : old,
+      );
+      updateList.mutate({ listId: origin.id, position });
       return;
     }
 
-    if (sourceData.type !== "card" || !sourceData.card) return;
+    const loc = findCardLocation(origin.id);
+    if (!loc) return;
+    if (loc.listId === origin.listId && loc.index === origin.index) return;
 
-    const card: CardWithMembers = sourceData.card;
-
-    if (movedRef.current) {
-      updateCard.mutate({
-        cardId: movedRef.current.cardId,
-        listId: movedRef.current.listId,
-        position: movedRef.current.position,
-      });
-      movedRef.current = null;
-      return;
-    }
-
-    const targetData = target.data as { type?: string; card?: Card; list?: List } | undefined;
-    if (!targetData) return;
-
-    const overCard = targetData.type === "card" && targetData.card ? targetData.card : null;
-    if (!overCard || overCard.id === card.id) return;
-
-    const allCards = getCardsForList(card.listId);
-    const oldIndex = allCards.findIndex((c) => c.id === card.id);
-    const overIdx = allCards.findIndex((c) => c.id === overCard.id);
-    const movingDown = oldIndex < overIdx;
-
-    const targetCards = allCards.filter((c) => c.id !== card.id);
-    const targetIndex = targetCards.findIndex((c) => c.id === overCard.id);
-    const before = movingDown
-      ? targetCards[targetIndex]?.position ?? null
-      : targetCards[targetIndex - 1]?.position ?? null;
-    const after = movingDown
-      ? targetCards[targetIndex + 1]?.position ?? null
-      : targetCards[targetIndex]?.position ?? null;
-    const newPosition = getPositionBetween(before, after);
-
-    queryClient.setQueryData<CardWithMembers[]>(
-      ["cards", { listId: card.listId, includeArchived: showArchived }],
-      (old) =>
-        (old ?? [])
-          .map((c) => (c.id === card.id ? { ...c, position: newPosition } : c))
-          .sort((a, b) => a.position - b.position)
+    const position = getPositionBetween(
+      loc.cards[loc.index - 1]?.position ?? null,
+      loc.cards[loc.index + 1]?.position ?? null,
     );
-
-    updateCard.mutate({
-      cardId: card.id,
-      listId: card.listId,
-      position: newPosition,
-    });
+    setCards(
+      loc.listId,
+      loc.cards
+        .map((c) => (c.id === origin.id ? { ...c, position, listId: loc.listId } : c))
+        .sort((a, b) => a.position - b.position),
+    );
+    updateCard.mutate({ cardId: origin.id, listId: loc.listId, position });
   }
 
   if (!board) {
