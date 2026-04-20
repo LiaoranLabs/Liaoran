@@ -6,7 +6,7 @@ export interface ToolRenderer {
   /** Collapse the result by default. */
   foldByDefault?: boolean;
   /** Render a custom result view instead of raw text. */
-  renderResult?: (call: AgentStepLog) => React.ReactNode | null;
+  renderResult?: (call: AgentStepLog, result?: AgentStepLog) => React.ReactNode | null;
   /** Colorize a single line of output. */
   colorizeLine?: (line: string) => React.ReactNode;
   /** Preserve whitespace alignment (horizontal scroll instead of wrap). */

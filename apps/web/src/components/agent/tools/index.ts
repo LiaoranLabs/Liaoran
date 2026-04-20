@@ -124,8 +124,8 @@ export function shouldFoldByDefault(toolName?: string): boolean {
   return get(toolName)?.foldByDefault ?? false;
 }
 
-export function renderCustomResult(call: AgentStepLog): React.ReactNode | null {
-  return get(call.toolName)?.renderResult?.(call) ?? null;
+export function renderCustomResult(call: AgentStepLog, result?: AgentStepLog): React.ReactNode | null {
+  return get(call.toolName)?.renderResult?.(call, result) ?? null;
 }
 
 export function getResultFormat(toolName?: string): {

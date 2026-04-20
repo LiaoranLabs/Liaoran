@@ -67,7 +67,7 @@ function ToolCallBlock({
   result?: AgentStepLog;
   defaultExpanded: boolean;
 }) {
-  const customView = renderCustomResult(call);
+  const customView = renderCustomResult(call, result);
   const [expanded, setExpanded] = useState(shouldFoldByDefault(call.toolName) ? false : defaultExpanded);
   const ts = formatTimestamp(call.timestamp);
   const resultText = result?.result ?? "";
