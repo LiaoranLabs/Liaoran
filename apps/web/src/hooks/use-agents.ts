@@ -282,7 +282,10 @@ export function useTestModel() {
 export function useOAuthStatus(provider: string) {
   return useQuery({
     queryKey: ["oauth-status", provider],
-    queryFn: () => api.get<{ configured: boolean; accountId?: string }>(`/ai/oauth/${provider}/status`),
+    queryFn: () =>
+      api.get<{ configured: boolean; accountId?: string; loginError?: string }>(
+        `/ai/oauth/${provider}/status`,
+      ),
     enabled: !!provider,
   });
 }
@@ -290,6 +293,13 @@ export function useOAuthStatus(provider: string) {
 export function useOAuthLogin(provider: string) {
   return useMutation({
     mutationFn: () => api.post<{ url: string }>(`/ai/oauth/${provider}/login`),
+  });
+}
+
+export function useOAuthManualCode(provider: string) {
+  return useMutation({
+    mutationFn: (code: string) =>
+      api.post<{ ok: boolean }>(`/ai/oauth/${provider}/manual-code`, { code }),
   });
 }
 

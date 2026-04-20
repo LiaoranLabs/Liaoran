@@ -20,6 +20,7 @@ import {
   useTestModel,
   useOAuthLogin,
   useOAuthLogout,
+  useOAuthManualCode,
 } from "@/hooks/use-agents";
 import { openExternal } from "@/lib/desktop";
 import { useI18n } from "@/lib/i18n";
@@ -103,8 +104,11 @@ export function ProviderModelSelector({
   const { data: oauthStatus, refetch: refetchOAuthStatus } = useOAuthStatus(isOAuth ? provider : "");
   const oauthLogin = useOAuthLogin(provider);
   const oauthLogout = useOAuthLogout(provider);
+  const oauthManualCode = useOAuthManualCode(provider);
   const [polling, setPolling] = useState(false);
   const [userCode, setUserCode] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [manualCodeInput, setManualCodeInput] = useState("");
   const [apiKeyInput, setApiKeyInput] = useState("");
   const testModel = useTestModel();
   const [testResult, setTestResult] = useState<{ ok: boolean; response?: string; error?: string } | null>(null);
@@ -117,6 +121,8 @@ export function ProviderModelSelector({
     setApiKeyInput("");
     setTestResult(null);
     setBaseUrlInput("");
+    setLoginError(null);
+    setManualCodeInput("");
   }, [provider]);
 
   const currentProviderSettings = providerSettings?.[provider] as { configured?: boolean; maskedKey?: string; baseUrl?: string } | undefined;
@@ -139,13 +145,19 @@ export function ProviderModelSelector({
       const result = await refetchOAuthStatus();
       if (result.data?.configured) {
         setPolling(false);
+        setLoginError(null);
         queryClient.invalidateQueries({ queryKey: ["ai-providers"] });
+      } else if (result.data?.loginError) {
+        setPolling(false);
+        setLoginError(result.data.loginError);
       }
     }, 2000);
     return () => clearInterval(interval);
-  }, [polling, refetchOAuthStatus]);
+  }, [polling, refetchOAuthStatus, queryClient]);
 
   const handleOAuthLogin = async () => {
+    setLoginError(null);
+    setManualCodeInput("");
     try {
       const result = await oauthLogin.mutateAsync();
       const { url } = result as { url: string; userCode?: string };
@@ -155,7 +167,21 @@ export function ProviderModelSelector({
       await openExternal(url);
       setPolling(true);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
       console.error(`${provider} login failed:`, err);
+      setLoginError(msg);
+    }
+  };
+
+  const handleManualCodeSubmit = async () => {
+    const code = manualCodeInput.trim();
+    if (!code) return;
+    try {
+      await oauthManualCode.mutateAsync(code);
+      setManualCodeInput("");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLoginError(msg);
     }
   };
 
@@ -287,6 +313,35 @@ export function ProviderModelSelector({
               )}
               <p>{t("provider.completeLogin")}</p>
             </div>
+          )}
+          {polling && (
+            <div className="flex flex-col gap-1">
+              <Label className="text-xs font-normal text-muted-foreground">
+                {t("provider.pasteCallbackLabel")}
+              </Label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder={t("provider.pasteCallbackPlaceholder")}
+                  value={manualCodeInput}
+                  onChange={(e) => setManualCodeInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleManualCodeSubmit(); }}
+                  disabled={oauthManualCode.isPending}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleManualCodeSubmit}
+                  disabled={oauthManualCode.isPending || !manualCodeInput.trim()}
+                >
+                  {t("provider.pasteCallbackSubmit")}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">{t("provider.pasteCallbackHint")}</p>
+            </div>
+          )}
+          {loginError && (
+            <p className="text-xs text-red-500">{loginError}</p>
           )}
         </div>
       )}
