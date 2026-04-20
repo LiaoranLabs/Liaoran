@@ -25,11 +25,14 @@ function obfuscateBuildAssets(): Plugin {
   };
 }
 
+const skipObfuscation =
+  process.env.LIAORAN_SKIP_OBFUSCATION === "1" || process.env.LIAORAN_SKIP_OBFUSCATION === "true";
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    obfuscateBuildAssets(),
+    ...(skipObfuscation ? [] : [obfuscateBuildAssets()]),
   ],
   resolve: {
     alias: {
