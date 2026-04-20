@@ -3,6 +3,7 @@ import { AddList } from "@/components/board/add-list";
 import { ListColumn } from "@/components/board/list-column";
 import { CardContent } from "@/components/board/card-item";
 import { filterCardsForBoard } from "@/components/board/card-item.helpers";
+import { ListTodo } from "lucide-react";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { useBoards } from "@/hooks/use-boards";
 import { NewChatDialog } from "@/components/board/new-chat-dialog";
@@ -259,16 +260,46 @@ export default function BoardPage() {
           onDragEnd={handleDragEnd}
         >
           <div className="flex flex-1 gap-3 overflow-x-auto p-4">
-            {lists.map((list, index) => (
-              <ListColumn
-                key={list.id}
-                list={list}
-                index={index}
-                filters={boardCardFilters}
-                includeArchived={showArchived}
-              />
-            ))}
-            <AddList boardId={boardId!} existingLists={lists} />
+            {lists.length === 0 ? (
+              <div className="flex min-h-full w-full items-center justify-center px-4 py-12">
+                <div className="flex max-w-lg flex-col items-center rounded-xl border border-dashed border-border px-8 py-12 text-center">
+                  <ListTodo className="mb-4 h-10 w-10 text-muted-foreground" />
+                  <h2 className="text-xl font-semibold">{t("board.emptyBoard.title")}</h2>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    {t("board.emptyBoard.description")}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground/80">
+                    {t("board.emptyBoard.hint")}
+                  </p>
+                  <div className="mt-5">
+                    <AddList
+                      boardId={boardId!}
+                      existingLists={lists}
+                      buttonLabel={t("board.emptyBoard.action")}
+                      buttonVariant="default"
+                      buttonClassName="h-10"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                {lists.map((list, index) => (
+                  <ListColumn
+                    key={list.id}
+                    list={list}
+                    index={index}
+                    filters={boardCardFilters}
+                    includeArchived={showArchived}
+                    onResetFilters={() => {
+                      if (!boardId) return;
+                      resetBoardCardFilters(boardId);
+                    }}
+                  />
+                ))}
+                <AddList boardId={boardId!} existingLists={lists} />
+              </>
+            )}
           </div>
           <DragOverlay>
             {activeCard ? (

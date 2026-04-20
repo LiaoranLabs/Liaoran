@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { POSITION_GAP } from "@liaoran/shared";
 import { Archive, LayoutGrid, Plus, Settings2 } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 function BoardsLoading() {
   return (
@@ -30,6 +30,7 @@ function BoardsLoading() {
 
 export default function ProjectPage() {
   const { projectId } = useParams();
+  const navigate = useNavigate();
   const { t } = useI18n();
   const { data: projects } = useProjects();
   const project = projects?.find((p) => p.id === projectId);
@@ -38,6 +39,12 @@ export default function ProjectPage() {
   const { data: boards, isLoading } = useBoards(projectId ?? "", showArchived);
   const createBoard = useCreateBoard();
   const updateBoard = useUpdateBoard();
+
+  async function handleCreateBoard(position: number) {
+    if (!projectId) return;
+    const board = await createBoard.mutateAsync({ projectId, position });
+    navigate(`/projects/${projectId}/boards/${board.id}`);
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -74,21 +81,21 @@ export default function ProjectPage() {
         {isLoading ? (
           <BoardsLoading />
         ) : boards?.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-12">
+          <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border px-6 py-12 text-center">
             <LayoutGrid className="mb-4 h-10 w-10 text-muted-foreground" />
             <p className="mb-2 text-lg font-medium">{t("project.noBoardsTitle")}</p>
-            <p className="mb-4 text-sm text-muted-foreground">
+            <p className="max-w-xl text-sm text-muted-foreground">
               {t("project.noBoardsDescription")}
             </p>
+            <p className="mb-4 mt-2 text-xs text-muted-foreground/80">
+              {t("project.noBoardsHelper")}
+            </p>
             <Button
-              onClick={() => {
-                if (!projectId) return;
-                createBoard.mutate({ projectId, position: POSITION_GAP });
-              }}
+              onClick={() => void handleCreateBoard(POSITION_GAP)}
               disabled={createBoard.isPending}
             >
               <Plus className="mr-2 h-4 w-4" />
-              {t("project.newBoard")}
+              {t("project.createFirstBoard")}
             </Button>
           </div>
         ) : (
@@ -127,9 +134,8 @@ export default function ProjectPage() {
             <Card
               className="cursor-pointer border-dashed transition-all duration-150 hover:border-primary/30 hover:shadow-md hover:shadow-primary/5"
               onClick={() => {
-                if (!projectId) return;
                 const position = (boards?.length ?? 0) * POSITION_GAP;
-                createBoard.mutate({ projectId, position });
+                void handleCreateBoard(position);
               }}
             >
               <CardHeader>

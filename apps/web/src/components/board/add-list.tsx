@@ -5,14 +5,20 @@ import { useI18n } from "@/lib/i18n";
 import { POSITION_GAP } from "@liaoran/shared";
 import type { List } from "@liaoran/shared";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 
 export function AddList({
   boardId,
   existingLists,
+  buttonLabel,
+  buttonVariant = "outline",
+  buttonClassName,
 }: {
   boardId: string;
   existingLists: List[];
+  buttonLabel?: string;
+  buttonVariant?: ComponentProps<typeof Button>["variant"];
+  buttonClassName?: string;
 }) {
   const { t } = useI18n();
   const [isAdding, setIsAdding] = useState(false);
@@ -41,12 +47,12 @@ export function AddList({
   if (!isAdding) {
     return (
       <Button
-        variant="outline"
-        className="h-auto w-72 shrink-0 justify-start p-3"
+        variant={buttonVariant}
+        className={buttonClassName ?? "h-auto w-72 shrink-0 justify-start p-3"}
         onClick={() => setIsAdding(true)}
       >
         <Plus className="mr-2 h-4 w-4" />
-        {t("board.addList")}
+        {buttonLabel ?? t("board.addList")}
       </Button>
     );
   }

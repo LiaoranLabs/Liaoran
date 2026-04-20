@@ -32,17 +32,20 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 import { filterCardsForBoard } from "./card-item.helpers";
+import { getListEmptyState, hasActiveBoardCardFilters } from "./list-column.helpers";
 
 export function ListColumn({
   list,
   index,
   filters,
   includeArchived = false,
+  onResetFilters,
 }: {
   list: List;
   index: number;
   filters: BoardCardFilters;
   includeArchived?: boolean;
+  onResetFilters: () => void;
 }) {
   const { projectId } = useParams();
   const { t } = useI18n();
@@ -85,6 +88,12 @@ export function ListColumn({
       })),
     [assigneeNameById, cards, filters, labelNamesByCardId],
   );
+  const emptyState = getListEmptyState({
+    listKind: list.kind,
+    totalCards: cards.length,
+    filteredCards: filteredCards.length,
+    hasActiveFilters: hasActiveBoardCardFilters(filters),
+  });
 
   const { ref: setSortableRef, isDragging } = useSortable({
     id: `list-sortable:${list.id}`,
@@ -140,6 +149,38 @@ export function ListColumn({
       updateList.mutate({ listId: list.id, name: trimmed });
     }
     setEditing(false);
+  }
+
+  function renderChatAction(className?: string) {
+    return (
+      <Popover open={chatPopoverOpen} onOpenChange={setChatPopoverOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            className={className ?? "w-full justify-start text-muted-foreground"}
+          >
+            <MessageSquare className="mr-2 h-4 w-4" />
+            {t("board.newChat")}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-56 p-1">
+          {projectAgents.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">{t("board.noAgentsInProject")}</p>
+          ) : (
+            projectAgents.map((pa) => (
+              <button
+                key={pa.agentId}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"
+                onClick={() => handleNewChatInList(pa.agentId, pa.agent.name)}
+              >
+                <Bot className="h-4 w-4 text-primary" />
+                {pa.agent.name}
+              </button>
+            ))
+          )}
+        </PopoverContent>
+      </Popover>
+    );
   }
 
   function handleBlur(e: React.FocusEvent) {
@@ -211,45 +252,37 @@ export function ListColumn({
         ref={setDroppableRef}
         className={`min-h-0 flex-1 overflow-y-auto px-2 transition-colors duration-200 ${isOver ? "bg-primary/10 ring-1 ring-inset ring-primary/20" : ""}`}
       >
-        <div className="flex h-full flex-col gap-2 pb-2">
-          {filteredCards.map((card, cardIndex) => (
-            <CardItem key={card.id} card={card} index={cardIndex} />
-          ))}
-        </div>
-      </div>
-      <div className="p-2">
-        {isChat ? (
-          <Popover open={chatPopoverOpen} onOpenChange={setChatPopoverOpen}>
-            <PopoverTrigger asChild>
-              <Button
-                variant="ghost"
-                className="w-full justify-start text-muted-foreground"
-              >
-                <MessageSquare className="mr-2 h-4 w-4" />
-                {t("board.newChat")}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-56 p-1">
-              {projectAgents.length === 0 ? (
-                <p className="px-3 py-2 text-sm text-muted-foreground">{t("board.noAgentsInProject")}</p>
-              ) : (
-                projectAgents.map((pa) => (
-                  <button
-                    key={pa.agentId}
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent"
-                    onClick={() => handleNewChatInList(pa.agentId, pa.agent.name)}
-                  >
-                    <Bot className="h-4 w-4 text-primary" />
-                    {pa.agent.name}
-                  </button>
-                ))
-              )}
-            </PopoverContent>
-          </Popover>
+        {emptyState ? (
+          <div className="flex h-full items-center justify-center py-3">
+            <div className="flex w-full flex-col items-center rounded-lg border border-dashed border-border/80 bg-background/40 px-4 py-8 text-center">
+              <p className="text-sm font-medium">{t(emptyState.titleKey)}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{t(emptyState.descriptionKey)}</p>
+              <div className="mt-4 w-full max-w-[12rem]">
+                {emptyState.kind === "filtered" ? (
+                  <Button className="w-full" onClick={onResetFilters}>
+                    {t(emptyState.actionLabelKey)}
+                  </Button>
+                ) : isChat ? (
+                  renderChatAction("w-full justify-center")
+                ) : (
+                  <AddCard listId={list.id} existingCards={cards} />
+                )}
+              </div>
+            </div>
+          </div>
         ) : (
-          <AddCard listId={list.id} existingCards={cards} />
+          <div className="flex h-full flex-col gap-2 pb-2">
+            {filteredCards.map((card, cardIndex) => (
+              <CardItem key={card.id} card={card} index={cardIndex} />
+            ))}
+          </div>
         )}
       </div>
+      {!emptyState && (
+        <div className="p-2">
+          {isChat ? renderChatAction() : <AddCard listId={list.id} existingCards={cards} />}
+        </div>
+      )}
       <ConfirmDialog
         open={confirmArchive}
         onOpenChange={setConfirmArchive}
