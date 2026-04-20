@@ -19,7 +19,6 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/react";
 import { PointerActivationConstraints } from "@dnd-kit/dom";
-import { isSortable } from "@dnd-kit/react/sortable";
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui";
@@ -98,13 +97,16 @@ export default function BoardPage() {
     const targetData = target.data as DragData | undefined;
 
     if (sourceData?.type === "list") {
-      if (!isSortable(source)) return;
-      const desiredIndex = source.index;
+      if (targetData?.type !== "list") return;
+      const sourceListId = sourceData.list.id;
+      const targetListId = targetData.list.id;
+      if (sourceListId === targetListId) return;
       queryClient.setQueriesData<List[]>({ queryKey: ["lists"] }, (old) => {
         if (!old) return old;
-        const currentIndex = old.findIndex((l) => l.id === sourceData.list.id);
-        if (currentIndex === -1 || currentIndex === desiredIndex) return old;
-        return arrayMove(old, currentIndex, desiredIndex);
+        const sourceIndex = old.findIndex((l) => l.id === sourceListId);
+        const targetIndex = old.findIndex((l) => l.id === targetListId);
+        if (sourceIndex === -1 || targetIndex === -1) return old;
+        return arrayMove(old, sourceIndex, targetIndex);
       });
       return;
     }
@@ -241,9 +243,16 @@ export default function BoardPage() {
                 <CardContent card={activeCard} isDragOverlay />
               </div>
             ) : activeList ? (
-              <div className="flex h-full w-72 shrink-0 flex-col rounded-[8px] border border-[#1c1d1f] bg-[#141516] shadow-2xl">
+              <div className="flex h-full w-72 shrink-0 flex-col overflow-hidden rounded-[8px] border border-[#1c1d1f] bg-[#141516] shadow-2xl">
                 <div className="flex items-center gap-2 px-3 py-2 font-medium">
                   {activeList.name}
+                </div>
+                <div className="min-h-0 flex-1 overflow-hidden px-2">
+                  <div className="flex flex-col gap-2 pb-2">
+                    {getCards(activeList.id).map((card) => (
+                      <CardContent key={card.id} card={card} />
+                    ))}
+                  </div>
                 </div>
               </div>
             ) : null}
