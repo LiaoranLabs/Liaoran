@@ -10,10 +10,14 @@ import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { SORTABLE_PLUGINS } from "@/components/board/dnd";
 import { useParams } from "react-router";
-import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, CheckSquare } from "lucide-react";
+import { AlertTriangle, Bot, Clock, Calendar, Link2, MessageSquare, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
-import { isCardDragDisabled } from "./card-item.helpers";
+import {
+  BOARD_STATUS_LABEL_KEYS,
+  getBoardCardTypeLabelKey,
+  isCardDragDisabled,
+} from "./card-item.helpers";
 
 function parseJsonArray(value: string | null | undefined): string[] {
   if (!value) return [];
@@ -172,22 +176,13 @@ function hasUnreadComments(
   return new Date(card.latestCommentAt).getTime() > new Date(lastReadAt).getTime();
 }
 
-const STATUS_STYLE_KEYS = {
-  draft: "board.status.draft",
-  ready: "board.status.ready",
-  in_progress: "board.status.in_progress",
-  discussion: "board.status.discussion",
-  blocked: "board.status.blocked",
-  done: "board.status.done",
-} as const;
-
-const STATUS_DOT_STYLES: Record<string, string> = {
-  draft: "bg-[#62666d]",
-  ready: "bg-[#5e6ad2]",
-  in_progress: "bg-amber-500 animate-pulse",
-  discussion: "bg-violet-500 animate-pulse",
-  blocked: "bg-red-500 animate-pulse",
-  done: "bg-[#10b981]",
+const STATUS_BADGE_STYLES: Record<string, string> = {
+  draft: "border-white/10 bg-white/[0.05] text-[#c2c7cf]",
+  ready: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  discussion: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
+  done: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
 };
 
 export function CardContent({
@@ -211,62 +206,58 @@ export function CardContent({
   const agentError = failedInfo?.error;
   const checklistItems = parseChecklist(card.checklist);
   const isArchived = !!card.archivedAt;
-  const statusKey = STATUS_STYLE_KEYS[card.status as keyof typeof STATUS_STYLE_KEYS] ?? "board.status.draft";
+  const statusKey = BOARD_STATUS_LABEL_KEYS[card.status as keyof typeof BOARD_STATUS_LABEL_KEYS] ?? "board.status.draft";
+  const typeKey = getBoardCardTypeLabelKey(card.kind);
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
+  const hasMembers = (card.memberIds?.length ?? 0) > 0;
 
   return (
     <div
       data-card-id={card.id}
-      className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${isArchived ? "border-dashed opacity-40 bg-[#0f1011]" : ""}`}
+      className={`rounded-[7px] border border-white/[0.06] bg-[#141516] p-2.5 ${isDragOverlay ? "cursor-grabbing rotate-[2deg] scale-[1.02] shadow-2xl shadow-black/50 ring-1 ring-primary/30" : "cursor-pointer transition-all duration-[400ms] [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] hover:bg-[#1c1d1f] hover:border-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 active:scale-[0.98]"} ${agentError ? "border-red-500/40" : isAgentRunning ? "border-amber-500/40" : isAgentPending ? "border-[#5e6ad2]/30" : ""} ${isArchived ? "border-dashed bg-[#101112]" : ""}`}
     >
-      <div className="flex items-start gap-2">
-        <p className={`line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0] ${isArchived ? "line-through decoration-muted-foreground/60" : ""}`}>{card.name}</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span
+          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_BADGE_STYLES[card.status ?? "draft"] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
+          title={t(statusKey)}
+        >
+          {t(statusKey)}
+        </span>
+        <span className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-[#cfd4dc]">
+          {t(typeKey)}
+        </span>
         {unreadComments && (
           <span
-            className="mt-0.5 inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ring-2 ring-[#141516] shadow-[0_0_0_1px_rgba(239,68,68,0.35)]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-300"
             title={t("board.unreadComments")}
             aria-label={t("board.unreadComments")}
-          />
-        )}
-      </div>
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <span
-          className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT_STYLES[card.status ?? "draft"] ?? "bg-zinc-500"}`}
-          title={t(statusKey)}
-        />
-        {card.kind === "execution" && (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-            {t("board.execution")}
+          >
+            <MessageSquare className="h-3 w-3" />
+            {t("board.unreadComments")}
           </span>
         )}
         {isAgentPending && !isAgentRunning && (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-500" title={t("board.agentQueued")}>
-            <Clock className="h-2.5 w-2.5" /> {t("board.agentQueued")}
-          </span>
-        )}
-        {agentError && (
-          <span className="flex shrink-0 items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-500" title={agentError}>
-            <AlertTriangle className="h-2.5 w-2.5" />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300" title={t("board.agentQueued")}>
+            <Clock className="h-3 w-3" /> {t("board.agentQueued")}
           </span>
         )}
         {isArchived && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-muted-foreground/50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-dashed border-muted-foreground/50 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
             {t("board.archived")}
           </span>
         )}
-        <CardMembers
-          memberIds={card.memberIds ?? []}
-          activeAgentId={isAgentRunning ? card.assigneeId : null}
-        />
+      </div>
+
+      <div className="mt-2 flex items-start gap-2">
+        <p className={`line-clamp-2 flex-1 text-sm font-[510] leading-[1.4] text-[#d0d6e0] ${isArchived ? "line-through decoration-muted-foreground/60" : ""}`}>{card.name}</p>
       </div>
 
       {card.status === "blocked" && card.blockerReason && (
-        <p className="mt-1 line-clamp-2 text-[11px] text-red-400">{card.blockerReason}</p>
+        <p className="mt-1.5 line-clamp-2 text-[11px] font-medium text-red-400">{card.blockerReason}</p>
       )}
 
       {agentError && (
-        <div className="mt-1 flex items-start gap-1.5">
+        <div className="mt-1.5 flex items-start gap-1.5">
           <p className="flex-1 line-clamp-2 text-[11px] text-red-400">{t("board.agentFailed")} {agentError}</p>
           {failedInfo?.agentId && (
             <button
@@ -284,6 +275,17 @@ export function CardContent({
         </div>
       )}
 
+      {hasMembers && (
+        <div className="mt-1.5">
+          <CardMembers
+            memberIds={card.memberIds ?? []}
+            activeAgentId={isAgentRunning ? card.assigneeId : null}
+          />
+        </div>
+      )}
+
+      {card.kind !== "chat" && <CardChecklist card={card} items={checklistItems} />}
+
       {(blockedByIds.length > 0 || blocksIds.length > 0) && (
         <div className="mt-1.5 flex items-center gap-2 text-[10px] text-muted-foreground">
           <Link2 className="h-3 w-3" />
@@ -297,7 +299,6 @@ export function CardContent({
       )}
 
       <CardLabels cardId={card.id} />
-      <CardChecklist card={card} items={checklistItems} />
 
       {card.dueDate && (
         <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">

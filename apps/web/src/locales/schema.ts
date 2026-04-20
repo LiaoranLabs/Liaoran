@@ -158,6 +158,8 @@ export const messageKeys = [
   "board.openAgentLog",
   "board.noComments",
   "board.log",
+  "board.cardKind.chat",
+  "board.cardKind.task",
   "board.execution",
   "board.agentQueued",
   "board.archived",

@@ -23,6 +23,8 @@ import type { BoardCardFilters } from "@/stores/ui";
 import { Archive, MoreHorizontal, Search, SlidersHorizontal, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 
+import { BOARD_STATUS_LABEL_KEYS } from "./card-item.helpers";
+
 const BOARD_STATUS_FILTERS = [
   "all",
   "draft",
@@ -32,15 +34,6 @@ const BOARD_STATUS_FILTERS = [
   "blocked",
   "done",
 ] as const;
-
-const BOARD_STATUS_LABEL_KEYS = {
-  draft: "board.status.draft",
-  ready: "board.status.ready",
-  in_progress: "board.status.in_progress",
-  discussion: "board.status.discussion",
-  blocked: "board.status.blocked",
-  done: "board.status.done",
-} as const;
 
 type BoardStatusFilter = Exclude<(typeof BOARD_STATUS_FILTERS)[number], "all">;
 

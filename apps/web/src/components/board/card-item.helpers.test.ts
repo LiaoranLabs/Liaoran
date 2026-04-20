@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOARD_STATUS_LABEL_KEYS,
   filterCardsForBoard,
   getBoardCardSearchTexts,
+  getBoardCardTypeLabelKey,
   isCardDragDisabled,
   matchesBoardCardFilters,
 } from "./card-item.helpers";
@@ -19,12 +21,13 @@ describe("card item helpers", () => {
     expect(isCardDragDisabled({ kind: "execution", status: "draft" })).toBe(false);
   });
 
-  it("builds searchable card text from status, checklist, labels, and assignee", () => {
+  it("builds searchable card text from action-first status, type, checklist, labels, and assignee", () => {
     expect(
       getBoardCardSearchTexts(
         {
           name: "Ship filter UI",
           description: "Board search follow-up",
+          kind: "execution",
           status: "in_progress",
           checklist: JSON.stringify([{ id: "1", text: "Verify label search", done: false }]),
         },
@@ -36,8 +39,11 @@ describe("card item helpers", () => {
     ).toEqual([
       "Ship filter UI",
       "Board search follow-up",
+      "execution",
+      "task",
       "in_progress",
       "in progress",
+      "running",
       "Board Bot",
       "Verify label search",
       "frontend",
@@ -49,6 +55,7 @@ describe("card item helpers", () => {
     const card = {
       name: "Ship filter UI",
       description: null,
+      kind: "execution" as const,
       status: "in_progress" as const,
       assigneeId: "agent-1",
       checklist: JSON.stringify([{ id: "1", text: "Verify label search", done: false }]),
@@ -76,7 +83,10 @@ describe("card item helpers", () => {
       ),
     ).toBe(true);
     expect(
-      matchesBoardCardFilters(card, { search: "in progress", status: "all", assigneeId: "all" }),
+      matchesBoardCardFilters(card, { search: "running", status: "all", assigneeId: "all" }),
+    ).toBe(true);
+    expect(
+      matchesBoardCardFilters(card, { search: "task", status: "all", assigneeId: "all" }),
     ).toBe(true);
   });
 
@@ -84,6 +94,7 @@ describe("card item helpers", () => {
     const card = {
       name: "Topic planner",
       description: "Weekly review",
+      kind: "chat" as const,
       status: "ready" as const,
       assigneeId: "agent-1",
       checklist: JSON.stringify([{ id: "1", text: "Confirm roadmap", done: false }]),
@@ -92,7 +103,7 @@ describe("card item helpers", () => {
     expect(
       matchesBoardCardFilters(
         card,
-        { search: "agent topic urgent roadmap", status: "all", assigneeId: "all" },
+        { search: "agent topic urgent roadmap chat", status: "all", assigneeId: "all" },
         {
           assigneeName: "Agent Smith",
           labelNames: ["urgent"],
@@ -112,12 +123,27 @@ describe("card item helpers", () => {
     ).toBe(false);
   });
 
+  it("maps workflow statuses and card kinds to shared board label keys", () => {
+    expect(BOARD_STATUS_LABEL_KEYS).toEqual({
+      draft: "board.status.draft",
+      ready: "board.status.ready",
+      in_progress: "board.status.in_progress",
+      discussion: "board.status.discussion",
+      blocked: "board.status.blocked",
+      done: "board.status.done",
+    });
+    expect(getBoardCardTypeLabelKey("chat")).toBe("board.cardKind.chat");
+    expect(getBoardCardTypeLabelKey("work")).toBe("board.cardKind.task");
+    expect(getBoardCardTypeLabelKey("execution")).toBe("board.cardKind.task");
+  });
+
   it("filters a card list with per-card search data", () => {
     const cards = [
       {
         id: "1",
         name: "Backend",
         description: null,
+        kind: "work" as const,
         status: "ready" as const,
         assigneeId: "agent-1",
         checklist: null,
@@ -126,6 +152,7 @@ describe("card item helpers", () => {
         id: "2",
         name: "Frontend",
         description: null,
+        kind: "chat" as const,
         status: "done" as const,
         assigneeId: "agent-2",
         checklist: null,
@@ -145,6 +172,7 @@ describe("card item helpers", () => {
         id: "1",
         name: "Backend",
         description: null,
+        kind: "work" as const,
         status: "ready" as const,
         assigneeId: "agent-1",
         checklist: null,
@@ -153,6 +181,7 @@ describe("card item helpers", () => {
         id: "2",
         name: "Frontend",
         description: null,
+        kind: "chat" as const,
         status: "done" as const,
         assigneeId: null,
         checklist: null,
