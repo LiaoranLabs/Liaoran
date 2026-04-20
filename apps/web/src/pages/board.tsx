@@ -137,14 +137,41 @@ export default function BoardPage() {
     }
 
     const sourceListId = movedRef.current?.listId ?? card.listId;
+    const sourceCards = getCardsForList(sourceListId);
+    const sourceIndex = sourceCards.findIndex((c) => c.id === card.id);
 
-    if (sourceListId === targetListId) return;
+    let newPosition: number;
+    if (sourceListId === targetListId) {
+      if (!overCardInList) return;
+      const overIndex = sourceCards.findIndex((c) => c.id === overCardInList.id);
+      if (overIndex === -1 || overIndex === sourceIndex) return;
+      const movingDown = sourceIndex < overIndex;
+      const targetCards = sourceCards.filter((c) => c.id !== card.id);
+      const targetIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
+      const before = movingDown
+        ? targetCards[targetIndex]?.position ?? null
+        : targetCards[targetIndex - 1]?.position ?? null;
+      const after = movingDown
+        ? targetCards[targetIndex + 1]?.position ?? null
+        : targetCards[targetIndex]?.position ?? null;
+      newPosition = getPositionBetween(before, after);
+
+      queryClient.setQueryData<CardWithMembers[]>(
+        ["cards", { listId: sourceListId, includeArchived: showArchived }],
+        (old) =>
+          (old ?? [])
+            .map((c) => (c.id === card.id ? { ...c, position: newPosition } : c))
+            .sort((a, b) => a.position - b.position)
+      );
+
+      movedRef.current = { cardId: card.id, listId: sourceListId, position: newPosition };
+      return;
+    }
 
     const targetCards = getCardsForList(targetListId).filter(
       (c) => c.id !== card.id
     );
 
-    let newPosition: number;
     if (overCardInList) {
       const overIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
       const before = targetCards[overIndex - 1]?.position ?? null;
