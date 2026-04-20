@@ -7,8 +7,7 @@ import { useProjectUsers } from "@/hooks/use-users";
 import { useUiStore } from "@/stores/ui";
 import { useSession } from "@/lib/auth";
 import { useAgentLogStore } from "@/stores/agent-logs";
-import { defaultAnimateLayoutChanges, useSortable, type AnimateLayoutChanges } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { useSortable } from "@dnd-kit/react/sortable";
 import { useParams } from "react-router";
 import { AlertTriangle, Bot, Clock, Calendar, Link2, RotateCw, CheckSquare } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -171,9 +170,6 @@ function hasUnreadComments(
   return new Date(card.latestCommentAt).getTime() > new Date(lastReadAt).getTime();
 }
 
-const animateLayoutChanges: AnimateLayoutChanges = (args) =>
-  defaultAnimateLayoutChanges({ ...args, wasDragging: true });
-
 const STATUS_STYLE_KEYS = {
   draft: "board.status.draft",
   ready: "board.status.ready",
@@ -312,35 +308,23 @@ export function CardContent({
   );
 }
 
-export function CardItem({ card }: { card: CardWithMembers }) {
+export function CardItem({ card, index }: { card: CardWithMembers; index: number }) {
   const openCardDetail = useUiStore((s) => s.openCardDetail);
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({
+  const { ref, isDragging } = useSortable({
     id: card.id,
+    index,
+    type: "card",
+    accept: "card",
+    group: card.listId,
     data: { type: "card", card },
     disabled: card.status === "in_progress",
-    animateLayoutChanges,
   });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
+      ref={ref}
+      style={{ opacity: isDragging ? 0.5 : 1 }}
       role="button"
       tabIndex={0}
       onClick={() => openCardDetail(card.id)}

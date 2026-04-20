@@ -13,30 +13,34 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { useDroppable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
+import { useDroppable } from "@dnd-kit/react";
+import { useSortable } from "@dnd-kit/react/sortable";
+import { CollisionPriority } from "@dnd-kit/abstract";
+import { LIST_GROUP } from "@/components/board/dnd";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Archive, Bot, MessageSquare, MoreHorizontal, Pencil } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 
-export function ListColumn({ list, includeArchived = false }: { list: List; includeArchived?: boolean }) {
+export function ListColumn({
+  list,
+  index,
+  includeArchived = false,
+}: {
+  list: List;
+  index: number;
+  includeArchived?: boolean;
+}) {
   const { projectId } = useParams();
   const { t } = useI18n();
   const { data: cards = [] } = useCards(list.id, includeArchived);
-  const cardIds = useMemo(() => cards.map((c) => c.id), [cards]);
   const updateList = useUpdateList();
   const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
@@ -45,27 +49,26 @@ export function ListColumn({ list, includeArchived = false }: { list: List; incl
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [chatPopoverOpen, setChatPopoverOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
   const isChat = list.kind === "chat";
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef: setSortableRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: list.id, data: { type: "list", list } });
-
-  const { setNodeRef: setDroppableRef, isOver } = useDroppable({
-    id: `list-drop-${list.id}`,
+  const { ref: setSortableRef, isDragging } = useSortable({
+    id: list.id,
+    index,
+    type: "list",
+    accept: "list",
+    group: LIST_GROUP,
+    handle: handleRef,
     data: { type: "list", list },
   });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
+  const { ref: setDroppableRef, isDropTarget: isOver } = useDroppable({
+    id: `list-drop-${list.id}`,
+    type: "list",
+    accept: "card",
+    collisionPriority: CollisionPriority.Low,
+    data: { type: "list", list },
+  });
 
   useEffect(() => {
     if (!editing) return;
@@ -113,8 +116,7 @@ export function ListColumn({ list, includeArchived = false }: { list: List; incl
   return (
     <div
       ref={setSortableRef}
-      style={style}
-      className={`flex h-full w-72 shrink-0 flex-col rounded-[8px] border border-[#1c1d1f] bg-[#141516] ${list.archivedAt ? "opacity-50" : ""}`}
+      className={`flex h-full w-72 shrink-0 flex-col rounded-[8px] border border-[#1c1d1f] bg-[#141516] ${list.archivedAt ? "opacity-50" : ""} ${isDragging ? "opacity-50" : ""}`}
     >
       <div className="flex items-center gap-1 px-3 py-2">
         {editing ? (
@@ -131,8 +133,7 @@ export function ListColumn({ list, includeArchived = false }: { list: List; incl
           />
         ) : (
           <div
-            {...attributes}
-            {...listeners}
+            ref={handleRef}
             className="flex flex-1 cursor-grab items-center gap-2 font-medium"
             onDoubleClick={startEditing}
           >
@@ -176,16 +177,11 @@ export function ListColumn({ list, includeArchived = false }: { list: List; incl
           ref={setDroppableRef}
           className={`rounded transition-all duration-200 ${isOver ? "bg-primary/10 ring-1 ring-primary/20" : ""}`}
         >
-          <SortableContext
-            items={cardIds}
-            strategy={verticalListSortingStrategy}
-          >
-            <div className="flex flex-col gap-2 pb-2" style={{ minHeight: 20 }}>
-              {cards.map((card) => (
-                <CardItem key={card.id} card={card} />
-              ))}
-            </div>
-          </SortableContext>
+          <div className="flex flex-col gap-2 pb-2" style={{ minHeight: 20 }}>
+            {cards.map((card, cardIndex) => (
+              <CardItem key={card.id} card={card} index={cardIndex} />
+            ))}
+          </div>
         </div>
       </div>
       <div className="p-2">

@@ -9,36 +9,28 @@ import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
-import { getPositionBetween, POSITION_GAP, type List } from "@liaoran/shared";
+import { getPositionBetween, POSITION_GAP, type Card, type List } from "@liaoran/shared";
 import {
-  DndContext,
+  DragDropProvider,
   DragOverlay,
-  MeasuringStrategy,
-  MouseSensor,
-  TouchSensor,
-  pointerWithin,
-  useSensor,
-  useSensors,
+  PointerSensor,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
-  type MeasuringConfiguration,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  horizontalListSortingStrategy,
-} from "@dnd-kit/sortable";
+} from "@dnd-kit/react";
+import { PointerActivationConstraints } from "@dnd-kit/dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUiStore } from "@/stores/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
-const MOUSE_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
-const TOUCH_SENSOR_OPTIONS = { activationConstraint: { delay: 250, tolerance: 5 } };
-const MEASURING: MeasuringConfiguration = {
-  droppable: { strategy: MeasuringStrategy.Always },
-};
+const POINTER_SENSOR = PointerSensor.configure({
+  activationConstraints: (event) =>
+    event.pointerType === "touch"
+      ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })]
+      : [new PointerActivationConstraints.Distance({ value: 5 })],
+});
 
 export default function BoardPage() {
   const { projectId, boardId } = useParams();
@@ -48,7 +40,6 @@ export default function BoardPage() {
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
-  const listIds = useMemo(() => lists.map((list) => list.id), [lists]);
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
@@ -56,11 +47,6 @@ export default function BoardPage() {
   const [activeList, setActiveList] = useState<List | null>(null);
   const movedRef = useRef<{ cardId: string; listId: string; position: number } | null>(null);
   const movedListRef = useRef<{ listId: string; position: number } | null>(null);
-
-  const sensors = useSensors(
-    useSensor(MouseSensor, MOUSE_SENSOR_OPTIONS),
-    useSensor(TouchSensor, TOUCH_SENSOR_OPTIONS)
-  );
 
   useEffect(() => {
     if (boardId) {
@@ -74,10 +60,10 @@ export default function BoardPage() {
   }
 
   function handleDragStart(event: DragStartEvent) {
-    const data = event.active.data.current;
-    if (data?.type === "card") {
+    const data = event.operation.source?.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
+    if (data?.type === "card" && data.card) {
       setActiveCard(data.card);
-    } else if (data?.type === "list") {
+    } else if (data?.type === "list" && data.list) {
       setActiveList(data.list);
     }
     movedRef.current = null;
@@ -85,19 +71,19 @@ export default function BoardPage() {
   }
 
   function handleDragOver(event: DragOverEvent) {
-    const { active, over } = event;
-    if (!over) return;
+    const { source, target } = event.operation;
+    if (!source || !target) return;
 
-    const activeData = active.data.current;
-    const overData = over.data.current;
-    if (!activeData) return;
+    const sourceData = source.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
+    const targetData = target.data as { type?: string; card?: Card; list?: List } | undefined;
+    if (!sourceData) return;
 
-    if (activeData.type === "list") {
-      if (!overData || overData.type !== "list") return;
-      if (active.id === over.id) return;
+    if (sourceData.type === "list") {
+      if (!targetData || targetData.type !== "list" || !targetData.list || !sourceData.list) return;
+      if (source.id === target.id) return;
 
-      const activeList = activeData.list;
-      const overList = overData.list;
+      const activeList = sourceData.list;
+      const overList = targetData.list;
       const oldIndex = lists.findIndex((l) => l.id === activeList.id);
       const overIdx = lists.findIndex((l) => l.id === overList.id);
       if (oldIndex === -1 || overIdx === -1 || oldIndex === overIdx) return;
@@ -125,18 +111,18 @@ export default function BoardPage() {
       return;
     }
 
-    if (activeData.type !== "card") return;
+    if (sourceData.type !== "card" || !sourceData.card) return;
 
-    const card: CardWithMembers = activeData.card;
+    const card: CardWithMembers = sourceData.card;
 
     let targetListId: string | null = null;
     let overCardInList: Card | null = null;
 
-    if (overData?.type === "card") {
-      targetListId = overData.card.listId;
-      overCardInList = overData.card;
-    } else if (overData?.type === "list") {
-      targetListId = overData.list.id;
+    if (targetData?.type === "card" && targetData.card) {
+      targetListId = targetData.card.listId;
+      overCardInList = targetData.card;
+    } else if (targetData?.type === "list" && targetData.list) {
+      targetListId = targetData.list.id;
     }
 
     if (!targetListId) return;
@@ -161,14 +147,8 @@ export default function BoardPage() {
     let newPosition: number;
     if (overCardInList) {
       const overIndex = targetCards.findIndex((c) => c.id === overCardInList.id);
-      const translated = active.rect.current.translated;
-      const isBelowOverItem =
-        translated != null &&
-        translated.top > over.rect.top + over.rect.height;
-      const insertIdx = overIndex + (isBelowOverItem ? 1 : 0);
-
-      const before = targetCards[insertIdx - 1]?.position ?? null;
-      const after = targetCards[insertIdx]?.position ?? null;
+      const before = targetCards[overIndex - 1]?.position ?? null;
+      const after = targetCards[overIndex]?.position ?? null;
       newPosition = getPositionBetween(before, after);
     } else {
       const lastCard = targetCards[targetCards.length - 1];
@@ -191,20 +171,22 @@ export default function BoardPage() {
   }
 
   function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
+    const { source, target } = event.operation;
     setActiveCard(null);
     setActiveList(null);
 
-    if (!over) {
+    if (event.canceled || !target) {
       movedRef.current = null;
+      movedListRef.current = null;
       queryClient.invalidateQueries({ queryKey: ["cards"] });
+      queryClient.invalidateQueries({ queryKey: ["lists"] });
       return;
     }
 
-    const activeData = active.data.current;
-    if (!activeData) return;
+    const sourceData = source?.data as { type?: string; card?: CardWithMembers; list?: List } | undefined;
+    if (!sourceData) return;
 
-    if (activeData.type === "list") {
+    if (sourceData.type === "list") {
       if (movedListRef.current) {
         updateList.mutate({
           listId: movedListRef.current.listId,
@@ -215,9 +197,9 @@ export default function BoardPage() {
       return;
     }
 
-    if (activeData.type !== "card") return;
+    if (sourceData.type !== "card" || !sourceData.card) return;
 
-    const card: CardWithMembers = activeData.card;
+    const card: CardWithMembers = sourceData.card;
 
     if (movedRef.current) {
       updateCard.mutate({
@@ -229,10 +211,10 @@ export default function BoardPage() {
       return;
     }
 
-    const overData = over.data.current;
-    if (!overData) return;
+    const targetData = target.data as { type?: string; card?: Card; list?: List } | undefined;
+    if (!targetData) return;
 
-    const overCard = overData.type === "card" ? overData.card : null;
+    const overCard = targetData.type === "card" && targetData.card ? targetData.card : null;
     if (!overCard || overCard.id === card.id) return;
 
     const allCards = getCardsForList(card.listId);
@@ -304,23 +286,21 @@ export default function BoardPage() {
         onToggleArchived={toggleShowArchived}
       />
       <div className="flex min-h-0 flex-1">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={pointerWithin}
-          measuring={MEASURING}
+        <DragDropProvider
+          sensors={[POINTER_SENSOR]}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
         >
           <div className="flex flex-1 gap-3 overflow-x-auto p-4">
-            <SortableContext
-              items={listIds}
-              strategy={horizontalListSortingStrategy}
-            >
-              {lists.map((list) => (
-                <ListColumn key={list.id} list={list} includeArchived={showArchived} />
-              ))}
-            </SortableContext>
+            {lists.map((list, index) => (
+              <ListColumn
+                key={list.id}
+                list={list}
+                index={index}
+                includeArchived={showArchived}
+              />
+            ))}
             <AddList boardId={boardId!} existingLists={lists} />
           </div>
           <DragOverlay>
@@ -336,7 +316,7 @@ export default function BoardPage() {
               </div>
             ) : null}
           </DragOverlay>
-        </DndContext>
+        </DragDropProvider>
       </div>
       <CardDetailModal />
       <NewChatDialog />
