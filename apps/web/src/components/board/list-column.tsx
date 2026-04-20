@@ -173,16 +173,14 @@ export function ListColumn({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2">
-        <div
-          ref={setDroppableRef}
-          className={`rounded transition-all duration-200 ${isOver ? "bg-primary/10 ring-1 ring-primary/20" : ""}`}
-        >
-          <div className="flex flex-col gap-2 pb-2" style={{ minHeight: 20 }}>
-            {cards.map((card, cardIndex) => (
-              <CardItem key={card.id} card={card} index={cardIndex} />
-            ))}
-          </div>
+      <div
+        ref={setDroppableRef}
+        className={`min-h-0 flex-1 overflow-y-auto px-2 transition-colors duration-200 ${isOver ? "bg-primary/10 ring-1 ring-inset ring-primary/20" : ""}`}
+      >
+        <div className="flex h-full flex-col gap-2 pb-2">
+          {cards.map((card, cardIndex) => (
+            <CardItem key={card.id} card={card} index={cardIndex} />
+          ))}
         </div>
       </div>
       <div className="p-2">
