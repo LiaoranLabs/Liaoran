@@ -1221,7 +1221,3 @@ export function CardDetailModal() {
     </Dialog>
   );
 }
->
-  );
-}
-}
