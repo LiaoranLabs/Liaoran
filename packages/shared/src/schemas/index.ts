@@ -49,6 +49,13 @@ export const ProjectSchema = z.object({
 });
 export type Project = z.infer<typeof ProjectSchema>;
 
+export const AppSettingsSchema = z.object({
+  sandboxEnabled: z.boolean(),
+});
+export type AppSettings = z.infer<typeof AppSettingsSchema>;
+
+export const UpdateAppSettingsInput = AppSettingsSchema;
+
 export const ProjectWorkspaceSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),
