@@ -96,7 +96,7 @@ function ProjectItem({
           type="button"
           onClick={() => void handleCreateBoard()}
           disabled={createBoard.isPending}
-          className="shrink-0 rounded-[4px] p-1 text-[#62666d] opacity-0 transition-opacity hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] group-hover:opacity-100 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#62666d]"
+          className="shrink-0 rounded-[4px] p-1 text-[#62666d] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#62666d]"
           title={t("sidebar.newBoard")}
           aria-label={t("sidebar.newBoard")}
         >
