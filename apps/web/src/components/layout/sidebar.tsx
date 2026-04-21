@@ -13,7 +13,10 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { POSITION_GAP } from "@liaoran/shared";
+import {
+  buildSidebarCreateBoardInput,
+  getSidebarProjectSettingsHref,
+} from "./sidebar.helpers";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -61,8 +64,9 @@ function ProjectItem({
     const boards = await queryClient.ensureQueryData(
       getBoardsQueryOptions(project.id)
     );
-    const position = boards.length > 0 ? boards.length * POSITION_GAP : POSITION_GAP;
-    const board = await createBoard.mutateAsync({ projectId: project.id, position });
+    const board = await createBoard.mutateAsync(
+      buildSidebarCreateBoardInput(project.id, boards)
+    );
     navigate(`/projects/${project.id}/boards/${board.id}`);
   }
 
@@ -81,7 +85,7 @@ function ProjectItem({
           />
         </button>
         <Link
-          to={`/projects/${project.id}/settings`}
+          to={getSidebarProjectSettingsHref(project.id)}
           className={cn(
             "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[#f7f8f8]",
             currentProjectId === project.id &&
