@@ -163,7 +163,7 @@ export const CardSchema = z.object({
   description: z.string().nullable(),
   position: z.number(),
   dueDate: z.coerce.date().nullable(),
-  status: z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done"]).default("draft"),
+  status: z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done", "drop"]).default("draft"),
   assigneeId: z.string().uuid().nullable().optional(),
   checklist: z.string().nullable().optional(),
   blocks: z.string().nullable().optional(),
@@ -270,7 +270,7 @@ export const CreateCardInput = z.object({
   parentCardId: z.string().uuid().nullable().optional(),
 });
 
-export const CardStatus = z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done"]);
+export const CardStatus = z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done", "drop"]);
 export type CardStatus = z.infer<typeof CardStatus>;
 
 export const UpdateCardInput = z.object({
