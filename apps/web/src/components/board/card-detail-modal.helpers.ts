@@ -1,4 +1,4 @@
-import type { AgentTask, ChecklistItem } from "@liaoran/shared";
+import type { AgentTask, Card, ChecklistItem } from "@liaoran/shared";
 
 import type { TranslationKey } from "@/locales";
 
@@ -79,8 +79,31 @@ export function getCardMemberPickerUsers<T extends { id: string; isBot: boolean 
   );
 }
 
+function parseJsonStringArray(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function shouldShowForceRunAction(params: {
+  cardStatus: Card["status"];
+  blockedBy: string | null | undefined;
+  hasRunnableAgent: boolean;
+  isLocked: boolean;
+  staleInProgress: boolean;
+}): boolean {
+  if (params.isLocked || !params.hasRunnableAgent) return false;
+  if (params.staleInProgress || params.cardStatus === "discussion") return true;
+  if (params.cardStatus !== "ready") return false;
+  return parseJsonStringArray(params.blockedBy).length === 0;
+}
+
 export function shouldSkipDirectRunAfterForceRunPrep(params: {
-  cardStatus: string;
+  cardStatus: Card["status"];
   currentAssigneeId: string | null;
   runnableAgentId: string;
 }): boolean {

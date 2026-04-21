@@ -77,6 +77,7 @@ import {
   getCardMemberPickerUsers,
   parseChecklist,
   serializeChecklist,
+  shouldShowForceRunAction,
   shouldSkipDirectRunAfterForceRunPrep,
   shouldSubmitCardCommentShortcut,
   startChecklistItemEdit,
@@ -730,6 +731,13 @@ export function CardDetailModal() {
       : undefined;
   const botMember = members.find((u) => !!(u as { isBot?: number }).isBot);
   const runnableAgent = assignedBot ?? botMember;
+  const showForceRunAction = shouldShowForceRunAction({
+    cardStatus: card.status,
+    blockedBy: card.blockedBy,
+    hasRunnableAgent: Boolean(runnableAgent),
+    isLocked,
+    staleInProgress,
+  });
 
   async function handleSaveDescription() {
     await updateCard.mutateAsync({
@@ -770,7 +778,7 @@ export function CardDetailModal() {
   }
 
   async function handleForceRun() {
-    if (!runnableAgent) return;
+    if (!runnableAgent || !showForceRunAction) return;
     setForceRunError("");
     try {
       if (activeTask) {
@@ -960,9 +968,7 @@ export function CardDetailModal() {
           </div>
         )}
 
-        {!isLocked &&
-          runnableAgent &&
-          (card.status === "ready" || card.status === "discussion" || staleInProgress) && (
+        {showForceRunAction && (
             <div className="flex items-center justify-between gap-3 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
               <div className="min-w-0">
                 <p className="font-medium text-primary">{forceRunTitle}</p>

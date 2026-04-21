@@ -8,6 +8,7 @@ import {
   getCardMemberPickerUsers,
   parseChecklist,
   serializeChecklist,
+  shouldShowForceRunAction,
   shouldSkipDirectRunAfterForceRunPrep,
   shouldSubmitCardCommentShortcut,
   startChecklistItemEdit,
@@ -129,6 +130,76 @@ describe("card detail modal helpers", () => {
         { id: "bot-1", name: "Planner Bot", isBot: true, role: "agent" },
         { id: "bot-2", name: "Reviewer Bot", isBot: true, role: "agent" },
       ]);
+    });
+  });
+
+  describe("shouldShowForceRunAction", () => {
+    it("shows force-run for ready cards with no dependency blockers", () => {
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "ready",
+          blockedBy: null,
+          hasRunnableAgent: true,
+          isLocked: false,
+          staleInProgress: false,
+        }),
+      ).toBe(true);
+    });
+
+    it("hides force-run for ready cards that are still blocked by dependencies", () => {
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "ready",
+          blockedBy: JSON.stringify(["dep-1"]),
+          hasRunnableAgent: true,
+          isLocked: false,
+          staleInProgress: false,
+        }),
+      ).toBe(false);
+    });
+
+    it("still shows force-run for discussion and stale in-progress cards", () => {
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "discussion",
+          blockedBy: JSON.stringify(["dep-1"]),
+          hasRunnableAgent: true,
+          isLocked: false,
+          staleInProgress: false,
+        }),
+      ).toBe(true);
+
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "in_progress",
+          blockedBy: JSON.stringify(["dep-1"]),
+          hasRunnableAgent: true,
+          isLocked: false,
+          staleInProgress: true,
+        }),
+      ).toBe(true);
+    });
+
+    it("hides force-run when there is no runnable agent or the card is locked", () => {
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "ready",
+          blockedBy: null,
+          hasRunnableAgent: false,
+          isLocked: false,
+          staleInProgress: false,
+        }),
+      ).toBe(false);
+
+      expect(
+        shouldShowForceRunAction({
+          cardStatus: "ready",
+          blockedBy: null,
+          hasRunnableAgent: true,
+          isLocked: true,
+          staleInProgress: false,
+        }),
+      ).toBe(false);
     });
   });
 
