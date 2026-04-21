@@ -12,14 +12,16 @@ function getTypeRank(entry: AgentStepLog): number {
   switch (entry.type) {
     case "tool_call":
       return 0;
-    case "text":
+    case "thinking":
       return 1;
-    case "error":
+    case "text":
       return 2;
-    case "tool_result":
+    case "error":
       return 3;
-    default:
+    case "tool_result":
       return 4;
+    default:
+      return 5;
   }
 }
 

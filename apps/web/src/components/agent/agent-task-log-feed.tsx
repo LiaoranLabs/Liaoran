@@ -11,7 +11,13 @@ import {
 } from "@/components/agent/tools/index";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
+import {
+  useAgentTaskLogs,
+  useAgentTaskTranscript,
+  useStopAgentTask,
+  type AgentStepLog,
+  type AgentTranscriptEntry,
+} from "@/hooks/use-agents";
 import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useSkillSlashMenu } from "@/components/board/skill-slash-menu";
@@ -124,6 +130,39 @@ function ToolCallBlock({
   );
 }
 
+function ThinkingLine({ entry }: { entry: AgentStepLog }) {
+  const ts = formatTimestamp(entry.timestamp);
+  const [expanded, setExpanded] = useState(false);
+  const text = entry.text ?? "";
+  const firstLine = text.split("\n")[0] ?? "";
+  const hasMore = text.includes("\n") || firstLine.length < text.length;
+
+  return (
+    <div className="mt-2 flex items-baseline gap-2 border-l-2 border-violet-500/25 pl-3 text-violet-300/80">
+      <span className="select-none text-zinc-600">{ts}</span>
+      <span className="shrink-0 select-none text-[10px] uppercase tracking-[0.18em] text-violet-400/70">
+        thinking
+      </span>
+      <div className="min-w-0 flex-1">
+        {expanded ? (
+          <pre className="whitespace-pre-wrap break-words text-violet-300/80">{text}</pre>
+        ) : (
+          <div className="truncate italic text-violet-300/60">{firstLine || "(thinking)"}</div>
+        )}
+        {hasMore ? (
+          <button
+            type="button"
+            className="mt-0.5 cursor-pointer text-[11px] uppercase tracking-wider text-violet-400/60 hover:text-violet-300"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? "collapse" : "expand"}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function TerminalLine({ entry }: { entry: AgentStepLog }) {
   const ts = formatTimestamp(entry.timestamp);
 
@@ -134,6 +173,10 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
         <span className="whitespace-pre-wrap text-yellow-300/90">{entry.text}</span>
       </div>
     );
+  }
+
+  if (entry.type === "thinking") {
+    return <ThinkingLine entry={entry} />;
   }
 
   if (entry.type === "error") {
@@ -147,6 +190,85 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
   }
 
   return null;
+}
+
+function stringifyContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object") {
+          const record = part as Record<string, unknown>;
+          if (typeof record.text === "string") return record.text;
+          if (typeof record.thinking === "string") return record.thinking;
+          if (record.type === "toolCall") {
+            return `[toolCall] ${String(record.name ?? "")} ${JSON.stringify(record.arguments ?? {})}`;
+          }
+        }
+        return JSON.stringify(part);
+      })
+      .filter(Boolean)
+      .join("\n");
+  }
+  if (content === undefined || content === null) return "";
+  return JSON.stringify(content, null, 2);
+}
+
+function transcriptLabel(entry: AgentTranscriptEntry): string {
+  if (entry.role === "system") return "System prompt";
+  if (entry.role === "user") return "LLM input";
+  if (entry.role === "assistant") return "LLM output";
+  if (entry.role === "toolResult") return `Tool output${entry.message.toolName ? `: ${entry.message.toolName}` : ""}`;
+  return entry.role;
+}
+
+function TranscriptEntryBlock({ entry }: { entry: AgentTranscriptEntry }) {
+  const content = stringifyContent(entry.message.content);
+  const usage = entry.usage
+    ? `input ${entry.usage.input} · output ${entry.usage.output} · cache ${entry.usage.cacheRead} · $${entry.usage.cost.toFixed(4)}`
+    : null;
+  const tone =
+    entry.role === "assistant"
+      ? "border-emerald-500/20 bg-emerald-500/[0.03]"
+      : entry.role === "toolResult"
+        ? "border-blue-500/20 bg-blue-500/[0.03]"
+        : "border-amber-500/20 bg-amber-500/[0.03]";
+
+  return (
+    <div className={`rounded-md border p-3 ${tone}`}>
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-zinc-500">
+        <span>{formatTimestamp(entry.ts)}</span>
+        <span>#{entry.seq}</span>
+        <span>{transcriptLabel(entry)}</span>
+        {usage && <span className="normal-case tracking-normal text-zinc-600">{usage}</span>}
+      </div>
+      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-300">
+        {content || "(empty)"}
+      </pre>
+    </div>
+  );
+}
+
+function TranscriptPanel({ taskId }: { taskId: string }) {
+  const { data, isLoading } = useAgentTaskTranscript(taskId);
+  const entries = data?.transcript ?? [];
+
+  if (isLoading) {
+    return <div className="mt-3 rounded-md border border-zinc-800 p-3 text-xs text-zinc-500">Loading LLM transcript...</div>;
+  }
+
+  if (entries.length === 0) {
+    return <div className="mt-3 rounded-md border border-zinc-800 p-3 text-xs text-zinc-500">No LLM transcript recorded yet.</div>;
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      {entries.map((entry) => (
+        <TranscriptEntryBlock key={`${entry.seq}-${entry.ts}`} entry={entry} />
+      ))}
+    </div>
+  );
 }
 
 function UserMessageLine({ text, timestamp }: { text: string; timestamp: string }) {
@@ -190,6 +312,7 @@ export function AgentTaskLogFeed({
   const [inputValue, setInputValue] = useState("");
   const [userMessages, setUserMessages] = useState<Array<{ text: string; timestamp: string }>>([]);
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
 
   const { data: taskData } = useAgentTaskLogs(taskId);
   const storedLogs = taskData?.logs;
@@ -267,12 +390,25 @@ export function AgentTaskLogFeed({
 
   return (
     <div className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}>
+      <div className="flex shrink-0 items-center justify-end border-b border-zinc-800 bg-[#0c0c14] px-4 py-2">
+        <Button
+          type="button"
+          variant={showTranscript ? "secondary" : "ghost"}
+          size="xs"
+          className="font-mono"
+          onClick={() => setShowTranscript((value) => !value)}
+        >
+          {showTranscript ? "Hide LLM I/O" : "Show LLM I/O"}
+        </Button>
+      </div>
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto bg-[#09090f] px-4 py-3 font-mono text-[13px] leading-[1.6]"
       >
-        {logs.length === 0 && userMessages.length === 0 ? (
+        {showTranscript ? (
+          <TranscriptPanel taskId={taskId} />
+        ) : logs.length === 0 && userMessages.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
             <div className="text-center">
               <Terminal className="mx-auto mb-3 h-10 w-10 text-zinc-700" />

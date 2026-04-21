@@ -158,12 +158,32 @@ export interface AgentTask {
 
 export interface AgentStepLog {
   step: number;
-  type: "tool_call" | "tool_result" | "text" | "error";
+  type: "tool_call" | "tool_result" | "text" | "thinking" | "error";
   toolName?: string;
   args?: Record<string, unknown>;
   result?: string;
   text?: string;
   timestamp: string;
+}
+
+export interface AgentTranscriptEntry {
+  seq: number;
+  ts: string;
+  role: "system" | "user" | "assistant" | "toolResult" | "compaction";
+  message: {
+    role: string;
+    content?: unknown;
+    toolName?: string;
+    [key: string]: unknown;
+  };
+  usage?: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+    totalTokens: number;
+    cost: number;
+  };
 }
 
 export function useAgentTaskLogs(taskId: string) {
@@ -173,6 +193,16 @@ export function useAgentTaskLogs(taskId: string) {
       api.get<AgentTask & { logs: AgentStepLog[] }>(`/agents/tasks/${taskId}`),
     enabled: !!taskId,
     refetchInterval: 3000,
+  });
+}
+
+export function useAgentTaskTranscript(taskId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["agent-task-transcript", taskId],
+    queryFn: () =>
+      api.get<{ taskId: string; transcript: AgentTranscriptEntry[] }>(`/agents/tasks/${taskId}/transcript`),
+    enabled: !!taskId && enabled,
+    refetchInterval: enabled ? 3000 : false,
   });
 }
 
