@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useAgentTaskLogs, useStopAgentTask, type AgentStepLog } from "@/hooks/use-agents";
 import { useCreateComment } from "@/hooks/use-comments";
 import { useAgentLogStore } from "@/stores/agent-logs";
+import { useSkillSlashMenu } from "@/components/board/skill-slash-menu";
 import {
   ArrowDown,
   ChevronDown,
@@ -194,8 +195,17 @@ export function AgentTaskLogFeed({
   const storedLogs = taskData?.logs;
   const status = taskData?.status;
   const cardId = taskData?.cardId;
+  const agentId = taskData?.agentId;
   const stopTask = useStopAgentTask();
   const createComment = useCreateComment();
+
+  const { menu: skillSlashMenu, onKeyDown: onSkillSlashKeyDown } = useSkillSlashMenu({
+    agentId: agentId ?? null,
+    value: inputValue,
+    onChange: setInputValue,
+    inputRef,
+    placement: "above",
+  });
 
   const live = liveLogs ?? [];
   const stored = storedLogs ?? [];
@@ -246,7 +256,9 @@ export function AgentTaskLogFeed({
     inputRef.current?.focus();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    onSkillSlashKeyDown(e);
+    if (e.defaultPrevented) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -352,7 +364,7 @@ export function AgentTaskLogFeed({
               {stopTask.isPending ? "Stopping..." : "Stop"}
             </Button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-center gap-2">
             <span className="select-none font-mono text-sm text-cyan-500">{'>'}</span>
             <input
               ref={inputRef}
@@ -373,6 +385,7 @@ export function AgentTaskLogFeed({
             >
               <SendHorizonal className="h-4 w-4" />
             </Button>
+            {skillSlashMenu}
           </div>
         </div>
       )}

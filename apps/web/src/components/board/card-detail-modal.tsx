@@ -26,6 +26,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useSkillSlashMenu } from "./skill-slash-menu";
 import {
   useAddCardMember,
   useCard,
@@ -649,6 +650,7 @@ export function CardDetailModal() {
   const [nameValue, setNameValue] = useState("");
   const [commentText, setCommentText] = useState("");
   const [forceRunError, setForceRunError] = useState("");
+  const commentInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     setEditingDesc(false);
@@ -664,6 +666,28 @@ export function CardDetailModal() {
     const latestComment = comments[0];
     markCardRead(session.user.id, cardDetailId, new Date(latestComment.createdAt).toISOString());
   }, [cardDetailId, comments, markCardRead, session?.user?.id]);
+
+  // Derive the comment input's assignee bot before the null-card guard so
+  // useSkillSlashMenu fires on every render (Rules of Hooks).
+  const slashAgentId = (() => {
+    if (!card) return null;
+    const assigned = card.assigneeId
+      ? allUsers.find((u) => u.id === card.assigneeId && !!(u as { isBot?: number }).isBot)
+      : undefined;
+    if (assigned) return assigned.id;
+    const botOnCard = allUsers.find(
+      (u) => card.memberIds.includes(u.id) && !!(u as { isBot?: number }).isBot,
+    );
+    return botOnCard?.id ?? null;
+  })();
+
+  const { menu: skillSlashMenu, onKeyDown: onSkillSlashKeyDown } = useSkillSlashMenu({
+    agentId: slashAgentId,
+    projectId: projectId ?? undefined,
+    value: commentText,
+    onChange: setCommentText,
+    inputRef: commentInputRef,
+  });
 
   if (!card) {
     return (
@@ -1114,15 +1138,22 @@ export function CardDetailModal() {
                   {t("board.cardCommentShortcutHint")}
                 </p>
               </div>
-              <Textarea
-                variant="composer"
-                placeholder={t("board.writeComment")}
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                onKeyDown={handleCommentKeyDown}
-                rows={3}
-                className="min-h-[96px] resize-y"
-              />
+              <div className="relative">
+                <Textarea
+                  ref={commentInputRef}
+                  variant="composer"
+                  placeholder={t("board.writeComment")}
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  onKeyDown={(e) => {
+                    onSkillSlashKeyDown(e);
+                    if (!e.defaultPrevented) handleCommentKeyDown(e);
+                  }}
+                  rows={3}
+                  className="min-h-[96px] resize-y"
+                />
+                {skillSlashMenu}
+              </div>
               <div className="mt-3 flex justify-end">
                 <Button
                   type="submit"
