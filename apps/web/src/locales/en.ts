@@ -160,6 +160,7 @@ export const en: TranslationDictionary = {
   "board.comments": "Comments",
   "board.unreadComments": "Unread comments",
   "board.replyHere": "Reply here",
+  "board.cardCommentShortcutHint": "Enter for a new line • Ctrl+Enter to send",
   "board.writeComment": "Write a comment…",
   "board.unknown": "Unknown",
   "board.bot": "bot",

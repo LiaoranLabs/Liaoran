@@ -76,6 +76,7 @@ import {
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
+  shouldSubmitCardCommentShortcut,
   startChecklistItemEdit,
   syncChecklistItemEdit,
 } from "./card-detail-modal.helpers";
@@ -730,11 +731,18 @@ export function CardDetailModal() {
   }
 
   function handleCommentKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      if (!commentText.trim() || createComment.isPending) return;
-      void submitComment();
+    if (
+      !shouldSubmitCardCommentShortcut({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+      })
+    ) {
+      return;
     }
+
+    e.preventDefault();
+    if (!commentText.trim() || createComment.isPending) return;
+    void submitComment();
   }
 
   async function handleForceRun() {
@@ -1089,7 +1097,7 @@ export function CardDetailModal() {
                   {t("board.replyHere")}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {t("board.enterToSendHint")}
+                  {t("board.cardCommentShortcutHint")}
                 </p>
               </div>
               <Textarea

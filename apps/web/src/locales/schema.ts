@@ -169,6 +169,7 @@ export const messageKeys = [
   "board.comments",
   "board.unreadComments",
   "board.replyHere",
+  "board.cardCommentShortcutHint",
   "board.writeComment",
   "board.unknown",
   "board.bot",
