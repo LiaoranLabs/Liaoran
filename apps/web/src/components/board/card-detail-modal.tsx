@@ -45,7 +45,6 @@ import {
 } from "@/hooks/use-labels";
 import { useProjectUsers } from "@/hooks/use-users";
 import { useAgentTasks, useRunAgent } from "@/hooks/use-agents";
-import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { ContextMeter } from "@/components/agent/context-meter";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { useUiStore } from "@/stores/ui";
@@ -53,8 +52,6 @@ import { useSession } from "@/lib/auth";
 import {
   Bot,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   CircleDashed,
   Link2,
   Loader2,
@@ -120,14 +117,6 @@ const DISPLAY_STATE_DOT: Record<string, string> = {
 
 function getBoardStatusLabelKey(status: keyof typeof BOARD_STATUS_DISPLAY_STATES) {
   return BOARD_DISPLAY_STATE_LABEL_KEYS[BOARD_STATUS_DISPLAY_STATES[status]];
-}
-
-function TaskLogs({ taskId }: { taskId: string }) {
-  return (
-    <div className="overflow-hidden rounded-md border border-zinc-800 bg-[#09090f]">
-      <AgentTaskLogFeed taskId={taskId} className="max-h-[28rem]" defaultToolExpanded={false} />
-    </div>
-  );
 }
 
 function CardChecklistEditor({
@@ -355,7 +344,6 @@ function CardChecklistEditor({
 function AgentTaskStatus({ cardId }: { cardId: string }) {
   const { t, locale } = useI18n();
   const { data: tasks = [] } = useAgentTasks(cardId);
-  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
 
   if (tasks.length === 0) return null;
 
@@ -371,90 +359,74 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
           {tasks.map((task) => (
             <div
               key={task.id}
-              className="overflow-hidden rounded-md border border-border bg-background"
+              className="flex items-center gap-3 overflow-hidden rounded-md border border-border bg-background px-3 py-2"
             >
-              <div
-                className="flex cursor-pointer items-center gap-3 px-3 py-2"
-                onClick={() => setExpandedTaskId(expandedTaskId === task.id ? null : task.id)}
-              >
-                {task.status === "pending" && (
-                  <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
-                )}
-                {task.status === "running" && (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
-                )}
-                {task.status === "completed" && (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
-                )}
-                {task.status === "failed" && (
-                  <XCircle className="h-4 w-4 shrink-0 text-destructive" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant={
-                        task.status === "running"
-                          ? "default"
-                          : task.status === "completed"
-                            ? "secondary"
-                            : task.status === "failed"
-                              ? "destructive"
-                              : "outline"
-                      }
-                      className="text-xs"
-                    >
-                      {formatStatusLabel(t, task.status)}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground">
-                      {task.startedAt
-                        ? `${t("board.started")} ${parseUTC(task.startedAt).toLocaleString(locale)}`
-                        : `${t("board.queuedAt")} ${parseUTC(task.createdAt).toLocaleString(locale)}`}
-                    </span>
-                  </div>
-                  {task.summary && (
-                    <p className="mt-1 text-xs text-foreground">{task.summary}</p>
-                  )}
-                  {task.error && (
-                    <p className="mt-1 text-xs text-destructive">{task.error}</p>
-                  )}
-                  {(task.turnCount ?? 0) > 0 && (
-                    <div className="mt-1 flex items-center gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {task.turnCount} {task.turnCount === 1 ? t("board.turnSingular") : t("board.turnPlural")}
-                        {" · "}
-                        {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} {t("board.tokens")}
-                        {(task.totalCost ?? 0) > 0 && ` · $${task.totalCost!.toFixed(4)}`}
-                      </p>
-                      <ContextMeter
-                        usedTokens={(task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0)}
-                        maxTokens={task.contextWindow ?? 0}
-                      />
-                    </div>
-                  )}
+              {task.status === "pending" && (
+                <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              {task.status === "running" && (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+              )}
+              {task.status === "completed" && (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-green-500" />
+              )}
+              {task.status === "failed" && (
+                <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={
+                      task.status === "running"
+                        ? "default"
+                        : task.status === "completed"
+                          ? "secondary"
+                          : task.status === "failed"
+                            ? "destructive"
+                            : "outline"
+                    }
+                    className="text-xs"
+                  >
+                    {formatStatusLabel(t, task.status)}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {task.startedAt
+                      ? `${t("board.started")} ${parseUTC(task.startedAt).toLocaleString(locale)}`
+                      : `${t("board.queuedAt")} ${parseUTC(task.createdAt).toLocaleString(locale)}`}
+                  </span>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  className="shrink-0"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    useAgentLogStore.getState().openTerminal(task.id);
-                  }}
-                  title={t("board.openTerminal")}
-                >
-                  <Terminal className="h-3 w-3" />
-                </Button>
-                {expandedTaskId === task.id ? (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                {task.summary && (
+                  <p className="mt-1 text-xs text-foreground">{task.summary}</p>
+                )}
+                {task.error && (
+                  <p className="mt-1 text-xs text-destructive">{task.error}</p>
+                )}
+                {(task.turnCount ?? 0) > 0 && (
+                  <div className="mt-1 flex items-center gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      {task.turnCount} {task.turnCount === 1 ? t("board.turnSingular") : t("board.turnPlural")}
+                      {" · "}
+                      {formatTokens((task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0))} {t("board.tokens")}
+                      {(task.totalCost ?? 0) > 0 && ` · ${task.totalCost!.toFixed(4)}`}
+                    </p>
+                    <ContextMeter
+                      usedTokens={(task.totalInputTokens ?? 0) + (task.totalOutputTokens ?? 0)}
+                      maxTokens={task.contextWindow ?? 0}
+                    />
+                  </div>
                 )}
               </div>
-              {expandedTaskId === task.id && (
-                <div className="border-t border-border px-3 py-1">
-                  <TaskLogs taskId={task.id} />
-                </div>
-              )}
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0"
+                onClick={() => {
+                  useAgentLogStore.getState().openTerminal(task.id);
+                }}
+                title={t("board.openTerminal")}
+              >
+                <Terminal className="h-3 w-3" />
+              </Button>
             </div>
           ))}
         </div>
