@@ -260,9 +260,13 @@ export function ListColumn({
         {emptyState ? (
           <div className="flex h-full items-center justify-center py-3">
             <div className="flex w-full flex-col items-center rounded-lg border border-dashed border-border/80 bg-background/40 px-4 py-8 text-center">
-              <p className="text-sm font-medium">{t(emptyState.titleKey)}</p>
-              <p className="mt-2 text-sm text-muted-foreground">{t(emptyState.descriptionKey)}</p>
-              <div className="mt-4 w-full max-w-[12rem]">
+              {emptyState.titleKey ? <p className="text-sm font-medium">{t(emptyState.titleKey)}</p> : null}
+              {emptyState.descriptionKey ? (
+                <p className={`${emptyState.titleKey ? "mt-2 " : ""}text-sm text-muted-foreground`}>
+                  {t(emptyState.descriptionKey)}
+                </p>
+              ) : null}
+              <div className={`w-full max-w-[12rem] ${emptyState.titleKey || emptyState.descriptionKey ? "mt-4" : ""}`}>
                 {emptyState.kind === "filtered" ? (
                   <Button className="w-full" onClick={onResetFilters}>
                     {t(emptyState.actionLabelKey)}
