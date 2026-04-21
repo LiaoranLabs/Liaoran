@@ -187,6 +187,15 @@ export function useAgentTasksByAgent(agentId: string) {
   });
 }
 
+export async function fetchActiveAgentTasks() {
+  const [pendingTasks, runningTasks] = await Promise.all([
+    api.get<AgentTask[]>("/agents/tasks?status=pending"),
+    api.get<AgentTask[]>("/agents/tasks?status=running"),
+  ]);
+
+  return [...pendingTasks, ...runningTasks];
+}
+
 export function useStopAgentTask() {
   const queryClient = useQueryClient();
   return useMutation({

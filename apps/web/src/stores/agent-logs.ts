@@ -34,6 +34,12 @@ interface AgentLogState {
   markCardStopped: (cardId: string) => void;
   markCardFailed: (cardId: string, error: string, agentId: string) => void;
   clearCardFailed: (cardId: string) => void;
+  hydrateBoardAgentStatus: (payload: {
+    visibleCardIds: Iterable<string>;
+    pendingCardIds: Iterable<string>;
+    runningTasks: Iterable<{ cardId: string; taskId: string; agentId: string }>;
+    preserveCardIds?: Iterable<string>;
+  }) => void;
   resetAgentStatus: () => void;
 }
 
@@ -109,6 +115,44 @@ export const useAgentLogStore = create<AgentLogState>((set) => ({
       const nextFailed = new Map(s.failedCards);
       nextFailed.delete(cardId);
       return { failedCards: nextFailed };
+    }),
+  hydrateBoardAgentStatus: ({ visibleCardIds, pendingCardIds, runningTasks, preserveCardIds }) =>
+    set((s) => {
+      const preservedCardIdSet = new Set(preserveCardIds ?? []);
+      const nextPending = new Set(s.pendingCardIds);
+      const nextRunning = new Set(s.runningCardIds);
+      const nextFailed = new Map(s.failedCards);
+      const nextMap = new Map(s.cardTaskMap);
+
+      for (const cardId of visibleCardIds) {
+        if (preservedCardIdSet.has(cardId)) {
+          continue;
+        }
+        nextPending.delete(cardId);
+        nextRunning.delete(cardId);
+        nextFailed.delete(cardId);
+        nextMap.delete(cardId);
+      }
+
+      for (const cardId of pendingCardIds) {
+        if (preservedCardIdSet.has(cardId)) {
+          continue;
+        }
+        nextPending.add(cardId);
+        nextFailed.delete(cardId);
+      }
+
+      for (const { cardId, taskId, agentId } of runningTasks) {
+        if (preservedCardIdSet.has(cardId)) {
+          continue;
+        }
+        nextPending.delete(cardId);
+        nextRunning.add(cardId);
+        nextFailed.delete(cardId);
+        nextMap.set(cardId, { taskId, agentId });
+      }
+
+      return { pendingCardIds: nextPending, runningCardIds: nextRunning, failedCards: nextFailed, cardTaskMap: nextMap };
     }),
   resetAgentStatus: () =>
     set({ pendingCardIds: new Set(), runningCardIds: new Set(), failedCards: new Map(), cardTaskMap: new Map() }),

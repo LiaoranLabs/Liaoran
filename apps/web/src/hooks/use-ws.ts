@@ -1,15 +1,53 @@
-import type { WsServerMessage } from "@liaoran/shared";
+import type { List, WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import { useWsStore } from "@/stores/ws";
+import { api } from "@/api/client";
+import { fetchActiveAgentTasks } from "./use-agents";
+import type { CardWithMembers } from "./use-cards";
 import { useAgentLogStore } from "@/stores/agent-logs";
-import { getInvalidationKeysForWsType } from "./use-ws.helpers";
+import { useUiStore } from "@/stores/ui";
+import { useWsStore } from "@/stores/ws";
+import { buildHydratedAgentStatus, getInvalidationKeysForWsType } from "./use-ws.helpers";
 
 let ws: WebSocket | null = null;
 
 // Simple pub/sub for WS message subscribers
 type WsSubscriber = (msg: WsServerMessage) => void;
 const subscribers = new Set<WsSubscriber>();
+let agentStatusMutationSequence = 0;
+const latestAgentStatusMutationByCardId = new Map<string, number>();
+
+function recordAgentStatusMutation(cardId: string) {
+  agentStatusMutationSequence += 1;
+  latestAgentStatusMutationByCardId.set(cardId, agentStatusMutationSequence);
+}
+
+async function fetchVisibleBoardCardIds(boardId: string) {
+  const includeArchived = useUiStore.getState().showArchived;
+  const includeArchivedQuery = includeArchived ? "&includeArchived=true" : "";
+  const lists = await api.get<List[]>(`/lists?boardId=${boardId}${includeArchivedQuery}`);
+  const cardsByList = await Promise.all(
+    lists.map((list) => api.get<CardWithMembers[]>(`/cards?listId=${list.id}${includeArchivedQuery}`)),
+  );
+
+  return new Set(cardsByList.flat().map((card) => card.id));
+}
+
+async function hydrateBoardAgentStatus(boardId: string) {
+  const hydrationStartSequence = agentStatusMutationSequence;
+  const [visibleCardIds, activeTasks] = await Promise.all([fetchVisibleBoardCardIds(boardId), fetchActiveAgentTasks()]);
+  const preservedCardIds = new Set(
+    [...visibleCardIds].filter((cardId) => (latestAgentStatusMutationByCardId.get(cardId) ?? 0) > hydrationStartSequence),
+  );
+  const hydratedStatus = buildHydratedAgentStatus(activeTasks, visibleCardIds);
+
+  useAgentLogStore.getState().hydrateBoardAgentStatus({
+    visibleCardIds,
+    pendingCardIds: hydratedStatus.pendingCardIds,
+    runningTasks: hydratedStatus.runningTasks,
+    preserveCardIds: preservedCardIds,
+  });
+}
 
 /** Subscribe to raw WS messages. Call the returned cleanup in useEffect. */
 export function useWsSubscription(callback: WsSubscriber) {
@@ -21,7 +59,9 @@ export function useWsSubscription(callback: WsSubscriber) {
 
 export function useWsConnection() {
   const queryClient = useQueryClient();
-  const { setStatus } = useWsStore();
+  const currentBoardId = useWsStore((s) => s.currentBoardId);
+  const status = useWsStore((s) => s.status);
+  const setStatus = useWsStore((s) => s.setStatus);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const connect = useCallback(() => {
@@ -33,10 +73,6 @@ export function useWsConnection() {
 
     ws.onopen = () => {
       setStatus("connected");
-      const boardId = useWsStore.getState().currentBoardId;
-      if (boardId) {
-        ws?.send(JSON.stringify({ type: "join", boardId }));
-      }
     };
 
     ws.onmessage = (evt) => {
@@ -62,6 +98,15 @@ export function useWsConnection() {
       ws = null;
     };
   }, [connect]);
+
+  useEffect(() => {
+    if (!currentBoardId || status !== "connected" || ws?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    ws.send(JSON.stringify({ type: "join", boardId: currentBoardId }));
+    void hydrateBoardAgentStatus(currentBoardId).catch(() => {});
+  }, [currentBoardId, status]);
 }
 
 const ALL_BOARD_KEYS = ["cards", "lists", "boards", "projects"];
@@ -82,12 +127,16 @@ function handleMessage(
   }
   // Track agent pending/running state on cards
   if (msg.type === "agent.queued") {
+    recordAgentStatusMutation(msg.cardId);
     useAgentLogStore.getState().markCardPending(msg.cardId);
   } else if (msg.type === "agent.started") {
+    recordAgentStatusMutation(msg.cardId);
     useAgentLogStore.getState().markCardRunning(msg.cardId, msg.taskId, msg.agentId);
   } else if (msg.type === "agent.completed") {
+    recordAgentStatusMutation(msg.cardId);
     useAgentLogStore.getState().markCardStopped(msg.cardId);
   } else if (msg.type === "agent.failed") {
+    recordAgentStatusMutation(msg.cardId);
     useAgentLogStore.getState().markCardFailed(msg.cardId, msg.error, msg.agentId);
   }
 
@@ -110,9 +159,6 @@ function handleMessage(
 export function joinBoard(boardId: string) {
   useAgentLogStore.getState().resetAgentStatus();
   useWsStore.getState().setCurrentBoardId(boardId);
-  if (ws?.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify({ type: "join", boardId }));
-  }
 }
 
 export function leaveBoard(boardId: string) {
