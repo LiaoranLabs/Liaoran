@@ -5,6 +5,7 @@ import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
   getAgentTaskStatusLabelKey,
+  getCardMemberPickerUsers,
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
@@ -16,6 +17,13 @@ import {
 const checklistItems: ChecklistItem[] = [
   { id: "item-1", text: "Original title", done: false },
   { id: "item-2", text: "Done item", done: true },
+];
+
+const projectUsers = [
+  { id: "human-1", name: "Current User", isBot: false },
+  { id: "human-2", name: "Another Human", isBot: false },
+  { id: "bot-1", name: "Planner Bot", isBot: true },
+  { id: "bot-2", name: "Reviewer Bot", isBot: true },
 ];
 
 describe("card detail modal helpers", () => {
@@ -93,6 +101,33 @@ describe("card detail modal helpers", () => {
 
     it("keeps queued tasks on the queued label instead of the draft/not-ready fallback", () => {
       expect(getAgentTaskStatusLabelKey("pending")).not.toBe("board.status.draft");
+    });
+  });
+
+  describe("getCardMemberPickerUsers", () => {
+    it("keeps only the current session human alongside project bots for picker options", () => {
+      expect(
+        getCardMemberPickerUsers({
+          users: projectUsers,
+          sessionUserId: "human-1",
+        }),
+      ).toEqual([
+        { id: "human-1", name: "Current User", isBot: false },
+        { id: "bot-1", name: "Planner Bot", isBot: true },
+        { id: "bot-2", name: "Reviewer Bot", isBot: true },
+      ]);
+    });
+
+    it("falls back to only project bots when there is no current session user", () => {
+      expect(
+        getCardMemberPickerUsers({
+          users: projectUsers,
+          sessionUserId: null,
+        }),
+      ).toEqual([
+        { id: "bot-1", name: "Planner Bot", isBot: true },
+        { id: "bot-2", name: "Reviewer Bot", isBot: true },
+      ]);
     });
   });
 

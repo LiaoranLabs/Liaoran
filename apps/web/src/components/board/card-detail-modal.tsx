@@ -73,6 +73,7 @@ import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
   getAgentTaskStatusLabelKey,
+  getCardMemberPickerUsers,
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
@@ -694,7 +695,11 @@ export function CardDetailModal() {
   });
   const agentStatusLabelKey = agentStatus ? BOARD_AGENT_STATUS_LABEL_KEYS[agentStatus] : null;
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
-  const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
+  const memberPickerUsers = getCardMemberPickerUsers({
+    users: allUsers,
+    sessionUserId: session?.user?.id,
+  });
+  const nonMembers = memberPickerUsers.filter((u) => !card.memberIds.includes(u.id));
   const assignedBot =
     card.assigneeId
       ? allUsers.find((u) => u.id === card.assigneeId && !!(u as { isBot?: number }).isBot)

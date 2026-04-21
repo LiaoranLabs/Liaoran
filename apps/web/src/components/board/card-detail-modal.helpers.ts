@@ -70,6 +70,15 @@ export function shouldSubmitCardCommentShortcut(params: {
   return params.key === "Enter" && (params.ctrlKey || params.metaKey);
 }
 
+export function getCardMemberPickerUsers<T extends { id: string; isBot: boolean }>(params: {
+  users: T[];
+  sessionUserId: string | null | undefined;
+}): T[] {
+  return params.users.filter(
+    (user) => user.isBot || (!!params.sessionUserId && user.id === params.sessionUserId),
+  );
+}
+
 export function shouldSkipDirectRunAfterForceRunPrep(params: {
   cardStatus: string;
   currentAssigneeId: string | null;
