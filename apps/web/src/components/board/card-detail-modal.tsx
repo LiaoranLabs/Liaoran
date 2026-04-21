@@ -1,6 +1,5 @@
 import { parseUTC } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
-import type { TranslationKey } from "@/locales";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +72,7 @@ import type { ChecklistItem } from "@liaoran/shared";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  getAgentTaskStatusLabelKey,
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
@@ -82,6 +82,7 @@ import {
 import {
   BOARD_DISPLAY_STATE_LABEL_KEYS,
   BOARD_STATUS_DISPLAY_STATES,
+  BOARD_STATUS_LABEL_KEYS,
   getBoardCardDisplayState,
 } from "./card-item.helpers";
 import { useParams } from "react-router";
@@ -90,18 +91,6 @@ function formatTokens(count: number): string {
   if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
   if (count >= 1_000) return `${(count / 1_000).toFixed(0)}K`;
   return String(count);
-}
-
-function formatStatusLabel(t: (key: TranslationKey) => string, status: string) {
-  const keyMap: Record<string, TranslationKey> = {
-    draft: "board.status.draft",
-    ready: "board.status.ready",
-    in_progress: "board.status.in_progress",
-    discussion: "board.status.discussion",
-    blocked: "board.status.blocked",
-    done: "board.status.done",
-  };
-  return t(keyMap[status] ?? "board.status.draft");
 }
 
 const DISPLAY_STATE_DOT: Record<string, string> = {
@@ -387,7 +376,7 @@ function AgentTaskStatus({ cardId }: { cardId: string }) {
                     }
                     className="text-xs"
                   >
-                    {formatStatusLabel(t, task.status)}
+                    {t(getAgentTaskStatusLabelKey(task.status))}
                   </Badge>
                   <span className="text-xs text-muted-foreground">
                     {task.startedAt
@@ -599,7 +588,7 @@ function DependencyChip({ cardId }: { cardId: string }) {
     <button
       onClick={() => openCardDetail(cardId)}
       className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2 py-1 text-xs transition-colors hover:bg-accent"
-      title={card?.status ? formatStatusLabel(t, card.status) : undefined}
+      title={card?.status ? t(BOARD_STATUS_LABEL_KEYS[card.status] ?? "board.status.draft") : undefined}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${statusDot[card?.status ?? "draft"] ?? "bg-zinc-500"}`} />
       <span className="max-w-[150px] truncate">{card?.name ?? cardId.slice(0, 8)}</span>

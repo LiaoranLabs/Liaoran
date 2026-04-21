@@ -1,4 +1,6 @@
-import type { ChecklistItem } from "@liaoran/shared";
+import type { AgentTask, ChecklistItem } from "@liaoran/shared";
+
+import type { TranslationKey } from "@/locales";
 
 export interface ChecklistEditState {
   editingItemId: string | null;
@@ -47,6 +49,17 @@ export function syncChecklistItemEdit(
     return cancelChecklistItemEdit();
   }
   return state;
+}
+
+const AGENT_TASK_STATUS_LABEL_KEYS: Record<AgentTask["status"], TranslationKey> = {
+  pending: "board.agentQueued",
+  running: "agent.running",
+  completed: "agent.completed",
+  failed: "agent.failed",
+};
+
+export function getAgentTaskStatusLabelKey(status: AgentTask["status"]): TranslationKey {
+  return AGENT_TASK_STATUS_LABEL_KEYS[status];
 }
 
 export function shouldSkipDirectRunAfterForceRunPrep(params: {
