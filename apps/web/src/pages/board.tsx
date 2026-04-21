@@ -11,6 +11,7 @@ import { useUpdateCard, type CardWithMembers } from "@/hooks/use-cards";
 import { useLists, useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import type { Label } from "@/hooks/use-labels";
+import { useProjectUsers } from "@/hooks/use-users";
 import { joinBoard, leaveBoard } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { getPositionBetween, type List } from "@liaoran/shared";
@@ -56,6 +57,7 @@ export default function BoardPage() {
   const resetBoardCardFilters = useUiStore((s) => s.resetBoardCardFilters);
   const { data: lists = [], isLoading: listsLoading } = useLists(boardId ?? "", showArchived);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
+  const { data: projectUsers = [] } = useProjectUsers(projectId ?? "");
   const updateCard = useUpdateCard();
   const updateList = useUpdateList();
   const queryClient = useQueryClient();
@@ -66,9 +68,12 @@ export default function BoardPage() {
     () => projectAgents.map((assignment) => ({ id: assignment.agentId, name: assignment.agent.name })),
     [projectAgents],
   );
-  const assigneeNameById = useMemo(
-    () => Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
-    [projectAgents],
+  const memberNameById = useMemo(
+    () => ({
+      ...Object.fromEntries(projectUsers.map((user) => [user.id, user.name])),
+      ...Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
+    }),
+    [projectAgents, projectUsers],
   );
 
   useEffect(() => {
@@ -96,9 +101,9 @@ export default function BoardPage() {
   };
 
   const getCardSearchData = (card: CardWithMembers) => ({
-    assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
+    assigneeName: card.assigneeId ? memberNameById[card.assigneeId] ?? null : null,
     memberNames: (card.memberIds ?? [])
-      .map((id) => assigneeNameById[id])
+      .map((id) => memberNameById[id])
       .filter((name): name is string => !!name),
     labelNames: queryClient.getQueryData<Label[]>(["card-labels", card.id])?.map((label) => label.name) ?? [],
   });

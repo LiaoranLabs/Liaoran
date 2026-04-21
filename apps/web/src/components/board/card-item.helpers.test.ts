@@ -58,7 +58,7 @@ describe("card item helpers", () => {
     ]);
   });
 
-  it("matches search queries against labels, checklist items, assignee names, and derived display-state text", () => {
+  it("matches search queries against labels, checklist items, assignee names, member names, and derived display-state text", () => {
     const card = {
       name: "Ship filter UI",
       description: null,
@@ -87,6 +87,13 @@ describe("card item helpers", () => {
         card,
         { search: "board bot", status: "all", assigneeId: "all" },
         { assigneeName: "Board Bot" },
+      ),
+    ).toBe(true);
+    expect(
+      matchesBoardCardFilters(
+        card,
+        { search: "alice reviewer", status: "all", assigneeId: "all" },
+        { memberNames: ["Alice Reviewer"] },
       ),
     ).toBe(true);
     expect(

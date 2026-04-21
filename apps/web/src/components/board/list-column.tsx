@@ -4,6 +4,7 @@ import { useCards } from "@/hooks/use-cards";
 import { useUpdateList } from "@/hooks/use-lists";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import type { Label } from "@/hooks/use-labels";
+import { useProjectUsers } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore, type BoardCardFilters } from "@/stores/ui";
 import { useAgentLogStore } from "@/stores/agent-logs";
@@ -52,6 +53,7 @@ export function ListColumn({
   const updateList = useUpdateList();
   const openNewChat = useUiStore((s) => s.openNewChat);
   const { data: projectAgents = [] } = useProjectAgents(projectId ?? "");
+  const { data: projectUsers = [] } = useProjectUsers(projectId ?? "");
   const pendingCardIds = useAgentLogStore((s) => s.pendingCardIds);
   const runningCardIds = useAgentLogStore((s) => s.runningCardIds);
   const [editing, setEditing] = useState(false);
@@ -77,24 +79,27 @@ export function ListColumn({
       ) as Record<string, string[]>,
     [cardLabelQueries, cards],
   );
-  const agentNameById = useMemo(
-    () => Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
-    [projectAgents],
+  const memberNameById = useMemo(
+    () => ({
+      ...Object.fromEntries(projectUsers.map((user) => [user.id, user.name])),
+      ...Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
+    }),
+    [projectAgents, projectUsers],
   );
   const filteredCards = useMemo(
     () =>
       filterCardsForBoard(cards, filters, (card) => ({
-        assigneeName: card.assigneeId ? agentNameById[card.assigneeId] ?? null : null,
-        // Agent members also count for search — "search agent hr" should find
-        // a card where the hr agent is a member but not the assignee.
+        assigneeName: card.assigneeId ? memberNameById[card.assigneeId] ?? null : null,
+        // Member name search should match both humans and project bots so it stays
+        // aligned with the badges rendered on each card.
         memberNames: (card.memberIds ?? [])
-          .map((id) => agentNameById[id])
+          .map((id) => memberNameById[id])
           .filter((name): name is string => !!name),
         labelNames: labelNamesByCardId[card.id] ?? [],
         isAgentPending: pendingCardIds.has(card.id),
         isAgentRunning: runningCardIds.has(card.id),
       })),
-    [agentNameById, cards, filters, labelNamesByCardId, pendingCardIds, runningCardIds],
+    [memberNameById, cards, filters, labelNamesByCardId, pendingCardIds, runningCardIds],
   );
   const emptyState = getListEmptyState({
     listKind: list.kind,
