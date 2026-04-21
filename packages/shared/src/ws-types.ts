@@ -25,8 +25,6 @@ export type WsServerMessage =
   | { type: "agent.progress"; cardId: string; agentId: string; message: string }
   | { type: "agent.completed"; cardId: string; agentId: string; taskId: string }
   | { type: "agent.failed"; cardId: string; agentId: string; error: string }
-  | { type: "agent.log"; taskId: string; cardId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } }
-  | { type: "proposal.created"; projectId: string; proposalId: string; proposalType: string }
-  | { type: "proposal.resolved"; proposalId: string; status: string; resultCardId?: string | null };
+  | { type: "agent.log"; taskId: string; cardId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } };
 
 export type WsMessage = WsClientMessage | WsServerMessage;
