@@ -81,6 +81,7 @@ export function useCreateAgentFromTemplate(projectId: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-agents"] });
       queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["users", projectId] });
     },
   });
 }

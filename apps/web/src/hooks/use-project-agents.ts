@@ -26,6 +26,8 @@ export function useAddProjectAgent(projectId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["project-agents", projectId] });
       await queryClient.invalidateQueries({ queryKey: ["projects", projectId] });
+      // Card assignee dropdown reads from useProjectUsers — keep it in sync.
+      await queryClient.invalidateQueries({ queryKey: ["users", projectId] });
     },
   });
 }
@@ -37,6 +39,7 @@ export function useRemoveProjectAgent(projectId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["project-agents", projectId] });
       await queryClient.invalidateQueries({ queryKey: ["projects", projectId] });
+      await queryClient.invalidateQueries({ queryKey: ["users", projectId] });
     },
   });
 }

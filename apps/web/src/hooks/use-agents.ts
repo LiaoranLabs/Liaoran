@@ -85,7 +85,10 @@ export function useCreateAgent() {
       tools?: string[];
       thinkingLevel?: ThinkingLevel;
     }) => api.post<Agent>("/agents", data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
   });
 }
 
@@ -115,6 +118,7 @@ export function useUpdateAgent(projectId?: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["agents"] });
       queryClient.invalidateQueries({ queryKey: ["project-agents"] });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
     },
   });
 }
@@ -123,7 +127,10 @@ export function useDeleteAgent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/agents/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["agents"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["agents"] });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
   });
 }
 
