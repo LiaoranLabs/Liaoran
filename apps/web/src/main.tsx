@@ -10,6 +10,7 @@ import ProjectSettingsPage from "./pages/project-settings";
 import ProjectsPage from "./pages/projects";
 import AgentsPage from "./pages/agents";
 import AgentPage from "./pages/agent";
+import SettingsPage from "./pages/settings";
 
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
@@ -44,7 +45,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
                 <Route path="/projects/:projectId/agents/:agentId" element={<AgentPage />} />
 
-                <Route path="/settings" element={<div>Settings</div>} />
+                <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/agents" element={<AgentsPage />} />
               </Route>
             </Route>
