@@ -10,6 +10,7 @@ export const BOARD_STATUS_LABEL_KEYS: Record<Card["status"], TranslationKey> = {
   discussion: "board.status.discussion",
   blocked: "board.status.blocked",
   done: "board.status.done",
+  drop: "board.status.drop",
 } as const;
 
 export type BoardCardDisplayState =
@@ -47,6 +48,7 @@ export const BOARD_STATUS_DISPLAY_STATES: Record<Card["status"], BoardCardDispla
   discussion: "waiting_for_reply",
   blocked: "blocked",
   done: "done",
+  drop: "done",
 };
 
 const BOARD_DISPLAY_STATE_SEARCH_TEXTS: Record<BoardCardDisplayState, string[]> = {

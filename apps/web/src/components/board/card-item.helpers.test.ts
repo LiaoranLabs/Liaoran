@@ -152,6 +152,7 @@ describe("card item helpers", () => {
       discussion: "board.status.discussion",
       blocked: "board.status.blocked",
       done: "board.status.done",
+      drop: "board.status.drop",
     });
     expect(BOARD_DISPLAY_STATE_LABEL_KEYS).toEqual({
       not_ready: "board.status.draft",
@@ -174,6 +175,8 @@ describe("card item helpers", () => {
     expect(getBoardCardDisplayState({ status: "in_progress" })).toBe("needs_review");
     expect(getBoardCardDisplayState({ status: "in_progress", isAgentRunning: true })).toBe("running");
     expect(getBoardCardDisplayState({ status: "blocked", isAgentRunning: true })).toBe("running");
+    expect(getBoardCardDisplayState({ status: "drop" })).toBe("done");
+    expect(getBoardCardDisplayState({ status: "drop", isAgentPending: true })).toBe("queued");
     expect(getBoardCardAgentStatus({ isAgentPending: false, isAgentRunning: false })).toBeNull();
     expect(getBoardCardAgentStatus({ isAgentPending: true, isAgentRunning: false })).toBe("queued");
     expect(getBoardCardAgentStatus({ isAgentPending: false, isAgentRunning: true })).toBe("running");
@@ -235,5 +238,19 @@ describe("card item helpers", () => {
     ];
 
     expect(filterCardsForBoard(cards, { search: "", status: "all", assigneeId: "none" })).toEqual([cards[1]]);
+  });
+
+  it("supports filtering specifically for dropped cards while treating them as closed display state", () => {
+    const droppedCard = {
+      name: "Abandoned idea",
+      description: "No longer needed",
+      kind: "work" as const,
+      status: "drop" as const,
+      assigneeId: "agent-1",
+      checklist: null,
+    };
+
+    expect(matchesBoardCardFilters(droppedCard, { search: "", status: "drop", assigneeId: "all" })).toBe(true);
+    expect(matchesBoardCardFilters(droppedCard, { search: "done", status: "all", assigneeId: "all" })).toBe(true);
   });
 });

@@ -59,7 +59,7 @@ export function useUpdateCard() {
       kind?: "work" | "execution";
       parentCardId?: string | null;
       dueDate?: Date | null;
-      status?: "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done";
+      status?: Card["status"];
       assigneeId?: string | null;
       checklist?: string | null;
       blockerReason?: string | null;

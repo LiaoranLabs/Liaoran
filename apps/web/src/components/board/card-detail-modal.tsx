@@ -100,6 +100,7 @@ const WORKFLOW_STATUS_DOT: Record<string, string> = {
   discussion: "bg-violet-500",
   blocked: "bg-red-500",
   done: "bg-green-500",
+  drop: "bg-slate-500",
 };
 
 function CardChecklistEditor({
@@ -875,6 +876,12 @@ export function CardDetailModal() {
                     {t(BOARD_STATUS_LABEL_KEYS.done)}
                   </span>
                 </SelectItem>
+                <SelectItem value="drop">
+                  <span className="flex items-center gap-2">
+                    <span className="h-2 w-2 rounded-full bg-slate-500" />
+                    {t(BOARD_STATUS_LABEL_KEYS.drop)}
+                  </span>
+                </SelectItem>
               </SelectContent>
             </Select>
             {agentStatusLabelKey && (
@@ -1212,4 +1219,8 @@ export function CardDetailModal() {
       </DialogContent>
     </Dialog>
   );
+}
+>
+  );
+}
 }

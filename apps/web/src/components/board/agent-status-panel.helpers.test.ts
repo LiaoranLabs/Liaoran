@@ -31,6 +31,7 @@ describe("agent status panel helpers", () => {
         assignedCards: [
           { id: "card-1", name: "Working card", status: "in_progress", listId: "list-1" },
           { id: "card-2", name: "Done card", status: "done", listId: "list-1" },
+          { id: "card-3", name: "Dropped card", status: "drop", listId: "list-1" },
         ],
       }),
     ).toMatchObject({
@@ -65,6 +66,22 @@ describe("agent status panel helpers", () => {
         disabled: false,
         shouldNavigateToBoard: true,
       },
+    });
+  });
+
+  it("treats dropped cards as closed work just like done cards", () => {
+    expect(
+      getAgentRowState({
+        currentBoardId: "board-current",
+        boards: [{ id: "board-current" }],
+        assignedCards: [
+          { id: "card-drop", name: "Dropped card", status: "drop", listId: "list-1" },
+        ],
+      }),
+    ).toMatchObject({
+      activeCards: [],
+      hasWork: false,
+      isWorking: false,
     });
   });
 });

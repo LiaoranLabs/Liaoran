@@ -18,7 +18,9 @@ export function getAgentRowState({
   boards: AgentRowStateBoard[];
   assignedCards: AgentRowStateCard[];
 }) {
-  const activeCards = assignedCards.filter((card) => card.status !== "done");
+  const activeCards = assignedCards.filter(
+    (card) => card.status !== "done" && card.status !== "drop",
+  );
   const chatBoardId = currentBoardId ?? boards[0]?.id ?? null;
 
   return {

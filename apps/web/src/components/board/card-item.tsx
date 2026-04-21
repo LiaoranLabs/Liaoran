@@ -185,6 +185,7 @@ const WORKFLOW_STATUS_BADGE_STYLES: Record<string, string> = {
   discussion: "border-violet-500/30 bg-violet-500/10 text-violet-300",
   blocked: "border-red-500/30 bg-red-500/10 text-red-300",
   done: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
+  drop: "border-slate-500/30 bg-slate-500/10 text-slate-300",
 };
 
 const AGENT_STATUS_BADGE_STYLES: Record<string, string> = {

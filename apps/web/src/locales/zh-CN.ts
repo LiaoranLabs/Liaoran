@@ -188,6 +188,7 @@ export const zhCN: TranslationDictionary = {
   "board.status.discussion": "讨论中",
   "board.status.blocked": "已阻塞",
   "board.status.done": "已完成",
+  "board.status.drop": "已放弃",
   "agent.name": "名称",
   "agent.persona": "角色定位",
   "agent.systemPrompt": "系统提示词",

@@ -14,7 +14,8 @@ export type BoardCardFilterStatus =
   | "in_progress"
   | "discussion"
   | "blocked"
-  | "done";
+  | "done"
+  | "drop";
 
 export type BoardCardAssigneeFilter = "all" | "none" | string;
 

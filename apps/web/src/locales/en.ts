@@ -188,6 +188,7 @@ export const en: TranslationDictionary = {
   "board.status.discussion": "Discussion",
   "board.status.blocked": "Blocked",
   "board.status.done": "Done",
+  "board.status.drop": "Dropped",
   "agent.name": "Name",
   "agent.persona": "Persona",
   "agent.systemPrompt": "System Prompt",

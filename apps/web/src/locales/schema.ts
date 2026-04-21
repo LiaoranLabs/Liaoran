@@ -197,6 +197,7 @@ export const messageKeys = [
   "board.status.discussion",
   "board.status.blocked",
   "board.status.done",
+  "board.status.drop",
   "agent.name",
   "agent.persona",
   "agent.systemPrompt",

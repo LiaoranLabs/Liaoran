@@ -33,6 +33,7 @@ const BOARD_STATUS_FILTERS = [
   "discussion",
   "blocked",
   "done",
+  "drop",
 ] as const;
 
 type BoardStatusFilter = Exclude<(typeof BOARD_STATUS_FILTERS)[number], "all">;
