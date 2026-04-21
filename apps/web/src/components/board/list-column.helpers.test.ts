@@ -10,11 +10,8 @@ describe("list column helpers", () => {
     expect(hasActiveBoardCardFilters({ search: "", status: "all", assigneeId: "agent-1" })).toBe(true);
   });
 
-  it("returns a minimal empty state for task lists and guidance copy for chat lists", () => {
-    expect(getListEmptyState({ listKind: "standard", totalCards: 0, filteredCards: 0, hasActiveFilters: false })).toEqual({
-      kind: "empty",
-      actionLabelKey: "board.emptyList.task.action",
-    });
+  it("returns no special empty state for task lists and guidance copy for chat lists", () => {
+    expect(getListEmptyState({ listKind: "standard", totalCards: 0, filteredCards: 0, hasActiveFilters: false })).toBeNull();
 
     expect(getListEmptyState({ listKind: "chat", totalCards: 0, filteredCards: 0, hasActiveFilters: false })).toEqual({
       kind: "empty",

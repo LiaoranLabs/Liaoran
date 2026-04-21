@@ -9,8 +9,8 @@ export function hasActiveBoardCardFilters(filters: BoardCardFilters) {
 
 type ListEmptyState = {
   kind: "empty" | "filtered";
-  titleKey?: TranslationKey;
-  descriptionKey?: TranslationKey;
+  titleKey: TranslationKey;
+  descriptionKey: TranslationKey;
   actionLabelKey: TranslationKey;
 };
 
@@ -51,8 +51,5 @@ export function getListEmptyState({
     };
   }
 
-  return {
-    kind: "empty",
-    actionLabelKey: "board.emptyList.task.action",
-  };
+  return null;
 }
