@@ -265,7 +265,7 @@ function CardChecklistEditor({
                     <>
                       <button
                         type="button"
-                        className={`flex-1 text-left text-sm ${item.done ? "text-muted-foreground line-through" : ""}`}
+                        className={`flex-1 text-left text-sm ${item.done ? "text-muted-foreground" : ""}`}
                         onClick={() => startEditing(item)}
                         disabled={checklistLocked}
                       >

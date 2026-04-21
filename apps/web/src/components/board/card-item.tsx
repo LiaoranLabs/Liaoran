@@ -89,7 +89,7 @@ function CardChecklist({
               checked={item.done}
               onChange={() => toggleItem(item.id)}
             />
-            <span className={item.done ? "text-[#8f97a3] line-through" : "text-[#b8bec8]"}>
+            <span className={item.done ? "text-[#8f97a3]" : "text-[#b8bec8]"}>
               {item.text}
             </span>
           </div>
