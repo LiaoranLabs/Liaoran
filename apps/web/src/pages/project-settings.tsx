@@ -16,7 +16,7 @@ import {
   useOpenWorkspaceDir,
 } from "@/hooks/use-workspaces";
 import { useI18n } from "@/lib/i18n";
-import { Archive, ArrowLeft, FolderCog, FolderOpen, Plus, Save, Settings2, ShieldAlert, Star, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, FolderCog, FolderOpen, Plus, Save, Star, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -329,28 +329,6 @@ export default function ProjectSettingsPage() {
       </Card>
 
       <WorkspacesSection projectId={projectId} currentRole={project.role} />
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-destructive" />
-            {t("projectSettings.sandboxNoticeTitle")}
-          </CardTitle>
-          <CardDescription>{t("projectSettings.sandboxNoticeDescription")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4 rounded-lg border border-destructive/20 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-foreground">{t("projectSettings.openGlobalSettings")}</p>
-            <p className="text-sm text-muted-foreground">{t("settings.disableSandboxHelp")}</p>
-          </div>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/settings">
-              <Settings2 className="mr-2 h-4 w-4" />
-              {t("projectSettings.openGlobalSettings")}
-            </Link>
-          </Button>
-        </CardContent>
-      </Card>
 
       <Card>
         <CardHeader>
