@@ -4,6 +4,7 @@ import type { ChecklistItem } from "@liaoran/shared";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  getAgentTaskStatusLabelKey,
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
@@ -78,6 +79,19 @@ describe("card detail modal helpers", () => {
         editingItemId: "item-1",
         editingText: "Draft title",
       });
+    });
+  });
+
+  describe("getAgentTaskStatusLabelKey", () => {
+    it("maps each agent task status to the expected translation key", () => {
+      expect(getAgentTaskStatusLabelKey("pending")).toBe("board.agentQueued");
+      expect(getAgentTaskStatusLabelKey("running")).toBe("agent.running");
+      expect(getAgentTaskStatusLabelKey("completed")).toBe("agent.completed");
+      expect(getAgentTaskStatusLabelKey("failed")).toBe("agent.failed");
+    });
+
+    it("keeps queued tasks on the queued label instead of the draft/not-ready fallback", () => {
+      expect(getAgentTaskStatusLabelKey("pending")).not.toBe("board.status.draft");
     });
   });
 
