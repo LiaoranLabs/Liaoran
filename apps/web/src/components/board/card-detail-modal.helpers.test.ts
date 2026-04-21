@@ -8,6 +8,7 @@ import {
   parseChecklist,
   serializeChecklist,
   shouldSkipDirectRunAfterForceRunPrep,
+  shouldSubmitCardCommentShortcut,
   startChecklistItemEdit,
   syncChecklistItemEdit,
 } from "./card-detail-modal.helpers";
@@ -130,6 +131,33 @@ describe("card detail modal helpers", () => {
           cardStatus: "discussion",
           currentAssigneeId: "agent-1",
           runnableAgentId: "agent-2",
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe("shouldSubmitCardCommentShortcut", () => {
+    it("does not treat plain Enter as a submit shortcut", () => {
+      expect(
+        shouldSubmitCardCommentShortcut({
+          key: "Enter",
+          ctrlKey: false,
+        }),
+      ).toBe(false);
+    });
+
+    it("submits only on Ctrl+Enter for card comments", () => {
+      expect(
+        shouldSubmitCardCommentShortcut({
+          key: "Enter",
+          ctrlKey: true,
+        }),
+      ).toBe(true);
+
+      expect(
+        shouldSubmitCardCommentShortcut({
+          key: "a",
+          ctrlKey: true,
         }),
       ).toBe(false);
     });
