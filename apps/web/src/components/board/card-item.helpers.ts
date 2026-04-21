@@ -22,15 +22,22 @@ export type BoardCardDisplayState =
   | "blocked"
   | "done";
 
+export type BoardCardAgentStatus = "queued" | "running";
+
 export const BOARD_DISPLAY_STATE_LABEL_KEYS: Record<BoardCardDisplayState, TranslationKey> = {
   not_ready: "board.status.draft",
   ready: "board.status.ready",
   queued: "board.agentQueued",
-  running: "board.status.in_progress",
-  waiting_for_reply: "board.status.discussion",
+  running: "agent.running",
+  waiting_for_reply: "board.inDiscussion",
   needs_review: "board.displayState.needs_review",
   blocked: "board.status.blocked",
   done: "board.status.done",
+};
+
+export const BOARD_AGENT_STATUS_LABEL_KEYS: Record<BoardCardAgentStatus, TranslationKey> = {
+  queued: "board.agentQueued",
+  running: "agent.running",
 };
 
 export const BOARD_STATUS_DISPLAY_STATES: Record<Card["status"], BoardCardDisplayState> = {
@@ -67,6 +74,24 @@ export type BoardCardSearchData = {
   isAgentRunning?: boolean;
 };
 
+export function getBoardCardAgentStatus({
+  isAgentPending = false,
+  isAgentRunning = false,
+}: {
+  isAgentPending?: boolean;
+  isAgentRunning?: boolean;
+}): BoardCardAgentStatus | null {
+  if (isAgentRunning) {
+    return "running";
+  }
+
+  if (isAgentPending) {
+    return "queued";
+  }
+
+  return null;
+}
+
 export function getBoardCardDisplayState({
   status,
   isAgentPending = false,
@@ -76,11 +101,12 @@ export function getBoardCardDisplayState({
   isAgentPending?: boolean;
   isAgentRunning?: boolean;
 }): BoardCardDisplayState {
-  if (isAgentRunning) {
+  const agentStatus = getBoardCardAgentStatus({ isAgentPending, isAgentRunning });
+  if (agentStatus === "running") {
     return "running";
   }
 
-  if (isAgentPending) {
+  if (agentStatus === "queued") {
     return "queued";
   }
 

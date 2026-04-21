@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BOARD_AGENT_STATUS_LABEL_KEYS,
   BOARD_DISPLAY_STATE_LABEL_KEYS,
   BOARD_STATUS_LABEL_KEYS,
   filterCardsForBoard,
+  getBoardCardAgentStatus,
   getBoardCardDisplayState,
   getBoardCardSearchTexts,
   getBoardCardTypeLabelKey,
@@ -142,7 +144,7 @@ describe("card item helpers", () => {
     ).toBe(false);
   });
 
-  it("maps workflow and derived display states to shared board label keys", () => {
+  it("maps workflow, derived display, and agent execution states to the shared board label keys", () => {
     expect(BOARD_STATUS_LABEL_KEYS).toEqual({
       draft: "board.status.draft",
       ready: "board.status.ready",
@@ -155,11 +157,15 @@ describe("card item helpers", () => {
       not_ready: "board.status.draft",
       ready: "board.status.ready",
       queued: "board.agentQueued",
-      running: "board.status.in_progress",
-      waiting_for_reply: "board.status.discussion",
+      running: "agent.running",
+      waiting_for_reply: "board.inDiscussion",
       needs_review: "board.displayState.needs_review",
       blocked: "board.status.blocked",
       done: "board.status.done",
+    });
+    expect(BOARD_AGENT_STATUS_LABEL_KEYS).toEqual({
+      queued: "board.agentQueued",
+      running: "agent.running",
     });
     expect(getBoardCardDisplayState({ status: "draft" })).toBe("not_ready");
     expect(getBoardCardDisplayState({ status: "ready" })).toBe("ready");
@@ -168,6 +174,10 @@ describe("card item helpers", () => {
     expect(getBoardCardDisplayState({ status: "in_progress" })).toBe("needs_review");
     expect(getBoardCardDisplayState({ status: "in_progress", isAgentRunning: true })).toBe("running");
     expect(getBoardCardDisplayState({ status: "blocked", isAgentRunning: true })).toBe("running");
+    expect(getBoardCardAgentStatus({ isAgentPending: false, isAgentRunning: false })).toBeNull();
+    expect(getBoardCardAgentStatus({ isAgentPending: true, isAgentRunning: false })).toBe("queued");
+    expect(getBoardCardAgentStatus({ isAgentPending: false, isAgentRunning: true })).toBe("running");
+    expect(getBoardCardAgentStatus({ isAgentPending: true, isAgentRunning: true })).toBe("running");
     expect(getBoardCardTypeLabelKey("chat")).toBe("board.cardKind.chat");
     expect(getBoardCardTypeLabelKey("work")).toBe("board.cardKind.task");
     expect(getBoardCardTypeLabelKey("execution")).toBe("board.cardKind.task");

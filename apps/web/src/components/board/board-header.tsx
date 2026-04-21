@@ -23,7 +23,7 @@ import type { BoardCardFilters } from "@/stores/ui";
 import { Archive, MoreHorizontal, Search, SlidersHorizontal, X } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 
-import { BOARD_DISPLAY_STATE_LABEL_KEYS, BOARD_STATUS_DISPLAY_STATES } from "./card-item.helpers";
+import { BOARD_STATUS_LABEL_KEYS } from "./card-item.helpers";
 
 const BOARD_STATUS_FILTERS = [
   "all",
@@ -38,7 +38,7 @@ const BOARD_STATUS_FILTERS = [
 type BoardStatusFilter = Exclude<(typeof BOARD_STATUS_FILTERS)[number], "all">;
 
 function getBoardStatusFilterLabelKey(status: BoardStatusFilter) {
-  return BOARD_DISPLAY_STATE_LABEL_KEYS[BOARD_STATUS_DISPLAY_STATES[status]];
+  return BOARD_STATUS_LABEL_KEYS[status];
 }
 
 export function BoardHeader({

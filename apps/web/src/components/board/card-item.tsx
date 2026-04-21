@@ -14,8 +14,9 @@ import { Bot, Calendar, Link2, MessageSquare, RotateCw, CheckSquare } from "luci
 import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/api/client";
 import {
-  BOARD_DISPLAY_STATE_LABEL_KEYS,
-  getBoardCardDisplayState,
+  BOARD_AGENT_STATUS_LABEL_KEYS,
+  BOARD_STATUS_LABEL_KEYS,
+  getBoardCardAgentStatus,
   getBoardCardTypeLabelKey,
   isCardDragDisabled,
 } from "./card-item.helpers";
@@ -177,15 +178,18 @@ function hasUnreadComments(
   return new Date(card.latestCommentAt).getTime() > new Date(lastReadAt).getTime();
 }
 
-const DISPLAY_STATE_BADGE_STYLES: Record<string, string> = {
-  not_ready: "border-white/10 bg-white/[0.05] text-[#c2c7cf]",
+const WORKFLOW_STATUS_BADGE_STYLES: Record<string, string> = {
+  draft: "border-white/10 bg-white/[0.05] text-[#c2c7cf]",
   ready: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  queued: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  running: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  waiting_for_reply: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  needs_review: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  discussion: "border-violet-500/30 bg-violet-500/10 text-violet-300",
   blocked: "border-red-500/30 bg-red-500/10 text-red-300",
   done: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
+};
+
+const AGENT_STATUS_BADGE_STYLES: Record<string, string> = {
+  queued: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  running: "border-amber-500/30 bg-amber-500/10 text-amber-300",
 };
 
 export function CardContent({
@@ -209,12 +213,12 @@ export function CardContent({
   const agentError = failedInfo?.error;
   const checklistItems = parseChecklist(card.checklist);
   const isArchived = !!card.archivedAt;
-  const displayState = getBoardCardDisplayState({
-    status: card.status,
+  const agentStatus = getBoardCardAgentStatus({
     isAgentPending,
     isAgentRunning,
   });
-  const statusKey = BOARD_DISPLAY_STATE_LABEL_KEYS[displayState] ?? "board.status.draft";
+  const statusKey = BOARD_STATUS_LABEL_KEYS[card.status] ?? "board.status.draft";
+  const agentStatusKey = agentStatus ? BOARD_AGENT_STATUS_LABEL_KEYS[agentStatus] : null;
   const isChatCard = card.kind === "chat";
   const typeKey = isChatCard ? getBoardCardTypeLabelKey(card.kind) : null;
   const unreadComments = hasUnreadComments(card, currentUserId, lastReadAt);
@@ -232,11 +236,19 @@ export function CardContent({
           </span>
         )}
         <span
-          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${DISPLAY_STATE_BADGE_STYLES[displayState] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
+          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${WORKFLOW_STATUS_BADGE_STYLES[card.status] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
           title={t(statusKey)}
         >
           {t(statusKey)}
         </span>
+        {agentStatusKey && agentStatus && (
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${AGENT_STATUS_BADGE_STYLES[agentStatus] ?? "border-white/10 bg-white/[0.05] text-[#c2c7cf]"}`}
+            title={t(agentStatusKey)}
+          >
+            {t(agentStatusKey)}
+          </span>
+        )}
         {unreadComments && (
           <span
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-semibold text-red-300"

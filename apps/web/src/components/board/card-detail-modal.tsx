@@ -81,10 +81,9 @@ import {
   syncChecklistItemEdit,
 } from "./card-detail-modal.helpers";
 import {
-  BOARD_DISPLAY_STATE_LABEL_KEYS,
-  BOARD_STATUS_DISPLAY_STATES,
+  BOARD_AGENT_STATUS_LABEL_KEYS,
   BOARD_STATUS_LABEL_KEYS,
-  getBoardCardDisplayState,
+  getBoardCardAgentStatus,
 } from "./card-item.helpers";
 import { useParams } from "react-router";
 
@@ -94,20 +93,14 @@ function formatTokens(count: number): string {
   return String(count);
 }
 
-const DISPLAY_STATE_DOT: Record<string, string> = {
-  not_ready: "bg-zinc-500",
+const WORKFLOW_STATUS_DOT: Record<string, string> = {
+  draft: "bg-zinc-500",
   ready: "bg-blue-500",
-  queued: "bg-blue-500",
-  running: "bg-amber-500",
-  waiting_for_reply: "bg-violet-500",
-  needs_review: "bg-amber-500",
+  in_progress: "bg-amber-500",
+  discussion: "bg-violet-500",
   blocked: "bg-red-500",
   done: "bg-green-500",
 };
-
-function getBoardStatusLabelKey(status: keyof typeof BOARD_STATUS_DISPLAY_STATES) {
-  return BOARD_DISPLAY_STATE_LABEL_KEYS[BOARD_STATUS_DISPLAY_STATES[status]];
-}
 
 function CardChecklistEditor({
   card,
@@ -693,12 +686,11 @@ export function CardDetailModal() {
   }, null);
   const isLocked = Boolean(runningTask);
   const staleInProgress = card.status === "in_progress" && !runningTask;
-  const displayState = getBoardCardDisplayState({
-    status: card.status,
+  const agentStatus = getBoardCardAgentStatus({
     isAgentPending: Boolean(pendingTask),
     isAgentRunning: Boolean(runningTask),
   });
-  const displayStateLabelKey = BOARD_DISPLAY_STATE_LABEL_KEYS[displayState] ?? "board.status.draft";
+  const agentStatusLabelKey = agentStatus ? BOARD_AGENT_STATUS_LABEL_KEYS[agentStatus] : null;
   const members = allUsers.filter((u) => card.memberIds.includes(u.id));
   const nonMembers = allUsers.filter((u) => !card.memberIds.includes(u.id));
   const assignedBot =
@@ -842,49 +834,57 @@ export function CardDetailModal() {
             >
               <SelectTrigger className="h-7 w-[160px]">
                 <span className="flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${DISPLAY_STATE_DOT[displayState] ?? "bg-zinc-500"}`} />
-                  {t(displayStateLabelKey)}
+                  <span className={`h-2 w-2 rounded-full ${WORKFLOW_STATUS_DOT[card.status] ?? "bg-zinc-500"}`} />
+                  {t(BOARD_STATUS_LABEL_KEYS[card.status] ?? "board.status.draft")}
                 </span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="draft">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-zinc-500" />
-                    {t(getBoardStatusLabelKey("draft"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.draft)}
                   </span>
                 </SelectItem>
                 <SelectItem value="ready">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-blue-500" />
-                    {t(getBoardStatusLabelKey("ready"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.ready)}
                   </span>
                 </SelectItem>
                 <SelectItem value="in_progress">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-amber-500" />
-                    {t(getBoardStatusLabelKey("in_progress"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.in_progress)}
                   </span>
                 </SelectItem>
                 <SelectItem value="discussion">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-violet-500" />
-                    {t(getBoardStatusLabelKey("discussion"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.discussion)}
                   </span>
                 </SelectItem>
                 <SelectItem value="blocked">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-red-500" />
-                    {t(getBoardStatusLabelKey("blocked"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.blocked)}
                   </span>
                 </SelectItem>
                 <SelectItem value="done">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full bg-green-500" />
-                    {t(getBoardStatusLabelKey("done"))}
+                    {t(BOARD_STATUS_LABEL_KEYS.done)}
                   </span>
                 </SelectItem>
               </SelectContent>
             </Select>
+            {agentStatusLabelKey && (
+              <Badge
+                variant={agentStatus === "running" ? "default" : "outline"}
+                className="text-xs"
+              >
+                {t(agentStatusLabelKey)}
+              </Badge>
+            )}
           </div>
         </DialogHeader>
 
