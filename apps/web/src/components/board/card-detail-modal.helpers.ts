@@ -65,8 +65,9 @@ export function getAgentTaskStatusLabelKey(status: AgentTask["status"]): Transla
 export function shouldSubmitCardCommentShortcut(params: {
   key: string;
   ctrlKey: boolean;
+  metaKey: boolean;
 }): boolean {
-  return params.key === "Enter" && params.ctrlKey;
+  return params.key === "Enter" && (params.ctrlKey || params.metaKey);
 }
 
 export function shouldSkipDirectRunAfterForceRunPrep(params: {

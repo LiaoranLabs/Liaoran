@@ -160,7 +160,7 @@ export const zhCN: TranslationDictionary = {
   "board.comments": "评论",
   "board.unreadComments": "未读评论",
   "board.replyHere": "在此回复",
-  "board.cardCommentShortcutHint": "按 Enter 换行 • Ctrl+Enter 发送",
+  "board.cardCommentShortcutHint": "按 Enter 换行 • Ctrl/Cmd+Enter 发送",
   "board.writeComment": "写一条评论…",
   "board.unknown": "未知",
   "board.bot": "机器人",

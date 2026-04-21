@@ -735,6 +735,7 @@ export function CardDetailModal() {
       !shouldSubmitCardCommentShortcut({
         key: e.key,
         ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
       })
     ) {
       return;

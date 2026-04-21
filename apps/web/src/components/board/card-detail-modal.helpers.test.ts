@@ -142,15 +142,25 @@ describe("card detail modal helpers", () => {
         shouldSubmitCardCommentShortcut({
           key: "Enter",
           ctrlKey: false,
+          metaKey: false,
         }),
       ).toBe(false);
     });
 
-    it("submits only on Ctrl+Enter for card comments", () => {
+    it("submits on Ctrl+Enter or Cmd+Enter for card comments", () => {
       expect(
         shouldSubmitCardCommentShortcut({
           key: "Enter",
           ctrlKey: true,
+          metaKey: false,
+        }),
+      ).toBe(true);
+
+      expect(
+        shouldSubmitCardCommentShortcut({
+          key: "Enter",
+          ctrlKey: false,
+          metaKey: true,
         }),
       ).toBe(true);
 
@@ -158,6 +168,7 @@ describe("card detail modal helpers", () => {
         shouldSubmitCardCommentShortcut({
           key: "a",
           ctrlKey: true,
+          metaKey: false,
         }),
       ).toBe(false);
     });
