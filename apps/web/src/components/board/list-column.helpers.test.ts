@@ -11,9 +11,9 @@ describe("list column helpers", () => {
   });
 
   it("returns no special empty state for task lists and guidance copy for chat lists", () => {
-    expect(getListEmptyState({ listKind: "standard", totalCards: 0, filteredCards: 0, hasActiveFilters: false })).toBeNull();
+    expect(getListEmptyState({ listKind: "standard", totalCards: 0, filteredCards: 0 })).toBeNull();
 
-    expect(getListEmptyState({ listKind: "chat", totalCards: 0, filteredCards: 0, hasActiveFilters: false })).toEqual({
+    expect(getListEmptyState({ listKind: "chat", totalCards: 0, filteredCards: 0 })).toEqual({
       kind: "empty",
       titleKey: "board.emptyList.chat.title",
       descriptionKey: "board.emptyList.chat.description",
@@ -21,16 +21,11 @@ describe("list column helpers", () => {
     });
   });
 
-  it("returns the filter-empty state only when cards exist but filters hide them", () => {
-    expect(getListEmptyState({ listKind: "standard", totalCards: 3, filteredCards: 0, hasActiveFilters: true })).toEqual({
-      kind: "filtered",
-      titleKey: "board.emptyList.filtered.title",
-      descriptionKey: "board.emptyList.filtered.description",
-      actionLabelKey: "board.emptyList.filtered.action",
-    });
+  it("returns null when filters hide all cards — no 'no matches' panel", () => {
+    expect(getListEmptyState({ listKind: "standard", totalCards: 3, filteredCards: 0 })).toBeNull();
   });
 
   it("returns null when the list still has visible cards", () => {
-    expect(getListEmptyState({ listKind: "standard", totalCards: 3, filteredCards: 1, hasActiveFilters: true })).toBeNull();
+    expect(getListEmptyState({ listKind: "standard", totalCards: 3, filteredCards: 1 })).toBeNull();
   });
 });

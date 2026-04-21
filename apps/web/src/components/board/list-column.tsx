@@ -33,20 +33,18 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddCard } from "./add-card";
 import { CardItem } from "./card-item";
 import { filterCardsForBoard } from "./card-item.helpers";
-import { getListEmptyState, hasActiveBoardCardFilters } from "./list-column.helpers";
+import { getListEmptyState } from "./list-column.helpers";
 
 export function ListColumn({
   list,
   index,
   filters,
   includeArchived = false,
-  onResetFilters,
 }: {
   list: List;
   index: number;
   filters: BoardCardFilters;
   includeArchived?: boolean;
-  onResetFilters: () => void;
 }) {
   const { projectId } = useParams();
   const { t } = useI18n();
@@ -102,7 +100,6 @@ export function ListColumn({
     listKind: list.kind,
     totalCards: cards.length,
     filteredCards: filteredCards.length,
-    hasActiveFilters: hasActiveBoardCardFilters(filters),
   });
 
   const { ref: setSortableRef, isDragging } = useSortable({
@@ -268,15 +265,7 @@ export function ListColumn({
               <p className="text-sm font-medium">{t(emptyState.titleKey)}</p>
               <p className="mt-2 text-sm text-muted-foreground">{t(emptyState.descriptionKey)}</p>
               <div className="mt-4 w-full max-w-[12rem]">
-                {emptyState.kind === "filtered" ? (
-                  <Button className="w-full" onClick={onResetFilters}>
-                    {t(emptyState.actionLabelKey)}
-                  </Button>
-                ) : isChat ? (
-                  renderChatAction("w-full justify-center")
-                ) : (
-                  <AddCard listId={list.id} existingCards={cards} />
-                )}
+                {isChat ? renderChatAction("w-full justify-center") : <AddCard listId={list.id} existingCards={cards} />}
               </div>
             </div>
           </div>

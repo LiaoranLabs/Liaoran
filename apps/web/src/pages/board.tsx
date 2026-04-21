@@ -294,10 +294,6 @@ export default function BoardPage() {
                     index={index}
                     filters={boardCardFilters}
                     includeArchived={showArchived}
-                    onResetFilters={() => {
-                      if (!boardId) return;
-                      resetBoardCardFilters(boardId);
-                    }}
                   />
                 ))}
                 <AddList boardId={boardId!} existingLists={lists} />

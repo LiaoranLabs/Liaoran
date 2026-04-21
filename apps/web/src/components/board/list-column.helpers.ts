@@ -8,7 +8,7 @@ export function hasActiveBoardCardFilters(filters: BoardCardFilters) {
 }
 
 type ListEmptyState = {
-  kind: "empty" | "filtered";
+  kind: "empty";
   titleKey: TranslationKey;
   descriptionKey: TranslationKey;
   actionLabelKey: TranslationKey;
@@ -18,27 +18,12 @@ export function getListEmptyState({
   listKind,
   totalCards,
   filteredCards,
-  hasActiveFilters,
 }: {
   listKind: List["kind"];
   totalCards: number;
   filteredCards: number;
-  hasActiveFilters: boolean;
 }): ListEmptyState | null {
-  if (filteredCards > 0) {
-    return null;
-  }
-
-  if (hasActiveFilters && totalCards > 0) {
-    return {
-      kind: "filtered",
-      titleKey: "board.emptyList.filtered.title",
-      descriptionKey: "board.emptyList.filtered.description",
-      actionLabelKey: "board.emptyList.filtered.action",
-    };
-  }
-
-  if (totalCards > 0) {
+  if (filteredCards > 0 || totalCards > 0) {
     return null;
   }
 
