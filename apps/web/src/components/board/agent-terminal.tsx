@@ -1,4 +1,5 @@
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
+import { getAgentTaskStatusLabelKey } from "@/components/board/card-detail-modal.helpers";
 import { Badge } from "@/components/ui/badge";
 import {
   Sheet,
@@ -7,10 +8,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useAgentTaskLogs } from "@/hooks/use-agents";
+import { useI18n } from "@/lib/i18n";
 import { useAgentLogStore } from "@/stores/agent-logs";
 import { CheckCircle2, Loader2, Terminal, XCircle } from "lucide-react";
 
 function TerminalContent({ taskId }: { taskId: string }) {
+  const { t } = useI18n();
   const { data: taskData } = useAgentTaskLogs(taskId);
   const status = taskData?.status;
   const agentName = (taskData as any)?.agentName ?? null;
@@ -24,24 +27,24 @@ function TerminalContent({ taskId }: { taskId: string }) {
           {status === "running" && (
             <Badge variant="default" className="gap-1 font-mono text-[10px]">
               <Loader2 className="h-3 w-3 animate-spin" />
-              RUNNING
+              {t(getAgentTaskStatusLabelKey("running"))}
             </Badge>
           )}
           {status === "completed" && (
             <Badge variant="secondary" className="gap-1 font-mono text-[10px]">
               <CheckCircle2 className="h-3 w-3" />
-              DONE
+              {t(getAgentTaskStatusLabelKey("completed"))}
             </Badge>
           )}
           {status === "failed" && (
             <Badge variant="destructive" className="gap-1 font-mono text-[10px]">
               <XCircle className="h-3 w-3" />
-              FAILED
+              {t(getAgentTaskStatusLabelKey("failed"))}
             </Badge>
           )}
           {status === "pending" && (
             <Badge variant="outline" className="gap-1 font-mono text-[10px]">
-              QUEUED
+              {t(getAgentTaskStatusLabelKey("pending"))}
             </Badge>
           )}
         </SheetTitle>

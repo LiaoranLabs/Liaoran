@@ -1,5 +1,6 @@
 import { buildFeedEntries } from "@/components/agent/agent-task-log-feed.helpers";
 import { isExecuteCodeFailureResult } from "@/components/agent/tools/execute-code.helpers";
+import { getAgentTaskStatusLabelKey } from "@/components/board/card-detail-modal.helpers";
 import { useI18n } from "@/lib/i18n";
 import { parseUTC } from "@/lib/utils";
 import {
@@ -332,12 +333,12 @@ export function AgentTaskLogFeed({
             {status === "running" && (
               <Badge variant="default" className="gap-1 font-mono text-[10px]">
                 <Loader2 className="h-3 w-3 animate-spin" />
-                RUNNING
+                {t(getAgentTaskStatusLabelKey("running"))}
               </Badge>
             )}
             {status === "pending" && (
               <Badge variant="outline" className="gap-1 font-mono text-[10px]">
-                QUEUED
+                {t(getAgentTaskStatusLabelKey("pending"))}
               </Badge>
             )}
             <Button
