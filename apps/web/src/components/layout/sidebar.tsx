@@ -1,4 +1,4 @@
-import { useBoards } from "@/hooks/use-boards";
+import { getBoardsQueryOptions, useBoards, useCreateBoard } from "@/hooks/use-boards";
 import { useProjects } from "@/hooks/use-projects";
 import { useOpenWorkspaceDir, useProjectWorkspaces } from "@/hooks/use-workspaces";
 import { AgentStatusPanel } from "@/components/board/agent-status-panel";
@@ -13,9 +13,11 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
-import { Bot, ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Settings, Star } from "lucide-react";
+import { POSITION_GAP } from "@liaoran/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import { Bot, ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 const SIDEBAR_MIN_WIDTH = 288;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -50,7 +52,19 @@ function ProjectItem({
   currentBoardId?: string;
 }) {
   const { data: boards } = useBoards(isExpanded ? project.id : "");
+  const createBoard = useCreateBoard();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { t } = useI18n();
+
+  async function handleCreateBoard() {
+    const boards = await queryClient.ensureQueryData(
+      getBoardsQueryOptions(project.id)
+    );
+    const position = boards.length > 0 ? boards.length * POSITION_GAP : POSITION_GAP;
+    const board = await createBoard.mutateAsync({ projectId: project.id, position });
+    navigate(`/projects/${project.id}/boards/${board.id}`);
+  }
 
   return (
     <div>
@@ -67,7 +81,7 @@ function ProjectItem({
           />
         </button>
         <Link
-          to={`/projects/${project.id}`}
+          to={`/projects/${project.id}/settings`}
           className={cn(
             "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[rgba(255,255,255,0.05)] hover:text-[#f7f8f8]",
             currentProjectId === project.id &&
@@ -78,13 +92,16 @@ function ProjectItem({
           <FolderKanban className="h-4 w-4" />
           <span className="flex-1 truncate">{project.name}</span>
         </Link>
-        <Link
-          to={`/projects/${project.id}/settings`}
-          className="shrink-0 rounded-[4px] p-1 text-[#62666d] opacity-0 transition-opacity hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] group-hover:opacity-100"
-          title={t("sidebar.projectSettings")}
+        <button
+          type="button"
+          onClick={() => void handleCreateBoard()}
+          disabled={createBoard.isPending}
+          className="shrink-0 rounded-[4px] p-1 text-[#62666d] opacity-0 transition-opacity hover:bg-[rgba(255,255,255,0.05)] hover:text-[#d0d6e0] group-hover:opacity-100 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#62666d]"
+          title={t("sidebar.newBoard")}
+          aria-label={t("sidebar.newBoard")}
         >
-          <Settings className="h-3 w-3" />
-        </Link>
+          <Plus className="h-3 w-3" />
+        </button>
       </div>
       {isExpanded && boards && (
         <div className="ml-6 mt-1 space-y-0.5">

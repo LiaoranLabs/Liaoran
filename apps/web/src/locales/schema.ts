@@ -21,6 +21,7 @@ export const messageKeys = [
   "sidebar.projectNamePlaceholder",
   "sidebar.workspacePath",
   "sidebar.projectSettings",
+  "sidebar.newBoard",
   "sidebar.agentTemplates",
   "sidebar.templates",
   "sidebar.workspaces",

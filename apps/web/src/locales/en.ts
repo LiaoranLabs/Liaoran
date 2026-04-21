@@ -12,6 +12,7 @@ export const en: TranslationDictionary = {
   "sidebar.projectNamePlaceholder": "My project",
   "sidebar.workspacePath": "Working directory",
   "sidebar.projectSettings": "Project settings",
+  "sidebar.newBoard": "New board",
   "sidebar.agentTemplates": "Agent Templates",
   "sidebar.templates": "Templates",
   "sidebar.workspaces": "Working directories",
