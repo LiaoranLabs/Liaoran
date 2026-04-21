@@ -71,6 +71,7 @@ const BOARD_CARD_KIND_SEARCH_TEXTS = {
 export type BoardCardSearchData = {
   assigneeName?: string | null;
   labelNames?: string[];
+  memberNames?: string[];
   searchableTexts?: string[];
   isAgentPending?: boolean;
   isAgentRunning?: boolean;
@@ -160,6 +161,7 @@ export function getBoardCardSearchTexts(
     displayState.replaceAll("_", " "),
     ...displayStateSearchTexts,
     searchData.assigneeName,
+    ...(searchData.memberNames ?? []),
     ...parseChecklistSearchTexts(card.checklist),
     ...(searchData.labelNames ?? []),
     ...(searchData.searchableTexts ?? []),
@@ -167,7 +169,9 @@ export function getBoardCardSearchTexts(
 }
 
 export function matchesBoardCardFilters(
-  card: Pick<Card, "name" | "description" | "kind" | "status" | "assigneeId" | "checklist">,
+  card: Pick<Card, "name" | "description" | "kind" | "status" | "assigneeId" | "checklist"> & {
+    memberIds?: string[];
+  },
   filters: BoardCardFilters,
   searchData: BoardCardSearchData = {},
 ) {
@@ -179,8 +183,15 @@ export function matchesBoardCardFilters(
     if (card.assigneeId) {
       return false;
     }
-  } else if (filters.assigneeId !== "all" && card.assigneeId !== filters.assigneeId) {
-    return false;
+  } else if (filters.assigneeId !== "all") {
+    // Match if the agent is either the card assignee OR a card member.
+    // Filter by involvement, not strict assignment — cards where an agent
+    // was added as a member (but never assigned) used to be invisible.
+    const isAssignee = card.assigneeId === filters.assigneeId;
+    const isMember = (card.memberIds ?? []).includes(filters.assigneeId);
+    if (!isAssignee && !isMember) {
+      return false;
+    }
   }
 
   const searchTerms = filters.search

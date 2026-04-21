@@ -97,6 +97,9 @@ export default function BoardPage() {
 
   const getCardSearchData = (card: CardWithMembers) => ({
     assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
+    memberNames: (card.memberIds ?? [])
+      .map((id) => assigneeNameById[id])
+      .filter((name): name is string => !!name),
     labelNames: queryClient.getQueryData<Label[]>(["card-labels", card.id])?.map((label) => label.name) ?? [],
   });
 

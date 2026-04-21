@@ -79,19 +79,24 @@ export function ListColumn({
       ) as Record<string, string[]>,
     [cardLabelQueries, cards],
   );
-  const assigneeNameById = useMemo(
+  const agentNameById = useMemo(
     () => Object.fromEntries(projectAgents.map((assignment) => [assignment.agentId, assignment.agent.name])),
     [projectAgents],
   );
   const filteredCards = useMemo(
     () =>
       filterCardsForBoard(cards, filters, (card) => ({
-        assigneeName: card.assigneeId ? assigneeNameById[card.assigneeId] ?? null : null,
+        assigneeName: card.assigneeId ? agentNameById[card.assigneeId] ?? null : null,
+        // Agent members also count for search — "search agent hr" should find
+        // a card where the hr agent is a member but not the assignee.
+        memberNames: (card.memberIds ?? [])
+          .map((id) => agentNameById[id])
+          .filter((name): name is string => !!name),
         labelNames: labelNamesByCardId[card.id] ?? [],
         isAgentPending: pendingCardIds.has(card.id),
         isAgentRunning: runningCardIds.has(card.id),
       })),
-    [assigneeNameById, cards, filters, labelNamesByCardId, pendingCardIds, runningCardIds],
+    [agentNameById, cards, filters, labelNamesByCardId, pendingCardIds, runningCardIds],
   );
   const emptyState = getListEmptyState({
     listKind: list.kind,
