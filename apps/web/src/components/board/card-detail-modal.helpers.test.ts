@@ -20,10 +20,11 @@ const checklistItems: ChecklistItem[] = [
 ];
 
 const projectUsers = [
-  { id: "human-1", name: "Current User", isBot: false },
-  { id: "human-2", name: "Another Human", isBot: false },
-  { id: "bot-1", name: "Planner Bot", isBot: true },
-  { id: "bot-2", name: "Reviewer Bot", isBot: true },
+  { id: "human-1", name: "Current Admin", isBot: false, role: "admin" },
+  { id: "human-2", name: "Former Assignee", isBot: false, role: "member" },
+  { id: "human-3", name: "Past Collaborator", isBot: false, role: "member" },
+  { id: "bot-1", name: "Planner Bot", isBot: true, role: "agent" },
+  { id: "bot-2", name: "Reviewer Bot", isBot: true, role: "agent" },
 ];
 
 describe("card detail modal helpers", () => {
@@ -105,16 +106,16 @@ describe("card detail modal helpers", () => {
   });
 
   describe("getCardMemberPickerUsers", () => {
-    it("keeps only the current session human alongside project bots for picker options", () => {
+    it("keeps the current logged-in admin selectable, hides historical humans, and keeps project bots", () => {
       expect(
         getCardMemberPickerUsers({
           users: projectUsers,
           sessionUserId: "human-1",
         }),
       ).toEqual([
-        { id: "human-1", name: "Current User", isBot: false },
-        { id: "bot-1", name: "Planner Bot", isBot: true },
-        { id: "bot-2", name: "Reviewer Bot", isBot: true },
+        { id: "human-1", name: "Current Admin", isBot: false, role: "admin" },
+        { id: "bot-1", name: "Planner Bot", isBot: true, role: "agent" },
+        { id: "bot-2", name: "Reviewer Bot", isBot: true, role: "agent" },
       ]);
     });
 
@@ -125,8 +126,8 @@ describe("card detail modal helpers", () => {
           sessionUserId: null,
         }),
       ).toEqual([
-        { id: "bot-1", name: "Planner Bot", isBot: true },
-        { id: "bot-2", name: "Reviewer Bot", isBot: true },
+        { id: "bot-1", name: "Planner Bot", isBot: true, role: "agent" },
+        { id: "bot-2", name: "Reviewer Bot", isBot: true, role: "agent" },
       ]);
     });
   });
