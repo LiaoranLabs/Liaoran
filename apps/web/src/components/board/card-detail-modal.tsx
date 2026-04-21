@@ -577,6 +577,7 @@ function DependencyChip({ cardId }: { cardId: string }) {
     discussion: "bg-violet-500",
     blocked: "bg-red-500",
     done: "bg-green-500",
+    drop: "bg-slate-500",
   };
 
   return (
@@ -829,7 +830,7 @@ export function CardDetailModal() {
             <Select
               value={card.status ?? "draft"}
               onValueChange={(status) => {
-                updateCard.mutate({ cardId: card.id, status: status as "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done" });
+                updateCard.mutate({ cardId: card.id, status: status as "draft" | "ready" | "in_progress" | "discussion" | "blocked" | "done" | "drop" });
               }}
               disabled={isLocked}
             >
