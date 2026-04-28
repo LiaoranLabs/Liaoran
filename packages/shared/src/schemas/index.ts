@@ -412,6 +412,17 @@ export const CreateAgentFromTemplateInput = z.object({
   tools: z.array(z.string()).optional(),
 });
 
+export const CreateProjectAgentInput = z.object({
+  name: z.string().min(1).max(255),
+  persona: z.string().min(1),
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  systemPrompt: z.string(),
+  tools: z.array(z.string()),
+  thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high"]).optional(),
+  ollamaBaseUrl: z.string().nullable().optional(),
+});
+
 export {
   MemoryTypeSchema,
   AgentMemorySchema,
