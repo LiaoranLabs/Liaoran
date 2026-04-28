@@ -223,9 +223,6 @@ export const CreateProjectInput = z.object({
   provider: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   personas: z.array(z.string().min(1)).optional(),
-  // Transitional: kept for one task to not break the frontend.
-  // Removed in Task 9.
-  agentTemplateIds: z.array(z.object({ id: z.string() })).optional(),
 });
 
 export const UpdateProjectInput = z.object({
@@ -362,51 +359,6 @@ export const UpdateAgentInput = z.object({
 
 export const RunAgentInput = z.object({
   cardId: z.string().uuid(),
-});
-
-export const AgentTemplateSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string().min(1).max(255),
-  persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]),
-  model: z.string().min(1),
-  systemPrompt: z.string(),
-  tools: z.array(z.string()),
-  ollamaBaseUrl: z.string().nullable().optional(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type AgentTemplate = z.infer<typeof AgentTemplateSchema>;
-
-export const CreateAgentTemplateInput = z.object({
-  name: z.string().min(1).max(255),
-  persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).default("ollama"),
-  model: z.string().min(1),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
-  defaultSkills: z.array(z.string()).optional(), // which default skills to install
-});
-
-export const UpdateAgentTemplateInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  persona: z.string().min(1).optional(),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
-  model: z.string().min(1).optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
-});
-
-export const CreateAgentFromTemplateInput = z.object({
-  templateId: z.string().uuid(),
-  name: z.string().min(1).max(255).optional(),
-  persona: z.string().min(1).optional(),
-  provider: z.string().min(1).optional(),
-  model: z.string().min(1).optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
 });
 
 export const CreateProjectAgentInput = z.object({
