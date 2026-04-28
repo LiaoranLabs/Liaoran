@@ -220,15 +220,9 @@ export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
   workspacePath: z.string().min(1),
-  agentTemplateIds: z.array(z.object({
-    id: z.string(),
-    name: z.string().optional(),
-    persona: z.string().optional(),
-    provider: z.string().optional(),
-    model: z.string().optional(),
-    systemPrompt: z.string().optional(),
-    tools: z.array(z.string()).optional(),
-  })).optional(),
+  provider: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  personas: z.array(z.string().min(1)).optional(),
 });
 
 export const UpdateProjectInput = z.object({
@@ -367,49 +361,15 @@ export const RunAgentInput = z.object({
   cardId: z.string().uuid(),
 });
 
-export const AgentTemplateSchema = z.object({
-  id: z.string().uuid(),
+export const CreateProjectAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]),
+  provider: z.string().min(1),
   model: z.string().min(1),
   systemPrompt: z.string(),
   tools: z.array(z.string()),
+  thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high"]).optional(),
   ollamaBaseUrl: z.string().nullable().optional(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type AgentTemplate = z.infer<typeof AgentTemplateSchema>;
-
-export const CreateAgentTemplateInput = z.object({
-  name: z.string().min(1).max(255),
-  persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).default("ollama"),
-  model: z.string().min(1),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
-  defaultSkills: z.array(z.string()).optional(), // which default skills to install
-});
-
-export const UpdateAgentTemplateInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  persona: z.string().min(1).optional(),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
-  model: z.string().min(1).optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
-  ollamaBaseUrl: z.string().optional(),
-});
-
-export const CreateAgentFromTemplateInput = z.object({
-  templateId: z.string().uuid(),
-  name: z.string().min(1).max(255).optional(),
-  persona: z.string().min(1).optional(),
-  provider: z.string().min(1).optional(),
-  model: z.string().min(1).optional(),
-  systemPrompt: z.string().optional(),
-  tools: z.array(z.string()).optional(),
 });
 
 export {

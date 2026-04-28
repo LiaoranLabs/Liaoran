@@ -18,9 +18,9 @@ import {
   getSidebarProjectSettingsHref,
 } from "./sidebar.helpers";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Star } from "lucide-react";
+import { ChevronRight, FolderKanban, FolderOpen, LayoutDashboard, Plus, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 const SIDEBAR_MIN_WIDTH = 288;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -176,7 +176,6 @@ export function Sidebar() {
   const { t } = useI18n();
   const { data: projects } = useProjects();
   const { projectId, boardId } = useParams();
-  const { pathname } = useLocation();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
@@ -316,23 +315,6 @@ export function Sidebar() {
               <AgentStatusPanel projectId={projectId} variant="sidebar" />
             </div>
           )}
-          <div className="mb-4">
-            <div className="mb-2 flex items-center justify-between px-2">
-              <span className="text-[11px] font-[510] uppercase tracking-wide text-[#62666d]">
-                {t("sidebar.agentTemplates")}
-              </span>
-            </div>
-            <Link
-              to="/agents"
-              className={cn(
-                "flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-[510] text-[#d0d6e0] transition-colors hover:bg-[#1a1b1d] hover:text-[#f7f8f8]",
-                pathname === "/agents" && "bg-[#1e1f21] text-[#f7f8f8]"
-              )}
-            >
-              <Bot className="h-4 w-4" />
-              {t("sidebar.templates")}
-            </Link>
-          </div>
         </div>
       </ScrollArea>
 

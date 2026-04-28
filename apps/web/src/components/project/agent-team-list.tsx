@@ -1,6 +1,5 @@
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
-import { TemplateSkillsPanel } from "@/components/agent/template-skills-panel";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,17 +22,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { type Agent, useUpdateAgent, useAvailableTools } from "@/hooks/use-agents";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { useI18n } from "@/lib/i18n";
-import {
-  type AgentTemplate,
-  useAgentTemplates,
-  useCreateAgentTemplate,
-  useCreateAgentFromTemplate,
-} from "@/hooks/use-agent-templates";
+import { usePersonas, type Persona } from "@/hooks/use-personas";
+import { useCreateProjectAgent } from "@/hooks/use-project-agents";
 import {
   useProjectAgents,
   useRemoveProjectAgent,
 } from "@/hooks/use-project-agents";
-import { Bot, Crown, Copy, Pencil, UserPlus, X } from "lucide-react";
+import { Bot, Crown, Pencil, UserPlus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 function formatPersona(persona?: string | null, fallback?: string) {
@@ -55,12 +50,10 @@ interface AgentFormInit {
 }
 
 /**
- * Unified agent dialog — handles "Edit Agent", "Save as Template",
- * and "Create from Template" modes.
+ * Unified agent dialog — handles "Edit Agent" and "Create Agent" modes.
  */
 export function AgentFormDialog({
   agent,
-  templateId,
   projectId,
   mode,
   open,
@@ -68,9 +61,8 @@ export function AgentFormDialog({
   initial,
 }: {
   agent?: Agent;
-  templateId?: string;
   projectId?: string;
-  mode: "edit" | "save-as-template" | "create-from-template";
+  mode: "edit" | "create";
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: AgentFormInit;
@@ -87,9 +79,10 @@ export function AgentFormDialog({
   };
 
   const updateAgent = useUpdateAgent(projectId ?? "");
-  const createTemplate = useCreateAgentTemplate();
-  const createFromTemplate = useCreateAgentFromTemplate(projectId ?? "");
+  const createProjectAgent = useCreateProjectAgent(projectId ?? "");
+  const { data: personas = [] } = usePersonas();
   const { data: tools = [] } = useAvailableTools();
+  const [presetKey, setPresetKey] = useState("");
 
   const [name, setName] = useState(init.name);
   const [persona, setPersona] = useState(init.persona);
@@ -110,6 +103,7 @@ export function AgentFormDialog({
     setSystemPrompt(init.systemPrompt);
     setSelectedTools(init.tools);
     setThinkingLevel(init.thinkingLevel ?? "medium");
+    setPresetKey("");
   }, [
     open,
     init.name,
@@ -120,6 +114,13 @@ export function AgentFormDialog({
     init.tools,
     init.thinkingLevel,
   ]);
+
+  function applyPreset(preset: Persona) {
+    setName(preset.displayName);
+    setPersona(preset.key);
+    setSystemPrompt(preset.systemPrompt);
+    setSelectedTools(preset.tools);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -136,33 +137,21 @@ export function AgentFormDialog({
         tools: selectedTools,
         thinkingLevel,
       });
-    } else if (mode === "save-as-template") {
-      await createTemplate.mutateAsync({
+    } else if (mode === "create" && projectId) {
+      await createProjectAgent.mutateAsync({
         name: name.trim(),
         persona: persona.trim(),
         provider,
         model: model.trim(),
         systemPrompt,
         tools: selectedTools,
-      });
-    } else if (mode === "create-from-template" && templateId) {
-      await createFromTemplate.mutateAsync({
-        templateId,
-        name: name.trim(),
-        persona: persona.trim(),
-        provider,
-        model: model.trim(),
-        systemPrompt,
-        tools: selectedTools,
+        thinkingLevel,
       });
     }
     onOpenChange(false);
   }
 
-  const isPending =
-    mode === "edit" ? updateAgent.isPending :
-    mode === "create-from-template" ? createFromTemplate.isPending :
-    createTemplate.isPending;
+  const isPending = mode === "edit" ? updateAgent.isPending : createProjectAgent.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -171,14 +160,36 @@ export function AgentFormDialog({
           <DialogTitle>
             {mode === "edit"
               ? (locale === "zh-CN" ? `编辑 Agent：${agent?.name ?? ""}` : `Edit Agent: ${agent?.name ?? ""}`)
-              : mode === "create-from-template"
-                ? t("agents.createAgentFromTemplate")
-                : t("agentTeam.saveAsTemplate")}
+              : t("agentTeam.addAgent")}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex min-w-0 flex-col gap-4">
+          {mode === "create" && personas.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Label>{t("agents.loadPreset")}</Label>
+              <Select
+                value={presetKey}
+                onValueChange={(value) => {
+                  setPresetKey(value);
+                  const preset = personas.find((p) => p.key === value);
+                  if (preset) applyPreset(preset);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={t("agents.loadPreset")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {personas.map((preset) => (
+                    <SelectItem key={preset.key} value={preset.key}>
+                      {preset.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
-            <Label>{mode === "save-as-template" ? t("agents.templateName") : t("agent.name")}</Label>
+            <Label>{t("agent.name")}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -216,10 +227,7 @@ export function AgentFormDialog({
             </p>
           </div>
           <Button type="submit" disabled={isPending || !model.trim()}>
-            {isPending ? t("agent.saving") :
-             mode === "edit" ? t("agent.save") :
-             mode === "create-from-template" ? t("agents.createAgentFromTemplate") :
-             t("agents.saveTemplate")}
+            {isPending ? t("agent.saving") : mode === "edit" ? t("agent.save") : t("agentTeam.addAgent")}
           </Button>
         </form>
         {mode === "edit" && projectId && agent && (
@@ -228,12 +236,6 @@ export function AgentFormDialog({
             <AgentSkillsPanel agentId={agent.id} projectId={projectId} />
             <hr className="my-2 border-border" />
             <AgentMemoryPanel agentId={agent.id} projectId={projectId} />
-          </>
-        )}
-        {mode === "create-from-template" && templateId && (
-          <>
-            <hr className="my-2 border-border" />
-            <TemplateSkillsPanel templateId={templateId} readOnly />
           </>
         )}
       </DialogContent>
@@ -254,12 +256,9 @@ export function AgentTeamList({
 }) {
   const { t } = useI18n();
   const { data: assignments = [] } = useProjectAgents(projectId);
-  const { data: templates = [] } = useAgentTemplates();
   const removeProjectAgent = useRemoveProjectAgent(projectId);
-  const [pendingTemplateId, setPendingTemplateId] = useState("");
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
-  const [savingAsTemplate, setSavingAsTemplate] = useState<Agent | null>(null);
-  const [creatingFromTemplate, setCreatingFromTemplate] = useState<AgentTemplate | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const isAdmin = currentRole === "admin";
 
@@ -329,16 +328,6 @@ export function AgentTeamList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      title={t("agentTeam.saveAsTemplate")}
-                      onClick={() => setSavingAsTemplate(agent)}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {isAdmin && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
                       title={t("agentTeam.editAgent")}
                       onClick={() => setEditingAgent(agent)}
                     >
@@ -363,42 +352,12 @@ export function AgentTeamList({
         </div>
       )}
 
-      {isAdmin && templates.length > 0 && (
+      {isAdmin && (
         <div className="rounded-lg border border-dashed border-border p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-muted-foreground" />
-            <h4 className="text-sm font-medium">{t("agentTeam.addFromTemplate")}</h4>
-          </div>
-          <div className="grid gap-3 md:grid-cols-[1fr_auto]">
-            <Select
-              value={pendingTemplateId || undefined}
-              onValueChange={setPendingTemplateId}
-            >
-              <SelectTrigger className="h-9">
-                <SelectValue placeholder={t("agentTeam.chooseTemplate")} />
-              </SelectTrigger>
-              <SelectContent>
-                {templates.map((template) => (
-                  <SelectItem key={template.id} value={template.id}>
-                    {template.name} ({template.model})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              className="h-9"
-              disabled={!pendingTemplateId}
-              onClick={() => {
-                const tmpl = templates.find((t) => t.id === pendingTemplateId);
-                if (tmpl) {
-                  setCreatingFromTemplate(tmpl);
-                  setPendingTemplateId("");
-                }
-              }}
-            >
-              {t("agentTeam.addFromTemplateAction")}
-            </Button>
-          </div>
+          <Button onClick={() => setCreating(true)}>
+            <UserPlus className="mr-2 h-4 w-4" />
+            {t("agentTeam.addAgent")}
+          </Button>
         </div>
       )}
       {editingAgent && (
@@ -411,30 +370,21 @@ export function AgentTeamList({
           onOpenChange={(open) => { if (!open) setEditingAgent(null); }}
         />
       )}
-      {savingAsTemplate && (
+      {creating && (
         <AgentFormDialog
-          key={`template-${savingAsTemplate.id}`}
-          agent={savingAsTemplate}
-          mode="save-as-template"
-          open={!!savingAsTemplate}
-          onOpenChange={(open) => { if (!open) setSavingAsTemplate(null); }}
-        />
-      )}
-      {creatingFromTemplate && (
-        <AgentFormDialog
-          key={`from-template-${creatingFromTemplate.id}`}
-          templateId={creatingFromTemplate.id}
+          key="create"
           projectId={projectId}
-          mode="create-from-template"
-          open={!!creatingFromTemplate}
-          onOpenChange={(open) => { if (!open) setCreatingFromTemplate(null); }}
+          mode="create"
+          open={creating}
+          onOpenChange={(open) => { if (!open) setCreating(false); }}
           initial={{
-            name: creatingFromTemplate.name,
-            persona: creatingFromTemplate.persona,
-            provider: creatingFromTemplate.provider,
-            model: creatingFromTemplate.model,
-            systemPrompt: creatingFromTemplate.systemPrompt,
-            tools: creatingFromTemplate.tools,
+            name: "",
+            persona: "",
+            provider: "ollama",
+            model: "",
+            systemPrompt: "",
+            tools: [],
+            thinkingLevel: "medium",
           }}
         />
       )}

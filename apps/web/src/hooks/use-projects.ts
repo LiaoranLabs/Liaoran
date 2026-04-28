@@ -25,16 +25,11 @@ export function useCreateProject() {
     mutationFn: (data: {
       name: string;
       workspacePath: string;
-      agentTemplateIds?: Array<{
-        id: string;
-        name?: string;
-        persona?: string;
-        provider?: string;
-        model?: string;
-        systemPrompt?: string;
-        tools?: string[];
-      }>;
-    }) => api.post<Project>("/projects", data),
+      description?: string | null;
+      provider?: string;
+      model?: string;
+      personas?: string[];
+    }) => api.post<Project & { pmAgentId: string | null }>("/projects", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
   });
 }

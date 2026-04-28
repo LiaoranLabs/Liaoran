@@ -6,7 +6,6 @@ import { useProjects } from "@/hooks/use-projects";
 import { Badge } from "@/components/ui/badge";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { CreateProjectDialog } from "@/components/project/create-project-dialog";
-import { TemplateFormDialog } from "@/pages/agents";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { Archive, FolderKanban, Plus } from "lucide-react";
@@ -35,7 +34,6 @@ export default function ProjectsPage() {
   const showArchived = useUiStore((s) => s.showArchived);
   const toggleShowArchived = useUiStore((s) => s.toggleShowArchived);
   const { data: projects, isLoading } = useProjects(showArchived);
-  const [templateCreateOpen, setTemplateCreateOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   return (
@@ -60,10 +58,7 @@ export default function ProjectsPage() {
         {isLoading ? (
           <ProjectsLoading />
         ) : projects?.length === 0 ? (
-          <>
-            <OnboardingWizard onOpenCreateTemplate={() => setTemplateCreateOpen(true)} />
-            <TemplateFormDialog open={templateCreateOpen} onOpenChange={setTemplateCreateOpen} />
-          </>
+          <OnboardingWizard />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {projects?.map((project) => (
