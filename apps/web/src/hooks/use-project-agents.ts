@@ -18,15 +18,21 @@ export function useProjectAgents(projectId: string) {
   });
 }
 
-export function useAddProjectAgent(projectId: string) {
+export function useCreateProjectAgent(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ agentId }: { agentId: string }) =>
-      api.post(`/projects/${projectId}/agents`, { agentId }),
+    mutationFn: (data: {
+      name: string;
+      persona: string;
+      provider: string;
+      model: string;
+      systemPrompt: string;
+      tools: string[];
+      thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high";
+    }) => api.post(`/projects/${projectId}/agents`, data),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["project-agents", projectId] });
       await queryClient.invalidateQueries({ queryKey: ["projects", projectId] });
-      // Card assignee dropdown reads from useProjectUsers — keep it in sync.
       await queryClient.invalidateQueries({ queryKey: ["users", projectId] });
     },
   });
