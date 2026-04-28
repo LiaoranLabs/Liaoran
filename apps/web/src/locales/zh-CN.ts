@@ -369,4 +369,10 @@ export const zhCN: TranslationDictionary = {
   "skills.defaultAutoInstalled": "这些技能会自动安装到所有 Agent 上。",
   "skills.selectAll": "全选",
   "skills.deselectAll": "取消全选",
+  "personaPicker.selected": "已选",
+  "onboarding.starterTeam": "起始团队",
+  "onboarding.starterTeamDescription": "选择要加入项目的 Agent。之后可随时增减。",
+  "agents.loadPreset": "加载预设…",
+  "onboarding.create": "创建项目",
+  "agentTeam.addAgent": "添加 Agent",
 };

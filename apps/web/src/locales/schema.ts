@@ -378,6 +378,12 @@ export const messageKeys = [
   "skills.defaultAutoInstalled",
   "skills.selectAll",
   "skills.deselectAll",
+  "personaPicker.selected",
+  "onboarding.starterTeam",
+  "onboarding.starterTeamDescription",
+  "agents.loadPreset",
+  "onboarding.create",
+  "agentTeam.addAgent",
 ] as const;
 
 export type TranslationKey = (typeof messageKeys)[number];

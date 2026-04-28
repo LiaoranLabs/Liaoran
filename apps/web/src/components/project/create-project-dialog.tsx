@@ -1,4 +1,5 @@
-import { AgentTemplatePicker, type TemplateOverride } from "@/components/agent/agent-template-picker";
+import { PersonaPicker } from "@/components/project/persona-picker";
+import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { WorkspacePathField } from "@/components/project/workspace-path-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,14 +24,16 @@ export function CreateProjectDialog({
   const createProject = useCreateProject();
   const [name, setName] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
-  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
-  const [templateOverrides, setTemplateOverrides] = useState<Record<string, TemplateOverride>>({});
+  const [personas, setPersonas] = useState<string[] | null>(null);
+  const [provider, setProvider] = useState("ollama");
+  const [model, setModel] = useState("");
 
   function resetForm() {
     setName("");
     setWorkspacePath("");
-    setSelectedTemplateIds([]);
-    setTemplateOverrides({});
+    setPersonas(null);
+    setProvider("ollama");
+    setModel("");
   }
 
   function handleOpenChange(next: boolean) {
@@ -41,13 +44,12 @@ export function CreateProjectDialog({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!name.trim() || !workspacePath.trim()) return;
-    const agentTemplateIds = selectedTemplateIds.length > 0
-      ? selectedTemplateIds.map((id) => ({ id, ...templateOverrides[id] }))
-      : undefined;
     await createProject.mutateAsync({
       name: name.trim(),
       workspacePath: workspacePath.trim(),
-      agentTemplateIds,
+      provider,
+      model: model.trim() || undefined,
+      personas: personas ?? undefined,
     });
     resetForm();
     onOpenChange(false);
@@ -75,23 +77,20 @@ export function CreateProjectDialog({
             value={workspacePath}
             onChange={setWorkspacePath}
           />
-          <AgentTemplatePicker
-            selectedIds={selectedTemplateIds}
-            onToggle={(id) =>
-              setSelectedTemplateIds((prev) =>
-                prev.includes(id) ? prev.filter((k) => k !== id) : [...prev, id]
-              )
-            }
-            overrides={templateOverrides}
-            onOverrideChange={(id, o) =>
-              setTemplateOverrides((prev) => ({ ...prev, [id]: o }))
-            }
+          <div className="flex flex-col gap-2">
+            <Label>{t("onboarding.starterTeam")}</Label>
+            <p className="text-xs text-muted-foreground">{t("onboarding.starterTeamDescription")}</p>
+            <PersonaPicker selected={personas} onChange={setPersonas} />
+          </div>
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => { setProvider(p); setModel(""); }}
+            model={model}
+            onModelChange={setModel}
           />
           <Button
             type="submit"
-            disabled={
-              createProject.isPending || !name.trim() || !workspacePath.trim()
-            }
+            disabled={createProject.isPending || !name.trim() || !workspacePath.trim()}
           >
             {t("sidebar.createProject")}
           </Button>

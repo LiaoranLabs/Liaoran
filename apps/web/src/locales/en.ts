@@ -369,4 +369,10 @@ export const en: TranslationDictionary = {
   "skills.defaultAutoInstalled": "These skills are automatically installed for all agents.",
   "skills.selectAll": "Select all",
   "skills.deselectAll": "Deselect all",
+  "personaPicker.selected": "selected",
+  "onboarding.starterTeam": "Starter team",
+  "onboarding.starterTeamDescription": "Pick which agents to add to your project. You can add or remove agents anytime.",
+  "agents.loadPreset": "Load preset…",
+  "onboarding.create": "Create Project",
+  "agentTeam.addAgent": "Add Agent",
 };
