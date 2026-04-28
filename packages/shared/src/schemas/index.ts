@@ -220,15 +220,12 @@ export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
   workspacePath: z.string().min(1),
-  agentTemplateIds: z.array(z.object({
-    id: z.string(),
-    name: z.string().optional(),
-    persona: z.string().optional(),
-    provider: z.string().optional(),
-    model: z.string().optional(),
-    systemPrompt: z.string().optional(),
-    tools: z.array(z.string()).optional(),
-  })).optional(),
+  provider: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  personas: z.array(z.string().min(1)).optional(),
+  // Transitional: kept for one task to not break the frontend.
+  // Removed in Task 9.
+  agentTemplateIds: z.array(z.object({ id: z.string() })).optional(),
 });
 
 export const UpdateProjectInput = z.object({
