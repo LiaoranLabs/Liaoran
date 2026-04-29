@@ -35,7 +35,12 @@ function columnIdForSection(sectionId: string | null): string {
 }
 
 type DragOrigin =
-  | { type: "task"; taskId: string; sectionId: string | null; orderNum: number | null }
+  | {
+      type: "task";
+      taskId: string;
+      sectionId: string | null;
+      index: number;
+    }
   | { type: "section"; sectionId: string; index: number };
 
 export function KanbanBoard({ projectId }: { projectId: string }) {
@@ -104,11 +109,15 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
       | { type: string; task?: Task; section?: Section | null; index?: number }
       | undefined;
     if (data?.type === "task" && data.task) {
+      const sectionId = data.task.sectionId ?? null;
+      const colId = columnIdForSection(sectionId);
+      const col = columns.find((c) => c.id === colId);
+      const idx = col?.tasks.findIndex((t) => t.id === data.task!.id) ?? -1;
       dragOriginRef.current = {
         type: "task",
         taskId: data.task.id,
-        sectionId: data.task.sectionId ?? null,
-        orderNum: data.task.orderNum ?? null,
+        sectionId,
+        index: idx,
       };
     } else if (data?.type === "section" && data.section) {
       dragOriginRef.current = {
@@ -205,12 +214,20 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
       const cached = queryClient.getQueryData<Task[]>(taskQueryKey);
       const next = cached?.find((x) => x.id === origin.taskId);
       if (!next) return;
-      const sameSection = (next.sectionId ?? null) === origin.sectionId;
-      const sameOrder = (next.orderNum ?? null) === origin.orderNum;
-      if (sameSection && sameOrder) return;
+      const newSectionId = next.sectionId ?? null;
+      // Resolve the post-drag index in the destination column to compare
+      // against the pre-drag index — same as master.
+      const newColId = columnIdForSection(newSectionId);
+      const colTasks = (cached ?? [])
+        .filter((t) => columnIdForSection(t.sectionId ?? null) === newColId)
+        .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
+      const newIndex = colTasks.findIndex((t) => t.id === origin.taskId);
+      const sameSection = newSectionId === origin.sectionId;
+      const sameIndex = newIndex === origin.index;
+      if (sameSection && sameIndex) return;
       updateTask.mutate({
         taskId: origin.taskId,
-        sectionId: next.sectionId ?? null,
+        sectionId: newSectionId,
         orderNum: next.orderNum ?? undefined,
       });
       return;
