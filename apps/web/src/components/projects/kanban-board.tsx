@@ -64,9 +64,9 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
   const sectionQueryKey = ["sections", { projectId }];
 
   const columns = useMemo<KanbanColumnData[]>(() => {
-    const sortedSections = [...sections].sort(
-      (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
-    );
+    // Server returns sections ordered by orderNum, then createdAt. Trust
+    // that order so dragOver's arrayMove drives the optimistic visual.
+    const sortedSections = sections;
     const tasksBySection = new Map<string | null, Task[]>();
     for (const task of tasks) {
       if (
@@ -247,19 +247,16 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
     if (origin.type === "section") {
       const cached = queryClient.getQueryData<Section[]>(sectionQueryKey);
       if (!cached) return;
-      const sortedNow = [...cached].sort(
-        (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
-      );
-      const idx = sortedNow.findIndex((s) => s.id === origin.sectionId);
+      // dragOver mutated the cache array; trust the array order.
+      const idx = cached.findIndex((s) => s.id === origin.sectionId);
       if (idx === -1 || idx === origin.index) return;
-      const before = sortedNow[idx - 1]?.orderNum ?? null;
-      const after = sortedNow[idx + 1]?.orderNum ?? null;
+      const before = cached[idx - 1]?.orderNum ?? null;
+      const after = cached[idx + 1]?.orderNum ?? null;
       const newOrder = getPositionBetween(before, after);
-      // Persist the resolved order so it matches what the server returns.
       queryClient.setQueryData<Section[]>(sectionQueryKey, (old) =>
-        old
-          ?.map((s) => (s.id === origin.sectionId ? { ...s, orderNum: newOrder } : s))
-          .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0)),
+        old?.map((s) =>
+          s.id === origin.sectionId ? { ...s, orderNum: newOrder } : s,
+        ),
       );
       updateSection.mutate({
         sectionId: origin.sectionId,
