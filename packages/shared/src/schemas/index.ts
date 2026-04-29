@@ -84,6 +84,30 @@ export const SectionSchema = z.object({
 });
 export type Section = z.infer<typeof SectionSchema>;
 
+export const LabelSchema = z.object({
+  id: z.string(),
+  projectId: z.string().nullable().optional(), // null = global label
+  name: z.string().min(1).max(120),
+  color: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Label = z.infer<typeof LabelSchema>;
+
+export const CreateLabelInput = z.object({
+  projectId: z.string().nullable().optional(),
+  name: z.string().min(1).max(120),
+  color: z.string().optional(),
+  orderNum: z.number().optional(),
+});
+
+export const UpdateLabelInput = z.object({
+  name: z.string().min(1).max(120).optional(),
+  color: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+});
+
 export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -98,7 +122,6 @@ export const TaskSchema = z.object({
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
   contexts: z.array(z.string()).nullable().optional(),
-  tags: z.array(z.string()).nullable().optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).nullable().optional(),
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
@@ -143,7 +166,6 @@ export const ProjectSchema = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().nullable().optional(),
   isFocused: z.boolean().nullable().optional(),
-  tagConfig: z.string().nullable().optional(), // JSON string
   archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -221,7 +243,6 @@ export const CreateProjectInput = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().optional(),
   isFocused: z.boolean().optional(),
-  tagConfig: z.string().optional(),
   provider: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   personas: z.array(z.string().min(1)).optional(),
@@ -235,7 +256,6 @@ export const UpdateProjectInput = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().optional(),
   isFocused: z.boolean().optional(),
-  tagConfig: z.string().nullable().optional(),
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),
@@ -291,7 +311,6 @@ export const CreateTaskInput = z.object({
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
   contexts: z.array(z.string()).optional(),
-  tags: z.array(z.string()).optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).optional(),
   checklist: z.array(ChecklistItemSchema).optional(),
@@ -315,7 +334,6 @@ export const UpdateTaskInput = z.object({
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
   contexts: z.array(z.string()).nullable().optional(),
-  tags: z.array(z.string()).nullable().optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).nullable().optional(),
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
