@@ -1,4 +1,5 @@
 import type { Section, Task } from "@liaoran/shared";
+import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
@@ -9,8 +10,7 @@ import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useDeleteSection } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { KanbanCard } from "./kanban-card";
-
-const SECTION_GROUP = "kanban-sections";
+import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
 
 export interface KanbanColumnData {
   id: string;
@@ -30,12 +30,6 @@ export function KanbanColumn({
   projectId: string;
 }) {
   const { t } = useI18n();
-  const { ref: setDroppableRef, isDropTarget } = useDroppable({
-    id: column.id,
-    type: "column",
-    accept: "task",
-    data: { type: "column", column },
-  });
   const handleRef = useRef<HTMLDivElement>(null);
   // Only real sections are sortable. The "Unsorted" virtual column stays put.
   const { ref: setSortableRef, isDragging } = useSortable({
@@ -47,6 +41,17 @@ export function KanbanColumn({
     handle: handleRef,
     data: { type: "section", section: column.section, index },
     disabled: !column.section,
+    plugins: SORTABLE_PLUGINS,
+  });
+  // CollisionPriority.Low so card-on-card drops resolve before the column's
+  // body — without this, dropping past a card's centerline always fell
+  // through to the column drop and lost the precise insertion index.
+  const { ref: setDroppableRef, isDropTarget } = useDroppable({
+    id: column.id,
+    type: "column",
+    accept: "task",
+    collisionPriority: CollisionPriority.Low,
+    data: { type: "column", column },
   });
 
   const capture = useCaptureTask();
@@ -78,17 +83,12 @@ export function KanbanColumn({
     deleteSection.mutate({ sectionId: column.section.id, projectId });
   }
 
-  function combinedRef(node: HTMLDivElement | null) {
-    setSortableRef(node);
-    setDroppableRef(node);
-  }
-
   return (
     <div
-      ref={combinedRef}
+      ref={setSortableRef}
       className={`flex w-72 shrink-0 flex-col rounded-md border border-border bg-muted/20 ${
-        isDropTarget ? "border-primary/50 bg-primary/5" : ""
-      } ${isDragging ? "opacity-60" : ""}`}
+        isDragging ? "opacity-60" : ""
+      }`}
     >
       <div className="group flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -119,7 +119,12 @@ export function KanbanColumn({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2">
+      <div
+        ref={setDroppableRef}
+        className={`flex flex-1 flex-col gap-2 overflow-y-auto p-2 transition-colors ${
+          isDropTarget ? "bg-primary/5 ring-1 ring-inset ring-primary/30" : ""
+        }`}
+      >
         {column.tasks.map((task, i) => (
           <KanbanCard key={task.id} task={task} index={i} columnId={column.id} />
         ))}
