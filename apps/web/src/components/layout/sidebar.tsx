@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Bot,
   ChevronRight,
   Clock,
   FileText,
@@ -23,9 +24,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects } from "@/hooks/use-projects";
-import { useSections } from "@/hooks/use-sections";
-import { useTasks } from "@/hooks/use-tasks";
 import {
   useOpenWorkspaceDir,
   useProjectWorkspaces,
@@ -59,6 +59,62 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+function ProjectWorkspaces({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
+  const { data: workspaces = [] } = useProjectWorkspaces(projectId);
+  const openDir = useOpenWorkspaceDir(projectId);
+
+  if (workspaces.length === 0) return null;
+
+  return (
+    <div>
+      <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
+        {t("sidebar.workspaces")}
+      </div>
+      {workspaces.map((ws) => (
+        <button
+          key={ws.id}
+          type="button"
+          onClick={() => openDir.mutate(ws.id)}
+          title={ws.path}
+          className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+          <span className="flex-1 truncate">{ws.name}</span>
+          {ws.isDefault === 1 && (
+            <Star className="h-2.5 w-2.5 shrink-0 text-muted-foreground/70" />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ProjectAgents({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
+  const { data: members = [] } = useProjectAgents(projectId);
+
+  if (members.length === 0) return null;
+
+  return (
+    <div>
+      <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
+        {t("projectTeam.title")}
+      </div>
+      {members.map((m) => (
+        <div
+          key={m.agentId}
+          title={m.agent.name}
+          className="flex items-center gap-2 rounded-[6px] px-2 py-1 text-[12px] text-muted-foreground"
+        >
+          <Bot className="h-3.5 w-3.5" />
+          <span className="flex-1 truncate">{m.agent.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ProjectItem({
   project,
   isExpanded,
@@ -70,16 +126,8 @@ function ProjectItem({
   onToggle: () => void;
   currentProjectId?: string;
 }) {
-  const { data: sections = [] } = useSections(isExpanded ? project.id : null);
-  const { data: tasks = [] } = useTasks(
-    isExpanded ? { projectId: project.id } : undefined,
-  );
-  const sectionCounts = new Map<string | null, number>();
-  for (const t of tasks) {
-    if (t.status === "archived") continue;
-    const key = t.sectionId ?? null;
-    sectionCounts.set(key, (sectionCounts.get(key) ?? 0) + 1);
-  }
+  const { t } = useI18n();
+  const isCurrent = currentProjectId === project.id;
 
   return (
     <div>
@@ -101,83 +149,33 @@ function ProjectItem({
           to={`/projects/${project.id}`}
           className={cn(
             "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
-            currentProjectId === project.id && "bg-accent/40 text-foreground",
+            isCurrent && "bg-accent/40 text-foreground",
           )}
         >
           <FolderKanban className="h-4 w-4" />
           <span className="flex-1 truncate">{project.name}</span>
         </Link>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              to={`/projects/${project.id}/settings`}
+              aria-label={t("projectSettings.title")}
+              className="rounded-[4px] p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-accent/40 hover:text-foreground"
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {t("projectSettings.title")}
+          </TooltipContent>
+        </Tooltip>
       </div>
       {isExpanded && (
-        <div className="ml-6 mt-1 space-y-0.5">
-          {sections.length === 0 ? (
-            <p className="px-2 py-1 text-[11px] text-muted-foreground">—</p>
-          ) : (
-            <>
-              {(sectionCounts.get(null) ?? 0) > 0 && (
-                <Link
-                  to={`/projects/${project.id}`}
-                  className="flex items-center justify-between rounded-[6px] px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-                >
-                  <span className="truncate">Unsorted</span>
-                  <span className="text-[10px] text-muted-foreground/70">
-                    {sectionCounts.get(null)}
-                  </span>
-                </Link>
-              )}
-              {[...sections]
-                .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0))
-                .map((section) => (
-                  <Link
-                    key={section.id}
-                    to={`/projects/${project.id}`}
-                    className="flex items-center justify-between rounded-[6px] px-2 py-1 text-[12px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-                  >
-                    <span className="truncate">{section.title}</span>
-                    <span className="text-[10px] text-muted-foreground/70">
-                      {sectionCounts.get(section.id) ?? 0}
-                    </span>
-                  </Link>
-                ))}
-            </>
-          )}
+        <div className="ml-6 mt-0.5 space-y-1">
+          <ProjectWorkspaces projectId={project.id} />
+          <ProjectAgents projectId={project.id} />
         </div>
       )}
-    </div>
-  );
-}
-
-function WorkspacesSection({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
-  const { data: workspaces } = useProjectWorkspaces(projectId);
-  const openDir = useOpenWorkspaceDir(projectId);
-
-  if (!workspaces || workspaces.length === 0) return null;
-
-  return (
-    <div className="mb-4">
-      <div className="mb-2 flex items-center justify-between px-2">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          {t("sidebar.workspaces")}
-        </span>
-      </div>
-      <div className="space-y-0.5">
-        {workspaces.map((ws) => (
-          <button
-            key={ws.id}
-            type="button"
-            onClick={() => openDir.mutate(ws.id)}
-            title={ws.path}
-            className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
-          >
-            <FolderOpen className="h-4 w-4" />
-            <span className="flex-1 truncate">{ws.name}</span>
-            {ws.isDefault === 1 && (
-              <Star className="h-2.5 w-2.5 shrink-0 text-muted-foreground/70" />
-            )}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -367,7 +365,6 @@ export function Sidebar() {
             </div>
           </div>
 
-          {projectId && <WorkspacesSection projectId={projectId} />}
         </div>
       </ScrollArea>
 
