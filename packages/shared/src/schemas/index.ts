@@ -358,13 +358,18 @@ export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "h
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
 export const BotConfigSchema = z.object({
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]),
-  model: z.string().min(1),
+  // Provider/model start unbound — wired by the user via Settings or the
+  // first-run wizard. Run paths must guard for both being set.
+  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
+  model: z.string().min(1).optional(),
   persona: z.string().min(1),
   systemPrompt: z.string(),
   tools: z.array(z.string()),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
+  // Working directory used when the task has no project. Empty until the
+  // user picks one in Settings.
+  defaultWorkspacePath: z.string().nullable().optional(),
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
 
@@ -389,12 +394,13 @@ export type AgentTask = z.infer<typeof AgentTaskSchema>;
 export const CreateAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).default("ollama"),
-  model: z.string().min(1),
+  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
+  model: z.string().min(1).optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
+  defaultWorkspacePath: z.string().nullable().optional(),
 });
 
 export const UpdateAgentInput = z.object({
@@ -406,6 +412,7 @@ export const UpdateAgentInput = z.object({
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
+  defaultWorkspacePath: z.string().nullable().optional(),
 });
 
 export const RunAgentInput = z.object({
