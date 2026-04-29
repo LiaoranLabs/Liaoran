@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Loader2, Plus, Trash2, X, XCircle } from "lucide-react";
+import { Bot, Loader2, Play, Plus, Square, Trash2, X, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,13 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import {
+  useAgents,
+  useAgentTasks,
+  useRunAgent,
+  useStopAgentTask,
+  type AgentTaskRow,
+} from "@/hooks/use-agents";
 import { useAreas } from "@/hooks/use-areas";
 import {
   useComments,
@@ -142,6 +149,7 @@ function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => vo
         <TaskDescriptionField task={task} onSave={(description) => patch({ description })} />
         <TaskContextsField task={task} onSave={(contexts) => patch({ contexts })} />
         <TaskChecklistEditor task={task} onSave={(checklist) => patch({ checklist })} />
+        <TaskAgentRunPanel task={task} />
         <TaskCommentsThread taskId={task.id} />
       </div>
 
@@ -286,6 +294,7 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
   const { data: projects = [] } = useProjects();
   const { data: areas = [] } = useAreas();
   const { data: sections = [] } = useSections(task.projectId ?? null);
+  const { data: agents = [] } = useAgents();
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -346,6 +355,13 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
         value={task.areaId ?? null}
         onChange={(v) => patch({ areaId: v })}
         options={areas.map((a) => ({ value: a.id, label: a.name }))}
+        nullable
+      />
+      <MetaSelect
+        labelKey="task.detail.assignee"
+        value={task.assigneeId ?? null}
+        onChange={(v) => patch({ assigneeId: v })}
+        options={agents.map((a) => ({ value: a.id, label: a.name }))}
         nullable
       />
     </div>
@@ -721,6 +737,142 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function TaskAgentRunPanel({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: agents = [] } = useAgents();
+  const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const run = useRunAgent();
+  const stop = useStopAgentTask();
+  const [error, setError] = useState<string | null>(null);
+
+  const assignee = task.assigneeId ? agents.find((a) => a.id === task.assigneeId) : null;
+  if (!assignee) return null;
+
+  const cfg = assignee.botConfig;
+  const isBound = !!(cfg?.provider && cfg?.model);
+  const inProject = !!task.projectId;
+  const runnableStatus = task.status === "next" || task.status === "waiting";
+  const activeRun = agentTasks.find(
+    (r) => r.status === "pending" || r.status === "running",
+  );
+
+  const canRun = isBound && inProject && runnableStatus && !activeRun;
+  const blockedReason = !isBound
+    ? t("task.detail.run.notBound")
+    : !inProject
+      ? t("task.detail.run.noProject")
+      : !runnableStatus
+        ? t("task.detail.run.statusGate")
+        : activeRun
+          ? t("task.detail.run.alreadyActive")
+          : null;
+
+  function handleRun() {
+    setError(null);
+    run.mutate(
+      { agentId: assignee!.id, taskId: task.id },
+      {
+        onError: (err) => setError(err instanceof Error ? err.message : String(err)),
+      },
+    );
+  }
+
+  return (
+    <div>
+      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <Bot className="h-3.5 w-3.5" />
+        {t("task.detail.run.title")}
+      </h3>
+      <div className="space-y-2 rounded-md border border-border bg-muted/10 p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">{assignee.name}</div>
+            <div className="text-xs text-muted-foreground">
+              {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={handleRun}
+            disabled={!canRun || run.isPending}
+            title={blockedReason ?? undefined}
+          >
+            {run.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4" />
+            )}
+            {t("task.detail.run.cta")}
+          </Button>
+        </div>
+        {blockedReason && (
+          <p className="text-[11px] text-amber-400">{blockedReason}</p>
+        )}
+        {error && <p className="text-[11px] text-destructive">{error}</p>}
+      </div>
+      {agentTasks.length > 0 && (
+        <div className="mt-3 space-y-1">
+          {agentTasks.map((row) => (
+            <AgentTaskRowView key={row.id} row={row} stop={stop} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AgentTaskRowView({
+  row,
+  stop,
+}: {
+  row: AgentTaskRow;
+  stop: ReturnType<typeof useStopAgentTask>;
+}) {
+  const { t } = useI18n();
+  const isActive = row.status === "pending" || row.status === "running";
+  const statusColor =
+    row.status === "running"
+      ? "text-amber-400"
+      : row.status === "pending"
+        ? "text-blue-300"
+        : row.status === "completed"
+          ? "text-emerald-400"
+          : row.status === "failed"
+            ? "text-destructive"
+            : "text-muted-foreground";
+
+  return (
+    <div className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-xs">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className={`font-medium uppercase tracking-wide ${statusColor}`}>
+          {row.status}
+        </div>
+        {row.summary && (
+          <div className="text-foreground/90 line-clamp-2">{row.summary}</div>
+        )}
+        {row.error && <div className="text-destructive">{row.error}</div>}
+        <div className="text-muted-foreground">
+          {row.startedAt
+            ? new Date(row.startedAt).toLocaleString()
+            : new Date(row.createdAt).toLocaleString()}
+        </div>
+      </div>
+      {isActive && (
+        <Button
+          type="button"
+          size="icon-xs"
+          variant="ghost"
+          title={t("task.detail.run.stop")}
+          onClick={() => stop.mutate({ agentTaskId: row.id, taskId: row.taskId })}
+          disabled={stop.isPending}
+        >
+          <Square className="h-3 w-3" />
+        </Button>
+      )}
     </div>
   );
 }

@@ -35,6 +35,57 @@ export function useAvailableTools() {
   });
 }
 
+export interface AgentTaskRow {
+  id: string;
+  agentId: string;
+  agentName?: string | null;
+  taskId: string;
+  status: "pending" | "running" | "completed" | "failed";
+  summary: string | null;
+  error: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export function useAgentTasks(taskId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["agent-tasks", { taskId }],
+    queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?taskId=${taskId}`),
+    enabled: !!taskId,
+    refetchInterval: (q) => {
+      const rows = q.state.data;
+      const hasActive = Array.isArray(rows)
+        ? rows.some((r) => r.status === "pending" || r.status === "running")
+        : false;
+      return hasActive ? 2000 : false;
+    },
+  });
+}
+
+export function useRunAgent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentId, taskId }: { agentId: string; taskId: string }) =>
+      api.post<{ id: string }>(`/agents/${agentId}/run`, { taskId }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+export function useStopAgentTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ agentTaskId }: { agentTaskId: string; taskId: string }) =>
+      api.post<{ ok: boolean }>(`/agents/tasks/${agentTaskId}/stop`, {}),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+    },
+  });
+}
+
 export function useAgents() {
   return useQuery({
     queryKey: ["agents"],
