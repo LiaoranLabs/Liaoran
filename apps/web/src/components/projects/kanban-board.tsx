@@ -9,6 +9,7 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from "@dnd-kit/react";
+import { arrayMove, move } from "@dnd-kit/helpers";
 import { Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -126,89 +127,57 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
     const sd = source.data as
       | { type: string; task?: Task; section?: Section | null }
       | undefined;
+    const td = target.data as
+      | { type: string; section?: Section | null }
+      | undefined;
 
-    // SortableDraggable carries the projected (group, index) — that's
-    // dnd-kit's pointer-resolved position, recomputed by the sortable
-    // plugin on every move. Read them directly: target.data alone doesn't
-    // tell us where to insert when the drop zone is the column body.
-    const projected = source as unknown as {
-      index?: number;
-      group?: string;
-    };
-    const projectedIndex = projected.index;
-    const projectedGroup = projected.group;
-    if (
-      typeof projectedIndex !== "number" ||
-      typeof projectedGroup !== "string"
-    ) {
-      return;
-    }
-
-    // Section reorder — projectedGroup is the SECTION_GROUP, projectedIndex
-    // is the new column index. Re-stripe orderNum so columns useMemo
-    // (sorted by orderNum) reflects the order.
+    // Section reorder — same shape as master: arrayMove with re-striped
+    // orderNum so columns useMemo (sorted by orderNum) reflects the order.
     if (sd?.type === "section" && sd.section) {
+      if (td?.type !== "section" || !td.section) return;
+      if (sd.section.id === td.section.id) return;
       queryClient.setQueryData<Section[]>(sectionQueryKey, (old) => {
         if (!old) return old;
         const sortedOld = [...old].sort(
           (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
         );
-        const sourceIdx = sortedOld.findIndex(
-          (s) => s.id === sd.section!.id,
-        );
-        if (sourceIdx === -1) return old;
-        const moved = [...sortedOld];
-        const [taken] = moved.splice(sourceIdx, 1);
-        const targetIdx = Math.max(
-          0,
-          Math.min(projectedIndex, moved.length),
-        );
-        moved.splice(targetIdx, 0, taken);
+        const sourceIdx = sortedOld.findIndex((s) => s.id === sd.section!.id);
+        const targetIdx = sortedOld.findIndex((s) => s.id === td.section!.id);
+        if (sourceIdx === -1 || targetIdx === -1) return old;
+        const moved = arrayMove(sortedOld, sourceIdx, targetIdx);
         return moved.map((s, i) => ({ ...s, orderNum: (i + 1) * 65536 }));
       });
       return;
     }
 
-    // Task move — projectedGroup is the destination column id, projectedIndex
-    // is the resolved insertion index inside that column.
+    // Task move — port master's pattern: build per-column groups from
+    // cache, run move() from @dnd-kit/helpers (it consumes the sortable
+    // plugin's projected source.index/group internally), flatten back to
+    // our single tasks cache with re-striped orderNum.
     if (sd?.type !== "task" || !sd.task) return;
-    const sourceTaskId = sd.task.id;
-    const destColumn = columns.find((c) => c.id === projectedGroup);
-    if (!destColumn) return;
-    const destSectionId = destColumn.section?.id ?? null;
 
     queryClient.setQueryData<Task[]>(taskQueryKey, (old) => {
       if (!old) return old;
-      const sourceTask = old.find((t) => t.id === sourceTaskId);
-      if (!sourceTask) return old;
-
-      const groups = new Map<string, Task[]>();
-      for (const col of columns) groups.set(col.id, []);
+      const groups: Record<string, Task[]> = {};
+      for (const col of columns) groups[col.id] = [];
       for (const task of old) {
-        if (task.id === sourceTaskId) continue;
         const colId = columnIdForSection(task.sectionId ?? null);
-        const arr = groups.get(colId);
-        if (arr) arr.push(task);
+        if (!groups[colId]) groups[colId] = [];
+        groups[colId].push(task);
       }
-      for (const arr of groups.values()) {
-        arr.sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
+      for (const colId of Object.keys(groups)) {
+        groups[colId].sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
       }
-
-      const destTasks = groups.get(projectedGroup) ?? [];
-      const dropIndex = Math.max(
-        0,
-        Math.min(projectedIndex, destTasks.length),
-      );
-      destTasks.splice(dropIndex, 0, sourceTask);
+      const after = move(groups, event) as Record<string, Task[]>;
 
       const flat: Task[] = [];
       for (const col of columns) {
         const sectionId = col.section?.id ?? null;
-        const arr = groups.get(col.id) ?? [];
+        const arr = after[col.id] ?? [];
         arr.forEach((task, idx) => {
           flat.push({
             ...task,
-            sectionId: task.id === sourceTaskId ? destSectionId : sectionId,
+            sectionId,
             orderNum: (idx + 1) * 65536,
           });
         });
