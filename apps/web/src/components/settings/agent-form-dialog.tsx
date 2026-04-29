@@ -168,18 +168,6 @@ export function AgentFormDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="agent-persona">{t("settings.agent.persona")}</Label>
-            <Input
-              id="agent-persona"
-              value={persona}
-              readOnly
-              tabIndex={-1}
-              className="cursor-default text-muted-foreground"
-              placeholder={t("settings.agent.pickPersona")}
-            />
-          </div>
-
           <ProviderModelSelector
             provider={provider}
             onProviderChange={(p) => {
