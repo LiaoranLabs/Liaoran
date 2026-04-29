@@ -42,6 +42,13 @@ export const zhCN: TranslationDictionary = {
   "kanban.deleteSectionConfirm": "确定删除分组「{title}」？组内任务将移动到「未分组」。",
   "kanban.dragSection": "拖动调整顺序",
 
+  "projectFilters.searchPlaceholder": "搜索任务…",
+  "projectFilters.assignee": "负责人",
+  "projectFilters.assigneeAll": "任意负责人",
+  "projectFilters.assigneeNone": "未分配",
+  "projectFilters.showArchived": "显示已归档",
+  "projectFilters.clear": "清除筛选",
+
   "projectTeam.title": "团队",
   "projectTeam.empty": "该项目还没有智能体。",
   "projectTeam.add": "添加智能体",

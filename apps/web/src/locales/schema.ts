@@ -51,6 +51,13 @@ export const messageKeys = [
   "kanban.deleteSectionConfirm",
   "kanban.dragSection",
 
+  "projectFilters.searchPlaceholder",
+  "projectFilters.assignee",
+  "projectFilters.assigneeAll",
+  "projectFilters.assigneeNone",
+  "projectFilters.showArchived",
+  "projectFilters.clear",
+
   "projectTeam.title",
   "projectTeam.empty",
   "projectTeam.add",

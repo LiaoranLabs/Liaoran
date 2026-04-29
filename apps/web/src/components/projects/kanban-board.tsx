@@ -20,6 +20,12 @@ import { useUpdateTask, useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { KanbanColumn, type KanbanColumnData } from "./kanban-column";
+import {
+  defaultProjectFilters,
+  matchesProjectFilters,
+  ProjectFiltersBar,
+  type ProjectFilters,
+} from "./project-filters-bar";
 
 const UNSORTED_COLUMN_ID = "col:unsorted";
 
@@ -43,6 +49,7 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
+  const [filters, setFilters] = useState<ProjectFilters>(defaultProjectFilters);
 
   const tasksKey = ["tasks", { status: undefined, projectId, areaId: undefined }];
   // The hook uses queryKey: ["tasks", filter ?? {}] — the actual key for
@@ -56,6 +63,18 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
     );
     const tasksBySection = new Map<string | null, Task[]>();
     for (const task of tasks) {
+      if (
+        !matchesProjectFilters(
+          {
+            title: task.title,
+            status: task.status,
+            assigneeId: task.assigneeId ?? null,
+          },
+          filters,
+        )
+      ) {
+        continue;
+      }
       const key = task.sectionId ?? null;
       if (!tasksBySection.has(key)) tasksBySection.set(key, []);
       tasksBySection.get(key)!.push(task);
@@ -77,7 +96,7 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
         tasks: tasksBySection.get(section.id) ?? [],
       })),
     ];
-  }, [sections, tasks, t]);
+  }, [sections, tasks, t, filters]);
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
@@ -246,13 +265,18 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
   void tasksKey;
 
   return (
-    <>
+    <div className="flex h-full flex-col">
+      <ProjectFiltersBar
+        projectId={projectId}
+        filters={filters}
+        onChange={setFilters}
+      />
       <DragDropProvider
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex h-full gap-3 overflow-x-auto p-4">
+        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
           {columns.map((column, idx) => (
             <KanbanColumn
               key={column.id}
@@ -315,6 +339,6 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
         </div>
       </DragDropProvider>
       <TaskDetailSheet />
-    </>
+    </div>
   );
 }

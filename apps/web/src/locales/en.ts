@@ -42,6 +42,13 @@ export const en: TranslationDictionary = {
   "kanban.deleteSectionConfirm": "Delete section \"{title}\"? Tasks in it will move to Unsorted.",
   "kanban.dragSection": "Drag to reorder",
 
+  "projectFilters.searchPlaceholder": "Search tasks…",
+  "projectFilters.assignee": "Assignee",
+  "projectFilters.assigneeAll": "Any assignee",
+  "projectFilters.assigneeNone": "Unassigned",
+  "projectFilters.showArchived": "Show archived",
+  "projectFilters.clear": "Clear filters",
+
   "projectTeam.title": "Team",
   "projectTeam.empty": "No agents on this project yet.",
   "projectTeam.add": "Add agent",
