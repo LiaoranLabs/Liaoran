@@ -37,9 +37,17 @@ interface AgentFormDialogProps {
   onOpenChange: (open: boolean) => void;
   mode: Mode;
   agent?: AgentSummary;
+  /** Fires after a successful create. Receives the new agent. */
+  onCreated?: (agent: AgentSummary) => void;
 }
 
-export function AgentFormDialog({ open, onOpenChange, mode, agent }: AgentFormDialogProps) {
+export function AgentFormDialog({
+  open,
+  onOpenChange,
+  mode,
+  agent,
+  onCreated,
+}: AgentFormDialogProps) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();
@@ -82,7 +90,6 @@ export function AgentFormDialog({ open, onOpenChange, mode, agent }: AgentFormDi
     setError(null);
     if (!name.trim() || !persona.trim()) return;
 
-    const onSuccess = () => onOpenChange(false);
     const onError = (err: unknown) =>
       setError(err instanceof Error ? err.message : String(err));
 
@@ -96,9 +103,16 @@ export function AgentFormDialog({ open, onOpenChange, mode, agent }: AgentFormDi
           provider: (provider || undefined) as BotConfig["provider"],
           model: model || undefined,
         },
-        { onSuccess, onError },
+        {
+          onSuccess: (created) => {
+            onCreated?.(created);
+            onOpenChange(false);
+          },
+          onError,
+        },
       );
     } else if (agent) {
+      const onSuccess = () => onOpenChange(false);
       update.mutate(
         {
           agentId: agent.id,

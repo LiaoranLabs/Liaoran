@@ -93,6 +93,7 @@ export const en: TranslationDictionary = {
   "projectTeam.allAdded": "All your agents are on this project.",
   "projectTeam.remove": "Remove",
   "projectTeam.removeConfirm": "Remove {name} from this project?",
+  "projectTeam.createNew": "Create new agent",
 
   "terminal.title": "Agent terminal",
   "terminal.empty": "No log entries yet — waiting for the agent to start.",

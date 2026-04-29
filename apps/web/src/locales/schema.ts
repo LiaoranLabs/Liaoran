@@ -102,6 +102,7 @@ export const messageKeys = [
   "projectTeam.allAdded",
   "projectTeam.remove",
   "projectTeam.removeConfirm",
+  "projectTeam.createNew",
 
   "terminal.title",
   "terminal.empty",

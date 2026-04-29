@@ -1,5 +1,6 @@
-import { Bot, Plus, X } from "lucide-react";
+import { Bot, Plus, Sparkles, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -21,24 +22,32 @@ export function ProjectTeamPanel({ projectId }: { projectId: string }) {
   const attach = useAttachProjectAgent(projectId);
   const remove = useRemoveProjectAgent(projectId);
   const [open, setOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const memberIds = useMemo(() => new Set(members.map((m) => m.agentId)), [members]);
+  const memberIds = useMemo(
+    () => new Set(members.map((m) => m.agentId)),
+    [members],
+  );
   const candidates = useMemo(
     () => allAgents.filter((a) => !memberIds.has(a.id)),
     [allAgents, memberIds],
   );
 
   return (
-    <div className="flex items-center gap-2 px-6 py-3 border-b border-border">
+    <div className="flex items-center gap-2 border-b border-border px-6 py-3">
       <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t("projectTeam.title")}
       </span>
       <div className="flex flex-wrap items-center gap-2">
         {members.length === 0 ? (
-          <span className="text-xs text-muted-foreground">{t("projectTeam.empty")}</span>
+          <span className="text-xs text-muted-foreground">
+            {t("projectTeam.empty")}
+          </span>
         ) : (
           members.map((m) => {
-            const isBound = !!(m.agent.botConfig?.provider && m.agent.botConfig?.model);
+            const isBound = !!(
+              m.agent.botConfig?.provider && m.agent.botConfig?.model
+            );
             return (
               <div
                 key={m.agentId}
@@ -53,7 +62,14 @@ export function ProjectTeamPanel({ projectId }: { projectId: string }) {
                 <button
                   type="button"
                   onClick={() => {
-                    if (window.confirm(t("projectTeam.removeConfirm").replace("{name}", m.agent.name))) {
+                    if (
+                      window.confirm(
+                        t("projectTeam.removeConfirm").replace(
+                          "{name}",
+                          m.agent.name,
+                        ),
+                      )
+                    ) {
                       remove.mutate(m.agentId);
                     }
                   }}
@@ -100,9 +116,32 @@ export function ProjectTeamPanel({ projectId }: { projectId: string }) {
                 </button>
               ))
             )}
+            <div className="my-1 h-px bg-border" />
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setCreateOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-primary hover:bg-accent"
+            >
+              <Sparkles className="h-4 w-4" />
+              {t("projectTeam.createNew")}
+            </button>
           </PopoverContent>
         </Popover>
       </div>
+
+      <AgentFormDialog
+        mode="create"
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreated={(agent) => {
+          // Auto-attach the freshly-created agent to this project so the
+          // team picker doesn't need a second step.
+          attach.mutate(agent.id);
+        }}
+      />
     </div>
   );
 }
