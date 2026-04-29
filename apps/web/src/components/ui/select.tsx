@@ -169,7 +169,7 @@ function SelectContent({
   sideOffset = 4,
   align,
   alignOffset,
-  alignItemWithTrigger,
+  alignItemWithTrigger = false,
   ...props
 }: SelectContentProps) {
   return (
