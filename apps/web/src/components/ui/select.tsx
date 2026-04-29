@@ -8,19 +8,63 @@ type SelectRootProps<Value, Multiple extends boolean | undefined> = React.Compon
   typeof SelectPrimitive.Root<Value, Multiple>
 >;
 
+type CollectedItem = { value: unknown; label: React.ReactNode };
+
+const SelectItemsContext = React.createContext<readonly CollectedItem[]>([]);
+
+function collectItemsFromChildren(
+  children: React.ReactNode,
+  into: CollectedItem[],
+) {
+  React.Children.forEach(children, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === SelectItem) {
+      const props = child.props as {
+        value?: unknown;
+        children?: React.ReactNode;
+      };
+      if (props.value !== undefined) {
+        into.push({ value: props.value, label: props.children });
+      }
+      return;
+    }
+    const inner = (child.props as { children?: React.ReactNode }).children;
+    if (inner !== undefined) collectItemsFromChildren(inner, into);
+  });
+}
+
 function Select<Value = string, Multiple extends boolean | undefined = false>({
   onValueChange,
+  items: itemsProp,
+  children,
   ...props
 }: Omit<SelectRootProps<Value, Multiple>, "onValueChange"> & {
   onValueChange?: (value: Value) => void;
 }) {
+  const items = React.useMemo<readonly CollectedItem[]>(() => {
+    if (Array.isArray(itemsProp)) return itemsProp as readonly CollectedItem[];
+    if (itemsProp && typeof itemsProp === "object") {
+      return Object.entries(itemsProp as Record<string, React.ReactNode>).map(
+        ([value, label]) => ({ value, label }),
+      );
+    }
+    const collected: CollectedItem[] = [];
+    collectItemsFromChildren(children, collected);
+    return collected;
+  }, [children, itemsProp]);
+
   return (
-    <SelectPrimitive.Root
-      onValueChange={(value) => {
-        if (value != null) onValueChange?.(value as Value);
-      }}
-      {...props}
-    />
+    <SelectItemsContext.Provider value={items}>
+      <SelectPrimitive.Root
+        items={items.length > 0 ? (items as readonly { value: any; label: React.ReactNode }[]) : undefined}
+        onValueChange={(value) => {
+          if (value != null) onValueChange?.(value as Value);
+        }}
+        {...props}
+      >
+        {children}
+      </SelectPrimitive.Root>
+    </SelectItemsContext.Provider>
   );
 }
 
@@ -40,13 +84,17 @@ function SelectValue({
     | React.ReactNode
     | ((value: unknown) => React.ReactNode);
 }) {
+  const items = React.useContext(SelectItemsContext);
   return (
     <SelectPrimitive.Value data-slot="select-value" {...props}>
       {children ??
-        ((value) =>
-          value === null || value === undefined || value === ""
-            ? placeholder
-            : (value as React.ReactNode))}
+        ((value) => {
+          if (value === null || value === undefined || value === "") {
+            return placeholder;
+          }
+          const match = items.find((item) => item.value === value);
+          return match?.label ?? (value as React.ReactNode);
+        })}
     </SelectPrimitive.Value>
   );
 }
