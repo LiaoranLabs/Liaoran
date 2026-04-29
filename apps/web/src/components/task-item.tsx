@@ -1,7 +1,39 @@
-import type { Task } from "@liaoran/shared";
-import { Check, Trash2 } from "lucide-react";
+import type { Task, TaskStatus } from "@liaoran/shared";
+import { ArrowRight, Check, ChevronDown, Clock, FileText, Inbox, Sparkles, Trash2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import type { TranslationKey } from "@/locales/schema";
+import { useUiStore } from "@/stores/ui";
+
+type MovableStatus = Extract<TaskStatus, "inbox" | "next" | "waiting" | "someday" | "reference">;
+
+const MOVE_OPTIONS: ReadonlyArray<{
+  status: MovableStatus;
+  labelKey: TranslationKey;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { status: "inbox", labelKey: "task.status.inbox", icon: Inbox },
+  { status: "next", labelKey: "task.status.next", icon: ArrowRight },
+  { status: "waiting", labelKey: "task.status.waiting", icon: Clock },
+  { status: "someday", labelKey: "task.status.someday", icon: Sparkles },
+  { status: "reference", labelKey: "task.status.reference", icon: FileText },
+];
+
+const STATUS_LABEL_KEYS: Partial<Record<TaskStatus, TranslationKey>> = {
+  inbox: "task.status.inbox",
+  next: "task.status.next",
+  waiting: "task.status.waiting",
+  someday: "task.status.someday",
+  reference: "task.status.reference",
+};
 
 function parseJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value as string[];
@@ -18,8 +50,10 @@ export function TaskItem({ task }: { task: Task }) {
   const { t } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
+  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
 
   const contexts = parseJsonArray(task.contexts);
+  const currentLabelKey = STATUS_LABEL_KEYS[task.status as TaskStatus];
 
   return (
     <div className="flex items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5">
@@ -30,7 +64,11 @@ export function TaskItem({ task }: { task: Task }) {
       >
         <Check className="h-3 w-3 opacity-0 hover:opacity-100" />
       </button>
-      <div className="flex-1 min-w-0">
+      <button
+        type="button"
+        onClick={() => openTaskDetail(task.id)}
+        className="flex-1 min-w-0 text-left"
+      >
         <div className="text-sm font-medium">{task.title}</div>
         {contexts.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
@@ -41,7 +79,30 @@ export function TaskItem({ task }: { task: Task }) {
             ))}
           </div>
         )}
-      </div>
+      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          title={t("task.moveTo")}
+        >
+          {currentLabelKey ? t(currentLabelKey) : task.status}
+          <ChevronDown className="h-3 w-3" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel>{t("task.moveTo")}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {MOVE_OPTIONS.map(({ status, labelKey, icon: Icon }) => (
+            <DropdownMenuItem
+              key={status}
+              disabled={status === task.status}
+              onSelect={() => update.mutate({ taskId: task.id, status })}
+            >
+              <Icon className="h-4 w-4" />
+              {t(labelKey)}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <button
         onClick={() => del.mutate(task.id)}
         className="text-muted-foreground hover:text-destructive"

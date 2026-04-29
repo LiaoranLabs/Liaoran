@@ -1,0 +1,90 @@
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  isCompleted: boolean;
+}
+
+export interface ChecklistEditState {
+  editingItemId: string | null;
+  editingText: string;
+}
+
+export function parseChecklist(value: unknown): ChecklistItem[] {
+  if (Array.isArray(value)) return value as ChecklistItem[];
+  if (typeof value !== "string" || value.length === 0) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function startChecklistItemEdit(
+  item: ChecklistItem,
+  isLocked: boolean,
+): ChecklistEditState {
+  if (isLocked) return cancelChecklistItemEdit();
+  return { editingItemId: item.id, editingText: item.title };
+}
+
+export function cancelChecklistItemEdit(): ChecklistEditState {
+  return { editingItemId: null, editingText: "" };
+}
+
+export function syncChecklistItemEdit(
+  items: ChecklistItem[],
+  state: ChecklistEditState,
+  isLocked: boolean,
+): ChecklistEditState {
+  if (isLocked || !state.editingItemId) return cancelChecklistItemEdit();
+  if (!items.some((item) => item.id === state.editingItemId)) {
+    return cancelChecklistItemEdit();
+  }
+  return state;
+}
+
+export function applyChecklistItemEdit(
+  items: ChecklistItem[],
+  state: ChecklistEditState,
+): { updatedItems: ChecklistItem[] | null; nextState: ChecklistEditState } {
+  if (!state.editingItemId) {
+    return { updatedItems: null, nextState: cancelChecklistItemEdit() };
+  }
+  const trimmed = state.editingText.trim();
+  if (!trimmed) {
+    return { updatedItems: null, nextState: state };
+  }
+  const updated = items.map((item) =>
+    item.id === state.editingItemId ? { ...item, title: trimmed } : item,
+  );
+  return { updatedItems: updated, nextState: cancelChecklistItemEdit() };
+}
+
+export function parseContexts(value: unknown): string[] {
+  if (Array.isArray(value)) return value as string[];
+  if (typeof value !== "string" || value.length === 0) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function normalizeContext(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^@+/, "");
+  if (!trimmed) return null;
+  return `@${trimmed}`;
+}
+
+export function addContext(existing: string[], raw: string): string[] {
+  const next = normalizeContext(raw);
+  if (!next) return existing;
+  if (existing.includes(next)) return existing;
+  return [...existing, next];
+}
+
+export function removeContext(existing: string[], context: string): string[] {
+  return existing.filter((c) => c !== context);
+}

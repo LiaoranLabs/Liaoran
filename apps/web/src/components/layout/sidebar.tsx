@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { Inbox, Settings, ListTodo } from "lucide-react";
+import { ArrowRight, Clock, FileText, Inbox, ListTodo, Settings, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 
@@ -15,6 +15,10 @@ export function Sidebar() {
 
   const items: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
+    { to: "/next", label: t("sidebar.next"), icon: ArrowRight },
+    { to: "/waiting", label: t("sidebar.waiting"), icon: Clock },
+    { to: "/someday", label: t("sidebar.someday"), icon: Sparkles },
+    { to: "/reference", label: t("sidebar.reference"), icon: FileText },
   ];
 
   return (

@@ -2,19 +2,19 @@ import type { Comment } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useComments(cardId: string) {
+export function useComments(taskId: string | null | undefined) {
   return useQuery({
-    queryKey: ["comments", { cardId }],
-    queryFn: () => api.get<Comment[]>(`/comments?cardId=${cardId}`),
-    enabled: !!cardId,
+    queryKey: ["comments", { taskId }],
+    queryFn: () => api.get<Comment[]>(`/comments?taskId=${taskId}`),
+    enabled: !!taskId,
   });
 }
 
 export function useCreateComment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ cardId, text }: { cardId: string; text: string }) =>
-      api.post<Comment>(`/comments/on/${cardId}`, { text }),
+    mutationFn: ({ taskId, text }: { taskId: string; text: string }) =>
+      api.post<Comment>(`/comments/on/${taskId}`, { text }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["comments"] }),
   });
 }
