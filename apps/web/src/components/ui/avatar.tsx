@@ -1,5 +1,5 @@
+import { Avatar as AvatarPrimitive } from "@base-ui-components/react/avatar";
 import * as React from "react"
-import { Avatar as AvatarPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 
