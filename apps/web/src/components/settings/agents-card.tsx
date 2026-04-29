@@ -2,8 +2,6 @@ import { Bot, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import type { BotConfig } from "@liaoran/shared";
 import {
@@ -111,7 +109,6 @@ function AgentEditForm({ agent }: { agent: AgentSummary }) {
 
   const [provider, setProvider] = useState<string>(cfg?.provider ?? "");
   const [model, setModel] = useState<string>(cfg?.model ?? "");
-  const [workspace, setWorkspace] = useState<string>(cfg?.defaultWorkspacePath ?? "");
   const [saved, setSaved] = useState(false);
 
   function save() {
@@ -121,7 +118,6 @@ function AgentEditForm({ agent }: { agent: AgentSummary }) {
         agentId: agent.id,
         provider: (provider || undefined) as BotConfig["provider"],
         model: model || undefined,
-        defaultWorkspacePath: workspace.trim() ? workspace.trim() : null,
       },
       {
         onSuccess: () => {
@@ -143,18 +139,6 @@ function AgentEditForm({ agent }: { agent: AgentSummary }) {
         model={model}
         onModelChange={setModel}
       />
-
-      <div className="flex flex-col gap-2">
-        <Label>{t("settings.agent.defaultWorkspace")}</Label>
-        <Input
-          value={workspace}
-          onChange={(e) => setWorkspace(e.target.value)}
-          placeholder="/Users/you/work"
-        />
-        <p className="text-xs text-muted-foreground">
-          {t("settings.agent.workspaceHint")}
-        </p>
-      </div>
 
       <div className="flex items-center justify-end gap-2">
         {saved && <span className="text-xs text-emerald-400">{t("settings.agent.saved")}</span>}

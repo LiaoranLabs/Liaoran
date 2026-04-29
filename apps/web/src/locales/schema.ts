@@ -56,8 +56,6 @@ export const messageKeys = [
   "settings.agent.unbound",
   "settings.agent.provider",
   "settings.agent.model",
-  "settings.agent.defaultWorkspace",
-  "settings.agent.workspaceHint",
   "settings.agent.pickProvider",
   "settings.agent.pickProviderFirst",
   "settings.agent.pickModel",

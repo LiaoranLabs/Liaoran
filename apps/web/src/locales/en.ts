@@ -47,8 +47,6 @@ export const en: TranslationDictionary = {
   "settings.agent.unbound": "Unbound — pick a provider and model below.",
   "settings.agent.provider": "Provider",
   "settings.agent.model": "Model",
-  "settings.agent.defaultWorkspace": "Default workspace",
-  "settings.agent.workspaceHint": "Used when a task has no project. Absolute path.",
   "settings.agent.pickProvider": "Pick a provider",
   "settings.agent.pickProviderFirst": "Pick a provider first",
   "settings.agent.pickModel": "Pick a model",

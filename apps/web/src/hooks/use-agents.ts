@@ -53,7 +53,6 @@ export function useUpdateAgent() {
       name?: string;
       provider?: BotConfig["provider"];
       model?: string;
-      defaultWorkspacePath?: string | null;
     }) => api.patch<AgentSummary>(`/agents/${agentId}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
@@ -69,7 +68,6 @@ export function useCreateAgent() {
       tools?: string[];
       provider?: BotConfig["provider"];
       model?: string;
-      defaultWorkspacePath?: string | null;
     }) => api.post<AgentSummary>("/agents", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });

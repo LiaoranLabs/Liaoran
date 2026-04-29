@@ -367,9 +367,6 @@ export const BotConfigSchema = z.object({
   tools: z.array(z.string()),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
-  // Working directory used when the task has no project. Empty until the
-  // user picks one in Settings.
-  defaultWorkspacePath: z.string().nullable().optional(),
 });
 export type BotConfig = z.infer<typeof BotConfigSchema>;
 
@@ -400,7 +397,6 @@ export const CreateAgentInput = z.object({
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
-  defaultWorkspacePath: z.string().nullable().optional(),
 });
 
 export const UpdateAgentInput = z.object({
@@ -412,7 +408,6 @@ export const UpdateAgentInput = z.object({
   tools: z.array(z.string()).optional(),
   ollamaBaseUrl: z.string().optional(),
   thinkingLevel: ThinkingLevelSchema.optional(),
-  defaultWorkspacePath: z.string().nullable().optional(),
 });
 
 export const RunAgentInput = z.object({

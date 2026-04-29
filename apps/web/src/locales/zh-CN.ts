@@ -47,8 +47,6 @@ export const zhCN: TranslationDictionary = {
   "settings.agent.unbound": "未绑定 — 在下方选择 provider 和模型。",
   "settings.agent.provider": "Provider",
   "settings.agent.model": "模型",
-  "settings.agent.defaultWorkspace": "默认工作目录",
-  "settings.agent.workspaceHint": "当任务不属于任何项目时使用。绝对路径。",
   "settings.agent.pickProvider": "选择 provider",
   "settings.agent.pickProviderFirst": "请先选择 provider",
   "settings.agent.pickModel": "选择模型",
