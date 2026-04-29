@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { useAgents, useAgentTasks } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
+import { SORTABLE_PLUGINS } from "./dnd";
 
 interface ChecklistItem {
   id: string;
@@ -69,6 +70,7 @@ export function KanbanCard({
     accept: "task",
     group: columnId,
     data: { type: "task", task, columnId },
+    plugins: SORTABLE_PLUGINS,
   });
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
