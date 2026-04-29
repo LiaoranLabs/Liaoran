@@ -8,6 +8,9 @@ type UiState = {
   taskDetailId: string | null;
   openTaskDetail: (taskId: string) => void;
   closeTaskDetail: () => void;
+  terminalAgentTaskId: string | null;
+  openAgentTerminal: (agentTaskId: string) => void;
+  closeAgentTerminal: () => void;
   locale: Locale;
   setLocale: (locale: Locale) => void;
 };
@@ -25,6 +28,9 @@ export const useUiStore = create<UiState>()(
       taskDetailId: null,
       openTaskDetail: (taskId) => set({ taskDetailId: taskId }),
       closeTaskDetail: () => set({ taskDetailId: null }),
+      terminalAgentTaskId: null,
+      openAgentTerminal: (agentTaskId) => set({ terminalAgentTaskId: agentTaskId }),
+      closeAgentTerminal: () => set({ terminalAgentTaskId: null }),
       locale: getInitialLocale(),
       setLocale: (locale) => set({ locale }),
     }),

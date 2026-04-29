@@ -49,6 +49,10 @@ export const zhCN: TranslationDictionary = {
   "projectTeam.remove": "移除",
   "projectTeam.removeConfirm": "确定将「{name}」从此项目移除？",
 
+  "terminal.title": "智能体终端",
+  "terminal.empty": "暂无日志，等待智能体开始。",
+  "terminal.open": "打开智能体终端",
+
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",
   "auth.signUpTitle": "创建 Liaoran 账户",

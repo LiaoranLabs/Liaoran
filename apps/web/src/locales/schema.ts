@@ -58,6 +58,10 @@ export const messageKeys = [
   "projectTeam.remove",
   "projectTeam.removeConfirm",
 
+  "terminal.title",
+  "terminal.empty",
+  "terminal.open",
+
   "auth.signIn",
   "auth.signInTitle",
   "auth.signUpTitle",

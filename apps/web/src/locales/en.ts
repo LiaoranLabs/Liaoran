@@ -49,6 +49,10 @@ export const en: TranslationDictionary = {
   "projectTeam.remove": "Remove",
   "projectTeam.removeConfirm": "Remove {name} from this project?",
 
+  "terminal.title": "Agent terminal",
+  "terminal.empty": "No log entries yet — waiting for the agent to start.",
+  "terminal.open": "Open agent terminal",
+
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",
   "auth.signUpTitle": "Create your Liaoran account",

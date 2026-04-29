@@ -1,8 +1,22 @@
 import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
+import { useAgentLogStore } from "@/stores/agent-logs";
 
 let ws: WebSocket | null = null;
+
+function maybePushAgentLog(msg: WsServerMessage) {
+  if (msg.type !== "agent.log") return;
+  useAgentLogStore.getState().pushLog(msg.agentTaskId, {
+    step: msg.log.step,
+    type: msg.log.type,
+    toolName: msg.log.toolName,
+    args: msg.log.args,
+    result: msg.log.result,
+    text: msg.log.text,
+    timestamp: msg.log.timestamp,
+  });
+}
 
 type WsSubscriber = (msg: WsServerMessage) => void;
 const subscribers = new Set<WsSubscriber>();
@@ -33,6 +47,7 @@ function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryC
 }
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
+  maybePushAgentLog(msg);
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
   }

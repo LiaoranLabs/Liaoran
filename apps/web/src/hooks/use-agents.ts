@@ -86,6 +86,32 @@ export function useStopAgentTask() {
   });
 }
 
+export interface AgentTaskDetail extends AgentTaskRow {
+  agentName: string | null;
+  logs: Array<{
+    step: number;
+    type: string;
+    toolName?: string;
+    args?: Record<string, unknown>;
+    result?: string;
+    text?: string;
+    timestamp: string;
+  }>;
+}
+
+export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["agent-task", agentTaskId],
+    queryFn: () => api.get<AgentTaskDetail>(`/agents/tasks/${agentTaskId}`),
+    enabled: !!agentTaskId,
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      const isActive = data?.status === "pending" || data?.status === "running";
+      return isActive ? 2000 : false;
+    },
+  });
+}
+
 export function useAgents() {
   return useQuery({
     queryKey: ["agents"],

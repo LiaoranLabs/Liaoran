@@ -833,6 +833,7 @@ function AgentTaskRowView({
   stop: ReturnType<typeof useStopAgentTask>;
 }) {
   const { t } = useI18n();
+  const openTerminal = useUiStore((s) => s.openAgentTerminal);
   const isActive = row.status === "pending" || row.status === "running";
   const statusColor =
     row.status === "running"
@@ -847,7 +848,12 @@ function AgentTaskRowView({
 
   return (
     <div className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-xs">
-      <div className="min-w-0 flex-1 space-y-1">
+      <button
+        type="button"
+        onClick={() => openTerminal(row.id)}
+        className="min-w-0 flex-1 space-y-1 text-left"
+        title={t("terminal.open")}
+      >
         <div className={`font-medium uppercase tracking-wide ${statusColor}`}>
           {row.status}
         </div>
@@ -860,7 +866,7 @@ function AgentTaskRowView({
             ? new Date(row.startedAt).toLocaleString()
             : new Date(row.createdAt).toLocaleString()}
         </div>
-      </div>
+      </button>
       {isActive && (
         <Button
           type="button"

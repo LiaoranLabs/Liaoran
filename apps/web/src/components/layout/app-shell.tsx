@@ -1,5 +1,6 @@
 import { Outlet } from "react-router";
 import { AlertTriangle } from "lucide-react";
+import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { useWsConnection } from "@/hooks/use-ws";
 import { useSettings } from "@/hooks/use-settings";
 import { useI18n } from "@/lib/i18n";
@@ -35,6 +36,7 @@ export function AppShell() {
             <Outlet />
           </main>
         </div>
+        <AgentTerminal />
       </div>
     </TooltipProvider>
   );
