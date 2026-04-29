@@ -10,7 +10,7 @@ import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useDeleteSection } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { KanbanCard } from "./kanban-card";
-import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
+import { SECTION_GROUP } from "./dnd";
 
 export interface KanbanColumnData {
   id: string;
@@ -41,7 +41,6 @@ export function KanbanColumn({
     handle: handleRef,
     data: { type: "section", section: column.section, index },
     disabled: !column.section,
-    plugins: SORTABLE_PLUGINS,
   });
   // CollisionPriority.Low so card-on-card drops resolve before the column's
   // body — without this, dropping past a card's centerline always fell
