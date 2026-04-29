@@ -17,14 +17,14 @@ export interface ProviderModel {
 
 export function useProviders() {
   return useQuery({
-    queryKey: ["providers"],
+    queryKey: ["ai-providers"],
     queryFn: () => api.get<ProviderInfo[]>("/ai/providers"),
   });
 }
 
 export function useProviderModels(provider: string | null | undefined) {
   return useQuery({
-    queryKey: ["providers", provider, "models"],
+    queryKey: ["ai-providers", provider, "models"],
     queryFn: () => api.get<ProviderModel[]>(`/ai/providers/${provider}/models`),
     enabled: !!provider,
   });
@@ -43,7 +43,7 @@ export function useProviderSettings() {
   });
 }
 
-export function useSetProviderSetting() {
+export function useUpdateProviderSettings() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -61,7 +61,73 @@ export function useSetProviderSetting() {
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["provider-settings"] });
-      qc.invalidateQueries({ queryKey: ["providers"] });
+      qc.invalidateQueries({ queryKey: ["ai-providers"] });
+    },
+  });
+}
+
+export function useDeleteProviderSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: string) =>
+      api.delete<{ ok: boolean }>(`/ai/provider-settings/${provider}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["provider-settings"] });
+      qc.invalidateQueries({ queryKey: ["ai-providers"] });
+    },
+  });
+}
+
+export function useTestModel() {
+  return useMutation({
+    mutationFn: ({ provider, model }: { provider: string; model: string }) =>
+      api.post<{ ok: boolean; response?: string; error?: string }>("/ai/test-model", {
+        provider,
+        model,
+      }),
+  });
+}
+
+export interface OAuthStatus {
+  configured: boolean;
+  accountId?: string;
+  loginError?: string;
+}
+
+export function useOAuthStatus(provider: string) {
+  return useQuery({
+    queryKey: ["oauth-status", provider],
+    queryFn: () => api.get<OAuthStatus>(`/ai/oauth/${provider}/status`),
+    enabled: !!provider,
+  });
+}
+
+export function useOAuthLogin(provider: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ url: string; userCode?: string }>(`/ai/oauth/${provider}/login`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["oauth-status", provider] }),
+  });
+}
+
+export function useOAuthManualCode(provider: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) =>
+      api.post<{ ok: boolean }>(`/ai/oauth/${provider}/manual-code`, { code }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["oauth-status", provider] }),
+  });
+}
+
+export function useOAuthLogout(provider: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<{ ok: boolean }>(`/ai/oauth/${provider}/logout`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["oauth-status", provider] });
+      qc.invalidateQueries({ queryKey: ["provider-settings"] });
+      qc.invalidateQueries({ queryKey: ["ai-providers"] });
     },
   });
 }

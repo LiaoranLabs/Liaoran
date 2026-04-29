@@ -3,13 +3,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import type { BotConfig } from "@liaoran/shared";
 import {
   useAgents,
@@ -17,7 +12,6 @@ import {
   useUpdateAgent,
   type AgentSummary,
 } from "@/hooks/use-agents";
-import { useProviders, useProviderModels } from "@/hooks/use-providers";
 import { useI18n } from "@/lib/i18n";
 import { AgentCreateDialog } from "./agent-create-dialog";
 
@@ -114,15 +108,11 @@ function AgentEditForm({ agent }: { agent: AgentSummary }) {
   const { t } = useI18n();
   const cfg = agent.botConfig;
   const update = useUpdateAgent();
-  const { data: providers = [] } = useProviders();
-  const configured = providers.filter((p) => p.configured);
 
   const [provider, setProvider] = useState<string>(cfg?.provider ?? "");
   const [model, setModel] = useState<string>(cfg?.model ?? "");
   const [workspace, setWorkspace] = useState<string>(cfg?.defaultWorkspacePath ?? "");
   const [saved, setSaved] = useState(false);
-
-  const { data: models = [], isFetching: modelsLoading } = useProviderModels(provider || null);
 
   function save() {
     setSaved(false);
@@ -142,81 +132,26 @@ function AgentEditForm({ agent }: { agent: AgentSummary }) {
     );
   }
 
-  const noConfiguredProviders = configured.length === 0;
-
   return (
-    <div className="space-y-3 border-t border-border bg-muted/10 px-4 py-3">
-      <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
-          {t("settings.agent.provider")}
-        </label>
-        {noConfiguredProviders ? (
-          <p className="text-xs text-amber-400">
-            {t("settings.agent.noConfiguredProviders")}
-          </p>
-        ) : (
-          <Select
-            value={provider}
-            onValueChange={(v) => {
-              setProvider(v);
-              setModel("");
-            }}
-          >
-            <SelectTrigger className="h-8 text-sm">
-              <SelectValue placeholder={t("settings.agent.pickProvider")} />
-            </SelectTrigger>
-            <SelectContent>
-              {configured.map((p) => (
-                <SelectItem key={p.name} value={p.name}>
-                  {p.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
+    <div className="space-y-4 border-t border-border bg-muted/10 px-4 py-4">
+      <ProviderModelSelector
+        provider={provider}
+        onProviderChange={(p) => {
+          setProvider(p);
+          setModel("");
+        }}
+        model={model}
+        onModelChange={setModel}
+      />
 
-      <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
-          {t("settings.agent.model")}
-        </label>
-        <Select
-          value={model}
-          onValueChange={setModel}
-          disabled={!provider || modelsLoading || models.length === 0}
-        >
-          <SelectTrigger className="h-8 text-sm">
-            <SelectValue
-              placeholder={
-                !provider
-                  ? t("settings.agent.pickProviderFirst")
-                  : modelsLoading
-                    ? t("common.loading")
-                    : t("settings.agent.pickModel")
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {models.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div>
-        <label className="mb-1 block text-xs font-medium text-muted-foreground">
-          {t("settings.agent.defaultWorkspace")}
-        </label>
+      <div className="flex flex-col gap-2">
+        <Label>{t("settings.agent.defaultWorkspace")}</Label>
         <Input
           value={workspace}
           onChange={(e) => setWorkspace(e.target.value)}
           placeholder="/Users/you/work"
-          className="h-8 text-sm"
         />
-        <p className="mt-1 text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t("settings.agent.workspaceHint")}
         </p>
       </div>
