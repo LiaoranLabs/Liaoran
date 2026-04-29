@@ -56,7 +56,6 @@ function Select<Value = string, Multiple extends boolean | undefined = false>({
   return (
     <SelectItemsContext.Provider value={items}>
       <SelectPrimitive.Root
-        items={items.length > 0 ? (items as readonly { value: any; label: React.ReactNode }[]) : undefined}
         onValueChange={(value) => {
           if (value != null) onValueChange?.(value as Value);
         }}
