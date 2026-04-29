@@ -13,13 +13,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
   useAvailableTools,
@@ -142,24 +135,25 @@ export function AgentFormDialog({
           {mode === "create" && personas.length > 0 && (
             <div className="flex flex-col gap-2">
               <Label>{t("settings.agent.loadPreset")}</Label>
-              <Select
-                value={presetKey}
-                onValueChange={(v) => {
-                  const preset = personas.find((p) => p.key === v);
-                  if (preset) applyPreset(preset);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={t("settings.agent.pickPersona")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {personas.map((p) => (
-                    <SelectItem key={p.key} value={p.key}>
+              <div className="flex flex-wrap gap-1.5">
+                {personas.map((p) => {
+                  const active = presetKey === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => applyPreset(p)}
+                      className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                        active
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-background hover:bg-accent"
+                      }`}
+                    >
                       {p.persona}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
