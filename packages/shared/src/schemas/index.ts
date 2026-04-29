@@ -6,13 +6,10 @@ export const ProjectRole = z.enum(["admin", "editor", "viewer"]);
 export type ProjectRole = z.infer<typeof ProjectRole>;
 
 export const ActionType = z.enum([
-  "card.create",
-  "card.update",
-  "card.move",
-  "card.delete",
-  "list.create",
-  "list.update",
-  "list.delete",
+  "task.create",
+  "task.update",
+  "task.move",
+  "task.delete",
   "comment.create",
   "member.add",
   "member.remove",
@@ -139,7 +136,7 @@ export type UserPublic = z.infer<typeof UserPublicSchema>;
 
 export const ProjectSchema = z.object({
   id: z.string(),
-  name: z.string(),
+  name: z.string().min(1).max(255),
   description: z.string().nullable().optional(),
   status: ProjectStatus.default("active"),
   areaId: z.string().nullable().optional(),
@@ -184,7 +181,7 @@ export const UpdateProjectWorkspaceInput = z.object({
 
 export const CommentSchema = z.object({
   id: z.string().uuid(),
-  cardId: z.string().uuid(),
+  taskId: z.string().uuid(),
   userId: z.string(),
   agentTaskId: z.string().uuid().nullable().optional(),
   text: z.string().min(1),
@@ -196,7 +193,7 @@ export type Comment = z.infer<typeof CommentSchema>;
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
   userId: z.string(),
-  cardId: z.string().uuid().nullable(),
+  taskId: z.string().uuid().nullable(),
   actionType: z.string(),
   isRead: z.boolean(),
   createdAt: z.coerce.date(),
@@ -205,7 +202,7 @@ export type Notification = z.infer<typeof NotificationSchema>;
 
 export const ActionSchema = z.object({
   id: z.string().uuid(),
-  cardId: z.string().uuid(),
+  taskId: z.string().uuid(),
   userId: z.string(),
   type: ActionType,
   data: z.record(z.unknown()).nullable(),
@@ -356,7 +353,7 @@ export type BotConfig = z.infer<typeof BotConfigSchema>;
 export const AgentTaskSchema = z.object({
   id: z.string().uuid(),
   agentId: z.string(),
-  cardId: z.string().uuid(),
+  taskId: z.string().uuid(),
   status: z.enum(["pending", "running", "completed", "failed"]),
   error: z.string().nullable(),
   startedAt: z.coerce.date().nullable(),
@@ -394,7 +391,7 @@ export const UpdateAgentInput = z.object({
 });
 
 export const RunAgentInput = z.object({
-  cardId: z.string().uuid(),
+  taskId: z.string().uuid(),
 });
 
 export const CreateProjectAgentInput = z.object({

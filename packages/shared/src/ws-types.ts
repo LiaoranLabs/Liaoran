@@ -9,6 +9,7 @@ export type WsClientMessage =
 export type WsServerMessage =
   | { type: "task.created"; task: Task }
   | { type: "task.updated"; task: Partial<Task> & { id: string } }
+  | { type: "task.moved"; taskId: string; projectId: string | null; sectionId: string | null; orderNum: number }
   | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
   | { type: "comment.created"; comment: Comment }
