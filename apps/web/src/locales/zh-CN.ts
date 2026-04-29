@@ -73,6 +73,12 @@ export const zhCN: TranslationDictionary = {
   "toolSelect.noToolsMatch": "没有匹配的工具。",
   "toolSelect.readOnly": "只读",
   "toolSelect.instructions": "选择该智能体可调用的工具，之后可以再修改。",
+
+  "skills.title": "技能",
+  "skills.refresh": "刷新",
+  "skills.openDirectory": "打开技能目录",
+  "skills.empty": "尚未安装任何技能。",
+  "skills.deleteConfirm": "确定删除技能 \"{name}\"？此操作无法撤销。",
   "settings.provider.configured": "已配置",
   "settings.provider.notConfigured": "未配置",
   "settings.provider.apiKey": "API Key",

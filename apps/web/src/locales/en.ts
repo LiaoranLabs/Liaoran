@@ -73,6 +73,12 @@ export const en: TranslationDictionary = {
   "toolSelect.noToolsMatch": "No tools match your search.",
   "toolSelect.readOnly": "read-only",
   "toolSelect.instructions": "Pick the tools this agent can call. You can change them later.",
+
+  "skills.title": "Skills",
+  "skills.refresh": "Refresh",
+  "skills.openDirectory": "Open skills directory",
+  "skills.empty": "No skills installed yet.",
+  "skills.deleteConfirm": "Delete skill \"{name}\"? This cannot be undone.",
   "settings.provider.configured": "Configured",
   "settings.provider.notConfigured": "Not configured",
   "settings.provider.apiKey": "API key",

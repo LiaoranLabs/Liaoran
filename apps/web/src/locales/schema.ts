@@ -82,6 +82,12 @@ export const messageKeys = [
   "toolSelect.noToolsMatch",
   "toolSelect.readOnly",
   "toolSelect.instructions",
+
+  "skills.title",
+  "skills.refresh",
+  "skills.openDirectory",
+  "skills.empty",
+  "skills.deleteConfirm",
   "settings.provider.configured",
   "settings.provider.notConfigured",
   "settings.provider.apiKey",
