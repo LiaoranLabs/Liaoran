@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, ChevronUp } from "lucide-react";
+import { Bot, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,22 +11,37 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { BotConfig } from "@liaoran/shared";
-import { useAgents, useUpdateAgent, type AgentSummary } from "@/hooks/use-agents";
+import {
+  useAgents,
+  useDeleteAgent,
+  useUpdateAgent,
+  type AgentSummary,
+} from "@/hooks/use-agents";
 import { useProviders, useProviderModels } from "@/hooks/use-providers";
 import { useI18n } from "@/lib/i18n";
+import { AgentCreateDialog } from "./agent-create-dialog";
 
 export function AgentsCard() {
   const { t } = useI18n();
   const { data: agents = [], isLoading } = useAgents();
+  const [createOpen, setCreateOpen] = useState(false);
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Bot className="h-5 w-5 text-primary" />
-          {t("settings.agents")}
-        </CardTitle>
-        <CardDescription>{t("settings.agentsDescription")}</CardDescription>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-primary" />
+              {t("settings.agents")}
+            </CardTitle>
+            <CardDescription>{t("settings.agentsDescription")}</CardDescription>
+          </div>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t("settings.agent.add")}
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {isLoading ? (
@@ -37,6 +52,7 @@ export function AgentsCard() {
           agents.map((agent) => <AgentRow key={agent.id} agent={agent} />)
         )}
       </CardContent>
+      <AgentCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
     </Card>
   );
 }
@@ -44,33 +60,51 @@ export function AgentsCard() {
 function AgentRow({ agent }: { agent: AgentSummary }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  const del = useDeleteAgent();
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
 
+  function handleDelete(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!window.confirm(t("settings.agent.deleteConfirm"))) return;
+    del.mutate(agent.id);
+  }
+
   return (
     <div className="rounded-md border border-border">
-      <button
-        type="button"
-        onClick={() => setExpanded((x) => !x)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-accent/30"
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">{agent.name}</span>
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-              {cfg?.persona ?? "—"}
-            </span>
+      <div className="flex items-center gap-2 px-4 py-3 hover:bg-accent/30">
+        <button
+          type="button"
+          onClick={() => setExpanded((x) => !x)}
+          className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">{agent.name}</span>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                {cfg?.persona ?? "—"}
+              </span>
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
+            </div>
           </div>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
-          </div>
-        </div>
-        {expanded ? (
-          <ChevronUp className="h-4 w-4 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        )}
-      </button>
+          {expanded ? (
+            <ChevronUp className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={handleDelete}
+          disabled={del.isPending}
+          className="text-muted-foreground hover:text-destructive disabled:opacity-50"
+          title={t("settings.agent.delete")}
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
       {expanded && <AgentEditForm agent={agent} />}
     </div>
   );

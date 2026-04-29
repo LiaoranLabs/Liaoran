@@ -32,3 +32,27 @@ export function useUpdateAgent() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
   });
 }
+
+export function useCreateAgent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      name: string;
+      persona: string;
+      systemPrompt?: string;
+      tools?: string[];
+      provider?: BotConfig["provider"];
+      model?: string;
+      defaultWorkspacePath?: string | null;
+    }) => api.post<AgentSummary>("/agents", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
+  });
+}
+
+export function useDeleteAgent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentId: string) => api.delete(`/agents/${agentId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
+  });
+}
