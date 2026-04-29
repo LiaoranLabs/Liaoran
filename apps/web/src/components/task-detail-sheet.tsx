@@ -308,6 +308,20 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
     ? allAgents.filter((a) => projectMembers.some((m) => m.agentId === a.id))
     : allAgents;
 
+  // Even if the current assignee is no longer on the team, keep them in
+  // the options so the trigger shows their name instead of a raw id.
+  const assigneeOptions = useMemo(() => {
+    const base = agents.map((a) => ({ value: a.id, label: a.name }));
+    if (
+      task.assigneeId &&
+      !base.some((o) => o.value === task.assigneeId)
+    ) {
+      const current = allAgents.find((a) => a.id === task.assigneeId);
+      if (current) base.push({ value: current.id, label: current.name });
+    }
+    return base;
+  }, [agents, allAgents, task.assigneeId]);
+
   return (
     <div className="grid grid-cols-2 gap-3">
       <MetaSelect
@@ -373,7 +387,7 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
         labelKey="task.detail.assignee"
         value={task.assigneeId ?? null}
         onChange={(v) => patch({ assigneeId: v })}
-        options={agents.map((a) => ({ value: a.id, label: a.name }))}
+        options={assigneeOptions}
         nullable
       />
     </div>
