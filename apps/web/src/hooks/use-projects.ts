@@ -26,6 +26,7 @@ export function useCreateProject() {
       name: string;
       workspacePath: string;
       description?: string | null;
+      areaId?: string | null;
       provider?: string;
       model?: string;
       personas?: string[];

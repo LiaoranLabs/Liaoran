@@ -9,6 +9,7 @@ import NextPage from "./pages/next";
 import WaitingPage from "./pages/waiting";
 import SomedayPage from "./pages/someday";
 import ReferencePage from "./pages/reference";
+import ProjectsPage from "./pages/projects";
 import SettingsPage from "./pages/settings";
 
 import { GuestRoute, ProtectedRoute } from "./router";
@@ -43,6 +44,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/waiting" element={<WaitingPage />} />
                 <Route path="/someday" element={<SomedayPage />} />
                 <Route path="/reference" element={<ReferencePage />} />
+                <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>

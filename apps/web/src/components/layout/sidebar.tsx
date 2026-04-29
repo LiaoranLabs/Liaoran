@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { ArrowRight, Clock, FileText, Inbox, ListTodo, Settings, Sparkles } from "lucide-react";
+import { ArrowRight, Clock, FileText, Folder, Inbox, ListTodo, Settings, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 
@@ -19,6 +19,7 @@ export function Sidebar() {
     { to: "/waiting", label: t("sidebar.waiting"), icon: Clock },
     { to: "/someday", label: t("sidebar.someday"), icon: Sparkles },
     { to: "/reference", label: t("sidebar.reference"), icon: FileText },
+    { to: "/projects", label: t("sidebar.projects"), icon: Folder },
   ];
 
   return (
