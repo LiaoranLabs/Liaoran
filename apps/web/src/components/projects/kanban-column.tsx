@@ -1,13 +1,16 @@
 import type { Section, Task } from "@liaoran/shared";
 import { useDroppable } from "@dnd-kit/react";
-import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useSortable } from "@dnd-kit/react/sortable";
+import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useDeleteSection } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { KanbanCard } from "./kanban-card";
+
+const SECTION_GROUP = "kanban-sections";
 
 export interface KanbanColumnData {
   id: string;
@@ -19,17 +22,31 @@ export interface KanbanColumnData {
 
 export function KanbanColumn({
   column,
+  index,
   projectId,
 }: {
   column: KanbanColumnData;
+  index: number;
   projectId: string;
 }) {
   const { t } = useI18n();
-  const { ref, isDropTarget } = useDroppable({
+  const { ref: setDroppableRef, isDropTarget } = useDroppable({
     id: column.id,
     type: "column",
     accept: "task",
     data: { type: "column", column },
+  });
+  const handleRef = useRef<HTMLDivElement>(null);
+  // Only real sections are sortable. The "Unsorted" virtual column stays put.
+  const { ref: setSortableRef, isDragging } = useSortable({
+    id: column.id,
+    index,
+    type: "section",
+    accept: "section",
+    group: SECTION_GROUP,
+    handle: handleRef,
+    data: { type: "section", section: column.section, index },
+    disabled: !column.section,
   });
 
   const capture = useCaptureTask();
@@ -61,15 +78,29 @@ export function KanbanColumn({
     deleteSection.mutate({ sectionId: column.section.id, projectId });
   }
 
+  function combinedRef(node: HTMLDivElement | null) {
+    setSortableRef(node);
+    setDroppableRef(node);
+  }
+
   return (
     <div
-      ref={ref}
+      ref={combinedRef}
       className={`flex w-72 shrink-0 flex-col rounded-md border border-border bg-muted/20 ${
         isDropTarget ? "border-primary/50 bg-primary/5" : ""
-      }`}
+      } ${isDragging ? "opacity-60" : ""}`}
     >
       <div className="group flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
+          {column.section && (
+            <div
+              ref={handleRef}
+              className="cursor-grab text-muted-foreground hover:text-foreground"
+              title={t("kanban.dragSection")}
+            >
+              <GripVertical className="h-3.5 w-3.5" />
+            </div>
+          )}
           <span className="truncate text-sm font-medium">{column.title}</span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
             {column.tasks.length}

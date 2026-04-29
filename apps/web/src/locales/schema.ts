@@ -49,6 +49,7 @@ export const messageKeys = [
   "kanban.columnEmpty",
   "kanban.deleteSection",
   "kanban.deleteSectionConfirm",
+  "kanban.dragSection",
 
   "auth.signIn",
   "auth.signInTitle",

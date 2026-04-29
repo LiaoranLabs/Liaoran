@@ -40,6 +40,7 @@ export const en: TranslationDictionary = {
   "kanban.columnEmpty": "No tasks yet.",
   "kanban.deleteSection": "Delete section",
   "kanban.deleteSectionConfirm": "Delete section \"{title}\"? Tasks in it will move to Unsorted.",
+  "kanban.dragSection": "Drag to reorder",
 
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",

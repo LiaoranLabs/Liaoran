@@ -40,6 +40,7 @@ export const zhCN: TranslationDictionary = {
   "kanban.columnEmpty": "暂无任务。",
   "kanban.deleteSection": "删除分组",
   "kanban.deleteSectionConfirm": "确定删除分组「{title}」？组内任务将移动到「未分组」。",
+  "kanban.dragSection": "拖动调整顺序",
 
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",

@@ -1,14 +1,21 @@
-import { getPositionBetween, type Task } from "@liaoran/shared";
+import {
+  getPositionBetween,
+  type Section,
+  type Task,
+} from "@liaoran/shared";
 import {
   DragDropProvider,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from "@dnd-kit/react";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TaskDetailSheet } from "@/components/task-detail-sheet";
-import { useCreateSection } from "@/hooks/use-sections";
+import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
 import { useUpdateTask, useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
@@ -20,15 +27,28 @@ function columnIdForSection(sectionId: string | null): string {
   return sectionId ? `col:${sectionId}` : UNSORTED_COLUMN_ID;
 }
 
+type DragOrigin =
+  | { type: "task"; taskId: string; sectionId: string | null; orderNum: number | null }
+  | { type: "section"; sectionId: string; index: number };
+
 export function KanbanBoard({ projectId }: { projectId: string }) {
   const { t } = useI18n();
+  const queryClient = useQueryClient();
   const { data: sections = [] } = useSections(projectId);
   const { data: tasks = [] } = useTasks({ projectId });
   const updateTask = useUpdateTask();
+  const updateSection = useUpdateSection();
   const createSection = useCreateSection();
 
+  const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
+
+  const tasksKey = ["tasks", { status: undefined, projectId, areaId: undefined }];
+  // The hook uses queryKey: ["tasks", filter ?? {}] — the actual key for
+  // useTasks({projectId}) is ["tasks", { projectId }]. Match it exactly.
+  const taskQueryKey = ["tasks", { projectId }];
+  const sectionQueryKey = ["sections", { projectId }];
 
   const columns = useMemo<KanbanColumnData[]>(() => {
     const sortedSections = [...sections].sort(
@@ -59,55 +79,149 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
     ];
   }, [sections, tasks, t]);
 
-  function handleDragEnd(event: DragEndEvent) {
-    if (event.canceled) return;
+  function handleDragStart(event: DragStartEvent) {
+    const data = event.operation.source?.data as
+      | { type: string; task?: Task; section?: Section | null; index?: number }
+      | undefined;
+    if (data?.type === "task" && data.task) {
+      dragOriginRef.current = {
+        type: "task",
+        taskId: data.task.id,
+        sectionId: data.task.sectionId ?? null,
+        orderNum: data.task.orderNum ?? null,
+      };
+    } else if (data?.type === "section" && data.section) {
+      dragOriginRef.current = {
+        type: "section",
+        sectionId: data.section.id,
+        index: data.index ?? -1,
+      };
+    } else {
+      dragOriginRef.current = null;
+    }
+  }
+
+  function handleDragOver(event: DragOverEvent) {
     const { source, target } = event.operation;
     if (!source || !target) return;
-
-    const sourceData = source.data as { type: string; task?: Task; columnId?: string } | undefined;
-    if (sourceData?.type !== "task" || !sourceData.task) return;
-
-    const draggedTask = sourceData.task;
-    const targetData = target.data as
-      | { type: string; column?: KanbanColumnData; columnId?: string; task?: Task }
+    const sd = source.data as
+      | { type: string; task?: Task; section?: Section | null; columnId?: string }
+      | undefined;
+    const td = target.data as
+      | {
+          type: string;
+          column?: KanbanColumnData;
+          section?: Section | null;
+          task?: Task;
+          columnId?: string;
+          index?: number;
+        }
       | undefined;
 
-    let destColumnId: string | null = null;
-    if (targetData?.type === "column" && targetData.column) {
-      destColumnId = targetData.column.id;
-    } else if (targetData?.type === "task" && targetData.task) {
-      destColumnId = targetData.columnId ?? columnIdForSection(targetData.task.sectionId ?? null);
-    }
-    if (!destColumnId) return;
-
-    const destColumn = columns.find((c) => c.id === destColumnId);
-    if (!destColumn) return;
-
-    // Resolve the drop index inside the destination column.
-    const destTasks = destColumn.tasks.filter((t) => t.id !== draggedTask.id);
-    let dropIndex = destTasks.length;
-    if (targetData?.type === "task" && targetData.task) {
-      const idx = destTasks.findIndex((t) => t.id === targetData.task!.id);
-      if (idx !== -1) dropIndex = idx;
-    }
-
-    const before = destTasks[dropIndex - 1]?.orderNum ?? null;
-    const after = destTasks[dropIndex]?.orderNum ?? null;
-    const newOrderNum = getPositionBetween(before, after);
-    const newSectionId = destColumn.section?.id ?? null;
-
-    if (
-      newSectionId === (draggedTask.sectionId ?? null) &&
-      newOrderNum === draggedTask.orderNum
-    ) {
+    // Section reorder
+    if (sd?.type === "section" && sd.section) {
+      if (td?.type !== "section" || !td.section) return;
+      if (sd.section.id === td.section.id) return;
+      queryClient.setQueryData<Section[]>(sectionQueryKey, (old) => {
+        if (!old) return old;
+        const sortedOld = [...old].sort(
+          (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
+        );
+        const sourceIdx = sortedOld.findIndex((s) => s.id === sd.section!.id);
+        const targetIdx = sortedOld.findIndex((s) => s.id === td.section!.id);
+        if (sourceIdx === -1 || targetIdx === -1) return old;
+        const moved = [...sortedOld];
+        const [taken] = moved.splice(sourceIdx, 1);
+        moved.splice(targetIdx, 0, taken);
+        // Reassign orderNum to spread evenly so the visible order matches.
+        return moved.map((s, i) => ({ ...s, orderNum: (i + 1) * 65536 }));
+      });
       return;
     }
 
-    updateTask.mutate({
-      taskId: draggedTask.id,
-      sectionId: newSectionId,
-      orderNum: newOrderNum,
+    // Task reorder
+    if (sd?.type !== "task" || !sd.task) return;
+    const sourceTaskId = sd.task.id;
+    const destSectionId =
+      td?.type === "column" && td.column
+        ? td.column.section?.id ?? null
+        : td?.type === "task" && td.task
+          ? td.task.sectionId ?? null
+          : null;
+    if (destSectionId === undefined) return;
+
+    queryClient.setQueryData<Task[]>(taskQueryKey, (old) => {
+      if (!old) return old;
+      const source = old.find((x) => x.id === sourceTaskId);
+      if (!source) return old;
+      const without = old.filter((x) => x.id !== sourceTaskId);
+      const destTasks = without
+        .filter((x) => (x.sectionId ?? null) === destSectionId)
+        .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
+      let dropIndex = destTasks.length;
+      if (td?.type === "task" && td.task && td.task.id !== sourceTaskId) {
+        const idx = destTasks.findIndex((x) => x.id === td.task!.id);
+        if (idx !== -1) dropIndex = idx;
+      }
+      const before = destTasks[dropIndex - 1]?.orderNum ?? null;
+      const after = destTasks[dropIndex]?.orderNum ?? null;
+      const newOrderNum = getPositionBetween(before, after);
+      return [
+        ...without,
+        { ...source, sectionId: destSectionId, orderNum: newOrderNum },
+      ];
     });
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const origin = dragOriginRef.current;
+    dragOriginRef.current = null;
+
+    if (event.canceled || !origin) {
+      // Roll back any optimistic state by refetching.
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["sections", { projectId }] });
+      return;
+    }
+
+    if (origin.type === "task") {
+      const cached = queryClient.getQueryData<Task[]>(taskQueryKey);
+      const next = cached?.find((x) => x.id === origin.taskId);
+      if (!next) return;
+      const sameSection = (next.sectionId ?? null) === origin.sectionId;
+      const sameOrder = (next.orderNum ?? null) === origin.orderNum;
+      if (sameSection && sameOrder) return;
+      updateTask.mutate({
+        taskId: origin.taskId,
+        sectionId: next.sectionId ?? null,
+        orderNum: next.orderNum ?? undefined,
+      });
+      return;
+    }
+
+    if (origin.type === "section") {
+      const cached = queryClient.getQueryData<Section[]>(sectionQueryKey);
+      if (!cached) return;
+      const sortedNow = [...cached].sort(
+        (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
+      );
+      const idx = sortedNow.findIndex((s) => s.id === origin.sectionId);
+      if (idx === -1 || idx === origin.index) return;
+      const before = sortedNow[idx - 1]?.orderNum ?? null;
+      const after = sortedNow[idx + 1]?.orderNum ?? null;
+      const newOrder = getPositionBetween(before, after);
+      // Persist the resolved order so it matches what the server returns.
+      queryClient.setQueryData<Section[]>(sectionQueryKey, (old) =>
+        old
+          ?.map((s) => (s.id === origin.sectionId ? { ...s, orderNum: newOrder } : s))
+          .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0)),
+      );
+      updateSection.mutate({
+        sectionId: origin.sectionId,
+        projectId,
+        orderNum: newOrder,
+      });
+    }
   }
 
   async function commitNewSection() {
@@ -127,12 +241,25 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
     setAddingSection(false);
   }
 
+  // Suppress an unused `tasksKey` lint while keeping the comment for future
+  // readers about the actual react-query key shape.
+  void tasksKey;
+
   return (
     <>
-      <DragDropProvider onDragEnd={handleDragEnd}>
+      <DragDropProvider
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
         <div className="flex h-full gap-3 overflow-x-auto p-4">
-          {columns.map((column) => (
-            <KanbanColumn key={column.id} column={column} projectId={projectId} />
+          {columns.map((column, idx) => (
+            <KanbanColumn
+              key={column.id}
+              column={column}
+              index={idx}
+              projectId={projectId}
+            />
           ))}
           <div className="flex w-72 shrink-0 flex-col gap-2">
             {addingSection ? (
