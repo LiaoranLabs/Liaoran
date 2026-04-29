@@ -85,9 +85,9 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
       if (!tasksBySection.has(key)) tasksBySection.set(key, []);
       tasksBySection.get(key)!.push(task);
     }
-    for (const arr of tasksBySection.values()) {
-      arr.sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
-    }
+    // No client-side sort: server returns tasks ordered by orderNum, and
+    // dragOver mutates the cache array order to drive the optimistic
+    // visual reorder. Sorting again would override that.
     return [
       {
         id: UNSORTED_COLUMN_ID,
@@ -140,30 +140,29 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
       | { type: string; section?: Section | null }
       | undefined;
 
-    // Section reorder — same shape as master: arrayMove with re-striped
-    // orderNum so columns useMemo (sorted by orderNum) reflects the order.
+    // Section reorder — arrayMove on the cache array. Don't re-stripe
+    // orderNum here; dragEnd computes a single getPositionBetween value
+    // for the moved section so server orderNums stay collision-free.
     if (sd?.type === "section" && sd.section) {
       if (td?.type !== "section" || !td.section) return;
       if (sd.section.id === td.section.id) return;
       queryClient.setQueryData<Section[]>(sectionQueryKey, (old) => {
         if (!old) return old;
-        const sortedOld = [...old].sort(
-          (a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0),
-        );
-        const sourceIdx = sortedOld.findIndex((s) => s.id === sd.section!.id);
-        const targetIdx = sortedOld.findIndex((s) => s.id === td.section!.id);
+        const sourceIdx = old.findIndex((s) => s.id === sd.section!.id);
+        const targetIdx = old.findIndex((s) => s.id === td.section!.id);
         if (sourceIdx === -1 || targetIdx === -1) return old;
-        const moved = arrayMove(sortedOld, sourceIdx, targetIdx);
-        return moved.map((s, i) => ({ ...s, orderNum: (i + 1) * 65536 }));
+        return arrayMove(old, sourceIdx, targetIdx);
       });
       return;
     }
 
-    // Task move — port master's pattern: build per-column groups from
-    // cache, run move() from @dnd-kit/helpers (it consumes the sortable
-    // plugin's projected source.index/group internally), flatten back to
-    // our single tasks cache with re-striped orderNum.
+    // Task move — build per-column groups (preserving cache array order),
+    // run move() from @dnd-kit/helpers, flatten back. Don't touch orderNum
+    // — dragEnd computes a single getPositionBetween value for the moved
+    // task so unmoved tasks keep their server orderNum and we don't get
+    // ties.
     if (sd?.type !== "task" || !sd.task) return;
+    const sourceTaskId = sd.task.id;
 
     queryClient.setQueryData<Task[]>(taskQueryKey, (old) => {
       if (!old) return old;
@@ -174,22 +173,20 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
         if (!groups[colId]) groups[colId] = [];
         groups[colId].push(task);
       }
-      for (const colId of Object.keys(groups)) {
-        groups[colId].sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
-      }
+      // No per-column sort: cache array order reflects server orderNum
+      // order (server orders by orderNum, then createdAt).
       const after = move(groups, event) as Record<string, Task[]>;
 
       const flat: Task[] = [];
       for (const col of columns) {
         const sectionId = col.section?.id ?? null;
         const arr = after[col.id] ?? [];
-        arr.forEach((task, idx) => {
-          flat.push({
-            ...task,
-            sectionId,
-            orderNum: (idx + 1) * 65536,
-          });
-        });
+        for (const task of arr) {
+          // Only patch sectionId on the moved task; leave orderNum alone.
+          flat.push(
+            task.id === sourceTaskId ? { ...task, sectionId } : task,
+          );
+        }
       }
       const visible = new Set(flat.map((t) => t.id));
       for (const task of old) {
@@ -215,20 +212,34 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
       const next = cached?.find((x) => x.id === origin.taskId);
       if (!next) return;
       const newSectionId = next.sectionId ?? null;
-      // Resolve the post-drag index in the destination column to compare
-      // against the pre-drag index — same as master.
       const newColId = columnIdForSection(newSectionId);
-      const colTasks = (cached ?? [])
-        .filter((t) => columnIdForSection(t.sectionId ?? null) === newColId)
-        .sort((a, b) => (a.orderNum ?? 0) - (b.orderNum ?? 0));
+      // Cache array preserves the dragOver-mutated order; find the source's
+      // index in its destination column and compute getPositionBetween
+      // against its actual neighbors (server orderNums, untouched).
+      const colTasks = (cached ?? []).filter(
+        (t) => columnIdForSection(t.sectionId ?? null) === newColId,
+      );
       const newIndex = colTasks.findIndex((t) => t.id === origin.taskId);
+      if (newIndex === -1) return;
       const sameSection = newSectionId === origin.sectionId;
       const sameIndex = newIndex === origin.index;
       if (sameSection && sameIndex) return;
+      const before = colTasks[newIndex - 1]?.orderNum ?? null;
+      const after = colTasks[newIndex + 1]?.orderNum ?? null;
+      const newOrderNum = getPositionBetween(before, after);
+      // Persist the resolved order to the cache so the visible position
+      // survives the post-mutation refetch.
+      queryClient.setQueryData<Task[]>(taskQueryKey, (old) =>
+        old?.map((t) =>
+          t.id === origin.taskId
+            ? { ...t, sectionId: newSectionId, orderNum: newOrderNum }
+            : t,
+        ),
+      );
       updateTask.mutate({
         taskId: origin.taskId,
         sectionId: newSectionId,
-        orderNum: next.orderNum ?? undefined,
+        orderNum: newOrderNum,
       });
       return;
     }
