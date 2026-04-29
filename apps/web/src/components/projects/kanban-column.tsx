@@ -32,8 +32,10 @@ export function KanbanColumn({
   const { t } = useI18n();
   const handleRef = useRef<HTMLDivElement>(null);
   // Only real sections are sortable. The "Unsorted" virtual column stays put.
+  // Use a distinct sortable id so it doesn't collide with the column's
+  // droppable id (which is column.id, used by card drops).
   const { ref: setSortableRef, isDragging } = useSortable({
-    id: column.id,
+    id: `section-sortable:${column.id}`,
     index,
     type: "section",
     accept: "section",
@@ -91,15 +93,15 @@ export function KanbanColumn({
       }`}
     >
       <div className="group flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div
+          ref={column.section ? handleRef : null}
+          className={`flex min-w-0 flex-1 items-center gap-2 ${
+            column.section ? "cursor-grab" : ""
+          }`}
+          title={column.section ? t("kanban.dragSection") : undefined}
+        >
           {column.section && (
-            <div
-              ref={handleRef}
-              className="cursor-grab text-muted-foreground hover:text-foreground"
-              title={t("kanban.dragSection")}
-            >
-              <GripVertical className="h-3.5 w-3.5" />
-            </div>
+            <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           )}
           <span className="truncate text-sm font-medium">{column.title}</span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
@@ -111,7 +113,7 @@ export function KanbanColumn({
             type="button"
             onClick={handleDeleteSection}
             disabled={deleteSection.isPending}
-            className="opacity-0 transition group-hover:opacity-100 hover:text-destructive disabled:opacity-50"
+            className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-destructive disabled:opacity-50"
             title={t("kanban.deleteSection")}
           >
             <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
