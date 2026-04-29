@@ -173,8 +173,10 @@ export function AgentFormDialog({
             <Input
               id="agent-persona"
               value={persona}
-              onChange={(e) => setPersona(e.target.value)}
-              required
+              readOnly
+              tabIndex={-1}
+              className="cursor-default text-muted-foreground"
+              placeholder={t("settings.agent.pickPersona")}
             />
           </div>
 
