@@ -11,6 +11,7 @@ import SomedayPage from "./pages/someday";
 import ReferencePage from "./pages/reference";
 import ProjectsPage from "./pages/projects";
 import ProjectDetailPage from "./pages/project-detail";
+import ProjectSettingsPage from "./pages/project-settings";
 import SettingsPage from "./pages/settings";
 
 import { GuestRoute, ProtectedRoute } from "./router";
@@ -47,6 +48,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/reference" element={<ReferencePage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>

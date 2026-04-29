@@ -1,7 +1,8 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Settings } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { KanbanBoard } from "@/components/projects/kanban-board";
 import { ProjectTeamPanel } from "@/components/projects/project-team-panel";
+import { Button } from "@/components/ui/button";
 import { useProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 
@@ -25,9 +26,15 @@ export default function ProjectDetailPage() {
           {t("projects.title")}
         </Link>
         <span className="text-muted-foreground">/</span>
-        <h1 className="truncate text-lg font-semibold">
+        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
           {isLoading ? t("common.loading") : project?.name ?? "—"}
         </h1>
+        <Button variant="ghost" size="sm" asChild>
+          <Link to={`/projects/${projectId}/settings`}>
+            <Settings className="h-4 w-4" />
+            {t("projectSettings.title")}
+          </Link>
+        </Button>
       </div>
       <ProjectTeamPanel projectId={projectId} />
       <div className="min-h-0 flex-1">
