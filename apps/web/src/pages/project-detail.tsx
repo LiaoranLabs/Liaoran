@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { KanbanBoard } from "@/components/projects/kanban-board";
+import { ProjectTeamPanel } from "@/components/projects/project-team-panel";
 import { useProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 
@@ -28,6 +29,7 @@ export default function ProjectDetailPage() {
           {isLoading ? t("common.loading") : project?.name ?? "—"}
         </h1>
       </div>
+      <ProjectTeamPanel projectId={projectId} />
       <div className="min-h-0 flex-1">
         <KanbanBoard projectId={projectId} />
       </div>

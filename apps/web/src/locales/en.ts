@@ -42,6 +42,13 @@ export const en: TranslationDictionary = {
   "kanban.deleteSectionConfirm": "Delete section \"{title}\"? Tasks in it will move to Unsorted.",
   "kanban.dragSection": "Drag to reorder",
 
+  "projectTeam.title": "Team",
+  "projectTeam.empty": "No agents on this project yet.",
+  "projectTeam.add": "Add agent",
+  "projectTeam.allAdded": "All your agents are on this project.",
+  "projectTeam.remove": "Remove",
+  "projectTeam.removeConfirm": "Remove {name} from this project?",
+
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",
   "auth.signUpTitle": "Create your Liaoran account",

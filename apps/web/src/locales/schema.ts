@@ -51,6 +51,13 @@ export const messageKeys = [
   "kanban.deleteSectionConfirm",
   "kanban.dragSection",
 
+  "projectTeam.title",
+  "projectTeam.empty",
+  "projectTeam.add",
+  "projectTeam.allAdded",
+  "projectTeam.remove",
+  "projectTeam.removeConfirm",
+
   "auth.signIn",
   "auth.signInTitle",
   "auth.signUpTitle",

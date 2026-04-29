@@ -42,6 +42,13 @@ export const zhCN: TranslationDictionary = {
   "kanban.deleteSectionConfirm": "确定删除分组「{title}」？组内任务将移动到「未分组」。",
   "kanban.dragSection": "拖动调整顺序",
 
+  "projectTeam.title": "团队",
+  "projectTeam.empty": "该项目还没有智能体。",
+  "projectTeam.add": "添加智能体",
+  "projectTeam.allAdded": "所有智能体都已加入此项目。",
+  "projectTeam.remove": "移除",
+  "projectTeam.removeConfirm": "确定将「{name}」从此项目移除？",
+
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",
   "auth.signUpTitle": "创建 Liaoran 账户",
