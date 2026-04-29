@@ -1,3 +1,5 @@
+import { AgentsCard } from "@/components/settings/agents-card";
+import { ProvidersCard } from "@/components/settings/providers-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -89,6 +91,9 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <ProvidersCard />
+      <AgentsCard />
 
       <Card className={sandboxDisabled ? "border-destructive/40 bg-destructive/5" : undefined}>
         <CardHeader>
