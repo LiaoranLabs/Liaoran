@@ -19,6 +19,106 @@ export const ActionType = z.enum([
 ]);
 export type ActionType = z.infer<typeof ActionType>;
 
+// === GTD core schemas ===
+
+export const ProjectStatus = z.enum(["active", "someday", "waiting", "archived"]);
+export type ProjectStatus = z.infer<typeof ProjectStatus>;
+
+export const TaskStatus = z.enum([
+  "inbox",
+  "next",
+  "waiting",
+  "in_progress",
+  "blocked",
+  "someday",
+  "reference",
+  "done",
+  "archived",
+]);
+export type TaskStatus = z.infer<typeof TaskStatus>;
+
+export const TaskPriority = z.enum(["low", "medium", "high", "urgent"]);
+export const TaskEnergyLevel = z.enum(["low", "medium", "high"]);
+export const TaskTimeEstimate = z.enum(["5min", "15min", "30min", "1hr", "2hr", "4hr", "4hr+"]);
+
+export const ChecklistItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  isCompleted: z.boolean(),
+});
+
+export const TaskAttachmentSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["file", "link"]),
+  title: z.string(),
+  uri: z.string(),
+  mimeType: z.string().optional(),
+  size: z.number().optional(),
+});
+
+export const TaskRecurrenceSchema = z.object({
+  rule: z.enum(["daily", "weekly", "monthly", "yearly"]),
+  strategy: z.enum(["strict", "fluid"]).default("fluid"),
+  byDay: z.array(z.string()).optional(),
+  count: z.number().optional(),
+  until: z.string().optional(),
+});
+
+export const AreaSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(120),
+  color: z.string().nullable().optional(),
+  icon: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Area = z.infer<typeof AreaSchema>;
+
+export const SectionSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  title: z.string().min(1).max(255),
+  description: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+  isCollapsed: z.boolean().nullable().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Section = z.infer<typeof SectionSchema>;
+
+export const TaskSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  status: TaskStatus,
+  description: z.string().nullable().optional(),
+  priority: TaskPriority.nullable().optional(),
+  energyLevel: TaskEnergyLevel.nullable().optional(),
+  timeEstimate: TaskTimeEstimate.nullable().optional(),
+  isFocusedToday: z.boolean().nullable().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
+  startDate: z.coerce.date().nullable().optional(),
+  reviewAt: z.coerce.date().nullable().optional(),
+  completedAt: z.coerce.date().nullable().optional(),
+  contexts: z.array(z.string()).nullable().optional(),
+  tags: z.array(z.string()).nullable().optional(),
+  recurrence: TaskRecurrenceSchema.nullable().optional(),
+  attachments: z.array(TaskAttachmentSchema).nullable().optional(),
+  checklist: z.array(ChecklistItemSchema).nullable().optional(),
+  projectId: z.string().nullable().optional(),
+  sectionId: z.string().nullable().optional(),
+  areaId: z.string().nullable().optional(),
+  parentTaskId: z.string().nullable().optional(),
+  assigneeId: z.string().nullable().optional(),
+  blockerReason: z.string().nullable().optional(),
+  blockedBy: z.array(z.string()).nullable().optional(),
+  blocks: z.array(z.string()).nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+export type Task = z.infer<typeof TaskSchema>;
+
 // === Entity Schemas ===
 
 export const UserSchema = z.object({
@@ -38,12 +138,16 @@ export const UserPublicSchema = UserSchema.omit({ emailVerified: true });
 export type UserPublic = z.infer<typeof UserPublicSchema>;
 
 export const ProjectSchema = z.object({
-  id: z.string().uuid(),
-  name: z.string().min(1).max(255),
-  description: z.string().nullable(),
-  backgroundUrl: z.string().nullable(),
-  pmAgentId: z.string().nullable(),
-  archivedAt: z.coerce.date().nullable(),
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  status: ProjectStatus.default("active"),
+  areaId: z.string().nullable().optional(),
+  supportNotes: z.string().nullable().optional(),
+  isSequential: z.boolean().nullable().optional(),
+  isFocused: z.boolean().nullable().optional(),
+  tagConfig: z.string().nullable().optional(), // JSON string
+  archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -77,111 +181,6 @@ export const UpdateProjectWorkspaceInput = z.object({
   path: z.string().min(1).optional(),
   isDefault: z.boolean().optional(),
 });
-
-export const LabelSchema = z.object({
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
-  name: z.string().min(1).max(50),
-  color: z.string(),
-  createdAt: z.coerce.date(),
-});
-export type Label = z.infer<typeof LabelSchema>;
-
-export const CardLabelSchema = z.object({
-  id: z.string().uuid(),
-  cardId: z.string().uuid(),
-  labelId: z.string().uuid(),
-  createdAt: z.coerce.date(),
-});
-export type CardLabel = z.infer<typeof CardLabelSchema>;
-
-export const CreateLabelInput = z.object({
-  name: z.string().min(1).max(50),
-});
-
-export const UpdateLabelInput = z.object({
-  name: z.string().min(1).max(50).optional(),
-  color: z.string().optional(),
-});
-
-export const ProjectMemberSchema = z.object({
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
-  userId: z.string(),
-  role: ProjectRole,
-  createdAt: z.coerce.date(),
-});
-export type ProjectMember = z.infer<typeof ProjectMemberSchema>;
-
-export const ProjectMemberWithUserSchema = ProjectMemberSchema.extend({
-  user: UserPublicSchema,
-});
-export type ProjectMemberWithUser = z.infer<typeof ProjectMemberWithUserSchema>;
-
-export const BoardSchema = z.object({
-  id: z.string().uuid(),
-  projectId: z.string().uuid(),
-  name: z.string().min(1).max(255),
-  position: z.number(),
-  archivedAt: z.coerce.date().nullable(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type Board = z.infer<typeof BoardSchema>;
-
-export const ListKind = z.enum(["standard", "chat"]);
-export type ListKind = z.infer<typeof ListKind>;
-
-export const ListSchema = z.object({
-  id: z.string().uuid(),
-  boardId: z.string().uuid(),
-  name: z.string().min(1).max(255),
-  kind: ListKind.default("standard"),
-  position: z.number(),
-  archivedAt: z.coerce.date().nullable(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type List = z.infer<typeof ListSchema>;
-
-export const CardKind = z.enum(["work", "execution", "chat"]);
-export type CardKind = z.infer<typeof CardKind>;
-
-export const ChecklistItemSchema = z.object({
-  id: z.string(),
-  text: z.string().min(1).max(500),
-  done: z.boolean(),
-});
-export type ChecklistItem = z.infer<typeof ChecklistItemSchema>;
-
-export const CardSchema = z.object({
-  id: z.string().uuid(),
-  listId: z.string().uuid(),
-  kind: CardKind.default("work"),
-  parentCardId: z.string().uuid().nullable().optional(),
-  name: z.string().min(1).max(255),
-  description: z.string().nullable(),
-  position: z.number(),
-  dueDate: z.coerce.date().nullable(),
-  status: z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done", "drop"]).default("draft"),
-  assigneeId: z.string().uuid().nullable().optional(),
-  checklist: z.string().nullable().optional(),
-  blocks: z.string().nullable().optional(),
-  blockedBy: z.string().nullable().optional(),
-  blockerReason: z.string().nullable().optional(),
-  archivedAt: z.coerce.date().nullable(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type Card = z.infer<typeof CardSchema>;
-
-export const CardMemberSchema = z.object({
-  id: z.string().uuid(),
-  cardId: z.string().uuid(),
-  userId: z.string(),
-  createdAt: z.coerce.date(),
-});
-export type CardMember = z.infer<typeof CardMemberSchema>;
 
 export const CommentSchema = z.object({
   id: z.string().uuid(),
@@ -220,6 +219,12 @@ export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
   workspacePath: z.string().min(1),
+  status: ProjectStatus.optional(),
+  areaId: z.string().nullable().optional(),
+  supportNotes: z.string().nullable().optional(),
+  isSequential: z.boolean().optional(),
+  isFocused: z.boolean().optional(),
+  tagConfig: z.string().optional(),
   provider: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   personas: z.array(z.string().min(1)).optional(),
@@ -228,59 +233,15 @@ export const CreateProjectInput = z.object({
 export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().max(2000).nullable().optional(),
+  status: ProjectStatus.optional(),
+  areaId: z.string().nullable().optional(),
+  supportNotes: z.string().nullable().optional(),
+  isSequential: z.boolean().optional(),
+  isFocused: z.boolean().optional(),
+  tagConfig: z.string().nullable().optional(),
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),
-  archived: z.boolean().optional(),
-});
-
-export const CreateBoardInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  position: z.number(),
-});
-
-export const UpdateBoardInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  position: z.number().optional(),
-  archived: z.boolean().optional(),
-});
-
-export const CreateListInput = z.object({
-  name: z.string().min(1).max(255),
-  position: z.number(),
-  kind: ListKind.optional(),
-});
-
-export const UpdateListInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  position: z.number().optional(),
-  archived: z.boolean().optional(),
-});
-
-export const CreateCardInput = z.object({
-  name: z.string().min(1).max(255),
-  position: z.number(),
-  kind: CardKind.optional(),
-  parentCardId: z.string().uuid().nullable().optional(),
-});
-
-export const CardStatus = z.enum(["draft", "ready", "in_progress", "discussion", "blocked", "done", "drop"]);
-export type CardStatus = z.infer<typeof CardStatus>;
-
-export const UpdateCardInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  description: z.string().nullable().optional(),
-  position: z.number().optional(),
-  listId: z.string().uuid().optional(),
-  kind: CardKind.optional(),
-  parentCardId: z.string().uuid().nullable().optional(),
-  dueDate: z.coerce.date().nullable().optional(),
-  status: CardStatus.optional(),
-  assigneeId: z.string().nullable().optional(),
-  checklist: z.string().nullable().optional(),
-  blocks: z.string().nullable().optional(),
-  blockedBy: z.string().nullable().optional(),
-  blockerReason: z.string().nullable().optional(),
   archived: z.boolean().optional(),
 });
 
@@ -292,13 +253,88 @@ export const UpdateCommentInput = z.object({
   text: z.string().min(1),
 });
 
-export const AddProjectMemberInput = z.object({
-  userId: z.string(),
-  role: ProjectRole,
+// === GTD input schemas ===
+
+export const CreateAreaInput = z.object({
+  name: z.string().min(1).max(120),
+  color: z.string().optional(),
+  icon: z.string().optional(),
+  orderNum: z.number().optional(),
 });
 
-export const UpdateProjectMemberInput = z.object({
-  role: ProjectRole,
+export const UpdateAreaInput = z.object({
+  name: z.string().min(1).max(120).optional(),
+  color: z.string().nullable().optional(),
+  icon: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+});
+
+export const CreateSectionInput = z.object({
+  projectId: z.string(),
+  title: z.string().min(1).max(255),
+  description: z.string().nullable().optional(),
+  orderNum: z.number().optional(),
+});
+
+export const UpdateSectionInput = z.object({
+  title: z.string().min(1).max(255).optional(),
+  description: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+  isCollapsed: z.boolean().nullable().optional(),
+});
+
+export const CreateTaskInput = z.object({
+  title: z.string().min(1),
+  status: TaskStatus.default("inbox"),
+  description: z.string().nullable().optional(),
+  priority: TaskPriority.nullable().optional(),
+  energyLevel: TaskEnergyLevel.nullable().optional(),
+  timeEstimate: TaskTimeEstimate.nullable().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
+  startDate: z.coerce.date().nullable().optional(),
+  reviewAt: z.coerce.date().nullable().optional(),
+  contexts: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  recurrence: TaskRecurrenceSchema.nullable().optional(),
+  attachments: z.array(TaskAttachmentSchema).optional(),
+  checklist: z.array(ChecklistItemSchema).optional(),
+  projectId: z.string().nullable().optional(),
+  sectionId: z.string().nullable().optional(),
+  areaId: z.string().nullable().optional(),
+  parentTaskId: z.string().nullable().optional(),
+  assigneeId: z.string().nullable().optional(),
+});
+
+export const UpdateTaskInput = z.object({
+  title: z.string().min(1).optional(),
+  status: TaskStatus.optional(),
+  description: z.string().nullable().optional(),
+  priority: TaskPriority.nullable().optional(),
+  energyLevel: TaskEnergyLevel.nullable().optional(),
+  timeEstimate: TaskTimeEstimate.nullable().optional(),
+  isFocusedToday: z.boolean().nullable().optional(),
+  dueDate: z.coerce.date().nullable().optional(),
+  startDate: z.coerce.date().nullable().optional(),
+  reviewAt: z.coerce.date().nullable().optional(),
+  completedAt: z.coerce.date().nullable().optional(),
+  contexts: z.array(z.string()).nullable().optional(),
+  tags: z.array(z.string()).nullable().optional(),
+  recurrence: TaskRecurrenceSchema.nullable().optional(),
+  attachments: z.array(TaskAttachmentSchema).nullable().optional(),
+  checklist: z.array(ChecklistItemSchema).nullable().optional(),
+  projectId: z.string().nullable().optional(),
+  sectionId: z.string().nullable().optional(),
+  areaId: z.string().nullable().optional(),
+  parentTaskId: z.string().nullable().optional(),
+  assigneeId: z.string().nullable().optional(),
+  blockerReason: z.string().nullable().optional(),
+  blockedBy: z.array(z.string()).nullable().optional(),
+  blocks: z.array(z.string()).nullable().optional(),
+  orderNum: z.number().nullable().optional(),
+});
+
+export const QuickCaptureInput = z.object({
+  raw: z.string().min(1).max(2000),
 });
 
 // === AI Agent Schemas ===

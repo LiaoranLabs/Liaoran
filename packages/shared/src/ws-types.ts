@@ -1,30 +1,23 @@
-import type { Board, Card, Comment, List, Notification } from "./schemas/index.js";
+import type { Comment, Notification, Task } from "./schemas/index.js";
 
 // Client → Server
 export type WsClientMessage =
-  | { type: "join"; boardId: string }
-  | { type: "leave"; boardId: string };
+  | { type: "join"; projectId: string }
+  | { type: "leave"; projectId: string };
 
 // Server → Client
 export type WsServerMessage =
-  | { type: "card.created"; card: Card }
-  | { type: "card.moved"; cardId: string; listId: string; position: number }
-  | { type: "card.updated"; card: Partial<Card> & { id: string } }
-  | { type: "card.deleted"; cardId: string }
-  | { type: "list.created"; list: List }
-  | { type: "list.updated"; list: Partial<List> & { id: string } }
-  | { type: "list.deleted"; listId: string }
+  | { type: "task.created"; task: Task }
+  | { type: "task.updated"; task: Partial<Task> & { id: string } }
+  | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
-  | { type: "board.created"; boardId: string; projectId: string }
-  | { type: "board.updated"; board: Partial<Board> & { id: string } }
-  | { type: "board.deleted"; boardId: string }
   | { type: "comment.created"; comment: Comment }
   | { type: "notification"; notification: Notification }
-  | { type: "agent.queued"; cardId: string; agentId: string }
-  | { type: "agent.started"; cardId: string; agentId: string; taskId: string }
-  | { type: "agent.progress"; cardId: string; agentId: string; message: string }
-  | { type: "agent.completed"; cardId: string; agentId: string; taskId: string }
-  | { type: "agent.failed"; cardId: string; agentId: string; error: string }
-  | { type: "agent.log"; taskId: string; cardId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } };
+  | { type: "agent.queued"; taskId: string; agentId: string }
+  | { type: "agent.started"; taskId: string; agentId: string; agentTaskId: string }
+  | { type: "agent.progress"; taskId: string; agentId: string; message: string }
+  | { type: "agent.completed"; taskId: string; agentId: string; agentTaskId: string }
+  | { type: "agent.failed"; taskId: string; agentId: string; error: string }
+  | { type: "agent.log"; agentTaskId: string; taskId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } };
 
 export type WsMessage = WsClientMessage | WsServerMessage;
