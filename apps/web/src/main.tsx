@@ -3,12 +3,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/layout/app-shell";
-import BoardPage from "./pages/board";
 import LoginPage from "./pages/login";
-import ProjectPage from "./pages/project";
-import ProjectSettingsPage from "./pages/project-settings";
-import ProjectsPage from "./pages/projects";
-import AgentPage from "./pages/agent";
+import InboxPage from "./pages/inbox";
 import SettingsPage from "./pages/settings";
 
 import { GuestRoute, ProtectedRoute } from "./router";
@@ -38,19 +34,16 @@ createRoot(document.getElementById("root")!).render(
             </Route>
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
-                <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/projects/:projectId" element={<ProjectPage />} />
-                <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-                <Route path="/projects/:projectId/boards/:boardId" element={<BoardPage />} />
-                <Route path="/projects/:projectId/agents/:agentId" element={<AgentPage />} />
-
+                <Route path="/inbox" element={<InboxPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>
-            <Route path="*" element={<Navigate to="/projects" replace />} />
+            <Route path="*" element={<Navigate to="/inbox" replace />} />
           </Routes>
         </BrowserRouter>
       </I18nProvider>
     </QueryClientProvider>
   </StrictMode>
 );
+</content>
+</invoke>
