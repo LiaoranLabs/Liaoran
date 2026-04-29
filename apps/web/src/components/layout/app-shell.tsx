@@ -4,14 +4,13 @@ import { useWsConnection } from "@/hooks/use-ws";
 import { useSettings } from "@/hooks/use-settings";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AgentTerminal } from "@/components/board/agent-terminal";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
 export function AppShell() {
   useWsConnection();
 
-  const { t } = useI18n();
+  useI18n();
   const { data: settings } = useSettings();
   const sandboxDisabled = settings?.sandboxEnabled === false;
 
@@ -27,7 +26,7 @@ export function AppShell() {
         {sandboxDisabled && (
           <div className="flex items-center gap-2 border-b border-[#7f1d1d]/60 bg-[#2a0f12] px-4 py-2 text-sm text-[#fecaca]">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{t("appShell.sandboxDisabledWarning")}</span>
+            <span>Sandbox disabled — agent shell tools will run with full system access.</span>
           </div>
         )}
         <div className="flex min-w-0 flex-1 overflow-hidden">
@@ -37,7 +36,6 @@ export function AppShell() {
           </main>
         </div>
       </div>
-      <AgentTerminal />
     </TooltipProvider>
   );
 }
