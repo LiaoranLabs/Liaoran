@@ -20,43 +20,53 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAvailableTools, useCreateAgent } from "@/hooks/use-agents";
+import {
+  useAvailableTools,
+  useCreateAgent,
+  useUpdateAgent,
+  type AgentSummary,
+} from "@/hooks/use-agents";
 import { usePersonas, type Persona } from "@/hooks/use-personas";
 import { useI18n } from "@/lib/i18n";
 
-export function AgentCreateDialog({
-  open,
-  onOpenChange,
-}: {
+type Mode = "create" | "edit";
+
+interface AgentFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+  mode: Mode;
+  agent?: AgentSummary;
+}
+
+export function AgentFormDialog({ open, onOpenChange, mode, agent }: AgentFormDialogProps) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();
   const create = useCreateAgent();
+  const update = useUpdateAgent();
+  const isPending = mode === "create" ? create.isPending : update.isPending;
 
   const [presetKey, setPresetKey] = useState<string>("");
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [selectedTools, setSelectedTools] = useState<string[]>([]);
-  const [provider, setProvider] = useState("");
+  const [provider, setProvider] = useState<string>("");
   const [model, setModel] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) {
-      setPresetKey("");
-      setName("");
-      setPersona("");
-      setSystemPrompt("");
-      setSelectedTools([]);
-      setProvider("");
-      setModel("");
-      setError(null);
-    }
-  }, [open]);
+    if (!open) return;
+    const cfg = agent?.botConfig;
+    setPresetKey("");
+    setName(agent?.name ?? "");
+    setPersona(cfg?.persona ?? "");
+    setSystemPrompt(cfg?.systemPrompt ?? "");
+    setSelectedTools(cfg?.tools ?? []);
+    setProvider(cfg?.provider ?? "");
+    setModel(cfg?.model ?? "");
+    setError(null);
+  }, [open, agent?.id]);
 
   function applyPreset(preset: Persona) {
     setPresetKey(preset.key);
@@ -70,30 +80,51 @@ export function AgentCreateDialog({
     e.preventDefault();
     setError(null);
     if (!name.trim() || !persona.trim()) return;
-    create.mutate(
-      {
-        name: name.trim(),
-        persona: persona.trim(),
-        systemPrompt,
-        tools: selectedTools,
-        provider: (provider || undefined) as BotConfig["provider"],
-        model: model || undefined,
-      },
-      {
-        onSuccess: () => onOpenChange(false),
-        onError: (err) => setError(err instanceof Error ? err.message : String(err)),
-      },
-    );
+
+    const onSuccess = () => onOpenChange(false);
+    const onError = (err: unknown) =>
+      setError(err instanceof Error ? err.message : String(err));
+
+    if (mode === "create") {
+      create.mutate(
+        {
+          name: name.trim(),
+          persona: persona.trim(),
+          systemPrompt,
+          tools: selectedTools,
+          provider: (provider || undefined) as BotConfig["provider"],
+          model: model || undefined,
+        },
+        { onSuccess, onError },
+      );
+    } else if (agent) {
+      update.mutate(
+        {
+          agentId: agent.id,
+          name: name.trim(),
+          persona: persona.trim(),
+          systemPrompt,
+          tools: selectedTools,
+          provider: (provider || undefined) as BotConfig["provider"],
+          model: model || undefined,
+        },
+        { onSuccess, onError },
+      );
+    }
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{t("settings.agent.add")}</DialogTitle>
+          <DialogTitle>
+            {mode === "create"
+              ? t("settings.agent.add")
+              : `${t("settings.agent.edit")}: ${agent?.name ?? ""}`}
+          </DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4">
-          {personas.length > 0 && (
+          {mode === "create" && personas.length > 0 && (
             <div className="flex flex-col gap-2">
               <Label>{t("settings.agent.loadPreset")}</Label>
               <Select
@@ -124,7 +155,7 @@ export function AgentCreateDialog({
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              autoFocus
+              autoFocus={mode === "create"}
             />
           </div>
 
@@ -165,9 +196,11 @@ export function AgentCreateDialog({
           />
 
           {error && <p className="text-xs text-destructive">{error}</p>}
-          <p className="text-[11px] text-muted-foreground">
-            {t("settings.agent.createHint")}
-          </p>
+          {mode === "create" && (
+            <p className="text-[11px] text-muted-foreground">
+              {t("settings.agent.createHint")}
+            </p>
+          )}
 
           <DialogFooter>
             <Button
@@ -181,9 +214,13 @@ export function AgentCreateDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!name.trim() || !persona.trim() || create.isPending}
+              disabled={!name.trim() || !persona.trim() || isPending}
             >
-              {create.isPending ? t("common.saving") : t("settings.agent.create")}
+              {isPending
+                ? t("common.saving")
+                : mode === "create"
+                  ? t("settings.agent.create")
+                  : t("common.save")}
             </Button>
           </DialogFooter>
         </form>

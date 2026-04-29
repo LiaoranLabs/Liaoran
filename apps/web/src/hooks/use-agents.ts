@@ -51,6 +51,9 @@ export function useUpdateAgent() {
     }: {
       agentId: string;
       name?: string;
+      persona?: string;
+      systemPrompt?: string;
+      tools?: string[];
       provider?: BotConfig["provider"];
       model?: string;
     }) => api.patch<AgentSummary>(`/agents/${agentId}`, body),

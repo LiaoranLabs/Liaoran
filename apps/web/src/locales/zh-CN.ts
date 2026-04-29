@@ -54,6 +54,7 @@ export const zhCN: TranslationDictionary = {
   "settings.agent.saved": "已保存",
   "settings.agent.add": "新增智能体",
   "settings.agent.create": "创建",
+  "settings.agent.edit": "编辑智能体",
   "settings.agent.createHint": "Provider 与模型在创建后再绑定。",
   "settings.agent.name": "名称",
   "settings.agent.persona": "人设",

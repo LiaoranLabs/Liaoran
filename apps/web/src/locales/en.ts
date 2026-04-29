@@ -54,6 +54,7 @@ export const en: TranslationDictionary = {
   "settings.agent.saved": "Saved",
   "settings.agent.add": "Add agent",
   "settings.agent.create": "Create",
+  "settings.agent.edit": "Edit agent",
   "settings.agent.createHint": "Provider and model start unbound — pick them after the agent is created.",
   "settings.agent.name": "Name",
   "settings.agent.persona": "Persona",

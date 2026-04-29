@@ -63,6 +63,7 @@ export const messageKeys = [
   "settings.agent.saved",
   "settings.agent.add",
   "settings.agent.create",
+  "settings.agent.edit",
   "settings.agent.createHint",
   "settings.agent.name",
   "settings.agent.persona",

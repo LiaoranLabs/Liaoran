@@ -1,22 +1,20 @@
-import { Bot, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { Bot, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
-import type { BotConfig } from "@liaoran/shared";
 import {
   useAgents,
   useDeleteAgent,
-  useUpdateAgent,
   type AgentSummary,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
-import { AgentCreateDialog } from "./agent-create-dialog";
+import { AgentFormDialog } from "./agent-form-dialog";
 
 export function AgentsCard() {
   const { t } = useI18n();
   const { data: agents = [], isLoading } = useAgents();
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingAgent, setEditingAgent] = useState<AgentSummary | null>(null);
 
   return (
     <Card>
@@ -41,17 +39,35 @@ export function AgentsCard() {
         ) : agents.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("settings.agent.none")}</p>
         ) : (
-          agents.map((agent) => <AgentRow key={agent.id} agent={agent} />)
+          agents.map((agent) => (
+            <AgentRow
+              key={agent.id}
+              agent={agent}
+              onEdit={() => setEditingAgent(agent)}
+            />
+          ))
         )}
       </CardContent>
-      <AgentCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
+
+      <AgentFormDialog mode="create" open={createOpen} onOpenChange={setCreateOpen} />
+      <AgentFormDialog
+        mode="edit"
+        open={!!editingAgent}
+        onOpenChange={(open) => !open && setEditingAgent(null)}
+        agent={editingAgent ?? undefined}
+      />
     </Card>
   );
 }
 
-function AgentRow({ agent }: { agent: AgentSummary }) {
+function AgentRow({
+  agent,
+  onEdit,
+}: {
+  agent: AgentSummary;
+  onEdit: () => void;
+}) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(false);
   const del = useDeleteAgent();
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
@@ -63,89 +79,27 @@ function AgentRow({ agent }: { agent: AgentSummary }) {
   }
 
   return (
-    <div className="rounded-md border border-border">
-      <div className="flex items-center gap-2 px-4 py-3 hover:bg-accent/30">
-        <button
-          type="button"
-          onClick={() => setExpanded((x) => !x)}
-          className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left"
-        >
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">{agent.name}</span>
-              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                {cfg?.persona ?? "—"}
-              </span>
-            </div>
-            <div className="mt-0.5 text-xs text-muted-foreground">
-              {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
-            </div>
-          </div>
-          {expanded ? (
-            <ChevronUp className="h-4 w-4 text-muted-foreground" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          disabled={del.isPending}
-          className="text-muted-foreground hover:text-destructive disabled:opacity-50"
-          title={t("settings.agent.delete")}
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-      {expanded && <AgentEditForm agent={agent} />}
-    </div>
-  );
-}
-
-function AgentEditForm({ agent }: { agent: AgentSummary }) {
-  const { t } = useI18n();
-  const cfg = agent.botConfig;
-  const update = useUpdateAgent();
-
-  const [provider, setProvider] = useState<string>(cfg?.provider ?? "");
-  const [model, setModel] = useState<string>(cfg?.model ?? "");
-  const [saved, setSaved] = useState(false);
-
-  function save() {
-    setSaved(false);
-    update.mutate(
-      {
-        agentId: agent.id,
-        provider: (provider || undefined) as BotConfig["provider"],
-        model: model || undefined,
-      },
-      {
-        onSuccess: () => {
-          setSaved(true);
-          setTimeout(() => setSaved(false), 2000);
-        },
-      },
-    );
-  }
-
-  return (
-    <div className="space-y-4 border-t border-border bg-muted/10 px-4 py-4">
-      <ProviderModelSelector
-        provider={provider}
-        onProviderChange={(p) => {
-          setProvider(p);
-          setModel("");
-        }}
-        model={model}
-        onModelChange={setModel}
-      />
-
-      <div className="flex items-center justify-end gap-2">
-        {saved && <span className="text-xs text-emerald-400">{t("settings.agent.saved")}</span>}
-        <Button size="sm" onClick={save} disabled={update.isPending}>
-          {update.isPending ? t("common.saving") : t("common.save")}
-        </Button>
-      </div>
+    <div className="flex items-center gap-2 rounded-md border border-border px-4 py-3 hover:bg-accent/30">
+      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-medium">{agent.name}</span>
+          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            {cfg?.persona ?? "—"}
+          </span>
+        </div>
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
+        </div>
+      </button>
+      <button
+        type="button"
+        onClick={handleDelete}
+        disabled={del.isPending}
+        className="text-muted-foreground hover:text-destructive disabled:opacity-50"
+        title={t("settings.agent.delete")}
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
     </div>
   );
 }
