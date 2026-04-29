@@ -18,6 +18,9 @@ export const zhCN: TranslationDictionary = {
   "sidebar.reference": "参考资料",
   "sidebar.projects": "项目",
   "sidebar.settings": "设置",
+  "sidebar.newProject": "新增项目",
+  "sidebar.workspaces": "工作目录",
+  "sidebar.resize": "调整侧边栏宽度",
 
   "projects.title": "项目",
   "projects.add": "新增项目",

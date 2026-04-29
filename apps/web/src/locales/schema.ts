@@ -27,6 +27,9 @@ export const messageKeys = [
   "sidebar.reference",
   "sidebar.projects",
   "sidebar.settings",
+  "sidebar.newProject",
+  "sidebar.workspaces",
+  "sidebar.resize",
 
   "projects.title",
   "projects.add",
