@@ -32,6 +32,15 @@ export const en: TranslationDictionary = {
   "project.create.description": "Description",
   "project.create.submit": "Create project",
 
+  "kanban.unsorted": "Unsorted",
+  "kanban.addSection": "Add section",
+  "kanban.newSectionPlaceholder": "Section name",
+  "kanban.addTask": "Add task",
+  "kanban.newTaskPlaceholder": "What's the task?",
+  "kanban.columnEmpty": "No tasks yet.",
+  "kanban.deleteSection": "Delete section",
+  "kanban.deleteSectionConfirm": "Delete section \"{title}\"? Tasks in it will move to Unsorted.",
+
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",
   "auth.signUpTitle": "Create your Liaoran account",

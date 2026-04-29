@@ -41,6 +41,15 @@ export const messageKeys = [
   "project.create.description",
   "project.create.submit",
 
+  "kanban.unsorted",
+  "kanban.addSection",
+  "kanban.newSectionPlaceholder",
+  "kanban.addTask",
+  "kanban.newTaskPlaceholder",
+  "kanban.columnEmpty",
+  "kanban.deleteSection",
+  "kanban.deleteSectionConfirm",
+
   "auth.signIn",
   "auth.signInTitle",
   "auth.signUpTitle",

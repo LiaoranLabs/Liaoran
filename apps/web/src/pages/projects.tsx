@@ -1,5 +1,6 @@
 import { Folder, Plus } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { Button } from "@/components/ui/button";
 import { useProjects } from "@/hooks/use-projects";
@@ -29,9 +30,10 @@ export default function ProjectsPage() {
         ) : (
           <div className="flex flex-col gap-2">
             {projects.map((project) => (
-              <div
+              <Link
                 key={project.id}
-                className="flex items-start gap-3 rounded-md border border-border bg-background px-4 py-3"
+                to={`/projects/${project.id}`}
+                className="flex items-start gap-3 rounded-md border border-border bg-background px-4 py-3 hover:bg-accent/30"
               >
                 <Folder className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <div className="min-w-0 flex-1">
@@ -45,7 +47,7 @@ export default function ProjectsPage() {
                 <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                   {project.status}
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
         )}

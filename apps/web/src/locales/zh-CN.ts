@@ -32,6 +32,15 @@ export const zhCN: TranslationDictionary = {
   "project.create.description": "描述",
   "project.create.submit": "创建项目",
 
+  "kanban.unsorted": "未分组",
+  "kanban.addSection": "新增分组",
+  "kanban.newSectionPlaceholder": "分组名称",
+  "kanban.addTask": "新增任务",
+  "kanban.newTaskPlaceholder": "要做什么？",
+  "kanban.columnEmpty": "暂无任务。",
+  "kanban.deleteSection": "删除分组",
+  "kanban.deleteSectionConfirm": "确定删除分组「{title}」？组内任务将移动到「未分组」。",
+
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",
   "auth.signUpTitle": "创建 Liaoran 账户",
