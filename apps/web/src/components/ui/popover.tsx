@@ -1,55 +1,77 @@
-import * as React from "react"
-import { Popover as PopoverPrimitive } from "radix-ui"
-
-import { cn } from "@/lib/utils"
+import { Popover as PopoverPrimitive } from "@base-ui-components/react/popover";
+import * as React from "react";
+import { asChildToRender } from "@/lib/as-child";
+import { cn } from "@/lib/utils";
 
 function Popover({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  return <PopoverPrimitive.Root {...props} />;
 }
 
 function PopoverTrigger({
+  asChild,
+  children,
+  render,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
+}: React.ComponentProps<typeof PopoverPrimitive.Trigger> & {
+  asChild?: boolean;
+}) {
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="popover-trigger"
+      render={render ?? asChildToRender(asChild, children)}
+      {...props}
+    >
+      {asChild ? undefined : children}
+    </PopoverPrimitive.Trigger>
+  );
 }
+
+type PopoverContentProps = React.ComponentProps<typeof PopoverPrimitive.Popup> &
+  Pick<
+    React.ComponentProps<typeof PopoverPrimitive.Positioner>,
+    "side" | "sideOffset" | "align" | "alignOffset"
+  > & {
+    portalled?: boolean;
+    container?: React.ComponentProps<typeof PopoverPrimitive.Portal>["container"];
+  };
 
 function PopoverContent({
   className,
   align = "center",
+  alignOffset,
+  side,
   sideOffset = 4,
   portalled = true,
   container,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
-  portalled?: boolean
-  container?: React.ComponentProps<typeof PopoverPrimitive.Portal>["container"]
-}) {
-  const content = (
-    <PopoverPrimitive.Content
-      data-slot="popover-content"
-      align={align}
+}: PopoverContentProps) {
+  const popup = (
+    <PopoverPrimitive.Positioner
+      side={side}
       sideOffset={sideOffset}
-      className={cn(
-        "z-50 w-72 origin-(--radix-popover-content-transform-origin) rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
-        className
-      )}
-      {...props}
-    />
-  )
+      align={align}
+      alignOffset={alignOffset}
+    >
+      <PopoverPrimitive.Popup
+        data-slot="popover-content"
+        className={cn(
+          "z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+          className,
+        )}
+        {...props}
+      />
+    </PopoverPrimitive.Positioner>
+  );
 
   if (!portalled) {
-    return content
+    return popup;
   }
 
-  return <PopoverPrimitive.Portal container={container}>{content}</PopoverPrimitive.Portal>
-}
-
-function PopoverAnchor({
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+  return (
+    <PopoverPrimitive.Portal container={container}>{popup}</PopoverPrimitive.Portal>
+  );
 }
 
 function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
@@ -59,7 +81,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
       className={cn("flex flex-col gap-1 text-sm", className)}
       {...props}
     />
-  )
+  );
 }
 
 function PopoverTitle({ className, ...props }: React.ComponentProps<"h2">) {
@@ -69,7 +91,7 @@ function PopoverTitle({ className, ...props }: React.ComponentProps<"h2">) {
       className={cn("font-medium", className)}
       {...props}
     />
-  )
+  );
 }
 
 function PopoverDescription({
@@ -82,15 +104,14 @@ function PopoverDescription({
       className={cn("text-muted-foreground", className)}
       {...props}
     />
-  )
+  );
 }
 
 export {
   Popover,
-  PopoverTrigger,
   PopoverContent,
-  PopoverAnchor,
+  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
-  PopoverDescription,
-}
+  PopoverTrigger,
+};
