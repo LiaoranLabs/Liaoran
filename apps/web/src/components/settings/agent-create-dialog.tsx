@@ -1,4 +1,7 @@
+import type { BotConfig } from "@liaoran/shared";
 import { useEffect, useState } from "react";
+import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
+import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,8 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useCreateAgent } from "@/hooks/use-agents";
-import { usePersonas } from "@/hooks/use-personas";
+import { Textarea } from "@/components/ui/textarea";
+import { useAvailableTools, useCreateAgent } from "@/hooks/use-agents";
+import { usePersonas, type Persona } from "@/hooks/use-personas";
 import { useI18n } from "@/lib/i18n";
 
 export function AgentCreateDialog({
@@ -29,38 +33,51 @@ export function AgentCreateDialog({
 }) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
+  const { data: availableTools = [] } = useAvailableTools();
   const create = useCreateAgent();
 
-  const [personaKey, setPersonaKey] = useState<string>("");
+  const [presetKey, setPresetKey] = useState<string>("");
   const [name, setName] = useState("");
+  const [persona, setPersona] = useState("");
+  const [systemPrompt, setSystemPrompt] = useState("");
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
+  const [provider, setProvider] = useState("");
+  const [model, setModel] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
-      setPersonaKey("");
+      setPresetKey("");
       setName("");
+      setPersona("");
+      setSystemPrompt("");
+      setSelectedTools([]);
+      setProvider("");
+      setModel("");
       setError(null);
     }
   }, [open]);
 
-  const selected = personas.find((p) => p.key === personaKey);
-
-  function pickPersona(key: string) {
-    setPersonaKey(key);
-    const persona = personas.find((p) => p.key === key);
-    if (persona && !name.trim()) setName(persona.persona);
+  function applyPreset(preset: Persona) {
+    setPresetKey(preset.key);
+    setName(preset.persona);
+    setPersona(preset.key);
+    setSystemPrompt(preset.systemPrompt);
+    setSelectedTools(preset.tools);
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!personaKey || !selected || !name.trim()) return;
+    if (!name.trim() || !persona.trim()) return;
     create.mutate(
       {
         name: name.trim(),
-        persona: personaKey,
-        systemPrompt: selected.systemPrompt,
-        tools: selected.tools,
+        persona: persona.trim(),
+        systemPrompt,
+        tools: selectedTools,
+        provider: (provider || undefined) as BotConfig["provider"],
+        model: model || undefined,
       },
       {
         onSuccess: () => onOpenChange(false),
@@ -71,41 +88,87 @@ export function AgentCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("settings.agent.add")}</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="agent-persona">{t("settings.agent.persona")}</Label>
-            <Select value={personaKey} onValueChange={pickPersona}>
-              <SelectTrigger id="agent-persona">
-                <SelectValue placeholder={t("settings.agent.pickPersona")} />
-              </SelectTrigger>
-              <SelectContent>
-                {personas.map((p) => (
-                  <SelectItem key={p.key} value={p.key}>
-                    {p.persona}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
+          {personas.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Label>{t("settings.agent.loadPreset")}</Label>
+              <Select
+                value={presetKey}
+                onValueChange={(v) => {
+                  const preset = personas.find((p) => p.key === v);
+                  if (preset) applyPreset(preset);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder={t("settings.agent.pickPersona")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {personas.map((p) => (
+                    <SelectItem key={p.key} value={p.key}>
+                      {p.persona}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2">
             <Label htmlFor="agent-name">{t("settings.agent.name")}</Label>
             <Input
               id="agent-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={selected?.persona ?? "Agent"}
               required
-              autoFocus={!!personaKey}
+              autoFocus
             />
           </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="agent-persona">{t("settings.agent.persona")}</Label>
+            <Input
+              id="agent-persona"
+              value={persona}
+              onChange={(e) => setPersona(e.target.value)}
+              required
+            />
+          </div>
+
+          <ProviderModelSelector
+            provider={provider}
+            onProviderChange={(p) => {
+              setProvider(p);
+              setModel("");
+            }}
+            model={model}
+            onModelChange={setModel}
+          />
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="agent-system-prompt">{t("settings.agent.systemPrompt")}</Label>
+            <Textarea
+              id="agent-system-prompt"
+              value={systemPrompt}
+              onChange={(e) => setSystemPrompt(e.target.value)}
+              rows={6}
+            />
+          </div>
+
+          <ToolMultiSelect
+            selectedTools={selectedTools}
+            onChange={setSelectedTools}
+            availableTools={availableTools}
+          />
+
           {error && <p className="text-xs text-destructive">{error}</p>}
           <p className="text-[11px] text-muted-foreground">
             {t("settings.agent.createHint")}
           </p>
+
           <DialogFooter>
             <Button
               type="button"
@@ -118,7 +181,7 @@ export function AgentCreateDialog({
             <Button
               type="submit"
               size="sm"
-              disabled={!personaKey || !name.trim() || create.isPending}
+              disabled={!name.trim() || !persona.trim() || create.isPending}
             >
               {create.isPending ? t("common.saving") : t("settings.agent.create")}
             </Button>

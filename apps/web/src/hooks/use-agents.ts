@@ -9,6 +9,32 @@ export interface AgentSummary {
   botConfig: BotConfig | null;
 }
 
+export type ToolCategory =
+  | "files"
+  | "search"
+  | "shell"
+  | "board"
+  | "memory"
+  | "web"
+  | "agent"
+  | "code"
+  | "browser";
+
+export interface ToolInfo {
+  name: string;
+  description: string;
+  isReadOnly: boolean;
+  category: ToolCategory;
+}
+
+export function useAvailableTools() {
+  return useQuery({
+    queryKey: ["available-tools"],
+    queryFn: () => api.get<ToolInfo[]>("/ai/tools"),
+    staleTime: Infinity,
+  });
+}
+
 export function useAgents() {
   return useQuery({
     queryKey: ["agents"],
