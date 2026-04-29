@@ -216,6 +216,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.run.noProject": "请先把任务放入一个项目，才能运行智能体。",
   "task.detail.run.statusGate": "状态需为「下一步」或「等待中」才能运行智能体。",
   "task.detail.run.alreadyActive": "该任务已有正在执行或排队中的智能体运行。",
+  "task.detail.run.notInTeam": "该智能体未加入此项目的团队，请先到项目页添加。",
   "task.detail.description": "描述",
   "task.detail.descriptionPlaceholder": "完成的样子是什么？",
   "task.detail.noDescription": "添加描述…",

@@ -216,6 +216,7 @@ export const en: TranslationDictionary = {
   "task.detail.run.noProject": "Move this task into a project before running an agent.",
   "task.detail.run.statusGate": "Set status to Next or Waiting to run an agent.",
   "task.detail.run.alreadyActive": "An agent run is already pending or running for this task.",
+  "task.detail.run.notInTeam": "The assigned agent is not on this project's team. Add it from the project page.",
   "task.detail.description": "Description",
   "task.detail.descriptionPlaceholder": "What does done look like?",
   "task.detail.noDescription": "Add a description…",

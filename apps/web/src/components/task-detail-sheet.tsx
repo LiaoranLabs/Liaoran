@@ -21,6 +21,7 @@ import {
   useStopAgentTask,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
+import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useAreas } from "@/hooks/use-areas";
 import {
   useComments,
@@ -294,7 +295,14 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
   const { data: projects = [] } = useProjects();
   const { data: areas = [] } = useAreas();
   const { data: sections = [] } = useSections(task.projectId ?? null);
-  const { data: agents = [] } = useAgents();
+  const { data: allAgents = [] } = useAgents();
+  const { data: projectMembers = [] } = useProjectAgents(task.projectId);
+  // When the task has a project, the assignee must come from the team —
+  // the run gate enforces this. When there's no project, fall back to
+  // every accessible bot (the task isn't runnable yet anyway).
+  const agents = task.projectId
+    ? allAgents.filter((a) => projectMembers.some((m) => m.agentId === a.id))
+    : allAgents;
 
   return (
     <div className="grid grid-cols-2 gap-3">
@@ -744,6 +752,7 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
 function TaskAgentRunPanel({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
+  const { data: projectMembers = [] } = useProjectAgents(task.projectId);
   const { data: agentTasks = [] } = useAgentTasks(task.id);
   const run = useRunAgent();
   const stop = useStopAgentTask();
@@ -755,21 +764,26 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
   const cfg = assignee.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
   const inProject = !!task.projectId;
+  const inTeam =
+    !task.projectId ||
+    projectMembers.some((m) => m.agentId === assignee.id);
   const runnableStatus = task.status === "next" || task.status === "waiting";
   const activeRun = agentTasks.find(
     (r) => r.status === "pending" || r.status === "running",
   );
 
-  const canRun = isBound && inProject && runnableStatus && !activeRun;
+  const canRun = isBound && inProject && inTeam && runnableStatus && !activeRun;
   const blockedReason = !isBound
     ? t("task.detail.run.notBound")
     : !inProject
       ? t("task.detail.run.noProject")
-      : !runnableStatus
-        ? t("task.detail.run.statusGate")
-        : activeRun
-          ? t("task.detail.run.alreadyActive")
-          : null;
+      : !inTeam
+        ? t("task.detail.run.notInTeam")
+        : !runnableStatus
+          ? t("task.detail.run.statusGate")
+          : activeRun
+            ? t("task.detail.run.alreadyActive")
+            : null;
 
   function handleRun() {
     setError(null);
