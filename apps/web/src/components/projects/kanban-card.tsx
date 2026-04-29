@@ -3,6 +3,7 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { Bot, Calendar, CheckSquare, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useAgents, useAgentTasks } from "@/hooks/use-agents";
+import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
 
 interface ChecklistItem {
@@ -59,6 +60,7 @@ export function KanbanCard({
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const { data: labels = [] } = useTaskLabels(task.id);
 
   const { ref, isDragging } = useSortable({
     id: task.id,
@@ -103,8 +105,22 @@ export function KanbanCard({
         <div className="min-w-0 flex-1 font-medium leading-tight">{task.title}</div>
       </div>
 
-      {(contexts.length > 0 || checklist.length > 0 || due || recurrence) && (
+      {(labels.length > 0 ||
+        contexts.length > 0 ||
+        checklist.length > 0 ||
+        due ||
+        recurrence) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {labels.map((label) => (
+            <span
+              key={label.id}
+              className={`rounded border px-1.5 py-0.5 text-[10px] ${getLabelClasses(
+                label.color,
+              )}`}
+            >
+              {label.name}
+            </span>
+          ))}
           {contexts.map((c) => (
             <span
               key={c}

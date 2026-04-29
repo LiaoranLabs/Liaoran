@@ -31,6 +31,8 @@ import {
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useTask, useUpdateTask } from "@/hooks/use-tasks";
+import { TaskDependencies } from "@/components/task-dependencies";
+import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -150,6 +152,8 @@ function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => vo
         <TaskDescriptionField task={task} onSave={(description) => patch({ description })} />
         <TaskContextsField task={task} onSave={(contexts) => patch({ contexts })} />
         <TaskChecklistEditor task={task} onSave={(checklist) => patch({ checklist })} />
+        <TaskLabelsEditor taskId={task.id} projectId={task.projectId ?? null} />
+        <TaskDependencies task={task} />
         <TaskAgentRunPanel task={task} />
         <TaskCommentsThread taskId={task.id} />
       </div>
