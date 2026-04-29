@@ -94,6 +94,8 @@ export const zhCN: TranslationDictionary = {
   "projectTeam.remove": "移除",
   "projectTeam.removeConfirm": "确定将「{name}」从此项目移除？",
   "projectTeam.createNew": "新建智能体",
+  "projectTeam.editAgent": "编辑智能体",
+  "projectTeam.notBound": "未绑定模型",
 
   "terminal.title": "智能体终端",
   "terminal.empty": "暂无日志，等待智能体开始。",

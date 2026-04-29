@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ProjectTeamPanel } from "@/components/projects/project-team-panel";
+import { ProjectTeamManager } from "@/components/projects/project-team-manager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -336,8 +336,8 @@ export default function ProjectSettingsPage() {
             {t("projectSettings.teamDescription")}
           </CardDescription>
         </CardHeader>
-        <CardContent className="-mx-6 -mb-6">
-          <ProjectTeamPanel projectId={projectId} />
+        <CardContent>
+          <ProjectTeamManager projectId={projectId} />
         </CardContent>
       </Card>
 

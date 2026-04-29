@@ -103,6 +103,8 @@ export const messageKeys = [
   "projectTeam.remove",
   "projectTeam.removeConfirm",
   "projectTeam.createNew",
+  "projectTeam.editAgent",
+  "projectTeam.notBound",
 
   "terminal.title",
   "terminal.empty",
