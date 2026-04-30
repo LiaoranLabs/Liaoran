@@ -14,6 +14,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.inbox": "收件箱",
   "sidebar.today": "今天",
   "sidebar.search": "搜索",
+  "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
   "sidebar.settings": "设置",
   "sidebar.newProject": "新增项目",
@@ -218,7 +219,15 @@ export const zhCN: TranslationDictionary = {
   "command.section.goto": "跳转到",
   "command.goto.inbox": "收件箱",
   "command.goto.today": "今天",
+  "command.goto.filters": "筛选器",
   "command.goto.settings": "设置",
+
+  "filters.title": "筛选器",
+  "filters.empty": "没有符合此筛选条件的任务。",
+  "filters.highPriority": "高优先级",
+  "filters.inProgress": "进行中",
+  "filters.blocked": "已阻塞",
+  "filters.noDate": "无日期",
 
   "task.delete": "删除",
   "task.markDone": "标记完成",

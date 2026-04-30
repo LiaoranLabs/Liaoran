@@ -14,6 +14,7 @@ export const en: TranslationDictionary = {
   "sidebar.inbox": "Inbox",
   "sidebar.today": "Today",
   "sidebar.search": "Search",
+  "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
   "sidebar.settings": "Settings",
   "sidebar.newProject": "New project",
@@ -218,7 +219,15 @@ export const en: TranslationDictionary = {
   "command.section.goto": "Go to",
   "command.goto.inbox": "Inbox",
   "command.goto.today": "Today",
+  "command.goto.filters": "Filters",
   "command.goto.settings": "Settings",
+
+  "filters.title": "Filters",
+  "filters.empty": "No tasks match this filter.",
+  "filters.highPriority": "High priority",
+  "filters.inProgress": "In progress",
+  "filters.blocked": "Blocked",
+  "filters.noDate": "No date",
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",

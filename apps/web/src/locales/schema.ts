@@ -23,6 +23,7 @@ export const messageKeys = [
   "sidebar.inbox",
   "sidebar.today",
   "sidebar.search",
+  "sidebar.filters",
   "sidebar.projects",
   "sidebar.settings",
   "sidebar.newProject",
@@ -227,7 +228,15 @@ export const messageKeys = [
   "command.section.goto",
   "command.goto.inbox",
   "command.goto.today",
+  "command.goto.filters",
   "command.goto.settings",
+
+  "filters.title",
+  "filters.empty",
+  "filters.highPriority",
+  "filters.inProgress",
+  "filters.blocked",
+  "filters.noDate",
 
   "task.delete",
   "task.markDone",

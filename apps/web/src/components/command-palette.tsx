@@ -2,6 +2,7 @@ import type { Project, Task } from "@liaoran/shared";
 import {
   CalendarCheck,
   CornerDownLeft,
+  Filter,
   FolderKanban,
   Inbox,
   ListTodo,
@@ -120,6 +121,13 @@ function buildSections(
       to: "/today",
       label: t("command.goto.today"),
       icon: CalendarCheck,
+    },
+    {
+      type: "goto",
+      id: "goto-filters",
+      to: "/filters",
+      label: t("command.goto.filters"),
+      icon: Filter,
     },
     {
       type: "goto",

@@ -2,6 +2,7 @@ import {
   Bot,
   CalendarCheck,
   ChevronRight,
+  Filter,
   Folder,
   FolderKanban,
   FolderOpen,
@@ -251,6 +252,7 @@ export function Sidebar() {
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
+    { to: "/filters", label: t("sidebar.filters"), icon: Filter },
   ];
 
   return (
@@ -305,7 +307,8 @@ export function Sidebar() {
             </button>
             {gtdItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.to;
+              const active =
+                pathname === item.to || pathname.startsWith(`${item.to}/`);
               return (
                 <Link
                   key={item.to}
