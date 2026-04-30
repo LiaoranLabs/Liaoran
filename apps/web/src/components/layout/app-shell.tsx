@@ -1,16 +1,35 @@
 import { Outlet } from "react-router";
 import { AlertTriangle } from "lucide-react";
+import { useCallback } from "react";
 import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { CommandPalette } from "@/components/command-palette";
-import { useWsConnection } from "@/hooks/use-ws";
+import { useWsConnection, useWsSubscription } from "@/hooks/use-ws";
 import { useSettings } from "@/hooks/use-settings";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAgentChangesStore } from "@/stores/agent-changes";
+import { useUiStore } from "@/stores/ui";
+import type { WsServerMessage } from "@liaoran/shared";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
 export function AppShell() {
   useWsConnection();
+
+  // Surface agent-driven task updates to the user: stash the diff and pop
+  // open the task detail dialog so they can review and Undo if needed.
+  const handleWs = useCallback((msg: WsServerMessage) => {
+    if (msg.type !== "task.updated.byAgent") return;
+    useAgentChangesStore.getState().push({
+      taskId: msg.taskId,
+      agentId: msg.agentId,
+      agentTaskId: msg.agentTaskId,
+      changes: msg.changes,
+      ts: Date.now(),
+    });
+    useUiStore.getState().openTaskDetail(msg.taskId);
+  }, []);
+  useWsSubscription(handleWs);
 
   useI18n();
   const { data: settings } = useSettings();

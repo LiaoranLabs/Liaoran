@@ -252,6 +252,11 @@ export const en: TranslationDictionary = {
   "terminal.llmIO.compaction": "Compaction",
   "terminal.llmIO.contentEmpty": "(empty)",
 
+  "agentChange.banner.title": "An agent just updated this task",
+  "agentChange.banner.subtitle": "Review the changes below. Undo to revert all of them.",
+  "agentChange.banner.undo": "Undo",
+  "agentChange.banner.dismiss": "Looks good",
+
   "command.placeholder": "Search tasks, projects, or jump to…",
   "command.empty": "No matches.",
   "command.section.tasks": "Tasks",

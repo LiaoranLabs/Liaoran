@@ -252,6 +252,11 @@ export const zhCN: TranslationDictionary = {
   "terminal.llmIO.compaction": "压缩",
   "terminal.llmIO.contentEmpty": "(空)",
 
+  "agentChange.banner.title": "智能体刚刚更新了这个任务",
+  "agentChange.banner.subtitle": "请检查以下变更。点击 Undo 可一次回退所有改动。",
+  "agentChange.banner.undo": "撤销",
+  "agentChange.banner.dismiss": "没问题",
+
   "command.placeholder": "搜索任务、项目或跳转…",
   "command.empty": "没有匹配项。",
   "command.section.tasks": "任务",

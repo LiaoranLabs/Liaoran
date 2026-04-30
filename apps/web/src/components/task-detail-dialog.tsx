@@ -31,6 +31,7 @@ import {
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useTask, useUpdateTask } from "@/hooks/use-tasks";
+import { AgentChangeBanner } from "@/components/agent-change-banner";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { useI18n } from "@/lib/i18n";
@@ -135,6 +136,8 @@ function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => vo
       <div className="flex items-start gap-2 border-b border-border px-6 py-4 pr-12">
         <TaskTitleField task={task} onSave={(title) => patch({ title })} />
       </div>
+
+      <AgentChangeBanner taskId={task.id} />
 
       {task.status === "blocked" && (
         <div className="mx-6 mt-3 flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">

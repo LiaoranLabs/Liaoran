@@ -260,6 +260,11 @@ export const messageKeys = [
   "terminal.llmIO.compaction",
   "terminal.llmIO.contentEmpty",
 
+  "agentChange.banner.title",
+  "agentChange.banner.subtitle",
+  "agentChange.banner.undo",
+  "agentChange.banner.dismiss",
+
   "command.placeholder",
   "command.empty",
   "command.section.tasks",
