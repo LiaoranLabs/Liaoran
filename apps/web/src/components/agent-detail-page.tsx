@@ -138,7 +138,14 @@ export function AgentDetailPage() {
           ) : (
             <ul className="flex flex-col gap-1">
               {[...runs]
-                .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+                .sort((a, b) => {
+                  // Latest activity per run: completion → start → queue.
+                  // A still-running run bubbles to the top against an old
+                  // completed one because its startedAt is recent.
+                  const at = a.completedAt ?? a.startedAt ?? a.createdAt ?? "";
+                  const bt = b.completedAt ?? b.startedAt ?? b.createdAt ?? "";
+                  return bt.localeCompare(at);
+                })
                 .slice(0, 20)
                 .map((r) => (
                   <li key={r.id}>
