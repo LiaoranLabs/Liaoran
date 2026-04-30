@@ -2,11 +2,17 @@ import type { Task, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useTasks(filter?: { status?: TaskStatus; projectId?: string; areaId?: string }) {
+export function useTasks(filter?: {
+  status?: TaskStatus;
+  projectId?: string;
+  areaId?: string;
+  includeArchived?: boolean;
+}) {
   const params = new URLSearchParams();
   if (filter?.status) params.set("status", filter.status);
   if (filter?.projectId) params.set("projectId", filter.projectId);
   if (filter?.areaId) params.set("areaId", filter.areaId);
+  if (filter?.includeArchived) params.set("includeArchived", "true");
   const qs = params.toString();
   return useQuery({
     queryKey: ["tasks", filter ?? {}],

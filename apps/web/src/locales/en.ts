@@ -288,6 +288,7 @@ export const en: TranslationDictionary = {
   "filters.allLabels": "Any label",
   "filters.projectAll": "Any project",
   "filters.projectNone": "No project",
+  "filters.includeArchived": "Include archived",
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",

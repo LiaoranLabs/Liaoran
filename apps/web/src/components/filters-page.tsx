@@ -7,6 +7,7 @@ import { FILTERS, type FilterKey } from "./filters";
 import { TaskItem } from "./task-item";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -57,8 +58,11 @@ export function FiltersPage() {
   const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
   const [labelId, setLabelId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(false);
 
-  const { data: allTasks = [], isLoading: tasksLoading } = useTasks();
+  const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
+    includeArchived,
+  });
   const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
     labelId,
   );
@@ -116,7 +120,8 @@ export function FiltersPage() {
     priority !== "all" ||
     projectId !== "all" ||
     filterKey !== null ||
-    labelId !== null;
+    labelId !== null ||
+    includeArchived;
 
   function clearAll() {
     setSearch("");
@@ -125,6 +130,7 @@ export function FiltersPage() {
     setProjectId("all");
     setFilterKey(null);
     setLabelId(null);
+    setIncludeArchived(false);
   }
 
   const isLoading = tasksLoading || (labelId && labelTasksLoading);
@@ -187,6 +193,28 @@ export function FiltersPage() {
             ))}
           </SelectContent>
         </Select>
+        <div
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors",
+            includeArchived
+              ? "text-foreground"
+              : "text-muted-foreground",
+          )}
+        >
+          <Checkbox
+            checked={includeArchived}
+            onChange={setIncludeArchived}
+            size="sm"
+            aria-label={t("filters.includeArchived")}
+          />
+          <button
+            type="button"
+            onClick={() => setIncludeArchived((v) => !v)}
+            className="hover:text-foreground"
+          >
+            {t("filters.includeArchived")}
+          </button>
+        </div>
         {isFiltered && (
           <button
             type="button"
