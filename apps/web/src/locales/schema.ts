@@ -233,10 +233,14 @@ export const messageKeys = [
 
   "filters.title",
   "filters.empty",
+  "filters.section.builtIn",
+  "filters.section.labels",
+  "filters.labelsEmpty",
   "filters.highPriority",
   "filters.inProgress",
   "filters.blocked",
   "filters.noDate",
+  "filters.addLabel",
 
   "task.delete",
   "task.markDone",

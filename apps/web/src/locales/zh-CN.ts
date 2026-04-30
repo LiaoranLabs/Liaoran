@@ -222,12 +222,16 @@ export const zhCN: TranslationDictionary = {
   "command.goto.filters": "筛选器",
   "command.goto.settings": "设置",
 
-  "filters.title": "筛选器",
+  "filters.title": "筛选器与标签",
   "filters.empty": "没有符合此筛选条件的任务。",
+  "filters.section.builtIn": "内置筛选器",
+  "filters.section.labels": "标签",
+  "filters.labelsEmpty": "还没有标签。",
   "filters.highPriority": "高优先级",
   "filters.inProgress": "进行中",
   "filters.blocked": "已阻塞",
   "filters.noDate": "无日期",
+  "filters.addLabel": "新增标签",
 
   "task.delete": "删除",
   "task.markDone": "标记完成",

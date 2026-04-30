@@ -1,4 +1,4 @@
-import type { Label } from "@liaoran/shared";
+import type { Label, Task } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
@@ -11,6 +11,36 @@ export function useLabels(projectId: string | null | undefined) {
           ? `/labels?projectId=${projectId}`
           : "/labels?projectId=global",
       ),
+  });
+}
+
+export type LabelWithCount = Label & { taskCount: number };
+
+export function useLabelsWithCounts(projectId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["labels-with-counts", { projectId }],
+    queryFn: () =>
+      api.get<LabelWithCount[]>(
+        projectId
+          ? `/labels/with-counts?projectId=${projectId}`
+          : "/labels/with-counts?projectId=global",
+      ),
+  });
+}
+
+export function useLabel(labelId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["labels", labelId],
+    queryFn: () => api.get<Label>(`/labels/${labelId}`),
+    enabled: !!labelId,
+  });
+}
+
+export function useLabelTasks(labelId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["labels", labelId, "tasks"],
+    queryFn: () => api.get<Task[]>(`/labels/${labelId}/tasks`),
+    enabled: !!labelId,
   });
 }
 
@@ -30,8 +60,10 @@ export function useCreateLabel() {
       name: string;
       color?: string;
     }) => api.post<Label>("/labels", body),
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: ["labels", { projectId: vars.projectId }] }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["labels", { projectId: vars.projectId }] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+    },
   });
 }
 
@@ -42,6 +74,7 @@ export function useDeleteLabel() {
       api.delete(`/labels/${id}`),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["labels", { projectId: vars.projectId }] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["task-labels"] });
     },
   });

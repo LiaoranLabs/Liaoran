@@ -222,12 +222,16 @@ export const en: TranslationDictionary = {
   "command.goto.filters": "Filters",
   "command.goto.settings": "Settings",
 
-  "filters.title": "Filters",
+  "filters.title": "Filters & Labels",
   "filters.empty": "No tasks match this filter.",
+  "filters.section.builtIn": "Built-in filters",
+  "filters.section.labels": "Labels",
+  "filters.labelsEmpty": "No labels yet.",
   "filters.highPriority": "High priority",
   "filters.inProgress": "In progress",
   "filters.blocked": "Blocked",
   "filters.noDate": "No date",
+  "filters.addLabel": "Add label",
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",

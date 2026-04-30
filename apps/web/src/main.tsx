@@ -8,6 +8,7 @@ import InboxPage from "./pages/inbox";
 import TodayPage from "./pages/today";
 import FiltersPage from "./pages/filters";
 import FilterDetailPage from "./pages/filter-detail";
+import LabelDetailPage from "./pages/label-detail";
 import ProjectsPage from "./pages/projects";
 import ProjectDetailPage from "./pages/project-detail";
 import ProjectSettingsPage from "./pages/project-settings";
@@ -44,6 +45,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/today" element={<TodayPage />} />
                 <Route path="/filters" element={<FiltersPage />} />
                 <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
+                <Route path="/labels/:labelId" element={<LabelDetailPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />

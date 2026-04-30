@@ -308,7 +308,9 @@ export function Sidebar() {
             {gtdItems.map((item) => {
               const Icon = item.icon;
               const active =
-                pathname === item.to || pathname.startsWith(`${item.to}/`);
+                pathname === item.to ||
+                pathname.startsWith(`${item.to}/`) ||
+                (item.to === "/filters" && pathname.startsWith("/labels/"));
               return (
                 <Link
                   key={item.to}
