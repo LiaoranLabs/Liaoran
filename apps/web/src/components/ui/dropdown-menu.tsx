@@ -57,11 +57,12 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
+        className="z-[100]"
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            "z-[100] max-h-[var(--available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md bg-popover p-1 text-popover-foreground shadow-lg shadow-black/40 ring-1 ring-black/40 outline-hidden transition-[opacity,transform] duration-100 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+            "max-h-[var(--available-height)] min-w-[8rem] overflow-x-hidden overflow-y-auto rounded-md bg-popover p-1 text-popover-foreground shadow-lg shadow-black/40 ring-1 ring-black/40 outline-hidden transition-[opacity,transform] duration-100 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
             className,
           )}
           {...props}
@@ -255,11 +256,12 @@ function DropdownMenuSubContent({
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
+        className="z-[100]"
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-sub-content"
           className={cn(
-            "z-[100] min-w-[8rem] overflow-hidden rounded-md bg-popover p-1 text-popover-foreground shadow-lg shadow-black/40 ring-1 ring-black/40 outline-hidden transition-[opacity,transform] duration-100 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
+            "min-w-[8rem] overflow-hidden rounded-md bg-popover p-1 text-popover-foreground shadow-lg shadow-black/40 ring-1 ring-black/40 outline-hidden transition-[opacity,transform] duration-100 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
             className,
           )}
           {...props}
