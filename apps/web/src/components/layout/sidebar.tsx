@@ -16,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
+import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -23,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useAgents } from "@/hooks/use-agents";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects } from "@/hooks/use-projects";
 import {
@@ -198,6 +200,8 @@ export function Sidebar() {
     projectId ? new Set([projectId]) : new Set(),
   );
   const [createOpen, setCreateOpen] = useState(false);
+  const [createAgentOpen, setCreateAgentOpen] = useState(false);
+  const { data: agents = [] } = useAgents();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
   const resizeState = useRef<{ startX: number; startWidth: number } | null>(null);
@@ -385,6 +389,52 @@ export function Sidebar() {
             </div>
           </div>
 
+          <div className="mb-3">
+            <div className="mb-1 flex items-center justify-between px-2">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <Bot className="mr-1 inline h-3 w-3 align-[-2px]" />
+                {t("sidebar.agents")}
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setCreateAgentOpen(true)}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  {t("sidebar.newAgent")}
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            <div className="space-y-0.5">
+              {agents.length === 0 ? (
+                <p className="px-2 py-1 text-[11px] text-muted-foreground">—</p>
+              ) : (
+                agents.map((agent) => {
+                  const active = pathname === `/agents/${agent.id}`;
+                  return (
+                    <Link
+                      key={agent.id}
+                      to={`/agents/${agent.id}`}
+                      title={agent.botConfig?.persona ?? agent.name}
+                      className={cn(
+                        "flex items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
+                        active && "bg-accent/40 text-foreground",
+                      )}
+                    >
+                      <Bot className="h-4 w-4 shrink-0" />
+                      <span className="flex-1 truncate">{agent.name}</span>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
         </div>
       </ScrollArea>
 
@@ -402,6 +452,11 @@ export function Sidebar() {
       </div>
 
       <ProjectCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <AgentFormDialog
+        open={createAgentOpen}
+        onOpenChange={setCreateAgentOpen}
+        mode="create"
+      />
     </aside>
   );
 }

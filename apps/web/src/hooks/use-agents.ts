@@ -63,6 +63,21 @@ export function useAgentTasks(taskId: string | null | undefined) {
   });
 }
 
+export function useAgentTasksByAgent(agentId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["agent-tasks", { agentId }],
+    queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?agentId=${agentId}`),
+    enabled: !!agentId,
+    refetchInterval: (q) => {
+      const rows = q.state.data;
+      const hasActive = Array.isArray(rows)
+        ? rows.some((r) => r.status === "pending" || r.status === "running")
+        : false;
+      return hasActive ? 5000 : false;
+    },
+  });
+}
+
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
@@ -116,6 +131,27 @@ export function useAgents() {
   return useQuery({
     queryKey: ["agents"],
     queryFn: () => api.get<AgentSummary[]>("/agents"),
+  });
+}
+
+/** Single agent — seeded from the list cache so the detail page renders instantly. */
+export function useAgent(agentId: string | null | undefined) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["agents", agentId],
+    queryFn: async () => {
+      const list = await api.get<AgentSummary[]>("/agents");
+      const found = list.find((a) => a.id === agentId);
+      if (!found) throw new Error("Agent not found");
+      qc.setQueryData(["agents"], list);
+      return found;
+    },
+    enabled: !!agentId,
+    placeholderData: () => {
+      if (!agentId) return undefined;
+      const list = qc.getQueryData<AgentSummary[]>(["agents"]);
+      return list?.find((a) => a.id === agentId);
+    },
   });
 }
 
