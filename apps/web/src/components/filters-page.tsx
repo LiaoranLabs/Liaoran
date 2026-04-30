@@ -1,103 +1,265 @@
-import { Plus, Tag } from "lucide-react";
+import type { Task, TaskStatus } from "@liaoran/shared";
+import { Plus, Search, Tag, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { LabelCreateDialog } from "./label-create-dialog";
-import { FILTERS } from "./filters";
+import { FILTERS, type FilterKey } from "./filters";
+import { TaskItem } from "./task-item";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useLabelsWithCounts } from "@/hooks/use-labels";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  useLabelTasks,
+  useLabelsWithCounts,
+} from "@/hooks/use-labels";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+
+type StatusOption = TaskStatus | "all";
+type PriorityOption = "low" | "medium" | "high" | "urgent" | "all";
+
+const STATUS_OPTIONS: StatusOption[] = [
+  "all",
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+  "done",
+  "archived",
+];
+
+const PRIORITY_OPTIONS: PriorityOption[] = [
+  "all",
+  "urgent",
+  "high",
+  "medium",
+  "low",
+];
 
 export function FiltersPage() {
   const { t } = useI18n();
-  const { data: tasks = [] } = useTasks();
-  const { data: labels = [] } = useLabelsWithCounts(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<StatusOption>("all");
+  const [priority, setPriority] = useState<PriorityOption>("all");
+  const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
+  const [labelId, setLabelId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
-  const counts = useMemo(() => {
+  const { data: allTasks = [], isLoading: tasksLoading } = useTasks();
+  const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
+    labelId,
+  );
+  const { data: labels = [] } = useLabelsWithCounts(null);
+
+  const baseTasks: Task[] = labelId ? labelTasks : allTasks;
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const filterDef = filterKey
+      ? FILTERS.find((f) => f.key === filterKey)
+      : null;
+    return baseTasks.filter((task) => {
+      if (status !== "all" && task.status !== status) return false;
+      if (priority !== "all" && task.priority !== priority) return false;
+      if (filterDef && !filterDef.match(task)) return false;
+      if (q && !task.title.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [baseTasks, search, status, priority, filterKey]);
+
+  const builtInCounts = useMemo(() => {
     const out: Record<string, number> = {};
     for (const f of FILTERS) {
-      out[f.key] = tasks.filter(f.match).length;
+      out[f.key] = baseTasks.filter(f.match).length;
     }
     return out;
-  }, [tasks]);
+  }, [baseTasks]);
+
+  const isFiltered =
+    search.trim() !== "" ||
+    status !== "all" ||
+    priority !== "all" ||
+    filterKey !== null ||
+    labelId !== null;
+
+  function clearAll() {
+    setSearch("");
+    setStatus("all");
+    setPriority("all");
+    setFilterKey(null);
+    setLabelId(null);
+  }
+
+  const isLoading = tasksLoading || (labelId && labelTasksLoading);
 
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border px-6 py-4">
         <h1 className="text-xl font-semibold">{t("filters.title")}</h1>
       </div>
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
-        <section className="flex flex-col gap-1">
-          <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {t("filters.section.builtIn")}
-          </div>
-          <ul className="flex flex-col">
-            {FILTERS.map((f) => {
-              const Icon = f.icon;
-              const count = counts[f.key] ?? 0;
-              return (
-                <li key={f.key}>
-                  <Link
-                    to={`/filters/${f.key}`}
-                    className="group flex items-center gap-3 rounded-md px-2 py-2 text-sm text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span className="flex-1 truncate">{t(f.labelKey)}</span>
-                    <span className="text-xs text-muted-foreground/70">
-                      {count}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
 
-        <section className="flex flex-col gap-1">
-          <div className="flex items-center justify-between px-2 pb-1">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {t("filters.section.labels")}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => setCreateOpen(true)}
-              aria-label={t("filters.addLabel")}
-            >
-              <Plus className="h-3 w-3" />
-            </Button>
-          </div>
-          {labels.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              {t("filters.labelsEmpty")}
-            </div>
-          ) : (
-            <ul className="flex flex-col">
-              {labels.map((label) => (
-                <li key={label.id}>
-                  <Link
-                    to={`/labels/${label.id}`}
-                    className="flex items-center gap-3 rounded-md px-2 py-2 text-sm text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
-                  >
-                    <Tag
-                      className="h-4 w-4"
-                      style={label.color ? { color: label.color } : undefined}
-                    />
-                    <span className="flex-1 truncate text-foreground">
-                      {label.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground/70">
-                      {label.taskCount}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      {/* Filter controls */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-2">
+        <div className="relative min-w-[200px] max-w-md flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("filters.searchPlaceholder")}
+            className="h-8 pl-8 text-sm"
+          />
+        </div>
+        <Select value={status} onValueChange={(v) => setStatus(v as StatusOption)}>
+          <SelectTrigger className="h-8 w-[140px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_OPTIONS.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s === "all" ? t("filters.statusAll") : s.replace("_", " ")}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          value={priority}
+          onValueChange={(v) => setPriority(v as PriorityOption)}
+        >
+          <SelectTrigger className="h-8 w-[140px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PRIORITY_OPTIONS.map((p) => (
+              <SelectItem key={p} value={p}>
+                {p === "all" ? t("filters.priorityAll") : p}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {isFiltered && (
+          <button
+            type="button"
+            onClick={clearAll}
+            className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <X className="h-3 w-3" />
+            {t("filters.clearAll")}
+          </button>
+        )}
       </div>
+
+      {/* Built-in filter chips */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
+        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {t("filters.section.builtIn")}
+        </span>
+        {FILTERS.map((f) => {
+          const Icon = f.icon;
+          const active = filterKey === f.key;
+          const count = builtInCounts[f.key] ?? 0;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilterKey(active ? null : f.key)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
+                active
+                  ? "border-primary/40 bg-primary/10 text-foreground"
+                  : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3 w-3" />
+              <span>{t(f.labelKey)}</span>
+              <span className="text-muted-foreground/70">{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Label chips */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
+        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {t("filters.section.labels")}
+        </span>
+        <button
+          type="button"
+          onClick={() => setLabelId(null)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
+            labelId === null
+              ? "border-primary/40 bg-primary/10 text-foreground"
+              : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+          )}
+        >
+          {t("filters.allLabels")}
+        </button>
+        {labels.map((label) => {
+          const active = labelId === label.id;
+          return (
+            <button
+              key={label.id}
+              type="button"
+              onClick={() => setLabelId(active ? null : label.id)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
+                active
+                  ? "border-primary/40 bg-primary/10 text-foreground"
+                  : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+              )}
+            >
+              <Tag
+                className="h-3 w-3"
+                style={label.color ? { color: label.color } : undefined}
+              />
+              <span>{label.name}</span>
+              <span className="text-muted-foreground/70">{label.taskCount}</span>
+            </button>
+          );
+        })}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={() => setCreateOpen(true)}
+          aria-label={t("filters.addLabel")}
+          className="ml-auto"
+        >
+          <Plus className="h-3 w-3" />
+        </Button>
+      </div>
+
+      {/* Task list */}
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        <div className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {t("filters.section.tasks")}
+          <Badge variant="secondary">{filtered.length}</Badge>
+        </div>
+        {isLoading ? (
+          <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+            {t("filters.empty")}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {filtered.map((task) => (
+              <TaskItem key={task.id} task={task} />
+            ))}
+          </div>
+        )}
+      </div>
+
       <LabelCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
       <TaskDetailDialog />
     </div>
