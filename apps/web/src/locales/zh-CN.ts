@@ -286,6 +286,8 @@ export const zhCN: TranslationDictionary = {
   "filters.priorityAll": "全部优先级",
   "filters.clearAll": "清除",
   "filters.allLabels": "全部标签",
+  "filters.projectAll": "全部项目",
+  "filters.projectNone": "未归到项目",
 
   "task.delete": "删除",
   "task.markDone": "标记完成",

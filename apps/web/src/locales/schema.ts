@@ -287,6 +287,8 @@ export const messageKeys = [
   "filters.priorityAll",
   "filters.clearAll",
   "filters.allLabels",
+  "filters.projectAll",
+  "filters.projectNone",
 
   "task.delete",
   "task.markDone",

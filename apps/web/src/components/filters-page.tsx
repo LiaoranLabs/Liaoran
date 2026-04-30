@@ -19,6 +19,7 @@ import {
   useLabelTasks,
   useLabelsWithCounts,
 } from "@/hooks/use-labels";
+import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ export function FiltersPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<StatusOption>("all");
   const [priority, setPriority] = useState<PriorityOption>("all");
+  const [projectId, setProjectId] = useState<string>("all");
   const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
   const [labelId, setLabelId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -61,8 +63,14 @@ export function FiltersPage() {
     labelId,
   );
   const { data: labels = [] } = useLabelsWithCounts(null);
+  const { data: projects = [] } = useProjects();
 
   const baseTasks: Task[] = labelId ? labelTasks : allTasks;
+  const projectsById = useMemo(() => {
+    const m = new Map<string, { id: string; name: string }>();
+    for (const p of projects) m.set(p.id, { id: p.id, name: p.name });
+    return m;
+  }, [projects]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -72,11 +80,27 @@ export function FiltersPage() {
     return baseTasks.filter((task) => {
       if (status !== "all" && task.status !== status) return false;
       if (priority !== "all" && task.priority !== priority) return false;
+      if (projectId === "none" && task.projectId) return false;
+      if (
+        projectId !== "all" &&
+        projectId !== "none" &&
+        task.projectId !== projectId
+      ) {
+        return false;
+      }
       if (filterDef && !filterDef.match(task)) return false;
-      if (q && !task.title.toLowerCase().includes(q)) return false;
+      if (q) {
+        // Search matches the task's title OR the name of its project.
+        const titleHit = task.title.toLowerCase().includes(q);
+        const proj = task.projectId
+          ? projectsById.get(task.projectId)?.name.toLowerCase()
+          : null;
+        const projectHit = proj ? proj.includes(q) : false;
+        if (!titleHit && !projectHit) return false;
+      }
       return true;
     });
-  }, [baseTasks, search, status, priority, filterKey]);
+  }, [baseTasks, search, status, priority, projectId, filterKey, projectsById]);
 
   const builtInCounts = useMemo(() => {
     const out: Record<string, number> = {};
@@ -90,6 +114,7 @@ export function FiltersPage() {
     search.trim() !== "" ||
     status !== "all" ||
     priority !== "all" ||
+    projectId !== "all" ||
     filterKey !== null ||
     labelId !== null;
 
@@ -97,6 +122,7 @@ export function FiltersPage() {
     setSearch("");
     setStatus("all");
     setPriority("all");
+    setProjectId("all");
     setFilterKey(null);
     setLabelId(null);
   }
@@ -143,6 +169,20 @@ export function FiltersPage() {
             {PRIORITY_OPTIONS.map((p) => (
               <SelectItem key={p} value={p}>
                 {p === "all" ? t("filters.priorityAll") : p}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={projectId} onValueChange={setProjectId}>
+          <SelectTrigger className="h-8 w-[180px] text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("filters.projectAll")}</SelectItem>
+            <SelectItem value="none">{t("filters.projectNone")}</SelectItem>
+            {projects.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
               </SelectItem>
             ))}
           </SelectContent>
