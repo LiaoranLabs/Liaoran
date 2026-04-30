@@ -122,6 +122,41 @@ export function AgentDetailPage() {
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
         <section className="flex flex-col gap-2">
           <h2 className="text-sm font-medium text-muted-foreground">
+            {t("agentDetail.recentRuns")}{" "}
+            <span className="text-xs text-muted-foreground/70">({runs.length})</span>
+          </h2>
+          {runs.length === 0 ? (
+            <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+              {t("agentDetail.noRuns")}
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {[...runs]
+                .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
+                .slice(0, 20)
+                .map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => openTaskDetail(r.taskId)}
+                      className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition hover:bg-accent/40"
+                    >
+                      <StatusIcon status={r.status} />
+                      <span className="flex-1 truncate text-foreground">
+                        {r.summary ?? r.error ?? r.taskId.slice(0, 12)}
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {formatTime(r.completedAt ?? r.startedAt ?? r.createdAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">
             {t("agentDetail.systemPrompt")}
           </h2>
           {config?.systemPrompt ? (
@@ -157,38 +192,6 @@ export function AgentDetailPage() {
 
         <section className="flex flex-col gap-2">
           <AgentSkillsPanel agentId={agentId} />
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {t("agentDetail.recentRuns")}{" "}
-            <span className="text-xs text-muted-foreground/70">({runs.length})</span>
-          </h2>
-          {runs.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              {t("agentDetail.noRuns")}
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {runs.slice(0, 20).map((r) => (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => openTaskDetail(r.taskId)}
-                    className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition hover:bg-accent/40"
-                  >
-                    <StatusIcon status={r.status} />
-                    <span className="flex-1 truncate text-foreground">
-                      {r.summary ?? r.error ?? r.taskId.slice(0, 12)}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {formatTime(r.completedAt ?? r.startedAt ?? r.createdAt)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </section>
       </div>
 
