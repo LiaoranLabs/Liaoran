@@ -241,6 +241,17 @@ export const en: TranslationDictionary = {
   "memory.type.reference": "reference",
   "memory.type.context": "context",
 
+  "terminal.llmIO.show": "Show LLM I/O",
+  "terminal.llmIO.hide": "Hide LLM I/O",
+  "terminal.llmIO.loading": "Loading LLM transcript…",
+  "terminal.llmIO.empty": "No LLM transcript recorded for this run.",
+  "terminal.llmIO.systemPrompt": "System prompt",
+  "terminal.llmIO.input": "LLM input",
+  "terminal.llmIO.output": "LLM output",
+  "terminal.llmIO.toolOutput": "Tool output",
+  "terminal.llmIO.compaction": "Compaction",
+  "terminal.llmIO.contentEmpty": "(empty)",
+
   "command.placeholder": "Search tasks, projects, or jump to…",
   "command.empty": "No matches.",
   "command.section.tasks": "Tasks",

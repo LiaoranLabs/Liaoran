@@ -101,6 +101,41 @@ export function useStopAgentTask() {
   });
 }
 
+export interface AgentTranscriptEntry {
+  seq: number;
+  ts: string;
+  role: "system" | "user" | "assistant" | "toolResult" | "compaction";
+  message: {
+    role: string;
+    content?: unknown;
+    toolName?: string;
+    [key: string]: unknown;
+  };
+  usage?: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite?: number;
+    totalTokens?: number;
+    cost: number;
+  };
+}
+
+export function useAgentTaskTranscript(
+  agentTaskId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["agent-task-transcript", agentTaskId],
+    queryFn: () =>
+      api.get<{ taskId: string; transcript: AgentTranscriptEntry[] }>(
+        `/agents/tasks/${agentTaskId}/transcript`,
+      ),
+    enabled: !!agentTaskId && enabled,
+    refetchInterval: enabled ? 3000 : false,
+  });
+}
+
 export interface AgentTaskDetail extends AgentTaskRow {
   agentName: string | null;
   logs: Array<{
