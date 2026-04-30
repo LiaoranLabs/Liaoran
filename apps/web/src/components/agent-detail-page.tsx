@@ -11,10 +11,16 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
 import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
+import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import {
   useAgent,
   useAgentTasksByAgent,
@@ -22,7 +28,6 @@ import {
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
-import { useUiStore } from "@/stores/ui";
 
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
@@ -47,11 +52,12 @@ export function AgentDetailPage() {
   const { t } = useI18n();
   const { agentId } = useParams<{ agentId: string }>();
   const navigate = useNavigate();
-  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const { data: agent, isLoading, isError } = useAgent(agentId);
   const { data: runs = [] } = useAgentTasksByAgent(agentId);
   const del = useDeleteAgent();
   const [editOpen, setEditOpen] = useState(false);
+  const [logRunId, setLogRunId] = useState<string | null>(null);
+  const logRun = logRunId ? runs.find((r) => r.id === logRunId) ?? null : null;
 
   if (!agentId) return <Navigate to="/" replace />;
   if (isError) return <Navigate to="/" replace />;
@@ -138,7 +144,7 @@ export function AgentDetailPage() {
                   <li key={r.id}>
                     <button
                       type="button"
-                      onClick={() => openTaskDetail(r.taskId)}
+                      onClick={() => setLogRunId(r.id)}
                       className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition hover:bg-accent/40"
                     >
                       <StatusIcon status={r.status} />
@@ -201,7 +207,35 @@ export function AgentDetailPage() {
         mode="edit"
         agent={agent}
       />
-      <TaskDetailDialog />
+
+      <Dialog open={!!logRunId} onOpenChange={(o) => !o && setLogRunId(null)}>
+        <DialogContent
+          className="flex h-[85vh] max-h-[85vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+          aria-describedby={undefined}
+        >
+          <DialogHeader className="flex flex-row items-center gap-3 border-b border-border px-6 py-4">
+            <DialogTitle className="flex flex-1 items-center gap-2 text-base">
+              {logRun && <StatusIcon status={logRun.status} />}
+              <span className="truncate">
+                {logRun?.summary ?? logRun?.error ?? t("agentDetail.recentRuns")}
+              </span>
+            </DialogTitle>
+            {logRun && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {formatTime(logRun.completedAt ?? logRun.startedAt ?? logRun.createdAt)}
+              </span>
+            )}
+          </DialogHeader>
+          {logRunId && (
+            <AgentTaskLogFeed
+              agentTaskId={logRunId}
+              defaultToolExpanded={false}
+              showJumpToEnd
+              className="min-h-0 flex-1"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
