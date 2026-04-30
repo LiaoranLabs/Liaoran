@@ -159,7 +159,7 @@ function ProjectItem({
             <Link
               to={`/projects/${project.id}/settings`}
               aria-label={t("projectSettings.title")}
-              className="rounded-[4px] p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-accent/40 hover:text-foreground"
+              className="rounded-[4px] p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
             >
               <Settings className="h-3.5 w-3.5" />
             </Link>
