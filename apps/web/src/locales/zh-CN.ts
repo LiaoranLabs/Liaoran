@@ -291,6 +291,7 @@ export const zhCN: TranslationDictionary = {
 
   "task.delete": "删除",
   "task.markDone": "标记完成",
+  "task.meta.coachRun": "教练运行",
   "task.statusChanged": "状态已更新",
   "task.moveTo": "移动到",
   "task.status.inbox": "收件箱",

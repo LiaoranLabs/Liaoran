@@ -112,6 +112,8 @@ export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
   status: TaskStatus,
+  /** "user" (default) or system-generated kinds like "coach-meta". */
+  kind: z.string().default("user"),
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
   energyLevel: TaskEnergyLevel.nullable().optional(),
