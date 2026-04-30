@@ -30,8 +30,7 @@ import {
 } from "@/hooks/use-comments";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
-import { useDeleteTask, useTask, useUpdateTask } from "@/hooks/use-tasks";
-import { AgentChangeBanner } from "@/components/agent-change-banner";
+import { useAskAI, useDeleteTask, useTask, useUpdateTask } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { useI18n } from "@/lib/i18n";
@@ -136,8 +135,6 @@ function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => vo
       <div className="flex items-start gap-2 border-b border-border px-6 py-4 pr-12">
         <TaskTitleField task={task} onSave={(title) => patch({ title })} />
       </div>
-
-      <AgentChangeBanner taskId={task.id} />
 
       {task.status === "blocked" && (
         <div className="mx-6 mt-3 flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
@@ -772,75 +769,64 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
 function TaskAgentRunPanel({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: projectMembers = [] } = useProjectAgents(task.projectId);
   const { data: agentTasks = [] } = useAgentTasks(task.id);
-  const run = useRunAgent();
+  const ask = useAskAI();
   const stop = useStopAgentTask();
   const [error, setError] = useState<string | null>(null);
 
-  const assignee = task.assigneeId ? agents.find((a) => a.id === task.assigneeId) : null;
-  if (!assignee) return null;
-
-  const cfg = assignee.botConfig;
+  const coach = agents.find((a) => a.botConfig?.persona === "gtd-coach");
+  const cfg = coach?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const inProject = !!task.projectId;
-  const inTeam =
-    !task.projectId ||
-    projectMembers.some((m) => m.agentId === assignee.id);
-  const runnableStatus = task.status === "next" || task.status === "waiting";
   const activeRun = agentTasks.find(
     (r) => r.status === "pending" || r.status === "running",
   );
 
-  const canRun = isBound && inProject && inTeam && runnableStatus && !activeRun;
-  const blockedReason = !isBound
-    ? t("task.detail.run.notBound")
-    : !inProject
-      ? t("task.detail.run.noProject")
-      : !inTeam
-        ? t("task.detail.run.notInTeam")
-        : !runnableStatus
-          ? t("task.detail.run.statusGate")
-          : activeRun
-            ? t("task.detail.run.alreadyActive")
-            : null;
+  const canAsk = !!coach && isBound && !activeRun;
+  const blockedReason = !coach
+    ? t("task.detail.askAi.noCoach")
+    : !isBound
+      ? t("task.detail.askAi.notBound")
+      : activeRun
+        ? t("task.detail.askAi.alreadyActive")
+        : null;
 
-  function handleRun() {
+  function handleAsk() {
     setError(null);
-    run.mutate(
-      { agentId: assignee!.id, taskId: task.id },
-      {
-        onError: (err) => setError(err instanceof Error ? err.message : String(err)),
-      },
-    );
+    ask.mutate(task.id, {
+      onError: (err) => setError(err instanceof Error ? err.message : String(err)),
+    });
   }
 
   return (
     <div>
       <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         <Bot className="h-3.5 w-3.5" />
-        {t("task.detail.run.title")}
+        {t("task.detail.askAi.title")}
       </h3>
       <div className="space-y-2 rounded-md border border-border bg-muted/10 p-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-sm font-medium">{assignee.name}</div>
+            <div className="text-sm font-medium">
+              {coach?.name ?? t("task.detail.askAi.fallbackName")}
+            </div>
             <div className="text-xs text-muted-foreground">
-              {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
+              {isBound
+                ? `${cfg!.provider} · ${cfg!.model}`
+                : t("task.detail.askAi.coachUnbound")}
             </div>
           </div>
           <Button
             size="sm"
-            onClick={handleRun}
-            disabled={!canRun || run.isPending}
+            onClick={handleAsk}
+            disabled={!canAsk || ask.isPending}
             title={blockedReason ?? undefined}
           >
-            {run.isPending ? (
+            {ask.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Play className="h-4 w-4" />
             )}
-            {t("task.detail.run.cta")}
+            {t("task.detail.askAi.cta")}
           </Button>
         </div>
         {blockedReason && (

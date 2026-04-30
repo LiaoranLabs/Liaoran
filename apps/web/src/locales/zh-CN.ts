@@ -252,10 +252,13 @@ export const zhCN: TranslationDictionary = {
   "terminal.llmIO.compaction": "压缩",
   "terminal.llmIO.contentEmpty": "(空)",
 
-  "agentChange.banner.title": "智能体刚刚更新了这个任务",
-  "agentChange.banner.subtitle": "请检查以下变更。点击 Undo 可一次回退所有改动。",
-  "agentChange.banner.undo": "撤销",
-  "agentChange.banner.dismiss": "没问题",
+  "task.detail.askAi.title": "AI 助手",
+  "task.detail.askAi.cta": "提问",
+  "task.detail.askAi.fallbackName": "GTD 教练",
+  "task.detail.askAi.coachUnbound": "未绑定 provider/模型",
+  "task.detail.askAi.noCoach": "在 设置 → 智能体 中配置 GTD 教练以启用 AI 助手。",
+  "task.detail.askAi.notBound": "你的 GTD 教练未绑定 provider/模型。在设置中打开并配置它。",
+  "task.detail.askAi.alreadyActive": "这个任务已经有正在排队或运行的智能体任务。",
 
   "command.placeholder": "搜索任务、项目或跳转…",
   "command.empty": "没有匹配项。",

@@ -252,10 +252,13 @@ export const en: TranslationDictionary = {
   "terminal.llmIO.compaction": "Compaction",
   "terminal.llmIO.contentEmpty": "(empty)",
 
-  "agentChange.banner.title": "An agent just updated this task",
-  "agentChange.banner.subtitle": "Review the changes below. Undo to revert all of them.",
-  "agentChange.banner.undo": "Undo",
-  "agentChange.banner.dismiss": "Looks good",
+  "task.detail.askAi.title": "AI Assist",
+  "task.detail.askAi.cta": "Ask",
+  "task.detail.askAi.fallbackName": "GTD Coach",
+  "task.detail.askAi.coachUnbound": "No provider/model bound",
+  "task.detail.askAi.noCoach": "Configure a GTD Coach in Settings → Agents to enable AI Assist.",
+  "task.detail.askAi.notBound": "Your GTD Coach has no provider/model bound. Open it in Settings to configure.",
+  "task.detail.askAi.alreadyActive": "An agent run is already pending or running for this task.",
 
   "command.placeholder": "Search tasks, projects, or jump to…",
   "command.empty": "No matches.",

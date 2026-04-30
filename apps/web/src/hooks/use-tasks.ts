@@ -62,6 +62,27 @@ export function useProcessInbox() {
   });
 }
 
+export interface AskAiResult {
+  taskId: string;
+  agentTaskId: string;
+  coachId: string;
+  coachName: string;
+}
+
+/** Ask the GTD Coach to think about a single task. Routes via task assignee. */
+export function useAskAI() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (taskId: string) =>
+      api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {}),
+    onSuccess: (_data, taskId) => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["tasks", taskId] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId }] });
+    },
+  });
+}
+
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({
