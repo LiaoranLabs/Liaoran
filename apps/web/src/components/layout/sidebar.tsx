@@ -14,7 +14,7 @@ import {
   Star,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -126,6 +126,7 @@ function ProjectItem({
   currentProjectId?: string;
 }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
 
   return (
@@ -147,27 +148,34 @@ function ProjectItem({
         <Link
           to={`/projects/${project.id}`}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
+            "flex min-w-0 flex-1 items-center gap-2 rounded-[6px] px-2 py-1.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
             isCurrent && "bg-accent/40 text-foreground",
           )}
         >
-          <FolderKanban className="h-4 w-4" />
-          <span className="flex-1 truncate">{project.name}</span>
+          <FolderKanban className="h-4 w-4 shrink-0" />
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span className="flex-1 truncate">{project.name}</span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    navigate(`/projects/${project.id}/settings`);
+                  }}
+                  aria-label={t("projectSettings.title")}
+                  className="shrink-0 rounded-[4px] p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right">
+                {t("projectSettings.title")}
+              </TooltipContent>
+            </Tooltip>
+          </span>
         </Link>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Link
-              to={`/projects/${project.id}/settings`}
-              aria-label={t("projectSettings.title")}
-              className="rounded-[4px] p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </Link>
-          </TooltipTrigger>
-          <TooltipContent side="right">
-            {t("projectSettings.title")}
-          </TooltipContent>
-        </Tooltip>
       </div>
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
