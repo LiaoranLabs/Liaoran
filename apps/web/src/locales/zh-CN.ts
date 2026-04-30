@@ -206,6 +206,11 @@ export const zhCN: TranslationDictionary = {
   "inbox.title": "收件箱",
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
+  "inbox.coach.title": "用 GTD 教练处理收件箱",
+  "inbox.coach.description":
+    "让 GTD 教练陪你逐条清空收件箱:澄清、组织、归到正确的项目或领域。",
+  "inbox.coach.cta": "请 GTD 教练",
+  "inbox.coach.starting": "启动中…",
 
   "today.title": "今天",
   "today.overdue": "已逾期",

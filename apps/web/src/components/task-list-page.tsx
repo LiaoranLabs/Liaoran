@@ -11,9 +11,17 @@ interface TaskListPageProps {
   titleKey: TranslationKey;
   emptyKey: TranslationKey;
   showCapture?: boolean;
+  /** Slot for status-specific actions rendered between QuickAddBar and the list. */
+  belowCapture?: React.ReactNode;
 }
 
-export function TaskListPage({ status, titleKey, emptyKey, showCapture }: TaskListPageProps) {
+export function TaskListPage({
+  status,
+  titleKey,
+  emptyKey,
+  showCapture,
+  belowCapture,
+}: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
 
@@ -28,6 +36,7 @@ export function TaskListPage({ status, titleKey, emptyKey, showCapture }: TaskLi
             <QuickAddBar />
           </div>
         )}
+        {belowCapture && <div className="mb-4">{belowCapture}</div>}
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : tasks.length === 0 ? (

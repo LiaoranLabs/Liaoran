@@ -206,6 +206,11 @@ export const en: TranslationDictionary = {
   "inbox.title": "Inbox",
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
+  "inbox.coach.title": "Process with GTD Coach",
+  "inbox.coach.description":
+    "Walk through every captured item with your GTD Coach: clarify, organize, and route it to the right project or area.",
+  "inbox.coach.cta": "Ask GTD Coach",
+  "inbox.coach.starting": "Starting…",
 
   "today.title": "Today",
   "today.overdue": "Overdue",

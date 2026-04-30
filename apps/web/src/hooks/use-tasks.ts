@@ -30,6 +30,25 @@ export function useCaptureTask() {
   });
 }
 
+export interface ProcessInboxResult {
+  taskId: string;
+  agentTaskId: string;
+  coachId: string;
+  coachName: string;
+}
+
+/** Spin up a meta-task assigned to the GTD Coach and dispatch a run. */
+export function useProcessInbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<ProcessInboxResult>("/inbox/process", {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+    },
+  });
+}
+
 export function useUpdateTask() {
   const qc = useQueryClient();
   return useMutation({

@@ -215,6 +215,10 @@ export const messageKeys = [
   "inbox.title",
   "inbox.empty",
   "inbox.placeholder",
+  "inbox.coach.title",
+  "inbox.coach.description",
+  "inbox.coach.cta",
+  "inbox.coach.starting",
 
   "today.title",
   "today.overdue",
