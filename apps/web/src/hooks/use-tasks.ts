@@ -64,12 +64,15 @@ export function useProcessInbox() {
 
 export interface AskAiResult {
   taskId: string;
+  metaTaskId: string;
   agentTaskId: string;
   coachId: string;
   coachName: string;
 }
 
-/** Ask the GTD Coach to think about a single task. Routes via task assignee. */
+/** Ask the GTD Coach to triage a task. The coach is never assigned to the
+ *  user's task; we spawn a child meta-task with the coach as its assignee
+ *  and the coach applies field updates back to the original. */
 export function useAskAI() {
   const qc = useQueryClient();
   return useMutation({
@@ -78,7 +81,38 @@ export function useAskAI() {
     onSuccess: (_data, taskId) => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks", taskId] });
-      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId }] });
+      qc.invalidateQueries({ queryKey: ["coach-runs", taskId] });
+    },
+  });
+}
+
+export interface CoachRunRow {
+  id: string;
+  agentId: string;
+  taskId: string; // the meta-task id
+  triggerCommentId: string | null;
+  status: "pending" | "running" | "completed" | "failed";
+  summary: string | null;
+  error: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  metaTaskTitle: string | null;
+}
+
+/** Coach runs that have been launched against a given user task via Ask AI.
+ *  Polls while any are pending/running so the panel reflects live state. */
+export function useCoachRunsForTask(taskId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["coach-runs", taskId],
+    queryFn: () => api.get<CoachRunRow[]>(`/tasks/${taskId}/coach-runs`),
+    enabled: !!taskId,
+    refetchInterval: (q) => {
+      const rows = q.state.data;
+      const hasActive = Array.isArray(rows)
+        ? rows.some((r) => r.status === "pending" || r.status === "running")
+        : false;
+      return hasActive ? 2000 : false;
     },
   });
 }

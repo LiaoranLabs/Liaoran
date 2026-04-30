@@ -14,13 +14,7 @@ import {
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import {
-  useAgents,
-  useAgentTasks,
-  useRunAgent,
-  useStopAgentTask,
-  type AgentTaskRow,
-} from "@/hooks/use-agents";
+import { useAgents, useStopAgentTask } from "@/hooks/use-agents";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useAreas } from "@/hooks/use-areas";
 import {
@@ -30,7 +24,14 @@ import {
 } from "@/hooks/use-comments";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
-import { useAskAI, useDeleteTask, useTask, useUpdateTask } from "@/hooks/use-tasks";
+import {
+  useAskAI,
+  useCoachRunsForTask,
+  useDeleteTask,
+  useTask,
+  useUpdateTask,
+  type CoachRunRow,
+} from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { useI18n } from "@/lib/i18n";
@@ -769,7 +770,7 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
 function TaskAgentRunPanel({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
   const ask = useAskAI();
   const stop = useStopAgentTask();
   const [error, setError] = useState<string | null>(null);
@@ -777,7 +778,7 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
   const coach = agents.find((a) => a.botConfig?.persona === "gtd-coach");
   const cfg = coach?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = agentTasks.find(
+  const activeRun = coachRuns.find(
     (r) => r.status === "pending" || r.status === "running",
   );
 
@@ -834,10 +835,10 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
         )}
         {error && <p className="text-[11px] text-destructive">{error}</p>}
       </div>
-      {agentTasks.length > 0 && (
+      {coachRuns.length > 0 && (
         <div className="mt-3 space-y-1">
-          {agentTasks.map((row) => (
-            <AgentTaskRowView key={row.id} row={row} stop={stop} />
+          {coachRuns.map((row) => (
+            <CoachRunRowView key={row.id} row={row} stop={stop} />
           ))}
         </div>
       )}
@@ -845,11 +846,11 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
   );
 }
 
-function AgentTaskRowView({
+function CoachRunRowView({
   row,
   stop,
 }: {
-  row: AgentTaskRow;
+  row: CoachRunRow;
   stop: ReturnType<typeof useStopAgentTask>;
 }) {
   const { t } = useI18n();
@@ -902,3 +903,4 @@ function AgentTaskRowView({
     </div>
   );
 }
+
