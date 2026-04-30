@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
+import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -147,6 +149,14 @@ export function AgentDetailPage() {
               ))}
             </div>
           )}
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <AgentMemoryPanel agentId={agentId} />
+        </section>
+
+        <section className="flex flex-col gap-2">
+          <AgentSkillsPanel agentId={agentId} />
         </section>
 
         <section className="flex flex-col gap-2">
