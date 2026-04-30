@@ -1,17 +1,15 @@
 import {
-  ArrowRight,
   Bot,
+  CalendarCheck,
   ChevronRight,
-  Clock,
-  FileText,
   Folder,
   FolderKanban,
   FolderOpen,
   Inbox,
   ListTodo,
   Plus,
+  Search,
   Settings,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -185,6 +183,7 @@ export function Sidebar() {
   const { projectId } = useParams<{ projectId?: string }>();
   const { t } = useI18n();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
+  const openCommand = useUiStore((s) => s.openCommand);
   const { data: projects = [] } = useProjects();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
@@ -251,10 +250,7 @@ export function Sidebar() {
 
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
-    { to: "/next", label: t("sidebar.next"), icon: ArrowRight },
-    { to: "/waiting", label: t("sidebar.waiting"), icon: Clock },
-    { to: "/someday", label: t("sidebar.someday"), icon: Sparkles },
-    { to: "/reference", label: t("sidebar.reference"), icon: FileText },
+    { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
   ];
 
   return (
@@ -296,6 +292,17 @@ export function Sidebar() {
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-2">
           <nav className="mb-3">
+            <button
+              type="button"
+              onClick={openCommand}
+              className="mb-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50"
+            >
+              <Search className="h-4 w-4" />
+              <span className="flex-1 text-left">{t("sidebar.search")}</span>
+              <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground/70">
+                ⌘K
+              </kbd>
+            </button>
             {gtdItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.to;

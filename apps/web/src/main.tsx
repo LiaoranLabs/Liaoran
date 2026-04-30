@@ -5,10 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/layout/app-shell";
 import LoginPage from "./pages/login";
 import InboxPage from "./pages/inbox";
-import NextPage from "./pages/next";
-import WaitingPage from "./pages/waiting";
-import SomedayPage from "./pages/someday";
-import ReferencePage from "./pages/reference";
+import TodayPage from "./pages/today";
 import ProjectsPage from "./pages/projects";
 import ProjectDetailPage from "./pages/project-detail";
 import ProjectSettingsPage from "./pages/project-settings";
@@ -42,10 +39,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route path="/inbox" element={<InboxPage />} />
-                <Route path="/next" element={<NextPage />} />
-                <Route path="/waiting" element={<WaitingPage />} />
-                <Route path="/someday" element={<SomedayPage />} />
-                <Route path="/reference" element={<ReferencePage />} />
+                <Route path="/today" element={<TodayPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
                 <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
