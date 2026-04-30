@@ -55,20 +55,34 @@ export function TaskItem({ task }: { task: Task }) {
   const contexts = parseJsonArray(task.contexts);
   const currentLabelKey = STATUS_LABEL_KEYS[task.status as TaskStatus];
 
+  function stop(e: React.MouseEvent | React.PointerEvent) {
+    e.stopPropagation();
+  }
+
   return (
-    <div className="flex items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5">
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => openTaskDetail(task.id)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openTaskDetail(task.id);
+        }
+      }}
+      className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30"
+    >
       <button
-        onClick={() => update.mutate({ taskId: task.id, status: "done" })}
+        onClick={(e) => {
+          stop(e);
+          update.mutate({ taskId: task.id, status: "done" });
+        }}
         className="mt-0.5 flex h-5 w-5 items-center justify-center rounded border border-muted-foreground/40 hover:border-primary"
         title={t("task.markDone")}
       >
         <Check className="h-3 w-3 opacity-0 hover:opacity-100" />
       </button>
-      <button
-        type="button"
-        onClick={() => openTaskDetail(task.id)}
-        className="flex-1 min-w-0 text-left"
-      >
+      <div className="flex-1 min-w-0 text-left">
         <div className="text-sm font-medium">{task.title}</div>
         {contexts.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
@@ -79,9 +93,11 @@ export function TaskItem({ task }: { task: Task }) {
             ))}
           </div>
         )}
-      </button>
+      </div>
       <DropdownMenu>
         <DropdownMenuTrigger
+          onClick={stop}
+          onPointerDown={stop}
           className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
           title={t("task.moveTo")}
         >
@@ -104,7 +120,10 @@ export function TaskItem({ task }: { task: Task }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <button
-        onClick={() => del.mutate(task.id)}
+        onClick={(e) => {
+          stop(e);
+          del.mutate(task.id);
+        }}
         className="text-muted-foreground hover:text-destructive"
         title={t("task.delete")}
       >

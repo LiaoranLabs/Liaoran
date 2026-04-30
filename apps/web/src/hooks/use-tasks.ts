@@ -15,10 +15,23 @@ export function useTasks(filter?: { status?: TaskStatus; projectId?: string; are
 }
 
 export function useTask(taskId: string | null | undefined) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["tasks", taskId],
     queryFn: () => api.get<Task>(`/tasks/${taskId}`),
     enabled: !!taskId,
+    // Seed from any cached list so the dialog renders instantly while a fresh
+    // fetch goes out — avoids a spinner flash for tasks the user is looking at.
+    placeholderData: () => {
+      if (!taskId) return undefined;
+      const lists = qc.getQueriesData<Task[]>({ queryKey: ["tasks"] });
+      for (const [, data] of lists) {
+        if (!Array.isArray(data)) continue;
+        const found = data.find((t) => t?.id === taskId);
+        if (found) return found;
+      }
+      return undefined;
+    },
   });
 }
 
