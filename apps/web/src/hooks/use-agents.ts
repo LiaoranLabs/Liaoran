@@ -13,7 +13,7 @@ export type ToolCategory =
   | "files"
   | "search"
   | "shell"
-  | "board"
+  | "gtd"
   | "memory"
   | "web"
   | "agent"

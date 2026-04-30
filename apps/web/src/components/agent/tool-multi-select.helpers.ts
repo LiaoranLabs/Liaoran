@@ -9,24 +9,26 @@ export interface ToolGroup {
 }
 
 const CATEGORY_LABELS: Record<ToolCategory, string> = {
+  gtd: "GTD Tools",
+  memory: "Agent Memory",
   files: "File Operations",
   search: "Search & Browse",
   shell: "Shell & Git",
-  board: "Board Management",
-  memory: "Agent Memory",
+  code: "Code Intelligence",
   web: "Web",
   agent: "Agent & Skills",
-  code: "Code Intelligence",
   browser: "Browser Automation",
 };
 
+// GTD + memory first — they're the team-of-one essentials. Then file/search/shell
+// for code-touching agents. Web/agent/browser at the end as supporting capabilities.
 const CATEGORY_ORDER: ToolCategory[] = [
+  "gtd",
+  "memory",
   "files",
   "search",
   "shell",
   "code",
-  "board",
-  "memory",
   "web",
   "agent",
   "browser",
