@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,20 +91,19 @@ function fromDateInput(value: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function TaskDetailSheet() {
+export function TaskDetailDialog() {
   const taskDetailId = useUiStore((s) => s.taskDetailId);
   const closeTaskDetail = useUiStore((s) => s.closeTaskDetail);
 
   return (
-    <Sheet open={!!taskDetailId} onOpenChange={(open) => !open && closeTaskDetail()}>
-      <SheetContent
-        side="right"
-        className="w-full sm:max-w-xl"
+    <Dialog open={!!taskDetailId} onOpenChange={(open) => !open && closeTaskDetail()}>
+      <DialogContent
+        className="flex h-[85vh] max-h-[85vh] w-full flex-col gap-0 p-0 sm:max-w-2xl"
         aria-describedby={undefined}
       >
         {taskDetailId && <TaskDetailBody taskId={taskDetailId} onClose={closeTaskDetail} />}
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   );
 }
 

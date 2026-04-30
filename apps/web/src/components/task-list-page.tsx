@@ -3,7 +3,7 @@ import type { TranslationKey } from "@/locales/schema";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { QuickAddBar } from "./quick-add-bar";
-import { TaskDetailSheet } from "./task-detail-sheet";
+import { TaskDetailDialog } from "./task-detail-dialog";
 import { TaskItem } from "./task-item";
 
 interface TaskListPageProps {
@@ -42,7 +42,7 @@ export function TaskListPage({ status, titleKey, emptyKey, showCapture }: TaskLi
           </div>
         )}
       </div>
-      <TaskDetailSheet />
+      <TaskDetailDialog />
     </div>
   );
 }
