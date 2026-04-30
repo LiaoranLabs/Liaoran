@@ -389,16 +389,33 @@ export function AgentTaskLogFeed({
 
   return (
     <div className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}>
-      <div className="flex shrink-0 items-center justify-end border-b border-zinc-800 bg-[#0c0c14] px-4 py-2">
-        <Button
-          type="button"
-          variant={showTranscript ? "secondary" : "ghost"}
-          size="xs"
-          className="font-mono"
-          onClick={() => setShowTranscript((v) => !v)}
-        >
-          {showTranscript ? t("terminal.llmIO.hide") : t("terminal.llmIO.show")}
-        </Button>
+      <div
+        role="tablist"
+        aria-label="agent log view"
+        className="flex shrink-0 items-center gap-1 border-b border-zinc-800 bg-[#0c0c14] px-2 py-1.5"
+      >
+        {[
+          { key: false, label: t("terminal.tabs.activity") },
+          { key: true, label: t("terminal.tabs.llmIO") },
+        ].map((tab) => {
+          const active = showTranscript === tab.key;
+          return (
+            <button
+              key={String(tab.key)}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setShowTranscript(tab.key)}
+              className={`rounded-md px-3 py-1 text-xs font-mono transition-colors ${
+                active
+                  ? "bg-zinc-800 text-foreground"
+                  : "text-zinc-500 hover:text-zinc-300"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
       <div
         ref={scrollRef}

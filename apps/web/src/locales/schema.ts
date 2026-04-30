@@ -249,8 +249,8 @@ export const messageKeys = [
   "memory.type.reference",
   "memory.type.context",
 
-  "terminal.llmIO.show",
-  "terminal.llmIO.hide",
+  "terminal.tabs.activity",
+  "terminal.tabs.llmIO",
   "terminal.llmIO.loading",
   "terminal.llmIO.empty",
   "terminal.llmIO.systemPrompt",

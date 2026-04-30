@@ -241,8 +241,8 @@ export const en: TranslationDictionary = {
   "memory.type.reference": "reference",
   "memory.type.context": "context",
 
-  "terminal.llmIO.show": "Show LLM I/O",
-  "terminal.llmIO.hide": "Hide LLM I/O",
+  "terminal.tabs.activity": "Activity",
+  "terminal.tabs.llmIO": "LLM I/O",
   "terminal.llmIO.loading": "Loading LLM transcript…",
   "terminal.llmIO.empty": "No LLM transcript recorded for this run.",
   "terminal.llmIO.systemPrompt": "System prompt",

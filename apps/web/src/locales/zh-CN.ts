@@ -241,8 +241,8 @@ export const zhCN: TranslationDictionary = {
   "memory.type.reference": "参考",
   "memory.type.context": "上下文",
 
-  "terminal.llmIO.show": "显示 LLM 通信",
-  "terminal.llmIO.hide": "隐藏 LLM 通信",
+  "terminal.tabs.activity": "活动",
+  "terminal.tabs.llmIO": "LLM 通信",
   "terminal.llmIO.loading": "正在加载 LLM 通信记录…",
   "terminal.llmIO.empty": "本次运行没有 LLM 通信记录。",
   "terminal.llmIO.systemPrompt": "系统提示词",
