@@ -4,6 +4,14 @@ import path from "path";
 import { defineConfig, type Plugin } from "vite";
 import { browserObfuscationOptions, obfuscateCode } from "../server/scripts/obfuscate-file.mjs";
 
+function isThirdPartyChunk(fileName: string, moduleIds: string[]) {
+  if (fileName.startsWith("vendor-")) return true;
+  return (
+    moduleIds.length > 0 &&
+    moduleIds.every((id) => id.includes("node_modules") || id.startsWith("\0"))
+  );
+}
+
 function obfuscateBuildAssets(): Plugin {
   return {
     name: "liaoran:web-obfuscate",
@@ -13,6 +21,11 @@ function obfuscateBuildAssets(): Plugin {
 
       for (const [fileName, output] of Object.entries(bundle)) {
         if (output.type !== "chunk" || !fileName.endsWith(".js")) {
+          continue;
+        }
+
+        if (isThirdPartyChunk(fileName, Object.keys(output.modules))) {
+          console.log(`Skipping third-party ${fileName}...`);
           continue;
         }
 
