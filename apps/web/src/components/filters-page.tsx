@@ -60,8 +60,10 @@ export function FiltersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
 
+  // Server hides archived by default. Either the toggle, or picking
+  // status=archived in the dropdown, has to opt them in.
   const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
-    includeArchived,
+    includeArchived: includeArchived || status === "archived",
   });
   const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
     labelId,
