@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatCommand, getResultFormat, shouldFoldByDefault } from "./index";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  formatCommand,
+  getResultFormat,
+  renderCustomResult,
+  shouldFoldByDefault,
+} from "./index";
 
 describe("tool renderer registry", () => {
   it("folds noisy search tool results by default", () => {
@@ -20,7 +26,7 @@ describe("tool renderer registry", () => {
         toolName: "task_view",
         args: { taskId: "12345678-1234-1234-1234-123456789abc" },
       }),
-    ).toBe("view task 12345678");
+    ).toBe("View task 12345678");
 
     expect(
       formatCommand({
@@ -30,11 +36,79 @@ describe("tool renderer registry", () => {
         toolName: "tasks_list",
         args: { status: "next", limit: 10 },
       }),
-    ).toBe("list tasks status=next limit=10");
+    ).toBe("List tasks · Status: next · Limit: 10");
   });
 
   it("preserves formatting for current GTD tool output", () => {
     expect(getResultFormat("task_view").preserveFormatting).toBe(true);
     expect(getResultFormat("project_view").colorizeLine).toBeTypeOf("function");
+  });
+
+  it("renders task_view results as human-readable task details", () => {
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "task_view",
+        args: {},
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "task_view",
+        result: [
+          "# Improve GTD workflow",
+          "id: 12345678-1234-1234-1234-123456789abc",
+          "status: in_progress",
+          "priority: high",
+          "",
+          "## Description",
+          "Make the agent terminal easier to read.",
+          "",
+          "## Comments (1 total, showing latest 1)",
+          "- [2026-05-01 18:00] zweb: Looks confusing today.",
+        ].join("\n"),
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Task details");
+    expect(markup).toContain("Improve GTD workflow");
+    expect(markup).toContain("in progress");
+    expect(markup).toContain("Make the agent terminal easier to read.");
+    expect(markup).toContain("zweb");
+    expect(markup).toContain("2026-05-01 18:00");
+  });
+
+  it("renders tasks_list results as readable task rows", () => {
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "tasks_list",
+        args: { status: "next" },
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "tasks_list",
+        result: [
+          "# Tasks (status=next) — 1 of 1 total",
+          "- [next] abcdef12-1111-2222-3333-abcdefabcdef — Tune GTD renderer proj:12345678 due:2026-05-02 p:high",
+        ].join("\n"),
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Tasks (status=next)");
+    expect(markup).toContain("Tune GTD renderer");
+    expect(markup).toContain("Priority: high");
+    expect(markup).toContain("Due: 2026-05-02");
   });
 });
