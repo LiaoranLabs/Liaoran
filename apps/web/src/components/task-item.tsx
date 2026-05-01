@@ -83,7 +83,7 @@ export function TaskItem({ task }: { task: Task }) {
           stop(e);
           update.mutate({
             taskId: task.id,
-            status: isDone ? "next" : "done",
+            status: isDone ? "inbox" : "done",
           });
         }}
         className={cn(
