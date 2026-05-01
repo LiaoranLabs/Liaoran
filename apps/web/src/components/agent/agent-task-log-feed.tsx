@@ -11,6 +11,13 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { isExecuteCodeFailureResult } from "@/components/agent/tools/execute-code.helpers";
+import {
+  formatCommand,
+  getResultFormat,
+  renderCustomResult,
+  shouldFoldByDefault,
+} from "@/components/agent/tools";
 import {
   useAgentTaskDetail,
   useAgentTaskTranscript,
@@ -27,36 +34,32 @@ import {
   isNearBottom,
 } from "./agent-task-log-feed.helpers";
 
-function formatCommand(call: AgentStepLog): string {
-  const args = call.args ?? {};
-  // Generic args summary — per-tool renderers are a follow-up port.
-  const keys = Object.keys(args);
-  if (keys.length === 0) return "";
-  const previewParts: string[] = [];
-  for (const k of keys) {
-    const v = (args as Record<string, unknown>)[k];
-    const text = typeof v === "string" ? v : JSON.stringify(v);
-    previewParts.push(`${k}=${text.length > 60 ? text.slice(0, 60) + "…" : text}`);
-    if (previewParts.join(" ").length > 120) break;
-  }
-  return previewParts.join(" ");
-}
-
 function ToolResultBlock({
   result,
   isError,
+  toolName,
 }: {
   result: string;
   isError: boolean;
+  toolName?: string;
 }) {
+  const { colorizeLine, preserveFormatting } = getResultFormat(toolName);
+  const lines = result.split("\n");
+
   return (
     <div className="pl-[4.5rem]">
       <pre
-        className={`whitespace-pre-wrap break-all ${
+        className={`${
+          preserveFormatting
+            ? "whitespace-pre overflow-x-auto"
+            : "whitespace-pre-wrap break-all"
+        } ${
           isError ? "text-red-400" : "text-zinc-400"
         }`}
       >
-        {result}
+        {colorizeLine
+          ? lines.map((line, i) => <div key={`${i}-${line}`}>{colorizeLine(line)}</div>)
+          : result}
       </pre>
     </div>
   );
@@ -71,12 +74,23 @@ function ToolCallBlock({
   result?: AgentStepLog;
   defaultExpanded: boolean;
 }) {
+  const customView = renderCustomResult(call, result);
   const resultText = result?.result ?? "";
+  const hasExecuteCodeFailure =
+    call.toolName === "execute_code" && isExecuteCodeFailureResult(resultText);
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [expanded, setExpanded] = useState(
+    shouldFoldByDefault(call.toolName)
+      ? hasExecuteCodeFailure
+      : defaultExpanded || hasExecuteCodeFailure,
+  );
   const ts = formatStepTimestamp(call.timestamp);
-  const hasDetails = hasResultOutput;
+  const hasDetails = hasResultOutput || !!customView;
   const isError = resultText.startsWith("ERROR:");
+
+  useEffect(() => {
+    if (hasExecuteCodeFailure) setExpanded(true);
+  }, [hasExecuteCodeFailure]);
 
   return (
     <div className="mt-2">
@@ -102,10 +116,17 @@ function ToolCallBlock({
             <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
           ))}
       </button>
-      {expanded && result && hasResultOutput && (
-        <ToolResultBlock result={resultText} isError={isError} />
+      {expanded && customView && (
+        <div className="mt-2 pl-[4.5rem]">{customView}</div>
       )}
-      {expanded && result && !hasResultOutput && (
+      {expanded && !customView && result && hasResultOutput && (
+        <ToolResultBlock
+          result={resultText}
+          isError={isError}
+          toolName={call.toolName}
+        />
+      )}
+      {expanded && !customView && result && !hasResultOutput && (
         <div className="pl-[4.5rem] text-zinc-600">(no output)</div>
       )}
     </div>
