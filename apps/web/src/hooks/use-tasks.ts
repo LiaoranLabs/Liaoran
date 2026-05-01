@@ -130,7 +130,34 @@ export function useUpdateTask() {
   return useMutation({
     mutationFn: ({ taskId, ...body }: { taskId: string } & Partial<Task>) =>
       api.patch<Task>(`/tasks/${taskId}`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    // Optimistically patch every cached copy of this task — both the
+    // ["tasks", taskId] detail query and any list queries — so the UI
+    // (status pill, detail dialog) reflects the change instantly instead
+    // of waiting on the round trip + invalidation.
+    onMutate: async (variables) => {
+      const { taskId, ...patch } = variables;
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+      const prevDetail = qc.getQueryData<Task>(["tasks", taskId]);
+      const prevLists = qc.getQueriesData<Task[]>({ queryKey: ["tasks"] });
+      if (prevDetail) {
+        qc.setQueryData<Task>(["tasks", taskId], { ...prevDetail, ...patch });
+      }
+      qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) => {
+        if (!Array.isArray(old)) return old;
+        return old.map((t) => (t?.id === taskId ? { ...t, ...patch } : t));
+      });
+      return { prevDetail, prevLists };
+    },
+    onError: (_err, variables, ctx) => {
+      if (!ctx) return;
+      if (ctx.prevDetail) {
+        qc.setQueryData(["tasks", variables.taskId], ctx.prevDetail);
+      }
+      for (const [key, data] of ctx.prevLists) {
+        qc.setQueryData(key, data);
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
   });
 }
 
