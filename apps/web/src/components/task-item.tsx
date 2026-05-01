@@ -148,7 +148,14 @@ export function TaskItem({ task }: { task: Task }) {
               {t("task.meta.gtdMeta")}
             </Badge>
           )}
-          <span className="truncate">{task.title}</span>
+          <span
+            className={cn(
+              "truncate",
+              isDone && "text-muted-foreground line-through",
+            )}
+          >
+            {task.title}
+          </span>
         </div>
         {contexts.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
