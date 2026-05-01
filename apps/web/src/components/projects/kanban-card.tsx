@@ -115,7 +115,7 @@ export function KanbanCard({
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {labels.map((label) => (
             <span
-              key={label.id}
+              key={label.name}
               className={`rounded border px-1.5 py-0.5 text-[10px] ${getLabelClasses(
                 label.color,
               )}`}

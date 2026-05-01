@@ -1,53 +1,67 @@
-import type { Label, Task } from "@liaoran/shared";
+import type { Label, LabelKind, Task } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useLabels(projectId: string | null | undefined) {
+function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
+  const params = new URLSearchParams();
+  if (projectId === null) params.set("projectId", "global");
+  else if (projectId) params.set("projectId", projectId);
+  params.set("kind", kind);
+  return `${base}?${params.toString()}`;
+}
+
+export function useLabels(
+  projectId: string | null | undefined,
+  kind: LabelKind = "label",
+) {
   return useQuery({
-    queryKey: ["labels", { projectId }],
-    queryFn: () =>
-      api.get<Label[]>(
-        projectId
-          ? `/labels?projectId=${projectId}`
-          : "/labels?projectId=global",
-      ),
+    queryKey: ["labels", { projectId, kind }],
+    queryFn: () => api.get<Label[]>(labelsPath("/labels", projectId, kind)),
   });
 }
 
 export type LabelWithCount = Label & { taskCount: number };
 
-export function useLabelsWithCounts(projectId: string | null | undefined) {
+export function useLabelsWithCounts(
+  projectId: string | null | undefined,
+  kind: LabelKind = "label",
+) {
   return useQuery({
-    queryKey: ["labels-with-counts", { projectId }],
+    queryKey: ["labels-with-counts", { projectId, kind }],
     queryFn: () =>
       api.get<LabelWithCount[]>(
-        projectId
-          ? `/labels/with-counts?projectId=${projectId}`
-          : "/labels/with-counts?projectId=global",
+        labelsPath("/labels/with-counts", projectId, kind),
       ),
   });
 }
 
-export function useLabel(labelId: string | null | undefined) {
+function labelPath(name: string): string {
+  return `/labels/${encodeURIComponent(name)}`;
+}
+
+export function useLabel(labelName: string | null | undefined) {
   return useQuery({
-    queryKey: ["labels", labelId],
-    queryFn: () => api.get<Label>(`/labels/${labelId}`),
-    enabled: !!labelId,
+    queryKey: ["labels", labelName],
+    queryFn: () => api.get<Label>(labelPath(labelName as string)),
+    enabled: !!labelName,
   });
 }
 
-export function useLabelTasks(labelId: string | null | undefined) {
+export function useLabelTasks(labelName: string | null | undefined) {
   return useQuery({
-    queryKey: ["labels", labelId, "tasks"],
-    queryFn: () => api.get<Task[]>(`/labels/${labelId}/tasks`),
-    enabled: !!labelId,
+    queryKey: ["labels", labelName, "tasks"],
+    queryFn: () => api.get<Task[]>(`${labelPath(labelName as string)}/tasks`),
+    enabled: !!labelName,
   });
 }
 
-export function useTaskLabels(taskId: string | null | undefined) {
+export function useTaskLabels(
+  taskId: string | null | undefined,
+  kind: LabelKind = "label",
+) {
   return useQuery({
-    queryKey: ["task-labels", taskId],
-    queryFn: () => api.get<Label[]>(`/labels/for-task/${taskId}`),
+    queryKey: ["task-labels", taskId, kind],
+    queryFn: () => api.get<Label[]>(`/labels/for-task/${taskId}?kind=${kind}`),
     enabled: !!taskId,
   });
 }
@@ -57,11 +71,12 @@ export function useCreateLabel() {
   return useMutation({
     mutationFn: (body: {
       projectId: string | null;
+      kind?: LabelKind;
       name: string;
       color?: string;
     }) => api.post<Label>("/labels", body),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["labels", { projectId: vars.projectId }] });
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["labels"] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
     },
   });
@@ -70,12 +85,13 @@ export function useCreateLabel() {
 export function useDeleteLabel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id }: { id: string; projectId: string | null }) =>
-      api.delete(`/labels/${id}`),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["labels", { projectId: vars.projectId }] });
+    mutationFn: ({ name }: { name: string; projectId: string | null }) =>
+      api.delete(labelPath(name)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["labels"] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["task-labels"] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 }
@@ -83,20 +99,44 @@ export function useDeleteLabel() {
 export function useAddTaskLabel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ labelId, taskId }: { labelId: string; taskId: string }) =>
-      api.post(`/labels/${labelId}/tasks/${taskId}`, {}),
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] }),
+    mutationFn: ({
+      labelName,
+      taskId,
+    }: {
+      labelName: string;
+      taskId: string;
+      kind?: LabelKind;
+    }) =>
+      api.post(`${labelPath(labelName)}/tasks/${taskId}`, {}),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      if (vars.kind === "context") {
+        qc.invalidateQueries({ queryKey: ["tasks"] });
+      }
+    },
   });
 }
 
 export function useRemoveTaskLabel() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ labelId, taskId }: { labelId: string; taskId: string }) =>
-      api.delete(`/labels/${labelId}/tasks/${taskId}`),
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] }),
+    mutationFn: ({
+      labelName,
+      taskId,
+    }: {
+      labelName: string;
+      taskId: string;
+      kind?: LabelKind;
+    }) =>
+      api.delete(`${labelPath(labelName)}/tasks/${taskId}`),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      if (vars.kind === "context") {
+        qc.invalidateQueries({ queryKey: ["tasks"] });
+      }
+    },
   });
 }
 

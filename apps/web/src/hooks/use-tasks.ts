@@ -162,7 +162,14 @@ export function useUpdateTask() {
         qc.setQueryData(key, data);
       }
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    onSettled: (_data, _err, variables) => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      if ("contexts" in variables) {
+        qc.invalidateQueries({ queryKey: ["labels"] });
+        qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+        qc.invalidateQueries({ queryKey: ["task-labels", variables.taskId] });
+      }
+    },
   });
 }
 

@@ -82,6 +82,7 @@ describe("contexts helpers", () => {
   it("parseContexts handles arrays, strings, and bad input", () => {
     expect(parseContexts(["@a"])).toEqual(["@a"]);
     expect(parseContexts(JSON.stringify(["@a", "@b"]))).toEqual(["@a", "@b"]);
+    expect(parseContexts(JSON.stringify(["legacy"]))).toEqual(["@legacy"]);
     expect(parseContexts(null)).toEqual([]);
     expect(parseContexts("not json")).toEqual([]);
   });

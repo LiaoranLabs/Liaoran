@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Plus, Search, Tag, X } from "lucide-react";
+import { AtSign, Plus, Search, Tag, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { LabelCreateDialog } from "./label-create-dialog";
@@ -56,7 +56,8 @@ export function FiltersPage() {
   const [priority, setPriority] = useState<PriorityOption>("all");
   const [projectId, setProjectId] = useState<string>("all");
   const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
-  const [labelId, setLabelId] = useState<string | null>(null);
+  const [labelName, setLabelName] = useState<string | null>(null);
+  const [contextName, setContextName] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
 
@@ -73,12 +74,23 @@ export function FiltersPage() {
     kind: serverKind,
   });
   const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
-    labelId,
+    labelName,
   );
-  const { data: labels = [] } = useLabelsWithCounts(null);
+  const { data: contextTasks = [], isLoading: contextTasksLoading } =
+    useLabelTasks(contextName);
+  const { data: labels = [] } = useLabelsWithCounts(undefined);
+  const { data: contextLabels = [] } = useLabelsWithCounts(undefined, "context");
   const { data: projects = [] } = useProjects();
 
-  const baseTasks: Task[] = labelId ? labelTasks : allTasks;
+  const baseTasks: Task[] = labelName
+    ? labelTasks
+    : contextName
+      ? contextTasks
+      : allTasks;
+  const contextTaskIds = useMemo(
+    () => new Set(contextTasks.map((task) => task.id)),
+    [contextTasks],
+  );
   const projectsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string }>();
     for (const p of projects) m.set(p.id, { id: p.id, name: p.name });
@@ -91,6 +103,9 @@ export function FiltersPage() {
       ? FILTERS.find((f) => f.key === filterKey)
       : null;
     return baseTasks.filter((task) => {
+      if (labelName && contextName && !contextTaskIds.has(task.id)) {
+        return false;
+      }
       if (status !== "all" && task.status !== status) return false;
       if (priority !== "all" && task.priority !== priority) return false;
       if (projectId === "none" && task.projectId) return false;
@@ -113,7 +128,18 @@ export function FiltersPage() {
       }
       return true;
     });
-  }, [baseTasks, search, status, priority, projectId, filterKey, projectsById]);
+  }, [
+    baseTasks,
+    search,
+    status,
+    priority,
+    projectId,
+    filterKey,
+    projectsById,
+    labelName,
+    contextName,
+    contextTaskIds,
+  ]);
 
   const builtInCounts = useMemo(() => {
     const out: Record<string, number> = {};
@@ -129,7 +155,8 @@ export function FiltersPage() {
     priority !== "all" ||
     projectId !== "all" ||
     filterKey !== null ||
-    labelId !== null ||
+    labelName !== null ||
+    contextName !== null ||
     includeArchived;
 
   function clearAll() {
@@ -138,11 +165,15 @@ export function FiltersPage() {
     setPriority("all");
     setProjectId("all");
     setFilterKey(null);
-    setLabelId(null);
+    setLabelName(null);
+    setContextName(null);
     setIncludeArchived(false);
   }
 
-  const isLoading = tasksLoading || (labelId && labelTasksLoading);
+  const isLoading =
+    tasksLoading ||
+    (labelName && labelTasksLoading) ||
+    (contextName && contextTasksLoading);
 
   return (
     <div className="flex h-full flex-col">
@@ -277,10 +308,10 @@ export function FiltersPage() {
         </span>
         <button
           type="button"
-          onClick={() => setLabelId(null)}
+          onClick={() => setLabelName(null)}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
-            labelId === null
+            labelName === null
               ? "border-primary/40 bg-primary/10 text-foreground"
               : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
           )}
@@ -288,12 +319,12 @@ export function FiltersPage() {
           {t("filters.allLabels")}
         </button>
         {labels.map((label) => {
-          const active = labelId === label.id;
+          const active = labelName === label.name;
           return (
             <button
-              key={label.id}
+              key={label.name}
               type="button"
-              onClick={() => setLabelId(active ? null : label.id)}
+              onClick={() => setLabelName(active ? null : label.name)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
                 active
@@ -319,6 +350,56 @@ export function FiltersPage() {
         >
           <Plus className="h-3 w-3" />
         </Button>
+      </div>
+
+      {/* Context chips */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
+        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+          {t("filters.section.contexts")}
+        </span>
+        <button
+          type="button"
+          onClick={() => setContextName(null)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
+            contextName === null
+              ? "border-primary/40 bg-primary/10 text-foreground"
+              : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+          )}
+        >
+          {t("filters.allContexts")}
+        </button>
+        {contextLabels.length === 0 ? (
+          <span className="text-xs text-muted-foreground">
+            {t("filters.contextsEmpty")}
+          </span>
+        ) : (
+          contextLabels.map((context) => {
+            const active = contextName === context.name;
+            return (
+              <button
+                key={context.name}
+                type="button"
+                onClick={() => setContextName(active ? null : context.name)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+                )}
+              >
+                <AtSign
+                  className="h-3 w-3"
+                  style={context.color ? { color: context.color } : undefined}
+                />
+                <span>@{context.name.replace(/^@+/, "")}</span>
+                <span className="text-muted-foreground/70">
+                  {context.taskCount}
+                </span>
+              </button>
+            );
+          })
+        )}
       </div>
 
       {/* Task list */}

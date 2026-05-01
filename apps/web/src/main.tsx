@@ -48,7 +48,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/today" element={<TodayPage />} />
                 <Route path="/filters" element={<FiltersPage />} />
                 <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
-                <Route path="/labels/:labelId" element={<LabelDetailPage />} />
+                <Route path="/labels/:labelName" element={<LabelDetailPage />} />
                 <Route path="/agents/:agentId" element={<AgentPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:projectId" element={<ProjectDetailPage />} />

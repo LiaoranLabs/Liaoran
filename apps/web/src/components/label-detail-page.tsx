@@ -7,11 +7,11 @@ import { useI18n } from "@/lib/i18n";
 
 export function LabelDetailPage() {
   const { t } = useI18n();
-  const { labelId } = useParams<{ labelId: string }>();
-  const { data: label, isLoading: labelLoading, isError } = useLabel(labelId);
-  const { data: tasks = [], isLoading: tasksLoading } = useLabelTasks(labelId);
+  const { labelName } = useParams<{ labelName: string }>();
+  const { data: label, isLoading: labelLoading, isError } = useLabel(labelName);
+  const { data: tasks = [], isLoading: tasksLoading } = useLabelTasks(labelName);
 
-  if (!labelId) return <Navigate to="/filters" replace />;
+  if (!labelName) return <Navigate to="/filters" replace />;
   if (isError) return <Navigate to="/filters" replace />;
 
   return (

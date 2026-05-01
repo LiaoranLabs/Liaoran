@@ -84,9 +84,12 @@ export const SectionSchema = z.object({
 });
 export type Section = z.infer<typeof SectionSchema>;
 
+export const LabelKindSchema = z.enum(["label", "context"]);
+export type LabelKind = z.infer<typeof LabelKindSchema>;
+
 export const LabelSchema = z.object({
-  id: z.string(),
   projectId: z.string().nullable().optional(), // null = global label
+  kind: LabelKindSchema.default("label"),
   name: z.string().min(1).max(120),
   color: z.string().nullable().optional(),
   orderNum: z.number().nullable().optional(),
@@ -97,6 +100,7 @@ export type Label = z.infer<typeof LabelSchema>;
 
 export const CreateLabelInput = z.object({
   projectId: z.string().nullable().optional(),
+  kind: LabelKindSchema.optional(),
   name: z.string().min(1).max(120),
   color: z.string().optional(),
   orderNum: z.number().optional(),

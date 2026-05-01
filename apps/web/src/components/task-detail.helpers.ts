@@ -62,11 +62,16 @@ export function applyChecklistItemEdit(
 }
 
 export function parseContexts(value: unknown): string[] {
-  if (Array.isArray(value)) return value as string[];
+  if (Array.isArray(value)) {
+    return value
+      .filter((context): context is string => typeof context === "string")
+      .map((context) => normalizeContext(context))
+      .filter((context): context is string => context !== null);
+  }
   if (typeof value !== "string" || value.length === 0) return [];
   try {
     const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
+    return parseContexts(parsed);
   } catch {
     return [];
   }

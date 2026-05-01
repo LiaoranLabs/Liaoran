@@ -53,12 +53,9 @@ import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import {
-  addContext,
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
   parseChecklist,
-  parseContexts,
-  removeContext,
   startChecklistItemEdit,
   syncChecklistItemEdit,
   type ChecklistEditState,
@@ -242,10 +239,11 @@ function TaskDetailBody({
               <TaskMetaGrid task={task} patch={patch} />
             </SidebarSection>
             <SidebarSection title={t("task.detail.contexts")}>
-              <TaskContextsField
-                task={task}
-                onSave={(contexts) => patch({ contexts })}
-                compact
+              <TaskLabelsEditor
+                taskId={task.id}
+                projectId={task.projectId ?? null}
+                kind="context"
+                hideTitle
               />
             </SidebarSection>
             <SidebarSection title={t("task.detail.labels")}>
@@ -622,72 +620,6 @@ function DateField({
         onChange={(e) => onChange(fromDateInput(e.target.value))}
         className="h-9 text-sm"
       />
-    </div>
-  );
-}
-
-function TaskContextsField({
-  task,
-  onSave,
-  compact = false,
-}: {
-  task: Task;
-  onSave: (contexts: string[]) => void;
-  compact?: boolean;
-}) {
-  const { t } = useI18n();
-  const contexts = useMemo(() => parseContexts(task.contexts), [task.contexts]);
-  const [draft, setDraft] = useState("");
-
-  function commit() {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    const next = addContext(contexts, trimmed);
-    if (next !== contexts) onSave(next);
-    setDraft("");
-  }
-
-  function remove(ctx: string) {
-    onSave(removeContext(contexts, ctx));
-  }
-
-  return (
-    <div>
-      {!compact && <SectionHeader title={t("task.detail.contexts")} />}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {contexts.map((c) => (
-          <span
-            key={c}
-            className="inline-flex items-center gap-1 rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-400"
-          >
-            {c}
-            <button
-              type="button"
-              onClick={() => remove(c)}
-              className="hover:text-blue-200"
-              aria-label={`Remove ${c}`}
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ))}
-        <Input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit();
-            } else if (e.key === "Backspace" && !draft && contexts.length > 0) {
-              e.preventDefault();
-              remove(contexts[contexts.length - 1]);
-            }
-          }}
-          onBlur={commit}
-          placeholder={t("task.detail.addContext")}
-          className="h-7 w-32 text-xs"
-        />
-      </div>
     </div>
   );
 }
