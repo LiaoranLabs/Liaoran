@@ -66,9 +66,9 @@ export function TaskItem({ task }: { task: Task }) {
   const contexts = parseJsonArray(task.contexts);
   const currentLabelKey = STATUS_LABEL_KEYS[task.status as TaskStatus];
 
-  // Coach meta-tasks (created by the per-task Ask AI flow) carry kind=
-  // "coach-meta". Surface that with a small badge in the row.
-  const isCoachMeta = task.kind === "coach-meta";
+  // GTD meta-tasks (created by the per-task Ask AI flow) carry kind=
+  // "gtd-meta". Surface that with a small badge in the row.
+  const isGtdMeta = task.kind === "gtd-meta";
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -99,14 +99,14 @@ export function TaskItem({ task }: { task: Task }) {
       </button>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm font-medium">
-          {isCoachMeta && (
+          {isGtdMeta && (
             <Badge
               variant="outline"
               className="shrink-0 gap-1 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[10px] text-violet-300"
-              title={t("task.meta.coachRun")}
+              title={t("task.meta.gtdMeta")}
             >
               <Bot className="h-2.5 w-2.5" />
-              {t("task.meta.coachRun")}
+              {t("task.meta.gtdMeta")}
             </Badge>
           )}
           <span className="truncate">{task.title}</span>

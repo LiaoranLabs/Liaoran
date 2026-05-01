@@ -290,11 +290,11 @@ export const messageKeys = [
   "filters.projectAll",
   "filters.projectNone",
   "filters.includeArchived",
-  "filters.coachRuns",
+  "filters.gtdMeta",
 
   "task.delete",
   "task.markDone",
-  "task.meta.coachRun",
+  "task.meta.gtdMeta",
   "task.statusChanged",
   "task.moveTo",
   "task.status.inbox",

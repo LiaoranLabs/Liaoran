@@ -16,10 +16,10 @@ export function FilterDetailPage() {
   const { filterKey } = useParams<{ filterKey: string }>();
   const def =
     filterKey && isKnownFilter(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
-  // Server-scope filters (e.g. coach-runs) need a different dataset; ask
+  // Server-scope filters (e.g. gtd-meta) need a different dataset; ask
   // the API for the right slice rather than filtering the default list.
-  const serverKind: "coach-meta" | undefined =
-    def?.serverScope === "coach-meta" ? "coach-meta" : undefined;
+  const serverKind: "gtd-meta" | undefined =
+    def?.serverScope === "gtd-meta" ? "gtd-meta" : undefined;
   const { data: tasks = [], isLoading } = useTasks({ kind: serverKind });
 
   const matched = useMemo(

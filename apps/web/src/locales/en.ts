@@ -289,11 +289,11 @@ export const en: TranslationDictionary = {
   "filters.projectAll": "Any project",
   "filters.projectNone": "No project",
   "filters.includeArchived": "Include archived",
-  "filters.coachRuns": "Coach runs",
+  "filters.gtdMeta": "GTD meta",
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",
-  "task.meta.coachRun": "Coach run",
+  "task.meta.gtdMeta": "GTD meta",
   "task.statusChanged": "Status updated",
   "task.moveTo": "Move to",
   "task.status.inbox": "Inbox",

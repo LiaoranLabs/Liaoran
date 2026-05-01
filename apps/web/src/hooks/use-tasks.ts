@@ -7,7 +7,7 @@ export function useTasks(filter?: {
   projectId?: string;
   areaId?: string;
   includeArchived?: boolean;
-  kind?: "user" | "coach-meta" | "all";
+  kind?: "user" | "gtd-meta" | "all";
 }) {
   const params = new URLSearchParams();
   if (filter?.status) params.set("status", filter.status);

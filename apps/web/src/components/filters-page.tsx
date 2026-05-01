@@ -62,12 +62,12 @@ export function FiltersPage() {
 
   // Server hides archived by default. Either the toggle, or picking
   // status=archived in the dropdown, has to opt them in.
-  // Server also defaults to kind=user; the "Coach runs" chip flips that.
+  // Server also defaults to kind=user; the "GTD meta" chip flips that.
   const activeFilter = filterKey
     ? FILTERS.find((f) => f.key === filterKey)
     : null;
-  const serverKind: "coach-meta" | undefined =
-    activeFilter?.serverScope === "coach-meta" ? "coach-meta" : undefined;
+  const serverKind: "gtd-meta" | undefined =
+    activeFilter?.serverScope === "gtd-meta" ? "gtd-meta" : undefined;
   const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
     includeArchived: includeArchived || status === "archived",
     kind: serverKind,

@@ -14,7 +14,7 @@ export type FilterKey =
   | "in-progress"
   | "blocked"
   | "no-date"
-  | "coach-runs";
+  | "gtd-meta";
 
 export interface FilterDef {
   key: FilterKey;
@@ -22,9 +22,9 @@ export interface FilterDef {
   icon: LucideIcon;
   match: (task: Task) => boolean;
   /** When true, activating this filter switches the server query (e.g. to
-   *  surface coach-meta rows that the default list strips). The chip behaves
+   *  surface gtd-meta rows that the default list strips). The chip behaves
    *  as a view toggle rather than additive filter. */
-  serverScope?: "coach-meta";
+  serverScope?: "gtd-meta";
 }
 
 function isOpen(task: Task): boolean {
@@ -58,11 +58,11 @@ export const FILTERS: readonly FilterDef[] = [
     match: (t) => isOpen(t) && !t.dueDate,
   },
   {
-    key: "coach-runs",
-    labelKey: "filters.coachRuns",
+    key: "gtd-meta",
+    labelKey: "filters.gtdMeta",
     icon: Bot,
-    match: (t) => t.kind === "coach-meta",
-    serverScope: "coach-meta",
+    match: (t) => t.kind === "gtd-meta",
+    serverScope: "gtd-meta",
   },
 ];
 
