@@ -214,6 +214,19 @@ export const CommentSchema = z.object({
 });
 export type Comment = z.infer<typeof CommentSchema>;
 
+export const CommentAuthorSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(255),
+  avatarUrl: z.string().nullable(),
+  isBot: z.boolean(),
+});
+export type CommentAuthor = z.infer<typeof CommentAuthorSchema>;
+
+export const CommentWithAuthorSchema = CommentSchema.extend({
+  author: CommentAuthorSchema.nullable(),
+});
+export type CommentWithAuthor = z.infer<typeof CommentWithAuthorSchema>;
+
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
   userId: z.string(),

@@ -23,9 +23,11 @@ import { useI18n } from "@/lib/i18n";
 export function TaskLabelsEditor({
   taskId,
   projectId,
+  hideTitle = false,
 }: {
   taskId: string;
   projectId: string | null;
+  hideTitle?: boolean;
 }) {
   const { t } = useI18n();
   const { data: taskLabels = [] } = useTaskLabels(taskId);
@@ -60,10 +62,12 @@ export function TaskLabelsEditor({
 
   return (
     <div>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Tag className="h-3.5 w-3.5" />
-        {t("task.detail.labels")}
-      </h3>
+      {!hideTitle && (
+        <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <Tag className="h-3.5 w-3.5" />
+          {t("task.detail.labels")}
+        </h3>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         {taskLabels.map((label) => (
           <span
@@ -75,9 +79,7 @@ export function TaskLabelsEditor({
             {label.name}
             <button
               type="button"
-              onClick={() =>
-                detach.mutate({ labelId: label.id, taskId })
-              }
+              onClick={() => detach.mutate({ labelId: label.id, taskId })}
               className="opacity-0 transition group-hover:opacity-100"
               aria-label={t("task.detail.removeLabel")}
             >
@@ -117,9 +119,7 @@ export function TaskLabelsEditor({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          del.mutate({ id: label.id, projectId })
-                        }
+                        onClick={() => del.mutate({ id: label.id, projectId })}
                         className="opacity-0 transition group-hover:opacity-100"
                         aria-label={t("task.detail.deleteLabel")}
                       >

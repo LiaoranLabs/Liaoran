@@ -1,5 +1,15 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Bot, Loader2, Play, Plus, Square, Trash2, X, XCircle } from "lucide-react";
+import {
+  Bot,
+  CheckCircle2,
+  Loader2,
+  Play,
+  Plus,
+  Square,
+  Trash2,
+  X,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -11,9 +21,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+} from "@/components/ui/avatar";
 import { useAgents, useStopAgentTask } from "@/hooks/use-agents";
 import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useAreas } from "@/hooks/use-areas";
@@ -74,9 +89,29 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   archived: "task.status.archived",
 };
 
+const STATUS_TONE: Record<TaskStatus, string> = {
+  inbox: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+  next: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
+  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+  reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
+};
+
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
-const TIME_OPTIONS = ["5min", "15min", "30min", "1hr", "2hr", "4hr", "4hr+"] as const;
+const TIME_OPTIONS = [
+  "5min",
+  "15min",
+  "30min",
+  "1hr",
+  "2hr",
+  "4hr",
+  "4hr+",
+] as const;
 const NONE = "__none__";
 
 function toDateInput(value: Task["dueDate"]): string {
@@ -92,23 +127,43 @@ function fromDateInput(value: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function getCommentAuthorInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const source = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
+  const initials = source
+    .map((part) => Array.from(part)[0]?.toLocaleUpperCase())
+    .join("");
+  return initials || "?";
+}
+
 export function TaskDetailDialog() {
   const taskDetailId = useUiStore((s) => s.taskDetailId);
   const closeTaskDetail = useUiStore((s) => s.closeTaskDetail);
 
   return (
-    <Dialog open={!!taskDetailId} onOpenChange={(open) => !open && closeTaskDetail()}>
+    <Dialog
+      open={!!taskDetailId}
+      onOpenChange={(open) => !open && closeTaskDetail()}
+    >
       <DialogContent
-        className="flex h-[85vh] max-h-[85vh] w-full flex-col gap-0 p-0 sm:max-w-2xl"
+        className="flex h-[88vh] max-h-[88vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-[#151617] p-0 sm:max-w-5xl"
         aria-describedby={undefined}
       >
-        {taskDetailId && <TaskDetailBody taskId={taskDetailId} onClose={closeTaskDetail} />}
+        {taskDetailId && (
+          <TaskDetailBody taskId={taskDetailId} onClose={closeTaskDetail} />
+        )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => void }) {
+function TaskDetailBody({
+  taskId,
+  onClose,
+}: {
+  taskId: string;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
   const { data: task, isLoading } = useTask(taskId);
   const update = useUpdateTask();
@@ -131,46 +186,126 @@ function TaskDetailBody({ taskId, onClose }: { taskId: string; onClose: () => vo
     onClose();
   }
 
+  const statusLabel = t(STATUS_LABEL_KEYS[task.status]);
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start gap-2 border-b border-border px-6 py-4 pr-12">
+    <div className="flex h-full min-h-0 flex-col">
+      <DialogTitle className="sr-only">{task.title}</DialogTitle>
+      <div className="border-b border-border bg-[#171819] px-6 py-5 pr-14">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_TONE[task.status]}`}
+          >
+            {statusLabel}
+          </span>
+          {task.kind === "gtd-meta" && (
+            <span className="inline-flex items-center rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-xs font-medium text-violet-300">
+              {t("task.meta.gtdMeta")}
+            </span>
+          )}
+        </div>
         <TaskTitleField task={task} onSave={(title) => patch({ title })} />
       </div>
 
       {task.status === "blocked" && (
-        <div className="mx-6 mt-3 flex items-start gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+        <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
           <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 flex-1">
             <div className="font-medium">{t("task.status.blocked")}</div>
-            <BlockerReasonField task={task} onSave={(blockerReason) => patch({ blockerReason })} />
+            <BlockerReasonField
+              task={task}
+              onSave={(blockerReason) => patch({ blockerReason })}
+            />
           </div>
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-4">
-        <TaskMetaGrid task={task} patch={patch} />
-        <TaskDescriptionField task={task} onSave={(description) => patch({ description })} />
-        <TaskContextsField task={task} onSave={(contexts) => patch({ contexts })} />
-        <TaskChecklistEditor task={task} onSave={(checklist) => patch({ checklist })} />
-        <TaskLabelsEditor taskId={task.id} projectId={task.projectId ?? null} />
-        <TaskDependencies task={task} />
-        <TaskAgentRunPanel task={task} />
-        <TaskCommentsThread taskId={task.id} />
-      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <main className="min-h-0 overflow-y-auto px-6 py-5">
+          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+            <TaskDescriptionField
+              task={task}
+              onSave={(description) => patch({ description })}
+            />
+            <TaskChecklistEditor
+              task={task}
+              onSave={(checklist) => patch({ checklist })}
+            />
+            <TaskDependencies task={task} />
+            <TaskCommentsThread taskId={task.id} />
+          </div>
+        </main>
 
-      <div className="flex items-center justify-end border-t border-border px-6 py-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={handleDelete}
-          disabled={del.isPending}
-        >
-          <Trash2 className="h-4 w-4" />
-          {t("task.delete")}
-        </Button>
+        <aside className="min-h-0 overflow-y-auto border-t border-border bg-[#141516]/80 px-5 py-5 lg:border-l lg:border-t-0">
+          <div className="flex flex-col gap-5">
+            <SidebarSection title={t("task.detail.organize")}>
+              <TaskMetaGrid task={task} patch={patch} />
+            </SidebarSection>
+            <SidebarSection title={t("task.detail.contexts")}>
+              <TaskContextsField
+                task={task}
+                onSave={(contexts) => patch({ contexts })}
+                compact
+              />
+            </SidebarSection>
+            <SidebarSection title={t("task.detail.labels")}>
+              <TaskLabelsEditor
+                taskId={task.id}
+                projectId={task.projectId ?? null}
+                hideTitle
+              />
+            </SidebarSection>
+            <TaskAgentRunPanel task={task} />
+            <div className="border-t border-border pt-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start text-muted-foreground hover:text-destructive"
+                onClick={handleDelete}
+                disabled={del.isPending}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("task.delete")}
+              </Button>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
+  );
+}
+
+function SectionHeader({
+  title,
+  children,
+}: {
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+function SidebarSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {title}
+      </h3>
+      {children}
+    </section>
   );
 }
 
@@ -213,7 +348,7 @@ function TaskTitleField({
             setEditing(false);
           }
         }}
-        className="text-base font-semibold"
+        className="text-xl font-semibold tracking-[-0.02em]"
       />
     );
   }
@@ -222,7 +357,7 @@ function TaskTitleField({
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className="flex-1 text-left text-base font-semibold leading-tight hover:text-foreground"
+      className="block w-full text-left text-xl font-semibold leading-tight tracking-[-0.02em] text-foreground hover:text-foreground/90"
     >
       {task.title}
     </button>
@@ -251,10 +386,8 @@ function TaskDescriptionField({
   }
 
   return (
-    <div>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("task.detail.description")}
-      </h3>
+    <section className="rounded-xl border border-border bg-card/30 p-4">
+      <SectionHeader title={t("task.detail.description")} />
       {editing ? (
         <div className="flex flex-col gap-2">
           <Textarea
@@ -282,20 +415,32 @@ function TaskDescriptionField({
       ) : (
         <div
           onClick={() => setEditing(true)}
-          className="cursor-text rounded-md border border-border bg-muted/20 p-3 text-sm hover:bg-accent/40"
+          className="min-h-28 cursor-text rounded-lg border border-border bg-background/70 p-4 text-sm leading-6 hover:bg-accent/30"
         >
           {task.description ? (
-            <MarkdownViewer content={task.description} className="break-words" compact />
+            <MarkdownViewer
+              content={task.description}
+              className="break-words"
+              compact
+            />
           ) : (
-            <p className="text-muted-foreground">{t("task.detail.noDescription")}</p>
+            <p className="text-muted-foreground">
+              {t("task.detail.noDescription")}
+            </p>
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
-function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>) => void }) {
+function TaskMetaGrid({
+  task,
+  patch,
+}: {
+  task: Task;
+  patch: (body: Partial<Task>) => void;
+}) {
   const { data: projects = [] } = useProjects();
   const { data: areas = [] } = useAreas();
   const { data: sections = [] } = useSections(task.projectId ?? null);
@@ -312,10 +457,7 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
   // the options so the trigger shows their name instead of a raw id.
   const assigneeOptions = useMemo(() => {
     const base = agents.map((a) => ({ value: a.id, label: a.name }));
-    if (
-      task.assigneeId &&
-      !base.some((o) => o.value === task.assigneeId)
-    ) {
+    if (task.assigneeId && !base.some((o) => o.value === task.assigneeId)) {
       const current = allAgents.find((a) => a.id === task.assigneeId);
       if (current) base.push({ value: current.id, label: current.name });
     }
@@ -323,32 +465,52 @@ function TaskMetaGrid({ task, patch }: { task: Task; patch: (body: Partial<Task>
   }, [agents, allAgents, task.assigneeId]);
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <MetaSelect
         labelKey="task.detail.status"
         value={task.status}
         onChange={(v) => patch({ status: v as TaskStatus })}
-        options={STATUS_OPTIONS.map((s) => ({ value: s, labelKey: STATUS_LABEL_KEYS[s] }))}
+        options={STATUS_OPTIONS.map((s) => ({
+          value: s,
+          labelKey: STATUS_LABEL_KEYS[s],
+        }))}
       />
       <MetaSelect
         labelKey="task.detail.priority"
         value={task.priority ?? null}
-        onChange={(v) => patch({ priority: v === null ? null : (v as Task["priority"]) })}
-        options={PRIORITY_OPTIONS.map((p) => ({ value: p, labelKey: `task.priority.${p}` as TranslationKey }))}
+        onChange={(v) =>
+          patch({ priority: v === null ? null : (v as Task["priority"]) })
+        }
+        options={PRIORITY_OPTIONS.map((p) => ({
+          value: p,
+          labelKey: `task.priority.${p}` as TranslationKey,
+        }))}
         nullable
       />
       <MetaSelect
         labelKey="task.detail.energy"
         value={task.energyLevel ?? null}
-        onChange={(v) => patch({ energyLevel: v === null ? null : (v as Task["energyLevel"]) })}
-        options={ENERGY_OPTIONS.map((e) => ({ value: e, labelKey: `task.energy.${e}` as TranslationKey }))}
+        onChange={(v) =>
+          patch({ energyLevel: v === null ? null : (v as Task["energyLevel"]) })
+        }
+        options={ENERGY_OPTIONS.map((e) => ({
+          value: e,
+          labelKey: `task.energy.${e}` as TranslationKey,
+        }))}
         nullable
       />
       <MetaSelect
         labelKey="task.detail.timeEstimate"
         value={task.timeEstimate ?? null}
-        onChange={(v) => patch({ timeEstimate: v === null ? null : (v as Task["timeEstimate"]) })}
-        options={TIME_OPTIONS.map((tm) => ({ value: tm, labelKey: `task.time.${tm}` as TranslationKey }))}
+        onChange={(v) =>
+          patch({
+            timeEstimate: v === null ? null : (v as Task["timeEstimate"]),
+          })
+        }
+        options={TIME_OPTIONS.map((tm) => ({
+          value: tm,
+          labelKey: `task.time.${tm}` as TranslationKey,
+        }))}
         nullable
       />
       <DateField
@@ -413,7 +575,7 @@ function MetaSelect({
   const selected = value ?? NONE;
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
       <Select
@@ -421,11 +583,13 @@ function MetaSelect({
         onValueChange={(v) => onChange(v === NONE ? null : v)}
         disabled={disabled}
       >
-        <SelectTrigger className="h-8 text-sm">
+        <SelectTrigger className="h-9 text-sm">
           <SelectValue placeholder={t("task.detail.none")} />
         </SelectTrigger>
         <SelectContent>
-          {nullable && <SelectItem value={NONE}>{t("task.detail.none")}</SelectItem>}
+          {nullable && (
+            <SelectItem value={NONE}>{t("task.detail.none")}</SelectItem>
+          )}
           {options.map((opt) => (
             <SelectItem key={opt.value} value={opt.value}>
               {opt.labelKey ? t(opt.labelKey) : opt.label}
@@ -449,14 +613,14 @@ function DateField({
   const { t } = useI18n();
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-muted-foreground">
+      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
       <Input
         type="date"
         value={toDateInput(value)}
         onChange={(e) => onChange(fromDateInput(e.target.value))}
-        className="h-8 text-sm"
+        className="h-9 text-sm"
       />
     </div>
   );
@@ -465,9 +629,11 @@ function DateField({
 function TaskContextsField({
   task,
   onSave,
+  compact = false,
 }: {
   task: Task;
   onSave: (contexts: string[]) => void;
+  compact?: boolean;
 }) {
   const { t } = useI18n();
   const contexts = useMemo(() => parseContexts(task.contexts), [task.contexts]);
@@ -487,9 +653,7 @@ function TaskContextsField({
 
   return (
     <div>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("task.detail.contexts")}
-      </h3>
+      {!compact && <SectionHeader title={t("task.detail.contexts")} />}
       <div className="flex flex-wrap items-center gap-1.5">
         {contexts.map((c) => (
           <span
@@ -549,15 +713,23 @@ function TaskChecklistEditor({
   }, [items]);
 
   const doneCount = items.filter((i) => i.isCompleted).length;
+  const allDone = items.length > 0 && doneCount === items.length;
 
   function toggle(id: string) {
-    onSave(items.map((i) => (i.id === id ? { ...i, isCompleted: !i.isCompleted } : i)));
+    onSave(
+      items.map((i) =>
+        i.id === id ? { ...i, isCompleted: !i.isCompleted } : i,
+      ),
+    );
   }
 
   function addItem() {
     const text = newText.trim();
     if (!text) return;
-    onSave([...items, { id: crypto.randomUUID(), title: text, isCompleted: false }]);
+    onSave([
+      ...items,
+      { id: crypto.randomUUID(), title: text, isCompleted: false },
+    ]);
     setNewText("");
     setTimeout(() => inputRef.current?.focus(), 0);
   }
@@ -567,7 +739,10 @@ function TaskChecklistEditor({
   }
 
   function commitEdit() {
-    const { updatedItems, nextState } = applyChecklistItemEdit(items, editState);
+    const { updatedItems, nextState } = applyChecklistItemEdit(
+      items,
+      editState,
+    );
     if (updatedItems) onSave(updatedItems);
     setEditState(nextState);
   }
@@ -578,15 +753,15 @@ function TaskChecklistEditor({
   }
 
   return (
-    <div>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("task.detail.checklist")}
+    <section className="rounded-xl border border-border bg-card/30 p-4">
+      <SectionHeader title={t("task.detail.checklist")}>
         {items.length > 0 && (
-          <span className="normal-case text-[11px] font-normal text-muted-foreground/80">
+          <span className="inline-flex items-center gap-1 normal-case text-[11px] font-normal text-muted-foreground/80">
+            {allDone && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
             {doneCount}/{items.length}
           </span>
         )}
-      </h3>
+      </SectionHeader>
       {items.length > 0 && (
         <div className="mb-2 h-1 overflow-hidden rounded-full bg-muted">
           <div
@@ -599,7 +774,10 @@ function TaskChecklistEditor({
         {items.map((item) => {
           const isEditing = editState.editingItemId === item.id;
           return (
-            <div key={item.id} className="group flex items-start gap-2 rounded px-1 py-1 hover:bg-accent/30">
+            <div
+              key={item.id}
+              className="group flex items-start gap-2 rounded px-1 py-1 hover:bg-accent/30"
+            >
               <Checkbox
                 checked={item.isCompleted}
                 onChange={() => toggle(item.id)}
@@ -664,7 +842,7 @@ function TaskChecklistEditor({
           />
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -717,32 +895,70 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
   }
 
   return (
-    <div>
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("task.detail.comments")}
-      </h3>
+    <section className="rounded-xl border border-border bg-card/30 p-4">
+      <SectionHeader title={t("task.detail.comments")} />
       <div className="flex flex-col gap-2">
         {comments.length === 0 ? (
-          <p className="text-xs text-muted-foreground">{t("task.detail.noComments")}</p>
+          <p className="text-xs text-muted-foreground">
+            {t("task.detail.noComments")}
+          </p>
         ) : (
-          comments.map((c) => (
-            <div key={c.id} className="group rounded-md border border-border bg-muted/10 px-3 py-2 text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <MarkdownViewer content={c.text} compact className="break-words" />
-                <button
-                  type="button"
-                  onClick={() => del.mutate(c.id)}
-                  className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
-                  aria-label={t("task.delete")}
-                >
-                  <X className="h-3 w-3" />
-                </button>
+          comments.map((c) => {
+            const authorName =
+              c.author?.name?.trim() || t("task.detail.unknownAuthor");
+            const authorInitials = getCommentAuthorInitials(authorName);
+
+            return (
+              <div
+                key={c.id}
+                className="group rounded-md border border-border bg-muted/10 px-3 py-2 text-sm"
+              >
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Avatar size="sm" className="border border-border/70">
+                      {c.author?.avatarUrl ? (
+                        <AvatarImage
+                          src={c.author.avatarUrl}
+                          alt={authorName}
+                        />
+                      ) : null}
+                      <AvatarFallback className="bg-background text-[10px] font-semibold uppercase text-muted-foreground">
+                        {authorInitials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap leading-none">
+                        <span className="truncate text-xs font-medium text-foreground">
+                          {authorName}
+                        </span>
+                        {c.author?.isBot ? (
+                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-blue-300">
+                            {t("task.detail.botAuthor")}
+                          </span>
+                        ) : null}
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          · {new Date(c.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => del.mutate(c.id)}
+                    className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
+                    aria-label={t("task.delete")}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+                <MarkdownViewer
+                  content={c.text}
+                  compact
+                  className="break-words"
+                />
               </div>
-              <div className="mt-1 text-[10px] text-muted-foreground">
-                {new Date(c.createdAt).toLocaleString()}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
         <Textarea
           value={text}
@@ -758,12 +974,16 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
           className="text-sm"
         />
         <div className="flex justify-end">
-          <Button size="sm" onClick={submit} disabled={!text.trim() || create.isPending}>
+          <Button
+            size="sm"
+            onClick={submit}
+            disabled={!text.trim() || create.isPending}
+          >
             {t("task.detail.post")}
           </Button>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -794,17 +1014,14 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
   function handleAsk() {
     setError(null);
     ask.mutate(task.id, {
-      onError: (err) => setError(err instanceof Error ? err.message : String(err)),
+      onError: (err) =>
+        setError(err instanceof Error ? err.message : String(err)),
     });
   }
 
   return (
-    <div>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Bot className="h-3.5 w-3.5" />
-        {t("task.detail.askAi.title")}
-      </h3>
-      <div className="space-y-2 rounded-md border border-border bg-muted/10 p-3">
+    <SidebarSection title={t("task.detail.askAi.title")}>
+      <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-sm font-medium">
@@ -842,7 +1059,7 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
           ))}
         </div>
       )}
-    </div>
+    </SidebarSection>
   );
 }
 
@@ -894,7 +1111,9 @@ function CoachRunRowView({
           size="icon-xs"
           variant="ghost"
           title={t("task.detail.run.stop")}
-          onClick={() => stop.mutate({ agentTaskId: row.id, taskId: row.taskId })}
+          onClick={() =>
+            stop.mutate({ agentTaskId: row.id, taskId: row.taskId })
+          }
           disabled={stop.isPending}
         >
           <Square className="h-3 w-3" />
@@ -903,4 +1122,3 @@ function CoachRunRowView({
     </div>
   );
 }
-
