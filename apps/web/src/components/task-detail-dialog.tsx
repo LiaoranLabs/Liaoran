@@ -55,6 +55,7 @@ import { useUiStore } from "@/stores/ui";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  parseContexts,
   parseChecklist,
   startChecklistItemEdit,
   syncChecklistItemEdit,
@@ -220,6 +221,7 @@ function TaskDetailBody({
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
         <main className="min-h-0 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
+            <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
@@ -270,6 +272,106 @@ function TaskDetailBody({
         </aside>
       </div>
     </div>
+  );
+}
+
+function TaskGtdClarityPanel({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: projects = [] } = useProjects();
+  const { data: agents = [] } = useAgents();
+  const contexts = useMemo(() => parseContexts(task.contexts), [task.contexts]);
+  const projectName = projects.find((p) => p.id === task.projectId)?.name;
+  const assigneeName = agents.find((a) => a.id === task.assigneeId)?.name;
+  const hasOutcome = !!task.description?.trim();
+  const hasContext = contexts.length > 0;
+  const needsClarify = task.status === "inbox" || !hasOutcome || !hasContext;
+
+  const items = [
+    {
+      key: "status",
+      label: t("task.detail.clarity.status"),
+      value: t(STATUS_LABEL_KEYS[task.status]),
+      isReady: task.status !== "inbox",
+    },
+    {
+      key: "outcome",
+      label: t("task.detail.clarity.outcome"),
+      value: hasOutcome
+        ? t("task.detail.clarity.outcomeReady")
+        : t("task.detail.clarity.outcomeMissing"),
+      isReady: hasOutcome,
+    },
+    {
+      key: "context",
+      label: t("task.detail.clarity.context"),
+      value: hasContext
+        ? contexts.join(", ")
+        : t("task.detail.clarity.contextMissing"),
+      isReady: hasContext,
+    },
+    {
+      key: "project",
+      label: t("task.detail.clarity.project"),
+      value: projectName ?? t("task.detail.clarity.projectMissing"),
+      isReady: !!projectName,
+    },
+    {
+      key: "owner",
+      label: t("task.detail.clarity.owner"),
+      value: assigneeName ?? t("task.detail.clarity.ownerMissing"),
+      isReady: !!assigneeName,
+    },
+  ];
+
+  return (
+    <section
+      className={`rounded-xl border p-4 ${
+        needsClarify
+          ? "border-amber-500/25 bg-amber-500/5"
+          : "border-emerald-500/25 bg-emerald-500/5"
+      }`}
+    >
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {t("task.detail.clarity.title")}
+          </div>
+          <div className="mt-1 flex items-center gap-2 text-sm font-medium">
+            {needsClarify ? (
+              <XCircle className="h-4 w-4 text-amber-400" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+            )}
+            {needsClarify
+              ? t("task.detail.clarity.needsClarify")
+              : t("task.detail.clarity.ready")}
+          </div>
+        </div>
+        <p className="max-w-md text-xs leading-5 text-muted-foreground sm:text-right">
+          {t("task.detail.clarity.help")}
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className="rounded-lg border border-border/70 bg-background/40 px-3 py-2"
+          >
+            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+              {item.isReady ? (
+                <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+              ) : (
+                <XCircle className="h-3 w-3 text-amber-400" />
+              )}
+              {item.label}
+            </div>
+            <div className="truncate text-xs text-foreground" title={item.value}>
+              {item.value}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -958,6 +1060,9 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
           <div className="min-w-0">
             <div className="text-sm font-medium">
               {coach?.name ?? t("task.detail.askAi.fallbackName")}
+            </div>
+            <div className="mt-1 text-xs leading-5 text-muted-foreground">
+              {t("task.detail.askAi.description")}
             </div>
             <div className="text-xs text-muted-foreground">
               {isBound
