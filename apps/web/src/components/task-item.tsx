@@ -87,6 +87,7 @@ export function TaskItem({ task }: { task: Task }) {
   const status = task.status as TaskStatus;
   const currentLabelKey = STATUS_LABEL_KEYS[status];
   const statusTone = STATUS_TONE[status];
+  const isDone = status === "done";
 
   // GTD meta-tasks (created by the per-task Ask AI flow) carry kind=
   // "gtd-meta". Surface that with a small badge in the row.
@@ -112,12 +113,28 @@ export function TaskItem({ task }: { task: Task }) {
       <button
         onClick={(e) => {
           stop(e);
-          update.mutate({ taskId: task.id, status: "done" });
+          update.mutate({
+            taskId: task.id,
+            status: isDone ? "next" : "done",
+          });
         }}
-        className="group mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-muted-foreground/40 hover:border-primary"
-        title={t("task.markDone")}
+        className={cn(
+          "group mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+          isDone
+            ? "border-emerald-500 bg-emerald-500 hover:bg-emerald-500/90"
+            : "border-muted-foreground/40 hover:border-primary",
+        )}
+        title={isDone ? t("task.markUndone") : t("task.markDone")}
       >
-        <Check className="h-3 w-3 text-primary opacity-0 transition-opacity group-hover:opacity-100" />
+        <Check
+          className={cn(
+            "h-3 w-3 transition-opacity",
+            isDone
+              ? "text-white opacity-100"
+              : "text-primary opacity-0 group-hover:opacity-100",
+          )}
+          strokeWidth={isDone ? 3 : 2}
+        />
       </button>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm font-medium">

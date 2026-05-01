@@ -293,6 +293,7 @@ export const zhCN: TranslationDictionary = {
 
   "task.delete": "删除",
   "task.markDone": "标记完成",
+  "task.markUndone": "取消完成",
   "task.meta.gtdMeta": "GTD 元任务",
   "task.statusChanged": "状态已更新",
   "task.moveTo": "移动到",

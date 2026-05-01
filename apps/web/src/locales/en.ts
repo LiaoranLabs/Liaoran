@@ -293,6 +293,7 @@ export const en: TranslationDictionary = {
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",
+  "task.markUndone": "Mark not done",
   "task.meta.gtdMeta": "GTD meta",
   "task.statusChanged": "Status updated",
   "task.moveTo": "Move to",
