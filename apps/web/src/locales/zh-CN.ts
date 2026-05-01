@@ -14,6 +14,7 @@ export const zhCN: TranslationDictionary = {
   "header.settings": "设置",
 
   "sidebar.inbox": "收件箱",
+  "sidebar.onboarding": "开始 GTD",
   "sidebar.today": "今天",
   "sidebar.search": "搜索",
   "sidebar.filters": "筛选器",
@@ -126,6 +127,36 @@ export const zhCN: TranslationDictionary = {
   "auth.signInError": "登录失败。请检查邮箱和密码。",
   "auth.signUpError": "注册失败。请尝试其他邮箱。",
 
+  "login.logoAlt": "Liaoran 标志",
+  "login.title": "清空大脑，然后交给智能体",
+  "login.subtitle": "捕获工作，澄清下一步行动，再把合适的任务交给智能体。",
+  "login.namePlaceholder": "你的名字",
+  "login.continue": "进入 Liaoran",
+  "login.signingIn": "进入中…",
+  "login.failed": "无法启动本地会话。",
+
+  "onboarding.kicker": "开始使用",
+  "onboarding.title": "建立可信的工作循环",
+  "onboarding.subtitle":
+    "Liaoran 从一个安静的 GTD 系统开始：捕获一切，澄清下一步行动，用可信列表聚焦，再把范围清楚的工作交给智能体。",
+  "onboarding.primaryCta": "从收件箱开始",
+  "onboarding.secondaryCta": "查看筛选器",
+  "onboarding.next.title": "第一个有用动作",
+  "onboarding.next.description":
+    "进入收件箱，捕获一件真实占据你注意力的事情；准备好之后，再用 GTD 教练澄清它。你随时可以从侧边栏跳过或回到此页。",
+  "onboarding.flow.kicker": "GTD 入口",
+  "onboarding.flow.title": "先把工作从大脑里拿出来",
+  "onboarding.flow.description":
+    "收件箱刻意保持低摩擦：先收集一切，再用教练和筛选器把原始捕获变成可信的行动系统。",
+  "onboarding.loop.capture.title": "捕获",
+  "onboarding.loop.capture.body": "快速放下想法，避免它们变成脑内负担。",
+  "onboarding.loop.clarify.title": "澄清",
+  "onboarding.loop.clarify.body": "判断每一项是下一步行动、项目、参考资料，还是将来再说。",
+  "onboarding.loop.focus.title": "聚焦",
+  "onboarding.loop.focus.body": "通过今天、标签和筛选器，在正确时间看到正确承诺。",
+  "onboarding.loop.delegate.title": "委托",
+  "onboarding.loop.delegate.body": "当目标和上下文足够清晰后，把合适的工作交给智能体。",
+
   "settings.title": "设置",
   "settings.account": "账户",
   "settings.appearance": "外观",
@@ -208,12 +239,18 @@ export const zhCN: TranslationDictionary = {
   "provider.failedToConnect": "连接失败：",
 
   "inbox.title": "收件箱",
+  "inbox.subtitle": "先把所有事情捕获到这里。离开大脑之后，再慢慢澄清。",
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
+  "inbox.empty.title": "收件箱已清空",
+  "inbox.empty.description":
+    "当某件事占据你的注意力，先把它捕获到这里，不急着分类。之后 Liaoran 会帮你澄清下一步行动。",
+  "inbox.empty.hint": "随时按 N 捕获新事项。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
-  "inbox.coach.title": "用 GTD 教练处理收件箱",
+  "inbox.coach.kicker": "下一步最佳行动",
+  "inbox.coach.title": "用 GTD 教练澄清",
   "inbox.coach.description":
-    "让 GTD 教练陪你逐条清空收件箱:澄清、组织、归到正确的项目或领域。",
-  "inbox.coach.cta": "请 GTD 教练",
+    "让教练逐条处理收件箱：确定下一步行动，归入项目，并识别哪些任务适合交给智能体。",
+  "inbox.coach.cta": "澄清收件箱",
   "inbox.coach.starting": "启动中…",
 
   "today.title": "今天",

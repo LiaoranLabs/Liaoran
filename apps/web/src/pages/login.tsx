@@ -45,7 +45,7 @@ export default function LoginPage() {
       }
     }
 
-    navigate("/projects");
+    navigate("/onboarding");
   }
 
   return (

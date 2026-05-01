@@ -15,4 +15,16 @@ describe("i18n", () => {
     expect(translate("en", "projects.title")).toBe("Projects");
     expect(translate("zh-CN", "projects.title")).toBe("项目");
   });
+
+  it("translates the local login screen instead of exposing message keys", () => {
+    expect(translate("en", "login.title")).toBe("Clear your mind, then delegate");
+    expect(translate("en", "login.continue")).toBe("Enter Liaoran");
+    expect(translate("zh-CN", "login.title")).toBe("清空大脑，然后交给智能体");
+  });
+
+  it("translates the GTD-first inbox onboarding copy", () => {
+    expect(translate("en", "onboarding.flow.title")).toBe("Start by getting work out of your head");
+    expect(translate("en", "inbox.coach.cta")).toBe("Clarify inbox");
+    expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("委托");
+  });
 });

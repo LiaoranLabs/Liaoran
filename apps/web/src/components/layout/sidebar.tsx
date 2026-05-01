@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Inbox,
   ListTodo,
+  Map,
   Plus,
   Search,
   Settings,
@@ -439,6 +440,16 @@ export function Sidebar() {
       </ScrollArea>
 
       <div className="border-t border-border p-2">
+        <Link
+          to="/onboarding"
+          className={cn(
+            "mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50",
+            pathname === "/onboarding" && "bg-accent text-foreground",
+          )}
+        >
+          <Map className="h-4 w-4" />
+          {t("sidebar.onboarding")}
+        </Link>
         <Link
           to="/settings"
           className={cn(

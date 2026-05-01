@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/layout/app-shell";
 import LoginPage from "./pages/login";
 import InboxPage from "./pages/inbox";
+import OnboardingPage from "./pages/onboarding";
 import TodayPage from "./pages/today";
 import FiltersPage from "./pages/filters";
 import FilterDetailPage from "./pages/filter-detail";
@@ -42,6 +43,7 @@ createRoot(document.getElementById("root")!).render(
             </Route>
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
+                <Route path="/onboarding" element={<OnboardingPage />} />
                 <Route path="/inbox" element={<InboxPage />} />
                 <Route path="/today" element={<TodayPage />} />
                 <Route path="/filters" element={<FiltersPage />} />

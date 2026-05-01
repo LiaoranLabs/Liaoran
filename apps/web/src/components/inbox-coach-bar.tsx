@@ -1,4 +1,4 @@
-import { Sparkles, Loader2 } from "lucide-react";
+import { Sparkles, Loader2, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProcessInbox } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -24,22 +24,32 @@ export function InboxCoachBar() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card/40 px-4 py-3">
-      <div className="flex items-center gap-3">
-        <div className="flex flex-1 flex-col gap-0.5">
+    <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex flex-1 flex-col gap-1">
+          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-primary">
+            {t("inbox.coach.kicker")}
+          </div>
           <div className="flex items-center gap-2 text-sm font-medium">
             <Sparkles className="h-4 w-4 text-primary" />
             {t("inbox.coach.title")}
           </div>
-          <p className="text-xs text-muted-foreground">{t("inbox.coach.description")}</p>
+          <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
+            {t("inbox.coach.description")}
+          </p>
         </div>
         <Button
           type="button"
           size="sm"
           onClick={start}
           disabled={process.isPending}
+          className="shrink-0"
         >
-          {process.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
+          {process.isPending ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <ArrowRight className="h-3 w-3" />
+          )}
           {process.isPending ? t("inbox.coach.starting") : t("inbox.coach.cta")}
         </Button>
       </div>

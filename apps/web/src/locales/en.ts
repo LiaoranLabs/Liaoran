@@ -14,6 +14,7 @@ export const en: TranslationDictionary = {
   "header.settings": "Settings",
 
   "sidebar.inbox": "Inbox",
+  "sidebar.onboarding": "Start GTD",
   "sidebar.today": "Today",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
@@ -126,6 +127,36 @@ export const en: TranslationDictionary = {
   "auth.signInError": "Sign in failed. Check your email and password.",
   "auth.signUpError": "Sign up failed. Try a different email.",
 
+  "login.logoAlt": "Liaoran logo",
+  "login.title": "Clear your mind, then delegate",
+  "login.subtitle": "Capture work, clarify the next action, and hand off the right tasks to agents.",
+  "login.namePlaceholder": "Your name",
+  "login.continue": "Enter Liaoran",
+  "login.signingIn": "Entering…",
+  "login.failed": "Could not start your local session.",
+
+  "onboarding.kicker": "Getting started",
+  "onboarding.title": "Build your trusted work loop",
+  "onboarding.subtitle":
+    "Liaoran starts as a quiet GTD system: capture everything, clarify the next action, focus with trusted lists, then delegate well-scoped work to agents.",
+  "onboarding.primaryCta": "Start in Inbox",
+  "onboarding.secondaryCta": "View filters",
+  "onboarding.next.title": "Your first useful action",
+  "onboarding.next.description":
+    "Go to Inbox, capture one real thing that is on your mind, then use the GTD Coach when you are ready to clarify it. You can skip this page anytime from the sidebar.",
+  "onboarding.flow.kicker": "GTD entry point",
+  "onboarding.flow.title": "Start by getting work out of your head",
+  "onboarding.flow.description":
+    "The inbox is intentionally low-friction: collect everything first, then use the coach and filters to turn raw captures into a trusted action system.",
+  "onboarding.loop.capture.title": "Capture",
+  "onboarding.loop.capture.body": "Drop thoughts here quickly before they become mental clutter.",
+  "onboarding.loop.clarify.title": "Clarify",
+  "onboarding.loop.clarify.body": "Decide whether each item is a next action, project, reference, or someday item.",
+  "onboarding.loop.focus.title": "Focus",
+  "onboarding.loop.focus.body": "Use Today, labels, and filters to see the right commitments at the right time.",
+  "onboarding.loop.delegate.title": "Delegate",
+  "onboarding.loop.delegate.body": "Hand well-scoped work to agents once the outcome and context are clear.",
+
   "settings.title": "Settings",
   "settings.account": "Account",
   "settings.appearance": "Appearance",
@@ -208,12 +239,18 @@ export const en: TranslationDictionary = {
   "provider.failedToConnect": "Failed to connect to",
 
   "inbox.title": "Inbox",
+  "inbox.subtitle": "Capture everything here first. Clarify it only after it is out of your head.",
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
+  "inbox.empty.title": "Your inbox is clear",
+  "inbox.empty.description":
+    "When something grabs your attention, capture it here without organizing it yet. Liaoran will help you clarify the next action afterward.",
+  "inbox.empty.hint": "Press N anytime to capture a new item.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
-  "inbox.coach.title": "Process with GTD Coach",
+  "inbox.coach.kicker": "Next best action",
+  "inbox.coach.title": "Clarify with GTD Coach",
   "inbox.coach.description":
-    "Walk through every captured item with your GTD Coach: clarify, organize, and route it to the right project or area.",
-  "inbox.coach.cta": "Ask GTD Coach",
+    "Let the coach walk the inbox item by item: choose next actions, route projects, and identify what is ready for agent delegation.",
+  "inbox.coach.cta": "Clarify inbox",
   "inbox.coach.starting": "Starting…",
 
   "today.title": "Today",

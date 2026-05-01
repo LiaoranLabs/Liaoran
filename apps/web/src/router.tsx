@@ -36,7 +36,7 @@ function GuestRoute() {
   const { data: session, isPending } = useSession();
 
   if (isPending) return <LoadingScreen />;
-  if (session) return <Navigate to="/projects" replace />;
+  if (session) return <Navigate to="/onboarding" replace />;
 
   return <Outlet />;
 }
