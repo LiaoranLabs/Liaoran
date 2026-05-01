@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/tooltip";
 import { signOut, useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
-import { posthog } from "@/lib/posthog";
+import { resetPostHog } from "@/lib/posthog";
 import { AlertTriangle, Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
@@ -25,6 +25,15 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const { locale, localeLabels, locales, setLocale, t } = useI18n();
   const location = useLocation();
+
+  async function handleSignOut() {
+    try {
+      await signOut();
+      await resetPostHog();
+    } finally {
+      window.location.assign("/login");
+    }
+  }
 
   return (
     <header
@@ -95,9 +104,7 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() =>
-                signOut().then(() => { posthog.reset(); window.location.assign("/login"); })
-              }
+              onClick={() => void handleSignOut()}
             >
               <LogOut className="h-4 w-4" />
               {t("header.signOut")}

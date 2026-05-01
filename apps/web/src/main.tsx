@@ -1,20 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { AppShell } from "./components/layout/app-shell";
-import LoginPage from "./pages/login";
-import InboxPage from "./pages/inbox";
-import OnboardingPage from "./pages/onboarding";
-import TodayPage from "./pages/today";
-import FiltersPage from "./pages/filters";
-import FilterDetailPage from "./pages/filter-detail";
-import LabelDetailPage from "./pages/label-detail";
-import AgentPage from "./pages/agent";
-import ProjectsPage from "./pages/projects";
-import ProjectDetailPage from "./pages/project-detail";
-import ProjectSettingsPage from "./pages/project-settings";
-import SettingsPage from "./pages/settings";
 
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
@@ -22,6 +9,30 @@ import { I18nProvider } from "./lib/i18n";
 import "./styles/globals.css";
 
 initPostHog();
+
+const AppShell = lazy(() =>
+  import("./components/layout/app-shell").then((module) => ({ default: module.AppShell }))
+);
+const LoginPage = lazy(() => import("./pages/login"));
+const InboxPage = lazy(() => import("./pages/inbox"));
+const OnboardingPage = lazy(() => import("./pages/onboarding"));
+const TodayPage = lazy(() => import("./pages/today"));
+const FiltersPage = lazy(() => import("./pages/filters"));
+const FilterDetailPage = lazy(() => import("./pages/filter-detail"));
+const LabelDetailPage = lazy(() => import("./pages/label-detail"));
+const AgentPage = lazy(() => import("./pages/agent"));
+const ProjectsPage = lazy(() => import("./pages/projects"));
+const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
+const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
+const SettingsPage = lazy(() => import("./pages/settings"));
+
+function RouteFallback() {
+  return (
+    <div className="flex h-screen items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,27 +48,29 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <BrowserRouter>
-          <Routes>
-            <Route element={<GuestRoute />}>
-              <Route path="/login" element={<LoginPage />} />
-            </Route>
-            <Route element={<ProtectedRoute />}>
-              <Route element={<AppShell />}>
-                <Route path="/onboarding" element={<OnboardingPage />} />
-                <Route path="/inbox" element={<InboxPage />} />
-                <Route path="/today" element={<TodayPage />} />
-                <Route path="/filters" element={<FiltersPage />} />
-                <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
-                <Route path="/labels/:labelName" element={<LabelDetailPage />} />
-                <Route path="/agents/:agentId" element={<AgentPage />} />
-                <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route element={<GuestRoute />}>
+                <Route path="/login" element={<LoginPage />} />
               </Route>
-            </Route>
-            <Route path="*" element={<Navigate to="/inbox" replace />} />
-          </Routes>
+              <Route element={<ProtectedRoute />}>
+                <Route element={<AppShell />}>
+                  <Route path="/onboarding" element={<OnboardingPage />} />
+                  <Route path="/inbox" element={<InboxPage />} />
+                  <Route path="/today" element={<TodayPage />} />
+                  <Route path="/filters" element={<FiltersPage />} />
+                  <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
+                  <Route path="/labels/:labelName" element={<LabelDetailPage />} />
+                  <Route path="/agents/:agentId" element={<AgentPage />} />
+                  <Route path="/projects" element={<ProjectsPage />} />
+                  <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                  <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                </Route>
+              </Route>
+              <Route path="*" element={<Navigate to="/inbox" replace />} />
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </I18nProvider>
     </QueryClientProvider>

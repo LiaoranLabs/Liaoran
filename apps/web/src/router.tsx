@@ -1,6 +1,6 @@
 import { useSession } from "@/lib/auth";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
-import { posthog } from "@/lib/posthog";
+import { identifyPostHogUser } from "@/lib/posthog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
@@ -22,7 +22,7 @@ function ProtectedRoute() {
 
   useEffect(() => {
     if (session?.user) {
-      posthog.identify(session.user.id, {
+      void identifyPostHogUser(session.user.id, {
         name: session.user.name,
       });
     }
