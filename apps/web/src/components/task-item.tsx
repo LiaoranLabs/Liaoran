@@ -128,7 +128,7 @@ export function TaskItem({ task }: { task: Task }) {
             className={cn(
               "truncate",
               isDone &&
-                "line-through decoration-foreground/70 decoration-2",
+                "line-through decoration-foreground/40 decoration-1",
             )}
           >
             {task.title}
