@@ -1,8 +1,9 @@
 import { useSession } from "@/lib/auth";
+import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { posthog } from "@/lib/posthog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect } from "react";
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet, useLocation } from "react-router";
 
 function LoadingScreen() {
   return (
@@ -17,6 +18,7 @@ function LoadingScreen() {
 
 function ProtectedRoute() {
   const { data: session, isPending } = useSession();
+  const location = useLocation();
 
   useEffect(() => {
     if (session?.user) {
@@ -27,16 +29,25 @@ function ProtectedRoute() {
   }, [session?.user?.id]);
 
   if (isPending) return <LoadingScreen />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ redirectTo: getRequestedPath(location.pathname, location.search, location.hash) }}
+      />
+    );
+  }
 
   return <Outlet />;
 }
 
 function GuestRoute() {
   const { data: session, isPending } = useSession();
+  const location = useLocation();
 
   if (isPending) return <LoadingScreen />;
-  if (session) return <Navigate to="/onboarding" replace />;
+  if (session) return <Navigate to={getPostAuthDestination(location.state)} replace />;
 
   return <Outlet />;
 }

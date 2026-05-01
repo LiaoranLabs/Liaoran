@@ -1,16 +1,18 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signIn, signUp } from "@/lib/auth";
+import { getPostAuthDestination } from "@/lib/auth-redirect";
 import { useI18n } from "@/lib/i18n";
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useI18n();
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
@@ -45,7 +47,7 @@ export default function LoginPage() {
       }
     }
 
-    navigate("/onboarding");
+    navigate(getPostAuthDestination(location.state), { replace: true });
   }
 
   return (
