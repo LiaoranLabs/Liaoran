@@ -1,5 +1,4 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { useRef, useState } from "react";
 import {
   ArrowRight,
   Bot,
@@ -98,29 +97,15 @@ export function TaskItem({ task }: { task: Task }) {
     e.stopPropagation();
   }
 
-  // The dropdown menu lives inside the row. base-ui's Menu sometimes lets
-  // synthetic events through after item-select (focus restoration / pointer
-  // event quirks), which would race the row's onClick and pop open the
-  // detail dialog right after the user picked a new status. Track menu
-  // open state and gate the row click for a brief window after close.
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuClosedAtRef = useRef(0);
-
-  function openDetail() {
-    if (menuOpen) return;
-    if (Date.now() - menuClosedAtRef.current < 250) return;
-    openTaskDetail(task.id);
-  }
-
   return (
     <div
       role="button"
       tabIndex={0}
-      onClick={openDetail}
+      onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          openDetail();
+          openTaskDetail(task.id);
         }
       }}
       className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30"
@@ -182,13 +167,7 @@ export function TaskItem({ task }: { task: Task }) {
           </div>
         )}
       </div>
-      <DropdownMenu
-        open={menuOpen}
-        onOpenChange={(open) => {
-          setMenuOpen(open);
-          if (!open) menuClosedAtRef.current = Date.now();
-        }}
-      >
+      <DropdownMenu>
         <DropdownMenuTrigger
           onClick={stop}
           onPointerDown={stop}
@@ -204,11 +183,14 @@ export function TaskItem({ task }: { task: Task }) {
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>{t("task.moveTo")}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {MOVE_OPTIONS.map(({ status, labelKey, icon: Icon }) => (
+          {MOVE_OPTIONS.map(({ status: nextStatus, labelKey, icon: Icon }) => (
             <DropdownMenuItem
-              key={status}
-              disabled={status === task.status}
-              onSelect={() => update.mutate({ taskId: task.id, status })}
+              key={nextStatus}
+              disabled={nextStatus === task.status}
+              onSelect={() => {
+                update.mutate({ taskId: task.id, status: nextStatus });
+                openTaskDetail(task.id);
+              }}
             >
               <Icon className="h-4 w-4" />
               {t(labelKey)}
