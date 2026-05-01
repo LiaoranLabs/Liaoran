@@ -114,10 +114,10 @@ export function TaskItem({ task }: { task: Task }) {
           stop(e);
           update.mutate({ taskId: task.id, status: "done" });
         }}
-        className="mt-0.5 flex h-5 w-5 items-center justify-center rounded border border-muted-foreground/40 hover:border-primary"
+        className="group mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-muted-foreground/40 hover:border-primary"
         title={t("task.markDone")}
       >
-        <Check className="h-3 w-3 opacity-0 hover:opacity-100" />
+        <Check className="h-3 w-3 text-primary opacity-0 transition-opacity group-hover:opacity-100" />
       </button>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm font-medium">
