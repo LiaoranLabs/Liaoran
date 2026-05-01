@@ -127,7 +127,8 @@ export function TaskItem({ task }: { task: Task }) {
           <span
             className={cn(
               "truncate",
-              isDone && "text-muted-foreground line-through",
+              isDone &&
+                "line-through decoration-foreground/70 decoration-2",
             )}
           >
             {task.title}
