@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 
@@ -38,12 +39,31 @@ const MOVE_OPTIONS: ReadonlyArray<{
   { status: "reference", labelKey: "task.status.reference", icon: FileText },
 ];
 
-const STATUS_LABEL_KEYS: Partial<Record<TaskStatus, TranslationKey>> = {
+const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   inbox: "task.status.inbox",
   next: "task.status.next",
+  in_progress: "task.status.in_progress",
   waiting: "task.status.waiting",
+  blocked: "task.status.blocked",
   someday: "task.status.someday",
   reference: "task.status.reference",
+  done: "task.status.done",
+  archived: "task.status.archived",
+};
+
+// Pill styling for the status chip. Keep palette aligned with kanban-card's
+// STATUS_DOT (same hue per status) so the same task reads the same in every
+// surface. Tones lean muted — the chip is metadata, not the primary content.
+const STATUS_TONE: Record<TaskStatus, string> = {
+  inbox: "border-muted-foreground/30 bg-muted/40 text-muted-foreground",
+  next: "border-blue-500/30 bg-blue-500/10 text-blue-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-300",
+  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
+  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
+  reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
 };
 
 function parseJsonArray(value: unknown): string[] {
@@ -64,7 +84,9 @@ export function TaskItem({ task }: { task: Task }) {
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
 
   const contexts = parseJsonArray(task.contexts);
-  const currentLabelKey = STATUS_LABEL_KEYS[task.status as TaskStatus];
+  const status = task.status as TaskStatus;
+  const currentLabelKey = STATUS_LABEL_KEYS[status];
+  const statusTone = STATUS_TONE[status];
 
   // GTD meta-tasks (created by the per-task Ask AI flow) carry kind=
   // "gtd-meta". Surface that with a small badge in the row.
@@ -125,11 +147,14 @@ export function TaskItem({ task }: { task: Task }) {
         <DropdownMenuTrigger
           onClick={stop}
           onPointerDown={stop}
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className={cn(
+            "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+            statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+          )}
           title={t("task.moveTo")}
         >
           {currentLabelKey ? t(currentLabelKey) : task.status}
-          <ChevronDown className="h-3 w-3" />
+          <ChevronDown className="h-3 w-3 opacity-70" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuLabel>{t("task.moveTo")}</DropdownMenuLabel>
