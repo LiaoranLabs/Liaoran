@@ -1,43 +1,11 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import {
-  ArrowRight,
-  Bot,
-  Check,
-  ChevronDown,
-  Clock,
-  FileText,
-  Inbox,
-  Sparkles,
-  Trash2,
-} from "lucide-react";
+import { Bot, Check, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
-
-type MovableStatus = Extract<TaskStatus, "inbox" | "next" | "waiting" | "someday" | "reference">;
-
-const MOVE_OPTIONS: ReadonlyArray<{
-  status: MovableStatus;
-  labelKey: TranslationKey;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { status: "inbox", labelKey: "task.status.inbox", icon: Inbox },
-  { status: "next", labelKey: "task.status.next", icon: ArrowRight },
-  { status: "waiting", labelKey: "task.status.waiting", icon: Clock },
-  { status: "someday", labelKey: "task.status.someday", icon: Sparkles },
-  { status: "reference", labelKey: "task.status.reference", icon: FileText },
-];
 
 const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   inbox: "task.status.inbox",
@@ -167,37 +135,14 @@ export function TaskItem({ task }: { task: Task }) {
           </div>
         )}
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          onClick={stop}
-          onPointerDown={stop}
-          className={cn(
-            "flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
-            statusTone ?? "border-border bg-muted/40 text-muted-foreground",
-          )}
-          title={t("task.moveTo")}
-        >
-          {currentLabelKey ? t(currentLabelKey) : task.status}
-          <ChevronDown className="h-3 w-3 opacity-70" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuLabel>{t("task.moveTo")}</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {MOVE_OPTIONS.map(({ status: nextStatus, labelKey, icon: Icon }) => (
-            <DropdownMenuItem
-              key={nextStatus}
-              disabled={nextStatus === task.status}
-              onSelect={() => {
-                update.mutate({ taskId: task.id, status: nextStatus });
-                openTaskDetail(task.id);
-              }}
-            >
-              <Icon className="h-4 w-4" />
-              {t(labelKey)}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <span
+        className={cn(
+          "flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium",
+          statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+        )}
+      >
+        {currentLabelKey ? t(currentLabelKey) : task.status}
+      </span>
       <button
         onClick={(e) => {
           stop(e);
