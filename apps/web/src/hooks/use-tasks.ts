@@ -134,9 +134,13 @@ export function useUpdateTask() {
     // ["tasks", taskId] detail query and any list queries — so the UI
     // (status pill, detail dialog) reflects the change instantly instead
     // of waiting on the round trip + invalidation.
+    //
+    // The cache writes run BEFORE awaiting cancelQueries: callers commonly
+    // open the detail dialog right after mutate() returns, so React renders
+    // the dialog before any awaited microtask resumes — patching first keeps
+    // the dialog from flashing stale data.
     onMutate: async (variables) => {
       const { taskId, ...patch } = variables;
-      await qc.cancelQueries({ queryKey: ["tasks"] });
       const prevDetail = qc.getQueryData<Task>(["tasks", taskId]);
       const prevLists = qc.getQueriesData<Task[]>({ queryKey: ["tasks"] });
       if (prevDetail) {
@@ -146,6 +150,7 @@ export function useUpdateTask() {
         if (!Array.isArray(old)) return old;
         return old.map((t) => (t?.id === taskId ? { ...t, ...patch } : t));
       });
+      await qc.cancelQueries({ queryKey: ["tasks"] });
       return { prevDetail, prevLists };
     },
     onError: (_err, variables, ctx) => {
