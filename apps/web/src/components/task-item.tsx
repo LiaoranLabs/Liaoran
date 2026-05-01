@@ -104,6 +104,14 @@ export function TaskItem({ task }: { task: Task }) {
           strokeWidth={isDone ? 3 : 2}
         />
       </button>
+      <span
+        className={cn(
+          "mt-0.5 flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium",
+          statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+        )}
+      >
+        {currentLabelKey ? t(currentLabelKey) : task.status}
+      </span>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm font-medium">
           {isGtdMeta && (
@@ -135,14 +143,6 @@ export function TaskItem({ task }: { task: Task }) {
           </div>
         )}
       </div>
-      <span
-        className={cn(
-          "flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10px] font-medium",
-          statusTone ?? "border-border bg-muted/40 text-muted-foreground",
-        )}
-      >
-        {currentLabelKey ? t(currentLabelKey) : task.status}
-      </span>
       <button
         onClick={(e) => {
           stop(e);
