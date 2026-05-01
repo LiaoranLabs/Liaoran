@@ -290,6 +290,7 @@ export const messageKeys = [
   "filters.projectAll",
   "filters.projectNone",
   "filters.includeArchived",
+  "filters.coachRuns",
 
   "task.delete",
   "task.markDone",

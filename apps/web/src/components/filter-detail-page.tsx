@@ -14,10 +14,14 @@ function isKnownFilter(key: string): key is FilterKey {
 export function FilterDetailPage() {
   const { t } = useI18n();
   const { filterKey } = useParams<{ filterKey: string }>();
-  const { data: tasks = [], isLoading } = useTasks();
-
   const def =
     filterKey && isKnownFilter(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
+  // Server-scope filters (e.g. coach-runs) need a different dataset; ask
+  // the API for the right slice rather than filtering the default list.
+  const serverKind: "coach-meta" | undefined =
+    def?.serverScope === "coach-meta" ? "coach-meta" : undefined;
+  const { data: tasks = [], isLoading } = useTasks({ kind: serverKind });
+
   const matched = useMemo(
     () => (def ? tasks.filter(def.match) : []),
     [tasks, def],

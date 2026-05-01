@@ -289,6 +289,7 @@ export const zhCN: TranslationDictionary = {
   "filters.projectAll": "全部项目",
   "filters.projectNone": "未归到项目",
   "filters.includeArchived": "显示已归档",
+  "filters.coachRuns": "教练运行",
 
   "task.delete": "删除",
   "task.markDone": "标记完成",
