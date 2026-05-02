@@ -1,5 +1,7 @@
 import type { TaskStatus } from "@liaoran/shared";
+import { useMemo } from "react";
 import type { TranslationKey } from "@/locales/schema";
+import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { QuickAddBar } from "./quick-add-bar";
@@ -32,6 +34,7 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
+  const sortedTasks = useMemo(() => sortTasksByDueOrCreatedDesc(tasks), [tasks]);
 
   return (
     <div className="flex h-full flex-col">
@@ -53,7 +56,7 @@ export function TaskListPage({
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
-        ) : tasks.length === 0 ? (
+        ) : sortedTasks.length === 0 ? (
           emptyState ?? (
             <div className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
               {t(emptyKey)}
@@ -61,7 +64,7 @@ export function TaskListPage({
           )
         ) : (
           <div className="flex flex-col gap-2">
-            {tasks.map((task) => (
+            {sortedTasks.map((task) => (
               <TaskItem key={task.id} task={task} />
             ))}
           </div>

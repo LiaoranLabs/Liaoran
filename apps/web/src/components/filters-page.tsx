@@ -23,6 +23,7 @@ import {
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
 import { cn } from "@/lib/utils";
 
 type StatusOption = TaskStatus | "all";
@@ -98,7 +99,7 @@ export function FiltersPage() {
     const filterDef = filterKey
       ? FILTERS.find((f) => f.key === filterKey)
       : null;
-    return baseTasks.filter((task) => {
+    const matches = baseTasks.filter((task) => {
       if (labelName && contextName && !contextTaskIds.has(task.id)) {
         return false;
       }
@@ -124,6 +125,7 @@ export function FiltersPage() {
       }
       return true;
     });
+    return sortTasksByDueOrCreatedDesc(matches);
   }, [
     baseTasks,
     search,

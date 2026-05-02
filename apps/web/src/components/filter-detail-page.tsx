@@ -5,6 +5,7 @@ import { TaskDetailDialog } from "./task-detail-dialog";
 import { TaskItem } from "./task-item";
 import { FILTERS_BY_KEY, type FilterKey } from "./filters";
 import { useTasks } from "@/hooks/use-tasks";
+import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
 import { useI18n } from "@/lib/i18n";
 
 function isKnownFilter(key: string): key is FilterKey {
@@ -19,7 +20,7 @@ export function FilterDetailPage() {
   const { data: tasks = [], isLoading } = useTasks();
 
   const matched = useMemo(
-    () => (def ? tasks.filter(def.match) : []),
+    () => sortTasksByDueOrCreatedDesc(def ? tasks.filter(def.match) : []),
     [tasks, def],
   );
 

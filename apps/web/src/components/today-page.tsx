@@ -4,6 +4,7 @@ import { TaskDetailDialog } from "./task-detail-dialog";
 import { TaskItem } from "./task-item";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
 
 function startOfDay(value: Date) {
   const d = new Date(value);
@@ -25,7 +26,10 @@ function bucketByDate(tasks: Task[]): { overdue: Task[]; today: Task[] } {
     if (due.getTime() < now.getTime()) overdue.push(task);
     else if (due.getTime() < tomorrow.getTime()) today.push(task);
   }
-  return { overdue, today };
+  return {
+    overdue: sortTasksByDueOrCreatedDesc(overdue),
+    today: sortTasksByDueOrCreatedDesc(today),
+  };
 }
 
 export function TodayPage() {
