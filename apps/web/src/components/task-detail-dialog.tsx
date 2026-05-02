@@ -31,7 +31,6 @@ import {
   AvatarImage,
 } from "@/components/ui/avatar";
 import { useAgents, useStopAgentTask } from "@/hooks/use-agents";
-import { useAreas } from "@/hooks/use-areas";
 import {
   useComments,
   useCreateComment,
@@ -101,15 +100,6 @@ const STATUS_TONE: Record<TaskStatus, string> = {
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
-const TIME_OPTIONS = [
-  "5min",
-  "15min",
-  "30min",
-  "1hr",
-  "2hr",
-  "4hr",
-  "4hr+",
-] as const;
 const NONE = "__none__";
 
 function toDateInput(value: Task["dueDate"]): string {
@@ -563,7 +553,6 @@ function TaskMetaGrid({
   patch: (body: Partial<Task>) => void;
 }) {
   const { data: projects = [] } = useProjects();
-  const { data: areas = [] } = useAreas();
   const { data: sections = [] } = useSections(task.projectId ?? null);
   const { data: allAgents = [] } = useAgents();
 
@@ -611,20 +600,6 @@ function TaskMetaGrid({
         }))}
         nullable
       />
-      <MetaSelect
-        labelKey="task.detail.timeEstimate"
-        value={task.timeEstimate ?? null}
-        onChange={(v) =>
-          patch({
-            timeEstimate: v === null ? null : (v as Task["timeEstimate"]),
-          })
-        }
-        options={TIME_OPTIONS.map((tm) => ({
-          value: tm,
-          labelKey: `task.time.${tm}` as TranslationKey,
-        }))}
-        nullable
-      />
       <DateField
         labelKey="task.detail.dueDate"
         value={task.dueDate ?? null}
@@ -649,13 +624,6 @@ function TaskMetaGrid({
         options={sections.map((s) => ({ value: s.id, label: s.title }))}
         nullable
         disabled={!task.projectId}
-      />
-      <MetaSelect
-        labelKey="task.detail.area"
-        value={task.areaId ?? null}
-        onChange={(v) => patch({ areaId: v })}
-        options={areas.map((a) => ({ value: a.id, label: a.name }))}
-        nullable
       />
       <MetaSelect
         labelKey="task.detail.assignee"

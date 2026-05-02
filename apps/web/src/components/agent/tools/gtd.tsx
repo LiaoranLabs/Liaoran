@@ -56,8 +56,6 @@ function quoted(value: unknown): string {
 function humanLabel(key: string): string {
   const normalized = key.trim();
   const labels: Record<string, string> = {
-    area: "Area",
-    areaId: "Area",
     assignee: "Assignee",
     assigneeId: "Assignee",
     author: "Author",
@@ -84,7 +82,6 @@ function humanLabel(key: string): string {
     sectionId: "Section",
     status: "Status",
     taskId: "Task",
-    "time estimate": "Estimate",
     title: "Title",
   };
   return labels[normalized] ?? normalized.replace(/Id$/, " ID");
@@ -776,7 +773,6 @@ export const taskUpdate: ToolRenderer = {
       "contexts",
       "dueDate",
       "projectId",
-      "areaId",
       "sectionId",
       "isFocusedToday",
     ]),
@@ -819,7 +815,6 @@ export const tasksList: ToolRenderer = {
     withFilters("List tasks", args, [
       "status",
       "projectId",
-      "areaId",
       "assigneeId",
       "limit",
     ]),

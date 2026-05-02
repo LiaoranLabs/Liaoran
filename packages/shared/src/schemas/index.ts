@@ -36,7 +36,6 @@ export type TaskStatus = z.infer<typeof TaskStatus>;
 
 export const TaskPriority = z.enum(["low", "medium", "high", "urgent"]);
 export const TaskEnergyLevel = z.enum(["low", "medium", "high"]);
-export const TaskTimeEstimate = z.enum(["5min", "15min", "30min", "1hr", "2hr", "4hr", "4hr+"]);
 
 export const ChecklistItemSchema = z.object({
   id: z.string(),
@@ -60,17 +59,6 @@ export const TaskRecurrenceSchema = z.object({
   count: z.number().optional(),
   until: z.string().optional(),
 });
-
-export const AreaSchema = z.object({
-  id: z.string(),
-  name: z.string().min(1).max(120),
-  color: z.string().nullable().optional(),
-  icon: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
-  createdAt: z.coerce.date(),
-  updatedAt: z.coerce.date(),
-});
-export type Area = z.infer<typeof AreaSchema>;
 
 export const SectionSchema = z.object({
   id: z.string(),
@@ -121,7 +109,6 @@ export const TaskSchema = z.object({
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
   energyLevel: TaskEnergyLevel.nullable().optional(),
-  timeEstimate: TaskTimeEstimate.nullable().optional(),
   isFocusedToday: z.boolean().nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
@@ -133,7 +120,6 @@ export const TaskSchema = z.object({
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
-  areaId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
   blockerReason: z.string().nullable().optional(),
@@ -168,7 +154,6 @@ export const ProjectSchema = z.object({
   name: z.string().min(1).max(255),
   description: z.string().nullable().optional(),
   status: ProjectStatus.default("active"),
-  areaId: z.string().nullable().optional(),
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().nullable().optional(),
   isFocused: z.boolean().nullable().optional(),
@@ -258,7 +243,6 @@ export const CreateProjectInput = z.object({
   description: z.string().max(2000).nullable().optional(),
   workspacePath: z.string().min(1),
   status: ProjectStatus.optional(),
-  areaId: z.string().nullable().optional(),
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().optional(),
   isFocused: z.boolean().optional(),
@@ -271,7 +255,6 @@ export const UpdateProjectInput = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().max(2000).nullable().optional(),
   status: ProjectStatus.optional(),
-  areaId: z.string().nullable().optional(),
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().optional(),
   isFocused: z.boolean().optional(),
@@ -291,20 +274,6 @@ export const UpdateCommentInput = z.object({
 });
 
 // === GTD input schemas ===
-
-export const CreateAreaInput = z.object({
-  name: z.string().min(1).max(120),
-  color: z.string().optional(),
-  icon: z.string().optional(),
-  orderNum: z.number().optional(),
-});
-
-export const UpdateAreaInput = z.object({
-  name: z.string().min(1).max(120).optional(),
-  color: z.string().nullable().optional(),
-  icon: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
-});
 
 export const CreateSectionInput = z.object({
   projectId: z.string(),
@@ -326,7 +295,6 @@ export const CreateTaskInput = z.object({
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
   energyLevel: TaskEnergyLevel.nullable().optional(),
-  timeEstimate: TaskTimeEstimate.nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
@@ -336,7 +304,6 @@ export const CreateTaskInput = z.object({
   checklist: z.array(ChecklistItemSchema).optional(),
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
-  areaId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
 });
@@ -347,7 +314,6 @@ export const UpdateTaskInput = z.object({
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
   energyLevel: TaskEnergyLevel.nullable().optional(),
-  timeEstimate: TaskTimeEstimate.nullable().optional(),
   isFocusedToday: z.boolean().nullable().optional(),
   dueDate: z.coerce.date().nullable().optional(),
   startDate: z.coerce.date().nullable().optional(),
@@ -359,7 +325,6 @@ export const UpdateTaskInput = z.object({
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
-  areaId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
   blockerReason: z.string().nullable().optional(),

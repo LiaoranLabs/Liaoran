@@ -28,7 +28,7 @@ export function colorizeLine(line: string): React.ReactNode {
     if (m) return <span><span>{m[1]}</span><span className={ICON_COLORS[m[2]] ?? "text-zinc-400"}>{m[2]}</span><span className="text-zinc-200"> {m[3]}</span></span>;
   }
   if (
-    /^\s*(id|status|assignee|assigned|labels|contexts|priority|energy|time estimate|due|project|area|blocker reason|blockedBy|blocks|Boards|Members|Agents):/.test(
+    /^\s*(id|status|assignee|assigned|labels|contexts|priority|energy|due|project|blocker reason|blockedBy|blocks|Boards|Members|Agents):/.test(
       line,
     )
   ) {

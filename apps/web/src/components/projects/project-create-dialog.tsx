@@ -10,20 +10,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAreas } from "@/hooks/use-areas";
 import { useCreateProject } from "@/hooks/use-projects";
 import { chooseDirectory, hasDesktopDirectoryPicker } from "@/lib/desktop";
 import { useI18n } from "@/lib/i18n";
-
-const NONE = "__none__";
 
 export function ProjectCreateDialog({
   open,
@@ -35,13 +25,11 @@ export function ProjectCreateDialog({
   onCreated?: (projectId: string) => void;
 }) {
   const { t } = useI18n();
-  const { data: areas = [] } = useAreas();
   const create = useCreateProject();
 
   const [name, setName] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   const [description, setDescription] = useState("");
-  const [areaId, setAreaId] = useState<string>(NONE);
   const [error, setError] = useState<string | null>(null);
   const desktopPicker = hasDesktopDirectoryPicker();
 
@@ -50,7 +38,6 @@ export function ProjectCreateDialog({
       setName("");
       setWorkspacePath("");
       setDescription("");
-      setAreaId(NONE);
       setError(null);
     }
   }, [open]);
@@ -70,7 +57,6 @@ export function ProjectCreateDialog({
         name: name.trim(),
         workspacePath: workspacePath.trim(),
         description: description.trim() ? description.trim() : null,
-        areaId: areaId === NONE ? null : areaId,
       },
       {
         onSuccess: (proj) => {
@@ -122,23 +108,6 @@ export function ProjectCreateDialog({
             <p className="text-[11px] text-muted-foreground">
               {t("project.create.workspaceHint")}
             </p>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="project-area">{t("project.create.area")}</Label>
-            <Select value={areaId} onValueChange={setAreaId}>
-              <SelectTrigger id="project-area">
-                <SelectValue placeholder={t("task.detail.none")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>{t("task.detail.none")}</SelectItem>
-                {areas.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>
-                    {a.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="flex flex-col gap-1.5">

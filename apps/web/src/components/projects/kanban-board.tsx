@@ -57,7 +57,7 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
   const [sectionDraft, setSectionDraft] = useState("");
   const [filters, setFilters] = useState<ProjectFilters>(defaultProjectFilters);
 
-  const tasksKey = ["tasks", { status: undefined, projectId, areaId: undefined }];
+  const tasksKey = ["tasks", { status: undefined, projectId }];
   // The hook uses queryKey: ["tasks", filter ?? {}] — the actual key for
   // useTasks({projectId}) is ["tasks", { projectId }]. Match it exactly.
   const taskQueryKey = ["tasks", { projectId }];

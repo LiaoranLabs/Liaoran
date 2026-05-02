@@ -5,14 +5,12 @@ import { api } from "@/api/client";
 export function useTasks(filter?: {
   status?: TaskStatus;
   projectId?: string;
-  areaId?: string;
   includeArchived?: boolean;
   kind?: "user" | "all";
 }) {
   const params = new URLSearchParams();
   if (filter?.status) params.set("status", filter.status);
   if (filter?.projectId) params.set("projectId", filter.projectId);
-  if (filter?.areaId) params.set("areaId", filter.areaId);
   if (filter?.includeArchived) params.set("includeArchived", "true");
   if (filter?.kind) params.set("kind", filter.kind);
   const qs = params.toString();
