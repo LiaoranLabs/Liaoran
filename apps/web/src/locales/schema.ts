@@ -379,6 +379,7 @@ export const messageKeys = [
   "task.detail.clarity.title",
   "task.detail.clarity.ready",
   "task.detail.clarity.needsClarify",
+  "task.detail.clarity.needsPrefix",
   "task.detail.clarity.help",
   "task.detail.clarity.status",
   "task.detail.clarity.outcome",
