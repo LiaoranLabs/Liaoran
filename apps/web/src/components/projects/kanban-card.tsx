@@ -116,7 +116,7 @@ export function KanbanCard({
           {labels.map((label) => (
             <span
               key={label.name}
-              className={`rounded border px-1.5 py-0.5 text-[10px] ${getLabelClasses(
+              className={`rounded border px-1.5 py-0.5 text-xs ${getLabelClasses(
                 label.color,
               )}`}
             >
@@ -126,20 +126,20 @@ export function KanbanCard({
           {contexts.map((c) => (
             <span
               key={c}
-              className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-400"
+              className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-400"
             >
               {c}
             </span>
           ))}
           {checklist.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
               <CheckSquare className="h-3 w-3" />
               {checklistDone}/{checklist.length}
             </span>
           )}
           {due && (
             <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
                 overdue
                   ? "bg-red-500/10 text-red-400"
                   : "bg-muted text-muted-foreground"
@@ -150,7 +150,7 @@ export function KanbanCard({
             </span>
           )}
           {recurrence && (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-400">
+            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
               <RotateCw className="h-3 w-3" />
               {recurrence.rule}
             </span>
@@ -161,14 +161,14 @@ export function KanbanCard({
       {(assignee || activeRun) && (
         <div className="mt-1.5 flex items-center gap-2">
           {assignee && (
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <Bot className="h-3 w-3" />
-              <span className="max-w-[8rem] truncate">{assignee.name}</span>
+              <span className="max-w-32 truncate">{assignee.name}</span>
             </span>
           )}
           {activeRun && (
             <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] ${
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
                 activeRun.status === "running"
                   ? "bg-amber-500/10 text-amber-400"
                   : "bg-blue-500/10 text-blue-300"

@@ -51,7 +51,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#08090a] px-4">
+    <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="mb-8 flex flex-col items-center">
@@ -60,10 +60,10 @@ export default function LoginPage() {
             alt={t("login.logoAlt")}
             className="mb-4 h-12 w-12"
           />
-          <h1 className="text-[24px] font-[510] tracking-[-0.29px] text-[#f7f8f8]">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {t("login.title")}
           </h1>
-          <p className="mt-1 text-[15px] text-[#8a8f98]">
+          <p className="mt-1 text-sm text-muted-foreground">
             {t("login.subtitle")}
           </p>
         </div>
@@ -73,7 +73,7 @@ export default function LoginPage() {
           {error && (
             <div
               role="alert"
-              className="rounded-[6px] border border-red-500/30 bg-red-500/10 px-3 py-2 text-[13px] text-red-400"
+              className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400"
             >
               {error}
             </div>
@@ -88,7 +88,6 @@ export default function LoginPage() {
               autoComplete="name"
               autoFocus
               required
-              className="rounded-[6px] border-[#1c1d1f] bg-[#141516] text-[#f7f8f8] placeholder:text-[#62666d] focus:border-[#7170ff]/50 focus:ring-[#7170ff]/20"
             />
           </div>
           <Button type="submit" disabled={loading || !username.trim()} className="mt-1 w-full">

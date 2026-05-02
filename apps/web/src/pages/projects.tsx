@@ -44,7 +44,7 @@ export default function ProjectsPage() {
                     </div>
                   )}
                 </div>
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                   {project.status}
                 </span>
               </Link>

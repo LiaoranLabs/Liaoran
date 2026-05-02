@@ -48,7 +48,7 @@ function ToolResultBlock({
   const lines = result.split("\n");
 
   return (
-    <div className="pl-[4.5rem]">
+    <div className="pl-18">
       <pre
         className={`${
           preserveFormatting
@@ -118,7 +118,7 @@ function ToolCallBlock({
           ))}
       </button>
       {expanded && customView && (
-        <div className="mt-2 pl-[4.5rem]">{customView}</div>
+        <div className="mt-2 pl-18">{customView}</div>
       )}
       {expanded && !customView && result && hasResultOutput && (
         <ToolResultBlock
@@ -128,7 +128,7 @@ function ToolCallBlock({
         />
       )}
       {expanded && !customView && result && !hasResultOutput && (
-        <div className="pl-[4.5rem] text-zinc-600">(no output)</div>
+        <div className="pl-18 text-zinc-600">(no output)</div>
       )}
     </div>
   );
@@ -144,7 +144,7 @@ function ThinkingLine({ entry }: { entry: AgentStepLog }) {
   return (
     <div className="mt-2 flex items-baseline gap-2 border-l-2 border-violet-500/25 pl-3 text-violet-300/80">
       <span className="select-none text-zinc-600">{ts}</span>
-      <span className="shrink-0 select-none text-[10px] uppercase tracking-[0.18em] text-violet-400/70">
+      <span className="shrink-0 select-none text-xs uppercase tracking-widest text-violet-400/70">
         thinking
       </span>
       <div className="min-w-0 flex-1">
@@ -158,7 +158,7 @@ function ThinkingLine({ entry }: { entry: AgentStepLog }) {
         {hasMore && (
           <button
             type="button"
-            className="mt-0.5 cursor-pointer text-[11px] uppercase tracking-wider text-violet-400/60 hover:text-violet-300"
+            className="mt-0.5 cursor-pointer text-xs uppercase tracking-wider text-violet-400/60 hover:text-violet-300"
             onClick={() => setExpanded((v) => !v)}
           >
             {expanded ? "collapse" : "expand"}
@@ -296,7 +296,7 @@ function TranscriptEntryBlock({ entry }: { entry: AgentTranscriptEntry }) {
 
   return (
     <div className={`rounded-md border p-3 ${tone}`}>
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-[0.16em] text-zinc-500">
+      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs uppercase tracking-widest text-zinc-500">
         <span>{formatStepTimestamp(entry.ts)}</span>
         <span>#{entry.seq}</span>
         <span>{label}</span>
@@ -636,7 +636,7 @@ export function AgentTaskLogFeed({
       <div
         role="tablist"
         aria-label="agent log view"
-        className="flex shrink-0 items-center gap-1 border-b border-zinc-800 bg-[#0c0c14] px-2 py-1.5"
+        className="flex shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-1.5"
       >
         {[
           { key: false, label: t("terminal.tabs.activity") },
@@ -664,7 +664,7 @@ export function AgentTaskLogFeed({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="min-h-0 flex-1 overflow-y-auto bg-[#09090f] px-4 py-3 font-mono text-[13px] leading-[1.6]"
+        className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
       >
         {showTranscript ? (
           <TranscriptPanel agentTaskId={agentTaskId} />
@@ -740,7 +740,7 @@ export function AgentTaskLogFeed({
       {showJumpToEnd && isAwayFromBottom && (
         <div
           className={`pointer-events-none absolute right-4 z-10 ${
-            showComposer ? "bottom-[4.75rem]" : "bottom-4"
+            showComposer ? "bottom-19" : "bottom-4"
           }`}
         >
           <Button
@@ -756,17 +756,17 @@ export function AgentTaskLogFeed({
       )}
 
       {showComposer && (
-        <div className="shrink-0 border-t border-zinc-800 bg-[#0c0c14] px-4 py-3">
+        <div className="shrink-0 border-t border-border bg-card px-4 py-3">
           {canComment ? (
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {status === "running" && (
-                <Badge variant="default" className="gap-1 font-mono text-[10px]">
+                <Badge variant="default" className="gap-1 font-mono text-xs">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   running
                 </Badge>
               )}
               {status === "pending" && (
-                <Badge variant="outline" className="gap-1 font-mono text-[10px]">
+                <Badge variant="outline" className="gap-1 font-mono text-xs">
                   pending
                 </Badge>
               )}

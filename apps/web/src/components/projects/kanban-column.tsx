@@ -104,7 +104,7 @@ export function KanbanColumn({
             <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           )}
           <span className="truncate text-sm font-medium">{column.title}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {column.tasks.length}
           </span>
         </div>
@@ -131,7 +131,7 @@ export function KanbanColumn({
           <KanbanCard key={task.id} task={task} index={i} columnId={column.id} />
         ))}
         {column.tasks.length === 0 && !adding && (
-          <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">
+          <p className="px-2 py-3 text-center text-xs text-muted-foreground">
             {t("kanban.columnEmpty")}
           </p>
         )}

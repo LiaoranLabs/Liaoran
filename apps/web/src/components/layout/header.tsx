@@ -40,8 +40,8 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
       className={[
         "flex h-12 items-center justify-between border-b px-4",
         sandboxDisabled
-          ? "border-[#7f1d1d]/60 bg-[#160b0b]"
-          : "border-[#1c1d1f] bg-[#0f1011]",
+          ? "border-red-900/60 bg-red-950/40"
+          : "border-border bg-background",
       ].join(" ")}
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
@@ -56,20 +56,20 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
         </Tooltip>
         <Link to="/projects" className="flex items-center gap-2 transition-opacity hover:opacity-80">
           <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
-          <span className="text-[14px] font-[510] text-[#f7f8f8] tracking-[-0.18px]">Liaoran</span>
+          <span className="text-sm font-medium tracking-tight text-foreground">Liaoran</span>
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-        <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} className={sandboxDisabled ? "text-[#fecaca] hover:bg-[#2a0f12] hover:text-white" : undefined} asChild>
+        <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} className={sandboxDisabled ? "text-red-200 hover:bg-red-950/60 hover:text-white" : undefined} asChild>
           <Link to="/settings">
             <Settings className="h-4 w-4" />
             <span>{t("header.settings")}</span>
-            {sandboxDisabled && <AlertTriangle className="h-4 w-4 text-[#fca5a5]" />}
+            {sandboxDisabled && <AlertTriangle className="h-4 w-4 text-red-300" />}
           </Link>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 px-2 text-xs font-medium text-[#d0d6e0]">
+            <Button variant="ghost" className="gap-2 px-2 text-xs font-medium">
               <Languages className="h-4 w-4" />
               <span>{localeLabels[locale]}</span>
             </Button>

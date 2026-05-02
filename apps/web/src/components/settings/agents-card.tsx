@@ -83,7 +83,7 @@ function AgentRow({
       <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{agent.name}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {cfg?.persona ?? "—"}
           </span>
         </div>

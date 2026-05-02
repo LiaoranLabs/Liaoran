@@ -41,20 +41,20 @@ function getCodeText(children: ReactNode): string {
 function getMarkdownTheme(compact: boolean): MarkdownTheme {
   return {
     root: cn(
-      "max-w-none text-sm leading-[1.5] text-foreground [overflow-wrap:anywhere] [&_em]:italic [&_img]:rounded-md [&_img]:border [&_img]:border-border [&_strong]:font-medium",
-      compact && "leading-[1.45]"
+      "max-w-none text-sm leading-normal text-foreground [overflow-wrap:anywhere] [&_em]:italic [&_img]:rounded-md [&_img]:border [&_img]:border-border [&_strong]:font-medium",
+      compact && "leading-normal"
     ),
     paragraph: cn(
-      "text-sm leading-[1.5] [&:not(:first-child)]:mt-1.5",
+      "text-sm leading-normal [&:not(:first-child)]:mt-1.5",
       compact && "[&:not(:first-child)]:mt-1"
     ),
     list: cn(
-      "my-1.5 ml-5 space-y-0.5 text-sm leading-[1.5] marker:text-foreground/50",
+      "my-1.5 ml-5 space-y-0.5 text-sm leading-normal marker:text-foreground/50",
       compact && "my-1 ml-4 space-y-0"
     ),
     listItem: "pl-0.5",
     blockquote: cn(
-      "my-1.5 border-l-2 border-border pl-3 text-sm leading-[1.5] text-foreground/70",
+      "my-1.5 border-l-2 border-border pl-3 text-sm leading-normal text-foreground/70",
       compact && "my-1"
     ),
     rule: "my-3 border-border",
@@ -71,11 +71,11 @@ function getMarkdownTheme(compact: boolean): MarkdownTheme {
       compact && "px-2 py-1"
     ),
     inlineCode:
-      "rounded bg-muted/50 px-1 py-px font-mono text-[0.85em] text-foreground",
-    codeBlock: "my-2 overflow-hidden rounded-md border border-border bg-[#0c0c12]",
+      "rounded bg-muted/50 px-1 py-px font-mono text-xs text-foreground",
+    codeBlock: "my-2 overflow-hidden rounded-md border border-border bg-background",
     codeBlockLabel:
-      "border-b border-white/[0.06] bg-white/[0.02] px-3 py-1 font-mono text-[11px] text-foreground/60",
-    codeBlockPre: "overflow-x-auto p-3 text-[13px] leading-[1.5] text-zinc-300",
+      "border-b border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground",
+    codeBlockPre: "overflow-x-auto p-3 text-sm leading-normal text-foreground",
   };
 }
 
@@ -105,7 +105,7 @@ function createComponents(compact: boolean): Components {
       "h2",
       cn(
         "mt-3 mb-1 font-semibold text-foreground first:mt-0",
-        compact ? "text-sm" : "text-[0.9375rem]"
+        compact ? "text-sm" : "text-sm"
       )
     ),
     h3: createHeading(

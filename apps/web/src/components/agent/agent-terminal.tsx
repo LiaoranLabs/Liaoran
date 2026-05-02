@@ -14,28 +14,28 @@ function statusBadge(status: string | undefined) {
   switch (status) {
     case "running":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
+        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-400">
           <Loader2 className="h-3 w-3 animate-spin" />
           {status}
         </span>
       );
     case "completed":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] text-emerald-400">
+        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
           <CheckCircle2 className="h-3 w-3" />
           {status}
         </span>
       );
     case "failed":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] text-red-400">
+        <span className="inline-flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-xs text-red-400">
           <XCircle className="h-3 w-3" />
           {status}
         </span>
       );
     case "pending":
       return (
-        <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-300">
+        <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-300">
           {status}
         </span>
       );
@@ -52,7 +52,7 @@ export function AgentTerminal() {
     <Sheet open={!!taskId} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col border-l border-zinc-800 bg-[#09090f] p-0 sm:max-w-3xl"
+        className="flex w-full flex-col border-l border-border bg-background p-0 sm:max-w-3xl"
         aria-describedby={undefined}
       >
         {taskId ? (
@@ -74,8 +74,8 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
 
   return (
     <>
-      <SheetHeader className="shrink-0 border-b border-zinc-800 bg-[#0c0c14] px-4 pt-4 pb-3 pr-14">
-        <SheetTitle className="flex min-w-0 flex-wrap items-center gap-3 pr-2 text-zinc-200">
+      <SheetHeader className="shrink-0 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
+        <SheetTitle className="flex min-w-0 flex-wrap items-center gap-3 pr-2 text-foreground">
           <Terminal className="h-4 w-4 text-green-500" />
           <span className="font-mono text-sm">
             {detail?.agentName ?? t("terminal.title")}

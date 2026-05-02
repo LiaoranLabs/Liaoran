@@ -63,7 +63,7 @@ function renderRow(lineNumber: number | string, text: string, key: string) {
       "td",
       {
         className:
-          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-0.5 text-center text-[10px] font-semibold text-blue-300",
+          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-0.5 text-center text-xs font-semibold text-blue-300",
       },
       "›",
     ),
@@ -99,12 +99,12 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
         { className: "min-w-0" },
         createElement(
           "div",
-          { className: "truncate font-mono text-[11px] text-foreground" },
+          { className: "truncate font-mono text-xs text-foreground" },
           filePath,
         ),
         createElement(
           "div",
-          { className: "mt-0.5 text-[11px] text-muted-foreground" },
+          { className: "mt-0.5 text-xs text-muted-foreground" },
           isWaitingForOutput ? "Waiting for file contents…" : rangeLabel,
         ),
       ),
@@ -123,13 +123,13 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
   if (isWaitingForOutput) {
     body = createElement(
       "div",
-      { className: "px-3 py-3 font-mono text-[11px] text-muted-foreground" },
+      { className: "px-3 py-3 font-mono text-xs text-muted-foreground" },
       "Tool result pending…",
     );
   } else if (isEmptyRange) {
     body = createElement(
       "div",
-      { className: "px-3 py-3 font-mono text-[11px] text-muted-foreground" },
+      { className: "px-3 py-3 font-mono text-xs text-muted-foreground" },
       "Requested line range is empty.",
     );
   } else {
@@ -142,7 +142,7 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
       { className: "overflow-x-auto" },
       createElement(
         "table",
-        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-[11px] leading-4" },
+        { className: "w-full min-w-[420px] border-separate border-spacing-0 font-mono text-xs leading-4" },
         createElement("tbody", null, rows),
       ),
     );

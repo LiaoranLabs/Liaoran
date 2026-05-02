@@ -203,7 +203,7 @@ export function AgentFormDialog({
 
           {error && <p className="text-xs text-destructive">{error}</p>}
           {mode === "create" && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t("settings.agent.createHint")}
             </p>
           )}

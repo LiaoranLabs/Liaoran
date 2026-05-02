@@ -27,7 +27,7 @@ export function InboxCoachBar() {
     <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex flex-1 flex-col gap-1">
-          <div className="text-[11px] font-medium uppercase tracking-[0.14em] text-primary">
+          <div className="text-xs font-medium uppercase tracking-widest text-primary">
             {t("inbox.coach.kicker")}
           </div>
           <div className="flex items-center gap-2 text-sm font-medium">

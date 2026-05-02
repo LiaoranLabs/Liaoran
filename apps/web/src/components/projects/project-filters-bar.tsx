@@ -100,7 +100,7 @@ export function ProjectFiltersBar({
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-2">
-      <div className="relative flex-1 min-w-[180px] max-w-md">
+      <div className="relative flex-1 min-w-44 max-w-md">
         <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={filters.search}
@@ -116,7 +116,7 @@ export function ProjectFiltersBar({
           onChange({ ...filters, status: v as ProjectFilterStatus })
         }
       >
-        <SelectTrigger className="h-8 w-[140px] text-xs">
+        <SelectTrigger className="h-8 w-36 text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -134,7 +134,7 @@ export function ProjectFiltersBar({
           onChange({ ...filters, assigneeId: v as ProjectAssigneeFilter })
         }
       >
-        <SelectTrigger className="h-8 w-[180px] text-xs">
+        <SelectTrigger className="h-8 w-44 text-xs">
           <SelectValue placeholder={t("projectFilters.assignee")} />
         </SelectTrigger>
         <SelectContent>

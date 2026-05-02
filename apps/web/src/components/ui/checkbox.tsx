@@ -33,11 +33,11 @@ export function Checkbox({
         onChange(!checked);
       }}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[4px] border transition-colors",
+        "inline-flex shrink-0 items-center justify-center rounded border transition-colors",
         box,
         checked
-          ? "border-[#10b981] bg-[#10b981]"
-          : "border-white/15 bg-white/[0.03] hover:border-white/30 hover:bg-white/[0.06]",
+          ? "border-primary bg-primary"
+          : "border-input bg-background/60 hover:border-ring/40 hover:bg-accent",
         disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer",
         className,
       )}

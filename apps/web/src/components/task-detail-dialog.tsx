@@ -99,23 +99,23 @@ const STATUS_TONE: Record<TaskStatus, string> = {
 
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
   inbox:
-    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-[#171819]",
+    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-background",
   next:
-    "border-blue-500/30 bg-gradient-to-r from-blue-500/20 via-blue-500/10 to-[#171819]",
+    "border-blue-500/30 bg-gradient-to-r from-blue-500/20 via-blue-500/10 to-background",
   in_progress:
-    "border-amber-500/30 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-[#171819]",
+    "border-amber-500/30 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-background",
   waiting:
-    "border-violet-500/30 bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-[#171819]",
+    "border-violet-500/30 bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-background",
   blocked:
-    "border-red-500/30 bg-gradient-to-r from-red-500/20 via-red-500/10 to-[#171819]",
+    "border-red-500/30 bg-gradient-to-r from-red-500/20 via-red-500/10 to-background",
   someday:
-    "border-zinc-500/30 bg-gradient-to-r from-zinc-500/20 via-zinc-500/10 to-[#171819]",
+    "border-zinc-500/30 bg-gradient-to-r from-zinc-500/20 via-zinc-500/10 to-background",
   reference:
-    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-[#171819]",
+    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-background",
   done:
-    "border-emerald-500/30 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-[#171819]",
+    "border-emerald-500/30 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-background",
   archived:
-    "border-zinc-700/40 bg-gradient-to-r from-zinc-700/30 via-zinc-800/40 to-[#171819]",
+    "border-zinc-700/40 bg-gradient-to-r from-zinc-700/30 via-zinc-800/40 to-background",
 };
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
@@ -154,7 +154,7 @@ export function TaskDetailDialog() {
       onOpenChange={(open) => !open && closeTaskDetail()}
     >
       <DialogContent
-        className="flex h-[88vh] max-h-[88vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-[#151617] p-0 sm:max-w-6xl xl:max-w-7xl"
+        className="flex h-[88vh] max-h-[88vh] w-full flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-6xl xl:max-w-7xl"
         aria-describedby={undefined}
       >
         {taskDetailId && (
@@ -207,8 +207,8 @@ function TaskDetailBody({
       <div
         className={`border-b px-6 py-4 pr-14 ${STATUS_HEADER_TONE[task.status]}`}
       >
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-          <div className="min-w-0 pt-0.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1 pt-0.5">
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
@@ -235,8 +235,8 @@ function TaskDetailBody({
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
-        <main className="min-h-0 overflow-y-auto px-6 py-5">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
             <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
@@ -252,7 +252,7 @@ function TaskDetailBody({
           </div>
         </main>
 
-        <aside className="min-h-0 overflow-y-auto border-t border-border bg-[#141516]/80 px-5 py-5 lg:border-l lg:border-t-0">
+        <aside className="min-h-0 overflow-y-auto border-t border-border bg-background/50 px-5 py-5 lg:w-80 lg:shrink-0 lg:border-l lg:border-t-0 xl:w-96">
           <div className="flex flex-col gap-5">
             <SidebarSection title={t("task.detail.organize")}>
               <TaskMetaGrid task={task} patch={patch} />
@@ -382,7 +382,7 @@ function TaskGtdClarityPanel({ task }: { task: Task }) {
         <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           GTD
         </span>
-        <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+        <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-xs font-medium leading-none text-muted-foreground">
           {readyCount}/{items.length}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm text-foreground/90">
@@ -403,7 +403,7 @@ function TaskGtdClarityPanel({ task }: { task: Task }) {
                   item.key === "context" ? "md:col-span-2" : ""
                 }`}
               >
-                <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {item.isReady ? (
                     <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                   ) : (
@@ -496,7 +496,7 @@ function TaskTitleField({
             setEditing(false);
           }
         }}
-        className="text-xl font-semibold tracking-[-0.02em]"
+        className="text-xl font-semibold tracking-tight"
       />
     );
   }
@@ -505,7 +505,7 @@ function TaskTitleField({
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className="block w-full break-words text-left text-xl font-semibold leading-tight tracking-[-0.02em] text-foreground hover:text-foreground/90"
+      className="block w-full break-words text-left text-xl font-semibold leading-tight tracking-tight text-foreground hover:text-foreground/90"
     >
       {task.title}
     </button>
@@ -692,7 +692,7 @@ function MetaSelect({
   const selected = value ?? NONE;
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
       <Select
@@ -730,7 +730,7 @@ function DateField({
   const { t } = useI18n();
   return (
     <div>
-      <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
       <Input
@@ -807,7 +807,7 @@ function TaskChecklistEditor({
     <section className="rounded-xl border border-border bg-card/30 p-4">
       <SectionHeader title={t("task.detail.checklist")}>
         {items.length > 0 && (
-          <span className="inline-flex items-center gap-1 normal-case text-[11px] font-normal text-muted-foreground/80">
+          <span className="inline-flex items-center gap-1 normal-case text-xs font-normal text-muted-foreground/80">
             {allDone && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
             {doneCount}/{items.length}
           </span>
@@ -973,7 +973,7 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
                           alt={authorName}
                         />
                       ) : null}
-                      <AvatarFallback className="bg-background text-[10px] font-semibold uppercase text-muted-foreground">
+                      <AvatarFallback className="bg-background text-xs font-semibold uppercase text-muted-foreground">
                         {authorInitials}
                       </AvatarFallback>
                     </Avatar>
@@ -983,11 +983,11 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
                           {authorName}
                         </span>
                         {c.author?.isBot ? (
-                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-blue-300">
+                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-blue-300">
                             {t("task.detail.botAuthor")}
                           </span>
                         ) : null}
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                        <span className="shrink-0 text-xs text-muted-foreground">
                           · {new Date(c.createdAt).toLocaleString()}
                         </span>
                       </div>

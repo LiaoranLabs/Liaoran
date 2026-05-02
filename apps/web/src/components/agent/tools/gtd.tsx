@@ -203,7 +203,7 @@ function panelTone(tone: Tone): string {
 
 function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusTone(status)}`}>
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${statusTone(status)}`}>
       {status.replace(/_/g, " ")}
     </span>
   );
@@ -211,7 +211,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function ShortCode({ value }: { value: string }) {
   return (
-    <code className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+    <code className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-xs text-zinc-300">
       {shortId(value) || value}
     </code>
   );
@@ -236,7 +236,7 @@ function GtdPanel({
     <section className={`overflow-hidden rounded-lg border text-xs shadow-sm ${panelTone(tone)}`}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800/80 px-3 py-2.5 font-sans">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
+          <div className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
             {eyebrow}
           </div>
           <div className="mt-1 truncate text-sm font-semibold text-zinc-100">{title}</div>
@@ -257,7 +257,7 @@ function MetaGrid({ items }: { items: MetaItem[] }) {
     <dl className="grid gap-2 sm:grid-cols-2">
       {visible.map((item) => (
         <div key={`${item.key}-${item.value}`} className="rounded-md border border-zinc-800/80 bg-zinc-900/40 px-2.5 py-2">
-          <dt className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
             {item.label}
           </dt>
           <dd className="mt-0.5 break-words text-xs text-zinc-200">
@@ -274,7 +274,7 @@ function BodySection({ title, lines }: { title: string; lines: string[] }) {
   if (!body) return null;
   return (
     <section className="space-y-1.5">
-      <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
         {title}
       </h4>
       <div className="whitespace-pre-wrap rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2 text-sm leading-6 text-zinc-200">
@@ -314,7 +314,7 @@ function ChangeRows({ rows }: { rows: ChangeRow[] }) {
           key={`${row.label}-${row.before ?? ""}-${row.after ?? ""}`}
           className="rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2"
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+          <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
             {row.label}
           </div>
           {row.before !== undefined ? (
@@ -349,7 +349,7 @@ function Comments({ lines }: { lines: string[] }) {
 
   return (
     <section className="space-y-2">
-      <h4 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
         Comments
       </h4>
       <div className="divide-y divide-zinc-800/70 rounded-md border border-zinc-800/70 bg-zinc-900/30">
@@ -357,7 +357,7 @@ function Comments({ lines }: { lines: string[] }) {
           <article key={`${comment.time}-${comment.author}-${index}`} className="px-3 py-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-xs font-semibold text-zinc-200">{comment.author}</span>
-              <time className="text-[11px] text-zinc-500">{comment.time}</time>
+              <time className="text-xs text-zinc-500">{comment.time}</time>
             </div>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-zinc-300">
               {comment.text}
@@ -428,7 +428,7 @@ function TaskRows({ rows }: { rows: TaskRow[] }) {
             <div className="break-words text-sm font-medium leading-5 text-zinc-100">
               {row.title}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
               <ShortCode value={row.id} />
               {row.meta.map((item) => (
                 <span key={`${row.id}-${item.key}-${item.value}`} className="rounded-full border border-zinc-800 bg-zinc-950/60 px-2 py-0.5">

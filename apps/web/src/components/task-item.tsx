@@ -102,7 +102,7 @@ export function TaskItem({ task }: { task: Task }) {
       </button>
       <span
         className={cn(
-          "mt-0.5 flex w-20 shrink-0 items-center justify-center rounded border px-2 py-0.5 text-[10px] font-medium",
+          "mt-0.5 flex w-20 shrink-0 items-center justify-center rounded border px-2 py-0.5 text-xs font-medium",
           statusTone ?? "border-border bg-muted/40 text-muted-foreground",
         )}
       >
@@ -123,7 +123,7 @@ export function TaskItem({ task }: { task: Task }) {
         {contexts.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {contexts.map((c) => (
-              <span key={c} className="rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] text-blue-400">
+              <span key={c} className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-400">
                 {c}
               </span>
             ))}

@@ -10,12 +10,12 @@ export default function OnboardingPage() {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <div className="border-b border-border px-6 py-5">
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">
+        <p className="text-xs font-medium uppercase tracking-widest text-primary">
           {t("onboarding.kicker")}
         </p>
         <div className="mt-2 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="text-2xl font-semibold tracking-[-0.03em]">
+            <h1 className="text-2xl font-semibold tracking-tight">
               {t("onboarding.title")}
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">

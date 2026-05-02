@@ -112,7 +112,7 @@ function MultiCheckFilter<T extends string>({
           variant="outline"
           size="sm"
           className={cn(
-            "h-8 max-w-[220px] justify-between gap-2 px-2.5 text-xs",
+            "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
             selected.length > 0 && "border-primary/40 bg-primary/10 text-foreground",
           )}
         >
@@ -132,7 +132,7 @@ function MultiCheckFilter<T extends string>({
                   aria-pressed={action.active}
                   onClick={action.onClick}
                   className={cn(
-                    "text-[11px] text-muted-foreground hover:text-foreground",
+                    "text-xs text-muted-foreground hover:text-foreground",
                     action.active && "font-medium text-foreground",
                   )}
                 >
@@ -377,7 +377,7 @@ export function FiltersPage() {
 
       {/* Filter controls */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-2">
-        <div className="relative min-w-[200px] max-w-md flex-1">
+        <div className="relative min-w-52 max-w-md flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
@@ -436,7 +436,7 @@ export function FiltersPage() {
 
       {/* Built-in filter chips */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
-        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="mr-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("filters.section.builtIn")}
         </span>
         {FILTERS.map((f) => {
@@ -465,7 +465,7 @@ export function FiltersPage() {
 
       {/* Label chips */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
-        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="mr-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("filters.section.labels")}
         </span>
         <button
@@ -516,7 +516,7 @@ export function FiltersPage() {
 
       {/* Context chips */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-6 py-2">
-        <span className="mr-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="mr-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("filters.section.contexts")}
         </span>
         <button
@@ -566,7 +566,7 @@ export function FiltersPage() {
 
       {/* Task list */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        <div className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("filters.section.tasks")}
           <Badge variant="secondary">{filtered.length}</Badge>
         </div>

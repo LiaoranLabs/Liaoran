@@ -292,7 +292,7 @@ export function CommandPalette() {
             className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
             aria-label={t("command.placeholder")}
           />
-          <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
             Esc
           </kbd>
         </div>
@@ -305,7 +305,7 @@ export function CommandPalette() {
           ) : (
             sections.map((section) => (
               <div key={section.titleKey}>
-                <div className="px-3 pt-1 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <div className="px-3 pt-1 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   {t(section.titleKey)}
                 </div>
                 <div className="flex flex-col gap-0.5">

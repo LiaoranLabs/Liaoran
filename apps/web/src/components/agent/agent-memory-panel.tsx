@@ -113,7 +113,7 @@ function MemoryRow({
       >
         <div className="flex items-center gap-2 truncate font-medium">
           <span className="truncate">{entry.name}</span>
-          <Badge variant="outline" className="shrink-0 text-[10px]">
+          <Badge variant="outline" className="shrink-0 text-xs">
             {typeLabel}
           </Badge>
         </div>

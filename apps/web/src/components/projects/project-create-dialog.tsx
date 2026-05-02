@@ -105,7 +105,7 @@ export function ProjectCreateDialog({
                 </Button>
               )}
             </div>
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t("project.create.workspaceHint")}
             </p>
           </div>

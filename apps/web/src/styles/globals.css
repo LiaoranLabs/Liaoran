@@ -17,22 +17,18 @@
 }
 
 @theme {
-  /* Linear-inspired dark surface system — luminance stacking */
   --color-background: #0f1011;
   --color-foreground: #f7f8f8;
 
-  /* Elevated card surface — one step up via bg luminance */
   --color-card: #191a1b;
   --color-card-foreground: #f7f8f8;
 
   --color-popover: #191a1b;
   --color-popover-foreground: #f7f8f8;
 
-  /* Brand accent — Linear signature indigo-violet */
   --color-primary: #5e6ad2;
   --color-primary-foreground: #ffffff;
 
-  /* Secondary surfaces — interactive hover states */
   --color-secondary: #28282c;
   --color-secondary-foreground: #d0d6e0;
 
@@ -45,124 +41,67 @@
   --color-destructive: #ef4444;
   --color-destructive-foreground: #ffffff;
 
-  /* Borders — semi-transparent white per DESIGN.md, not solid dark */
   --color-border: rgba(255, 255, 255, 0.08);
   --color-input: rgba(255, 255, 255, 0.08);
   --color-ring: #7170ff;
 
-  /* Sidebar-specific tokens */
-  --color-sidebar-background: #0f1011;
-  --color-sidebar-foreground: #d0d6e0;
-  --color-sidebar-primary: #7170ff;
-  --color-sidebar-primary-foreground: #ffffff;
-  --color-sidebar-accent: rgba(255, 255, 255, 0.05);
-  --color-sidebar-accent-foreground: #f7f8f8;
-  --color-sidebar-border: rgba(255, 255, 255, 0.05);
-  --color-sidebar-ring: #7170ff;
-
   --radius: 0.375rem;
 
-  /* Font families */
   --font-sans: "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
   --font-mono: "Berkeley Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-/* Inter Variable with Linear's OpenType features */
-html, body {
+html,
+body,
+#root {
   height: 100%;
   overflow: hidden;
 }
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: "cv01", "ss03";
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: #d0d6e0;
-  background-color: #0f1011;
+  color: var(--color-foreground);
+  background-color: var(--color-background);
 }
 
-/* Linear signature weight 510 for UI emphasis */
-h1, h2, h3, h4, h5, h6 {
-  font-weight: 510;
-  color: #f7f8f8;
-}
-
-h1 {
-  font-size: 2rem;     /* 32px */
-  line-height: 1.13;
-  letter-spacing: -0.704px;
-}
-
-h2 {
-  font-size: 1.5rem;   /* 24px */
-  line-height: 1.33;
-  letter-spacing: -0.288px;
-}
-
-h3 {
-  font-size: 1.25rem;  /* 20px */
-  font-weight: 590;
-  line-height: 1.33;
-  letter-spacing: -0.24px;
-}
-
-/* Label text — Linear's 510 weight */
-label, [data-slot="label"] {
-  font-weight: 510;
-  font-size: 0.875rem; /* 14px */
-  letter-spacing: -0.182px;
-}
-
-/* Scrollbar — thin, matching dark surface system */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
-}
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-}
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-/* Smooth focus transitions for all interactive elements */
 :focus-visible {
   transition: outline-offset 150ms ease-out;
   outline-offset: 2px;
 }
 
-/* Subtle fade-in for dynamically added content */
-@keyframes fade-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-foreground) 20%, transparent) transparent;
 }
 
-.animate-fade-in-up {
-  animation: fade-in-up 200ms ease-out;
+*::-webkit-scrollbar {
+  width: 0.625rem;
+  height: 0.625rem;
 }
 
-@keyframes typingBounce {
-  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-  30% { transform: translateY(-3px); opacity: 1; }
+*::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-/* Reduced motion support */
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--color-foreground) 16%, transparent);
+  background-clip: padding-box;
+  border: 0.1875rem solid transparent;
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--color-primary) 65%, var(--color-foreground) 18%);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

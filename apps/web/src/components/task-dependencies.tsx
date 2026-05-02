@@ -27,11 +27,11 @@ function DependencyChip({ taskId }: { taskId: string }) {
       className="inline-flex items-center gap-1 rounded border border-border bg-muted/30 px-2 py-0.5 text-xs hover:bg-accent/40"
     >
       <Link2 className="h-3 w-3 text-muted-foreground" />
-      <span className="max-w-[14rem] truncate">
+      <span className="max-w-56 truncate">
         {task?.title ?? taskId.slice(0, 8)}
       </span>
       {task?.status === "done" && (
-        <span className="text-[10px] text-emerald-400">✓</span>
+        <span className="text-xs text-emerald-400">✓</span>
       )}
     </button>
   );

@@ -179,7 +179,7 @@ export function TaskLabelsEditor({
                 </div>
               )}
               <div className="flex flex-col gap-1.5 border-t border-border pt-2">
-                <label className="text-[11px] text-muted-foreground">
+                <label className="text-xs text-muted-foreground">
                   {t(copy.newItem)}
                 </label>
                 {kind === "label" && (

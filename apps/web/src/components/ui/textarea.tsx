@@ -9,9 +9,9 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default:
-          "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          "focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50",
         composer:
-          "border-border/70 bg-background/80 shadow-none focus-visible:border-primary/60 focus-visible:ring-[3px] focus-visible:ring-primary/20",
+          "border-border/70 bg-background/80 shadow-none focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/20",
       },
     },
     defaultVariants: {

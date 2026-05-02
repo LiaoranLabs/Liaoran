@@ -103,7 +103,7 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">{ws.name}</span>
                 {ws.isDefault === 1 && (
-                  <Badge variant="secondary" className="gap-1 text-[10px]">
+                  <Badge variant="secondary" className="gap-1 text-xs">
                     <Star className="h-2.5 w-2.5" />
                     {t("projectSettings.default")}
                   </Badge>

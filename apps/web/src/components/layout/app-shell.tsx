@@ -21,12 +21,12 @@ export function AppShell() {
       <div
         className={[
           "flex h-screen flex-col",
-          sandboxDisabled ? "bg-[#120909] shadow-[inset_0_0_0_1px_rgba(127,29,29,0.5)]" : "",
+          sandboxDisabled ? "bg-red-950/30 ring-1 ring-inset ring-red-900/50" : "",
         ].join(" ")}
       >
         <Header sandboxDisabled={sandboxDisabled} />
         {sandboxDisabled && (
-          <div className="flex items-center gap-2 border-b border-[#7f1d1d]/60 bg-[#2a0f12] px-4 py-2 text-sm text-[#fecaca]">
+          <div className="flex items-center gap-2 border-b border-red-900/60 bg-red-950/60 px-4 py-2 text-sm text-red-200">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>Sandbox disabled — agent shell tools will run with full system access.</span>
           </div>

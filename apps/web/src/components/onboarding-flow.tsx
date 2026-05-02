@@ -35,10 +35,10 @@ export function OnboardingFlow() {
   return (
     <section className="rounded-xl border border-border bg-card/40 p-4 shadow-sm">
       <div className="flex flex-col gap-1">
-        <p className="text-xs font-medium uppercase tracking-[0.14em] text-primary">
+        <p className="text-xs font-medium uppercase tracking-widest text-primary">
           {t("onboarding.flow.kicker")}
         </p>
-        <h2 className="text-lg font-semibold tracking-[-0.02em]">
+        <h2 className="text-lg font-semibold tracking-tight">
           {t("onboarding.flow.title")}
         </h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
