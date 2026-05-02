@@ -156,7 +156,7 @@ export function AgentDetailPage() {
                     >
                       <StatusIcon status={r.status} />
                       <span className="flex-1 truncate text-foreground">
-                        {r.summary ?? r.error ?? r.taskId.slice(0, 12)}
+                        {r.summary ?? r.error ?? r.taskId?.slice(0, 12) ?? r.id.slice(0, 12)}
                       </span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {formatTime(r.completedAt ?? r.startedAt ?? r.createdAt)}

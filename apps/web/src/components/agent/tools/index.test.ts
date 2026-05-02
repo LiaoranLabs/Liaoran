@@ -113,13 +113,19 @@ describe("tool renderer registry", () => {
   });
 
   it("renders task_update results with actual changed values", () => {
+    const fullDescription = `${"Preserve the complete update handoff. ".repeat(5)}final description detail`;
     const node = renderCustomResult(
       {
         step: 1,
         type: "tool_call",
         timestamp: "2026-05-01T00:00:00.000Z",
         toolName: "task_update",
-        args: { status: "next", priority: "high", contexts: ["@computer"] },
+        args: {
+          status: "next",
+          priority: "high",
+          contexts: ["@computer"],
+          description: `first line\n${fullDescription}`,
+        },
       },
       {
         step: 1,
@@ -131,12 +137,13 @@ describe("tool renderer registry", () => {
           "id: abcdef12-1111-2222-3333-abcdefabcdef",
           "title: Tune GTD renderer",
           "status: next",
-          "changed: status, priority, contexts",
+          "changed: status, priority, contexts, description",
           "",
           "## Changes",
           "- Status: inbox → next",
           "- Priority: (none) → high",
           "- Contexts: (none) → @computer",
+          `- Description: (none) → first line\\n${fullDescription}`,
         ].join("\n"),
       },
     );
@@ -149,16 +156,19 @@ describe("tool renderer registry", () => {
     expect(markup).toContain("Priority");
     expect(markup).toContain("high");
     expect(markup).toContain("@computer");
+    expect(markup).toContain("final description detail");
+    expect(markup).not.toContain("…");
   });
 
   it("uses task_update call args to enrich legacy update results", () => {
+    const blockerReason = `${"Waiting on API key and preserving the whole handoff. ".repeat(5)}final unblock detail`;
     const node = renderCustomResult(
       {
         step: 1,
         type: "tool_call",
         timestamp: "2026-05-01T00:00:00.000Z",
         toolName: "task_update",
-        args: { status: "blocked", blockerReason: "Waiting on API key" },
+        args: { status: "blocked", blockerReason },
       },
       {
         step: 1,
@@ -176,6 +186,7 @@ describe("tool renderer registry", () => {
     expect(markup).toContain("Status");
     expect(markup).toContain("blocked");
     expect(markup).toContain("Blocker");
-    expect(markup).toContain("Waiting on API key");
+    expect(markup).toContain("final unblock detail");
+    expect(markup).not.toContain("…");
   });
 });

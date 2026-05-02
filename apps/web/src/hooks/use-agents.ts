@@ -39,7 +39,7 @@ export interface AgentTaskRow {
   id: string;
   agentId: string;
   agentName?: string | null;
-  taskId: string;
+  taskId: string | null;
   status: "pending" | "running" | "completed" | "failed";
   summary: string | null;
   error: string | null;
@@ -93,10 +93,13 @@ export function useRunAgent() {
 export function useStopAgentTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ agentTaskId }: { agentTaskId: string; taskId: string }) =>
+    mutationFn: ({ agentTaskId }: { agentTaskId: string; taskId?: string | null }) =>
       api.post<{ ok: boolean }>(`/agents/tasks/${agentTaskId}/stop`, {}),
     onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      if (vars.taskId) {
+        qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      }
+      qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
     },
   });
 }

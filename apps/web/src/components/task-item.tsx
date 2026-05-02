@@ -1,6 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Bot, Check, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Check, Trash2 } from "lucide-react";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -57,10 +56,6 @@ export function TaskItem({ task }: { task: Task }) {
   const statusTone = STATUS_TONE[status];
   const isDone = status === "done";
 
-  // GTD meta-tasks (created by the per-task Ask AI flow) carry kind=
-  // "gtd-meta". Surface that with a small badge in the row.
-  const isGtdMeta = task.kind === "gtd-meta";
-
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
   }
@@ -114,16 +109,6 @@ export function TaskItem({ task }: { task: Task }) {
       </span>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm font-medium">
-          {isGtdMeta && (
-            <Badge
-              variant="outline"
-              className="shrink-0 gap-1 border-violet-500/30 bg-violet-500/10 px-1.5 py-0 text-[10px] text-violet-300"
-              title={t("task.meta.gtdMeta")}
-            >
-              <Bot className="h-2.5 w-2.5" />
-              {t("task.meta.gtdMeta")}
-            </Badge>
-          )}
           <span
             className={cn(
               "truncate",

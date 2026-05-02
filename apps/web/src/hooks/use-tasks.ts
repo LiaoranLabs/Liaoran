@@ -7,7 +7,7 @@ export function useTasks(filter?: {
   projectId?: string;
   areaId?: string;
   includeArchived?: boolean;
-  kind?: "user" | "gtd-meta" | "all";
+  kind?: "user" | "all";
 }) {
   const params = new URLSearchParams();
   if (filter?.status) params.set("status", filter.status);
@@ -52,13 +52,12 @@ export function useCaptureTask() {
 }
 
 export interface ProcessInboxResult {
-  taskId: string;
   agentTaskId: string;
   coachId: string;
   coachName: string;
 }
 
-/** Spin up a meta-task assigned to the GTD Coach and dispatch a run. */
+/** Dispatch a taskless GTD Coach run to clarify the inbox. */
 export function useProcessInbox() {
   const qc = useQueryClient();
   return useMutation({
@@ -72,15 +71,14 @@ export function useProcessInbox() {
 
 export interface AskAiResult {
   taskId: string;
-  metaTaskId: string;
   agentTaskId: string;
   coachId: string;
   coachName: string;
 }
 
 /** Ask the GTD Coach to triage a task. The coach is never assigned to the
- *  user's task; we spawn a child meta-task with the coach as its assignee
- *  and the coach applies field updates back to the original. */
+ *  user's task; we queue a coach run and it applies field updates back to the
+ *  original. */
 export function useAskAI() {
   const qc = useQueryClient();
   return useMutation({
@@ -97,7 +95,7 @@ export function useAskAI() {
 export interface CoachRunRow {
   id: string;
   agentId: string;
-  taskId: string; // the meta-task id
+  taskId: string;
   triggerCommentId: string | null;
   status: "pending" | "running" | "completed" | "failed";
   summary: string | null;
@@ -105,7 +103,7 @@ export interface CoachRunRow {
   startedAt: string | null;
   completedAt: string | null;
   createdAt: string;
-  metaTaskTitle: string | null;
+  targetTaskTitle: string | null;
 }
 
 /** Coach runs that have been launched against a given user task via Ask AI.

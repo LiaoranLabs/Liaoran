@@ -116,7 +116,7 @@ export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
   status: TaskStatus,
-  /** "user" (default) or system-generated kinds like "gtd-meta". */
+  /** "user" by default; reserved for future task kinds. Coach runs use agent_tasks.kind. */
   kind: z.string().default("user"),
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),

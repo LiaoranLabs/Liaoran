@@ -331,12 +331,10 @@ export const en: TranslationDictionary = {
   "filters.projectAll": "Any project",
   "filters.projectNone": "No project",
   "filters.includeArchived": "Include archived",
-  "filters.gtdMeta": "GTD meta",
 
   "task.delete": "Delete",
   "task.markDone": "Mark done",
   "task.markUndone": "Mark not done",
-  "task.meta.gtdMeta": "GTD meta",
   "task.statusChanged": "Status updated",
   "task.moveTo": "Move to",
   "task.status.inbox": "Inbox",

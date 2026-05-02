@@ -196,11 +196,6 @@ function TaskDetailBody({
           >
             {statusLabel}
           </span>
-          {task.kind === "gtd-meta" && (
-            <span className="inline-flex items-center rounded-full border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-xs font-medium text-violet-300">
-              {t("task.meta.gtdMeta")}
-            </span>
-          )}
         </div>
         <TaskTitleField task={task} onSave={(title) => patch({ title })} />
       </div>

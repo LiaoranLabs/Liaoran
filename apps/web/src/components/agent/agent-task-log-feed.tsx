@@ -354,6 +354,7 @@ export function AgentTaskLogFeed({
   const live = liveLogs ?? [];
   const stored = (detail?.logs as AgentStepLog[]) ?? [];
   const isActive = status === "running" || status === "pending";
+  const canComment = showInput && isActive && !!taskId;
 
   const feedEntries = useMemo(() => buildFeedEntries(stored, live), [stored, live]);
   const totalCount =
@@ -387,10 +388,10 @@ export function AgentTaskLogFeed({
   }, [isAwayFromBottom, totalCount, status]);
 
   useEffect(() => {
-    if (showInput && isActive && inputRef.current) {
+    if (canComment && inputRef.current) {
       inputRef.current.focus();
     }
-  }, [isActive, showInput]);
+  }, [canComment]);
 
   function handleSend() {
     const text = inputValue.trim();
@@ -457,7 +458,7 @@ export function AgentTaskLogFeed({
                   {t("terminal.queued")}
                 </p>
               )}
-              {showInput && isActive && (
+              {canComment && (
                 <p className="mt-2 font-mono text-xs text-zinc-600">
                   {t("terminal.inputHint")}
                 </p>
@@ -546,38 +547,37 @@ export function AgentTaskLogFeed({
               variant="destructive"
               size="sm"
               className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
-              onClick={() =>
-                taskId &&
-                stop.mutate({ agentTaskId, taskId })
-              }
+              onClick={() => stop.mutate({ agentTaskId, taskId })}
               disabled={stop.isPending}
             >
               <Square className="h-3 w-3" />
               {stop.isPending ? t("terminal.stopping") : t("terminal.stop")}
             </Button>
           </div>
-          <div className="relative flex items-center gap-2">
-            <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={t("terminal.inputPlaceholder")}
-              className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
-              disabled={createComment.isPending}
-            />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="text-cyan-500 hover:text-cyan-400"
-              onClick={handleSend}
-              disabled={!inputValue.trim() || createComment.isPending}
-            >
-              <SendHorizonal className="h-4 w-4" />
-            </Button>
-          </div>
+          {canComment && (
+            <div className="relative flex items-center gap-2">
+              <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={t("terminal.inputPlaceholder")}
+                className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                disabled={createComment.isPending}
+              />
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="text-cyan-500 hover:text-cyan-400"
+                onClick={handleSend}
+                disabled={!inputValue.trim() || createComment.isPending}
+              >
+                <SendHorizonal className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
         </div>
       )}
     </div>

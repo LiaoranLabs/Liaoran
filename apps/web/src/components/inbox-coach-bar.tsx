@@ -6,7 +6,7 @@ import { useUiStore } from "@/stores/ui";
 
 export function InboxCoachBar() {
   const { t } = useI18n();
-  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
 
   const errorMessage = process.error
@@ -18,7 +18,7 @@ export function InboxCoachBar() {
   function start() {
     process.mutate(undefined, {
       onSuccess: (result) => {
-        openTaskDetail(result.taskId);
+        openAgentTerminal(result.agentTaskId);
       },
     });
   }

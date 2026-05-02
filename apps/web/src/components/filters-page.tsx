@@ -63,15 +63,11 @@ export function FiltersPage() {
 
   // Server hides archived by default. Either the toggle, or picking
   // status=archived in the dropdown, has to opt them in.
-  // Server also defaults to kind=user; the "GTD meta" chip flips that.
   const activeFilter = filterKey
     ? FILTERS.find((f) => f.key === filterKey)
     : null;
-  const serverKind: "gtd-meta" | undefined =
-    activeFilter?.serverScope === "gtd-meta" ? "gtd-meta" : undefined;
   const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
     includeArchived: includeArchived || status === "archived",
-    kind: serverKind,
   });
   const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
     labelName,
@@ -275,9 +271,6 @@ export function FiltersPage() {
         {FILTERS.map((f) => {
           const Icon = f.icon;
           const active = filterKey === f.key;
-          // Server-scope chips swap the dataset, so a precomputed count from
-          // the current dataset would always read 0 when inactive — hide it.
-          const showCount = !f.serverScope;
           const count = builtInCounts[f.key] ?? 0;
           return (
             <button
@@ -293,9 +286,7 @@ export function FiltersPage() {
             >
               <Icon className="h-3 w-3" />
               <span>{t(f.labelKey)}</span>
-              {showCount && (
-                <span className="text-muted-foreground/70">{count}</span>
-              )}
+              <span className="text-muted-foreground/70">{count}</span>
             </button>
           );
         })}

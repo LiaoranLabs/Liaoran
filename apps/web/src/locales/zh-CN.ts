@@ -331,12 +331,10 @@ export const zhCN: TranslationDictionary = {
   "filters.projectAll": "全部项目",
   "filters.projectNone": "未归到项目",
   "filters.includeArchived": "显示已归档",
-  "filters.gtdMeta": "GTD 元任务",
 
   "task.delete": "删除",
   "task.markDone": "标记完成",
   "task.markUndone": "取消完成",
-  "task.meta.gtdMeta": "GTD 元任务",
   "task.statusChanged": "状态已更新",
   "task.moveTo": "移动到",
   "task.status.inbox": "收件箱",

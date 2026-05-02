@@ -326,12 +326,10 @@ export const messageKeys = [
   "filters.projectAll",
   "filters.projectNone",
   "filters.includeArchived",
-  "filters.gtdMeta",
 
   "task.delete",
   "task.markDone",
   "task.markUndone",
-  "task.meta.gtdMeta",
   "task.statusChanged",
   "task.moveTo",
   "task.status.inbox",

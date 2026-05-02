@@ -162,10 +162,7 @@ function formatArgValue(value: unknown): string {
   if (value === null || value === "") return "(cleared)";
   if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : "(cleared)";
   if (typeof value === "boolean") return value ? "yes" : "no";
-  if (typeof value === "string") {
-    const compact = value.replace(/\s+/g, " ").trim();
-    return compact.length > 180 ? `${compact.slice(0, 180)}…` : compact;
-  }
+  if (typeof value === "string") return value;
   return String(value);
 }
 
@@ -285,17 +282,19 @@ function BodySection({ title, lines }: { title: string; lines: string[] }) {
 }
 
 function parseChangeRows(lines: string[]): ChangeRow[] {
+  const decodeValue = (value: string) => value.replace(/\\n/g, "\n");
+
   return lines
     .map((line) => line.match(/^\s*-\s+([^:]+):\s*(.*)$/))
     .filter((match): match is RegExpMatchArray => Boolean(match))
     .map((match) => {
       const value = match[2].trim();
       const arrowIndex = value.indexOf(" → ");
-      if (arrowIndex === -1) return { label: match[1], after: value };
+      if (arrowIndex === -1) return { label: match[1], after: decodeValue(value) };
       return {
         label: match[1],
-        before: value.slice(0, arrowIndex),
-        after: value.slice(arrowIndex + 3),
+        before: decodeValue(value.slice(0, arrowIndex)),
+        after: decodeValue(value.slice(arrowIndex + 3)),
       };
     });
 }
@@ -317,12 +316,14 @@ function ChangeRows({ rows }: { rows: ChangeRow[] }) {
           </div>
           {row.before !== undefined ? (
             <div className="mt-1 grid gap-1 text-xs leading-5 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
-              <span className="break-words text-zinc-500">{row.before}</span>
+              <span className="whitespace-pre-wrap break-words text-zinc-500">{row.before}</span>
               <span className="hidden text-zinc-600 sm:inline">→</span>
-              <span className="break-words font-medium text-zinc-100">{row.after}</span>
+              <span className="whitespace-pre-wrap break-words font-medium text-zinc-100">
+                {row.after}
+              </span>
             </div>
           ) : (
-            <div className="mt-1 break-words text-xs font-medium leading-5 text-zinc-100">
+            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium leading-5 text-zinc-100">
               {row.after}
             </div>
           )}
