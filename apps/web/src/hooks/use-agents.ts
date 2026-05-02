@@ -1,6 +1,13 @@
 import type { BotConfig } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "@/api/client";
+
+const AGENT_HISTORY_PAGE_SIZE = 20;
 
 export interface AgentSummary {
   id: string;
@@ -48,6 +55,11 @@ export interface AgentTaskRow {
   createdAt: string;
 }
 
+interface AgentTaskHistoryPage {
+  rows: AgentTaskRow[];
+  total: number;
+}
+
 export function useAgentTasks(taskId: string | null | undefined) {
   return useQuery({
     queryKey: ["agent-tasks", { taskId }],
@@ -78,6 +90,31 @@ export function useAgentTasksByAgent(agentId: string | null | undefined) {
   });
 }
 
+export function useInfiniteAgentTasksByAgent(
+  agentId: string | null | undefined,
+) {
+  return useInfiniteQuery({
+    queryKey: ["agent-tasks", "agent-history", agentId],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      api.get<AgentTaskHistoryPage>(
+        `/agents/tasks?agentId=${agentId}&limit=${AGENT_HISTORY_PAGE_SIZE}&offset=${pageParam}&includeTotal=1`,
+      ),
+    enabled: !!agentId,
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.rows.length < AGENT_HISTORY_PAGE_SIZE) return undefined;
+      return allPages.reduce((total, page) => total + page.rows.length, 0);
+    },
+    refetchInterval: (q) => {
+      const pages = q.state.data?.pages ?? [];
+      const hasActive = pages.some((page) =>
+        page.rows.some((r) => r.status === "pending" || r.status === "running"),
+      );
+      return hasActive ? 5000 : false;
+    },
+  });
+}
+
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
@@ -85,6 +122,7 @@ export function useRunAgent() {
       api.post<{ id: string }>(`/agents/${agentId}/run`, { taskId }),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
@@ -100,6 +138,7 @@ export function useStopAgentTask() {
         qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
       }
       qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
   });
 }

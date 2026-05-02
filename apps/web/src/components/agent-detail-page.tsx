@@ -4,27 +4,17 @@ import {
   CheckCircle2,
   Loader2,
   Pencil,
-  Trash2,
   XCircle,
 } from "lucide-react";
-import { useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router";
-import { AgentMemoryPanel } from "@/components/agent/agent-memory-panel";
-import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   useAgent,
-  useAgentTasksByAgent,
-  useDeleteAgent,
+  useInfiniteAgentTasksByAgent,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
@@ -51,13 +41,57 @@ function formatTime(value: string | null) {
 export function AgentDetailPage() {
   const { t } = useI18n();
   const { agentId } = useParams<{ agentId: string }>();
-  const navigate = useNavigate();
   const { data: agent, isLoading, isError } = useAgent(agentId);
-  const { data: runs = [] } = useAgentTasksByAgent(agentId);
-  const del = useDeleteAgent();
+  const historyScrollRef = useRef<HTMLElement | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const {
+    data: runPages,
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isLoading: runsLoading,
+  } = useInfiniteAgentTasksByAgent(agentId);
+  const runs = useMemo(
+    () => runPages?.pages.flatMap((page) => page.rows) ?? [],
+    [runPages],
+  );
+  const totalRuns = runPages?.pages[0]?.total ?? runs.length;
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const selectedRun = selectedRunId
+    ? runs.find((r) => r.id === selectedRunId) ?? null
+    : null;
   const [editOpen, setEditOpen] = useState(false);
-  const [logRunId, setLogRunId] = useState<string | null>(null);
-  const logRun = logRunId ? runs.find((r) => r.id === logRunId) ?? null : null;
+
+  useEffect(() => {
+    setSelectedRunId(null);
+  }, [agentId]);
+
+  useEffect(() => {
+    if (runs.length === 0) return;
+    if (!selectedRunId || !runs.some((r) => r.id === selectedRunId)) {
+      setSelectedRunId(runs[0].id);
+    }
+  }, [runs, selectedRunId]);
+
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || !hasNextPage) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage) {
+          void fetchNextPage();
+        }
+      },
+      {
+        root: historyScrollRef.current,
+        rootMargin: "180px 0px",
+      },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   if (!agentId) return <Navigate to="/" replace />;
   if (isError) return <Navigate to="/" replace />;
@@ -72,14 +106,6 @@ export function AgentDetailPage() {
 
   const config = agent.botConfig;
   const bound = !!config?.provider && !!config?.model;
-  const tools = config?.tools ?? [];
-
-  async function handleDelete() {
-    if (!agentId) return;
-    if (!window.confirm(t("agentDetail.confirmDelete"))) return;
-    await del.mutateAsync(agentId);
-    navigate("/");
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -107,105 +133,122 @@ export function AgentDetailPage() {
             {t("agentDetail.unbound")}
           </Badge>
         )}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto">
           <Button variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
             <Pencil className="h-3.5 w-3.5" />
             {t("common.edit")}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleDelete}
-            disabled={del.isPending}
-            className="text-muted-foreground hover:text-destructive"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {t("common.delete")}
-          </Button>
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {t("agentDetail.recentRuns")}{" "}
-            <span className="text-xs text-muted-foreground/70">({runs.length})</span>
-          </h2>
-          {runs.length === 0 ? (
-            <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-              {t("agentDetail.noRuns")}
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[380px_minmax(0,1fr)] xl:grid-cols-[420px_minmax(0,1fr)]">
+        <aside
+          ref={historyScrollRef}
+          className="min-h-0 overflow-y-auto border-b border-border bg-card/20 px-5 py-4 lg:border-r lg:border-b-0"
+        >
+          <section className="flex min-h-0 flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-medium text-muted-foreground">
+                {t("agentDetail.recentRuns")}{" "}
+                <span className="text-xs text-muted-foreground/70">
+                  ({totalRuns})
+                </span>
+              </h2>
+              {isFetching && !isFetchingNextPage && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+              )}
             </div>
-          ) : (
-            <ul className="flex flex-col gap-1">
-              {[...runs]
-                .sort((a, b) => {
-                  // Latest activity per run: completion → start → queue.
-                  // A still-running run bubbles to the top against an old
-                  // completed one because its startedAt is recent.
-                  const at = a.completedAt ?? a.startedAt ?? a.createdAt ?? "";
-                  const bt = b.completedAt ?? b.startedAt ?? b.createdAt ?? "";
-                  return bt.localeCompare(at);
-                })
-                .slice(0, 20)
-                .map((r) => (
-                  <li key={r.id}>
-                    <button
-                      type="button"
-                      onClick={() => setLogRunId(r.id)}
-                      className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition hover:bg-accent/40"
-                    >
-                      <StatusIcon status={r.status} />
-                      <span className="flex-1 truncate text-foreground">
-                        {r.summary ?? r.error ?? r.taskId?.slice(0, 12) ?? r.id.slice(0, 12)}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {formatTime(r.completedAt ?? r.startedAt ?? r.createdAt)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </section>
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {t("agentDetail.systemPrompt")}
-          </h2>
-          {config?.systemPrompt ? (
-            <pre className="whitespace-pre-wrap rounded-md border border-border bg-card/40 px-4 py-3 text-xs leading-relaxed text-foreground">
-              {config.systemPrompt}
-            </pre>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t("agentDetail.noSystemPrompt")}</p>
-          )}
-        </section>
+            {runsLoading ? (
+              <div className="flex items-center justify-center rounded-md border border-dashed border-border px-4 py-8 text-sm text-muted-foreground">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                {t("common.loading")}
+              </div>
+            ) : runs.length === 0 ? (
+              <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                {t("agentDetail.noRuns")}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {runs.map((r) => {
+                  const active = r.id === selectedRunId;
+                  return (
+                    <li key={r.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRunId(r.id)}
+                        className={`flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition ${
+                          active
+                            ? "border-primary/40 bg-primary/10 text-foreground"
+                            : "border-transparent hover:bg-accent/40"
+                        }`}
+                      >
+                        <StatusIcon status={r.status} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-foreground">
+                            {r.summary ??
+                              r.error ??
+                              r.taskTitle ??
+                              r.taskId?.slice(0, 12) ??
+                              r.id.slice(0, 12)}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {formatTime(
+                              r.completedAt ?? r.startedAt ?? r.createdAt,
+                            )}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted-foreground">
-            {t("agentDetail.tools")}{" "}
-            <span className="text-xs text-muted-foreground/70">({tools.length})</span>
-          </h2>
-          {tools.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("agentDetail.noTools")}</p>
-          ) : (
-            <div className="flex flex-wrap gap-1.5">
-              {tools.map((tool) => (
-                <Badge key={tool} variant="outline" className="text-xs">
-                  {tool}
-                </Badge>
-              ))}
+            <div ref={loadMoreRef} className="flex justify-center py-3">
+              {isFetchingNextPage && (
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              )}
             </div>
-          )}
-        </section>
+          </section>
+        </aside>
 
-        <section className="flex flex-col gap-2">
-          <AgentMemoryPanel agentId={agentId} />
-        </section>
-
-        <section className="flex flex-col gap-2">
-          <AgentSkillsPanel agentId={agentId} />
-        </section>
+        <main className="min-h-0 overflow-y-auto px-5 py-4">
+          <section className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+            <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                {selectedRun && <StatusIcon status={selectedRun.status} />}
+                <h2 className="truncate text-sm font-medium">
+                  {selectedRun?.summary ??
+                    selectedRun?.error ??
+                    selectedRun?.taskTitle ??
+                    t("agentDetail.recentRuns")}
+                </h2>
+              </div>
+              {selectedRun && (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {formatTime(
+                    selectedRun.completedAt ??
+                      selectedRun.startedAt ??
+                      selectedRun.createdAt,
+                  )}
+                </span>
+              )}
+            </div>
+            {selectedRunId ? (
+              <AgentTaskLogFeed
+                agentTaskId={selectedRunId}
+                defaultToolExpanded={false}
+                showJumpToEnd
+                className="min-h-0 flex-1"
+              />
+            ) : (
+              <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
+                {t("agentDetail.noRuns")}
+              </div>
+            )}
+          </section>
+        </main>
       </div>
 
       <AgentFormDialog
@@ -214,35 +257,6 @@ export function AgentDetailPage() {
         mode="edit"
         agent={agent}
       />
-
-      <Dialog open={!!logRunId} onOpenChange={(o) => !o && setLogRunId(null)}>
-        <DialogContent
-          className="flex h-[85vh] max-h-[85vh] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
-          aria-describedby={undefined}
-        >
-          <DialogHeader className="flex flex-row items-center gap-3 border-b border-border px-6 py-4">
-            <DialogTitle className="flex flex-1 items-center gap-2 text-base">
-              {logRun && <StatusIcon status={logRun.status} />}
-              <span className="truncate">
-                {logRun?.summary ?? logRun?.error ?? t("agentDetail.recentRuns")}
-              </span>
-            </DialogTitle>
-            {logRun && (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {formatTime(logRun.completedAt ?? logRun.startedAt ?? logRun.createdAt)}
-              </span>
-            )}
-          </DialogHeader>
-          {logRunId && (
-            <AgentTaskLogFeed
-              agentTaskId={logRunId}
-              defaultToolExpanded={false}
-              showJumpToEnd
-              className="min-h-0 flex-1"
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
