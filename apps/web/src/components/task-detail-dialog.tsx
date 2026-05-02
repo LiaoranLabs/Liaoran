@@ -30,7 +30,6 @@ import {
   AvatarImage,
 } from "@/components/ui/avatar";
 import { useAgents, useStopAgentTask } from "@/hooks/use-agents";
-import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useAreas } from "@/hooks/use-areas";
 import {
   useComments,
@@ -540,24 +539,15 @@ function TaskMetaGrid({
   const { data: areas = [] } = useAreas();
   const { data: sections = [] } = useSections(task.projectId ?? null);
   const { data: allAgents = [] } = useAgents();
-  const { data: projectMembers = [] } = useProjectAgents(task.projectId);
-  // When the task has a project, the assignee must come from the team —
-  // the run gate enforces this. When there's no project, fall back to
-  // every accessible bot (the task isn't runnable yet anyway).
-  const agents = task.projectId
-    ? allAgents.filter((a) => projectMembers.some((m) => m.agentId === a.id))
-    : allAgents;
 
-  // Even if the current assignee is no longer on the team, keep them in
-  // the options so the trigger shows their name instead of a raw id.
   const assigneeOptions = useMemo(() => {
-    const base = agents.map((a) => ({ value: a.id, label: a.name }));
+    const base = allAgents.map((a) => ({ value: a.id, label: a.name }));
     if (task.assigneeId && !base.some((o) => o.value === task.assigneeId)) {
       const current = allAgents.find((a) => a.id === task.assigneeId);
       if (current) base.push({ value: current.id, label: current.name });
     }
     return base;
-  }, [agents, allAgents, task.assigneeId]);
+  }, [allAgents, task.assigneeId]);
 
   return (
     <div className="grid grid-cols-1 gap-3">

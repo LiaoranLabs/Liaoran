@@ -8,7 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useProjectAgents } from "@/hooks/use-project-agents";
+import { useAgents } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 
 export type ProjectFilterStatus =
@@ -84,16 +84,14 @@ export function matchesProjectFilters(
 }
 
 export function ProjectFiltersBar({
-  projectId,
   filters,
   onChange,
 }: {
-  projectId: string;
   filters: ProjectFilters;
   onChange: (next: ProjectFilters) => void;
 }) {
   const { t } = useI18n();
-  const { data: members = [] } = useProjectAgents(projectId);
+  const { data: agents = [] } = useAgents();
   const isFiltered =
     filters.search.trim() !== "" ||
     filters.status !== "all" ||
@@ -142,9 +140,9 @@ export function ProjectFiltersBar({
         <SelectContent>
           <SelectItem value="all">{t("projectFilters.assigneeAll")}</SelectItem>
           <SelectItem value="none">{t("projectFilters.assigneeNone")}</SelectItem>
-          {members.map((m) => (
-            <SelectItem key={m.agentId} value={m.agentId}>
-              {m.agent.name}
+          {agents.map((agent) => (
+            <SelectItem key={agent.id} value={agent.id}>
+              {agent.name}
             </SelectItem>
           ))}
         </SelectContent>

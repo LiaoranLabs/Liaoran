@@ -26,7 +26,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents } from "@/hooks/use-agents";
-import { useProjectAgents } from "@/hooks/use-project-agents";
 import { useProjects } from "@/hooks/use-projects";
 import {
   useOpenWorkspaceDir,
@@ -87,31 +86,6 @@ function ProjectWorkspaces({ projectId }: { projectId: string }) {
             <Star className="h-2.5 w-2.5 shrink-0 text-muted-foreground/70" />
           )}
         </button>
-      ))}
-    </div>
-  );
-}
-
-function ProjectAgents({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
-  const { data: members = [] } = useProjectAgents(projectId);
-
-  if (members.length === 0) return null;
-
-  return (
-    <div>
-      <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
-        {t("projectTeam.title")}
-      </div>
-      {members.map((m) => (
-        <div
-          key={m.agentId}
-          title={m.agent.name}
-          className="flex items-center gap-2 rounded-[6px] px-2 py-1 text-[12px] text-muted-foreground"
-        >
-          <Bot className="h-3.5 w-3.5" />
-          <span className="flex-1 truncate">{m.agent.name}</span>
-        </div>
       ))}
     </div>
   );
@@ -183,7 +157,6 @@ function ProjectItem({
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
           <ProjectWorkspaces projectId={project.id} />
-          <ProjectAgents projectId={project.id} />
         </div>
       )}
     </div>

@@ -290,7 +290,6 @@ export function KanbanBoard({ projectId }: { projectId: string }) {
   return (
     <div className="flex h-full flex-col">
       <ProjectFiltersBar
-        projectId={projectId}
         filters={filters}
         onChange={setFilters}
       />
