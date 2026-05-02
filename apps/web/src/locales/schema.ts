@@ -319,6 +319,7 @@ export const messageKeys = [
   "filters.includeArchived",
 
   "task.delete",
+  "task.archive",
   "task.markDone",
   "task.markUndone",
   "task.statusChanged",

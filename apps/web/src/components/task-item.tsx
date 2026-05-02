@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Check, Trash2 } from "lucide-react";
+import { Archive, Check, Trash2 } from "lucide-react";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,7 @@ export function TaskItem({ task }: { task: Task }) {
   const currentLabelKey = STATUS_LABEL_KEYS[status];
   const statusTone = STATUS_TONE[status];
   const isDone = status === "done";
+  const isArchived = status === "archived";
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -132,12 +133,24 @@ export function TaskItem({ task }: { task: Task }) {
       <button
         onClick={(e) => {
           stop(e);
-          del.mutate(task.id);
+          if (isArchived) {
+            del.mutate(task.id);
+          } else {
+            update.mutate({ taskId: task.id, status: "archived" });
+          }
         }}
-        className="text-muted-foreground hover:text-destructive"
-        title={t("task.delete")}
+        className={cn(
+          "text-muted-foreground",
+          isArchived ? "hover:text-destructive" : "hover:text-foreground",
+        )}
+        disabled={del.isPending || update.isPending}
+        title={isArchived ? t("task.delete") : t("task.archive")}
       >
-        <Trash2 className="h-4 w-4" />
+        {isArchived ? (
+          <Trash2 className="h-4 w-4" />
+        ) : (
+          <Archive className="h-4 w-4" />
+        )}
       </button>
     </div>
   );

@@ -324,6 +324,7 @@ export const en: TranslationDictionary = {
   "filters.includeArchived": "Include archived",
 
   "task.delete": "Delete",
+  "task.archive": "Archive",
   "task.markDone": "Mark done",
   "task.markUndone": "Mark not done",
   "task.statusChanged": "Status updated",

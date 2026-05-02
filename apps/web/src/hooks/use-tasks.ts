@@ -173,10 +173,35 @@ export function useUpdateTask() {
   });
 }
 
+export interface DeleteTaskResult {
+  ok: true;
+  action: "archived" | "deleted";
+  task?: Task;
+}
+
 export function useDeleteTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) => api.delete(`/tasks/${taskId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+    mutationFn: (taskId: string) =>
+      api.delete<DeleteTaskResult>(`/tasks/${taskId}`),
+    onSuccess: (data, taskId) => {
+      if (data.action === "deleted") {
+        qc.removeQueries({ queryKey: ["tasks", taskId], exact: true });
+        qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+          Array.isArray(old) ? old.filter((task) => task.id !== taskId) : old,
+        );
+      } else if (data.task) {
+        qc.setQueryData<Task>(["tasks", taskId], data.task);
+        qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+          Array.isArray(old)
+            ? old.map((task) => (task.id === taskId ? data.task! : task))
+            : old,
+        );
+      }
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      if (data.action !== "deleted") {
+        qc.invalidateQueries({ queryKey: ["tasks", taskId] });
+      }
+    },
   });
 }

@@ -1,5 +1,6 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import {
+  Archive,
   Bot,
   CheckCircle2,
   ChevronDown,
@@ -169,11 +170,16 @@ function TaskDetailBody({
     update.mutate({ taskId: task!.id, ...body });
   }
 
-  function handleDelete() {
-    del.mutate(task!.id);
+  function handleArchiveOrDelete() {
+    if (task!.status === "archived") {
+      del.mutate(task!.id);
+    } else {
+      update.mutate({ taskId: task!.id, status: "archived" });
+    }
     onClose();
   }
 
+  const isArchived = task.status === "archived";
   const statusLabel = t(STATUS_LABEL_KEYS[task.status]);
 
   return (
@@ -245,12 +251,18 @@ function TaskDetailBody({
               <Button
                 variant="ghost"
                 size="sm"
-                className="w-full justify-start text-muted-foreground hover:text-destructive"
-                onClick={handleDelete}
-                disabled={del.isPending}
+                className={`w-full justify-start text-muted-foreground ${
+                  isArchived ? "hover:text-destructive" : "hover:text-foreground"
+                }`}
+                onClick={handleArchiveOrDelete}
+                disabled={del.isPending || update.isPending}
               >
-                <Trash2 className="h-4 w-4" />
-                {t("task.delete")}
+                {isArchived ? (
+                  <Trash2 className="h-4 w-4" />
+                ) : (
+                  <Archive className="h-4 w-4" />
+                )}
+                {isArchived ? t("task.delete") : t("task.archive")}
               </Button>
             </div>
           </div>

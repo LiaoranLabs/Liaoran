@@ -324,6 +324,7 @@ export const zhCN: TranslationDictionary = {
   "filters.includeArchived": "显示已归档",
 
   "task.delete": "删除",
+  "task.archive": "归档",
   "task.markDone": "标记完成",
   "task.markUndone": "取消完成",
   "task.statusChanged": "状态已更新",
