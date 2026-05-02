@@ -315,6 +315,7 @@ export const en: TranslationDictionary = {
   "filters.addLabel": "Add label",
   "filters.searchPlaceholder": "Search task titles…",
   "filters.statusAll": "Any status",
+  "filters.statusDefault": "Default",
   "filters.priorityAll": "Any priority",
   "filters.clearAll": "Clear",
   "filters.allLabels": "Any label",

@@ -310,6 +310,7 @@ export const messageKeys = [
   "filters.addLabel",
   "filters.searchPlaceholder",
   "filters.statusAll",
+  "filters.statusDefault",
   "filters.priorityAll",
   "filters.clearAll",
   "filters.allLabels",

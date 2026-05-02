@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { AtSign, Plus, Search, Tag, X } from "lucide-react";
+import { AtSign, ChevronDown, Plus, Search, Tag, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { LabelCreateDialog } from "./label-create-dialog";
@@ -10,12 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   useLabelTasks,
   useLabelsWithCounts,
@@ -25,12 +23,11 @@ import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
 import { cn } from "@/lib/utils";
+import type { TranslationKey } from "@/locales/schema";
 
-type StatusOption = TaskStatus | "all";
-type PriorityOption = "low" | "medium" | "high" | "urgent" | "all";
+type PriorityOption = NonNullable<Task["priority"]>;
 
-const STATUS_OPTIONS: StatusOption[] = [
-  "all",
+const STATUS_OPTIONS: TaskStatus[] = [
   "inbox",
   "next",
   "in_progress",
@@ -42,33 +39,169 @@ const STATUS_OPTIONS: StatusOption[] = [
   "archived",
 ];
 
+const DEFAULT_STATUS_FILTER: TaskStatus[] = STATUS_OPTIONS.filter(
+  (status) => status !== "done" && status !== "archived",
+);
+
 const PRIORITY_OPTIONS: PriorityOption[] = [
-  "all",
   "urgent",
   "high",
   "medium",
   "low",
 ];
 
+type MultiCheckOption<T extends string> = {
+  value: T;
+  label: string;
+  muted?: boolean;
+};
+
+type MultiCheckAction = {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+};
+
+function toggleSelected<T extends string>(values: T[], value: T): T[] {
+  return values.includes(value)
+    ? values.filter((item) => item !== value)
+    : [...values, value];
+}
+
+function summarizeSelection(emptyLabel: string, labels: string[]): string {
+  if (labels.length === 0) return emptyLabel;
+  if (labels.length <= 2) return labels.join(", ");
+  return `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;
+}
+
+function hasSameItems<T extends string>(left: T[], right: T[]): boolean {
+  if (left.length !== right.length) return false;
+  return left.every((item) => right.includes(item));
+}
+
+function MultiCheckFilter<T extends string>({
+  title,
+  summary,
+  emptyLabel,
+  actions,
+  options,
+  selected,
+  onToggle,
+  onClear,
+}: {
+  title: string;
+  summary: string;
+  emptyLabel?: string;
+  actions?: MultiCheckAction[];
+  options: MultiCheckOption<T>[];
+  selected: T[];
+  onToggle: (value: T) => void;
+  onClear?: () => void;
+}) {
+  const headerActions =
+    actions ??
+    (selected.length > 0 && emptyLabel && onClear
+      ? [{ label: emptyLabel, onClick: onClear }]
+      : []);
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={cn(
+            "h-8 max-w-[220px] justify-between gap-2 px-2.5 text-xs",
+            selected.length > 0 && "border-primary/40 bg-primary/10 text-foreground",
+          )}
+        >
+          <span className="truncate">{summary}</span>
+          <ChevronDown className="h-3 w-3 text-muted-foreground" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-2">
+        <div className="mb-1 flex items-center justify-between gap-2 px-1">
+          <div className="text-xs font-medium text-muted-foreground">{title}</div>
+          {headerActions.length > 0 ? (
+            <div className="flex items-center gap-2">
+              {headerActions.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  aria-pressed={action.active}
+                  onClick={action.onClick}
+                  className={cn(
+                    "text-[11px] text-muted-foreground hover:text-foreground",
+                    action.active && "font-medium text-foreground",
+                  )}
+                >
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="max-h-72 overflow-y-auto">
+          {options.map((option) => {
+            const checked = selected.includes(option.value);
+            return (
+              <div
+                key={option.value}
+                role="button"
+                tabIndex={0}
+                onClick={() => onToggle(option.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onToggle(option.value);
+                  }
+                }}
+                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm outline-none hover:bg-accent/40 focus-visible:bg-accent/40"
+              >
+                <Checkbox
+                  checked={checked}
+                  onChange={() => onToggle(option.value)}
+                  size="sm"
+                  aria-label={option.label}
+                />
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate",
+                    option.muted && "text-muted-foreground",
+                  )}
+                >
+                  {option.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function FiltersPage() {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<StatusOption>("all");
-  const [priority, setPriority] = useState<PriorityOption>("all");
-  const [projectId, setProjectId] = useState<string>("all");
+  const [statuses, setStatuses] = useState<TaskStatus[]>(() => [
+    ...DEFAULT_STATUS_FILTER,
+  ]);
+  const [priorities, setPriorities] = useState<PriorityOption[]>([]);
+  const [projectIds, setProjectIds] = useState<string[]>([]);
   const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
   const [labelName, setLabelName] = useState<string | null>(null);
   const [contextName, setContextName] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [includeArchived, setIncludeArchived] = useState(false);
 
-  // Server hides archived by default. Either the toggle, or picking
-  // status=archived in the dropdown, has to opt them in.
+  // Server hides archived by default. Picking status=archived, or clearing the
+  // status filter to "any", opts them in.
   const activeFilter = filterKey
     ? FILTERS.find((f) => f.key === filterKey)
     : null;
   const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
-    includeArchived: includeArchived || status === "archived",
+    includeArchived: statuses.length === 0 || statuses.includes("archived"),
   });
   const { data: labelTasks = [], isLoading: labelTasksLoading } = useLabelTasks(
     labelName,
@@ -93,6 +226,68 @@ export function FiltersPage() {
     for (const p of projects) m.set(p.id, { id: p.id, name: p.name });
     return m;
   }, [projects]);
+  const statusOptions = useMemo<MultiCheckOption<TaskStatus>[]>(
+    () =>
+      STATUS_OPTIONS.map((status) => ({
+        value: status,
+        label: t(`task.status.${status}` as TranslationKey),
+      })),
+    [t],
+  );
+  const priorityOptions = useMemo<MultiCheckOption<PriorityOption>[]>(
+    () =>
+      PRIORITY_OPTIONS.map((priority) => ({
+        value: priority,
+        label: t(`task.priority.${priority}` as TranslationKey),
+      })),
+    [t],
+  );
+  const projectOptions = useMemo<MultiCheckOption<string>[]>(
+    () => [
+      { value: "none", label: t("filters.projectNone"), muted: true },
+      ...projects.map((project) => ({
+        value: project.id,
+        label: project.name,
+      })),
+    ],
+    [projects, t],
+  );
+  const isDefaultStatusFilter = hasSameItems(statuses, DEFAULT_STATUS_FILTER);
+  const isAnyStatusFilter = statuses.length === 0;
+  const statusSummary = useMemo(
+    () => {
+      if (isDefaultStatusFilter) {
+        return t("filters.statusDefault");
+      }
+      return summarizeSelection(
+        t("filters.statusAll"),
+        statuses.map((status) => t(`task.status.${status}` as TranslationKey)),
+      );
+    },
+    [isDefaultStatusFilter, statuses, t],
+  );
+  const prioritySummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.priorityAll"),
+        priorities.map((priority) =>
+          t(`task.priority.${priority}` as TranslationKey),
+        ),
+      ),
+    [priorities, t],
+  );
+  const projectSummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.projectAll"),
+        projectIds.map((projectId) =>
+          projectId === "none"
+            ? t("filters.projectNone")
+            : projectsById.get(projectId)?.name ?? projectId,
+        ),
+      ),
+    [projectIds, projectsById, t],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -103,15 +298,18 @@ export function FiltersPage() {
       if (labelName && contextName && !contextTaskIds.has(task.id)) {
         return false;
       }
-      if (status !== "all" && task.status !== status) return false;
-      if (priority !== "all" && task.priority !== priority) return false;
-      if (projectId === "none" && task.projectId) return false;
+      if (statuses.length > 0 && !statuses.includes(task.status)) return false;
       if (
-        projectId !== "all" &&
-        projectId !== "none" &&
-        task.projectId !== projectId
+        priorities.length > 0 &&
+        (!task.priority || !priorities.includes(task.priority))
       ) {
         return false;
+      }
+      if (projectIds.length > 0) {
+        const matchesProject =
+          (task.projectId && projectIds.includes(task.projectId)) ||
+          (!task.projectId && projectIds.includes("none"));
+        if (!matchesProject) return false;
       }
       if (filterDef && !filterDef.match(task)) return false;
       if (q) {
@@ -129,9 +327,9 @@ export function FiltersPage() {
   }, [
     baseTasks,
     search,
-    status,
-    priority,
-    projectId,
+    statuses,
+    priorities,
+    projectIds,
     filterKey,
     projectsById,
     labelName,
@@ -149,23 +347,21 @@ export function FiltersPage() {
 
   const isFiltered =
     search.trim() !== "" ||
-    status !== "all" ||
-    priority !== "all" ||
-    projectId !== "all" ||
+    !hasSameItems(statuses, DEFAULT_STATUS_FILTER) ||
+    priorities.length > 0 ||
+    projectIds.length > 0 ||
     filterKey !== null ||
     labelName !== null ||
-    contextName !== null ||
-    includeArchived;
+    contextName !== null;
 
   function clearAll() {
     setSearch("");
-    setStatus("all");
-    setPriority("all");
-    setProjectId("all");
+    setStatuses([...DEFAULT_STATUS_FILTER]);
+    setPriorities([]);
+    setProjectIds([]);
     setFilterKey(null);
     setLabelName(null);
     setContextName(null);
-    setIncludeArchived(false);
   }
 
   const isLoading =
@@ -190,69 +386,42 @@ export function FiltersPage() {
             className="h-8 pl-8 text-sm"
           />
         </div>
-        <Select value={status} onValueChange={(v) => setStatus(v as StatusOption)}>
-          <SelectTrigger className="h-8 w-[140px] text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s === "all" ? t("filters.statusAll") : s.replace("_", " ")}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={priority}
-          onValueChange={(v) => setPriority(v as PriorityOption)}
-        >
-          <SelectTrigger className="h-8 w-[140px] text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PRIORITY_OPTIONS.map((p) => (
-              <SelectItem key={p} value={p}>
-                {p === "all" ? t("filters.priorityAll") : p}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={projectId} onValueChange={setProjectId}>
-          <SelectTrigger className="h-8 w-[180px] text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{t("filters.projectAll")}</SelectItem>
-            <SelectItem value="none">{t("filters.projectNone")}</SelectItem>
-            {projects.map((p) => (
-              <SelectItem key={p.id} value={p.id}>
-                {p.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <div
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded px-1.5 py-1 text-xs transition-colors",
-            includeArchived
-              ? "text-foreground"
-              : "text-muted-foreground",
-          )}
-        >
-          <Checkbox
-            checked={includeArchived}
-            onChange={setIncludeArchived}
-            size="sm"
-            aria-label={t("filters.includeArchived")}
-          />
-          <button
-            type="button"
-            onClick={() => setIncludeArchived((v) => !v)}
-            className="hover:text-foreground"
-          >
-            {t("filters.includeArchived")}
-          </button>
-        </div>
+        <MultiCheckFilter
+          title={t("task.detail.status")}
+          summary={statusSummary}
+          actions={[
+            {
+              label: isAnyStatusFilter
+                ? t("filters.statusDefault")
+                : t("filters.statusAll"),
+              onClick: () =>
+                setStatuses(
+                  isAnyStatusFilter ? [...DEFAULT_STATUS_FILTER] : [],
+                ),
+            },
+          ]}
+          options={statusOptions}
+          selected={statuses}
+          onToggle={(value) => setStatuses((current) => toggleSelected(current, value))}
+        />
+        <MultiCheckFilter
+          title={t("task.detail.priority")}
+          summary={prioritySummary}
+          emptyLabel={t("filters.priorityAll")}
+          options={priorityOptions}
+          selected={priorities}
+          onToggle={(value) => setPriorities((current) => toggleSelected(current, value))}
+          onClear={() => setPriorities([])}
+        />
+        <MultiCheckFilter
+          title={t("task.detail.project")}
+          summary={projectSummary}
+          emptyLabel={t("filters.projectAll")}
+          options={projectOptions}
+          selected={projectIds}
+          onToggle={(value) => setProjectIds((current) => toggleSelected(current, value))}
+          onClear={() => setProjectIds([])}
+        />
         {isFiltered && (
           <button
             type="button"
