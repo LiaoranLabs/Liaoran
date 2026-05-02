@@ -21,10 +21,11 @@ import {
 import {
   useAgentTaskDetail,
   useAgentTaskTranscript,
+  useChatAgainAgentTask,
   useStopAgentTask,
   type AgentTranscriptEntry,
 } from "@/hooks/use-agents";
-import { useCreateComment } from "@/hooks/use-comments";
+import { useComments, useCreateComment } from "@/hooks/use-comments";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { useAgentLogStore, type AgentStepLog } from "@/stores/agent-logs";
@@ -197,21 +198,48 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
   return null;
 }
 
-function UserMessageLine({
+function ChatMessageLine({
   text,
   timestamp,
+  authorName,
+  isBot,
 }: {
   text: string;
   timestamp: string;
+  authorName: string;
+  isBot: boolean;
 }) {
   const ts = formatStepTimestamp(timestamp);
   return (
-    <div className="mt-2 flex items-baseline gap-2 border-l-2 border-cyan-500/30 pl-3">
+    <div
+      className={`mt-3 flex items-baseline gap-2 border-l-2 pl-3 ${
+        isBot
+          ? "border-emerald-500/30"
+          : "border-cyan-500/30"
+      }`}
+    >
       <span className="select-none text-zinc-600">{ts}</span>
-      <span className="font-medium text-cyan-400">you:</span>
-      <span className="whitespace-pre-wrap text-cyan-300/90">{text}</span>
+      <span
+        className={`font-medium ${
+          isBot ? "text-emerald-400" : "text-cyan-400"
+        }`}
+      >
+        {isBot ? `${authorName}:` : "you:"}
+      </span>
+      <span
+        className={`whitespace-pre-wrap ${
+          isBot ? "text-emerald-100/90" : "text-cyan-300/90"
+        }`}
+      >
+        {text}
+      </span>
     </div>
   );
+}
+
+function normalizeTimestamp(value: Date | string): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
 }
 
 // ── LLM transcript panel ────────────────────────────────────────────────
@@ -314,6 +342,8 @@ function TranscriptPanel({ agentTaskId }: { agentTaskId: string }) {
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
   showInput?: boolean;
+  allowChatAgain?: boolean;
+  onChatAgain?: (agentTaskId: string) => void;
   className?: string;
   defaultToolExpanded?: boolean;
   showJumpToEnd?: boolean;
@@ -322,6 +352,8 @@ interface AgentTaskLogFeedProps {
 export function AgentTaskLogFeed({
   agentTaskId,
   showInput = false,
+  allowChatAgain = false,
+  onChatAgain,
   className = "",
   defaultToolExpanded = true,
   showJumpToEnd = false,
@@ -332,6 +364,11 @@ export function AgentTaskLogFeed({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const pendingChatMessageRef = useRef<{
+    agentTaskId: string;
+    text: string;
+    timestamp: string;
+  } | null>(null);
   const [inputValue, setInputValue] = useState("");
   const [userMessages, setUserMessages] = useState<
     Array<{ text: string; timestamp: string }>
@@ -342,8 +379,23 @@ export function AgentTaskLogFeed({
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const status = detail?.status;
   const taskId = detail?.taskId ?? null;
+  const triggerCommentId = detail?.triggerCommentId ?? null;
   const stop = useStopAgentTask();
   const createComment = useCreateComment();
+  const chatAgain = useChatAgainAgentTask();
+  const isActive = status === "running" || status === "pending";
+  const { data: taskComments } = useComments(taskId, { live: isActive });
+
+  useEffect(() => {
+    const pending = pendingChatMessageRef.current;
+    if (pending?.agentTaskId === agentTaskId) {
+      setUserMessages([{ text: pending.text, timestamp: pending.timestamp }]);
+      pendingChatMessageRef.current = null;
+    } else {
+      setUserMessages([]);
+    }
+    setInputValue("");
+  }, [agentTaskId]);
 
   // Seed live store from disk logs once they arrive.
   useEffect(() => {
@@ -353,15 +405,160 @@ export function AgentTaskLogFeed({
 
   const live = liveLogs ?? [];
   const stored = (detail?.logs as AgentStepLog[]) ?? [];
-  const isActive = status === "running" || status === "pending";
   const canComment = showInput && isActive && !!taskId;
+  const canChatAgain = allowChatAgain && !isActive && !!taskId;
+  const showComposer = canComment || canChatAgain;
+  const composerPending = canComment ? createComment.isPending : chatAgain.isPending;
 
   const feedEntries = useMemo(() => buildFeedEntries(stored, live), [stored, live]);
-  const totalCount =
-    feedEntries.reduce(
-      (acc, e) => acc + (e.type === "tool" ? (e.result ? 2 : 1) : 1),
-      0,
-    ) + userMessages.length;
+  const activityMessages = useMemo(
+    () =>
+      (taskComments ?? [])
+        .filter(
+          (comment) =>
+            comment.agentTaskId === agentTaskId ||
+            comment.id === triggerCommentId,
+        )
+        .map((comment) => {
+          const isBot = Boolean(comment.author?.isBot);
+          return {
+            id: comment.id,
+            text: comment.text,
+            timestamp: normalizeTimestamp(comment.createdAt),
+            isBot,
+            authorName:
+              comment.author?.name ??
+              (isBot ? detail?.agentName ?? "agent" : "you"),
+          };
+        })
+        .sort(
+          (a, b) =>
+            new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
+        ),
+    [agentTaskId, detail?.agentName, taskComments, triggerCommentId],
+  );
+  const visibleToolCommentMessages = useMemo(
+    () =>
+      feedEntries
+        .filter((entry) => entry.type === "tool")
+        .filter((entry) => entry.call.toolName === "task_comment")
+        .map((entry) => {
+          const text =
+            typeof entry.call.args?.text === "string"
+              ? entry.call.args.text.trim()
+              : "";
+          const targetTaskId =
+            typeof entry.call.args?.taskId === "string"
+              ? entry.call.args.taskId
+              : null;
+          if (!text || (targetTaskId && targetTaskId !== taskId)) return null;
+          return {
+            id: `tool-comment-${entry.call.step}`,
+            text,
+            timestamp: entry.result?.timestamp ?? entry.call.timestamp,
+            isBot: true,
+            authorName: detail?.agentName ?? "agent",
+          };
+        })
+        .filter((message): message is NonNullable<typeof message> => Boolean(message))
+        .filter(
+          (message) =>
+            !activityMessages.some(
+              (comment) => comment.isBot && comment.text === message.text,
+            ),
+        ),
+    [activityMessages, detail?.agentName, feedEntries, taskId],
+  );
+  const visibleUserMessages = useMemo(
+    () =>
+      userMessages.filter(
+        (message) =>
+          !activityMessages.some(
+            (comment) => !comment.isBot && comment.text === message.text,
+          ),
+      ),
+    [activityMessages, userMessages],
+  );
+  const timelineEntries = useMemo(() => {
+    const entries: Array<
+      | {
+          type: "feed";
+          key: string;
+          timestamp: string;
+          order: number;
+          entry: (typeof feedEntries)[number];
+        }
+      | {
+          type: "message";
+          key: string;
+          timestamp: string;
+          order: number;
+          message: {
+            text: string;
+            timestamp: string;
+            authorName: string;
+            isBot: boolean;
+          };
+        }
+    > = [];
+
+    feedEntries.forEach((entry, index) => {
+      const timestamp =
+        entry.type === "tool" ? entry.call.timestamp : entry.entry.timestamp;
+      entries.push({
+        type: "feed",
+        key:
+          entry.type === "tool"
+            ? `tool-${entry.call.step}`
+            : `line-${entry.entry.step}`,
+        timestamp,
+        order: index,
+        entry,
+      });
+    });
+    activityMessages.forEach((message, index) => {
+      entries.push({
+        type: "message",
+        key: `comment-${message.id}`,
+        timestamp: message.timestamp,
+        order: feedEntries.length + index,
+        message,
+      });
+    });
+    visibleToolCommentMessages.forEach((message, index) => {
+      entries.push({
+        type: "message",
+        key: message.id,
+        timestamp: message.timestamp,
+        order: feedEntries.length + activityMessages.length + index,
+        message,
+      });
+    });
+    visibleUserMessages.forEach((message, index) => {
+      entries.push({
+        type: "message",
+        key: `pending-user-${index}-${message.timestamp}`,
+        timestamp: message.timestamp,
+        order:
+          feedEntries.length +
+          activityMessages.length +
+          visibleToolCommentMessages.length +
+          index,
+        message: {
+          ...message,
+          authorName: "you",
+          isBot: false,
+        },
+      });
+    });
+
+    return entries.sort((a, b) => {
+      const timeDiff =
+        new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
+      return timeDiff !== 0 ? timeDiff : a.order - b.order;
+    });
+  }, [activityMessages, feedEntries, visibleToolCommentMessages, visibleUserMessages]);
+  const totalCount = timelineEntries.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = scrollRef.current;
@@ -388,18 +585,43 @@ export function AgentTaskLogFeed({
   }, [isAwayFromBottom, totalCount, status]);
 
   useEffect(() => {
-    if (canComment && inputRef.current) {
+    if (showComposer && inputRef.current) {
       inputRef.current.focus();
     }
-  }, [canComment]);
+  }, [showComposer]);
 
   function handleSend() {
     const text = inputValue.trim();
     if (!text || !taskId) return;
-    createComment.mutate({ taskId, text });
-    setUserMessages((prev) => [...prev, { text, timestamp: new Date().toISOString() }]);
-    setInputValue("");
-    inputRef.current?.focus();
+    if (canComment) {
+      createComment.mutate({ taskId, text, agentTaskId });
+      setUserMessages((prev) => [...prev, { text, timestamp: new Date().toISOString() }]);
+      setInputValue("");
+      inputRef.current?.focus();
+      return;
+    }
+    if (canChatAgain) {
+      chatAgain.mutate(
+        { agentTaskId, text },
+        {
+          onSuccess: (data) => {
+            const message = { text, timestamp: new Date().toISOString() };
+            setInputValue("");
+            if (data.agentTaskId === agentTaskId) {
+              setUserMessages((prev) => [...prev, message]);
+            } else if (onChatAgain) {
+              pendingChatMessageRef.current = {
+                agentTaskId: data.agentTaskId,
+                ...message,
+              };
+              onChatAgain(data.agentTaskId);
+            } else {
+              setUserMessages((prev) => [...prev, message]);
+            }
+          },
+        },
+      );
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -446,7 +668,7 @@ export function AgentTaskLogFeed({
       >
         {showTranscript ? (
           <TranscriptPanel agentTaskId={agentTaskId} />
-        ) : feedEntries.length === 0 && userMessages.length === 0 ? (
+        ) : timelineEntries.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
             <div className="text-center">
               <Terminal className="mx-auto mb-3 h-10 w-10 text-zinc-700" />
@@ -467,25 +689,29 @@ export function AgentTaskLogFeed({
           </div>
         ) : (
           <div>
-            {feedEntries.map((entry) =>
-              entry.type === "tool" ? (
+            {timelineEntries.map((entry) => {
+              if (entry.type === "message") {
+                return (
+                  <ChatMessageLine
+                    key={entry.key}
+                    text={entry.message.text}
+                    timestamp={entry.message.timestamp}
+                    authorName={entry.message.authorName}
+                    isBot={entry.message.isBot}
+                  />
+                );
+              }
+              return entry.entry.type === "tool" ? (
                 <ToolCallBlock
-                  key={`tool-${entry.call.step}`}
-                  call={entry.call}
-                  result={entry.result}
+                  key={entry.key}
+                  call={entry.entry.call}
+                  result={entry.entry.result}
                   defaultExpanded={defaultToolExpanded}
                 />
               ) : (
-                <TerminalLine key={`line-${entry.entry.step}`} entry={entry.entry} />
-              ),
-            )}
-            {userMessages.map((msg, i) => (
-              <UserMessageLine
-                key={`msg-${i}`}
-                text={msg.text}
-                timestamp={msg.timestamp}
-              />
-            ))}
+                <TerminalLine key={entry.key} entry={entry.entry.entry} />
+              );
+            })}
             {status === "running" && (
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="animate-pulse text-green-500">$</span>
@@ -514,7 +740,7 @@ export function AgentTaskLogFeed({
       {showJumpToEnd && isAwayFromBottom && (
         <div
           className={`pointer-events-none absolute right-4 z-10 ${
-            showInput && isActive ? "bottom-[4.75rem]" : "bottom-4"
+            showComposer ? "bottom-[4.75rem]" : "bottom-4"
           }`}
         >
           <Button
@@ -529,31 +755,37 @@ export function AgentTaskLogFeed({
         </div>
       )}
 
-      {showInput && isActive && (
+      {showComposer && (
         <div className="shrink-0 border-t border-zinc-800 bg-[#0c0c14] px-4 py-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            {status === "running" && (
-              <Badge variant="default" className="gap-1 font-mono text-[10px]">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                running
-              </Badge>
-            )}
-            {status === "pending" && (
-              <Badge variant="outline" className="gap-1 font-mono text-[10px]">
-                pending
-              </Badge>
-            )}
-            <Button
-              variant="destructive"
-              size="sm"
-              className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
-              onClick={() => stop.mutate({ agentTaskId, taskId })}
-              disabled={stop.isPending}
-            >
-              <Square className="h-3 w-3" />
-              {stop.isPending ? t("terminal.stopping") : t("terminal.stop")}
-            </Button>
-          </div>
+          {canComment ? (
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              {status === "running" && (
+                <Badge variant="default" className="gap-1 font-mono text-[10px]">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  running
+                </Badge>
+              )}
+              {status === "pending" && (
+                <Badge variant="outline" className="gap-1 font-mono text-[10px]">
+                  pending
+                </Badge>
+              )}
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
+                onClick={() => stop.mutate({ agentTaskId, taskId })}
+                disabled={stop.isPending}
+              >
+                <Square className="h-3 w-3" />
+                {stop.isPending ? t("terminal.stopping") : t("terminal.stop")}
+              </Button>
+            </div>
+          ) : (
+            <p className="mb-2 font-mono text-xs text-zinc-500">
+              {t("terminal.chatAgainHint")}
+            </p>
+          )}
           {canComment && (
             <div className="relative flex items-center gap-2">
               <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
@@ -565,18 +797,54 @@ export function AgentTaskLogFeed({
                 onKeyDown={handleKeyDown}
                 placeholder={t("terminal.inputPlaceholder")}
                 className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
-                disabled={createComment.isPending}
+                disabled={composerPending}
               />
               <Button
                 variant="ghost"
                 size="icon-xs"
                 className="text-cyan-500 hover:text-cyan-400"
                 onClick={handleSend}
-                disabled={!inputValue.trim() || createComment.isPending}
+                disabled={!inputValue.trim() || composerPending}
               >
                 <SendHorizonal className="h-4 w-4" />
               </Button>
             </div>
+          )}
+          {canChatAgain && (
+            <div className="relative flex items-center gap-2">
+              <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={t("terminal.chatAgainPlaceholder")}
+                className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                disabled={composerPending}
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 font-mono text-xs"
+                onClick={handleSend}
+                disabled={!inputValue.trim() || composerPending}
+              >
+                {chatAgain.isPending ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <SendHorizonal className="h-3 w-3" />
+                )}
+                {t("terminal.chatAgain")}
+              </Button>
+            </div>
+          )}
+          {canChatAgain && chatAgain.error && (
+            <p className="mt-2 font-mono text-xs text-red-400">
+              {chatAgain.error instanceof Error
+                ? chatAgain.error.message
+                : String(chatAgain.error)}
+            </p>
           )}
         </div>
       )}

@@ -47,6 +47,7 @@ export interface AgentTaskRow {
   agentId: string;
   agentName?: string | null;
   taskId: string | null;
+  triggerCommentId?: string | null;
   status: "pending" | "running" | "completed" | "failed";
   summary: string | null;
   error: string | null;
@@ -139,6 +140,31 @@ export function useStopAgentTask() {
       }
       qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+    },
+  });
+}
+
+export function useChatAgainAgentTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      agentTaskId,
+      text,
+    }: {
+      agentTaskId: string;
+      text: string;
+    }) =>
+      api.post<{ taskId: string; agentTaskId: string }>(
+        `/agents/tasks/${agentTaskId}/chat-again`,
+        { text },
+      ),
+    onSuccess: (data, vars) => {
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+      qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
+      qc.invalidateQueries({ queryKey: ["agent-task", data.agentTaskId] });
+      qc.invalidateQueries({ queryKey: ["comments", { taskId: data.taskId }] });
+      qc.invalidateQueries({ queryKey: ["tasks", data.taskId] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 }

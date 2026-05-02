@@ -17,8 +17,19 @@ export function useComments(
 export function useCreateComment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ taskId, text }: { taskId: string; text: string }) =>
-      api.post<Comment>(`/comments/on/${taskId}`, { text }),
+    mutationFn: ({
+      taskId,
+      text,
+      agentTaskId,
+    }: {
+      taskId: string;
+      text: string;
+      agentTaskId?: string | null;
+    }) =>
+      api.post<Comment>(`/comments/on/${taskId}`, {
+        text,
+        ...(agentTaskId ? { agentTaskId } : {}),
+      }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["comments"] }),
   });
 }

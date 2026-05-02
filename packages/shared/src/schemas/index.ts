@@ -283,6 +283,7 @@ export const UpdateProjectInput = z.object({
 
 export const CreateCommentInput = z.object({
   text: z.string().min(1),
+  agentTaskId: z.string().uuid().optional(),
 });
 
 export const UpdateCommentInput = z.object({

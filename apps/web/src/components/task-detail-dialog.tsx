@@ -143,7 +143,7 @@ export function TaskDetailDialog() {
       onOpenChange={(open) => !open && closeTaskDetail()}
     >
       <DialogContent
-        className="flex h-[88vh] max-h-[88vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-[#151617] p-0 sm:max-w-5xl"
+        className="flex h-[88vh] max-h-[88vh] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden bg-[#151617] p-0 sm:max-w-6xl xl:max-w-7xl"
         aria-describedby={undefined}
       >
         {taskDetailId && (
@@ -212,9 +212,9 @@ function TaskDetailBody({
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
         <main className="min-h-0 overflow-y-auto px-6 py-5">
-          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+          <div className="mx-auto flex max-w-5xl flex-col gap-5">
             <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
               task={task}
@@ -345,11 +345,13 @@ function TaskGtdClarityPanel({ task }: { task: Task }) {
           {t("task.detail.clarity.help")}
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {items.map((item) => (
           <div
             key={item.key}
-            className="rounded-lg border border-border/70 bg-background/40 px-3 py-2"
+            className={`min-w-0 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5 ${
+              item.key === "context" ? "md:col-span-2" : ""
+            }`}
           >
             <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
               {item.isReady ? (
@@ -359,7 +361,7 @@ function TaskGtdClarityPanel({ task }: { task: Task }) {
               )}
               {item.label}
             </div>
-            <div className="truncate text-xs text-foreground" title={item.value}>
+            <div className="break-words text-sm leading-5 text-foreground">
               {item.value}
             </div>
           </div>

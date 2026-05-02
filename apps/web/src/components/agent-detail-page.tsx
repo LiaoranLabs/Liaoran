@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Bot,
   CheckCircle2,
+  ExternalLink,
   Loader2,
   Pencil,
   XCircle,
@@ -10,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
+import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +20,7 @@ import {
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
+import { useUiStore } from "@/stores/ui";
 
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
@@ -40,6 +43,7 @@ function formatTime(value: string | null) {
 
 export function AgentDetailPage() {
   const { t } = useI18n();
+  const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const { agentId } = useParams<{ agentId: string }>();
   const { data: agent, isLoading, isError } = useAgent(agentId);
   const historyScrollRef = useRef<HTMLElement | null>(null);
@@ -234,12 +238,26 @@ export function AgentDetailPage() {
                   )}
                 </span>
               )}
+              {selectedRun?.taskId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1.5 text-xs"
+                  onClick={() => openTaskDetail(selectedRun.taskId!)}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {t("agentDetail.openTask")}
+                </Button>
+              )}
             </div>
             {selectedRunId ? (
               <AgentTaskLogFeed
                 agentTaskId={selectedRunId}
                 defaultToolExpanded={false}
                 showJumpToEnd
+                allowChatAgain
+                onChatAgain={setSelectedRunId}
                 className="min-h-0 flex-1"
               />
             ) : (
@@ -257,6 +275,7 @@ export function AgentDetailPage() {
         mode="edit"
         agent={agent}
       />
+      <TaskDetailDialog />
     </div>
   );
 }
