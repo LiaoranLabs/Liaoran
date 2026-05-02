@@ -37,6 +37,16 @@ describe("tool renderer registry", () => {
         args: { status: "next", limit: 10 },
       }),
     ).toBe("List tasks · Status: next · Limit: 10");
+
+    expect(
+      formatCommand({
+        step: 3,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "tasks_list",
+        args: { view: "available" },
+      }),
+    ).toBe("List tasks · View: available");
   });
 
   it("preserves formatting for current GTD tool output", () => {

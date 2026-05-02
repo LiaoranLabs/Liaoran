@@ -7,7 +7,6 @@ import {
   Loader2,
   Play,
   Plus,
-  Square,
   Trash2,
   X,
   XCircle,
@@ -31,7 +30,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/components/ui/avatar";
-import { useAgents, useStopAgentTask } from "@/hooks/use-agents";
+import { useAgents } from "@/hooks/use-agents";
 import {
   useComments,
   useCreateComment,
@@ -45,7 +44,6 @@ import {
   useDeleteTask,
   useTask,
   useUpdateTask,
-  type CoachRunRow,
 } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
@@ -97,6 +95,27 @@ const STATUS_TONE: Record<TaskStatus, string> = {
   reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
   done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
+};
+
+const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
+  inbox:
+    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-[#171819]",
+  next:
+    "border-blue-500/30 bg-gradient-to-r from-blue-500/20 via-blue-500/10 to-[#171819]",
+  in_progress:
+    "border-amber-500/30 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-[#171819]",
+  waiting:
+    "border-violet-500/30 bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-[#171819]",
+  blocked:
+    "border-red-500/30 bg-gradient-to-r from-red-500/20 via-red-500/10 to-[#171819]",
+  someday:
+    "border-zinc-500/30 bg-gradient-to-r from-zinc-500/20 via-zinc-500/10 to-[#171819]",
+  reference:
+    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-[#171819]",
+  done:
+    "border-emerald-500/30 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-[#171819]",
+  archived:
+    "border-zinc-700/40 bg-gradient-to-r from-zinc-700/30 via-zinc-800/40 to-[#171819]",
 };
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
@@ -185,15 +204,22 @@ function TaskDetailBody({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <DialogTitle className="sr-only">{task.title}</DialogTitle>
-      <div className="border-b border-border bg-[#171819] px-6 py-5 pr-14">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium ${STATUS_TONE[task.status]}`}
-          >
-            {statusLabel}
-          </span>
+      <div
+        className={`border-b px-6 py-4 pr-14 ${STATUS_HEADER_TONE[task.status]}`}
+      >
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+          <div className="min-w-0 pt-0.5">
+            <TaskTitleField task={task} onSave={(title) => patch({ title })} />
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+            <span
+              className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium ${STATUS_TONE[task.status]}`}
+            >
+              {statusLabel}
+            </span>
+            <TaskAgentRunBadge task={task} />
+          </div>
         </div>
-        <TaskTitleField task={task} onSave={(title) => patch({ title })} />
       </div>
 
       {task.status === "blocked" && (
@@ -246,7 +272,6 @@ function TaskDetailBody({
                 hideTitle
               />
             </SidebarSection>
-            <TaskAgentRunPanel task={task} />
             <div className="border-t border-border pt-4">
               <Button
                 variant="ghost"
@@ -480,7 +505,7 @@ function TaskTitleField({
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className="block w-full text-left text-xl font-semibold leading-tight tracking-[-0.02em] text-foreground hover:text-foreground/90"
+      className="block w-full break-words text-left text-xl font-semibold leading-tight tracking-[-0.02em] text-foreground hover:text-foreground/90"
     >
       {task.title}
     </button>
@@ -1013,12 +1038,12 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
   );
 }
 
-function TaskAgentRunPanel({ task }: { task: Task }) {
+function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
   const ask = useAskAI();
-  const stop = useStopAgentTask();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
 
   const coach = agents.find((a) => a.botConfig?.persona === "gtd-coach");
@@ -1036,8 +1061,15 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
       : activeRun
         ? t("task.detail.askAi.alreadyActive")
         : null;
+  const title = activeRun
+    ? t("terminal.open")
+    : (error ?? blockedReason ?? t("task.detail.askAi.title"));
 
   function handleAsk() {
+    if (activeRun) {
+      openAgentTerminal(activeRun.id);
+      return;
+    }
     setError(null);
     ask.mutate(task.id, {
       onError: (err) =>
@@ -1046,108 +1078,29 @@ function TaskAgentRunPanel({ task }: { task: Task }) {
   }
 
   return (
-    <SidebarSection title={t("task.detail.askAi.title")}>
-      <div className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-sm font-medium">
-              {coach?.name ?? t("task.detail.askAi.fallbackName")}
-            </div>
-            <div className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t("task.detail.askAi.description")}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {isBound
-                ? `${cfg!.provider} · ${cfg!.model}`
-                : t("task.detail.askAi.coachUnbound")}
-            </div>
-          </div>
-          <Button
-            size="sm"
-            onClick={handleAsk}
-            disabled={!canAsk || ask.isPending}
-            title={blockedReason ?? undefined}
-          >
-            {ask.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-            {t("task.detail.askAi.cta")}
-          </Button>
-        </div>
-        {blockedReason && (
-          <p className="text-[11px] text-amber-400">{blockedReason}</p>
-        )}
-        {error && <p className="text-[11px] text-destructive">{error}</p>}
-      </div>
-      {coachRuns.length > 0 && (
-        <div className="mt-3 space-y-1">
-          {coachRuns.map((row) => (
-            <CoachRunRowView key={row.id} row={row} stop={stop} />
-          ))}
-        </div>
+    <button
+      type="button"
+      onClick={handleAsk}
+      disabled={(!canAsk && !activeRun) || ask.isPending}
+      title={title}
+      aria-label={t("task.detail.askAi.title")}
+      className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+        error
+          ? "border-destructive/40 bg-destructive/10 text-destructive"
+          : activeRun
+            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+            : canAsk
+              ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
+              : "border-border/70 bg-muted/20 text-muted-foreground"
+      } disabled:cursor-not-allowed disabled:opacity-80`}
+    >
+      <Bot className="h-3.5 w-3.5" />
+      {ask.isPending || activeRun ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <Play className="h-3 w-3" />
       )}
-    </SidebarSection>
-  );
-}
-
-function CoachRunRowView({
-  row,
-  stop,
-}: {
-  row: CoachRunRow;
-  stop: ReturnType<typeof useStopAgentTask>;
-}) {
-  const { t } = useI18n();
-  const openTerminal = useUiStore((s) => s.openAgentTerminal);
-  const isActive = row.status === "pending" || row.status === "running";
-  const statusColor =
-    row.status === "running"
-      ? "text-amber-400"
-      : row.status === "pending"
-        ? "text-blue-300"
-        : row.status === "completed"
-          ? "text-emerald-400"
-          : row.status === "failed"
-            ? "text-destructive"
-            : "text-muted-foreground";
-
-  return (
-    <div className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-xs">
-      <button
-        type="button"
-        onClick={() => openTerminal(row.id)}
-        className="min-w-0 flex-1 space-y-1 text-left"
-        title={t("terminal.open")}
-      >
-        <div className={`font-medium uppercase tracking-wide ${statusColor}`}>
-          {row.status}
-        </div>
-        {row.summary && (
-          <div className="text-foreground/90 line-clamp-2">{row.summary}</div>
-        )}
-        {row.error && <div className="text-destructive">{row.error}</div>}
-        <div className="text-muted-foreground">
-          {row.startedAt
-            ? new Date(row.startedAt).toLocaleString()
-            : new Date(row.createdAt).toLocaleString()}
-        </div>
-      </button>
-      {isActive && (
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          title={t("task.detail.run.stop")}
-          onClick={() =>
-            stop.mutate({ agentTaskId: row.id, taskId: row.taskId })
-          }
-          disabled={stop.isPending}
-        >
-          <Square className="h-3 w-3" />
-        </Button>
-      )}
-    </div>
+      <span>{t("task.detail.askAi.cta")}</span>
+    </button>
   );
 }

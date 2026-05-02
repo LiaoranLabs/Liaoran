@@ -83,6 +83,7 @@ function humanLabel(key: string): string {
     status: "Status",
     taskId: "Task",
     title: "Title",
+    view: "View",
   };
   return labels[normalized] ?? normalized.replace(/Id$/, " ID");
 }
@@ -813,6 +814,7 @@ export const tasksList: ToolRenderer = {
   ...gtdOutput,
   formatCommand: (args) =>
     withFilters("List tasks", args, [
+      "view",
       "status",
       "projectId",
       "assigneeId",
