@@ -189,4 +189,49 @@ describe("tool renderer registry", () => {
     expect(markup).toContain("final unblock detail");
     expect(markup).not.toContain("…");
   });
+
+  it("renders task_comment results with target, author, and full comment text", () => {
+    const fullComment = `Could you confirm the intended project?\n${"Keep the complete clarification note. ".repeat(5)}final comment detail`;
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "task_comment",
+        args: {
+          taskId: "abcdef12-1111-2222-3333-abcdefabcdef",
+          text: fullComment,
+        },
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "task_comment",
+        result: [
+          "# Comment posted",
+          "taskId: abcdef12-1111-2222-3333-abcdefabcdef",
+          "title: Clarify inbox capture",
+          "commentId: comment-123",
+          "author: GTD Coach",
+          "authorId: agent-456",
+          "createdAt: 2026-05-02T01:00:00.000Z",
+          "",
+          "## Comment",
+          fullComment,
+        ].join("\n"),
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Comment posted");
+    expect(markup).toContain("Clarify inbox capture");
+    expect(markup).toContain("GTD Coach");
+    expect(markup).toContain("comment-123");
+    expect(markup).toContain("2026-05-02T01:00:00.000Z");
+    expect(markup).toContain("Could you confirm the intended project?");
+    expect(markup).toContain("final comment detail");
+    expect(markup).not.toContain("…");
+  });
 });

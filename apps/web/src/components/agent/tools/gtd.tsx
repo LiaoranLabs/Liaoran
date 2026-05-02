@@ -60,11 +60,15 @@ function humanLabel(key: string): string {
     areaId: "Area",
     assignee: "Assignee",
     assigneeId: "Assignee",
+    author: "Author",
+    authorId: "Author ID",
     blockedBy: "Blocked by",
     blocks: "Blocks",
     blockerReason: "Blocker",
     "blocker reason": "Blocker",
+    commentId: "Comment",
     contexts: "Contexts",
+    createdAt: "Created",
     due: "Due",
     dueDate: "Due",
     energy: "Energy",
@@ -81,6 +85,7 @@ function humanLabel(key: string): string {
     status: "Status",
     taskId: "Task",
     "time estimate": "Estimate",
+    title: "Title",
   };
   return labels[normalized] ?? normalized.replace(/Id$/, " ID");
 }
@@ -683,6 +688,39 @@ function parseAssignResult(raw: string): ReactNode | null {
 }
 
 function parseCommentResult(raw: string): ReactNode | null {
+  if (raw.startsWith("# Comment posted")) {
+    const doc = parseDocument(raw);
+    const taskId = getMeta(doc.meta, "taskId")?.value;
+    const taskTitle = getMeta(doc.meta, "title")?.value;
+    const comment = doc.sections.find((section) => section.heading === "Comment");
+    const details = doc.meta.filter(
+      (item) => item.key !== "taskId" && item.key !== "title" && item.key !== "authorId",
+    );
+
+    return (
+      <GtdPanel
+        eyebrow="GTD update"
+        title="Comment posted"
+        tone="success"
+        subtitle={
+          <>
+            {taskId && <>Task <ShortCode value={taskId} /></>}
+            {taskTitle && <> · {taskTitle}</>}
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <MetaGrid items={details} />
+          {comment ? (
+            <BodySection title="Comment" lines={comment.lines} />
+          ) : (
+            <p className="text-sm text-zinc-300">The comment is now visible on the task.</p>
+          )}
+        </div>
+      </GtdPanel>
+    );
+  }
+
   const match = raw.match(/^Posted comment on task ([^.]+)\.$/);
   if (!match) return null;
   return (

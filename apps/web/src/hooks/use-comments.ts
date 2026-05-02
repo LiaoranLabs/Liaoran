@@ -2,11 +2,15 @@ import type { Comment, CommentWithAuthor } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useComments(taskId: string | null | undefined) {
+export function useComments(
+  taskId: string | null | undefined,
+  options?: { live?: boolean },
+) {
   return useQuery({
     queryKey: ["comments", { taskId }],
     queryFn: () => api.get<CommentWithAuthor[]>(`/comments?taskId=${taskId}`),
     enabled: !!taskId,
+    refetchInterval: options?.live ? 1000 : false,
   });
 }
 

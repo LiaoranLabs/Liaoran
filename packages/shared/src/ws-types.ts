@@ -1,4 +1,4 @@
-import type { Comment, Notification, Task } from "./schemas/index.js";
+import type { Comment, CommentWithAuthor, Notification, Task } from "./schemas/index.js";
 
 // Client → Server
 export type WsClientMessage =
@@ -12,7 +12,7 @@ export type WsServerMessage =
   | { type: "task.moved"; taskId: string; projectId: string | null; sectionId: string | null; orderNum: number }
   | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
-  | { type: "comment.created"; comment: Comment }
+  | { type: "comment.created"; comment: Comment | CommentWithAuthor }
   | { type: "notification"; notification: Notification }
   | { type: "agent.queued"; taskId: string; agentId: string }
   | { type: "agent.started"; taskId: string; agentId: string; agentTaskId: string }

@@ -22,12 +22,16 @@ export function useTasks(filter?: {
   });
 }
 
-export function useTask(taskId: string | null | undefined) {
+export function useTask(
+  taskId: string | null | undefined,
+  options?: { live?: boolean },
+) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: ["tasks", taskId],
     queryFn: () => api.get<Task>(`/tasks/${taskId}`),
     enabled: !!taskId,
+    refetchInterval: options?.live ? 1000 : false,
     // Seed from any cached list so the dialog renders instantly while a fresh
     // fetch goes out — avoids a spinner flash for tasks the user is looking at.
     placeholderData: () => {

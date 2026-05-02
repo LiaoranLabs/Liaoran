@@ -1,4 +1,5 @@
-import type { WsServerMessage } from "@liaoran/shared";
+import type { CommentWithAuthor, Task, WsServerMessage } from "@liaoran/shared";
+import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { useAgentLogStore } from "@/stores/agent-logs";
@@ -46,8 +47,45 @@ function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryC
   }
 }
 
+export function applyRealtimeCacheUpdate(
+  msg: WsServerMessage,
+  queryClient: QueryClient,
+) {
+  if (msg.type === "task.updated") {
+    const patch = msg.task;
+    queryClient.setQueryData<Task>(["tasks", patch.id], (old) =>
+      old ? { ...old, ...patch } : old,
+    );
+    queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) => {
+      if (!Array.isArray(old)) return old;
+      return old.map((task) =>
+        task.id === patch.id ? { ...task, ...patch } : task,
+      );
+    });
+    return;
+  }
+
+  if (msg.type === "comment.created") {
+    const comment = {
+      ...msg.comment,
+      author: "author" in msg.comment ? msg.comment.author : null,
+    } as CommentWithAuthor;
+    queryClient.setQueryData<CommentWithAuthor[]>(
+      ["comments", { taskId: comment.taskId }],
+      (old) => {
+        if (!Array.isArray(old)) return [comment];
+        const exists = old.some((item) => item.id === comment.id);
+        return exists
+          ? old.map((item) => (item.id === comment.id ? comment : item))
+          : [comment, ...old];
+      },
+    );
+  }
+}
+
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybePushAgentLog(msg);
+  applyRealtimeCacheUpdate(msg, queryClient);
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
   }
