@@ -32,6 +32,12 @@ interface ProjectRow {
   description?: string;
 }
 
+interface ChangeRow {
+  label: string;
+  before?: string;
+  after?: string;
+}
+
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -56,6 +62,7 @@ function humanLabel(key: string): string {
     assigneeId: "Assignee",
     blockedBy: "Blocked by",
     blocks: "Blocks",
+    blockerReason: "Blocker",
     "blocker reason": "Blocker",
     contexts: "Contexts",
     due: "Due",
@@ -140,6 +147,26 @@ function compactMetaValue(item: MetaItem): string {
     return shortId(item.value) || item.value;
   }
   return item.value;
+}
+
+function callArgs(call: unknown): Record<string, unknown> {
+  if (!call || typeof call !== "object") return {};
+  const args = (call as { args?: unknown }).args;
+  return args && typeof args === "object" && !Array.isArray(args)
+    ? (args as Record<string, unknown>)
+    : {};
+}
+
+function formatArgValue(value: unknown): string {
+  if (value === undefined) return "(not provided)";
+  if (value === null || value === "") return "(cleared)";
+  if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : "(cleared)";
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "string") {
+    const compact = value.replace(/\s+/g, " ").trim();
+    return compact.length > 180 ? `${compact.slice(0, 180)}…` : compact;
+  }
+  return String(value);
 }
 
 function statusTone(status: string): string {
@@ -254,6 +281,54 @@ function BodySection({ title, lines }: { title: string; lines: string[] }) {
         {body}
       </div>
     </section>
+  );
+}
+
+function parseChangeRows(lines: string[]): ChangeRow[] {
+  return lines
+    .map((line) => line.match(/^\s*-\s+([^:]+):\s*(.*)$/))
+    .filter((match): match is RegExpMatchArray => Boolean(match))
+    .map((match) => {
+      const value = match[2].trim();
+      const arrowIndex = value.indexOf(" → ");
+      if (arrowIndex === -1) return { label: match[1], after: value };
+      return {
+        label: match[1],
+        before: value.slice(0, arrowIndex),
+        after: value.slice(arrowIndex + 3),
+      };
+    });
+}
+
+function ChangeRows({ rows }: { rows: ChangeRow[] }) {
+  if (rows.length === 0) {
+    return <p className="text-sm text-zinc-400">No fields changed.</p>;
+  }
+
+  return (
+    <div className="space-y-2">
+      {rows.map((row) => (
+        <div
+          key={`${row.label}-${row.before ?? ""}-${row.after ?? ""}`}
+          className="rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2"
+        >
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+            {row.label}
+          </div>
+          {row.before !== undefined ? (
+            <div className="mt-1 grid gap-1 text-xs leading-5 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
+              <span className="break-words text-zinc-500">{row.before}</span>
+              <span className="hidden text-zinc-600 sm:inline">→</span>
+              <span className="break-words font-medium text-zinc-100">{row.after}</span>
+            </div>
+          ) : (
+            <div className="mt-1 break-words text-xs font-medium leading-5 text-zinc-100">
+              {row.after}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -511,10 +586,51 @@ function renderProjectsList(raw: string) {
   );
 }
 
-function parseUpdateResult(raw: string): ReactNode | null {
+function parseUpdateResult(raw: string, call?: unknown): ReactNode | null {
+  if (raw.startsWith("# Task updated")) {
+    const doc = parseDocument(raw);
+    const taskId = getMeta(doc.meta, "id")?.value;
+    const title = getMeta(doc.meta, "title")?.value ?? "Task updated";
+    const status = getMeta(doc.meta, "status")?.value;
+    const changed = getMeta(doc.meta, "changed")?.value;
+    const changes = doc.sections.find((section) => section.heading === "Changes");
+    const rows = parseChangeRows(changes?.lines ?? []);
+
+    return (
+      <GtdPanel
+        eyebrow="GTD update"
+        title={title}
+        tone="success"
+        actions={status ? <StatusBadge status={status} /> : undefined}
+        subtitle={taskId ? <>Task <ShortCode value={taskId} /></> : undefined}
+      >
+        <div className="space-y-3">
+          {changed && changed !== "(none)" && (
+            <div className="flex flex-wrap gap-1.5">
+              {changed.split(", ").map((field) => (
+                <span
+                  key={field}
+                  className="rounded-full border border-green-500/20 bg-green-500/5 px-2 py-0.5 text-xs text-green-200"
+                >
+                  {humanLabel(field)}
+                </span>
+              ))}
+            </div>
+          )}
+          <ChangeRows rows={rows} />
+        </div>
+      </GtdPanel>
+    );
+  }
+
   const match = raw.match(/^Updated task ([^.]+)\. Fields changed: ([^.]+)\. New status: ([^.]+)\.$/);
   if (!match) return null;
   const fields = match[2] === "(none)" ? [] : match[2].split(", ");
+  const args = callArgs(call);
+  const rows = fields.map((field) => ({
+    label: humanLabel(field),
+    after: formatArgValue(args[field]),
+  }));
   return (
     <GtdPanel
       eyebrow="GTD update"
@@ -523,17 +639,7 @@ function parseUpdateResult(raw: string): ReactNode | null {
       actions={<StatusBadge status={match[3]} />}
       subtitle={<>Task <ShortCode value={match[1]} /></>}
     >
-      <div className="flex flex-wrap gap-1.5">
-        {fields.length === 0 ? (
-          <span className="text-sm text-zinc-400">No fields changed.</span>
-        ) : (
-          fields.map((field) => (
-            <span key={field} className="rounded-full border border-green-500/20 bg-green-500/5 px-2 py-0.5 text-xs text-green-200">
-              {humanLabel(field)}
-            </span>
-          ))
-        )}
-      </div>
+      <ChangeRows rows={rows} />
     </GtdPanel>
   );
 }
@@ -585,9 +691,9 @@ function parseCommentResult(raw: string): ReactNode | null {
   );
 }
 
-function renderActionResult(raw: string, fallbackTitle: string) {
+function renderActionResult(raw: string, fallbackTitle: string, call?: unknown) {
   return (
-    parseUpdateResult(raw) ??
+    parseUpdateResult(raw, call) ??
     parseCreateResult(raw) ??
     parseAssignResult(raw) ??
     parseCommentResult(raw) ??
@@ -596,14 +702,14 @@ function renderActionResult(raw: string, fallbackTitle: string) {
 }
 
 function renderGtdResult(kind: "task" | "tasks" | "project" | "projects" | "action", fallbackTitle: string) {
-  return (_call: unknown, result?: { result?: unknown }) => {
+  return (call: unknown, result?: { result?: unknown }) => {
     const raw = getResultText(result);
     if (!raw) return null;
     if (kind === "task") return renderTaskView(raw);
     if (kind === "tasks") return renderTasksList(raw);
     if (kind === "project") return renderProjectView(raw);
     if (kind === "projects") return renderProjectsList(raw);
-    return renderActionResult(raw, fallbackTitle);
+    return renderActionResult(raw, fallbackTitle, call);
   };
 }
 

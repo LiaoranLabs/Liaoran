@@ -111,4 +111,71 @@ describe("tool renderer registry", () => {
     expect(markup).toContain("Priority: high");
     expect(markup).toContain("Due: 2026-05-02");
   });
+
+  it("renders task_update results with actual changed values", () => {
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "task_update",
+        args: { status: "next", priority: "high", contexts: ["@computer"] },
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "task_update",
+        result: [
+          "# Task updated",
+          "id: abcdef12-1111-2222-3333-abcdefabcdef",
+          "title: Tune GTD renderer",
+          "status: next",
+          "changed: status, priority, contexts",
+          "",
+          "## Changes",
+          "- Status: inbox → next",
+          "- Priority: (none) → high",
+          "- Contexts: (none) → @computer",
+        ].join("\n"),
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Tune GTD renderer");
+    expect(markup).toContain("inbox");
+    expect(markup).toContain("next");
+    expect(markup).toContain("Priority");
+    expect(markup).toContain("high");
+    expect(markup).toContain("@computer");
+  });
+
+  it("uses task_update call args to enrich legacy update results", () => {
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "task_update",
+        args: { status: "blocked", blockerReason: "Waiting on API key" },
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "task_update",
+        result:
+          "Updated task abcdef12-1111-2222-3333-abcdefabcdef. Fields changed: status, blockerReason. New status: blocked.",
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Task updated");
+    expect(markup).toContain("Status");
+    expect(markup).toContain("blocked");
+    expect(markup).toContain("Blocker");
+    expect(markup).toContain("Waiting on API key");
+  });
 });
