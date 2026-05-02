@@ -240,7 +240,7 @@ export function CommandPalette() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const meta = e.metaKey || e.ctrlKey;
-      if (meta && e.key.toLowerCase() === "k") {
+      if (meta && e.key.toLowerCase() === "s") {
         e.preventDefault();
         const state = useUiStore.getState();
         if (state.commandOpen) state.closeCommand();

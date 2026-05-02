@@ -315,7 +315,7 @@ export function Sidebar() {
               <Search className="h-4 w-4" />
               <span className="flex-1 text-left">{t("sidebar.search")}</span>
               <kbd className="rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground/70">
-                ⌘K
+                ctrl+s
               </kbd>
             </button>
             {gtdItems.map((item) => {
