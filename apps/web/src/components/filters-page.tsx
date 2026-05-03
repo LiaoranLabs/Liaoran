@@ -1,8 +1,9 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { AtSign, ChevronDown, Plus, Search, Tag, X } from "lucide-react";
+import { AtSign, ChevronDown, Pencil, Plus, Search, Tag, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { TaskDetailDialog } from "./task-detail-dialog";
 import { LabelCreateDialog } from "./label-create-dialog";
+import { LabelRenamePopover } from "./label-rename-popover";
+import { TaskDetailDialog } from "./task-detail-dialog";
 import { FILTERS, type FilterKey } from "./filters";
 import { parseContexts } from "./task-detail.helpers";
 import { TaskItem } from "./task-item";
@@ -205,6 +206,10 @@ export function FiltersPage() {
   const [labelName, setLabelName] = useState<string | null>(null);
   const [contextName, setContextName] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{
+    name: string;
+    kind: "label" | "context";
+  } | null>(null);
 
   // Server hides archived by default. Picking status=archived, or clearing the
   // status filter to "any", opts them in.
@@ -497,21 +502,33 @@ export function FiltersPage() {
         {labels.map((label) => {
           const active = labelName === label.name;
           return (
-            <button
-              key={label.name}
-              type="button"
-              onClick={() => setLabelName(active ? null : label.name)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
-                active
-                  ? "border-primary/40 bg-primary/10 text-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
-              )}
-            >
-              <Tag className="h-3 w-3" style={chipIconColorStyle(label.color)} />
-              <span>{label.name}</span>
-              <span className="text-muted-foreground/70">{label.taskCount}</span>
-            </button>
+            <div key={label.name} className="group relative inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => setLabelName(active ? null : label.name)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 pr-6 text-xs transition",
+                  active
+                    ? "border-primary/40 bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+                )}
+              >
+                <Tag className="h-3 w-3" style={chipIconColorStyle(label.color)} />
+                <span>{label.name}</span>
+                <span className="text-muted-foreground/70">{label.taskCount}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRenameTarget({ name: label.name, kind: "label" });
+                }}
+                aria-label={t("labels.rename.action")}
+                className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+            </div>
           );
         })}
         <Button
@@ -550,26 +567,38 @@ export function FiltersPage() {
           contextLabels.map((context) => {
             const active = contextName === context.name;
             return (
-              <button
-                key={context.name}
-                type="button"
-                onClick={() => setContextName(active ? null : context.name)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs transition",
-                  active
-                    ? "border-primary/40 bg-primary/10 text-foreground"
-                    : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
-                )}
-              >
-                <AtSign
-                  className="h-3 w-3"
-                  style={chipIconColorStyle(context.color)}
-                />
-                <span>{context.name.replace(/^@+/, "")}</span>
-                <span className="text-muted-foreground/70">
-                  {context.taskCount}
-                </span>
-              </button>
+              <div key={context.name} className="group relative inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => setContextName(active ? null : context.name)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 pr-6 text-xs transition",
+                    active
+                      ? "border-primary/40 bg-primary/10 text-foreground"
+                      : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+                  )}
+                >
+                  <AtSign
+                    className="h-3 w-3"
+                    style={chipIconColorStyle(context.color)}
+                  />
+                  <span>{context.name.replace(/^@+/, "")}</span>
+                  <span className="text-muted-foreground/70">
+                    {context.taskCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRenameTarget({ name: context.name, kind: "context" });
+                  }}
+                  aria-label={t("labels.rename.action")}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"
+                >
+                  <Pencil className="h-3 w-3" />
+                </button>
+              </div>
             );
           })
         )}
@@ -597,6 +626,17 @@ export function FiltersPage() {
       </div>
 
       <LabelCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
+      {renameTarget && (
+        <LabelRenamePopover
+          label={renameTarget}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setRenameTarget(null);
+          }}
+        >
+          <span className="sr-only" />
+        </LabelRenamePopover>
+      )}
       <TaskDetailDialog />
     </div>
   );
