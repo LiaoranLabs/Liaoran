@@ -443,6 +443,17 @@ export const messageKeys = [
   "task.detail.coach.dispatchActive",
   "task.detail.coach.dispatchNotBot",
 
+  "coach.bell.title",
+  "coach.bell.empty",
+  "coach.bell.clearAll",
+  "coach.bell.group.now",
+  "coach.bell.group.today",
+  "coach.bell.group.earlier",
+  "coach.bell.run.inbox",
+  "coach.bell.run.task",
+  "coach.bell.run.failed",
+  "coach.bell.run.retry",
+
   "capture.placeholder",
   "capture.submit",
 ] as const;

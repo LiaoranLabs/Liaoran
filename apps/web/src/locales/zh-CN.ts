@@ -440,6 +440,17 @@ export const zhCN: TranslationDictionary = {
   "task.detail.coach.dispatchActive": "已有运行进行中",
   "task.detail.coach.dispatchNotBot": "受让人不是智能体",
 
+  "coach.bell.title": "教练活动",
+  "coach.bell.empty": "暂无教练运行",
+  "coach.bell.clearAll": "全部清除",
+  "coach.bell.group.now": "进行中",
+  "coach.bell.group.today": "今天",
+  "coach.bell.group.earlier": "更早",
+  "coach.bell.run.inbox": "收件箱处理",
+  "coach.bell.run.task": "处理 · {title}",
+  "coach.bell.run.failed": "{title} 失败",
+  "coach.bell.run.retry": "重试",
+
   "capture.placeholder": "想到了什么？",
   "capture.submit": "捕获",
 };

@@ -440,6 +440,17 @@ export const en: TranslationDictionary = {
   "task.detail.coach.dispatchActive": "Run already in progress",
   "task.detail.coach.dispatchNotBot": "Assignee is not an agent",
 
+  "coach.bell.title": "Coach activity",
+  "coach.bell.empty": "No coach runs yet",
+  "coach.bell.clearAll": "Clear all",
+  "coach.bell.group.now": "Now",
+  "coach.bell.group.today": "Today",
+  "coach.bell.group.earlier": "Earlier",
+  "coach.bell.run.inbox": "Inbox triage",
+  "coach.bell.run.task": "Triage · {title}",
+  "coach.bell.run.failed": "{title} failed",
+  "coach.bell.run.retry": "retry",
+
   "capture.placeholder": "What's on your mind?",
   "capture.submit": "Capture",
 };
