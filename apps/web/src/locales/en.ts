@@ -349,7 +349,6 @@ export const en: TranslationDictionary = {
   "task.energy.high": "High energy",
 
   "task.detail.status": "Status",
-  "task.detail.state": "State",
   "task.detail.state.inbox": "Inbox",
   "task.detail.state.next": "Next",
   "task.detail.state.waiting": "Waiting",
@@ -385,7 +384,6 @@ export const en: TranslationDictionary = {
   "task.detail.clarity.needsClarify": "Needs clarification",
   "task.detail.clarity.needsPrefix": "Needs",
   "task.detail.clarity.help": "Before doing the task, make sure it has a description, context, project, and owner.",
-  "task.detail.clarity.status": "Status",
   "task.detail.clarity.outcome": "Description",
   "task.detail.clarity.outcomeReady": "Description added",
   "task.detail.clarity.outcomeMissing": "Add a description",

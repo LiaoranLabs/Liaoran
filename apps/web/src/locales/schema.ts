@@ -344,7 +344,6 @@ export const messageKeys = [
   "task.energy.high",
 
   "task.detail.status",
-  "task.detail.state",
   "task.detail.state.inbox",
   "task.detail.state.next",
   "task.detail.state.waiting",
@@ -388,7 +387,6 @@ export const messageKeys = [
   "task.detail.clarity.needsClarify",
   "task.detail.clarity.needsPrefix",
   "task.detail.clarity.help",
-  "task.detail.clarity.status",
   "task.detail.clarity.outcome",
   "task.detail.clarity.outcomeReady",
   "task.detail.clarity.outcomeMissing",

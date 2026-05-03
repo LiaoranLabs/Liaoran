@@ -349,7 +349,6 @@ export const zhCN: TranslationDictionary = {
   "task.energy.high": "高能量",
 
   "task.detail.status": "状态",
-  "task.detail.state": "状态",
   "task.detail.state.inbox": "收件箱",
   "task.detail.state.next": "下一步",
   "task.detail.state.waiting": "等待中",
@@ -385,7 +384,6 @@ export const zhCN: TranslationDictionary = {
   "task.detail.clarity.needsClarify": "需要继续澄清",
   "task.detail.clarity.needsPrefix": "需要",
   "task.detail.clarity.help": "开始执行前，确认任务有描述、情境、项目与负责人。",
-  "task.detail.clarity.status": "状态",
   "task.detail.clarity.outcome": "描述",
   "task.detail.clarity.outcomeReady": "已添加描述",
   "task.detail.clarity.outcomeMissing": "添加描述",
