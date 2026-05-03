@@ -234,7 +234,7 @@ export const en: TranslationDictionary = {
   "inbox.empty.title": "Your inbox is clear",
   "inbox.empty.description":
     "When something grabs your attention, capture it here without organizing it yet. Liaoran will help you clarify the next action afterward.",
-  "inbox.empty.hint": "Press Ctrl+I anytime to capture a new item.",
+  "inbox.empty.hint": "Press Ctrl+G anytime to capture a new item.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
   "inbox.coach.kicker": "Next best action",
   "inbox.coach.title": "Clarify with GTD Coach",

@@ -330,7 +330,7 @@ export function Sidebar() {
                   )}
                   {item.to === "/inbox" && (
                     <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
-                      ctrl+i
+                      ctrl+g
                     </kbd>
                   )}
                 </Link>

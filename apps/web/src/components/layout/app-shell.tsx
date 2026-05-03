@@ -8,6 +8,7 @@ import { useSettings } from "@/hooks/use-settings";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "./header";
+import { shouldTriggerCaptureShortcut } from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
 
 const CAPTURE_FOCUS_EVENT = "liaoran:capture-focus";
@@ -36,9 +37,7 @@ export function AppShell() {
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      if (event.altKey || event.shiftKey) return;
-      if (event.key.toLowerCase() !== "i") return;
+      if (!shouldTriggerCaptureShortcut(event)) return;
       event.preventDefault();
       focusCapture();
     }
