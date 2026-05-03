@@ -428,7 +428,7 @@ export const CoachCommentSchema = z.object({
 export const CoachSummarySchema = z.object({
   touchedTasks: z.array(CoachTouchedTaskSchema),
   comments: z.array(CoachCommentSchema),
-  completedAt: z.string(),
+  completedAt: z.coerce.date(),
 });
 export type CoachSummary = z.infer<typeof CoachSummarySchema>;
 
@@ -441,9 +441,9 @@ export const CoachRunSchema = z.object({
   targetTaskId: z.string().nullable().optional(),
   coachSummary: CoachSummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
-  startedAt: z.string().nullable().optional(),
-  completedAt: z.string().nullable().optional(),
-  createdAt: z.string(),
+  startedAt: z.coerce.date().nullable().optional(),
+  completedAt: z.coerce.date().nullable().optional(),
+  createdAt: z.coerce.date(),
 });
 export type CoachRun = z.infer<typeof CoachRunSchema>;
 
