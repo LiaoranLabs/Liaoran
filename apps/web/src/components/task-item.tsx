@@ -157,6 +157,24 @@ export function TaskItem({ task }: { task: Task }) {
     checklistTotal > 0 ||
     labels.length > 0;
 
+  const coachUnreviewed =
+    !!task.coachLastRunId &&
+    (!task.coachReviewedAt ||
+      (task.coachLastTouchedAt &&
+        new Date(task.coachLastTouchedAt) > new Date(task.coachReviewedAt)));
+
+  const coachReviewedSameRun =
+    !!task.coachLastRunId &&
+    !!task.coachReviewedAt &&
+    !!task.coachLastTouchedAt &&
+    new Date(task.coachLastTouchedAt) <= new Date(task.coachReviewedAt);
+
+  const coachStripeClass = coachUnreviewed
+    ? "border-l-2 border-emerald-400"
+    : coachReviewedSameRun
+      ? "border-l-2 border-muted"
+      : "";
+
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
   }
@@ -176,6 +194,7 @@ export function TaskItem({ task }: { task: Task }) {
         "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30",
         isDone && "opacity-70",
         isArchived && "opacity-60",
+        coachStripeClass,
       )}
     >
       <button
