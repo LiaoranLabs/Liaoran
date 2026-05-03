@@ -1,13 +1,34 @@
-import { Sparkles, Loader2, ArrowRight } from "lucide-react";
+import { Sparkles, Loader2, ArrowRight, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProcessInbox } from "@/hooks/use-tasks";
+import { useLastInboxCoachRun } from "@/hooks/use-coach";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function fmtRelative(date: Date): string {
+  const diffMs = Date.now() - date.getTime();
+  const minutes = Math.round(diffMs / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  return `${days}d`;
+}
+
+function interp(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) =>
+    k in vars ? String(vars[k]) : `{${k}}`,
+  );
+}
 
 export function InboxCoachBar() {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
+  const { data: lastRun } = useLastInboxCoachRun();
 
   const errorMessage = process.error
     ? process.error instanceof Error
@@ -23,6 +44,106 @@ export function InboxCoachBar() {
     });
   }
 
+  const now = Date.now();
+  const completedAtMs = lastRun?.completedAt ? new Date(lastRun.completedAt).getTime() : null;
+  const isRecent =
+    completedAtMs !== null && now - completedAtMs < TWENTY_FOUR_HOURS_MS;
+
+  let state: "idle" | "running" | "done-unreviewed" | "done-reviewed";
+  if (!lastRun) {
+    state = "idle";
+  } else if (lastRun.status === "pending" || lastRun.status === "running") {
+    state = "running";
+  } else if ((lastRun.unreviewedCount ?? 0) > 0) {
+    state = "done-unreviewed";
+  } else if (isRecent) {
+    state = "done-reviewed";
+  } else {
+    state = "idle";
+  }
+
+  const relativeTime = lastRun?.completedAt
+    ? fmtRelative(new Date(lastRun.completedAt))
+    : "";
+
+  if (state === "running" && lastRun) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          {t("inbox.coach.running.title")}
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => openAgentTerminal(lastRun.id)}
+        >
+          {t("inbox.coach.running.cta")}
+          <ArrowRight className="ml-1 h-3 w-3" />
+        </Button>
+      </div>
+    );
+  }
+
+  if (state === "done-unreviewed" && lastRun) {
+    const summary = lastRun.coachSummary;
+    const touched = summary?.touchedTasks.length ?? 0;
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+        <div className="flex flex-col gap-0.5">
+          <div className="text-xs font-medium uppercase tracking-widest text-emerald-400">
+            {interp(t("inbox.coach.done.kicker"), { time: relativeTime })}
+          </div>
+          <div className="text-sm">
+            {interp(t("inbox.coach.done.bodyTouched"), { touched })} ·{" "}
+            <strong>
+              {interp(t("inbox.coach.done.bodyReview"), { count: lastRun.unreviewedCount ?? 0 })}
+            </strong>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => openAgentTerminal(lastRun.id)}
+          >
+            <Eye className="mr-1 h-3 w-3" />
+            {t("inbox.coach.done.viewSummary")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={start}
+            disabled={process.isPending}
+          >
+            {t("inbox.coach.runAgain")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (state === "done-reviewed") {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
+        <span>{interp(t("inbox.coach.doneAll.title"), { time: relativeTime })}</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={start}
+          disabled={process.isPending}
+        >
+          {t("inbox.coach.runAgain")}
+        </Button>
+      </div>
+    );
+  }
+
+  // Idle (default).
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
