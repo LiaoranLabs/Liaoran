@@ -28,6 +28,9 @@ const SEARCH_DEBOUNCE_MS = 250;
 export interface UseTaskFiltersOptions {
   tasks: Task[];
   projects: Array<{ id: string; name: string }>;
+  /** Optional allow-lists for label / context URL params. */
+  knownLabelNames?: string[];
+  knownContextNames?: string[];
   lockedScope?: LockedScope;
   hiddenAxes?: FilterAxis[];
   defaults?: Partial<UserFilterState>;
@@ -42,13 +45,23 @@ export interface UseTaskFiltersResult {
   setBuiltInFilterKey: (k: FilterKey | null) => void;
   setLabelName: (name: string | null) => void;
   setContextName: (name: string | null) => void;
+  setLabels: (labels: string[]) => void;
+  setContexts: (contexts: string[]) => void;
   clearAll: () => void;
   isFiltered: boolean;
   filtered: Task[];
 }
 
 export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersResult {
-  const { tasks, projects, lockedScope, hiddenAxes, defaults: userDefaults } = options;
+  const {
+    tasks,
+    projects,
+    knownLabelNames: knownLabelNamesProp,
+    knownContextNames: knownContextNamesProp,
+    lockedScope,
+    hiddenAxes,
+    defaults: userDefaults,
+  } = options;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const defaults = useMemo<UserFilterState>(
@@ -66,6 +79,14 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     () => new Set(projects.map((p) => p.id)),
     [projects],
   );
+  const knownLabelNames = useMemo(
+    () => (knownLabelNamesProp ? new Set(knownLabelNamesProp) : undefined),
+    [knownLabelNamesProp],
+  );
+  const knownContextNames = useMemo(
+    () => (knownContextNamesProp ? new Set(knownContextNamesProp) : undefined),
+    [knownContextNamesProp],
+  );
   const projectsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string }>();
     for (const p of projects) m.set(p.id, p);
@@ -73,7 +94,13 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   }, [projects]);
 
   const initial = useMemo(
-    () => parseFilters(searchParams, defaults, { knownProjectIds, hiddenAxes }),
+    () =>
+      parseFilters(searchParams, defaults, {
+        knownProjectIds,
+        hiddenAxes,
+        knownLabelNames,
+        knownContextNames,
+      }),
     // Only on mount: subsequent URL changes come from us.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -91,7 +118,15 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
       setSearchParams(
         (prev) => {
           const merged = new URLSearchParams(prev);
-          for (const owned of ["q", "status", "priority", "project", "filter"]) {
+          for (const owned of [
+            "q",
+            "status",
+            "priority",
+            "project",
+            "filter",
+            "label",
+            "context",
+          ]) {
             merged.delete(owned);
           }
           for (const [k, v] of params.entries()) merged.set(k, v);
@@ -138,6 +173,8 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     commitNow({ ...state, labelName: name });
   const setContextName = (name: string | null) =>
     commitNow({ ...state, contextName: name });
+  const setLabels = (labels: string[]) => commitNow({ ...state, labels });
+  const setContexts = (contexts: string[]) => commitNow({ ...state, contexts });
 
   function clearAll() {
     commitNow(defaults);
@@ -157,7 +194,9 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
       state.projectIds.length !== defaults.projectIds.length ||
       state.builtInFilterKey !== defaults.builtInFilterKey ||
       state.labelName !== defaults.labelName ||
-      state.contextName !== defaults.contextName,
+      state.contextName !== defaults.contextName ||
+      state.labels.length !== defaults.labels.length ||
+      state.contexts.length !== defaults.contexts.length,
     [state, defaults],
   );
 
@@ -170,6 +209,8 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     setBuiltInFilterKey,
     setLabelName,
     setContextName,
+    setLabels,
+    setContexts,
     clearAll,
     isFiltered,
     filtered,

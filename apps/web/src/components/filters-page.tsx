@@ -238,6 +238,7 @@ export function FiltersPage() {
         filters={controller}
         isLoading={tasksLoading}
         projects={projects}
+        hiddenAxes={["label", "context"]}
         beforeList={beforeList}
       />
       {renameTarget && (

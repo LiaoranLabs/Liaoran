@@ -6,6 +6,7 @@ import { KanbanBoard } from "@/components/projects/kanban-board";
 import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
+import { useLabelsWithCounts } from "@/hooks/use-labels";
 import { useProject, useProjects } from "@/hooks/use-projects";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTasks } from "@/hooks/use-tasks";
@@ -30,12 +31,21 @@ export default function ProjectDetailPage() {
     projectId: projectId ?? undefined,
     includeArchived: true,
   });
+  // Pull labels and contexts scoped to this project so the toolbar's
+  // multi-checks only offer values that actually appear here.
+  const { data: projectLabels = [] } = useLabelsWithCounts(projectId);
+  const { data: projectContexts = [] } = useLabelsWithCounts(
+    projectId,
+    "context",
+  );
 
   // Kanban shows all statuses (columns ARE statuses); List uses the open
   // statuses default. Project axis is always hidden — this page is scoped.
   const filters = useTaskFilters({
     tasks,
     projects,
+    knownLabelNames: projectLabels.map((l) => l.name),
+    knownContextNames: projectContexts.map((c) => c.name),
     lockedScope: projectId ? { projectId } : undefined,
     hiddenAxes: view === "kanban" ? ["status", "project"] : ["project"],
     defaults: view === "kanban" ? { statuses: [] } : undefined,
@@ -109,10 +119,14 @@ export default function ProjectDetailPage() {
         setStatuses={filters.setStatuses}
         setPriorities={filters.setPriorities}
         setProjectIds={filters.setProjectIds}
+        setLabels={filters.setLabels}
+        setContexts={filters.setContexts}
         isFiltered={filters.isFiltered}
         onClearAll={filters.clearAll}
         hiddenAxes={view === "kanban" ? ["status", "project"] : ["project"]}
         projects={projects}
+        labelOptions={projectLabels}
+        contextOptions={projectContexts}
       />
       <div className="min-h-0 flex-1">
         {view === "kanban" ? (
