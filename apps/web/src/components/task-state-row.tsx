@@ -8,6 +8,7 @@ import {
   Moon,
   Pause,
   Play,
+  RotateCcw,
   Sparkles,
   XCircle,
 } from "lucide-react";
@@ -69,7 +70,7 @@ function formatDueDate(value: Task["dueDate"]): string {
 
 export function TaskStateRow({
   task,
-  patch: _patch,
+  patch,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
@@ -77,6 +78,7 @@ export function TaskStateRow({
   const { t } = useI18n();
   const variant = getTaskPillVariant(task);
   const Icon = PILL_ICON[variant];
+  const isDone = task.status === "done";
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
@@ -88,6 +90,14 @@ export function TaskStateRow({
     suffix = ` · ${formatDueDate(task.reviewAt)}`;
   }
 
+  function handleDoneToggle() {
+    if (isDone) {
+      patch({ status: "next", completedAt: null });
+    } else {
+      patch({ status: "done" });
+    }
+  }
+
   return (
     <div className="mx-6 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/30 px-3 py-2">
       <span
@@ -97,6 +107,24 @@ export function TaskStateRow({
         {t(PILL_LABEL_KEYS[variant])}
         {suffix}
       </span>
+      <span className="text-xs text-muted-foreground">→</span>
+      <button
+        type="button"
+        onClick={handleDoneToggle}
+        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+      >
+        {isDone ? (
+          <>
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t("task.markUndone")}
+          </>
+        ) : (
+          <>
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t("task.markDone")}
+          </>
+        )}
+      </button>
     </div>
   );
 }
