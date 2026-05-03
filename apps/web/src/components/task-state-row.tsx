@@ -207,6 +207,37 @@ export function TaskStateRow({
     setScheduleOpen(false);
   }
 
+  const [reviewDate, setReviewDate] = useState(toDateInputValue(task.reviewAt));
+  const [somedayOpen, setSomedayOpen] = useState(false);
+
+  useEffect(() => {
+    if (!somedayOpen) {
+      setReviewDate(toDateInputValue(task.reviewAt));
+    }
+  }, [task.reviewAt, somedayOpen]);
+
+  function saveSomeday() {
+    const d = fromDateInputValue(reviewDate);
+    patch({
+      status: "someday",
+      reviewAt: d,
+      blockerReason: null,
+      completedAt: null,
+    });
+    setSomedayOpen(false);
+  }
+
+  function somedayNoReminder() {
+    setReviewDate("");
+    patch({
+      status: "someday",
+      reviewAt: null,
+      blockerReason: null,
+      completedAt: null,
+    });
+    setSomedayOpen(false);
+  }
+
   function handleArchive() {
     patch({ status: "archived" });
     onClose();
@@ -307,6 +338,36 @@ export function TaskStateRow({
             </Button>
             <Button size="xs" variant="ghost" onClick={clearSchedule}>
               {t("task.detail.waitingClear")}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Popover open={somedayOpen} onOpenChange={setSomedayOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <Moon className="h-3.5 w-3.5" />
+            {t("task.detail.state.someday")}…
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-3">
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("task.detail.reviewLater")}
+          </label>
+          <Input
+            type="date"
+            value={reviewDate}
+            onChange={(e) => setReviewDate(e.target.value)}
+            className="h-8 text-sm"
+          />
+          <div className="mt-2 flex gap-2">
+            <Button size="xs" onClick={saveSomeday}>
+              {t("common.save")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={somedayNoReminder}>
+              {t("task.detail.state.someday")}
             </Button>
           </div>
         </PopoverContent>
