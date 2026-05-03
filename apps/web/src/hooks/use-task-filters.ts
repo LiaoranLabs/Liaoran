@@ -1,0 +1,169 @@
+import type { Task, TaskStatus } from "@liaoran/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
+import { type FilterKey } from "@/components/filters";
+import {
+  applyFilters,
+  EMPTY_USER_FILTER_STATE,
+  type FilterAxis,
+  type LockedScope,
+  type Priority,
+  type UserFilterState,
+  parseFilters,
+  serializeFilters,
+} from "@/lib/task-filters";
+
+export const DEFAULT_OPEN_STATUSES: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+];
+
+const SEARCH_DEBOUNCE_MS = 250;
+
+export interface UseTaskFiltersOptions {
+  tasks: Task[];
+  projects: Array<{ id: string; name: string }>;
+  lockedScope?: LockedScope;
+  hiddenAxes?: FilterAxis[];
+  defaults?: Partial<UserFilterState>;
+}
+
+export interface UseTaskFiltersResult {
+  user: UserFilterState;
+  setSearch: (s: string) => void;
+  setStatuses: (s: TaskStatus[]) => void;
+  setPriorities: (p: Priority[]) => void;
+  setProjectIds: (p: string[]) => void;
+  setBuiltInFilterKey: (k: FilterKey | null) => void;
+  setLabelName: (name: string | null) => void;
+  setContextName: (name: string | null) => void;
+  clearAll: () => void;
+  isFiltered: boolean;
+  filtered: Task[];
+}
+
+export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersResult {
+  const { tasks, projects, lockedScope, hiddenAxes, defaults: userDefaults } = options;
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const defaults = useMemo<UserFilterState>(
+    () => ({
+      ...EMPTY_USER_FILTER_STATE,
+      statuses: DEFAULT_OPEN_STATUSES,
+      ...userDefaults,
+    }),
+    // userDefaults reference equality is fine; pages should pass stable objects.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [JSON.stringify(userDefaults)],
+  );
+
+  const knownProjectIds = useMemo(
+    () => new Set(projects.map((p) => p.id)),
+    [projects],
+  );
+  const projectsById = useMemo(() => {
+    const m = new Map<string, { id: string; name: string }>();
+    for (const p of projects) m.set(p.id, p);
+    return m;
+  }, [projects]);
+
+  const initial = useMemo(
+    () => parseFilters(searchParams, defaults, { knownProjectIds, hiddenAxes }),
+    // Only on mount: subsequent URL changes come from us.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [state, setState] = useState<UserFilterState>(initial);
+
+  // URL sync: write whenever state diverges from URL. Debounce search writes.
+  const writeUrl = useCallback(
+    (next: UserFilterState) => {
+      const params = serializeFilters(next, defaults, { knownProjectIds, hiddenAxes });
+      // Preserve params not owned by the filter system (e.g. `?view=`, `?taskId=`).
+      const merged = new URLSearchParams(searchParams);
+      for (const owned of ["q", "status", "priority", "project", "filter"]) {
+        merged.delete(owned);
+      }
+      for (const [k, v] of params.entries()) merged.set(k, v);
+      setSearchParams(merged, { replace: true });
+    },
+    [defaults, knownProjectIds, hiddenAxes, searchParams, setSearchParams],
+  );
+
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDebounce = useRef<UserFilterState | null>(null);
+
+  function commitNow(next: UserFilterState) {
+    setState(next);
+    writeUrl(next);
+  }
+
+  function commitImmediate(next: UserFilterState) {
+    setState(next);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    pendingDebounce.current = next;
+    searchTimer.current = setTimeout(() => {
+      if (pendingDebounce.current) writeUrl(pendingDebounce.current);
+      pendingDebounce.current = null;
+      searchTimer.current = null;
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, []);
+
+  const setSearch = (s: string) => commitImmediate({ ...state, search: s });
+  const setStatuses = (statuses: TaskStatus[]) => commitNow({ ...state, statuses });
+  const setPriorities = (priorities: Priority[]) => commitNow({ ...state, priorities });
+  const setProjectIds = (projectIds: string[]) => commitNow({ ...state, projectIds });
+  const setBuiltInFilterKey = (k: FilterKey | null) =>
+    commitNow({ ...state, builtInFilterKey: k });
+  const setLabelName = (name: string | null) =>
+    commitNow({ ...state, labelName: name });
+  const setContextName = (name: string | null) =>
+    commitNow({ ...state, contextName: name });
+
+  function clearAll() {
+    commitNow(defaults);
+  }
+
+  const filtered = useMemo(
+    () => applyFilters(tasks, lockedScope ?? {}, state, new Date(), { projectsById }),
+    [tasks, lockedScope, state, projectsById],
+  );
+
+  const isFiltered = useMemo(
+    () =>
+      state.search !== defaults.search ||
+      JSON.stringify(state.statuses.slice().sort()) !==
+        JSON.stringify(defaults.statuses.slice().sort()) ||
+      state.priorities.length !== defaults.priorities.length ||
+      state.projectIds.length !== defaults.projectIds.length ||
+      state.builtInFilterKey !== defaults.builtInFilterKey ||
+      state.labelName !== defaults.labelName ||
+      state.contextName !== defaults.contextName,
+    [state, defaults],
+  );
+
+  return {
+    user: state,
+    setSearch,
+    setStatuses,
+    setPriorities,
+    setProjectIds,
+    setBuiltInFilterKey,
+    setLabelName,
+    setContextName,
+    clearAll,
+    isFiltered,
+    filtered,
+  };
+}
