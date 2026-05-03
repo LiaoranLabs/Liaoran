@@ -1,4 +1,5 @@
 import type { Task } from "@liaoran/shared";
+import { useState } from "react";
 import {
   Archive,
   BookOpen,
@@ -16,6 +17,8 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +26,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useDeleteTask } from "@/hooks/use-tasks";
 import {
   getTaskPillVariant,
@@ -130,6 +138,29 @@ export function TaskStateRow({
     });
   }
 
+  const [waitingFor, setWaitingFor] = useState(task.blockerReason ?? "");
+  const [waitingOpen, setWaitingOpen] = useState(false);
+
+  function saveWaiting() {
+    const text = waitingFor.trim();
+    if (!text) return;
+    patch({
+      status: "waiting",
+      blockerReason: text,
+      reviewAt: null,
+      completedAt: null,
+    });
+    setWaitingOpen(false);
+  }
+
+  function clearWaiting() {
+    setWaitingFor("");
+    const next: Partial<Task> = { blockerReason: null };
+    if (task.status === "waiting") next.status = "next";
+    patch(next);
+    setWaitingOpen(false);
+  }
+
   function handleArchive() {
     patch({ status: "archived" });
     onClose();
@@ -167,6 +198,43 @@ export function TaskStateRow({
           </>
         )}
       </button>
+      <Popover open={waitingOpen} onOpenChange={setWaitingOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <Pause className="h-3.5 w-3.5" />
+            {t("task.detail.state.waiting")}…
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 p-3">
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("task.detail.waitingFor")}
+          </label>
+          <Input
+            autoFocus
+            value={waitingFor}
+            onChange={(e) => setWaitingFor(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                saveWaiting();
+              }
+            }}
+            placeholder={t("task.detail.waitingForPlaceholder")}
+            className="h-8 text-sm"
+          />
+          <div className="mt-2 flex gap-2">
+            <Button size="xs" onClick={saveWaiting} disabled={!waitingFor.trim()}>
+              {t("task.detail.waitingSave")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={clearWaiting}>
+              {t("task.detail.waitingClear")}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
