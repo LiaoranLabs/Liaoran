@@ -301,9 +301,21 @@ export const zhCN: TranslationDictionary = {
   "task.detail.askAi.description":
     "让教练帮你明确结果、选择 GTD 字段，并建议合适的交接对象。",
   "task.detail.askAi.coachUnbound": "未绑定 provider/模型",
-  "task.detail.askAi.noCoach": "在 设置 → 智能体 中配置 GTD 教练以启用 AI 助手。",
-  "task.detail.askAi.notBound": "你的 GTD 教练未绑定 provider/模型。在设置中打开并配置它。",
+  "task.detail.askAi.noCoach": "设置 GTD 教练以澄清这个任务。",
+  "task.detail.askAi.notBound": "你的 GTD 教练未绑定 provider/模型。打开设置向导进行配置。",
   "task.detail.askAi.alreadyActive": "这个任务已经有正在排队或运行的智能体任务。",
+  "task.detail.coachSetup.title": "设置 GTD 教练",
+  "task.detail.coachSetup.description":
+    "当前工作区还没有用于任务澄清的 GTD 教练。可以从 GTD 预设创建一个，或将已有智能体设为教练。",
+  "task.detail.coachSetup.createTitle": "创建新教练",
+  "task.detail.coachSetup.createDescription":
+    "添加 GTD 教练预设。创建后可以继续绑定 provider 和模型。",
+  "task.detail.coachSetup.createCta": "创建 GTD 教练",
+  "task.detail.coachSetup.selectTitle": "使用已有智能体",
+  "task.detail.coachSetup.selectDescription":
+    "将已有智能体转换为当前工作区的 GTD 教练。",
+  "task.detail.coachSetup.selectCta": "设为教练",
+  "task.detail.coachSetup.advancedCta": "打开完整智能体表单",
 
   "command.placeholder": "搜索任务、项目或跳转…",
   "command.empty": "没有匹配项。",

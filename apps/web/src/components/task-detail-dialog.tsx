@@ -29,13 +29,21 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/components/ui/avatar";
-import { useAgents, useRunAgent } from "@/hooks/use-agents";
+import {
+  useAgents,
+  useCreateAgent,
+  useRunAgent,
+  useUpdateAgent,
+  type AgentSummary,
+} from "@/hooks/use-agents";
 import { useCoachRun, useAckCoachReview } from "@/hooks/use-coach";
 import {
   useComments,
   useCreateComment,
   useDeleteComment,
 } from "@/hooks/use-comments";
+import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
+import { usePersonas } from "@/hooks/use-personas";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import {
@@ -53,6 +61,8 @@ import { useUiStore } from "@/stores/ui";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  findGtdCoachAgent,
+  isGtdCoachAgent,
   parseContexts,
   parseChecklist,
   startChecklistItemEdit,
@@ -1002,6 +1012,164 @@ function DispatchButton({ task }: { task: Task }) {
   );
 }
 
+function CoachSetupWizard({
+  open,
+  onOpenChange,
+  agents,
+  coach,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  agents: AgentSummary[];
+  coach: AgentSummary | null;
+}) {
+  const { t } = useI18n();
+  const { data: personas = [] } = usePersonas();
+  const create = useCreateAgent();
+  const update = useUpdateAgent();
+  const [editOpen, setEditOpen] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(NONE);
+  const [error, setError] = useState<string | null>(null);
+
+  const gtdPreset = personas.find((p) => p.key === "gtd-coach");
+  const selectableAgents = agents.filter((a) => !isGtdCoachAgent(a));
+  const selectedAgent = selectableAgents.find((a) => a.id === selectedAgentId);
+
+  useEffect(() => {
+    if (open) {
+      setSelectedAgentId(selectableAgents[0]?.id ?? NONE);
+      setError(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  function handleCreateCoach() {
+    setError(null);
+    create.mutate(
+      {
+        name: gtdPreset?.persona ?? t("task.detail.askAi.fallbackName"),
+        persona: "gtd-coach",
+        systemPrompt: gtdPreset?.systemPrompt ?? "",
+        tools: gtdPreset?.tools ?? [],
+      },
+      {
+        onSuccess: () => onOpenChange(false),
+        onError: (err) =>
+          setError(err instanceof Error ? err.message : String(err)),
+      },
+    );
+  }
+
+  function handleUseExisting() {
+    if (!selectedAgent) return;
+    const cfg = selectedAgent.botConfig;
+    setError(null);
+    update.mutate(
+      {
+        agentId: selectedAgent.id,
+        name: selectedAgent.name,
+        persona: "gtd-coach",
+        systemPrompt: cfg?.systemPrompt || gtdPreset?.systemPrompt || "",
+        tools: cfg?.tools?.length ? cfg.tools : (gtdPreset?.tools ?? []),
+        provider: cfg?.provider,
+        model: cfg?.model,
+      },
+      {
+        onSuccess: () => onOpenChange(false),
+        onError: (err) =>
+          setError(err instanceof Error ? err.message : String(err)),
+      },
+    );
+  }
+
+  if (coach) {
+    return (
+      <AgentFormDialog
+        mode="edit"
+        open={open}
+        onOpenChange={onOpenChange}
+        agent={coach}
+      />
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogTitle>{t("task.detail.coachSetup.title")}</DialogTitle>
+        <div className="flex flex-col gap-4 text-sm">
+          <p className="leading-6 text-muted-foreground">
+            {t("task.detail.coachSetup.description")}
+          </p>
+
+          <div className="rounded-lg border border-border bg-muted/10 p-3">
+            <h3 className="text-sm font-medium text-foreground">
+              {t("task.detail.coachSetup.createTitle")}
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              {t("task.detail.coachSetup.createDescription")}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-3"
+              onClick={handleCreateCoach}
+              disabled={create.isPending}
+            >
+              {create.isPending ? t("common.saving") : t("task.detail.coachSetup.createCta")}
+            </Button>
+          </div>
+
+          {selectableAgents.length > 0 && (
+            <div className="rounded-lg border border-border bg-muted/10 p-3">
+              <h3 className="text-sm font-medium text-foreground">
+                {t("task.detail.coachSetup.selectTitle")}
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {t("task.detail.coachSetup.selectDescription")}
+              </p>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <Select value={selectedAgentId} onValueChange={setSelectedAgentId}>
+                  <SelectTrigger className="h-9 flex-1 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectableAgents.map((agent) => (
+                      <SelectItem key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleUseExisting}
+                  disabled={!selectedAgent || update.isPending}
+                >
+                  {update.isPending ? t("common.saving") : t("task.detail.coachSetup.selectCta")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <Button type="button" variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
+            {t("task.detail.coachSetup.advancedCta")}
+          </Button>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+      </DialogContent>
+      <AgentFormDialog
+        mode="create"
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onCreated={() => onOpenChange(false)}
+      />
+    </Dialog>
+  );
+}
+
 function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
@@ -1009,8 +1177,9 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
   const ask = useAskAI();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
 
-  const coach = agents.find((a) => a.botConfig?.persona === "gtd-coach");
+  const coach = findGtdCoachAgent(agents);
   const cfg = coach?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
   const activeRun = coachRuns.find(
@@ -1034,6 +1203,10 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
       openAgentTerminal(activeRun.id);
       return;
     }
+    if (!coach || !isBound) {
+      setSetupOpen(true);
+      return;
+    }
     setError(null);
     ask.mutate(task.id, {
       onError: (err) =>
@@ -1042,29 +1215,37 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleAsk}
-      disabled={(!canAsk && !activeRun) || ask.isPending}
-      title={title}
-      aria-label={t("task.detail.askAi.title")}
-      className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
-        error
-          ? "border-destructive/40 bg-destructive/10 text-destructive"
-          : activeRun
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-            : canAsk
-              ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
-              : "border-border/70 bg-muted/20 text-muted-foreground"
-      } disabled:cursor-not-allowed disabled:opacity-80`}
-    >
-      <Bot className="h-3.5 w-3.5" />
-      {ask.isPending || activeRun ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-      ) : (
-        <Play className="h-3 w-3" />
-      )}
-      <span>{t("task.detail.askAi.cta")}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleAsk}
+        disabled={ask.isPending}
+        title={title}
+        aria-label={t("task.detail.askAi.title")}
+        className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+          error
+            ? "border-destructive/40 bg-destructive/10 text-destructive"
+            : activeRun
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+              : canAsk
+                ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
+                : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-primary/5"
+        } disabled:cursor-not-allowed disabled:opacity-80`}
+      >
+        <Bot className="h-3.5 w-3.5" />
+        {ask.isPending || activeRun ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Play className="h-3 w-3" />
+        )}
+        <span>{t("task.detail.askAi.cta")}</span>
+      </button>
+      <CoachSetupWizard
+        open={setupOpen}
+        onOpenChange={setSetupOpen}
+        agents={agents}
+        coach={coach ?? null}
+      />
+    </>
   );
 }

@@ -3,8 +3,10 @@ import {
   addContext,
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  findGtdCoachAgent,
   getTaskStateValue,
   getTaskPillVariant,
+  isGtdCoachAgent,
   normalizeContext,
   parseChecklist,
   parseContexts,
@@ -18,6 +20,29 @@ const items: ChecklistItem[] = [
   { id: "a", title: "Step one", isCompleted: false },
   { id: "b", title: "Step two", isCompleted: true },
 ];
+
+describe("GTD coach helpers", () => {
+  const coach = {
+    id: "coach",
+    botConfig: { persona: "gtd-coach", systemPrompt: "", tools: [] },
+  };
+  const developer = {
+    id: "dev",
+    botConfig: { persona: "full-stack-developer", systemPrompt: "", tools: [] },
+  };
+  const human = { id: "human", botConfig: null };
+
+  it("detects GTD coach agents by persona", () => {
+    expect(isGtdCoachAgent(coach)).toBe(true);
+    expect(isGtdCoachAgent(developer)).toBe(false);
+    expect(isGtdCoachAgent(human)).toBe(false);
+  });
+
+  it("finds the configured GTD coach when one exists", () => {
+    expect(findGtdCoachAgent([human, developer, coach])).toBe(coach);
+    expect(findGtdCoachAgent([human, developer])).toBeUndefined();
+  });
+});
 
 describe("getTaskStateValue", () => {
   it("maps waiting, someday, reference, done, and archived directly", () => {

@@ -301,9 +301,21 @@ export const en: TranslationDictionary = {
   "task.detail.askAi.description":
     "Ask the coach to sharpen the outcome, choose GTD fields, and suggest the right handoff.",
   "task.detail.askAi.coachUnbound": "No provider/model bound",
-  "task.detail.askAi.noCoach": "Configure a GTD Coach in Settings → Agents to enable AI Assist.",
-  "task.detail.askAi.notBound": "Your GTD Coach has no provider/model bound. Open it in Settings to configure.",
+  "task.detail.askAi.noCoach": "Set up a GTD Coach to clarify this task.",
+  "task.detail.askAi.notBound": "Your GTD Coach has no provider/model bound. Open the setup wizard to configure it.",
   "task.detail.askAi.alreadyActive": "An agent run is already pending or running for this task.",
+  "task.detail.coachSetup.title": "Set up GTD Coach",
+  "task.detail.coachSetup.description":
+    "This workspace has no GTD Coach for task clarification yet. Create one from the GTD preset or mark an existing agent as your coach.",
+  "task.detail.coachSetup.createTitle": "Create a new coach",
+  "task.detail.coachSetup.createDescription":
+    "Adds the GTD Coach preset. You can bind a provider and model after it is created.",
+  "task.detail.coachSetup.createCta": "Create GTD Coach",
+  "task.detail.coachSetup.selectTitle": "Use an existing agent",
+  "task.detail.coachSetup.selectDescription":
+    "Convert an existing agent to the GTD Coach persona for this workspace.",
+  "task.detail.coachSetup.selectCta": "Use as coach",
+  "task.detail.coachSetup.advancedCta": "Open full agent form",
 
   "command.placeholder": "Search tasks, projects, or jump to…",
   "command.empty": "No matches.",

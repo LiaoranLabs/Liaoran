@@ -1,4 +1,19 @@
-import type { TaskStatus } from "@liaoran/shared";
+import type { BotConfig, TaskStatus } from "@liaoran/shared";
+
+export interface CoachAgentCandidate {
+  id: string;
+  botConfig: BotConfig | null;
+}
+
+export function isGtdCoachAgent(agent: CoachAgentCandidate): boolean {
+  return agent.botConfig?.persona === "gtd-coach";
+}
+
+export function findGtdCoachAgent<T extends CoachAgentCandidate>(
+  agents: T[],
+): T | undefined {
+  return agents.find(isGtdCoachAgent);
+}
 
 export interface ChecklistItem {
   id: string;
