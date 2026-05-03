@@ -197,9 +197,6 @@ export function FiltersPage() {
 
   // Server hides archived by default. Picking status=archived, or clearing the
   // status filter to "any", opts them in.
-  const activeFilter = filterKey
-    ? FILTERS.find((f) => f.key === filterKey)
-    : null;
   const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
     includeArchived: statuses.length === 0 || statuses.includes("archived"),
   });
