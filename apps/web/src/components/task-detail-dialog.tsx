@@ -6,6 +6,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Send,
   X,
   XCircle,
 } from "lucide-react";
@@ -28,7 +29,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/components/ui/avatar";
-import { useAgents } from "@/hooks/use-agents";
+import { useAgents, useRunAgent } from "@/hooks/use-agents";
 import { useCoachRun, useAckCoachReview } from "@/hooks/use-coach";
 import {
   useComments,
@@ -183,6 +184,7 @@ function TaskDetailBody({
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+            <DispatchButton task={task} />
             <TaskAgentRunBadge task={task} />
           </div>
         </div>
@@ -944,6 +946,57 @@ function TaskCoachBanner({ task }: { task: Task }) {
         {t("task.detail.coach.viewRun")}
       </button>
     </div>
+  );
+}
+
+function DispatchButton({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: agents = [] } = useAgents();
+  const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
+  const run = useRunAgent();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  if (!task.assigneeId) return null;
+  const agent = agents.find((a) => a.id === task.assigneeId);
+  if (!agent || !agent.isBot) return null;
+
+  const cfg = agent.botConfig;
+  const isBound = !!(cfg?.provider && cfg?.model);
+  const activeRun = coachRuns.find(
+    (r) => r.status === "pending" || r.status === "running",
+  );
+  const blockedReason = !isBound
+    ? interp(t("task.detail.coach.dispatchUnbound"), { name: agent.name })
+    : activeRun
+      ? t("task.detail.coach.dispatchActive")
+      : null;
+
+  function handleClick() {
+    run.mutate(
+      { agentId: agent!.id, taskId: task.id },
+      {
+        onSuccess: (res) => {
+          if (res?.id) openAgentTerminal(res.id);
+        },
+      },
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      disabled={!!blockedReason || run.isPending}
+      title={blockedReason ?? interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {run.isPending ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Send className="h-3 w-3" />
+      )}
+      <span>{interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}</span>
+    </button>
   );
 }
 

@@ -435,6 +435,10 @@ export const en: TranslationDictionary = {
   "task.detail.blocks": "Blocks",
   "task.detail.coach.banner": "COACH · Updated {time} · {count} fields",
   "task.detail.coach.viewRun": "view run",
+  "task.detail.coach.dispatchTo": "Send to {name}",
+  "task.detail.coach.dispatchUnbound": "{name} has no model bound",
+  "task.detail.coach.dispatchActive": "Run already in progress",
+  "task.detail.coach.dispatchNotBot": "Assignee is not an agent",
 
   "capture.placeholder": "What's on your mind?",
   "capture.submit": "Capture",

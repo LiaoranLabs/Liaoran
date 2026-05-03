@@ -435,6 +435,10 @@ export const zhCN: TranslationDictionary = {
   "task.detail.blocks": "阻塞以下任务",
   "task.detail.coach.banner": "教练 · 更新于 {time} · {count} 个字段",
   "task.detail.coach.viewRun": "查看运行",
+  "task.detail.coach.dispatchTo": "发送至 {name}",
+  "task.detail.coach.dispatchUnbound": "{name} 未绑定模型",
+  "task.detail.coach.dispatchActive": "已有运行进行中",
+  "task.detail.coach.dispatchNotBot": "受让人不是智能体",
 
   "capture.placeholder": "想到了什么？",
   "capture.submit": "捕获",

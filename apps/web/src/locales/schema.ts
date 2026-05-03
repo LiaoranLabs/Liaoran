@@ -438,6 +438,10 @@ export const messageKeys = [
   "task.detail.blocks",
   "task.detail.coach.banner",
   "task.detail.coach.viewRun",
+  "task.detail.coach.dispatchTo",
+  "task.detail.coach.dispatchUnbound",
+  "task.detail.coach.dispatchActive",
+  "task.detail.coach.dispatchNotBot",
 
   "capture.placeholder",
   "capture.submit",
