@@ -463,3 +463,47 @@ export function TaskStateRow({
     </div>
   );
 }
+
+export function BlockerBanner({
+  task,
+  patch,
+}: {
+  task: Task;
+  patch: (body: Partial<Task>) => void;
+}) {
+  const { t } = useI18n();
+  const [value, setValue] = useState(task.blockerReason ?? "");
+
+  useEffect(() => {
+    setValue(task.blockerReason ?? "");
+  }, [task.blockerReason]);
+
+  function commit() {
+    const trimmed = value.trim();
+    patch({ blockerReason: trimmed.length > 0 ? trimmed : null });
+  }
+
+  if (task.status !== "blocked") return null;
+
+  return (
+    <div className="mx-6 mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide">
+        {t("task.status.blocked")}
+      </div>
+      <Input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        placeholder={t("task.detail.blockerReasonPlaceholder")}
+        className="h-7 border-red-500/30 bg-transparent text-xs text-red-200"
+      />
+    </div>
+  );
+}
