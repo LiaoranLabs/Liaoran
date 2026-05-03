@@ -86,6 +86,19 @@ function formatDueDate(value: Task["dueDate"]): string {
   });
 }
 
+function toDateInputValue(value: Task["dueDate"]): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+
+function fromDateInputValue(value: string): Date | null {
+  if (!value) return null;
+  const d = new Date(`${value}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export function TaskStateRow({
   task,
   patch,
@@ -167,6 +180,33 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
+  const [scheduleDate, setScheduleDate] = useState(toDateInputValue(task.dueDate));
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+
+  useEffect(() => {
+    if (!scheduleOpen) {
+      setScheduleDate(toDateInputValue(task.dueDate));
+    }
+  }, [task.dueDate, scheduleOpen]);
+
+  function saveSchedule() {
+    const d = fromDateInputValue(scheduleDate);
+    if (!d) return;
+    const next: Partial<Task> = { dueDate: d };
+    if (task.status !== "done" && task.status !== "archived") {
+      next.status = "next";
+      next.reviewAt = null;
+    }
+    patch(next);
+    setScheduleOpen(false);
+  }
+
+  function clearSchedule() {
+    setScheduleDate("");
+    patch({ dueDate: null });
+    setScheduleOpen(false);
+  }
+
   function handleArchive() {
     patch({ status: "archived" });
     onClose();
@@ -236,6 +276,36 @@ export function TaskStateRow({
               {t("task.detail.waitingSave")}
             </Button>
             <Button size="xs" variant="ghost" onClick={clearWaiting}>
+              {t("task.detail.waitingClear")}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Popover open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <Clock className="h-3.5 w-3.5" />
+            {t("task.detail.scheduleFor")}…
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-3">
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("task.detail.dueDate")}
+          </label>
+          <Input
+            type="date"
+            value={scheduleDate}
+            onChange={(e) => setScheduleDate(e.target.value)}
+            className="h-8 text-sm"
+          />
+          <div className="mt-2 flex gap-2">
+            <Button size="xs" onClick={saveSchedule} disabled={!scheduleDate}>
+              {t("common.save")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={clearSchedule}>
               {t("task.detail.waitingClear")}
             </Button>
           </div>
