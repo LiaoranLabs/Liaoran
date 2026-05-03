@@ -294,7 +294,12 @@ export function TaskItem({ task }: { task: Task }) {
               return (
                 <span
                   key={label.name}
-                  className="rounded px-1.5 py-0.5 text-foreground"
+                  className={cn(
+                    "rounded px-1.5 py-0.5",
+                    hex
+                      ? "text-foreground"
+                      : "bg-muted/40 text-muted-foreground",
+                  )}
                   style={hex ? { backgroundColor: `${hex}4d` } : undefined}
                 >
                   {label.name}
