@@ -274,43 +274,6 @@ export function TaskStateRow({
         {suffix}
       </span>
       <span className="text-xs text-muted-foreground">→</span>
-      <Popover open={waitingOpen} onOpenChange={setWaitingOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <Pause className="h-3.5 w-3.5" />
-            {t("task.detail.state.waiting")}…
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-72 p-3">
-          <label className="mb-1 block text-xs text-muted-foreground">
-            {t("task.detail.waitingFor")}
-          </label>
-          <Input
-            autoFocus
-            value={waitingFor}
-            onChange={(e) => setWaitingFor(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                saveWaiting();
-              }
-            }}
-            placeholder={t("task.detail.waitingForPlaceholder")}
-            className="h-8 text-sm"
-          />
-          <div className="mt-2 flex gap-2">
-            <Button size="xs" onClick={saveWaiting} disabled={!waitingFor.trim()}>
-              {t("task.detail.waitingSave")}
-            </Button>
-            <Button size="xs" variant="ghost" onClick={clearWaiting}>
-              {t("task.detail.waitingClear")}
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
       <Popover open={scheduleOpen} onOpenChange={setScheduleOpen}>
         <PopoverTrigger asChild>
           <button
@@ -371,6 +334,60 @@ export function TaskStateRow({
           </div>
         </PopoverContent>
       </Popover>
+      <Popover open={waitingOpen} onOpenChange={setWaitingOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <Pause className="h-3.5 w-3.5" />
+            {t("task.detail.state.waiting")}…
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-72 p-3">
+          <label className="mb-1 block text-xs text-muted-foreground">
+            {t("task.detail.waitingFor")}
+          </label>
+          <Input
+            autoFocus
+            value={waitingFor}
+            onChange={(e) => setWaitingFor(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                saveWaiting();
+              }
+            }}
+            placeholder={t("task.detail.waitingForPlaceholder")}
+            className="h-8 text-sm"
+          />
+          <div className="mt-2 flex gap-2">
+            <Button size="xs" onClick={saveWaiting} disabled={!waitingFor.trim()}>
+              {t("task.detail.waitingSave")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={clearWaiting}>
+              {t("task.detail.waitingClear")}
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <button
+        type="button"
+        onClick={handleDoneToggle}
+        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+      >
+        {isDone ? (
+          <>
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t("task.markUndone")}
+          </>
+        ) : (
+          <>
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t("task.markDone")}
+          </>
+        )}
+      </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -404,7 +421,7 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto">
       <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
         <PopoverTrigger asChild>
           <button
@@ -444,23 +461,6 @@ export function TaskStateRow({
           ))}
         </PopoverContent>
       </Popover>
-      <button
-        type="button"
-        onClick={handleDoneToggle}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-      >
-        {isDone ? (
-          <>
-            <RotateCcw className="h-3.5 w-3.5" />
-            {t("task.markUndone")}
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t("task.markDone")}
-          </>
-        )}
-      </button>
       </div>
     </div>
   );
