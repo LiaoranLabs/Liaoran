@@ -370,6 +370,7 @@ export const en: TranslationDictionary = {
   "task.detail.project": "Project",
   "task.detail.section": "Section",
   "task.detail.assignee": "Assignee",
+  "task.detail.moreActions": "More actions",
   "task.detail.organize": "Organize",
   "task.detail.none": "None",
   "task.detail.run.title": "Agent run",

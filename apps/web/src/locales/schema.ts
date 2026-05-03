@@ -365,6 +365,7 @@ export const messageKeys = [
   "task.detail.project",
   "task.detail.section",
   "task.detail.assignee",
+  "task.detail.moreActions",
   "task.detail.organize",
   "task.detail.none",
   "task.detail.run.title",

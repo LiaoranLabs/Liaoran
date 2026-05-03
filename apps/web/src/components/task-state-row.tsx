@@ -392,7 +392,7 @@ export function TaskStateRow({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            aria-label={t("task.detail.state")}
+            aria-label={t("task.detail.moreActions")}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
           >
             <MoreHorizontal className="h-4 w-4" />
@@ -421,11 +421,12 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <div className="ml-auto">
       <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
           >
             <User className="h-3.5 w-3.5" />
             {assignee ? assignee.name : t("task.detail.none")}
@@ -460,6 +461,7 @@ export function TaskStateRow({
           ))}
         </PopoverContent>
       </Popover>
+      </div>
     </div>
   );
 }

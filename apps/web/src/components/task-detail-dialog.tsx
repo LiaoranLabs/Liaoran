@@ -1,13 +1,11 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import {
-  Archive,
   Bot,
   CheckCircle2,
   ChevronDown,
   Loader2,
   Play,
   Plus,
-  Trash2,
   X,
   XCircle,
 } from "lucide-react";
@@ -41,12 +39,12 @@ import { useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
   useCoachRunsForTask,
-  useDeleteTask,
   useTask,
   useUpdateTask,
 } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
+import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -61,41 +59,6 @@ import {
   type ChecklistItem,
 } from "./task-detail.helpers";
 
-const STATUS_OPTIONS: TaskStatus[] = [
-  "inbox",
-  "next",
-  "in_progress",
-  "waiting",
-  "blocked",
-  "someday",
-  "reference",
-  "done",
-  "archived",
-];
-
-const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
-  inbox: "task.status.inbox",
-  next: "task.status.next",
-  waiting: "task.status.waiting",
-  in_progress: "task.status.in_progress",
-  blocked: "task.status.blocked",
-  someday: "task.status.someday",
-  reference: "task.status.reference",
-  done: "task.status.done",
-  archived: "task.status.archived",
-};
-
-const STATUS_TONE: Record<TaskStatus, string> = {
-  inbox: "border-slate-500/30 bg-slate-500/10 text-slate-300",
-  next: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
-  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
-  reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
-};
 
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
   inbox:
@@ -175,7 +138,6 @@ function TaskDetailBody({
   const { t } = useI18n();
   const { data: task, isLoading } = useTask(taskId, { live: true });
   const update = useUpdateTask();
-  const del = useDeleteTask();
 
   if (isLoading || !task) {
     return (
@@ -189,18 +151,6 @@ function TaskDetailBody({
     update.mutate({ taskId: task!.id, ...body });
   }
 
-  function handleArchiveOrDelete() {
-    if (task!.status === "archived") {
-      del.mutate(task!.id);
-    } else {
-      update.mutate({ taskId: task!.id, status: "archived" });
-    }
-    onClose();
-  }
-
-  const isArchived = task.status === "archived";
-  const statusLabel = t(STATUS_LABEL_KEYS[task.status]);
-
   return (
     <div className="flex h-full min-h-0 flex-col">
       <DialogTitle className="sr-only">{task.title}</DialogTitle>
@@ -212,28 +162,13 @@ function TaskDetailBody({
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-            <span
-              className={`inline-flex h-7 items-center rounded-full border px-2.5 text-xs font-medium ${STATUS_TONE[task.status]}`}
-            >
-              {statusLabel}
-            </span>
             <TaskAgentRunBadge task={task} />
           </div>
         </div>
       </div>
 
-      {task.status === "blocked" && (
-        <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
-          <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="font-medium">{t("task.status.blocked")}</div>
-            <BlockerReasonField
-              task={task}
-              onSave={(blockerReason) => patch({ blockerReason })}
-            />
-          </div>
-        </div>
-      )}
+      <TaskStateRow task={task} patch={patch} onClose={onClose} />
+      <BlockerBanner task={task} patch={patch} />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -272,24 +207,6 @@ function TaskDetailBody({
                 hideTitle
               />
             </SidebarSection>
-            <div className="border-t border-border pt-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                className={`w-full justify-start text-muted-foreground ${
-                  isArchived ? "hover:text-destructive" : "hover:text-foreground"
-                }`}
-                onClick={handleArchiveOrDelete}
-                disabled={del.isPending || update.isPending}
-              >
-                {isArchived ? (
-                  <Trash2 className="h-4 w-4" />
-                ) : (
-                  <Archive className="h-4 w-4" />
-                )}
-                {isArchived ? t("task.delete") : t("task.archive")}
-              </Button>
-            </div>
           </div>
         </aside>
       </div>
@@ -310,12 +227,6 @@ function TaskGtdClarityPanel({ task }: { task: Task }) {
   const needsClarify = task.status === "inbox" || !hasOutcome || !hasContext;
 
   const items = [
-    {
-      key: "status",
-      label: t("task.detail.clarity.status"),
-      value: t(STATUS_LABEL_KEYS[task.status]),
-      isReady: task.status !== "inbox",
-    },
     {
       key: "outcome",
       label: t("task.detail.clarity.outcome"),
@@ -591,28 +502,9 @@ function TaskMetaGrid({
 }) {
   const { data: projects = [] } = useProjects();
   const { data: sections = [] } = useSections(task.projectId ?? null);
-  const { data: allAgents = [] } = useAgents();
-
-  const assigneeOptions = useMemo(() => {
-    const base = allAgents.map((a) => ({ value: a.id, label: a.name }));
-    if (task.assigneeId && !base.some((o) => o.value === task.assigneeId)) {
-      const current = allAgents.find((a) => a.id === task.assigneeId);
-      if (current) base.push({ value: current.id, label: current.name });
-    }
-    return base;
-  }, [allAgents, task.assigneeId]);
 
   return (
     <div className="grid grid-cols-1 gap-3">
-      <MetaSelect
-        labelKey="task.detail.status"
-        value={task.status}
-        onChange={(v) => patch({ status: v as TaskStatus })}
-        options={STATUS_OPTIONS.map((s) => ({
-          value: s,
-          labelKey: STATUS_LABEL_KEYS[s],
-        }))}
-      />
       <MetaSelect
         labelKey="task.detail.priority"
         value={task.priority ?? null}
@@ -642,11 +534,6 @@ function TaskMetaGrid({
         value={task.dueDate ?? null}
         onChange={(d) => patch({ dueDate: d })}
       />
-      <DateField
-        labelKey="task.detail.startDate"
-        value={task.startDate ?? null}
-        onChange={(d) => patch({ startDate: d })}
-      />
       <MetaSelect
         labelKey="task.detail.project"
         value={task.projectId ?? null}
@@ -661,13 +548,6 @@ function TaskMetaGrid({
         options={sections.map((s) => ({ value: s.id, label: s.title }))}
         nullable
         disabled={!task.projectId}
-      />
-      <MetaSelect
-        labelKey="task.detail.assignee"
-        value={task.assigneeId ?? null}
-        onChange={(v) => patch({ assigneeId: v })}
-        options={assigneeOptions}
-        nullable
       />
     </div>
   );
@@ -894,41 +774,6 @@ function TaskChecklistEditor({
         </div>
       </div>
     </section>
-  );
-}
-
-function BlockerReasonField({
-  task,
-  onSave,
-}: {
-  task: Task;
-  onSave: (reason: string | null) => void;
-}) {
-  const { t } = useI18n();
-  const [value, setValue] = useState(task.blockerReason ?? "");
-
-  useEffect(() => setValue(task.blockerReason ?? ""), [task.blockerReason]);
-
-  function commit() {
-    const trimmed = value.trim();
-    onSave(trimmed.length > 0 ? trimmed : null);
-  }
-
-  return (
-    <Input
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          commit();
-          (e.target as HTMLInputElement).blur();
-        }
-      }}
-      placeholder={t("task.detail.blockerReasonPlaceholder")}
-      className="mt-1 h-7 border-red-500/30 bg-transparent text-xs text-red-200"
-    />
   );
 }
 

@@ -370,6 +370,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.project": "项目",
   "task.detail.section": "区块",
   "task.detail.assignee": "负责人",
+  "task.detail.moreActions": "更多操作",
   "task.detail.organize": "组织",
   "task.detail.none": "无",
   "task.detail.run.title": "智能体运行",
