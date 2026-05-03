@@ -1,7 +1,38 @@
+import type { TaskStatus } from "@liaoran/shared";
+
 export interface ChecklistItem {
   id: string;
   title: string;
   isCompleted: boolean;
+}
+
+export type TaskStateValue =
+  | "inbox"
+  | "next"
+  | "waiting"
+  | "scheduled"
+  | "someday"
+  | "reference"
+  | "done"
+  | "archived";
+
+export function getTaskStateValue(task: {
+  status: TaskStatus;
+  dueDate?: unknown;
+  startDate?: unknown;
+}): TaskStateValue {
+  if (
+    task.status === "waiting" ||
+    task.status === "someday" ||
+    task.status === "reference" ||
+    task.status === "done" ||
+    task.status === "archived"
+  ) {
+    return task.status;
+  }
+  if (task.dueDate || task.startDate) return "scheduled";
+  if (task.status === "inbox") return "inbox";
+  return "next";
 }
 
 export interface ChecklistEditState {

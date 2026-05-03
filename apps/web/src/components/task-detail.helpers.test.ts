@@ -3,6 +3,7 @@ import {
   addContext,
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
+  getTaskStateValue,
   normalizeContext,
   parseChecklist,
   parseContexts,
@@ -16,6 +17,37 @@ const items: ChecklistItem[] = [
   { id: "a", title: "Step one", isCompleted: false },
   { id: "b", title: "Step two", isCompleted: true },
 ];
+
+describe("getTaskStateValue", () => {
+  it("maps waiting, someday, reference, done, and archived directly", () => {
+    expect(getTaskStateValue({ status: "waiting" })).toBe("waiting");
+    expect(getTaskStateValue({ status: "someday" })).toBe("someday");
+    expect(getTaskStateValue({ status: "reference" })).toBe("reference");
+    expect(getTaskStateValue({ status: "done" })).toBe("done");
+    expect(getTaskStateValue({ status: "archived" })).toBe("archived");
+  });
+
+  it("maps dated open tasks to scheduled", () => {
+    expect(
+      getTaskStateValue({
+        status: "next",
+        dueDate: new Date("2026-05-15T00:00:00Z"),
+      }),
+    ).toBe("scheduled");
+    expect(
+      getTaskStateValue({
+        status: "in_progress",
+        startDate: new Date("2026-05-10T00:00:00Z"),
+      }),
+    ).toBe("scheduled");
+  });
+
+  it("maps inbox and active open tasks to their user-facing state", () => {
+    expect(getTaskStateValue({ status: "inbox" })).toBe("inbox");
+    expect(getTaskStateValue({ status: "next" })).toBe("next");
+    expect(getTaskStateValue({ status: "blocked" })).toBe("next");
+  });
+});
 
 describe("parseChecklist", () => {
   it("returns the array if already parsed", () => {
