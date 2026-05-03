@@ -1,5 +1,16 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Archive, Calendar, Check, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Battery,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUp,
+  Minus,
+  Trash2,
+  Zap,
+} from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
@@ -7,6 +18,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
+import { parseChecklist } from "./task-detail.helpers";
 
 const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   inbox: "task.status.inbox",
@@ -33,6 +45,45 @@ const STATUS_TONE: Record<TaskStatus, string> = {
   reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
   done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
+};
+
+const PRIORITY_DISPLAY: Record<
+  NonNullable<Task["priority"]>,
+  { Icon: typeof Minus; tone: string; labelKey: TranslationKey }
+> = {
+  urgent: {
+    Icon: ChevronsUp,
+    tone: "text-red-400",
+    labelKey: "task.priority.urgent",
+  },
+  high: {
+    Icon: ChevronUp,
+    tone: "text-amber-400",
+    labelKey: "task.priority.high",
+  },
+  medium: {
+    Icon: Minus,
+    tone: "text-muted-foreground",
+    labelKey: "task.priority.medium",
+  },
+  low: {
+    Icon: ChevronDown,
+    tone: "text-slate-400",
+    labelKey: "task.priority.low",
+  },
+};
+
+const ENERGY_DISPLAY: Record<
+  NonNullable<Task["energyLevel"]>,
+  { Icon: typeof Zap; tone: string; labelKey: TranslationKey }
+> = {
+  high: { Icon: Zap, tone: "text-amber-400", labelKey: "task.energy.high" },
+  medium: {
+    Icon: Minus,
+    tone: "text-muted-foreground",
+    labelKey: "task.energy.medium",
+  },
+  low: { Icon: Battery, tone: "text-slate-400", labelKey: "task.energy.low" },
 };
 
 function parseJsonArray(value: unknown): string[] {
@@ -77,6 +128,11 @@ export function TaskItem({ task }: { task: Task }) {
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
 
   const contexts = parseJsonArray(task.contexts);
+  const checklist = parseChecklist(task.checklist);
+  const checklistDone = checklist.filter((item) => item.isCompleted).length;
+  const checklistTotal = checklist.length;
+  const priority = task.priority ?? null;
+  const energy = task.energyLevel ?? null;
   const status = task.status as TaskStatus;
   const currentLabelKey = STATUS_LABEL_KEYS[status];
   const statusTone = STATUS_TONE[status];
@@ -92,7 +148,11 @@ export function TaskItem({ task }: { task: Task }) {
     : null;
   const dueLabel = formatDueDate(task.dueDate);
   const dueTone = dueDateTone(task.dueDate);
-  const hasSubLine = contexts.length > 0;
+  const hasSubLine =
+    contexts.length > 0 ||
+    priority !== null ||
+    energy !== null ||
+    checklistTotal > 0;
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -180,6 +240,48 @@ export function TaskItem({ task }: { task: Task }) {
         </div>
         {hasSubLine && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+            {priority && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  PRIORITY_DISPLAY[priority].tone,
+                )}
+                title={t(PRIORITY_DISPLAY[priority].labelKey)}
+              >
+                {(() => {
+                  const Icon = PRIORITY_DISPLAY[priority].Icon;
+                  return <Icon className="h-3 w-3" />;
+                })()}
+                {t(PRIORITY_DISPLAY[priority].labelKey)}
+              </span>
+            )}
+            {energy && (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  ENERGY_DISPLAY[energy].tone,
+                )}
+                title={t(ENERGY_DISPLAY[energy].labelKey)}
+              >
+                {(() => {
+                  const Icon = ENERGY_DISPLAY[energy].Icon;
+                  return <Icon className="h-3 w-3" />;
+                })()}
+                {t(ENERGY_DISPLAY[energy].labelKey)}
+              </span>
+            )}
+            {checklistTotal > 0 && (
+              <span
+                className={cn(
+                  "inline-flex items-center rounded px-1.5 py-0.5",
+                  checklistDone === checklistTotal
+                    ? "bg-emerald-500/10 text-emerald-400"
+                    : "bg-muted/40 text-muted-foreground",
+                )}
+              >
+                {checklistDone}/{checklistTotal}
+              </span>
+            )}
             {contexts.map((c) => (
               <span
                 key={c}
