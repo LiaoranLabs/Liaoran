@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { LabelCreateDialog } from "./label-create-dialog";
 import { FILTERS, type FilterKey } from "./filters";
+import { parseContexts } from "./task-detail.helpers";
 import { TaskItem } from "./task-item";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -320,13 +321,19 @@ export function FiltersPage() {
       }
       if (filterDef && !filterDef.match(task)) return false;
       if (q) {
-        // Search matches the task's title OR the name of its project.
+        // Search matches title, project name, contexts, or label names.
         const titleHit = task.title.toLowerCase().includes(q);
         const proj = task.projectId
           ? projectsById.get(task.projectId)?.name.toLowerCase()
           : null;
         const projectHit = proj ? proj.includes(q) : false;
-        if (!titleHit && !projectHit) return false;
+        const contextHit = parseContexts(task.contexts).some((c) =>
+          c.toLowerCase().includes(q),
+        );
+        const labelHit = (task.labels ?? []).some((l) =>
+          l.name.toLowerCase().includes(q),
+        );
+        if (!titleHit && !projectHit && !contextHit && !labelHit) return false;
       }
       return true;
     });
