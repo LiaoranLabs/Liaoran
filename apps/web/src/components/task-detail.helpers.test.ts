@@ -4,6 +4,7 @@ import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
   getTaskStateValue,
+  getTaskPillVariant,
   normalizeContext,
   parseChecklist,
   parseContexts,
@@ -37,7 +38,7 @@ describe("getTaskStateValue", () => {
     expect(
       getTaskStateValue({
         status: "in_progress",
-        startDate: new Date("2026-05-10T00:00:00Z"),
+        dueDate: new Date("2026-05-10T00:00:00Z"),
       }),
     ).toBe("scheduled");
   });
@@ -46,6 +47,27 @@ describe("getTaskStateValue", () => {
     expect(getTaskStateValue({ status: "inbox" })).toBe("inbox");
     expect(getTaskStateValue({ status: "next" })).toBe("next");
     expect(getTaskStateValue({ status: "blocked" })).toBe("next");
+  });
+});
+
+describe("getTaskPillVariant", () => {
+  it("returns in_progress and blocked directly", () => {
+    expect(getTaskPillVariant({ status: "in_progress" })).toBe("in_progress");
+    expect(getTaskPillVariant({ status: "blocked" })).toBe("blocked");
+  });
+
+  it("delegates to getTaskStateValue for everything else", () => {
+    expect(getTaskPillVariant({ status: "inbox" })).toBe("inbox");
+    expect(getTaskPillVariant({ status: "next" })).toBe("next");
+    expect(getTaskPillVariant({ status: "waiting" })).toBe("waiting");
+    expect(getTaskPillVariant({ status: "done" })).toBe("done");
+    expect(getTaskPillVariant({ status: "archived" })).toBe("archived");
+    expect(
+      getTaskPillVariant({
+        status: "next",
+        dueDate: new Date("2026-05-15T00:00:00Z"),
+      }),
+    ).toBe("scheduled");
   });
 });
 

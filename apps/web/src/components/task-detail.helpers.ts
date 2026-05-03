@@ -16,10 +16,11 @@ export type TaskStateValue =
   | "done"
   | "archived";
 
+export type TaskPillVariant = TaskStateValue | "in_progress" | "blocked";
+
 export function getTaskStateValue(task: {
   status: TaskStatus;
   dueDate?: unknown;
-  startDate?: unknown;
 }): TaskStateValue {
   if (
     task.status === "waiting" ||
@@ -30,9 +31,18 @@ export function getTaskStateValue(task: {
   ) {
     return task.status;
   }
-  if (task.dueDate || task.startDate) return "scheduled";
+  if (task.dueDate) return "scheduled";
   if (task.status === "inbox") return "inbox";
   return "next";
+}
+
+export function getTaskPillVariant(task: {
+  status: TaskStatus;
+  dueDate?: unknown;
+}): TaskPillVariant {
+  if (task.status === "in_progress") return "in_progress";
+  if (task.status === "blocked") return "blocked";
+  return getTaskStateValue(task);
 }
 
 export interface ChecklistEditState {
