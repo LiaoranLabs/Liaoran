@@ -1,4 +1,6 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+// FILTERS_BY_KEY and parseContexts originate in components/ today — moving them
+// to lib/ is deferred to a follow-up to keep this PR scoped.
 import { FILTERS_BY_KEY, type FilterKey } from "@/components/filters";
 import { parseContexts } from "@/components/task-detail.helpers";
 

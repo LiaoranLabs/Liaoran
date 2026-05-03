@@ -89,17 +89,20 @@ describe("applyFilters", () => {
   });
 
   it("applies lockedScope.dueDateBefore='endOfToday'", () => {
+    // Use local-time constructors so the test is timezone-independent.
+    // `now` is local noon; cutoff (endOfDay) lands on local 23:59:59.
+    const localNow = new Date(2026, 4, 3, 12); // May 3, noon, local
     const tasks = [
-      makeTask({ id: "yesterday", dueDate: new Date("2026-05-02T08:00:00Z") }),
-      makeTask({ id: "today", dueDate: new Date("2026-05-03T20:00:00Z") }),
-      makeTask({ id: "tomorrow", dueDate: new Date("2026-05-04T08:00:00Z") }),
+      makeTask({ id: "yesterday", dueDate: new Date(2026, 4, 2, 8) }),
+      makeTask({ id: "today", dueDate: new Date(2026, 4, 3, 20) }),
+      makeTask({ id: "tomorrow", dueDate: new Date(2026, 4, 4, 8) }),
       makeTask({ id: "noDate", dueDate: null }),
     ];
     const out = applyFilters(
       tasks,
       { dueDateBefore: "endOfToday" },
       {},
-      now,
+      localNow,
     );
     expect(out.map((t) => t.id).sort()).toEqual(["today", "yesterday"]);
   });
