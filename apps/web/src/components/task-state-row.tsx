@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  User,
   XCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -32,6 +33,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDeleteTask } from "@/hooks/use-tasks";
+import { useAgents } from "@/hooks/use-agents";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -238,6 +240,20 @@ export function TaskStateRow({
     setSomedayOpen(false);
   }
 
+  const { data: agents = [] } = useAgents();
+  const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [assigneeFilter, setAssigneeFilter] = useState("");
+  const assignee = agents.find((a) => a.id === task.assigneeId);
+  const filteredAgents = agents.filter((a) =>
+    a.name.toLowerCase().includes(assigneeFilter.trim().toLowerCase()),
+  );
+
+  function setAssignee(id: string | null) {
+    patch({ assigneeId: id });
+    setAssigneeOpen(false);
+    setAssigneeFilter("");
+  }
+
   function handleArchive() {
     patch({ status: "archived" });
     onClose();
@@ -405,6 +421,45 @@ export function TaskStateRow({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <User className="h-3.5 w-3.5" />
+            {assignee ? assignee.name : t("task.detail.none")}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-64 p-2">
+          <Input
+            autoFocus
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value)}
+            placeholder={t("task.detail.assignee")}
+            className="mb-2 h-8 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => setAssignee(null)}
+            className="w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/40"
+          >
+            {t("task.detail.none")}
+          </button>
+          {filteredAgents.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setAssignee(a.id)}
+              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 ${
+                a.id === task.assigneeId ? "text-primary" : "text-foreground"
+              }`}
+            >
+              {a.name}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
