@@ -1,4 +1,5 @@
-import { Outlet } from "react-router";
+import { useEffect } from "react";
+import { Outlet, useNavigate } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { CommandPalette } from "@/components/command-palette";
@@ -9,12 +10,42 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
+const CAPTURE_FOCUS_EVENT = "liaoran:capture-focus";
+const CAPTURE_FOCUS_PENDING_KEY = "liaoran:capture-focus-pending";
+
 export function AppShell() {
+  const navigate = useNavigate();
   useWsConnection();
 
   useI18n();
   const { data: settings } = useSettings();
   const sandboxDisabled = settings?.sandboxEnabled === false;
+
+  useEffect(() => {
+    function focusCapture() {
+      try {
+        window.sessionStorage.setItem(CAPTURE_FOCUS_PENDING_KEY, "1");
+      } catch {
+        // Ignore unavailable session storage.
+      }
+      navigate("/inbox");
+      window.dispatchEvent(new Event(CAPTURE_FOCUS_EVENT));
+      window.setTimeout(() => {
+        window.dispatchEvent(new Event(CAPTURE_FOCUS_EVENT));
+      }, 150);
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "i") return;
+      event.preventDefault();
+      focusCapture();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
 
   return (
     <TooltipProvider>

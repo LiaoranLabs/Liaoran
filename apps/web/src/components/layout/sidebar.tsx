@@ -309,7 +309,12 @@ export function Sidebar() {
                   )}
                 >
                   <Icon className="h-4 w-4" />
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {item.to === "/inbox" && (
+                    <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
+                      ctrl+i
+                    </kbd>
+                  )}
                 </Link>
               );
             })}
