@@ -133,6 +133,7 @@ export function TaskItem({ task }: { task: Task }) {
   const checklistTotal = checklist.length;
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
+  const labels = task.labels ?? [];
   const status = task.status as TaskStatus;
   const currentLabelKey = STATUS_LABEL_KEYS[status];
   const statusTone = STATUS_TONE[status];
@@ -152,7 +153,8 @@ export function TaskItem({ task }: { task: Task }) {
     contexts.length > 0 ||
     priority !== null ||
     energy !== null ||
-    checklistTotal > 0;
+    checklistTotal > 0 ||
+    labels.length > 0;
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -286,6 +288,19 @@ export function TaskItem({ task }: { task: Task }) {
                 {checklistDone}/{checklistTotal}
               </span>
             )}
+            {labels.map((label) => (
+              <span
+                key={label.name}
+                className="rounded px-1.5 py-0.5"
+                style={
+                  label.color
+                    ? { backgroundColor: `${label.color}20`, color: label.color }
+                    : undefined
+                }
+              >
+                {label.name}
+              </span>
+            ))}
             {contexts.map((c) => (
               <span
                 key={c}

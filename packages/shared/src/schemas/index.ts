@@ -128,6 +128,7 @@ export const TaskSchema = z.object({
   orderNum: z.number().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  labels: z.array(LabelSchema).optional(),
 });
 export type Task = z.infer<typeof TaskSchema>;
 
