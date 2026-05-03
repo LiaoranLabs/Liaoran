@@ -291,10 +291,10 @@ export function TaskItem({ task }: { task: Task }) {
             {labels.map((label) => (
               <span
                 key={label.name}
-                className="rounded px-1.5 py-0.5 text-foreground/80"
+                className="rounded px-1.5 py-0.5 text-foreground"
                 style={
                   label.color
-                    ? { backgroundColor: `${label.color}33` }
+                    ? { backgroundColor: `${label.color}4d` }
                     : undefined
                 }
               >
@@ -304,7 +304,7 @@ export function TaskItem({ task }: { task: Task }) {
             {contexts.map((c) => (
               <span
                 key={c}
-                className="rounded bg-blue-500/20 px-1.5 py-0.5 text-foreground/80"
+                className="rounded bg-blue-500/30 px-1.5 py-0.5 text-foreground"
               >
                 {c}
               </span>
