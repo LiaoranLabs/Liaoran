@@ -6,14 +6,24 @@ import {
   Clock,
   Inbox,
   Moon,
+  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useDeleteTask } from "@/hooks/use-tasks";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -71,14 +81,18 @@ function formatDueDate(value: Task["dueDate"]): string {
 export function TaskStateRow({
   task,
   patch,
+  onClose,
 }: {
   task: Task;
   patch: (body: Partial<Task>) => void;
+  onClose: () => void;
 }) {
   const { t } = useI18n();
+  const del = useDeleteTask();
   const variant = getTaskPillVariant(task);
   const Icon = PILL_ICON[variant];
   const isDone = task.status === "done";
+  const isArchived = task.status === "archived";
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
@@ -96,6 +110,34 @@ export function TaskStateRow({
     } else {
       patch({ status: "done" });
     }
+  }
+
+  function handleMoveToInbox() {
+    patch({
+      status: "inbox",
+      blockerReason: null,
+      reviewAt: null,
+      completedAt: null,
+    });
+  }
+
+  function handleMarkReference() {
+    patch({
+      status: "reference",
+      blockerReason: null,
+      reviewAt: null,
+      completedAt: null,
+    });
+  }
+
+  function handleArchive() {
+    patch({ status: "archived" });
+    onClose();
+  }
+
+  function handleDelete() {
+    del.mutate(task.id);
+    onClose();
   }
 
   return (
@@ -125,6 +167,39 @@ export function TaskStateRow({
           </>
         )}
       </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={t("task.detail.state")}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          <DropdownMenuItem onClick={handleMoveToInbox}>
+            <Inbox className="h-4 w-4" />
+            {t("task.detail.state.inbox")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={handleMarkReference}>
+            <BookOpen className="h-4 w-4" />
+            {t("task.detail.state.reference")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {isArchived ? (
+            <DropdownMenuItem onClick={handleDelete}>
+              <Trash2 className="h-4 w-4" />
+              {t("task.delete")}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={handleArchive}>
+              <Archive className="h-4 w-4" />
+              {t("task.archive")}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
