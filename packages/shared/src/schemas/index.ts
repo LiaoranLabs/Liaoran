@@ -411,6 +411,42 @@ export const CreateProjectAgentInput = z.object({
   ollamaBaseUrl: z.string().nullable().optional(),
 });
 
+// === GTD Coach run summary ===
+
+export const CoachTouchedTaskSchema = z.object({
+  taskId: z.string(),
+  fields: z.array(z.string()),
+  assigneeChanged: z.boolean().optional(),
+  assignedTo: z.string().nullable().optional(),
+});
+
+export const CoachCommentSchema = z.object({
+  taskId: z.string(),
+  preview: z.string(),
+});
+
+export const CoachSummarySchema = z.object({
+  touchedTasks: z.array(CoachTouchedTaskSchema),
+  comments: z.array(CoachCommentSchema),
+  completedAt: z.string(),
+});
+export type CoachSummary = z.infer<typeof CoachSummarySchema>;
+
+export const CoachRunSchema = z.object({
+  id: z.string(),
+  agentId: z.string(),
+  agentName: z.string().nullable().optional(),
+  kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
+  status: z.enum(["pending", "running", "completed", "failed"]),
+  targetTaskId: z.string().nullable().optional(),
+  coachSummary: CoachSummarySchema.nullable().optional(),
+  unreviewedCount: z.number().optional(),
+  startedAt: z.string().nullable().optional(),
+  completedAt: z.string().nullable().optional(),
+  createdAt: z.string(),
+});
+export type CoachRun = z.infer<typeof CoachRunSchema>;
+
 export {
   MemoryTypeSchema,
   AgentMemorySchema,
