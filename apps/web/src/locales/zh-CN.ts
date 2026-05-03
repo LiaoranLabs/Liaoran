@@ -80,6 +80,8 @@ export const zhCN: TranslationDictionary = {
   "kanban.deleteSection": "删除分组",
   "kanban.deleteSectionConfirm": "确定删除分组「{title}」？组内任务将移动到「未分组」。",
   "kanban.dragSection": "拖动调整顺序",
+  "kanban.renameSection": "重命名分组",
+  "kanban.renameSectionFailed": "无法重命名分组。",
 
   "projectFilters.searchPlaceholder": "搜索任务…",
   "projectFilters.assignee": "负责人",
@@ -234,7 +236,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":
     "当某件事占据你的注意力，先把它捕获到这里，不急着分类。之后 Liaoran 会帮你澄清下一步行动。",
-  "inbox.empty.hint": "随时按 Ctrl+I 捕获新事项。",
+  "inbox.empty.hint": "随时按 Ctrl+G 捕获新事项。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
   "inbox.coach.kicker": "下一步最佳行动",
   "inbox.coach.title": "用 GTD 教练澄清",
