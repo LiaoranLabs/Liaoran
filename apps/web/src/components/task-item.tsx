@@ -14,6 +14,7 @@ import {
 import { useAgents } from "@/hooks/use-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
+import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
@@ -288,19 +289,18 @@ export function TaskItem({ task }: { task: Task }) {
                 {checklistDone}/{checklistTotal}
               </span>
             )}
-            {labels.map((label) => (
-              <span
-                key={label.name}
-                className="rounded px-1.5 py-0.5 text-foreground"
-                style={
-                  label.color
-                    ? { backgroundColor: `${label.color}4d` }
-                    : undefined
-                }
-              >
-                {label.name}
-              </span>
-            ))}
+            {labels.map((label) => {
+              const hex = resolveChipHex(label.color);
+              return (
+                <span
+                  key={label.name}
+                  className="rounded px-1.5 py-0.5 text-foreground"
+                  style={hex ? { backgroundColor: `${hex}4d` } : undefined}
+                >
+                  {label.name}
+                </span>
+              );
+            })}
             {contexts.map((c) => (
               <span
                 key={c}
