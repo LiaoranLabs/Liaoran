@@ -6,7 +6,13 @@ import { parseContexts } from "@/components/task-detail.helpers";
 
 export type Priority = NonNullable<Task["priority"]>;
 
-export type FilterAxis = "search" | "status" | "priority" | "project";
+export type FilterAxis =
+  | "search"
+  | "status"
+  | "priority"
+  | "project"
+  | "label"
+  | "context";
 
 export interface LockedScope {
   builtInFilterKey?: FilterKey;
@@ -26,8 +32,14 @@ export interface UserFilterState {
   priorities: Priority[];
   projectIds: string[]; // ids, or "none" for tasks with no project
   builtInFilterKey: FilterKey | null;
+  /** Single-label scope used by FiltersPage chip rows. */
   labelName: string | null;
+  /** Single-context scope used by FiltersPage chip rows. */
   contextName: string | null;
+  /** Multi-select labels filter exposed via the toolbar (project page, etc.). */
+  labels: string[];
+  /** Multi-select contexts filter exposed via the toolbar. */
+  contexts: string[];
 }
 
 export const EMPTY_USER_FILTER_STATE: UserFilterState = {
@@ -38,6 +50,8 @@ export const EMPTY_USER_FILTER_STATE: UserFilterState = {
   builtInFilterKey: null,
   labelName: null,
   contextName: null,
+  labels: [],
+  contexts: [],
 };
 
 export interface ApplyFiltersOptions {
@@ -116,6 +130,16 @@ function matchesUserFilters(
   if (user.contextName) {
     const has = parseContexts(task.contexts).includes(user.contextName);
     if (!has) return false;
+  }
+  if (user.labels && user.labels.length > 0) {
+    const taskLabels = (task.labels ?? []).map((l) => l.name);
+    const hasAny = user.labels.some((name) => taskLabels.includes(name));
+    if (!hasAny) return false;
+  }
+  if (user.contexts && user.contexts.length > 0) {
+    const taskContexts = parseContexts(task.contexts);
+    const hasAny = user.contexts.some((name) => taskContexts.includes(name));
+    if (!hasAny) return false;
   }
   if (user.search && user.search.trim() !== "") {
     const q = user.search.trim().toLowerCase();
@@ -234,6 +258,16 @@ export function serializeFilters(
   if (state.builtInFilterKey && state.builtInFilterKey !== defaults.builtInFilterKey) {
     params.set("filter", state.builtInFilterKey);
   }
+  if (!hidden.has("label") && !sameSet(state.labels, defaults.labels)) {
+    if (state.labels.length > 0) {
+      params.set("label", state.labels.slice().sort().join(","));
+    }
+  }
+  if (!hidden.has("context") && !sameSet(state.contexts, defaults.contexts)) {
+    if (state.contexts.length > 0) {
+      params.set("context", state.contexts.slice().sort().join(","));
+    }
+  }
   // labelName / contextName are scoped via path on detail pages; FiltersPage
   // owns its own chip state and does not need to round-trip them through URL.
   return params;
@@ -242,6 +276,10 @@ export function serializeFilters(
 export interface ParseOptions {
   knownProjectIds: Set<string>;
   hiddenAxes?: FilterAxis[];
+  /** Allow-list for label names (drops unknown tokens). Optional. */
+  knownLabelNames?: Set<string>;
+  /** Allow-list for context names (drops unknown tokens). Optional. */
+  knownContextNames?: Set<string>;
 }
 
 function intoSet<T extends string>(raw: string | null, allowed: ReadonlySet<T>): T[] {
@@ -292,6 +330,22 @@ export function parseFilters(
       ? (filterRaw as FilterKey)
       : defaults.builtInFilterKey;
 
+  const labelRaw = !hidden.has("label") ? params.get("label") : null;
+  const labels =
+    labelRaw === null
+      ? defaults.labels
+      : options.knownLabelNames
+        ? intoSet<string>(labelRaw, options.knownLabelNames)
+        : labelRaw.split(",").map((s) => s.trim()).filter(Boolean);
+
+  const contextRaw = !hidden.has("context") ? params.get("context") : null;
+  const contexts =
+    contextRaw === null
+      ? defaults.contexts
+      : options.knownContextNames
+        ? intoSet<string>(contextRaw, options.knownContextNames)
+        : contextRaw.split(",").map((s) => s.trim()).filter(Boolean);
+
   return {
     search,
     statuses,
@@ -300,5 +354,7 @@ export function parseFilters(
     builtInFilterKey,
     labelName: defaults.labelName,
     contextName: defaults.contextName,
+    labels,
+    contexts,
   };
 }

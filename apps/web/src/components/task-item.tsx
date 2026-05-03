@@ -191,7 +191,7 @@ export function TaskItem({ task }: { task: Task }) {
         }
       }}
       className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30",
+        "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30",
         isDone && "opacity-70",
         isArchived && "opacity-60",
         coachStripeClass,
@@ -206,7 +206,7 @@ export function TaskItem({ task }: { task: Task }) {
           });
         }}
         className={cn(
-          "group mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+          "group flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
           isDone
             ? "border-emerald-500 bg-emerald-500 hover:bg-emerald-500/90"
             : "border-muted-foreground/40 hover:border-primary",
@@ -251,16 +251,6 @@ export function TaskItem({ task }: { task: Task }) {
             >
               <Calendar className="h-3 w-3" />
               {dueLabel}
-            </span>
-          )}
-          {project && (
-            <span className="inline-flex max-w-[120px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
-              {project.name}
-            </span>
-          )}
-          {assignee && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
-              @{assignee.name}
             </span>
           )}
         </div>
@@ -336,6 +326,16 @@ export function TaskItem({ task }: { task: Task }) {
           </div>
         )}
       </div>
+      {project && (
+        <span className="inline-flex max-w-[120px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+          {project.name}
+        </span>
+      )}
+      {assignee && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+          @{assignee.name}
+        </span>
+      )}
       <button
         onClick={(e) => {
           stop(e);

@@ -16,7 +16,7 @@ import {
   useTaskFilters,
 } from "@/hooks/use-task-filters";
 import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
-import { TaskFilterToolbar } from "./task-filter-toolbar";
+import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
 
@@ -107,6 +107,7 @@ export function FilteredTaskListShell({
   groupBy,
   emptyMessage,
   beforeList,
+  chipRows,
 }: {
   title: React.ReactNode;
   backTo?: string;
@@ -118,6 +119,7 @@ export function FilteredTaskListShell({
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
+  chipRows?: TaskFilterChipRowConfig[];
 }) {
   const { t } = useI18n();
   return (
@@ -135,7 +137,7 @@ export function FilteredTaskListShell({
         <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
         {headerExtras}
       </div>
-      <TaskFilterToolbar
+      <TaskFilterPanel
         user={filters.user}
         setSearch={filters.setSearch}
         setStatuses={filters.setStatuses}
@@ -145,6 +147,7 @@ export function FilteredTaskListShell({
         onClearAll={filters.clearAll}
         hiddenAxes={hiddenAxes}
         projects={projects}
+        chipRows={chipRows}
       />
       {beforeList}
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -177,6 +180,7 @@ export interface FilteredTaskListViewProps {
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
+  chipRows?: TaskFilterChipRowConfig[];
 }
 
 /**
@@ -204,6 +208,7 @@ export function FilteredTaskListView(props: FilteredTaskListViewProps) {
       groupBy={props.groupBy}
       emptyMessage={props.emptyMessage}
       beforeList={props.beforeList}
+      chipRows={props.chipRows}
     />
   );
 }

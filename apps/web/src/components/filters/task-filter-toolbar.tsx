@@ -39,10 +39,16 @@ export interface TaskFilterToolbarProps {
   setStatuses: (s: TaskStatus[]) => void;
   setPriorities: (p: Priority[]) => void;
   setProjectIds: (p: string[]) => void;
+  setLabels?: (labels: string[]) => void;
+  setContexts?: (contexts: string[]) => void;
   isFiltered: boolean;
   onClearAll: () => void;
   hiddenAxes?: FilterAxis[];
   projects: Array<{ id: string; name: string }>;
+  /** Available label options for the multi-check. Empty = control hidden. */
+  labelOptions?: Array<{ name: string }>;
+  /** Available context options for the multi-check. Empty = control hidden. */
+  contextOptions?: Array<{ name: string }>;
   className?: string;
 }
 
@@ -52,10 +58,14 @@ export function TaskFilterToolbar({
   setStatuses,
   setPriorities,
   setProjectIds,
+  setLabels,
+  setContexts,
   isFiltered,
   onClearAll,
   hiddenAxes,
   projects,
+  labelOptions,
+  contextOptions,
   className,
 }: TaskFilterToolbarProps) {
   const { t } = useI18n();
@@ -118,6 +128,30 @@ export function TaskFilterToolbar({
     [projects, t],
   );
 
+  const labelMultiOptions = useMemo<MultiCheckOption<string>[]>(
+    () =>
+      (labelOptions ?? []).map((l) => ({ value: l.name, label: l.name })),
+    [labelOptions],
+  );
+  const contextMultiOptions = useMemo<MultiCheckOption<string>[]>(
+    () =>
+      (contextOptions ?? []).map((c) => ({
+        value: c.name,
+        label: c.name.replace(/^@+/, ""),
+      })),
+    [contextOptions],
+  );
+
+  const labelSummary = summarizeSelection(t("filters.allLabels"), user.labels);
+  const contextSummary = summarizeSelection(
+    t("filters.allContexts"),
+    user.contexts.map((c) => c.replace(/^@+/, "")),
+  );
+
+  const showLabels = !hidden.has("label") && labelMultiOptions.length > 0 && !!setLabels;
+  const showContexts =
+    !hidden.has("context") && contextMultiOptions.length > 0 && !!setContexts;
+
   return (
     <div
       className={cn(
@@ -174,6 +208,28 @@ export function TaskFilterToolbar({
           selected={user.projectIds}
           onToggle={(v) => setProjectIds(toggleSelected(user.projectIds, v))}
           onClear={() => setProjectIds([])}
+        />
+      )}
+      {showLabels && (
+        <MultiCheckFilter
+          title={t("filters.section.labels")}
+          summary={labelSummary}
+          emptyLabel={t("filters.allLabels")}
+          options={labelMultiOptions}
+          selected={user.labels}
+          onToggle={(v) => setLabels!(toggleSelected(user.labels, v))}
+          onClear={() => setLabels!([])}
+        />
+      )}
+      {showContexts && (
+        <MultiCheckFilter
+          title={t("filters.section.contexts")}
+          summary={contextSummary}
+          emptyLabel={t("filters.allContexts")}
+          options={contextMultiOptions}
+          selected={user.contexts}
+          onToggle={(v) => setContexts!(toggleSelected(user.contexts, v))}
+          onClear={() => setContexts!([])}
         />
       )}
       {isFiltered && (
