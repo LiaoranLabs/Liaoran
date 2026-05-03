@@ -926,9 +926,11 @@ function TaskCoachBanner({ task }: { task: Task }) {
 
   if (!unreviewed || !run?.coachSummary) return null;
 
+  const touchedTasks = Array.isArray(run.coachSummary.touchedTasks)
+    ? run.coachSummary.touchedTasks
+    : [];
   const fieldCount =
-    run.coachSummary.touchedTasks.find((t) => t.taskId === task.id)?.fields
-      .length ?? 0;
+    touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
   const timeAgo = task.coachLastTouchedAt
     ? relativeTime(new Date(task.coachLastTouchedAt))
     : "just now";
