@@ -958,7 +958,7 @@ function DispatchButton({ task }: { task: Task }) {
 
   if (!task.assigneeId) return null;
   const agent = agents.find((a) => a.id === task.assigneeId);
-  if (!agent || !agent.isBot) return null;
+  if (!agent || !agent.botConfig) return null;
 
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
