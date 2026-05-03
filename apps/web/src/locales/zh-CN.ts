@@ -350,7 +350,7 @@ export const zhCN: TranslationDictionary = {
 
   "task.detail.status": "状态",
   "task.detail.state": "状态",
-  "task.detail.state.inbox": "状态",
+  "task.detail.state.inbox": "收件箱",
   "task.detail.state.next": "下一步",
   "task.detail.state.waiting": "等待中",
   "task.detail.state.scheduled": "已安排",

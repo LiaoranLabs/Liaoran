@@ -350,7 +350,7 @@ export const en: TranslationDictionary = {
 
   "task.detail.status": "Status",
   "task.detail.state": "State",
-  "task.detail.state.inbox": "State",
+  "task.detail.state.inbox": "Inbox",
   "task.detail.state.next": "Next",
   "task.detail.state.waiting": "Waiting",
   "task.detail.state.scheduled": "Scheduled",
