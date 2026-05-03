@@ -1,6 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { Archive, Calendar, Check, Trash2 } from "lucide-react";
+import { useAgents } from "@/hooks/use-agents";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
+import { useProjects } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
@@ -80,6 +82,14 @@ export function TaskItem({ task }: { task: Task }) {
   const statusTone = STATUS_TONE[status];
   const isDone = status === "done";
   const isArchived = status === "archived";
+  const { data: projects = [] } = useProjects();
+  const { data: agents = [] } = useAgents();
+  const project = task.projectId
+    ? projects.find((p) => p.id === task.projectId)
+    : null;
+  const assignee = task.assigneeId
+    ? agents.find((a) => a.id === task.assigneeId)
+    : null;
   const dueLabel = formatDueDate(task.dueDate);
   const dueTone = dueDateTone(task.dueDate);
   const hasSubLine = contexts.length > 0;
@@ -155,6 +165,16 @@ export function TaskItem({ task }: { task: Task }) {
             >
               <Calendar className="h-3 w-3" />
               {dueLabel}
+            </span>
+          )}
+          {project && (
+            <span className="inline-flex max-w-[120px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+              {project.name}
+            </span>
+          )}
+          {assignee && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+              @{assignee.name}
             </span>
           )}
         </div>
