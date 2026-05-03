@@ -251,6 +251,8 @@ export const messageKeys = [
   "labels.rename.placeholder",
   "labels.rename.conflict",
   "labels.rename.action",
+  "labels.delete.action",
+  "labels.delete.confirm",
 
   "today.title",
   "today.overdue",

@@ -641,6 +641,14 @@ export function FiltersPage() {
               setContextName(newName);
             }
           }}
+          onDeleted={(name) => {
+            if (renameTarget.kind === "label" && labelName === name) {
+              setLabelName(null);
+            }
+            if (renameTarget.kind === "context" && contextName === name) {
+              setContextName(null);
+            }
+          }}
         >
           <span className="sr-only" />
         </LabelRenamePopover>

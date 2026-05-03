@@ -7,7 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useRenameLabel } from "@/hooks/use-labels";
+import { useDeleteLabel, useRenameLabel } from "@/hooks/use-labels";
 import { useI18n } from "@/lib/i18n";
 
 export function LabelRenamePopover({
@@ -16,15 +16,18 @@ export function LabelRenamePopover({
   open,
   onOpenChange,
   onRenamed,
+  onDeleted,
 }: {
   label: Pick<Label, "name" | "kind">;
   children: React.ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRenamed?: (oldName: string, newName: string) => void;
+  onDeleted?: (name: string) => void;
 }) {
   const { t } = useI18n();
   const rename = useRenameLabel();
+  const del = useDeleteLabel();
 
   const isContext = label.kind === "context";
   const stripPrefix = (name: string) =>
@@ -34,11 +37,13 @@ export function LabelRenamePopover({
 
   const [value, setValue] = useState(stripPrefix(label.name));
   const [error, setError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
     if (open) {
       setValue(stripPrefix(label.name));
       setError(null);
+      setConfirmingDelete(false);
     }
   }, [open, label.name]);
 
@@ -61,6 +66,21 @@ export function LabelRenamePopover({
       } else {
         setError(message || "Error");
       }
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
+    try {
+      await del.mutateAsync({ name: label.name, projectId: null });
+      onDeleted?.(label.name);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error");
+      setConfirmingDelete(false);
     }
   }
 
@@ -93,27 +113,45 @@ export function LabelRenamePopover({
         {error && (
           <p className="mt-2 text-xs text-destructive">{error}</p>
         )}
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="mt-2 flex items-center justify-between gap-2">
           <Button
             type="button"
             size="xs"
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            onClick={submit}
-            disabled={
-              !value.trim() ||
-              addPrefix(value.trim()) === label.name ||
-              rename.isPending
+            variant={confirmingDelete ? "destructive" : "ghost"}
+            onClick={handleDelete}
+            disabled={del.isPending}
+            className={
+              confirmingDelete
+                ? undefined
+                : "text-destructive hover:text-destructive"
             }
           >
-            {t("labels.rename.action")}
+            {confirmingDelete
+              ? t("labels.delete.confirm")
+              : t("labels.delete.action")}
           </Button>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              onClick={submit}
+              disabled={
+                !value.trim() ||
+                addPrefix(value.trim()) === label.name ||
+                rename.isPending
+              }
+            >
+              {t("labels.rename.action")}
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
