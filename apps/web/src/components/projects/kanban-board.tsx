@@ -15,7 +15,6 @@ import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
@@ -337,7 +336,6 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
           </div>
         </div>
       </DragDropProvider>
-      <TaskDetailDialog />
     </div>
   );
 }

@@ -81,18 +81,26 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   const [state, setState] = useState<UserFilterState>(initial);
 
   // URL sync: write whenever state diverges from URL. Debounce search writes.
+  // Uses the callback form of setSearchParams so debounced writes read the
+  // live URL at flush time — otherwise a search keystroke could capture a
+  // stale searchParams snapshot and clobber concurrent filter changes
+  // (e.g. typing search then toggling Status within 250 ms).
   const writeUrl = useCallback(
     (next: UserFilterState) => {
       const params = serializeFilters(next, defaults, { knownProjectIds, hiddenAxes });
-      // Preserve params not owned by the filter system (e.g. `?view=`, `?taskId=`).
-      const merged = new URLSearchParams(searchParams);
-      for (const owned of ["q", "status", "priority", "project", "filter"]) {
-        merged.delete(owned);
-      }
-      for (const [k, v] of params.entries()) merged.set(k, v);
-      setSearchParams(merged, { replace: true });
+      setSearchParams(
+        (prev) => {
+          const merged = new URLSearchParams(prev);
+          for (const owned of ["q", "status", "priority", "project", "filter"]) {
+            merged.delete(owned);
+          }
+          for (const [k, v] of params.entries()) merged.set(k, v);
+          return merged;
+        },
+        { replace: true },
+      );
     },
-    [defaults, knownProjectIds, hiddenAxes, searchParams, setSearchParams],
+    [defaults, knownProjectIds, hiddenAxes, setSearchParams],
   );
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

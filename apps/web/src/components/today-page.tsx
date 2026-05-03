@@ -5,7 +5,9 @@ import { useI18n } from "@/lib/i18n";
 
 export function TodayPage() {
   const { t } = useI18n();
-  const { data: tasks = [], isLoading } = useTasks();
+  // includeArchived so the toolbar's Status filter can opt archived tasks in;
+  // the lockedScope.dueDateBefore narrows them back to today's date range.
+  const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
   const { data: projects = [] } = useProjects();
 
   return (
