@@ -633,6 +633,14 @@ export function FiltersPage() {
           onOpenChange={(open) => {
             if (!open) setRenameTarget(null);
           }}
+          onRenamed={(oldName, newName) => {
+            if (renameTarget.kind === "label" && labelName === oldName) {
+              setLabelName(newName);
+            }
+            if (renameTarget.kind === "context" && contextName === oldName) {
+              setContextName(newName);
+            }
+          }}
         >
           <span className="sr-only" />
         </LabelRenamePopover>

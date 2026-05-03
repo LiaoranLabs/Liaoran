@@ -15,11 +15,13 @@ export function LabelRenamePopover({
   children,
   open,
   onOpenChange,
+  onRenamed,
 }: {
   label: Pick<Label, "name" | "kind">;
   children: React.ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onRenamed?: (oldName: string, newName: string) => void;
 }) {
   const { t } = useI18n();
   const rename = useRenameLabel();
@@ -50,6 +52,7 @@ export function LabelRenamePopover({
     }
     try {
       await rename.mutateAsync({ oldName: label.name, newName });
+      onRenamed?.(label.name, newName);
       onOpenChange(false);
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
