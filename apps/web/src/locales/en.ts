@@ -248,7 +248,7 @@ export const en: TranslationDictionary = {
   "inbox.coach.done.bodyTouched": "Touched {touched}",
   "inbox.coach.done.bodyReview": "{count} to review",
   "inbox.coach.done.viewSummary": "View summary",
-  "inbox.coach.doneAll.title": "Last run {time} ago",
+  "inbox.coach.doneAll.title": "Coach last triaged inbox {time} ago",
   "inbox.coach.runAgain": "Run again",
 
   "labels.rename.title": "Rename",

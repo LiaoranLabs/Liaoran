@@ -248,7 +248,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.coach.done.bodyTouched": "已触达 {touched}",
   "inbox.coach.done.bodyReview": "{count} 项待复核",
   "inbox.coach.done.viewSummary": "查看汇总",
-  "inbox.coach.doneAll.title": "上次运行 {time} 前",
+  "inbox.coach.doneAll.title": "教练上次处理收件箱：{time}前",
   "inbox.coach.runAgain": "再次运行",
 
   "labels.rename.title": "重命名",
