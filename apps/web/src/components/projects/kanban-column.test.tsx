@@ -1,0 +1,107 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Section } from "@liaoran/shared";
+import { KanbanColumn } from "./kanban-column";
+
+const mutateSection = vi.fn();
+
+vi.mock("@dnd-kit/react", () => ({
+  useDroppable: () => ({ ref: vi.fn(), isDropTarget: false }),
+}));
+
+vi.mock("@dnd-kit/react/sortable", () => ({
+  useSortable: () => ({ ref: vi.fn(), isDragging: false }),
+}));
+
+// ./dnd transitively imports @dnd-kit/dom which references ResizeObserver
+// at module-load time; jsdom doesn't ship one. Stub the module so the
+// import succeeds without dragging in the dom plugin.
+vi.mock("./dnd", () => ({
+  SECTION_GROUP: "kanban-sections",
+  SORTABLE_PLUGINS: [],
+}));
+
+vi.mock("@/lib/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string) => key,
+  }),
+}));
+
+vi.mock("@/hooks/use-tasks", () => ({
+  useCaptureTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useUpdateTask: () => ({ mutateAsync: vi.fn(), mutate: vi.fn() }),
+}));
+
+vi.mock("@/hooks/use-sections", () => ({
+  useDeleteSection: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateSection: () => ({ mutateAsync: mutateSection, isPending: false }),
+}));
+
+function makeSection(overrides: Partial<Section> = {}): Section {
+  return {
+    id: "section-1",
+    projectId: "project-1",
+    title: "Old name",
+    description: null,
+    orderNum: 1,
+    isCollapsed: false,
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    updatedAt: new Date("2026-01-01T00:00:00Z"),
+    ...overrides,
+  };
+}
+
+function renderColumn(section = makeSection()) {
+  render(
+    <KanbanColumn
+      column={{
+        id: `col:${section.id}`,
+        title: section.title,
+        section,
+        tasks: [],
+      }}
+      index={0}
+      projectId="project-1"
+    />,
+  );
+}
+
+describe("KanbanColumn section rename", () => {
+  beforeEach(() => {
+    mutateSection.mockReset();
+  });
+
+  it("persists a renamed section through the update-section mutation", async () => {
+    mutateSection.mockResolvedValueOnce(makeSection({ title: "New name" }));
+
+    renderColumn();
+
+    fireEvent.click(screen.getByTitle("kanban.renameSection"));
+    fireEvent.change(screen.getByDisplayValue("Old name"), {
+      target: { value: "New name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    await waitFor(() => {
+      expect(mutateSection).toHaveBeenCalledWith({
+        sectionId: "section-1",
+        projectId: "project-1",
+        title: "New name",
+      });
+    });
+  });
+
+  it("shows the API error when a rename fails", async () => {
+    mutateSection.mockRejectedValueOnce(new Error("Section is gone"));
+
+    renderColumn();
+
+    fireEvent.click(screen.getByTitle("kanban.renameSection"));
+    fireEvent.change(screen.getByDisplayValue("Old name"), {
+      target: { value: "New name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+
+    expect(await screen.findByText("Section is gone")).toBeInTheDocument();
+  });
+});

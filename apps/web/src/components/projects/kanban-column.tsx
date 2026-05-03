@@ -2,12 +2,12 @@ import type { Section, Task } from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { GripVertical, Plus, Trash2 } from "lucide-react";
+import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
-import { useDeleteSection } from "@/hooks/use-sections";
+import { useDeleteSection, useUpdateSection } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { KanbanCard } from "./kanban-card";
 import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
@@ -31,6 +31,11 @@ export function KanbanColumn({
 }) {
   const { t } = useI18n();
   const handleRef = useRef<HTMLDivElement>(null);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(column.title);
+  const [renameError, setRenameError] = useState<string | null>(null);
   // Only real sections are sortable. The "Unsorted" virtual column stays put.
   // Use a distinct sortable id so it doesn't collide with the column's
   // droppable id (which is column.id, used by card drops).
@@ -42,7 +47,7 @@ export function KanbanColumn({
     group: SECTION_GROUP,
     handle: handleRef,
     data: { type: "section", section: column.section, index },
-    disabled: !column.section,
+    disabled: !column.section || renaming,
     plugins: SORTABLE_PLUGINS,
   });
   // CollisionPriority.Low so card-on-card drops resolve before the column's
@@ -59,8 +64,7 @@ export function KanbanColumn({
   const capture = useCaptureTask();
   const updateTask = useUpdateTask();
   const deleteSection = useDeleteSection();
-  const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState("");
+  const updateSection = useUpdateSection();
 
   async function commitNewTask() {
     const trimmed = draft.trim();
@@ -79,6 +83,40 @@ export function KanbanColumn({
     setAdding(false);
   }
 
+  function beginRename() {
+    setTitleDraft(column.title);
+    setRenameError(null);
+    setRenaming(true);
+  }
+
+  async function commitRename() {
+    if (!column.section) return;
+    const trimmed = titleDraft.trim();
+    if (!trimmed) return;
+    if (trimmed === column.title) {
+      setRenaming(false);
+      setRenameError(null);
+      return;
+    }
+    try {
+      await updateSection.mutateAsync({
+        sectionId: column.section.id,
+        projectId,
+        title: trimmed,
+      });
+      setRenaming(false);
+      setRenameError(null);
+    } catch (err) {
+      setRenameError(err instanceof Error ? err.message : t("kanban.renameSectionFailed"));
+    }
+  }
+
+  function cancelRename() {
+    setTitleDraft(column.title);
+    setRenameError(null);
+    setRenaming(false);
+  }
+
   function handleDeleteSection() {
     if (!column.section) return;
     if (!window.confirm(t("kanban.deleteSectionConfirm").replace("{title}", column.title))) return;
@@ -92,32 +130,92 @@ export function KanbanColumn({
         isDragging ? "opacity-60" : ""
       }`}
     >
-      <div className="group flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <div
-          ref={column.section ? handleRef : null}
-          className={`flex min-w-0 flex-1 items-center gap-2 ${
-            column.section ? "cursor-grab" : ""
-          }`}
-          title={column.section ? t("kanban.dragSection") : undefined}
-        >
-          {column.section && (
-            <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-          )}
-          <span className="truncate text-sm font-medium">{column.title}</span>
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-            {column.tasks.length}
-          </span>
-        </div>
-        {column.section && (
-          <button
-            type="button"
-            onClick={handleDeleteSection}
-            disabled={deleteSection.isPending}
-            className="shrink-0 opacity-0 transition group-hover:opacity-100 hover:text-destructive disabled:opacity-50"
-            title={t("kanban.deleteSection")}
+      <div className="group border-b border-border px-3 py-2">
+        {renaming ? (
+          <form
+            className="flex flex-col gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitRename();
+            }}
           >
-            <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
-          </button>
+            <Input
+              autoFocus
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelRename();
+                }
+              }}
+              placeholder={t("kanban.newSectionPlaceholder")}
+              className="h-8 text-sm"
+            />
+            <div className="flex items-center justify-between gap-2">
+              {renameError ? (
+                <p className="min-w-0 flex-1 truncate text-xs text-destructive">{renameError}</p>
+              ) : (
+                <span className="flex-1" />
+              )}
+              <div className="flex gap-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={cancelRename}
+                >
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!titleDraft.trim() || updateSection.isPending}
+                >
+                  {updateSection.isPending ? t("common.saving") : t("common.save")}
+                </Button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <div
+              ref={column.section ? handleRef : null}
+              className={`flex min-w-0 flex-1 items-center gap-2 ${
+                column.section ? "cursor-grab" : ""
+              }`}
+              title={column.section ? t("kanban.dragSection") : undefined}
+            >
+              {column.section && (
+                <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              )}
+              <span className="truncate text-sm font-medium">{column.title}</span>
+              <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                {column.tasks.length}
+              </span>
+            </div>
+            {column.section && (
+              <div className="flex shrink-0 gap-2 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                <button
+                  type="button"
+                  onClick={beginRename}
+                  className="hover:text-foreground"
+                  title={t("kanban.renameSection")}
+                >
+                  <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteSection}
+                  disabled={deleteSection.isPending}
+                  className="hover:text-destructive disabled:opacity-50"
+                  title={t("kanban.deleteSection")}
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
