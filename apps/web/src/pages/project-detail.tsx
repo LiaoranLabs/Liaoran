@@ -1,9 +1,15 @@
+import { useState } from "react";
 import { ArrowLeft, KanbanSquare, List, Settings } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
-import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
+import { LabelRenamePopover } from "@/components/label-rename-popover";
+import {
+  useTaskFilterChipRows,
+  type FilterChipEditTarget,
+} from "@/components/filters/task-filter-chip-rows";
+import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useLabelsWithCounts } from "@/hooks/use-labels";
@@ -12,6 +18,7 @@ import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import type { FilterAxis } from "@/lib/task-filters";
 
 type ProjectView = "kanban" | "list";
 
@@ -31,24 +38,35 @@ export default function ProjectDetailPage() {
     projectId: projectId ?? undefined,
     includeArchived: true,
   });
-  // Pull labels and contexts scoped to this project so the toolbar's
-  // multi-checks only offer values that actually appear here.
+  // Pull labels and contexts scoped to this project so the full filter
+  // panel only offers values that actually appear here.
   const { data: projectLabels = [] } = useLabelsWithCounts(projectId);
   const { data: projectContexts = [] } = useLabelsWithCounts(
     projectId,
     "context",
   );
 
-  // Kanban shows all statuses (columns ARE statuses); List uses the open
-  // statuses default. Project axis is always hidden — this page is scoped.
+  // Project axis is always hidden — this page is scoped. Labels and
+  // contexts are rendered as full-width chip rows below the toolbar.
+  // Status remains visible and uses the same default open-status set as Filters.
+  const hiddenAxes: FilterAxis[] = ["project", "label", "context"];
+
   const filters = useTaskFilters({
     tasks,
     projects,
     knownLabelNames: projectLabels.map((l) => l.name),
     knownContextNames: projectContexts.map((c) => c.name),
     lockedScope: projectId ? { projectId } : undefined,
-    hiddenAxes: view === "kanban" ? ["status", "project"] : ["project"],
-    defaults: view === "kanban" ? { statuses: [] } : undefined,
+    hiddenAxes,
+  });
+
+  const [renameTarget, setRenameTarget] = useState<FilterChipEditTarget | null>(null);
+  const chipRows = useTaskFilterChipRows({
+    tasks,
+    filters,
+    labels: projectLabels,
+    contextLabels: projectContexts,
+    onEdit: setRenameTarget,
   });
 
   if (!projectId) {
@@ -113,7 +131,7 @@ export default function ProjectDetailPage() {
           </Link>
         </Button>
       </div>
-      <TaskFilterToolbar
+      <TaskFilterPanel
         user={filters.user}
         setSearch={filters.setSearch}
         setStatuses={filters.setStatuses}
@@ -123,10 +141,9 @@ export default function ProjectDetailPage() {
         setContexts={filters.setContexts}
         isFiltered={filters.isFiltered}
         onClearAll={filters.clearAll}
-        hiddenAxes={view === "kanban" ? ["status", "project"] : ["project"]}
+        hiddenAxes={hiddenAxes}
         projects={projects}
-        labelOptions={projectLabels}
-        contextOptions={projectContexts}
+        chipRows={chipRows}
       />
       <div className="min-h-0 flex-1">
         {view === "kanban" ? (
@@ -146,6 +163,33 @@ export default function ProjectDetailPage() {
         )}
       </div>
       <TaskDetailDialog />
+      {renameTarget && (
+        <LabelRenamePopover
+          label={renameTarget}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setRenameTarget(null);
+          }}
+          onRenamed={(oldName, newName) => {
+            if (renameTarget.kind === "label" && filters.user.labelName === oldName) {
+              filters.setLabelName(newName);
+            }
+            if (renameTarget.kind === "context" && filters.user.contextName === oldName) {
+              filters.setContextName(newName);
+            }
+          }}
+          onDeleted={(name) => {
+            if (renameTarget.kind === "label" && filters.user.labelName === name) {
+              filters.setLabelName(null);
+            }
+            if (renameTarget.kind === "context" && filters.user.contextName === name) {
+              filters.setContextName(null);
+            }
+          }}
+        >
+          <span className="sr-only" />
+        </LabelRenamePopover>
+      )}
     </div>
   );
 }
