@@ -50,6 +50,31 @@ const PRIORITY_OPTIONS: PriorityOption[] = [
   "low",
 ];
 
+// CSS color keywords are usually too saturated for chip icons (e.g. "blue" =
+// #0000FF). Map common ones to softer Tailwind-aligned hexes so legacy data
+// from the server still reads well. Hex values pass through unchanged.
+const COLOR_KEYWORD_TO_HEX: Record<string, string> = {
+  red: "#ef4444",
+  orange: "#f97316",
+  yellow: "#f59e0b",
+  green: "#10b981",
+  cyan: "#06b6d4",
+  blue: "#3b82f6",
+  purple: "#8b5cf6",
+  pink: "#ec4899",
+  gray: "#64748b",
+};
+
+function chipColorStyle(
+  color: string | null | undefined,
+): { color: string } | undefined {
+  if (!color) return undefined;
+  const hex = color.startsWith("#")
+    ? color
+    : COLOR_KEYWORD_TO_HEX[color.toLowerCase()];
+  return hex ? { color: hex } : undefined;
+}
+
 type MultiCheckOption<T extends string> = {
   value: T;
   label: string;
@@ -491,14 +516,7 @@ export function FiltersPage() {
                   : "border-border text-muted-foreground hover:bg-accent/40 hover:text-foreground",
               )}
             >
-              <Tag
-                className="h-3 w-3"
-                style={
-                  label.color?.startsWith("#")
-                    ? { color: label.color }
-                    : undefined
-                }
-              />
+              <Tag className="h-3 w-3" style={chipColorStyle(label.color)} />
               <span>{label.name}</span>
               <span className="text-muted-foreground/70">{label.taskCount}</span>
             </button>
@@ -553,11 +571,7 @@ export function FiltersPage() {
               >
                 <AtSign
                   className="h-3 w-3"
-                  style={
-                    context.color?.startsWith("#")
-                      ? { color: context.color }
-                      : undefined
-                  }
+                  style={chipColorStyle(context.color)}
                 />
                 <span>@{context.name.replace(/^@+/, "")}</span>
                 <span className="text-muted-foreground/70">
