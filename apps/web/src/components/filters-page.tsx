@@ -72,7 +72,11 @@ function chipColorStyle(
   const hex = color.startsWith("#")
     ? color
     : COLOR_KEYWORD_TO_HEX[color.toLowerCase()];
-  return hex ? { color: hex } : undefined;
+  if (!hex) return undefined;
+  // Soften saturated 500-tone palette hexes on dark surfaces. 8-digit hex with
+  // alpha suffix; pass through any value that already has alpha or isn't 7 chars.
+  const softened = hex.length === 7 ? `${hex}cc` : hex;
+  return { color: softened };
 }
 
 type MultiCheckOption<T extends string> = {
