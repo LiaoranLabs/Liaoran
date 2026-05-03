@@ -1,7 +1,6 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { AtSign, ChevronDown, Pencil, Plus, Search, Tag, X } from "lucide-react";
+import { AtSign, ChevronDown, Pencil, Search, Tag, X } from "lucide-react";
 import { useMemo, useState } from "react";
-import { LabelCreateDialog } from "./label-create-dialog";
 import { LabelRenamePopover } from "./label-rename-popover";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { FILTERS, type FilterKey } from "./filters";
@@ -205,7 +204,6 @@ export function FiltersPage() {
   const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
   const [labelName, setLabelName] = useState<string | null>(null);
   const [contextName, setContextName] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<{
     name: string;
     kind: "label" | "context";
@@ -531,15 +529,6 @@ export function FiltersPage() {
             </div>
           );
         })}
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => setCreateOpen(true)}
-          aria-label={t("filters.addLabel")}
-          className="ml-auto"
-        >
-          <Plus className="h-3 w-3" />
-        </Button>
       </div>
 
       {/* Context chips */}
@@ -625,7 +614,6 @@ export function FiltersPage() {
         )}
       </div>
 
-      <LabelCreateDialog open={createOpen} onOpenChange={setCreateOpen} />
       {renameTarget && (
         <LabelRenamePopover
           label={renameTarget}
