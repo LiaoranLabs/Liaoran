@@ -319,7 +319,6 @@ export const zhCN: TranslationDictionary = {
   "filters.inProgress": "进行中",
   "filters.blocked": "已阻塞",
   "filters.noDate": "无日期",
-  "filters.addLabel": "新增标签",
   "filters.searchPlaceholder": "搜索任务标题…",
   "filters.statusAll": "全部状态",
   "filters.statusDefault": "默认",

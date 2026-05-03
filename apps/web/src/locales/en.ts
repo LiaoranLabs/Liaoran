@@ -319,7 +319,6 @@ export const en: TranslationDictionary = {
   "filters.inProgress": "In progress",
   "filters.blocked": "Blocked",
   "filters.noDate": "No date",
-  "filters.addLabel": "Add label",
   "filters.searchPlaceholder": "Search task titles…",
   "filters.statusAll": "Any status",
   "filters.statusDefault": "Default",

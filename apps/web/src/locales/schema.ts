@@ -314,7 +314,6 @@ export const messageKeys = [
   "filters.inProgress",
   "filters.blocked",
   "filters.noDate",
-  "filters.addLabel",
   "filters.searchPlaceholder",
   "filters.statusAll",
   "filters.statusDefault",
