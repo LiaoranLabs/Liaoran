@@ -1,17 +1,55 @@
-import { ArrowLeft, Settings } from "lucide-react";
-import { Link, useParams } from "react-router";
-import { KanbanBoard } from "@/components/projects/kanban-board";
+import { ArrowLeft, KanbanSquare, List, Settings } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useProject } from "@/hooks/use-projects";
+import { KanbanBoard } from "@/components/projects/kanban-board";
+import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
+import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
+import { TaskDetailDialog } from "@/components/task-detail-dialog";
+import { useProject, useProjects } from "@/hooks/use-projects";
+import { useTaskFilters } from "@/hooks/use-task-filters";
+import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+
+type ProjectView = "kanban" | "list";
+
+function viewFromParams(searchParams: URLSearchParams): ProjectView {
+  return searchParams.get("view") === "list" ? "list" : "kanban";
+}
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = viewFromParams(searchParams);
+
   const { data: project, isLoading } = useProject(projectId ?? "");
+  const { data: projects = [] } = useProjects();
+  const { data: tasks = [], isLoading: tasksLoading } = useTasks({
+    projectId: projectId ?? undefined,
+    includeArchived: true,
+  });
+
+  // Kanban shows all statuses (columns ARE statuses); List uses the open
+  // statuses default. Project axis is always hidden — this page is scoped.
+  const filters = useTaskFilters({
+    tasks,
+    projects,
+    lockedScope: projectId ? { projectId } : undefined,
+    hiddenAxes: view === "kanban" ? ["status", "project"] : ["project"],
+    defaults: view === "kanban" ? { statuses: [] } : undefined,
+  });
 
   if (!projectId) {
     return null;
+  }
+
+  function setView(next: ProjectView) {
+    const merged = new URLSearchParams(searchParams);
+    if (next === "kanban") merged.delete("view");
+    else merged.set("view", next);
+    setSearchParams(merged, { replace: true });
   }
 
   return (
@@ -28,6 +66,36 @@ export default function ProjectDetailPage() {
         <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
           {isLoading ? t("common.loading") : project?.name ?? "—"}
         </h1>
+        <div className="inline-flex rounded-md border border-border bg-background">
+          <button
+            type="button"
+            onClick={() => setView("kanban")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs",
+              view === "kanban"
+                ? "bg-accent/40 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            aria-pressed={view === "kanban"}
+          >
+            <KanbanSquare className="h-3.5 w-3.5" />
+            {t("project.view.kanban")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("list")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs",
+              view === "list"
+                ? "bg-accent/40 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            aria-pressed={view === "list"}
+          >
+            <List className="h-3.5 w-3.5" />
+            {t("project.view.list")}
+          </button>
+        </div>
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/projects/${projectId}/settings`}>
             <Settings className="h-4 w-4" />
@@ -35,9 +103,35 @@ export default function ProjectDetailPage() {
           </Link>
         </Button>
       </div>
+      <TaskFilterToolbar
+        user={filters.user}
+        setSearch={filters.setSearch}
+        setStatuses={filters.setStatuses}
+        setPriorities={filters.setPriorities}
+        setProjectIds={filters.setProjectIds}
+        isFiltered={filters.isFiltered}
+        onClearAll={filters.clearAll}
+        hiddenAxes={view === "kanban" ? ["status", "project"] : ["project"]}
+        projects={projects}
+      />
       <div className="min-h-0 flex-1">
-        <KanbanBoard projectId={projectId} />
+        {view === "kanban" ? (
+          <KanbanBoard projectId={projectId} tasks={filters.filtered} />
+        ) : (
+          <div className="h-full overflow-y-auto px-6 py-4">
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t("filters.section.tasks")}
+              <Badge variant="secondary">{filters.filtered.length}</Badge>
+            </div>
+            <FilteredTaskListBody
+              filtered={filters.filtered}
+              isLoading={tasksLoading}
+              emptyMessage={t("project.list.empty")}
+            />
+          </div>
+        )}
       </div>
+      <TaskDetailDialog />
     </div>
   );
 }
