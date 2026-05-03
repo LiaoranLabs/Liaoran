@@ -26,6 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents } from "@/hooks/use-agents";
+import { useLastInboxCoachRun } from "@/hooks/use-coach";
 import { useProjects } from "@/hooks/use-projects";
 import {
   useOpenWorkspaceDir,
@@ -235,6 +236,9 @@ export function Sidebar() {
     });
   }
 
+  const { data: inboxCoachRun } = useLastInboxCoachRun();
+  const inboxDot = !!inboxCoachRun && (inboxCoachRun.unreviewedCount ?? 0) > 0;
+
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
@@ -310,6 +314,12 @@ export function Sidebar() {
                 >
                   <Icon className="h-4 w-4" />
                   <span className="flex-1">{item.label}</span>
+                  {item.to === "/inbox" && inboxDot && (
+                    <span
+                      aria-hidden
+                      className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+                    />
+                  )}
                   {item.to === "/inbox" && (
                     <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
                       ctrl+i

@@ -6,6 +6,7 @@ import {
   Loader2,
   Play,
   Plus,
+  Send,
   X,
   XCircle,
 } from "lucide-react";
@@ -28,7 +29,8 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/components/ui/avatar";
-import { useAgents } from "@/hooks/use-agents";
+import { useAgents, useRunAgent } from "@/hooks/use-agents";
+import { useCoachRun, useAckCoachReview } from "@/hooks/use-coach";
 import {
   useComments,
   useCreateComment,
@@ -59,6 +61,26 @@ import {
   type ChecklistItem,
 } from "./task-detail.helpers";
 
+
+function interp(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) =>
+    k in vars ? String(vars[k]) : `{${k}}`,
+  );
+}
+
+function relativeTime(date: Date): string {
+  const diffMs = Date.now() - date.getTime();
+  const minutes = Math.round(diffMs / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days}d ago`;
+}
 
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
   inbox:
@@ -162,6 +184,7 @@ function TaskDetailBody({
             <TaskTitleField task={task} onSave={(title) => patch({ title })} />
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
+            <DispatchButton task={task} />
             <TaskAgentRunBadge task={task} />
           </div>
         </div>
@@ -173,6 +196,7 @@ function TaskDetailBody({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
+            <TaskCoachBanner task={task} />
             <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
               task={task}
@@ -880,6 +904,101 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function TaskCoachBanner({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const ack = useAckCoachReview();
+  const { data: run } = useCoachRun(task.coachLastRunId ?? null);
+
+  const unreviewed =
+    !!task.coachLastRunId &&
+    (!task.coachReviewedAt ||
+      (task.coachLastTouchedAt &&
+        new Date(task.coachLastTouchedAt) > new Date(task.coachReviewedAt)));
+
+  useEffect(() => {
+    if (unreviewed) ack.mutate(task.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!unreviewed || !run?.coachSummary) return null;
+
+  const touchedTasks = Array.isArray(run.coachSummary.touchedTasks)
+    ? run.coachSummary.touchedTasks
+    : [];
+  const fieldCount =
+    touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
+  const timeAgo = task.coachLastTouchedAt
+    ? relativeTime(new Date(task.coachLastTouchedAt))
+    : "just now";
+
+  return (
+    <div className="mb-3 flex items-center justify-between rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
+      <span className="text-emerald-300">
+        {interp(t("task.detail.coach.banner"), { time: timeAgo, count: fieldCount })}
+      </span>
+      <button
+        type="button"
+        className="text-emerald-400 underline-offset-2 hover:underline"
+        onClick={() => openAgentTerminal(run.id)}
+      >
+        {t("task.detail.coach.viewRun")}
+      </button>
+    </div>
+  );
+}
+
+function DispatchButton({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: agents = [] } = useAgents();
+  const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
+  const run = useRunAgent();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  if (!task.assigneeId) return null;
+  const agent = agents.find((a) => a.id === task.assigneeId);
+  if (!agent || !agent.botConfig) return null;
+
+  const cfg = agent.botConfig;
+  const isBound = !!(cfg?.provider && cfg?.model);
+  const activeRun = coachRuns.find(
+    (r) => r.status === "pending" || r.status === "running",
+  );
+  const blockedReason = !isBound
+    ? interp(t("task.detail.coach.dispatchUnbound"), { name: agent.name })
+    : activeRun
+      ? t("task.detail.coach.dispatchActive")
+      : null;
+
+  function handleClick() {
+    run.mutate(
+      { agentId: agent!.id, taskId: task.id },
+      {
+        onSuccess: (res) => {
+          if (res?.id) openAgentTerminal(res.id);
+        },
+      },
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      disabled={!!blockedReason || run.isPending}
+      title={blockedReason ?? interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      {run.isPending ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Send className="h-3 w-3" />
+      )}
+      <span>{interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}</span>
+    </button>
   );
 }
 

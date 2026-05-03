@@ -122,6 +122,9 @@ export const TaskSchema = z.object({
   sectionId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
+  coachLastRunId: z.string().nullable().optional(),
+  coachLastTouchedAt: z.coerce.date().nullable().optional(),
+  coachReviewedAt: z.coerce.date().nullable().optional(),
   blockerReason: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
@@ -410,6 +413,42 @@ export const CreateProjectAgentInput = z.object({
   thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high"]).optional(),
   ollamaBaseUrl: z.string().nullable().optional(),
 });
+
+// === GTD Coach run summary ===
+
+export const CoachTouchedTaskSchema = z.object({
+  taskId: z.string(),
+  fields: z.array(z.string()),
+  assigneeChanged: z.boolean().optional(),
+  assignedTo: z.string().nullable().optional(),
+});
+
+export const CoachCommentSchema = z.object({
+  taskId: z.string(),
+  preview: z.string(),
+});
+
+export const CoachSummarySchema = z.object({
+  touchedTasks: z.array(CoachTouchedTaskSchema),
+  comments: z.array(CoachCommentSchema),
+  completedAt: z.coerce.date(),
+});
+export type CoachSummary = z.infer<typeof CoachSummarySchema>;
+
+export const CoachRunSchema = z.object({
+  id: z.string(),
+  agentId: z.string(),
+  agentName: z.string().nullable().optional(),
+  kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
+  status: z.enum(["pending", "running", "completed", "failed"]),
+  targetTaskId: z.string().nullable().optional(),
+  coachSummary: CoachSummarySchema.nullable().optional(),
+  unreviewedCount: z.number().optional(),
+  startedAt: z.coerce.date().nullable().optional(),
+  completedAt: z.coerce.date().nullable().optional(),
+  createdAt: z.coerce.date(),
+});
+export type CoachRun = z.infer<typeof CoachRunSchema>;
 
 export {
   MemoryTypeSchema,
