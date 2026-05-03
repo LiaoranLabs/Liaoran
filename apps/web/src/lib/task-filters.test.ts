@@ -1,6 +1,6 @@
-import type { Task } from "@liaoran/shared";
+import type { Task, TaskStatus } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
-import { applyFilters, groupOverdueVsToday } from "./task-filters";
+import { applyFilters, groupOverdueVsToday, EMPTY_USER_FILTER_STATE, parseFilters, serializeFilters } from "./task-filters";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -213,5 +213,78 @@ describe("groupOverdueVsToday", () => {
     const { overdue, today } = groupOverdueVsToday(tasks, now);
     expect(overdue).toHaveLength(0);
     expect(today).toHaveLength(0);
+  });
+});
+
+describe("serializeFilters / parseFilters", () => {
+  const knownProjectIds = new Set(["p1", "p2"]);
+  const defaults = { ...EMPTY_USER_FILTER_STATE, statuses: ["next", "in_progress"] as TaskStatus[] };
+
+  it("serialize: omits values equal to defaults", () => {
+    const params = serializeFilters(defaults, defaults, { knownProjectIds });
+    expect(params.toString()).toBe("");
+  });
+
+  it("serialize: writes non-default values", () => {
+    const state = {
+      ...defaults,
+      search: "foo",
+      priorities: ["high" as const, "urgent" as const],
+      projectIds: ["p1"],
+    };
+    const params = serializeFilters(state, defaults, { knownProjectIds });
+    expect(params.get("q")).toBe("foo");
+    expect(params.get("priority")).toBe("urgent,high");
+    expect(params.get("project")).toBe("p1");
+  });
+
+  it("serialize: writes status only when it differs from defaults (order-independent)", () => {
+    const reordered = { ...defaults, statuses: ["in_progress", "next"] as TaskStatus[] };
+    expect(serializeFilters(reordered, defaults, { knownProjectIds }).toString()).toBe("");
+    const different = { ...defaults, statuses: ["done"] as TaskStatus[] };
+    expect(serializeFilters(different, defaults, { knownProjectIds }).get("status")).toBe("done");
+  });
+
+  it("serialize: skips axes in hiddenAxes", () => {
+    const state = { ...defaults, projectIds: ["p1"] };
+    const params = serializeFilters(state, defaults, {
+      knownProjectIds,
+      hiddenAxes: ["project"],
+    });
+    expect(params.has("project")).toBe(false);
+  });
+
+  it("parse: reads q, status, priority, project, filter", () => {
+    const params = new URLSearchParams("q=foo&status=next,done&priority=urgent&project=p1,none&filter=high-priority");
+    const state = parseFilters(params, defaults, { knownProjectIds });
+    expect(state.search).toBe("foo");
+    expect(state.statuses.sort()).toEqual(["done", "next"]);
+    expect(state.priorities).toEqual(["urgent"]);
+    expect(state.projectIds.sort()).toEqual(["none", "p1"]);
+    expect(state.builtInFilterKey).toBe("high-priority");
+  });
+
+  it("parse: drops unknown status / priority / project tokens", () => {
+    const params = new URLSearchParams("status=banana,next&priority=cosmic&project=p1,p9");
+    const state = parseFilters(params, defaults, { knownProjectIds });
+    expect(state.statuses).toEqual(["next"]);
+    expect(state.priorities).toEqual([]);
+    expect(state.projectIds).toEqual(["p1"]);
+  });
+
+  it("parse: missing params fall back to defaults", () => {
+    const state = parseFilters(new URLSearchParams(""), defaults, { knownProjectIds });
+    expect(state.statuses).toEqual(defaults.statuses);
+    expect(state.priorities).toEqual([]);
+    expect(state.search).toBe("");
+  });
+
+  it("parse: respects hiddenAxes", () => {
+    const params = new URLSearchParams("project=p1");
+    const state = parseFilters(params, defaults, {
+      knownProjectIds,
+      hiddenAxes: ["project"],
+    });
+    expect(state.projectIds).toEqual([]);
   });
 });

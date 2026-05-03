@@ -1,7 +1,7 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 // FILTERS_BY_KEY and parseContexts originate in components/ today — moving them
 // to lib/ is deferred to a follow-up to keep this PR scoped.
-import { FILTERS_BY_KEY, type FilterKey } from "@/components/filters";
+import { FILTERS, FILTERS_BY_KEY, type FilterKey } from "@/components/filters";
 import { parseContexts } from "@/components/task-detail.helpers";
 
 export type Priority = NonNullable<Task["priority"]>;
@@ -171,4 +171,134 @@ export function groupOverdueVsToday(
     else if (due.getTime() < startTomorrow.getTime()) today.push(task);
   }
   return { overdue, today };
+}
+
+// ---------------------------------------------------------------------------
+// URL serialization / deserialization
+// ---------------------------------------------------------------------------
+
+const STATUS_VALUES: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+  "done",
+  "archived",
+];
+
+const PRIORITY_VALUES: Priority[] = ["urgent", "high", "medium", "low"];
+
+const KNOWN_FILTER_KEYS = new Set(FILTERS.map((f) => f.key));
+
+export interface SerializeOptions {
+  knownProjectIds: Set<string>;
+  hiddenAxes?: FilterAxis[];
+}
+
+function sameSet<T>(a: T[], b: T[]): boolean {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  for (const item of b) if (!setA.has(item)) return false;
+  return true;
+}
+
+export function serializeFilters(
+  state: UserFilterState,
+  defaults: UserFilterState,
+  options: SerializeOptions,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  const hidden = new Set(options.hiddenAxes ?? []);
+
+  if (!hidden.has("search") && state.search !== defaults.search && state.search !== "") {
+    params.set("q", state.search);
+  }
+  if (!hidden.has("status") && !sameSet(state.statuses, defaults.statuses)) {
+    if (state.statuses.length > 0) params.set("status", state.statuses.slice().sort().join(","));
+    else params.set("status", "");
+  }
+  if (!hidden.has("priority") && !sameSet(state.priorities, defaults.priorities)) {
+    if (state.priorities.length > 0) {
+      const ordered = state.priorities
+        .slice()
+        .sort((a, b) => PRIORITY_VALUES.indexOf(a) - PRIORITY_VALUES.indexOf(b));
+      params.set("priority", ordered.join(","));
+    }
+  }
+  if (!hidden.has("project") && !sameSet(state.projectIds, defaults.projectIds)) {
+    if (state.projectIds.length > 0) params.set("project", state.projectIds.slice().sort().join(","));
+  }
+  if (state.builtInFilterKey && state.builtInFilterKey !== defaults.builtInFilterKey) {
+    params.set("filter", state.builtInFilterKey);
+  }
+  // labelName / contextName are scoped via path on detail pages; FiltersPage
+  // owns its own chip state and does not need to round-trip them through URL.
+  return params;
+}
+
+export interface ParseOptions {
+  knownProjectIds: Set<string>;
+  hiddenAxes?: FilterAxis[];
+}
+
+function intoSet<T extends string>(raw: string | null, allowed: ReadonlySet<T>): T[] {
+  if (!raw) return [];
+  const seen = new Set<T>();
+  for (const tok of raw.split(",")) {
+    const trimmed = tok.trim() as T;
+    if (allowed.has(trimmed)) seen.add(trimmed);
+  }
+  return Array.from(seen);
+}
+
+export function parseFilters(
+  params: URLSearchParams,
+  defaults: UserFilterState,
+  options: ParseOptions,
+): UserFilterState {
+  const hidden = new Set(options.hiddenAxes ?? []);
+  const statusAllowed = new Set(STATUS_VALUES);
+  const priorityAllowed = new Set(PRIORITY_VALUES);
+
+  const search = !hidden.has("search") ? params.get("q") ?? defaults.search : defaults.search;
+
+  const statusRaw = !hidden.has("status") ? params.get("status") : null;
+  const statuses =
+    statusRaw === null
+      ? defaults.statuses
+      : statusRaw === ""
+        ? []
+        : intoSet<TaskStatus>(statusRaw, statusAllowed);
+
+  const priorityRaw = !hidden.has("priority") ? params.get("priority") : null;
+  const priorities =
+    priorityRaw === null
+      ? defaults.priorities
+      : intoSet<Priority>(priorityRaw, priorityAllowed);
+
+  const projectRaw = !hidden.has("project") ? params.get("project") : null;
+  const projectAllowed = new Set<string>(["none", ...options.knownProjectIds]);
+  const projectIds =
+    projectRaw === null
+      ? defaults.projectIds
+      : intoSet<string>(projectRaw, projectAllowed);
+
+  const filterRaw = params.get("filter");
+  const builtInFilterKey =
+    filterRaw && KNOWN_FILTER_KEYS.has(filterRaw as FilterKey)
+      ? (filterRaw as FilterKey)
+      : defaults.builtInFilterKey;
+
+  return {
+    search,
+    statuses,
+    priorities,
+    projectIds,
+    builtInFilterKey,
+    labelName: defaults.labelName,
+    contextName: defaults.contextName,
+  };
 }
