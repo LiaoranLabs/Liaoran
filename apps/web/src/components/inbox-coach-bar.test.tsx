@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
 import { InboxCoachBar } from "./inbox-coach-bar";
 import type { ReactNode } from "react";
 
@@ -31,7 +32,9 @@ function wrap(initialData: unknown) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(["coach", "inbox-last"], initialData);
   return ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={["/inbox"]}>{children}</MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
