@@ -1,5 +1,5 @@
 import type { Task } from "@liaoran/shared";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Archive,
   BookOpen,
@@ -140,6 +140,12 @@ export function TaskStateRow({
 
   const [waitingFor, setWaitingFor] = useState(task.blockerReason ?? "");
   const [waitingOpen, setWaitingOpen] = useState(false);
+
+  useEffect(() => {
+    if (!waitingOpen) {
+      setWaitingFor(task.blockerReason ?? "");
+    }
+  }, [task.blockerReason, waitingOpen]);
 
   function saveWaiting() {
     const text = waitingFor.trim();
