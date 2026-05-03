@@ -1,0 +1,191 @@
+import type { TaskStatus } from "@liaoran/shared";
+import { Search, X } from "lucide-react";
+import { useMemo } from "react";
+import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
+import {
+  type FilterAxis,
+  type Priority,
+  type UserFilterState,
+} from "@/lib/task-filters";
+import { DEFAULT_OPEN_STATUSES } from "@/hooks/use-task-filters";
+import type { TranslationKey } from "@/locales/schema";
+import { cn } from "@/lib/utils";
+import {
+  MultiCheckFilter,
+  hasSameItems,
+  summarizeSelection,
+  toggleSelected,
+  type MultiCheckOption,
+} from "./multi-check-filter";
+
+const STATUS_OPTIONS: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+  "done",
+  "archived",
+];
+
+const PRIORITY_OPTIONS: Priority[] = ["urgent", "high", "medium", "low"];
+
+export interface TaskFilterToolbarProps {
+  user: UserFilterState;
+  setSearch: (s: string) => void;
+  setStatuses: (s: TaskStatus[]) => void;
+  setPriorities: (p: Priority[]) => void;
+  setProjectIds: (p: string[]) => void;
+  isFiltered: boolean;
+  onClearAll: () => void;
+  hiddenAxes?: FilterAxis[];
+  projects: Array<{ id: string; name: string }>;
+  className?: string;
+}
+
+export function TaskFilterToolbar({
+  user,
+  setSearch,
+  setStatuses,
+  setPriorities,
+  setProjectIds,
+  isFiltered,
+  onClearAll,
+  hiddenAxes,
+  projects,
+  className,
+}: TaskFilterToolbarProps) {
+  const { t } = useI18n();
+  const hidden = new Set(hiddenAxes ?? []);
+
+  const isDefaultStatusFilter = hasSameItems(user.statuses, DEFAULT_OPEN_STATUSES);
+  const isAnyStatusFilter = user.statuses.length === 0;
+  const statusSummary = useMemo(() => {
+    if (isDefaultStatusFilter) return t("filters.statusDefault");
+    return summarizeSelection(
+      t("filters.statusAll"),
+      user.statuses.map((s) => t(`task.status.${s}` as TranslationKey)),
+    );
+  }, [isDefaultStatusFilter, user.statuses, t]);
+  const prioritySummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.priorityAll"),
+        user.priorities.map((p) => t(`task.priority.${p}` as TranslationKey)),
+      ),
+    [user.priorities, t],
+  );
+  const projectsById = useMemo(() => {
+    const m = new Map<string, { id: string; name: string }>();
+    for (const p of projects) m.set(p.id, p);
+    return m;
+  }, [projects]);
+  const projectSummary = useMemo(
+    () =>
+      summarizeSelection(
+        t("filters.projectAll"),
+        user.projectIds.map((id) =>
+          id === "none" ? t("filters.projectNone") : projectsById.get(id)?.name ?? id,
+        ),
+      ),
+    [user.projectIds, projectsById, t],
+  );
+
+  const statusOptions = useMemo<MultiCheckOption<TaskStatus>[]>(
+    () =>
+      STATUS_OPTIONS.map((s) => ({
+        value: s,
+        label: t(`task.status.${s}` as TranslationKey),
+      })),
+    [t],
+  );
+  const priorityOptions = useMemo<MultiCheckOption<Priority>[]>(
+    () =>
+      PRIORITY_OPTIONS.map((p) => ({
+        value: p,
+        label: t(`task.priority.${p}` as TranslationKey),
+      })),
+    [t],
+  );
+  const projectOptions = useMemo<MultiCheckOption<string>[]>(
+    () => [
+      { value: "none", label: t("filters.projectNone"), muted: true },
+      ...projects.map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [projects, t],
+  );
+
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 border-b border-border px-6 py-2",
+        className,
+      )}
+    >
+      {!hidden.has("search") && (
+        <div className="relative min-w-52 max-w-md flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={user.search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t("filters.searchPlaceholder")}
+            className="h-8 pl-8 text-sm"
+          />
+        </div>
+      )}
+      {!hidden.has("status") && (
+        <MultiCheckFilter
+          title={t("task.detail.status")}
+          summary={statusSummary}
+          actions={[
+            {
+              label: isAnyStatusFilter
+                ? t("filters.statusDefault")
+                : t("filters.statusAll"),
+              onClick: () =>
+                setStatuses(isAnyStatusFilter ? DEFAULT_OPEN_STATUSES : []),
+            },
+          ]}
+          options={statusOptions}
+          selected={user.statuses}
+          onToggle={(v) => setStatuses(toggleSelected(user.statuses, v))}
+        />
+      )}
+      {!hidden.has("priority") && (
+        <MultiCheckFilter
+          title={t("task.detail.priority")}
+          summary={prioritySummary}
+          emptyLabel={t("filters.priorityAll")}
+          options={priorityOptions}
+          selected={user.priorities}
+          onToggle={(v) => setPriorities(toggleSelected(user.priorities, v))}
+          onClear={() => setPriorities([])}
+        />
+      )}
+      {!hidden.has("project") && (
+        <MultiCheckFilter
+          title={t("task.detail.project")}
+          summary={projectSummary}
+          emptyLabel={t("filters.projectAll")}
+          options={projectOptions}
+          selected={user.projectIds}
+          onToggle={(v) => setProjectIds(toggleSelected(user.projectIds, v))}
+          onClear={() => setProjectIds([])}
+        />
+      )}
+      {isFiltered && (
+        <button
+          type="button"
+          onClick={onClearAll}
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <X className="h-3 w-3" />
+          {t("filters.clearAll")}
+        </button>
+      )}
+    </div>
+  );
+}
