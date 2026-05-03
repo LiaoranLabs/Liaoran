@@ -89,6 +89,8 @@ export const messageKeys = [
   "kanban.deleteSection",
   "kanban.deleteSectionConfirm",
   "kanban.dragSection",
+  "kanban.renameSection",
+  "kanban.renameSectionFailed",
 
   "projectFilters.searchPlaceholder",
   "projectFilters.assignee",
@@ -468,6 +470,10 @@ export const messageKeys = [
 
   "capture.placeholder",
   "capture.submit",
+
+  "project.view.kanban",
+  "project.view.list",
+  "project.list.empty",
 ] as const;
 
 export type TranslationKey = (typeof messageKeys)[number];

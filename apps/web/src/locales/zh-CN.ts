@@ -470,4 +470,8 @@ export const zhCN: TranslationDictionary = {
 
   "capture.placeholder": "想到了什么？",
   "capture.submit": "捕获",
+
+  "project.view.kanban": "看板",
+  "project.view.list": "列表",
+  "project.list.empty": "该项目没有匹配筛选条件的任务。",
 };

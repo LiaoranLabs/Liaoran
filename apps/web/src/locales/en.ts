@@ -80,6 +80,8 @@ export const en: TranslationDictionary = {
   "kanban.deleteSection": "Delete section",
   "kanban.deleteSectionConfirm": "Delete section \"{title}\"? Tasks in it will move to Unsorted.",
   "kanban.dragSection": "Drag to reorder",
+  "kanban.renameSection": "Rename section",
+  "kanban.renameSectionFailed": "Could not rename section.",
 
   "projectFilters.searchPlaceholder": "Search tasks…",
   "projectFilters.assignee": "Assignee",
@@ -468,4 +470,8 @@ export const en: TranslationDictionary = {
 
   "capture.placeholder": "What's on your mind?",
   "capture.submit": "Capture",
+
+  "project.view.kanban": "Board",
+  "project.view.list": "List",
+  "project.list.empty": "No tasks match these filters in this project.",
 };
