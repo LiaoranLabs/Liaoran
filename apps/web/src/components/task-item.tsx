@@ -1,8 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { Archive, Calendar, Check, Trash2 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
-import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useProjects } from "@/hooks/use-projects";
+import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
