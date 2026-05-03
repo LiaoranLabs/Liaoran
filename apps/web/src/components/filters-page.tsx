@@ -558,7 +558,7 @@ export function FiltersPage() {
                   className="h-3 w-3"
                   style={chipIconColorStyle(context.color)}
                 />
-                <span>@{context.name.replace(/^@+/, "")}</span>
+                <span>{context.name.replace(/^@+/, "")}</span>
                 <span className="text-muted-foreground/70">
                   {context.taskCount}
                 </span>
