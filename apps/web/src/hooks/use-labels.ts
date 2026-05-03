@@ -96,6 +96,29 @@ export function useDeleteLabel() {
   });
 }
 
+export function useRenameLabel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      oldName,
+      newName,
+    }: {
+      oldName: string;
+      newName: string;
+    }) =>
+      api.post<Label>(
+        `${labelPath(oldName)}/rename`,
+        { name: newName },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["labels"] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      qc.invalidateQueries({ queryKey: ["task-labels"] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
 export function useAddTaskLabel() {
   const qc = useQueryClient();
   return useMutation({
