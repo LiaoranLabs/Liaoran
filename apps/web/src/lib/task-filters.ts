@@ -44,6 +44,12 @@ export interface ApplyFiltersOptions {
   projectsById?: Map<string, { id: string; name: string }>;
 }
 
+function startOfDay(value: Date): Date {
+  const d = new Date(value);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 function endOfDay(value: Date): Date {
   const d = new Date(value);
   d.setHours(23, 59, 59, 999);
@@ -140,4 +146,29 @@ export function applyFilters(
     (task) =>
       matchesLockedScope(task, scope, now) && matchesUserFilters(task, user, options),
   );
+}
+
+export interface OverdueVsTodayBuckets {
+  overdue: Task[];
+  today: Task[];
+}
+
+export function groupOverdueVsToday(
+  tasks: Task[],
+  now: Date,
+): OverdueVsTodayBuckets {
+  const startToday = startOfDay(now);
+  const startTomorrow = new Date(startToday);
+  startTomorrow.setDate(startToday.getDate() + 1);
+
+  const overdue: Task[] = [];
+  const today: Task[] = [];
+  for (const task of tasks) {
+    if (task.status === "done" || task.status === "archived") continue;
+    if (!task.dueDate) continue;
+    const due = task.dueDate instanceof Date ? task.dueDate : new Date(task.dueDate);
+    if (due.getTime() < startToday.getTime()) overdue.push(task);
+    else if (due.getTime() < startTomorrow.getTime()) today.push(task);
+  }
+  return { overdue, today };
 }

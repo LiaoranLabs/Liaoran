@@ -1,6 +1,6 @@
 import type { Task } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
-import { applyFilters } from "./task-filters";
+import { applyFilters, groupOverdueVsToday } from "./task-filters";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -177,5 +177,41 @@ describe("applyFilters", () => {
       { projectsById },
     );
     expect(out.map((t) => t.id).sort()).toEqual(["ctx", "label", "proj", "title"]);
+  });
+});
+
+describe("groupOverdueVsToday", () => {
+  // Use local-time Date constructors so the test is timezone-independent.
+  // (UTC ISO strings would shift across midnight in non-UTC timezones —
+  // see Task 1's endOfToday test for the same pattern.)
+  const now = new Date(2026, 4, 3, 12); // May 3, noon, local
+
+  it("buckets tasks into overdue (before start-of-day) and today (before tomorrow start)", () => {
+    const tasks = [
+      makeTask({ id: "yesterday", dueDate: new Date(2026, 4, 2, 22) }),
+      makeTask({ id: "earlyToday", dueDate: new Date(2026, 4, 3, 5) }),
+      makeTask({ id: "lateToday", dueDate: new Date(2026, 4, 3, 20) }),
+      makeTask({ id: "tomorrow", dueDate: new Date(2026, 4, 4, 5) }),
+    ];
+    const { overdue, today } = groupOverdueVsToday(tasks, now);
+    expect(overdue.map((t) => t.id)).toEqual(["yesterday"]);
+    expect(today.map((t) => t.id).sort()).toEqual(["earlyToday", "lateToday"]);
+  });
+
+  it("excludes tasks with no due date", () => {
+    const tasks = [makeTask({ id: "noDate", dueDate: null })];
+    const { overdue, today } = groupOverdueVsToday(tasks, now);
+    expect(overdue).toHaveLength(0);
+    expect(today).toHaveLength(0);
+  });
+
+  it("excludes done and archived tasks regardless of due date", () => {
+    const tasks = [
+      makeTask({ id: "done", status: "done", dueDate: new Date(2026, 4, 3, 10) }),
+      makeTask({ id: "archived", status: "archived", dueDate: new Date(2026, 4, 3, 10) }),
+    ];
+    const { overdue, today } = groupOverdueVsToday(tasks, now);
+    expect(overdue).toHaveLength(0);
+    expect(today).toHaveLength(0);
   });
 });
