@@ -79,4 +79,10 @@ export default defineConfig({
       },
     },
   },
+  // @ts-expect-error vitest config — not in vite's type but picked up by vitest
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test-setup.ts"],
+    globals: true,
+  },
 });
