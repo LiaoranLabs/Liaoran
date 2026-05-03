@@ -496,7 +496,11 @@ export function FiltersPage() {
             >
               <Tag
                 className="h-3 w-3"
-                style={label.color ? { color: label.color } : undefined}
+                style={
+                  label.color?.startsWith("#")
+                    ? { color: label.color }
+                    : undefined
+                }
               />
               <span>{label.name}</span>
               <span className="text-muted-foreground/70">{label.taskCount}</span>
@@ -552,7 +556,11 @@ export function FiltersPage() {
               >
                 <AtSign
                   className="h-3 w-3"
-                  style={context.color ? { color: context.color } : undefined}
+                  style={
+                    context.color?.startsWith("#")
+                      ? { color: context.color }
+                      : undefined
+                  }
                 />
                 <span>@{context.name.replace(/^@+/, "")}</span>
                 <span className="text-muted-foreground/70">
