@@ -53,10 +53,11 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
-  const tasksKey = ["tasks", { status: undefined, projectId }];
-  // The hook uses queryKey: ["tasks", filter ?? {}] — the actual key for
-  // useTasks({projectId}) is ["tasks", { projectId }]. Match it exactly.
-  const taskQueryKey = ["tasks", { projectId }];
+  // Cache key must match the parent's useTasks() call. ProjectDetailPage
+  // fetches with { projectId, includeArchived: true } so the toolbar's Status
+  // filter can opt archived tasks in client-side. DnD optimistic updates
+  // write to this same key.
+  const taskQueryKey = ["tasks", { projectId, includeArchived: true }];
   const sectionQueryKey = ["sections", { projectId }];
 
   const columns = useMemo<KanbanColumnData[]>(() => {
@@ -266,10 +267,6 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
     setSectionDraft("");
     setAddingSection(false);
   }
-
-  // Suppress an unused `tasksKey` lint while keeping the comment for future
-  // readers about the actual react-query key shape.
-  void tasksKey;
 
   return (
     <div className="flex h-full flex-col">
