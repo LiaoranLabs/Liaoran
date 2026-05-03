@@ -243,6 +243,11 @@ export const en: TranslationDictionary = {
   "inbox.coach.cta": "Clarify inbox",
   "inbox.coach.starting": "Starting…",
 
+  "labels.rename.title": "Rename",
+  "labels.rename.placeholder": "Name",
+  "labels.rename.conflict": "A label with that name already exists.",
+  "labels.rename.action": "Rename",
+
   "today.title": "Today",
   "today.overdue": "Overdue",
   "today.today": "Today",

@@ -247,6 +247,11 @@ export const messageKeys = [
   "inbox.coach.cta",
   "inbox.coach.starting",
 
+  "labels.rename.title",
+  "labels.rename.placeholder",
+  "labels.rename.conflict",
+  "labels.rename.action",
+
   "today.title",
   "today.overdue",
   "today.today",

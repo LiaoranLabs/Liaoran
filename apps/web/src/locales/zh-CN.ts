@@ -243,6 +243,11 @@ export const zhCN: TranslationDictionary = {
   "inbox.coach.cta": "澄清收件箱",
   "inbox.coach.starting": "启动中…",
 
+  "labels.rename.title": "重命名",
+  "labels.rename.placeholder": "名称",
+  "labels.rename.conflict": "已经存在同名标签。",
+  "labels.rename.action": "重命名",
+
   "today.title": "今天",
   "today.overdue": "已逾期",
   "today.today": "今天",
