@@ -4,6 +4,7 @@ import {
   CalendarOff,
   Flame,
   Play,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { TranslationKey } from "@/locales/schema";
@@ -12,7 +13,8 @@ export type FilterKey =
   | "high-priority"
   | "in-progress"
   | "blocked"
-  | "no-date";
+  | "no-date"
+  | "coach-review";
 
 export interface FilterDef {
   key: FilterKey;
@@ -50,6 +52,16 @@ export const FILTERS: readonly FilterDef[] = [
     labelKey: "filters.noDate",
     icon: CalendarOff,
     match: (t) => isOpen(t) && !t.dueDate,
+  },
+  {
+    key: "coach-review",
+    labelKey: "filters.coachReview",
+    icon: Sparkles,
+    match: (t) =>
+      !!t.coachLastRunId &&
+      (!t.coachReviewedAt ||
+        (!!t.coachLastTouchedAt &&
+          new Date(t.coachLastTouchedAt) > new Date(t.coachReviewedAt))),
   },
 ];
 

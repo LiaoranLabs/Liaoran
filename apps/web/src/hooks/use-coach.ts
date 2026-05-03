@@ -75,3 +75,14 @@ export function useAckCoachReview() {
     },
   });
 }
+
+export function useCoachReviewCount() {
+  return useQuery<number>({
+    queryKey: ["coach", "review-count"],
+    queryFn: async () => {
+      const res = await api.get<{ count: number }>("/coach-review/count");
+      return res?.count ?? 0;
+    },
+    refetchInterval: 5000,
+  });
+}

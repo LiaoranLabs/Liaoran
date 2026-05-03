@@ -1,4 +1,5 @@
-import { Sparkles, Loader2, ArrowRight, Eye } from "lucide-react";
+import { Sparkles, Loader2, ArrowRight, ListChecks } from "lucide-react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useProcessInbox } from "@/hooks/use-tasks";
 import { useLastInboxCoachRun } from "@/hooks/use-coach";
@@ -26,6 +27,7 @@ function interp(template: string, vars: Record<string, string | number>): string
 
 export function InboxCoachBar() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
   const { data: lastRun } = useLastInboxCoachRun();
@@ -106,11 +108,13 @@ export function InboxCoachBar() {
           <Button
             type="button"
             size="sm"
-            variant="ghost"
-            onClick={() => openAgentTerminal(lastRun.id)}
+            variant="default"
+            onClick={() => navigate("/filters?filter=coach-review")}
           >
-            <Eye className="mr-1 h-3 w-3" />
-            {t("inbox.coach.done.viewSummary")}
+            <ListChecks className="mr-1 h-3 w-3" />
+            {interp(t("inbox.coach.done.reviewCta"), {
+              count: lastRun.unreviewedCount ?? 0,
+            })}
           </Button>
           <Button
             type="button"

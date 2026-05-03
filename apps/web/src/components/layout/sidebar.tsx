@@ -26,7 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents } from "@/hooks/use-agents";
-import { useLastInboxCoachRun } from "@/hooks/use-coach";
+import { useCoachReviewCount } from "@/hooks/use-coach";
 import { useProjects } from "@/hooks/use-projects";
 import {
   useOpenWorkspaceDir,
@@ -40,6 +40,10 @@ const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_DEFAULT_WIDTH = 280;
 const SIDEBAR_WIDTH_STORAGE_KEY = "liaoran-sidebar-width";
+
+function interpCount(template: string, count: number): string {
+  return template.replace(/\{count\}/g, String(count));
+}
 
 function clampSidebarWidth(width: number) {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
@@ -236,8 +240,7 @@ export function Sidebar() {
     });
   }
 
-  const { data: inboxCoachRun } = useLastInboxCoachRun();
-  const inboxDot = !!inboxCoachRun && (inboxCoachRun.unreviewedCount ?? 0) > 0;
+  const { data: coachReviewCount = 0 } = useCoachReviewCount();
 
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
@@ -314,11 +317,16 @@ export function Sidebar() {
                 >
                   <Icon className="h-4 w-4" />
                   <span className="flex-1">{item.label}</span>
-                  {item.to === "/inbox" && inboxDot && (
+                  {item.to === "/filters" && coachReviewCount > 0 && (
                     <span
-                      aria-hidden
-                      className="h-1.5 w-1.5 rounded-full bg-emerald-400"
-                    />
+                      aria-label={interpCount(
+                        t("sidebar.filters.reviewBadgeAria"),
+                        coachReviewCount,
+                      )}
+                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold leading-4 text-emerald-300"
+                    >
+                      {coachReviewCount}
+                    </span>
                   )}
                   {item.to === "/inbox" && (
                     <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">

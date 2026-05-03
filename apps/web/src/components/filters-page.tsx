@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { AtSign, ChevronDown, Pencil, Search, Tag, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { LabelRenamePopover } from "./label-rename-popover";
 import { TaskDetailDialog } from "./task-detail-dialog";
 import { FILTERS, type FilterKey } from "./filters";
@@ -195,13 +196,32 @@ function MultiCheckFilter<T extends string>({
 
 export function FiltersPage() {
   const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialFilterParam = searchParams.get("filter");
+  const initialFilterKey = FILTERS.find((f) => f.key === initialFilterParam)
+    ? (initialFilterParam as FilterKey)
+    : null;
+
   const [search, setSearch] = useState("");
-  const [statuses, setStatuses] = useState<TaskStatus[]>(() => [
-    ...DEFAULT_STATUS_FILTER,
-  ]);
+  // When deep-linked to coach-review, drop the default open-statuses guard so
+  // archived/done tasks the coach touched are visible too.
+  const [statuses, setStatuses] = useState<TaskStatus[]>(() =>
+    initialFilterKey === "coach-review" ? [] : [...DEFAULT_STATUS_FILTER],
+  );
   const [priorities, setPriorities] = useState<PriorityOption[]>([]);
   const [projectIds, setProjectIds] = useState<string[]>([]);
-  const [filterKey, setFilterKey] = useState<FilterKey | null>(null);
+  const [filterKey, setFilterKey] = useState<FilterKey | null>(initialFilterKey);
+
+  // Strip the URL param after picking it up so refreshes / back-navigation
+  // don't keep re-imposing the deeplinked filter.
+  useEffect(() => {
+    if (initialFilterParam) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("filter");
+      setSearchParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [labelName, setLabelName] = useState<string | null>(null);
   const [contextName, setContextName] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<{
