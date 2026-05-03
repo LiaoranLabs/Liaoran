@@ -19,6 +19,7 @@ import { resetPostHog } from "@/lib/posthog";
 import { AlertTriangle, Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
+import { CoachBell } from "@/components/coach-bell";
 
 export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean }) {
   const { data: session } = useSession();
@@ -60,6 +61,7 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+        <CoachBell />
         <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} className={sandboxDisabled ? "text-red-200 hover:bg-red-950/60 hover:text-white" : undefined} asChild>
           <Link to="/settings">
             <Settings className="h-4 w-4" />
