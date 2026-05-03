@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { Archive, Check, Trash2 } from "lucide-react";
+import { Archive, Calendar, Check, Trash2 } from "lucide-react";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -44,6 +44,30 @@ function parseJsonArray(value: unknown): string[] {
   }
 }
 
+function formatDueDate(value: Task["dueDate"]): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function dueDateTone(value: Task["dueDate"]): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const diffMs = d.getTime() - startOfToday.getTime();
+  const diffDays = diffMs / 86_400_000;
+  if (diffDays < 0) return "text-red-400";
+  if (diffDays < 1) return "text-amber-400";
+  if (diffDays < 7) return "text-foreground";
+  return "text-muted-foreground";
+}
+
 export function TaskItem({ task }: { task: Task }) {
   const { t } = useI18n();
   const update = useUpdateTask();
@@ -56,6 +80,9 @@ export function TaskItem({ task }: { task: Task }) {
   const statusTone = STATUS_TONE[status];
   const isDone = status === "done";
   const isArchived = status === "archived";
+  const dueLabel = formatDueDate(task.dueDate);
+  const dueTone = dueDateTone(task.dueDate);
+  const hasSubLine = contexts.length > 0;
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -109,21 +136,35 @@ export function TaskItem({ task }: { task: Task }) {
         {currentLabelKey ? t(currentLabelKey) : task.status}
       </span>
       <div className="flex-1 min-w-0 text-left">
-        <div className="flex items-center gap-2 text-sm font-medium">
+        <div className="flex items-center gap-2 text-sm">
           <span
             className={cn(
-              "truncate",
+              "min-w-0 flex-1 truncate font-medium",
               isDone &&
                 "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
             )}
           >
             {task.title}
           </span>
+          {dueLabel && (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 text-xs",
+                dueTone,
+              )}
+            >
+              <Calendar className="h-3 w-3" />
+              {dueLabel}
+            </span>
+          )}
         </div>
-        {contexts.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
+        {hasSubLine && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
             {contexts.map((c) => (
-              <span key={c} className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-400">
+              <span
+                key={c}
+                className="rounded bg-blue-500/10 px-1.5 py-0.5 text-blue-400"
+              >
                 {c}
               </span>
             ))}
