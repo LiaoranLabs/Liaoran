@@ -142,29 +142,45 @@ describe("applyFilters", () => {
   });
 
   it("applies lockedScope.labelName by matching task.labels[].name", () => {
+    const labelEpoch = new Date("2026-01-01T00:00:00Z");
     const tasks = [
-      makeTask({ id: "a", labels: [{ id: "1", name: "work", color: null }] }),
-      makeTask({ id: "b", labels: [{ id: "2", name: "home", color: null }] }),
+      makeTask({
+        id: "a",
+        labels: [
+          { name: "work", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
+      makeTask({
+        id: "b",
+        labels: [
+          { name: "home", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
     ];
     const out = applyFilters(tasks, { labelName: "work" }, {}, now);
     expect(out.map((t) => t.id)).toEqual(["a"]);
   });
 
   it("applies lockedScope.contextName by matching parsed contexts", () => {
-    // contexts is JSON-stringified array per existing convention.
     const tasks = [
-      makeTask({ id: "a", contexts: JSON.stringify(["@home"]) }),
-      makeTask({ id: "b", contexts: JSON.stringify(["@office"]) }),
+      makeTask({ id: "a", contexts: ["@home"] }),
+      makeTask({ id: "b", contexts: ["@office"] }),
     ];
     const out = applyFilters(tasks, { contextName: "@home" }, {}, now);
     expect(out.map((t) => t.id)).toEqual(["a"]);
   });
 
   it("user search matches title, project name (via supplied projectsById), label, or context", () => {
+    const labelEpoch = new Date("2026-01-01T00:00:00Z");
     const tasks = [
       makeTask({ id: "title", title: "Foo bar" }),
-      makeTask({ id: "label", labels: [{ id: "1", name: "foobar", color: null }] }),
-      makeTask({ id: "ctx", contexts: JSON.stringify(["@foobar"]) }),
+      makeTask({
+        id: "label",
+        labels: [
+          { name: "foobar", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
+      makeTask({ id: "ctx", contexts: ["@foobar"] }),
       makeTask({ id: "proj", projectId: "p1", title: "unrelated" }),
       makeTask({ id: "none", title: "unrelated" }),
     ];
