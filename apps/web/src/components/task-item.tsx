@@ -225,7 +225,7 @@ export function TaskItem({ task }: { task: Task }) {
       </button>
       <span
         className={cn(
-          "mt-0.5 flex w-24 shrink-0 items-center justify-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium",
+          "flex w-24 shrink-0 items-center justify-center self-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium",
           statusTone ?? "border-border bg-muted/40 text-muted-foreground",
         )}
       >
