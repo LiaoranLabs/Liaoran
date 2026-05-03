@@ -433,6 +433,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.newLabelPlaceholder": "标签名称",
   "task.detail.blockedBy": "被以下任务阻塞",
   "task.detail.blocks": "阻塞以下任务",
+  "task.detail.coach.banner": "教练 · 更新于 {time} · {count} 个字段",
+  "task.detail.coach.viewRun": "查看运行",
 
   "capture.placeholder": "想到了什么？",
   "capture.submit": "捕获",

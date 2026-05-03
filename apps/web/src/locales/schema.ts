@@ -436,6 +436,8 @@ export const messageKeys = [
   "task.detail.newLabelPlaceholder",
   "task.detail.blockedBy",
   "task.detail.blocks",
+  "task.detail.coach.banner",
+  "task.detail.coach.viewRun",
 
   "capture.placeholder",
   "capture.submit",

@@ -433,6 +433,8 @@ export const en: TranslationDictionary = {
   "task.detail.newLabelPlaceholder": "Label name",
   "task.detail.blockedBy": "Blocked by",
   "task.detail.blocks": "Blocks",
+  "task.detail.coach.banner": "COACH · Updated {time} · {count} fields",
+  "task.detail.coach.viewRun": "view run",
 
   "capture.placeholder": "What's on your mind?",
   "capture.submit": "Capture",
