@@ -87,7 +87,7 @@ export function LabelRenamePopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="w-64 p-3">
+      <PopoverContent align="start" className="w-72 p-3">
         <label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("labels.rename.title")}
         </label>

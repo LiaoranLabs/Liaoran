@@ -248,7 +248,7 @@ export const en: TranslationDictionary = {
   "labels.rename.conflict": "A label with that name already exists.",
   "labels.rename.action": "Rename",
   "labels.delete.action": "Delete",
-  "labels.delete.confirm": "Click again to confirm",
+  "labels.delete.confirm": "Confirm",
 
   "today.title": "Today",
   "today.overdue": "Overdue",

@@ -248,7 +248,7 @@ export const zhCN: TranslationDictionary = {
   "labels.rename.conflict": "已经存在同名标签。",
   "labels.rename.action": "重命名",
   "labels.delete.action": "删除",
-  "labels.delete.confirm": "再次点击以确认",
+  "labels.delete.confirm": "确认",
 
   "today.title": "今天",
   "today.overdue": "已逾期",
