@@ -316,7 +316,7 @@ export function TaskItem({
           {dueLabel && (
             <span
               className={cn(
-                "inline-flex shrink-0 items-center gap-1 text-xs",
+                "inline-flex shrink-0 items-center gap-1 text-xs leading-none",
                 dueTone,
               )}
             >
