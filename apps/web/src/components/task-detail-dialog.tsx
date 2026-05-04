@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Loader2,
+  Pencil,
   Play,
   Plus,
   Send,
@@ -487,9 +488,23 @@ function TaskDescriptionField({
     setEditing(false);
   }
 
+  const hasDescription = !!task.description?.trim();
+
   return (
     <section className="rounded-xl border border-border bg-card/30 p-4">
-      <SectionHeader title={t("task.detail.description")} />
+      <SectionHeader title={t("task.detail.description")}>
+        {!editing && hasDescription && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            aria-label={t("common.edit")}
+          >
+            <Pencil className="h-3 w-3" />
+            {t("common.edit")}
+          </button>
+        )}
+      </SectionHeader>
       {editing ? (
         <div className="flex flex-col gap-2">
           <Textarea
@@ -497,6 +512,7 @@ function TaskDescriptionField({
             onChange={(e) => setValue(e.target.value)}
             placeholder={t("task.detail.descriptionPlaceholder")}
             rows={6}
+            autoFocus
           />
           <div className="flex gap-2">
             <Button size="sm" onClick={save}>
@@ -514,23 +530,28 @@ function TaskDescriptionField({
             </Button>
           </div>
         </div>
-      ) : (
-        <div
-          onClick={() => setEditing(true)}
-          className="min-h-28 cursor-text rounded-lg border border-border bg-background/70 p-4 text-sm leading-6 hover:bg-accent/30"
-        >
-          {task.description ? (
-            <MarkdownViewer
-              content={task.description}
-              className="break-words"
-              compact
-            />
-          ) : (
-            <p className="text-muted-foreground">
-              {t("task.detail.noDescription")}
-            </p>
-          )}
+      ) : hasDescription ? (
+        // Read-only render: text is selectable, links are clickable, no
+        // accidental edit-mode flips. Use the pencil affordance above
+        // to edit.
+        <div className="min-h-12 rounded-lg border border-border bg-background/70 p-4 text-sm leading-6">
+          <MarkdownViewer
+            content={task.description ?? ""}
+            className="break-words"
+            compact
+          />
         </div>
+      ) : (
+        // Empty placeholder — single click is the only meaningful gesture
+        // here, so click-to-edit is fine.
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="flex min-h-12 w-full items-center gap-2 rounded-lg border border-dashed border-border bg-background/40 px-4 py-3 text-left text-sm text-muted-foreground hover:bg-accent/30"
+        >
+          <Plus className="h-3 w-3" />
+          {t("task.detail.noDescription")}
+        </button>
       )}
     </section>
   );
