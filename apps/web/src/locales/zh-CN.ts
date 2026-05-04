@@ -359,6 +359,7 @@ export const zhCN: TranslationDictionary = {
 
   "task.delete": "删除",
   "task.archive": "归档",
+  "task.coach.openTerminal": "打开代理终端",
   "task.markDone": "标记完成",
   "task.markUndone": "取消完成",
   "task.statusChanged": "状态已更新",

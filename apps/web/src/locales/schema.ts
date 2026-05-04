@@ -342,6 +342,7 @@ export const messageKeys = [
 
   "task.delete",
   "task.archive",
+  "task.coach.openTerminal",
   "task.markDone",
   "task.markUndone",
   "task.statusChanged",

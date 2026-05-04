@@ -8,6 +8,7 @@ import {
   ChevronUp,
   ChevronsUp,
   Minus,
+  Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -128,6 +129,7 @@ export function TaskItem({ task }: { task: Task }) {
   const update = useUpdateTask();
   const del = useDeleteTask();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
   const contexts = parseJsonArray(task.contexts);
   const checklist = parseChecklist(task.checklist);
@@ -332,6 +334,21 @@ export function TaskItem({ task }: { task: Task }) {
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
           @{assignee.name}
         </span>
+      )}
+      {task.coachLastRunId && (
+        <button
+          onClick={(e) => {
+            stop(e);
+            if (task.coachLastRunId) {
+              openAgentTerminal(task.coachLastRunId);
+            }
+          }}
+          className="text-muted-foreground hover:text-foreground"
+          title={t("task.coach.openTerminal")}
+          aria-label={t("task.coach.openTerminal")}
+        >
+          <Terminal className="h-4 w-4" />
+        </button>
       )}
       <button
         onClick={(e) => {

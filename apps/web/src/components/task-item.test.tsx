@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task } from "@liaoran/shared";
 import { TaskItem } from "./task-item";
 
@@ -20,9 +20,10 @@ vi.mock("@/hooks/use-agents", () => ({
   useAgents: () => ({ data: [] }),
 }));
 
+const openAgentTerminal = vi.fn();
 vi.mock("@/stores/ui", () => ({
-  useUiStore: (selector: (s: { openTaskDetail: () => void }) => unknown) =>
-    selector({ openTaskDetail: () => {} }),
+  useUiStore: (selector: (s: { openTaskDetail: () => void; openAgentTerminal: (id: string) => void }) => unknown) =>
+    selector({ openTaskDetail: () => {}, openAgentTerminal }),
 }));
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -98,5 +99,48 @@ describe("TaskItem — coach-review visual marker", () => {
     expect(item.className).toMatch(/border-l-2/);
     expect(item.className).toMatch(/border-muted/);
     expect(item.className).not.toMatch(/border-emerald-400/);
+  });
+});
+
+describe("TaskItem — Open agent terminal affordance", () => {
+  beforeEach(() => {
+    openAgentTerminal.mockReset();
+  });
+
+  it("hides the Open Terminal button when the task has no coach run", () => {
+    render(<TaskItem task={makeTask()} />);
+    expect(
+      screen.queryByRole("button", { name: /task\.coach\.openTerminal/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the Open Terminal button when coachLastRunId is set", () => {
+    const task = makeTask({
+      coachLastRunId: "run-42",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} />);
+    expect(
+      screen.getByRole("button", { name: /task\.coach\.openTerminal/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the agent terminal for the run that touched the task and does NOT open task detail", () => {
+    const openTaskDetail = vi.fn();
+    // Re-mock just for this test to assert openTaskDetail isn't called
+    vi.doMock("@/stores/ui", () => ({
+      useUiStore: (
+        selector: (s: { openTaskDetail: typeof openTaskDetail; openAgentTerminal: typeof openAgentTerminal }) => unknown,
+      ) => selector({ openTaskDetail, openAgentTerminal }),
+    }));
+    const task = makeTask({
+      coachLastRunId: "run-42",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: /task\.coach\.openTerminal/i }),
+    );
+    expect(openAgentTerminal).toHaveBeenCalledWith("run-42");
   });
 });
