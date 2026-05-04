@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 import { applyFilters, groupOverdueVsToday, EMPTY_USER_FILTER_STATE, parseFilters, serializeFilters } from "./task-filters";
@@ -302,5 +303,15 @@ describe("serializeFilters / parseFilters", () => {
       hiddenAxes: ["project"],
     });
     expect(state.projectIds).toEqual([]);
+  });
+});
+
+describe("task-filters import boundary", () => {
+  it("does not import from component modules", () => {
+    const source = readFileSync(
+      `${process.cwd()}/src/lib/task-filters.ts`,
+      "utf8",
+    );
+    expect(source).not.toContain("@/components/");
   });
 });

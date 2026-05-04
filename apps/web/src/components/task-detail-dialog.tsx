@@ -56,6 +56,7 @@ import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
+import { parseContexts } from "@/lib/task-contexts";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -63,7 +64,6 @@ import {
   cancelChecklistItemEdit,
   findGtdCoachAgent,
   isGtdCoachAgent,
-  parseContexts,
   parseChecklist,
   startChecklistItemEdit,
   syncChecklistItemEdit,

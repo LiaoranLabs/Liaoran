@@ -1,8 +1,10 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-// FILTERS_BY_KEY and parseContexts originate in components/ today — moving them
-// to lib/ is deferred to a follow-up to keep this PR scoped.
-import { FILTERS, FILTERS_BY_KEY, type FilterKey } from "@/components/filters";
-import { parseContexts } from "@/components/task-detail.helpers";
+import {
+  FILTERS_BY_KEY,
+  isKnownFilterKey,
+  type FilterKey,
+} from "@/lib/task-filter-defs";
+import { parseContexts } from "@/lib/task-contexts";
 
 export type Priority = NonNullable<Task["priority"]>;
 
@@ -215,8 +217,6 @@ const STATUS_VALUES: TaskStatus[] = [
 
 const PRIORITY_VALUES: Priority[] = ["urgent", "high", "medium", "low"];
 
-const KNOWN_FILTER_KEYS = new Set(FILTERS.map((f) => f.key));
-
 export interface SerializeOptions {
   knownProjectIds: Set<string>;
   hiddenAxes?: FilterAxis[];
@@ -326,8 +326,8 @@ export function parseFilters(
 
   const filterRaw = params.get("filter");
   const builtInFilterKey =
-    filterRaw && KNOWN_FILTER_KEYS.has(filterRaw as FilterKey)
-      ? (filterRaw as FilterKey)
+    filterRaw && isKnownFilterKey(filterRaw)
+      ? filterRaw
       : defaults.builtInFilterKey;
 
   const labelRaw = !hidden.has("label") ? params.get("label") : null;

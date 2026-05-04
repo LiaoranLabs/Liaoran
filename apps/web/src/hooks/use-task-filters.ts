@@ -1,7 +1,7 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { type FilterKey } from "@/components/filters";
+import type { FilterKey } from "@/lib/task-filter-defs";
 import {
   applyFilters,
   EMPTY_USER_FILTER_STATE,

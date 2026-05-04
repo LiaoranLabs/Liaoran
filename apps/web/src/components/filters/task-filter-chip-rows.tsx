@@ -1,10 +1,11 @@
 import type { Task } from "@liaoran/shared";
 import { AtSign, Tag } from "lucide-react";
 import { useMemo } from "react";
-import { FILTERS, type FilterKey } from "@/components/filters";
+import { FILTERS } from "@/components/filters";
 import type { UseTaskFiltersResult } from "@/hooks/use-task-filters";
+import { isKnownFilterKey, type FilterKey } from "@/lib/task-filter-defs";
+import { parseContexts } from "@/lib/task-contexts";
 import { useI18n } from "@/lib/i18n";
-import { parseContexts } from "@/components/task-detail.helpers";
 import type { TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type FilterChipKind = "label" | "context";
@@ -90,8 +91,8 @@ export function taskFacetBuiltInCounts(
 ): Partial<Record<FilterKey, number>> {
   const counts: Partial<Record<FilterKey, number>> = {};
   for (const item of facets?.builtIn ?? []) {
-    if (FILTERS.some((filter) => filter.key === item.value)) {
-      counts[item.value as FilterKey] = item.count;
+    if (isKnownFilterKey(item.value)) {
+      counts[item.value] = item.count;
     }
   }
   return counts;
