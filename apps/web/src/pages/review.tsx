@@ -35,6 +35,7 @@ const UPCOMING_DAYS = 7;
 const WIN_LOOKBACK_DAYS = 7;
 const ROW_PREVIEW_LIMIT = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const REVIEW_OVERDUE_THRESHOLD_MS = 7 * DAY_MS;
 
 type Severity = "danger" | "warn" | "neutral" | "good";
 
@@ -572,9 +573,8 @@ export default function ReviewPage() {
   // user is nudged to review again.
   const recentlyReviewed =
     lastReviewedAt !== null &&
-    now.getTime() - lastReviewedAt.getTime() < 7 * DAY_MS;
+    now.getTime() - lastReviewedAt.getTime() <= REVIEW_OVERDUE_THRESHOLD_MS;
 
-  const REVIEW_OVERDUE_THRESHOLD_MS = 7 * DAY_MS;
   const isOverdue =
     lastReviewedAt !== null &&
     now.getTime() - lastReviewedAt.getTime() > REVIEW_OVERDUE_THRESHOLD_MS;
