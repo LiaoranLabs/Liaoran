@@ -62,7 +62,7 @@ export function QuickAddBar() {
       <button
         type="submit"
         disabled={capture.isPending || !value.trim()}
-        className="rounded bg-primary px-2 py-1 text-xs text-primary-foreground disabled:opacity-50"
+        className="rounded bg-emerald-600 px-2 py-1 text-xs text-white hover:bg-emerald-600/90 disabled:opacity-50"
       >
         {t("capture.submit")}
       </button>
