@@ -478,7 +478,7 @@ export const LiaoranRunSchema = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string().nullable().optional(),
-  kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
+  kind: z.enum(["gtd-inbox", "gtd-task-triage", "gtd-review"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
   // Wire-format field — matches DB column agent_tasks.liaoran_summary.
