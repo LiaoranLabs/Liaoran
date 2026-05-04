@@ -57,6 +57,7 @@ import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import { parseContexts } from "@/lib/task-contexts";
+import { isCoachReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -917,17 +918,13 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
   );
 }
 
-function TaskCoachBanner({ task }: { task: Task }) {
+export function TaskCoachBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const ack = useAckCoachReview();
   const { data: run } = useCoachRun(task.coachLastRunId ?? null);
 
-  const unreviewed =
-    !!task.coachLastRunId &&
-    (!task.coachReviewedAt ||
-      (task.coachLastTouchedAt &&
-        new Date(task.coachLastTouchedAt) > new Date(task.coachReviewedAt)));
+  const unreviewed = isCoachReviewTask(task);
 
   useEffect(() => {
     if (unreviewed) ack.mutate(task.id);

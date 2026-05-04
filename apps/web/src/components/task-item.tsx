@@ -16,6 +16,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
+import { isCoachReviewTask } from "@/lib/task-filter-defs";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -157,11 +158,7 @@ export function TaskItem({ task }: { task: Task }) {
     checklistTotal > 0 ||
     labels.length > 0;
 
-  const coachUnreviewed =
-    !!task.coachLastRunId &&
-    (!task.coachReviewedAt ||
-      (task.coachLastTouchedAt &&
-        new Date(task.coachLastTouchedAt) > new Date(task.coachReviewedAt)));
+  const coachUnreviewed = isCoachReviewTask(task);
 
   const coachReviewedSameRun =
     !!task.coachLastRunId &&

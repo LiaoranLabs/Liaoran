@@ -1,0 +1,127 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { Task } from "@liaoran/shared";
+
+vi.mock("@/lib/i18n", () => ({
+  useI18n: () => ({
+    t: (key: string) => key,
+  }),
+}));
+
+vi.mock("@/stores/ui", () => ({
+  useUiStore: (selector: (s: { openAgentTerminal: () => void }) => unknown) =>
+    selector({ openAgentTerminal: () => {} }),
+}));
+
+const ackMutate = vi.fn();
+vi.mock("@/hooks/use-coach", () => ({
+  useAckCoachReview: () => ({ mutate: ackMutate }),
+  useCoachRun: () => ({
+    data: {
+      id: "run-1",
+      coachSummary: {
+        touchedTasks: [{ taskId: "t1", fields: ["status", "projectId"] }],
+      },
+    },
+  }),
+}));
+
+// task-detail-dialog imports many other hooks at module load. Mock them
+// stub-style so the import succeeds; the regression test only renders
+// TaskCoachBanner, which uses only the mocks above.
+vi.mock("@/hooks/use-tasks", () => ({
+  useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
+  useDeleteTask: () => ({ mutate: vi.fn() }),
+  useArchiveTask: () => ({ mutate: vi.fn() }),
+  useCaptureTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+vi.mock("@/hooks/use-agents", () => ({
+  useAgents: () => ({ data: [] }),
+  useCreateAgent: () => ({ mutateAsync: vi.fn() }),
+  useUpdateAgent: () => ({ mutateAsync: vi.fn() }),
+  useDispatchAgent: () => ({ mutateAsync: vi.fn() }),
+}));
+vi.mock("@/hooks/use-comments", () => ({
+  useComments: () => ({ data: [] }),
+  useCreateComment: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteComment: () => ({ mutate: vi.fn() }),
+}));
+vi.mock("@/hooks/use-personas", () => ({
+  usePersonas: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/use-projects", () => ({
+  useProjects: () => ({ data: [] }),
+}));
+vi.mock("@/hooks/use-sections", () => ({
+  useSections: () => ({ data: [] }),
+}));
+
+import { TaskCoachBanner } from "./task-detail-dialog";
+
+function makeTask(overrides: Partial<Task> = {}): Task {
+  return {
+    id: "t1",
+    title: "Reply to investor",
+    status: "next",
+    priority: null,
+    projectId: null,
+    sectionId: null,
+    contexts: null,
+    labels: [],
+    dueDate: null,
+    assigneeId: null,
+    blockerReason: null,
+    blocks: null,
+    blockedBy: null,
+    energyLevel: null,
+    coachLastRunId: null,
+    coachLastTouchedAt: null,
+    coachReviewedAt: null,
+    createdAt: new Date("2026-05-01T00:00:00Z"),
+    updatedAt: new Date("2026-05-01T00:00:00Z"),
+    ...overrides,
+  } as Task;
+}
+
+/**
+ * Regression suite for TaskCoachBanner after the /plan-eng-review DRY
+ * refactor. The banner must show when the coach touched the task and
+ * the user has not reviewed it, hide otherwise. Behavior must match
+ * isCoachReviewTask exactly.
+ */
+describe("TaskCoachBanner — show/hide", () => {
+  it("hides when the task has no coach activity", () => {
+    const { container } = render(<TaskCoachBanner task={makeTask()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows when the coach touched the task and the user has not reviewed it", () => {
+    const task = makeTask({
+      coachLastRunId: "run-1",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      coachReviewedAt: null,
+    });
+    render(<TaskCoachBanner task={task} />);
+    expect(screen.getByText("task.detail.coach.viewRun")).toBeInTheDocument();
+  });
+
+  it("shows when the coach touched the task AFTER the user's last review", () => {
+    const task = makeTask({
+      coachLastRunId: "run-1",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+    });
+    render(<TaskCoachBanner task={task} />);
+    expect(screen.getByText("task.detail.coach.viewRun")).toBeInTheDocument();
+  });
+
+  it("hides when the user has already reviewed the latest coach touch", () => {
+    const task = makeTask({
+      coachLastRunId: "run-1",
+      coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+      coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+    });
+    const { container } = render(<TaskCoachBanner task={task} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
