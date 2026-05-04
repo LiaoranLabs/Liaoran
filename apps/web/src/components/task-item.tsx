@@ -214,18 +214,7 @@ export function TaskItem({
     labels.length > 0;
 
   const awaitingReview = isAwaitingReviewTask(task);
-
-  const reviewedThisRun =
-    !!task.liaoranLastRunId &&
-    !!task.liaoranReviewedAt &&
-    !!task.liaoranLastTouchedAt &&
-    new Date(task.liaoranLastTouchedAt) <= new Date(task.liaoranReviewedAt);
-
-  const reviewStripeClass = awaitingReview
-    ? "border-l-2 border-emerald-400"
-    : reviewedThisRun
-      ? "border-l-2 border-muted"
-      : "";
+  const reviewStripeClass = awaitingReview ? "border-l-2 border-emerald-400" : "";
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
