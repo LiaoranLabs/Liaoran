@@ -313,17 +313,6 @@ export function TaskItem({
           >
             {task.title}
           </span>
-          {dueLabel && (
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1 text-xs leading-none",
-                dueTone,
-              )}
-            >
-              <Calendar className="h-3 w-3" />
-              {dueLabel}
-            </span>
-          )}
         </div>
         {hasSubLine && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
@@ -415,6 +404,17 @@ export function TaskItem({
           </div>
         )}
       </div>
+      {dueLabel && (
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 text-xs leading-none",
+            dueTone,
+          )}
+        >
+          <Calendar className="h-3 w-3" />
+          {dueLabel}
+        </span>
+      )}
       {project && (
         <span className="inline-flex max-w-[120px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
           {project.name}
