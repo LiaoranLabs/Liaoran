@@ -1,16 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  addContext,
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
   findGtdCoachAgent,
   getTaskStateValue,
   getTaskPillVariant,
   isGtdCoachAgent,
-  normalizeContext,
   parseChecklist,
-  parseContexts,
-  removeContext,
   startChecklistItemEdit,
   syncChecklistItemEdit,
   type ChecklistItem,
@@ -154,35 +150,5 @@ describe("checklist edit state", () => {
     });
     expect(updatedItems).toBeNull();
     expect(nextState).toEqual({ editingItemId: "a", editingText: "   " });
-  });
-});
-
-describe("contexts helpers", () => {
-  it("parseContexts handles arrays, strings, and bad input", () => {
-    expect(parseContexts(["@a"])).toEqual(["@a"]);
-    expect(parseContexts(JSON.stringify(["@a", "@b"]))).toEqual(["@a", "@b"]);
-    expect(parseContexts(JSON.stringify(["legacy"]))).toEqual(["@legacy"]);
-    expect(parseContexts(null)).toEqual([]);
-    expect(parseContexts("not json")).toEqual([]);
-  });
-
-  it("normalizes contexts with single leading @", () => {
-    expect(normalizeContext("work")).toBe("@work");
-    expect(normalizeContext("@work")).toBe("@work");
-    expect(normalizeContext("@@work")).toBe("@work");
-    expect(normalizeContext("  @phone  ")).toBe("@phone");
-    expect(normalizeContext("")).toBeNull();
-    expect(normalizeContext("@@")).toBeNull();
-  });
-
-  it("addContext appends without duplicates", () => {
-    expect(addContext(["@work"], "phone")).toEqual(["@work", "@phone"]);
-    expect(addContext(["@work"], "@work")).toEqual(["@work"]);
-    expect(addContext(["@work"], "  ")).toEqual(["@work"]);
-  });
-
-  it("removeContext drops the requested item", () => {
-    expect(removeContext(["@work", "@phone"], "@work")).toEqual(["@phone"]);
-    expect(removeContext(["@work"], "@phone")).toEqual(["@work"]);
   });
 });
