@@ -64,7 +64,6 @@ export function QuickAddBar() {
         type="submit"
         size="sm"
         disabled={capture.isPending || !value.trim()}
-        className="bg-emerald-600 text-white hover:bg-emerald-600/90"
       >
         {t("capture.submit")}
       </Button>

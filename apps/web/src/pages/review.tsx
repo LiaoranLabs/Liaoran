@@ -1,0 +1,643 @@
+import type { Project, Task } from "@liaoran/shared";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  FolderKanban,
+  Hourglass,
+  Inbox,
+  Loader2,
+  Sparkles,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { TaskDetailDialog } from "@/components/task-detail-dialog";
+import { TaskItem } from "@/components/task-item";
+import { useProjects } from "@/hooks/use-projects";
+import { useAskAI, useProcessInbox, useTasks } from "@/hooks/use-tasks";
+import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import type { TranslationKey } from "@/locales/schema";
+import { useUiStore } from "@/stores/ui";
+
+const LAST_REVIEWED_AT_KEY = "liaoran-last-review-completed-at";
+const STALE_INBOX_DAYS = 7;
+const STUCK_WAITING_DAYS = 14;
+const UPCOMING_DAYS = 7;
+const WIN_LOOKBACK_DAYS = 7;
+const ROW_PREVIEW_LIMIT = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Severity = "danger" | "warn" | "neutral" | "good";
+
+const SEVERITY_BADGE: Record<Severity, string> = {
+  danger: "border-red-500/30 bg-red-500/10 text-red-300",
+  warn: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  neutral: "border-border bg-muted/40 text-muted-foreground",
+  good: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+};
+
+const SEVERITY_ICON_TONE: Record<Severity, string> = {
+  danger: "text-red-300",
+  warn: "text-amber-300",
+  neutral: "text-muted-foreground",
+  good: "text-emerald-300",
+};
+
+function interp(template: string, vars: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, k) =>
+    k in vars ? String(vars[k]) : `{${k}}`,
+  );
+}
+
+function fmtRelative(date: Date): string {
+  const diffMs = Date.now() - date.getTime();
+  const minutes = Math.round(diffMs / 60_000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  return `${days}d`;
+}
+
+function isOpen(task: Pick<Task, "status">): boolean {
+  return task.status !== "done" && task.status !== "archived";
+}
+
+function readLastReviewedAt(): Date | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LAST_REVIEWED_AT_KEY);
+    if (!raw) return null;
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastReviewedAt(value: Date | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(LAST_REVIEWED_AT_KEY);
+    } else {
+      window.localStorage.setItem(LAST_REVIEWED_AT_KEY, value.toISOString());
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+interface DiagnosticResult {
+  staleCaptures: Task[];
+  overdue: Task[];
+  stuckWaiting: Task[];
+  stalledProjects: Project[];
+  upcoming: Task[];
+  wins: Task[];
+}
+
+function computeDiagnostics(
+  tasks: Task[],
+  projects: Project[],
+  now: Date,
+): DiagnosticResult {
+  const nowMs = now.getTime();
+  const staleCutoff = nowMs - STALE_INBOX_DAYS * DAY_MS;
+  const stuckCutoff = nowMs - STUCK_WAITING_DAYS * DAY_MS;
+  const upcomingCutoff = nowMs + UPCOMING_DAYS * DAY_MS;
+  const winCutoff = nowMs - WIN_LOOKBACK_DAYS * DAY_MS;
+
+  const staleCaptures: Task[] = [];
+  const overdue: Task[] = [];
+  const stuckWaiting: Task[] = [];
+  const upcoming: Task[] = [];
+  const wins: Task[] = [];
+
+  // Per-project counter for "has next action" — counts only `next` tasks
+  // that are themselves open (not done/archived).
+  const projectNextCounts = new Map<string, number>();
+  // Track which projects have any open tasks at all, so a project with zero
+  // tasks doesn't get flagged as "stalled" — it's just empty.
+  const projectOpenCounts = new Map<string, number>();
+
+  for (const task of tasks) {
+    const created = task.createdAt instanceof Date ? task.createdAt : new Date(task.createdAt);
+    const updated = task.updatedAt instanceof Date ? task.updatedAt : new Date(task.updatedAt);
+    const due = task.dueDate
+      ? task.dueDate instanceof Date
+        ? task.dueDate
+        : new Date(task.dueDate)
+      : null;
+
+    if (task.status === "inbox" && created.getTime() < staleCutoff) {
+      staleCaptures.push(task);
+    }
+
+    if (isOpen(task) && due && due.getTime() < nowMs) {
+      overdue.push(task);
+    }
+
+    if (task.status === "waiting" && updated.getTime() < stuckCutoff) {
+      stuckWaiting.push(task);
+    }
+
+    if (
+      isOpen(task) &&
+      due &&
+      due.getTime() >= nowMs &&
+      due.getTime() <= upcomingCutoff
+    ) {
+      upcoming.push(task);
+    }
+
+    if (task.status === "done") {
+      const completed = task.completedAt
+        ? task.completedAt instanceof Date
+          ? task.completedAt
+          : new Date(task.completedAt)
+        : updated;
+      if (completed.getTime() >= winCutoff) {
+        wins.push(task);
+      }
+    }
+
+    if (task.projectId && isOpen(task)) {
+      projectOpenCounts.set(
+        task.projectId,
+        (projectOpenCounts.get(task.projectId) ?? 0) + 1,
+      );
+      if (task.status === "next") {
+        projectNextCounts.set(
+          task.projectId,
+          (projectNextCounts.get(task.projectId) ?? 0) + 1,
+        );
+      }
+    }
+  }
+
+  // Newest-first feels right for wins (recent celebration), oldest-first
+  // feels right for stale/overdue/stuck (most-rotten on top).
+  staleCaptures.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+  overdue.sort(
+    (a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0),
+  );
+  stuckWaiting.sort((a, b) => +new Date(a.updatedAt) - +new Date(b.updatedAt));
+  upcoming.sort(
+    (a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0),
+  );
+  wins.sort(
+    (a, b) =>
+      +new Date(b.completedAt ?? b.updatedAt) -
+      +new Date(a.completedAt ?? a.updatedAt),
+  );
+
+  const stalledProjects = projects.filter((p) => {
+    if (p.status !== "active") return false;
+    if ((projectOpenCounts.get(p.id) ?? 0) === 0) return false;
+    return (projectNextCounts.get(p.id) ?? 0) === 0;
+  });
+
+  return {
+    staleCaptures,
+    overdue,
+    stuckWaiting,
+    stalledProjects,
+    upcoming,
+    wins,
+  };
+}
+
+interface SectionShellProps {
+  icon: LucideIcon;
+  titleKey: TranslationKey;
+  bodyKey: TranslationKey;
+  emptyKey: TranslationKey;
+  count: number;
+  severity: Severity;
+  /** When count > 0, render the inline list. Section is collapsible. */
+  children?: React.ReactNode;
+  /** Optional bulk-action button rendered in the section header (e.g. "Clarify with Liaoran"). */
+  headerAction?: React.ReactNode;
+  defaultExpanded?: boolean;
+}
+
+function SectionShell({
+  icon: Icon,
+  titleKey,
+  bodyKey,
+  emptyKey,
+  count,
+  severity,
+  children,
+  headerAction,
+  defaultExpanded = true,
+}: SectionShellProps) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const isClean = count === 0;
+  const expandable = count > 0;
+
+  return (
+    <section
+      className={cn(
+        "rounded-xl border bg-card/30 transition-colors",
+        isClean ? "border-border" : "border-border",
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => expandable && setExpanded((v) => !v)}
+        disabled={!expandable}
+        aria-expanded={expandable ? expanded : undefined}
+        className={cn(
+          "flex w-full items-start gap-3 px-4 py-3 text-left",
+          expandable && "hover:bg-accent/20",
+        )}
+      >
+        <Icon
+          className={cn(
+            "mt-0.5 h-4 w-4 shrink-0",
+            isClean ? "text-muted-foreground" : SEVERITY_ICON_TONE[severity],
+          )}
+        />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold">{t(titleKey)}</h2>
+            <span
+              className={cn(
+                "inline-flex min-w-5 items-center justify-center rounded-full border px-1.5 text-[10px] font-semibold leading-4",
+                isClean ? SEVERITY_BADGE.good : SEVERITY_BADGE[severity],
+              )}
+            >
+              {isClean ? <CheckCircle2 className="h-3 w-3" /> : count}
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            {isClean ? t(emptyKey) : t(bodyKey)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          {!isClean && headerAction}
+          {expandable && (
+            <span className="text-muted-foreground">
+              {expanded ? (
+                <ChevronDown className="h-4 w-4" />
+              ) : (
+                <ChevronRight className="h-4 w-4" />
+              )}
+            </span>
+          )}
+        </div>
+      </button>
+      {expandable && expanded && (
+        <div className="border-t border-border/60 px-4 py-3">{children}</div>
+      )}
+    </section>
+  );
+}
+
+interface TaskRowsProps {
+  tasks: Task[];
+  /** Optional per-row trailing slot (e.g. "Ask Liaoran" button for stuck waiting). */
+  rightSlot?: (task: Task) => React.ReactNode;
+}
+
+function TaskRows({ tasks, rightSlot }: TaskRowsProps) {
+  const { t } = useI18n();
+  const [expandedAll, setExpandedAll] = useState(false);
+  const visible =
+    expandedAll || tasks.length <= ROW_PREVIEW_LIMIT
+      ? tasks
+      : tasks.slice(0, ROW_PREVIEW_LIMIT);
+  const overflow = tasks.length - ROW_PREVIEW_LIMIT;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {visible.map((task) => (
+        <div key={task.id} className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <TaskItem task={task} />
+          </div>
+          {rightSlot && <div className="shrink-0">{rightSlot(task)}</div>}
+        </div>
+      ))}
+      {overflow > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpandedAll((v) => !v)}
+          className="self-start text-xs text-muted-foreground hover:text-foreground"
+        >
+          {expandedAll
+            ? t("review.show.less")
+            : interp(t("review.show.more"), { count: tasks.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function StalledProjectRows({ projects }: { projects: Project[] }) {
+  const { t } = useI18n();
+  const [expandedAll, setExpandedAll] = useState(false);
+  const visible =
+    expandedAll || projects.length <= ROW_PREVIEW_LIMIT
+      ? projects
+      : projects.slice(0, ROW_PREVIEW_LIMIT);
+  const overflow = projects.length - ROW_PREVIEW_LIMIT;
+
+  return (
+    <div className="flex flex-col gap-2">
+      {visible.map((project) => (
+        <div
+          key={project.id}
+          className="flex items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5"
+        >
+          <FolderKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{project.name}</div>
+            {project.description && (
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                {project.description}
+              </div>
+            )}
+          </div>
+          <Button asChild size="sm" variant="secondary">
+            <Link to={`/projects/${project.id}`}>
+              {t("review.section.stalledProjects.openCta")}
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </Button>
+        </div>
+      ))}
+      {overflow > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpandedAll((v) => !v)}
+          className="self-start text-xs text-muted-foreground hover:text-foreground"
+        >
+          {expandedAll
+            ? t("review.show.less")
+            : interp(t("review.show.more"), { count: projects.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function AskLiaoranButton({ taskId }: { taskId: string }) {
+  const { t } = useI18n();
+  const ask = useAskAI();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      disabled={ask.isPending}
+      onClick={(e) => {
+        e.stopPropagation();
+        ask.mutate(taskId, {
+          onSuccess: (result) => {
+            openAgentTerminal(result.agentTaskId);
+          },
+        });
+      }}
+    >
+      {ask.isPending ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Sparkles className="h-3 w-3" />
+      )}
+      {t("review.section.stuckWaiting.askLiaoran")}
+    </Button>
+  );
+}
+
+export default function ReviewPage() {
+  const { t } = useI18n();
+  const { data: tasks = [], isLoading: tasksLoading } = useTasks({
+    includeArchived: true,
+  });
+  const { data: projects = [], isLoading: projectsLoading } = useProjects();
+  const isLoading = tasksLoading || projectsLoading;
+
+  const [now, setNow] = useState(() => new Date());
+  // Refresh `now` once per minute so date-based diagnostics stay live without
+  // forcing a refetch.
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const diagnostics = useMemo(
+    () => computeDiagnostics(tasks, projects, now),
+    [tasks, projects, now],
+  );
+
+  const attentionCount =
+    diagnostics.staleCaptures.length +
+    diagnostics.overdue.length +
+    diagnostics.stuckWaiting.length +
+    diagnostics.stalledProjects.length;
+
+  const [lastReviewedAt, setLastReviewedAt] = useState<Date | null>(() =>
+    readLastReviewedAt(),
+  );
+  // Treat a click as "recent" for 7 days — matches the weekly cadence the
+  // page is selling. After that the button reverts to its primary CTA so the
+  // user is nudged to review again.
+  const recentlyReviewed =
+    lastReviewedAt !== null &&
+    now.getTime() - lastReviewedAt.getTime() < 7 * DAY_MS;
+
+  const processInbox = useProcessInbox();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  const handleClarifyInbox = useCallback(() => {
+    processInbox.mutate(undefined, {
+      onSuccess: (result) => {
+        openAgentTerminal(result.agentTaskId);
+      },
+    });
+  }, [processInbox, openAgentTerminal]);
+
+  const handleMarkComplete = useCallback(() => {
+    const stamp = new Date();
+    writeLastReviewedAt(stamp);
+    setLastReviewedAt(stamp);
+    toast.success(t("review.markedComplete.toast"));
+  }, [t]);
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b border-border px-6 py-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="text-xl font-semibold">{t("review.title")}</h1>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              {t("review.subtitle")}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-start gap-1 lg:items-end">
+            {recentlyReviewed && lastReviewedAt ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleMarkComplete}
+                className="border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200"
+                title={t("review.markComplete")}
+              >
+                <Check className="h-3 w-3" />
+                {interp(t("review.lastReviewed.recent"), {
+                  time: fmtRelative(lastReviewedAt),
+                })}
+              </Button>
+            ) : (
+              <>
+                {lastReviewedAt && (
+                  <span className="text-xs text-muted-foreground">
+                    {interp(t("review.lastReviewed.recent"), {
+                      time: fmtRelative(lastReviewedAt),
+                    })}
+                  </span>
+                )}
+                <Button type="button" size="sm" onClick={handleMarkComplete}>
+                  {t("review.markComplete")}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
+              attentionCount === 0
+                ? SEVERITY_BADGE.good
+                : attentionCount > 5
+                ? SEVERITY_BADGE.danger
+                : SEVERITY_BADGE.warn,
+            )}
+          >
+            {attentionCount === 0 ? (
+              <CheckCircle2 className="h-3 w-3" />
+            ) : (
+              <AlertTriangle className="h-3 w-3" />
+            )}
+            {attentionCount === 0
+              ? t("review.attention.zero")
+              : interp(t("review.attention.some"), { count: attentionCount })}
+          </span>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {isLoading ? (
+          <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <SectionShell
+              icon={Inbox}
+              titleKey="review.section.staleCaptures.title"
+              bodyKey="review.section.staleCaptures.body"
+              emptyKey="review.section.staleCaptures.empty"
+              count={diagnostics.staleCaptures.length}
+              severity="warn"
+              headerAction={
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleClarifyInbox}
+                  disabled={processInbox.isPending}
+                >
+                  {processInbox.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3 w-3" />
+                  )}
+                  {t("review.section.staleCaptures.cta")}
+                </Button>
+              }
+            >
+              <TaskRows tasks={diagnostics.staleCaptures} />
+            </SectionShell>
+
+            <SectionShell
+              icon={AlertTriangle}
+              titleKey="review.section.overdue.title"
+              bodyKey="review.section.overdue.body"
+              emptyKey="review.section.overdue.empty"
+              count={diagnostics.overdue.length}
+              severity="danger"
+            >
+              <TaskRows tasks={diagnostics.overdue} />
+            </SectionShell>
+
+            <SectionShell
+              icon={Hourglass}
+              titleKey="review.section.stuckWaiting.title"
+              bodyKey="review.section.stuckWaiting.body"
+              emptyKey="review.section.stuckWaiting.empty"
+              count={diagnostics.stuckWaiting.length}
+              severity="warn"
+            >
+              <TaskRows
+                tasks={diagnostics.stuckWaiting}
+                rightSlot={(task) => <AskLiaoranButton taskId={task.id} />}
+              />
+            </SectionShell>
+
+            <SectionShell
+              icon={FolderKanban}
+              titleKey="review.section.stalledProjects.title"
+              bodyKey="review.section.stalledProjects.body"
+              emptyKey="review.section.stalledProjects.empty"
+              count={diagnostics.stalledProjects.length}
+              severity="warn"
+            >
+              <StalledProjectRows projects={diagnostics.stalledProjects} />
+            </SectionShell>
+
+            <SectionShell
+              icon={CalendarClock}
+              titleKey="review.section.upcoming.title"
+              bodyKey="review.section.upcoming.body"
+              emptyKey="review.section.upcoming.empty"
+              count={diagnostics.upcoming.length}
+              severity="neutral"
+              defaultExpanded={false}
+            >
+              <TaskRows tasks={diagnostics.upcoming} />
+            </SectionShell>
+
+            <SectionShell
+              icon={Trophy}
+              titleKey="review.section.wins.title"
+              bodyKey="review.section.wins.body"
+              emptyKey="review.section.wins.empty"
+              count={diagnostics.wins.length}
+              severity="good"
+              defaultExpanded={false}
+            >
+              <TaskRows tasks={diagnostics.wins} />
+            </SectionShell>
+          </div>
+        )}
+      </div>
+      <TaskDetailDialog />
+    </div>
+  );
+}

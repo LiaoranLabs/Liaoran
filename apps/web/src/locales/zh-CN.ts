@@ -15,8 +15,9 @@ export const zhCN: TranslationDictionary = {
   "header.settings": "设置",
 
   "sidebar.inbox": "收件箱",
-  "sidebar.onboarding": "开始 GTD",
+  "sidebar.onboarding": "开始使用",
   "sidebar.today": "今天",
+  "sidebar.review": "每周回顾",
   "sidebar.search": "搜索",
   "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
@@ -150,6 +151,48 @@ export const zhCN: TranslationDictionary = {
   "onboarding.loop.focus.body": "通过今天、标签和筛选器，在正确时间看到正确承诺。",
   "onboarding.loop.delegate.title": "委托",
   "onboarding.loop.delegate.body": "当目标和上下文足够清晰后，把合适的工作交给智能体。",
+
+  "review.title": "每周回顾",
+  "review.subtitle":
+    "看看你的可信系统里哪些地方走偏了。在原地处理——必要时让 Liaoran 帮你过一遍。",
+  "review.attention.zero": "系统是干净的，目前没有需要处理的内容。",
+  "review.attention.some": "有 {count} 项需要关注",
+  "review.lastReviewed.never": "尚未回顾",
+  "review.lastReviewed.recent": "上次回顾在 {time} 前",
+  "review.markComplete": "标记回顾完成",
+  "review.markedComplete.toast": "每周回顾已标记完成",
+  "review.show.more": "查看全部 {count}",
+  "review.show.less": "收起",
+
+  "review.section.staleCaptures.title": "陈旧的捕获",
+  "review.section.staleCaptures.body":
+    "在收件箱里超过 7 天的条目。澄清或放弃——不该一直堆着。",
+  "review.section.staleCaptures.empty": "没有陈旧捕获，收件箱保持新鲜。",
+  "review.section.staleCaptures.cta": "让 Liaoran 澄清",
+
+  "review.section.overdue.title": "已逾期",
+  "review.section.overdue.body": "已经过期。重新安排、完成或放弃——逾期项会消耗信任。",
+  "review.section.overdue.empty": "没有逾期项。",
+
+  "review.section.stuckWaiting.title": "卡住的等待",
+  "review.section.stuckWaiting.body":
+    "处于等待状态且超过 14 天没有变化。去推进、重新接手或重新澄清。",
+  "review.section.stuckWaiting.empty": "没有卡住的等待项。",
+  "review.section.stuckWaiting.askLiaoran": "询问 Liaoran",
+
+  "review.section.stalledProjects.title": "缺少下一步行动的项目",
+  "review.section.stalledProjects.body":
+    "每个进行中的项目都应有一条「下一步」状态的任务。补一个或暂停项目。",
+  "review.section.stalledProjects.empty": "每个进行中的项目都有下一步行动。",
+  "review.section.stalledProjects.openCta": "打开项目",
+
+  "review.section.upcoming.title": "本周接下来",
+  "review.section.upcoming.body": "未来 7 天到期。仅作提示，目前不必行动。",
+  "review.section.upcoming.empty": "未来 7 天没有到期项。",
+
+  "review.section.wins.title": "本周完成",
+  "review.section.wins.body": "过去 7 天里完成的。",
+  "review.section.wins.empty": "本周还没有完成项。把任务标记为完成就会显示在这里。",
 
   "settings.title": "设置",
   "settings.account": "账户",

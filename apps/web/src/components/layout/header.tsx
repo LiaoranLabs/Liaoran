@@ -55,7 +55,7 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
           </TooltipTrigger>
           <TooltipContent>{t("header.toggleSidebar")}</TooltipContent>
         </Tooltip>
-        <Link to="/projects" className="flex items-center gap-2 transition-opacity hover:opacity-80">
+        <Link to="/inbox" className="flex items-center gap-2 transition-opacity hover:opacity-80">
           <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
           <span className="text-sm font-medium tracking-tight text-foreground">Liaoran</span>
         </Link>

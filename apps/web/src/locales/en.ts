@@ -15,8 +15,9 @@ export const en: TranslationDictionary = {
   "header.settings": "Settings",
 
   "sidebar.inbox": "Inbox",
-  "sidebar.onboarding": "Start GTD",
+  "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
+  "sidebar.review": "Weekly review",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
@@ -150,6 +151,51 @@ export const en: TranslationDictionary = {
   "onboarding.loop.focus.body": "Use Today, labels, and filters to see the right commitments at the right time.",
   "onboarding.loop.delegate.title": "Delegate",
   "onboarding.loop.delegate.body": "Hand well-scoped work to agents once the outcome and context are clear.",
+
+  "review.title": "Weekly review",
+  "review.subtitle":
+    "What's gone stale in your trust system. Triage in place — Liaoran can take a pass on anything that's drifted.",
+  "review.attention.zero": "Your system is clear. Nothing needs attention right now.",
+  "review.attention.some": "{count} items need attention",
+  "review.lastReviewed.never": "Not reviewed yet",
+  "review.lastReviewed.recent": "Last reviewed {time} ago",
+  "review.markComplete": "Mark review complete",
+  "review.markedComplete.toast": "Weekly review marked complete",
+  "review.show.more": "Show all {count}",
+  "review.show.less": "Show fewer",
+
+  "review.section.staleCaptures.title": "Stale captures",
+  "review.section.staleCaptures.body":
+    "Inbox items captured more than 7 days ago. Clarify them or drop them — they shouldn't sit.",
+  "review.section.staleCaptures.empty": "No stale captures. Inbox stays fresh.",
+  "review.section.staleCaptures.cta": "Clarify with Liaoran",
+
+  "review.section.overdue.title": "Overdue",
+  "review.section.overdue.body":
+    "Past due. Reschedule, finish, or drop — overdue items leak trust.",
+  "review.section.overdue.empty": "Nothing overdue.",
+
+  "review.section.stuckWaiting.title": "Stuck waiting",
+  "review.section.stuckWaiting.body":
+    "Waiting status with no movement in over 14 days. Nudge, reclaim, or re-clarify.",
+  "review.section.stuckWaiting.empty": "Nothing stuck in waiting.",
+  "review.section.stuckWaiting.askLiaoran": "Ask Liaoran",
+
+  "review.section.stalledProjects.title": "Projects without a next action",
+  "review.section.stalledProjects.body":
+    "Each active project should have one task in 'next' status. Define one or pause the project.",
+  "review.section.stalledProjects.empty": "Every active project has a next action.",
+  "review.section.stalledProjects.openCta": "Open project",
+
+  "review.section.upcoming.title": "Coming up this week",
+  "review.section.upcoming.body":
+    "Due in the next 7 days. Heads-up, no action required right now.",
+  "review.section.upcoming.empty": "Nothing scheduled in the next 7 days.",
+
+  "review.section.wins.title": "Wins this week",
+  "review.section.wins.body": "Completed in the last 7 days.",
+  "review.section.wins.empty":
+    "No wins logged this week. Mark something done to see it here.",
 
   "settings.title": "Settings",
   "settings.account": "Account",

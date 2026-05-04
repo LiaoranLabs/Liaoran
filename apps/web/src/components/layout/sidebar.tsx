@@ -10,6 +10,7 @@ import {
   Inbox,
   Map,
   Plus,
+  Repeat,
   Search,
   Settings,
   Star,
@@ -269,6 +270,7 @@ export function Sidebar() {
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
     { to: "/filters", label: t("sidebar.filters"), icon: Filter },
+    { to: "/review", label: t("sidebar.review"), icon: Repeat },
   ];
 
   return (
@@ -313,7 +315,7 @@ export function Sidebar() {
               <Search className="h-4 w-4" />
               <span className="flex-1 text-left">{t("sidebar.search")}</span>
               <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
-                ctrl+s
+                ctrl+k
               </kbd>
             </button>
             {gtdItems.map((item) => {

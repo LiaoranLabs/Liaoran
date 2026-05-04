@@ -26,6 +26,7 @@ export const messageKeys = [
   "sidebar.inbox",
   "sidebar.onboarding",
   "sidebar.today",
+  "sidebar.review",
   "sidebar.search",
   "sidebar.filters",
   "sidebar.projects",
@@ -156,6 +157,44 @@ export const messageKeys = [
   "onboarding.loop.focus.body",
   "onboarding.loop.delegate.title",
   "onboarding.loop.delegate.body",
+
+  "review.title",
+  "review.subtitle",
+  "review.attention.zero",
+  "review.attention.some",
+  "review.lastReviewed.never",
+  "review.lastReviewed.recent",
+  "review.markComplete",
+  "review.markedComplete.toast",
+  "review.show.more",
+  "review.show.less",
+
+  "review.section.staleCaptures.title",
+  "review.section.staleCaptures.body",
+  "review.section.staleCaptures.empty",
+  "review.section.staleCaptures.cta",
+
+  "review.section.overdue.title",
+  "review.section.overdue.body",
+  "review.section.overdue.empty",
+
+  "review.section.stuckWaiting.title",
+  "review.section.stuckWaiting.body",
+  "review.section.stuckWaiting.empty",
+  "review.section.stuckWaiting.askLiaoran",
+
+  "review.section.stalledProjects.title",
+  "review.section.stalledProjects.body",
+  "review.section.stalledProjects.empty",
+  "review.section.stalledProjects.openCta",
+
+  "review.section.upcoming.title",
+  "review.section.upcoming.body",
+  "review.section.upcoming.empty",
+
+  "review.section.wins.title",
+  "review.section.wins.body",
+  "review.section.wins.empty",
 
   "settings.title",
   "settings.account",
