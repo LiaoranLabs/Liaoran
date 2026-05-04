@@ -67,16 +67,12 @@ interface NavItem {
 }
 
 function ProjectSections({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
   const { data: sections = [] } = useSections(projectId);
 
   if (sections.length === 0) return null;
 
   return (
     <div>
-      <div className="px-2 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
-        {t("sidebar.sections")}
-      </div>
       {sections.map((section) => (
         <Link
           key={section.id}
