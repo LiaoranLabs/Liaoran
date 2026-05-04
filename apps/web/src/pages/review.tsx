@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { TaskItem } from "@/components/task-item";
 import { useProjects } from "@/hooks/use-projects";
-import { useStartReviewRun } from "@/hooks/use-review";
+import { useStartReviewRun, useLastReviewRun } from "@/hooks/use-review";
 import { useAskAI, useProcessInbox, useTasks } from "@/hooks/use-tasks";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
@@ -592,6 +592,9 @@ export default function ReviewPage() {
   }, [processInbox, openAgentTerminal]);
 
   const startReview = useStartReviewRun();
+  const { data: lastReviewRun } = useLastReviewRun();
+  const isReviewRunning =
+    lastReviewRun?.status === "pending" || lastReviewRun?.status === "running";
 
   const handleStartReview = useCallback(() => {
     startReview.mutate(undefined, {
@@ -637,7 +640,7 @@ export default function ReviewPage() {
               type="button"
               size="sm"
               onClick={handleStartReview}
-              disabled={startReview.isPending}
+              disabled={startReview.isPending || isReviewRunning}
               className="bg-emerald-600 text-white hover:bg-emerald-600/90"
             >
               {startReview.isPending ? (
@@ -675,7 +678,7 @@ export default function ReviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {(isOverdue || isFirstRun) && (
+        {(isOverdue || isFirstRun) && !isReviewRunning && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
             <div className="flex items-start gap-3">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
@@ -693,7 +696,7 @@ export default function ReviewPage() {
               type="button"
               size="sm"
               onClick={handleStartReview}
-              disabled={startReview.isPending}
+              disabled={startReview.isPending || isReviewRunning}
               className="bg-emerald-600 text-white hover:bg-emerald-600/90"
             >
               {startReview.isPending ? (
@@ -702,6 +705,23 @@ export default function ReviewPage() {
                 <Sparkles className="h-3 w-3" />
               )}
               {t("review.runReview")}
+            </Button>
+          </div>
+        )}
+        {isReviewRunning && lastReviewRun && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-medium">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              {t("review.running.title")}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => openAgentTerminal(lastReviewRun.id)}
+            >
+              {t("review.running.cta")}
+              <ArrowRight className="ml-1 h-3 w-3" />
             </Button>
           </div>
         )}
@@ -719,7 +739,12 @@ export default function ReviewPage() {
               />
             )}
             {showDashboard && (
-            <div className="flex flex-col gap-3">
+            <div
+              className={cn(
+                "flex flex-col gap-3",
+                isReviewRunning && "opacity-60 pointer-events-none",
+              )}
+            >
             <SectionShell
               icon={Inbox}
               titleKey="review.section.staleCaptures.title"
