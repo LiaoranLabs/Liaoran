@@ -30,6 +30,7 @@ import {
 import { useAgents } from "@/hooks/use-agents";
 import { useLiaoranReviewCount } from "@/hooks/use-liaoran";
 import { useProjects } from "@/hooks/use-projects";
+import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
 import {
   useOpenWorkspaceDir,
@@ -267,6 +268,14 @@ export function Sidebar() {
 
   const { data: toReviewCount = 0 } = useLiaoranReviewCount();
 
+  const { data: currentUser } = useCurrentUser();
+  const reviewIsOverdue = (() => {
+    if (!currentUser?.lastReviewedAt) return false;
+    // First-run never shows the dot — first-run is a CTA, not a nudge.
+    const last = new Date(currentUser.lastReviewedAt).getTime();
+    return Date.now() - last > 7 * 24 * 60 * 60 * 1000;
+  })();
+
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
@@ -349,6 +358,12 @@ export function Sidebar() {
                     >
                       {toReviewCount}
                     </span>
+                  )}
+                  {item.to === "/review" && reviewIsOverdue && (
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"
+                    />
                   )}
                   {item.to === "/inbox" && (
                     <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
