@@ -4,6 +4,7 @@ node-compile-cache/
 .pnpm-store/
 .tmp/
 tmp/
+.worktrees/
 # Build output
 dist/
 apps/desktop/server/
