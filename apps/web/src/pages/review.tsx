@@ -23,12 +23,12 @@ import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { TaskItem } from "@/components/task-item";
 import { useProjects } from "@/hooks/use-projects";
 import { useAskAI, useProcessInbox, useTasks } from "@/hooks/use-tasks";
+import { useCurrentUser } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 
-const LAST_REVIEWED_AT_KEY = "liaoran-last-review-completed-at";
 const STALE_INBOX_DAYS = 7;
 const STUCK_WAITING_DAYS = 14;
 const UPCOMING_DAYS = 7;
@@ -71,31 +71,6 @@ function fmtRelative(date: Date): string {
 
 function isOpen(task: Pick<Task, "status">): boolean {
   return task.status !== "done" && task.status !== "archived";
-}
-
-function readLastReviewedAt(): Date | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(LAST_REVIEWED_AT_KEY);
-    if (!raw) return null;
-    const d = new Date(raw);
-    return Number.isNaN(d.getTime()) ? null : d;
-  } catch {
-    return null;
-  }
-}
-
-function writeLastReviewedAt(value: Date | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (value === null) {
-      window.localStorage.removeItem(LAST_REVIEWED_AT_KEY);
-    } else {
-      window.localStorage.setItem(LAST_REVIEWED_AT_KEY, value.toISOString());
-    }
-  } catch {
-    // ignore storage errors
-  }
 }
 
 interface DiagnosticResult {
@@ -587,9 +562,10 @@ export default function ReviewPage() {
     diagnostics.stuckWaiting.length +
     diagnostics.stalledProjects.length;
 
-  const [lastReviewedAt, setLastReviewedAt] = useState<Date | null>(() =>
-    readLastReviewedAt(),
-  );
+  const { data: currentUser } = useCurrentUser();
+  const lastReviewedAt = currentUser?.lastReviewedAt
+    ? new Date(currentUser.lastReviewedAt)
+    : null;
   // Treat a click as "recent" for 7 days — matches the weekly cadence the
   // page is selling. After that the button reverts to its primary CTA so the
   // user is nudged to review again.
@@ -614,10 +590,7 @@ export default function ReviewPage() {
   const [showDashboardWhenComplete, setShowDashboardWhenComplete] = useState(false);
 
   const handleMarkComplete = useCallback(() => {
-    const stamp = new Date();
-    writeLastReviewedAt(stamp);
-    setLastReviewedAt(stamp);
-    setShowDashboardWhenComplete(false);
+    // Stub. Task 11 replaces this with useStartReviewRun.
     toast.success(t("review.markedComplete.toast"));
   }, [t]);
 
