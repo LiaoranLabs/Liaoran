@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, KanbanSquare, List, Settings } from "lucide-react";
+import { ArrowLeft, KanbanSquare, List, Settings, X } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
+import { useSections } from "@/hooks/use-sections";
 import { LabelRenamePopover } from "@/components/label-rename-popover";
 import {
   taskFacetBuiltInCounts,
@@ -39,6 +40,20 @@ export default function ProjectDetailPage() {
     projectId: projectId ?? undefined,
     includeArchived: true,
   });
+  // Sidebar deep-links a section as ?section=<id> (or "unsorted" for
+  // tasks with no section). Filter both views so the user sees only
+  // that section's tasks until they clear the chip.
+  const sectionFilter = searchParams.get("section");
+  const { data: sectionDefs = [] } = useSections(projectId ?? null);
+  const sectionTitle =
+    sectionFilter === "unsorted"
+      ? t("kanban.unsorted")
+      : sectionDefs.find((s) => s.id === sectionFilter)?.title ?? null;
+  function clearSectionFilter() {
+    const next = new URLSearchParams(searchParams);
+    next.delete("section");
+    setSearchParams(next, { replace: true });
+  }
   // Project axis is always hidden — this page is scoped. Labels and
   // contexts are rendered as full-width chip rows below the toolbar.
   // Status remains visible and uses the same default open-status set as Filters.
@@ -82,6 +97,23 @@ export default function ProjectDetailPage() {
     () => taskFacetBuiltInCounts(serverTaskQuery.data?.facets),
     [serverTaskQuery.data?.facets],
   );
+
+  // Apply the section filter on top of whatever filters.filtered / the
+  // server query produced. unsorted matches tasks with sectionId === null.
+  const sectionFilteredTasks = useMemo(() => {
+    if (!sectionFilter) return filters.filtered;
+    if (sectionFilter === "unsorted") {
+      return filters.filtered.filter((t) => !t.sectionId);
+    }
+    return filters.filtered.filter((t) => t.sectionId === sectionFilter);
+  }, [filters.filtered, sectionFilter]);
+
+  const sectionFilteredServerTasks = useMemo(() => {
+    const rows = serverTaskQuery.data?.tasks ?? [];
+    if (!sectionFilter) return rows;
+    if (sectionFilter === "unsorted") return rows.filter((t) => !t.sectionId);
+    return rows.filter((t) => t.sectionId === sectionFilter);
+  }, [serverTaskQuery.data?.tasks, sectionFilter]);
 
   const [renameTarget, setRenameTarget] = useState<FilterChipEditTarget | null>(null);
   const chipRows = useTaskFilterChipRows({
@@ -169,17 +201,35 @@ export default function ProjectDetailPage() {
         projects={projects}
         chipRows={chipRows}
       />
+      {sectionFilter && (
+        <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
+          <span className="text-muted-foreground">{t("sidebar.sections")}:</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground">
+            {sectionTitle ?? sectionFilter}
+            <button
+              type="button"
+              onClick={clearSectionFilter}
+              className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+              aria-label={t("filters.clearAll")}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
+      )}
       <div className="min-h-0 flex-1">
         {view === "kanban" ? (
-          <KanbanBoard projectId={projectId} tasks={filters.filtered} />
+          <KanbanBoard projectId={projectId} tasks={sectionFilteredTasks} />
         ) : (
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t("filters.section.tasks")}
-              <Badge variant="secondary">{serverTaskQuery.data?.total ?? 0}</Badge>
+              <Badge variant="secondary">
+                {sectionFilter ? sectionFilteredServerTasks.length : serverTaskQuery.data?.total ?? 0}
+              </Badge>
             </div>
             <FilteredTaskListBody
-              filtered={serverTaskQuery.data?.tasks ?? []}
+              filtered={sectionFilteredServerTasks}
               isLoading={serverTaskQuery.isLoading}
               emptyMessage={t("project.list.empty")}
             />
