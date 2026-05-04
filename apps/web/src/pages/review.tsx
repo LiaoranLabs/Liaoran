@@ -563,9 +563,10 @@ export default function ReviewPage() {
     diagnostics.stalledProjects.length;
 
   const { data: currentUser } = useCurrentUser();
-  const lastReviewedAt = currentUser?.lastReviewedAt
-    ? new Date(currentUser.lastReviewedAt)
-    : null;
+  const lastReviewedAt = useMemo(
+    () => (currentUser?.lastReviewedAt ? new Date(currentUser.lastReviewedAt) : null),
+    [currentUser?.lastReviewedAt],
+  );
   // Treat a click as "recent" for 7 days — matches the weekly cadence the
   // page is selling. After that the button reverts to its primary CTA so the
   // user is nudged to review again.
@@ -585,8 +586,7 @@ export default function ReviewPage() {
   }, [processInbox, openAgentTerminal]);
 
   // Lets the user peek at the diagnostic dashboard while still in the
-  // post-review "complete" state. Resets to false on each new mark-complete
-  // so the calm state takes over again.
+  // post-review "complete" state.
   const [showDashboardWhenComplete, setShowDashboardWhenComplete] = useState(false);
 
   const handleMarkComplete = useCallback(() => {
