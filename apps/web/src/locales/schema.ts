@@ -170,8 +170,6 @@ export const messageKeys = [
   "review.attention.some",
   "review.lastReviewed.never",
   "review.lastReviewed.recent",
-  "review.markComplete",
-  "review.markedComplete.toast",
   "review.show.more",
   "review.show.less",
 

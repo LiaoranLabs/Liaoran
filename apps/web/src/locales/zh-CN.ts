@@ -165,8 +165,6 @@ export const zhCN: TranslationDictionary = {
   "review.attention.some": "有 {count} 项需要关注",
   "review.lastReviewed.never": "尚未回顾",
   "review.lastReviewed.recent": "上次回顾在 {time} 前",
-  "review.markComplete": "标记回顾完成",
-  "review.markedComplete.toast": "回顾已标记完成",
   "review.show.more": "查看全部 {count}",
   "review.show.less": "收起",
 

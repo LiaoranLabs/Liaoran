@@ -165,8 +165,6 @@ export const en: TranslationDictionary = {
   "review.attention.some": "{count} items need attention",
   "review.lastReviewed.never": "Not reviewed yet",
   "review.lastReviewed.recent": "Last reviewed {time} ago",
-  "review.markComplete": "Mark review complete",
-  "review.markedComplete.toast": "Review marked complete",
   "review.show.more": "Show all {count}",
   "review.show.less": "Show fewer",
 
