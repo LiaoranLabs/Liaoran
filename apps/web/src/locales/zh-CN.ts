@@ -344,6 +344,7 @@ export const zhCN: TranslationDictionary = {
   "filters.coachReview": "教练复核",
   "filters.coachReview.empty.title": "收件箱已清空。",
   "filters.coachReview.empty.cta": "处理收件箱",
+  "filters.coachReview.kbdHint": "Enter 接受 · E 编辑",
   "sidebar.filters.reviewBadgeAria": "{count} 项待复核",
   "inbox.coach.done.reviewCta": "复核 {count} 项",
   "filters.searchPlaceholder": "搜索任务标题…",

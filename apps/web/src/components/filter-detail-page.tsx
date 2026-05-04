@@ -34,6 +34,7 @@ export function FilterDetailPage() {
       emptyMessage={
         def.key === "coach-review" ? <CoachReviewEmptyState /> : undefined
       }
+      taskSurface={def.key === "coach-review" ? "coach-review" : undefined}
     />
   );
 }

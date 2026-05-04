@@ -20,11 +20,15 @@ import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-pan
 
 export type GroupingKey = "overdueVsToday";
 
+import type { TaskItemSurface } from "@/components/task-item";
+
 export interface FilteredTaskListBodyProps {
   filtered: Task[];
   isLoading?: boolean;
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
+  /** Surface forwarded to each TaskItem so coach-review can remap keys. */
+  taskSurface?: TaskItemSurface;
 }
 
 export function FilteredTaskListBody({
@@ -32,6 +36,7 @@ export function FilteredTaskListBody({
   isLoading,
   groupBy,
   emptyMessage,
+  taskSurface,
 }: FilteredTaskListBodyProps) {
   const { t } = useI18n();
   if (isLoading) {
@@ -60,7 +65,7 @@ export function FilteredTaskListBody({
             </h2>
             <div className="flex flex-col gap-2">
               {overdueSorted.map((task) => (
-                <TaskItem key={task.id} task={task} />
+                <TaskItem key={task.id} task={task} surface={taskSurface} />
               ))}
             </div>
           </section>
@@ -74,7 +79,7 @@ export function FilteredTaskListBody({
           </h2>
           <div className="flex flex-col gap-2">
             {todaySorted.map((task) => (
-              <TaskItem key={task.id} task={task} />
+              <TaskItem key={task.id} task={task} surface={taskSurface} />
             ))}
           </div>
         </section>
@@ -85,7 +90,7 @@ export function FilteredTaskListBody({
   return (
     <div className="flex flex-col gap-2">
       {sorted.map((task) => (
-        <TaskItem key={task.id} task={task} />
+        <TaskItem key={task.id} task={task} surface={taskSurface} />
       ))}
     </div>
   );
@@ -109,6 +114,7 @@ export function FilteredTaskListShell({
   beforeList,
   chipRows,
   totalCount,
+  taskSurface,
 }: {
   title: React.ReactNode;
   backTo?: string;
@@ -122,22 +128,30 @@ export function FilteredTaskListShell({
   beforeList?: React.ReactNode;
   chipRows?: TaskFilterChipRowConfig[];
   totalCount?: number;
+  taskSurface?: TaskItemSurface;
 }) {
   const { t } = useI18n();
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-3 border-b border-border px-6 py-4">
-        {backTo && (
-          <Link
-            to={backTo}
-            className="rounded-md p-1 text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-            aria-label={t("filters.title")}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
+      <div className="flex flex-col gap-1 border-b border-border px-6 py-4">
+        <div className="flex items-center gap-3">
+          {backTo && (
+            <Link
+              to={backTo}
+              className="rounded-md p-1 text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+              aria-label={t("filters.title")}
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          )}
+          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
+          {headerExtras}
+        </div>
+        {taskSurface === "coach-review" && (
+          <p className="ml-7 font-mono text-[11px] text-muted-foreground">
+            {t("filters.coachReview.kbdHint")}
+          </p>
         )}
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
-        {headerExtras}
       </div>
       <TaskFilterPanel
         user={filters.user}
@@ -162,6 +176,7 @@ export function FilteredTaskListShell({
           isLoading={isLoading}
           groupBy={groupBy}
           emptyMessage={emptyMessage}
+          taskSurface={taskSurface}
         />
       </div>
       <TaskDetailDialog />
@@ -184,6 +199,7 @@ export interface FilteredTaskListViewProps {
   beforeList?: React.ReactNode;
   chipRows?: TaskFilterChipRowConfig[];
   totalCount?: number;
+  taskSurface?: TaskItemSurface;
 }
 
 /**
@@ -213,6 +229,7 @@ export function FilteredTaskListView(props: FilteredTaskListViewProps) {
       beforeList={props.beforeList}
       chipRows={props.chipRows}
       totalCount={props.totalCount}
+      taskSurface={props.taskSurface}
     />
   );
 }

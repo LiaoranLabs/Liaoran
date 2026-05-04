@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
+import { useAckCoachReview } from "@/hooks/use-coach";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
@@ -124,10 +125,26 @@ function dueDateTone(value: Task["dueDate"]): string {
   return "text-muted-foreground";
 }
 
-export function TaskItem({ task }: { task: Task }) {
+/**
+ * Surface the row is rendered in. "coach-review" remaps Enter to ack
+ * the coach changes (without opening detail) and binds E to open
+ * detail for editing — per /plan-design-review's review-queue
+ * keyboard contract. Other surfaces keep the legacy
+ * Enter/Space → open-detail behavior.
+ */
+export type TaskItemSurface = "default" | "coach-review";
+
+export function TaskItem({
+  task,
+  surface = "default",
+}: {
+  task: Task;
+  surface?: TaskItemSurface;
+}) {
   const { t } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
+  const ackCoach = useAckCoachReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -184,6 +201,26 @@ export function TaskItem({ task }: { task: Task }) {
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
+        // Coach-review surface remaps Enter (ack only) and E (open
+        // detail). Falls through to legacy Enter/Space → open-detail
+        // for non-coach-touched rows or non-coach-review surfaces.
+        if (
+          surface === "coach-review" &&
+          task.coachLastRunId &&
+          e.key === "Enter"
+        ) {
+          e.preventDefault();
+          ackCoach.mutate(task.id);
+          return;
+        }
+        if (
+          surface === "coach-review" &&
+          (e.key === "e" || e.key === "E")
+        ) {
+          e.preventDefault();
+          openTaskDetail(task.id);
+          return;
+        }
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           openTaskDetail(task.id);

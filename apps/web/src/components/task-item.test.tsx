@@ -20,6 +20,11 @@ vi.mock("@/hooks/use-agents", () => ({
   useAgents: () => ({ data: [] }),
 }));
 
+const ackCoach = vi.fn();
+vi.mock("@/hooks/use-coach", () => ({
+  useAckCoachReview: () => ({ mutate: ackCoach }),
+}));
+
 const openAgentTerminal = vi.fn();
 vi.mock("@/stores/ui", () => ({
   useUiStore: (selector: (s: { openTaskDetail: () => void; openAgentTerminal: (id: string) => void }) => unknown) =>
@@ -142,5 +147,54 @@ describe("TaskItem — Open agent terminal affordance", () => {
       screen.getByRole("button", { name: /task\.coach\.openTerminal/i }),
     );
     expect(openAgentTerminal).toHaveBeenCalledWith("run-42");
+  });
+});
+
+describe("TaskItem — coach-review surface keyboard contract", () => {
+  beforeEach(() => {
+    ackCoach.mockReset();
+  });
+
+  it("Enter on a coach-touched row in coach-review surface acks (no openTaskDetail)", () => {
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} surface="coach-review" />);
+    const row = screen.getByRole("button", { name: /reply to investor/i });
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(ackCoach).toHaveBeenCalledWith(task.id);
+  });
+
+  it("E on a coach-review surface row opens task detail (and does not ack)", () => {
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} surface="coach-review" />);
+    const row = screen.getByRole("button", { name: /reply to investor/i });
+    fireEvent.keyDown(row, { key: "E" });
+    // Pressing E in coach-review surface should NOT trigger ack — that
+    // path is for Enter only. openTaskDetail is mocked as no-op above.
+    expect(ackCoach).not.toHaveBeenCalled();
+  });
+
+  it("Enter on a non-coach-touched row in coach-review surface falls through to legacy open-detail (no ack)", () => {
+    const task = makeTask({ coachLastRunId: null });
+    render(<TaskItem task={task} surface="coach-review" />);
+    const row = screen.getByRole("button", { name: /reply to investor/i });
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(ackCoach).not.toHaveBeenCalled();
+  });
+
+  it("Enter on a coach-touched row in default surface does NOT ack", () => {
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} />);
+    const row = screen.getByRole("button", { name: /reply to investor/i });
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(ackCoach).not.toHaveBeenCalled();
   });
 });

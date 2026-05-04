@@ -344,6 +344,7 @@ export const en: TranslationDictionary = {
   "filters.coachReview": "Coach review",
   "filters.coachReview.empty.title": "Inbox is clean.",
   "filters.coachReview.empty.cta": "Process inbox",
+  "filters.coachReview.kbdHint": "Enter accept · E edit",
   "sidebar.filters.reviewBadgeAria": "{count} tasks to review",
   "inbox.coach.done.reviewCta": "Review {count}",
   "filters.searchPlaceholder": "Search task titles…",

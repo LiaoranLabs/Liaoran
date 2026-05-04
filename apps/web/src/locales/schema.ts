@@ -327,6 +327,7 @@ export const messageKeys = [
   "filters.coachReview",
   "filters.coachReview.empty.title",
   "filters.coachReview.empty.cta",
+  "filters.coachReview.kbdHint",
   "sidebar.filters.reviewBadgeAria",
   "inbox.coach.done.reviewCta",
   "filters.searchPlaceholder",
