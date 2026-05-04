@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Select,
@@ -448,13 +449,20 @@ function TaskTitleField({
   }
 
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => setEditing(true)}
-      className="block w-full break-words text-left text-xl font-semibold leading-tight tracking-tight text-foreground hover:text-foreground/90"
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setEditing(true);
+        }
+      }}
+      className="block w-full cursor-text break-words text-left text-xl font-semibold leading-tight tracking-tight text-foreground hover:text-foreground/90"
     >
-      {task.title}
-    </button>
+      <InlineMarkdown content={task.title} />
+    </div>
   );
 }
 

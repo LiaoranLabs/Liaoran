@@ -136,7 +136,21 @@ function createComponents(compact: boolean): Components {
       <blockquote className={cn(theme.blockquote, className)} {...props} />
     ),
     hr: ({ className, ...props }) => <hr className={cn(theme.rule, className)} {...props} />,
-    a: ({ className, ...props }) => <a className={cn(theme.link, className)} target="_blank" rel="noreferrer" {...props} />,
+    a: ({ className, onClick, ...props }) => (
+      <a
+        className={cn(theme.link, className)}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => {
+          // The renderer is often nested inside a clickable card or
+          // edit-on-click panel — let the browser navigate without also
+          // triggering the parent.
+          e.stopPropagation();
+          onClick?.(e);
+        }}
+        {...props}
+      />
+    ),
     table: ({ className, ...props }) => (
       <div className={theme.tableWrapper}>
         <table className={cn(theme.table, className)} {...props} />

@@ -22,6 +22,7 @@ import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
+import { InlineMarkdown } from "./ui/inline-markdown";
 import { parseChecklist } from "./task-detail.helpers";
 
 const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
@@ -311,7 +312,7 @@ export function TaskItem({
                 "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1",
             )}
           >
-            {task.title}
+            <InlineMarkdown content={task.title} />
           </span>
         </div>
         {hasSubLine && (
