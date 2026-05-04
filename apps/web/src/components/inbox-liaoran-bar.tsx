@@ -1,7 +1,7 @@
 import { Sparkles, Loader2, ArrowRight, ListChecks } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
-import { useProcessInbox } from "@/hooks/use-tasks";
+import { useProcessInbox, useTasks } from "@/hooks/use-tasks";
 import { useLastInboxLiaoranRun } from "@/hooks/use-liaoran";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
@@ -31,6 +31,10 @@ export function InboxLiaoranBar() {
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
   const { data: lastRun } = useLastInboxLiaoranRun();
+  // Same query the inbox page already runs — React Query dedupes.
+  const { data: inboxTasks } = useTasks({ status: "inbox" });
+  const hasInbox = (inboxTasks?.length ?? 0) > 0;
+  const clarifyDisabled = process.isPending || !hasInbox;
 
   const errorMessage = process.error
     ? process.error instanceof Error
@@ -121,7 +125,7 @@ export function InboxLiaoranBar() {
             size="sm"
             variant="outline"
             onClick={start}
-            disabled={process.isPending}
+            disabled={clarifyDisabled}
           >
             {t("inbox.liaoran.runAgain")}
           </Button>
@@ -139,7 +143,7 @@ export function InboxLiaoranBar() {
           size="sm"
           variant="ghost"
           onClick={start}
-          disabled={process.isPending}
+          disabled={clarifyDisabled}
         >
           {t("inbox.liaoran.runAgain")}
         </Button>
@@ -167,7 +171,7 @@ export function InboxLiaoranBar() {
           type="button"
           size="sm"
           onClick={start}
-          disabled={process.isPending}
+          disabled={clarifyDisabled}
           className="shrink-0"
         >
           {process.isPending ? (
