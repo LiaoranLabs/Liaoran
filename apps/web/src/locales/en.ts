@@ -17,7 +17,7 @@ export const en: TranslationDictionary = {
   "sidebar.inbox": "Inbox",
   "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
-  "sidebar.review": "Weekly review",
+  "sidebar.review": "Review",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
@@ -152,7 +152,7 @@ export const en: TranslationDictionary = {
   "onboarding.loop.delegate.title": "Delegate",
   "onboarding.loop.delegate.body": "Hand well-scoped work to agents once the outcome and context are clear.",
 
-  "review.title": "Weekly review",
+  "review.title": "Review",
   "review.subtitle":
     "What's gone stale in your trust system. Triage in place — Liaoran can take a pass on anything that's drifted.",
   "review.attention.zero": "Your system is clear. Nothing needs attention right now.",
@@ -160,7 +160,7 @@ export const en: TranslationDictionary = {
   "review.lastReviewed.never": "Not reviewed yet",
   "review.lastReviewed.recent": "Last reviewed {time} ago",
   "review.markComplete": "Mark review complete",
-  "review.markedComplete.toast": "Weekly review marked complete",
+  "review.markedComplete.toast": "Review marked complete",
   "review.show.more": "Show all {count}",
   "review.show.less": "Show fewer",
 

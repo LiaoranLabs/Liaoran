@@ -17,7 +17,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.inbox": "收件箱",
   "sidebar.onboarding": "开始使用",
   "sidebar.today": "今天",
-  "sidebar.review": "每周回顾",
+  "sidebar.review": "回顾",
   "sidebar.search": "搜索",
   "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
@@ -152,7 +152,7 @@ export const zhCN: TranslationDictionary = {
   "onboarding.loop.delegate.title": "委托",
   "onboarding.loop.delegate.body": "当目标和上下文足够清晰后，把合适的工作交给智能体。",
 
-  "review.title": "每周回顾",
+  "review.title": "回顾",
   "review.subtitle":
     "看看你的可信系统里哪些地方走偏了。在原地处理——必要时让 Liaoran 帮你过一遍。",
   "review.attention.zero": "系统是干净的，目前没有需要处理的内容。",
@@ -160,7 +160,7 @@ export const zhCN: TranslationDictionary = {
   "review.lastReviewed.never": "尚未回顾",
   "review.lastReviewed.recent": "上次回顾在 {time} 前",
   "review.markComplete": "标记回顾完成",
-  "review.markedComplete.toast": "每周回顾已标记完成",
+  "review.markedComplete.toast": "回顾已标记完成",
   "review.show.more": "查看全部 {count}",
   "review.show.less": "收起",
 
