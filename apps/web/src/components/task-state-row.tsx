@@ -19,6 +19,7 @@ import {
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { Button } from "@/components/ui/button";
+import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -191,18 +192,6 @@ export function TaskStateRow({
     }
   }, [task.dueDate, scheduleOpen]);
 
-  function saveSchedule() {
-    const d = fromDateInputValue(scheduleDate);
-    if (!d) return;
-    const next: Partial<Task> = { dueDate: d };
-    if (task.status !== "done" && task.status !== "archived") {
-      next.status = "next";
-      next.reviewAt = null;
-    }
-    patch(next);
-    setScheduleOpen(false);
-  }
-
   function clearSchedule() {
     setScheduleDate("");
     patch({ dueDate: null });
@@ -217,17 +206,6 @@ export function TaskStateRow({
       setReviewDate(toDateInputValue(task.reviewAt));
     }
   }, [task.reviewAt, somedayOpen]);
-
-  function saveSomeday() {
-    const d = fromDateInputValue(reviewDate);
-    patch({
-      status: "someday",
-      reviewAt: d,
-      blockerReason: null,
-      completedAt: null,
-    });
-    setSomedayOpen(false);
-  }
 
   function somedayNoReminder() {
     setReviewDate("");
@@ -285,23 +263,31 @@ export function TaskStateRow({
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
-          <label className="mb-1 block text-xs text-muted-foreground">
+          <label className="mb-2 block text-xs text-muted-foreground">
             {t("task.detail.dueDate")}
           </label>
-          <Input
-            type="date"
-            value={scheduleDate}
-            onChange={(e) => setScheduleDate(e.target.value)}
-            className="h-8 text-sm"
+          <InlineCalendar
+            value={scheduleDate || null}
+            onChange={(next) => {
+              if (next === null) {
+                clearSchedule();
+              } else {
+                setScheduleDate(next);
+                // Save with the just-clicked value (state hasn't flushed yet).
+                const d = fromDateInputValue(next);
+                if (!d) return;
+                const patchBody: Partial<Task> = { dueDate: d };
+                if (task.status !== "done" && task.status !== "archived") {
+                  patchBody.status = "next";
+                  patchBody.reviewAt = null;
+                }
+                patch(patchBody);
+                setScheduleOpen(false);
+              }
+            }}
+            todayLabel={t("common.today")}
+            clearLabel={t("task.detail.waitingClear")}
           />
-          <div className="mt-2 flex gap-2">
-            <Button size="xs" onClick={saveSchedule} disabled={!scheduleDate}>
-              {t("common.save")}
-            </Button>
-            <Button size="xs" variant="ghost" onClick={clearSchedule}>
-              {t("task.detail.waitingClear")}
-            </Button>
-          </div>
         </PopoverContent>
       </Popover>
       <Popover open={somedayOpen} onOpenChange={setSomedayOpen}>
@@ -315,23 +301,29 @@ export function TaskStateRow({
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
-          <label className="mb-1 block text-xs text-muted-foreground">
+          <label className="mb-2 block text-xs text-muted-foreground">
             {t("task.detail.reviewLater")}
           </label>
-          <Input
-            type="date"
-            value={reviewDate}
-            onChange={(e) => setReviewDate(e.target.value)}
-            className="h-8 text-sm"
+          <InlineCalendar
+            value={reviewDate || null}
+            onChange={(next) => {
+              if (next === null) {
+                somedayNoReminder();
+              } else {
+                setReviewDate(next);
+                const d = fromDateInputValue(next);
+                patch({
+                  status: "someday",
+                  reviewAt: d,
+                  blockerReason: null,
+                  completedAt: null,
+                });
+                setSomedayOpen(false);
+              }
+            }}
+            todayLabel={t("common.today")}
+            clearLabel={t("task.detail.state.someday")}
           />
-          <div className="mt-2 flex gap-2">
-            <Button size="xs" onClick={saveSomeday}>
-              {t("common.save")}
-            </Button>
-            <Button size="xs" variant="ghost" onClick={somedayNoReminder}>
-              {t("task.detail.state.someday")}
-            </Button>
-          </div>
         </PopoverContent>
       </Popover>
       <Popover open={waitingOpen} onOpenChange={setWaitingOpen}>

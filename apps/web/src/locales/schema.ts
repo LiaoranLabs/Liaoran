@@ -17,6 +17,7 @@ export const messageKeys = [
   "common.saving",
   "common.edit",
   "common.delete",
+  "common.today",
 
   "header.toggleSidebar",
   "header.signOut",

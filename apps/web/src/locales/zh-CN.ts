@@ -8,6 +8,7 @@ export const zhCN: TranslationDictionary = {
   "common.saving": "保存中…",
   "common.edit": "编辑",
   "common.delete": "删除",
+  "common.today": "今天",
 
   "header.toggleSidebar": "切换侧边栏",
   "header.signOut": "退出登录",
