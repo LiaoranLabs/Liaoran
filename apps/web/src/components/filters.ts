@@ -1,4 +1,3 @@
-import type { Task } from "@liaoran/shared";
 import {
   AlertOctagon,
   CalendarOff,
@@ -7,64 +6,31 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import type { TranslationKey } from "@/locales/schema";
+import {
+  FILTERS as DOMAIN_FILTERS,
+  type FilterDef as DomainFilterDef,
+  type FilterKey,
+} from "@/lib/task-filter-defs";
 
-export type FilterKey =
-  | "high-priority"
-  | "in-progress"
-  | "blocked"
-  | "no-date"
-  | "coach-review";
+export type { FilterKey } from "@/lib/task-filter-defs";
 
-export interface FilterDef {
-  key: FilterKey;
-  labelKey: TranslationKey;
+export interface FilterDef extends DomainFilterDef {
   icon: LucideIcon;
-  match: (task: Task) => boolean;
 }
 
-function isOpen(task: Task): boolean {
-  return task.status !== "done" && task.status !== "archived";
-}
+const FILTER_ICONS: Record<FilterKey, LucideIcon> = {
+  "high-priority": Flame,
+  "in-progress": Play,
+  blocked: AlertOctagon,
+  "no-date": CalendarOff,
+  "coach-review": Sparkles,
+};
 
-export const FILTERS: readonly FilterDef[] = [
-  {
-    key: "high-priority",
-    labelKey: "filters.highPriority",
-    icon: Flame,
-    match: (t) =>
-      isOpen(t) && (t.priority === "urgent" || t.priority === "high"),
-  },
-  {
-    key: "in-progress",
-    labelKey: "filters.inProgress",
-    icon: Play,
-    match: (t) => t.status === "in_progress",
-  },
-  {
-    key: "blocked",
-    labelKey: "filters.blocked",
-    icon: AlertOctagon,
-    match: (t) => t.status === "blocked",
-  },
-  {
-    key: "no-date",
-    labelKey: "filters.noDate",
-    icon: CalendarOff,
-    match: (t) => isOpen(t) && !t.dueDate,
-  },
-  {
-    key: "coach-review",
-    labelKey: "filters.coachReview",
-    icon: Sparkles,
-    match: (t) =>
-      !!t.coachLastRunId &&
-      (!t.coachReviewedAt ||
-        (!!t.coachLastTouchedAt &&
-          new Date(t.coachLastTouchedAt) > new Date(t.coachReviewedAt))),
-  },
-];
+export const FILTERS: readonly FilterDef[] = DOMAIN_FILTERS.map((filter) => ({
+  ...filter,
+  icon: FILTER_ICONS[filter.key],
+}));
 
 export const FILTERS_BY_KEY: Record<FilterKey, FilterDef> = Object.fromEntries(
-  FILTERS.map((f) => [f.key, f]),
+  FILTERS.map((filter) => [filter.key, filter]),
 ) as Record<FilterKey, FilterDef>;
