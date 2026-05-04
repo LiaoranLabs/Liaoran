@@ -8,6 +8,12 @@ import { useUiStore } from "@/stores/ui";
 
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
+// Emerald is Liaoran's completion color across the inbox surface
+// (the done-unreviewed bar uses emerald-500 for border/kicker). The
+// Clarify CTA reuses it so the action and the result share one hue.
+const CLARIFY_BUTTON_CLASS =
+  "bg-emerald-600 text-white hover:bg-emerald-600/90 focus-visible:ring-emerald-500/30";
+
 function fmtRelative(date: Date): string {
   const diffMs = Date.now() - date.getTime();
   const minutes = Math.round(diffMs / 60_000);
@@ -123,9 +129,9 @@ export function InboxLiaoranBar() {
           <Button
             type="button"
             size="sm"
-            variant="outline"
             onClick={start}
             disabled={clarifyDisabled}
+            className={CLARIFY_BUTTON_CLASS}
           >
             {t("inbox.liaoran.runAgain")}
           </Button>
@@ -141,9 +147,9 @@ export function InboxLiaoranBar() {
         <Button
           type="button"
           size="sm"
-          variant="ghost"
           onClick={start}
           disabled={clarifyDisabled}
+          className={CLARIFY_BUTTON_CLASS}
         >
           {t("inbox.liaoran.runAgain")}
         </Button>
@@ -172,7 +178,7 @@ export function InboxLiaoranBar() {
           size="sm"
           onClick={start}
           disabled={clarifyDisabled}
-          className="shrink-0"
+          className={`shrink-0 ${CLARIFY_BUTTON_CLASS}`}
         >
           {process.isPending ? (
             <Loader2 className="h-3 w-3 animate-spin" />
