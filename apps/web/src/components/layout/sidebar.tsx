@@ -29,6 +29,7 @@ import { useAgents } from "@/hooks/use-agents";
 import { useLiaoranReviewCount } from "@/hooks/use-liaoran";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
+import { FILTERS } from "@/lib/task-filter-defs";
 import {
   useOpenWorkspaceDir,
   useProjectWorkspaces,
@@ -64,6 +65,27 @@ interface NavItem {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+}
+
+function ProjectFilters({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
+  return (
+    <div>
+      <div className="px-2 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
+        {t("sidebar.filters")}
+      </div>
+      {FILTERS.map((filter) => (
+        <Link
+          key={filter.key}
+          to={`/projects/${projectId}?filter=${filter.key}`}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+        >
+          <Filter className="h-3.5 w-3.5" />
+          <span className="flex-1 truncate">{t(filter.labelKey)}</span>
+        </Link>
+      ))}
+    </div>
+  );
 }
 
 function ProjectSections({ projectId }: { projectId: string }) {
@@ -187,6 +209,7 @@ function ProjectItem({
       </div>
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
+          <ProjectFilters projectId={project.id} />
           <ProjectSections projectId={project.id} />
           <ProjectWorkspaces projectId={project.id} />
         </div>
