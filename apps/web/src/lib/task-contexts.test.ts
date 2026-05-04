@@ -10,6 +10,7 @@ describe("task context helpers", () => {
   it("parseContexts handles arrays, JSON strings, empty input, and bad input", () => {
     expect(parseContexts(["@a"])).toEqual(["@a"]);
     expect(parseContexts(JSON.stringify(["@a", "@b"]))).toEqual(["@a", "@b"]);
+    expect(parseContexts(JSON.stringify(["legacy"]))).toEqual(["@legacy"]);
     expect(parseContexts(null)).toEqual([]);
     expect(parseContexts(undefined)).toEqual([]);
     expect(parseContexts("")).toEqual([]);
