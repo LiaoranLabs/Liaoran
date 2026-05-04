@@ -247,6 +247,8 @@ export const zhCN: TranslationDictionary = {
   "inbox.sample.clearCta": "清除样本",
   "inbox.sample.skip": "跳过 — 我已经熟悉",
   "inbox.sample.cleared": "完成入门。Liaoran 准备就绪。",
+  "inbox.sample.resetCta": "重置入门（测试用）",
+  "inbox.sample.resetDone": "入门已重置，可重新走一遍流程。",
   "inbox.liaoran.kicker": "下一步最佳行动",
   "inbox.liaoran.title": "用 Liaoran澄清",
   "inbox.liaoran.description":

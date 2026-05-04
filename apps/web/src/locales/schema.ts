@@ -252,6 +252,8 @@ export const messageKeys = [
   "inbox.sample.clearCta",
   "inbox.sample.skip",
   "inbox.sample.cleared",
+  "inbox.sample.resetCta",
+  "inbox.sample.resetDone",
   "inbox.liaoran.kicker",
   "inbox.liaoran.title",
   "inbox.liaoran.description",

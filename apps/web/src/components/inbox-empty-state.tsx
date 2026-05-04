@@ -1,9 +1,11 @@
-import { Inbox, Loader2, Sparkles } from "lucide-react";
+import { Inbox, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useSeedSampleInbox } from "@/hooks/use-tasks";
 import {
   useMarkOnboardingComplete,
   useOnboardingComplete,
+  useResetOnboarding,
 } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 
@@ -12,8 +14,10 @@ export function InboxEmptyState() {
   const onboardingComplete = useOnboardingComplete();
   const seed = useSeedSampleInbox();
   const markComplete = useMarkOnboardingComplete();
+  const reset = useResetOnboarding();
 
   const showSampleCta = onboardingComplete === false;
+  const showResetLink = onboardingComplete === true;
 
   return (
     <div className="flex flex-col gap-4">
@@ -27,6 +31,28 @@ export function InboxEmptyState() {
         </p>
         <p className="mt-3 text-xs text-muted-foreground">{t("inbox.empty.hint")}</p>
       </div>
+
+      {showResetLink && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={() =>
+              reset.mutate(undefined, {
+                onSuccess: () => toast.success(t("inbox.sample.resetDone")),
+              })
+            }
+            disabled={reset.isPending}
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground/70 hover:text-foreground"
+          >
+            {reset.isPending ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <RotateCcw className="h-3 w-3" />
+            )}
+            {t("inbox.sample.resetCta")}
+          </button>
+        </div>
+      )}
 
       {showSampleCta && (
         <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 px-6 py-5">

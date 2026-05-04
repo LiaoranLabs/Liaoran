@@ -59,3 +59,19 @@ export function useMarkOnboardingComplete() {
     },
   });
 }
+
+export function useResetOnboarding() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ ok: true; samplesDeleted: number }>(
+        "/users/me/onboarding-reset",
+        {},
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["users", "me"] });
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["sample-inbox"] });
+    },
+  });
+}

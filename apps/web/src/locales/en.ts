@@ -247,6 +247,8 @@ export const en: TranslationDictionary = {
   "inbox.sample.clearCta": "Clear sample",
   "inbox.sample.skip": "Skip — I know how this works",
   "inbox.sample.cleared": "Onboarding complete. Liaoran is ready.",
+  "inbox.sample.resetCta": "Reset onboarding (test)",
+  "inbox.sample.resetDone": "Onboarding reset. Try the walkthrough again.",
   "inbox.liaoran.kicker": "Next best action",
   "inbox.liaoran.title": "Clarify with Liaoran",
   "inbox.liaoran.description":
