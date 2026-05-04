@@ -250,6 +250,8 @@ export const messageKeys = [
   "inbox.sample.seeding",
   "inbox.sample.activeBanner",
   "inbox.sample.clearCta",
+  "inbox.sample.skip",
+  "inbox.sample.cleared",
   "inbox.liaoran.kicker",
   "inbox.liaoran.title",
   "inbox.liaoran.description",

@@ -245,6 +245,8 @@ export const zhCN: TranslationDictionary = {
   "inbox.sample.seeding": "正在生成…",
   "inbox.sample.activeBanner": "示例收件箱已开启",
   "inbox.sample.clearCta": "清除样本",
+  "inbox.sample.skip": "跳过 — 我已经熟悉",
+  "inbox.sample.cleared": "完成入门。Liaoran 准备就绪。",
   "inbox.liaoran.kicker": "下一步最佳行动",
   "inbox.liaoran.title": "用 Liaoran澄清",
   "inbox.liaoran.description":

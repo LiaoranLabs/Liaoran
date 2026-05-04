@@ -245,6 +245,8 @@ export const en: TranslationDictionary = {
   "inbox.sample.seeding": "Seeding…",
   "inbox.sample.activeBanner": "Sample inbox is active",
   "inbox.sample.clearCta": "Clear sample",
+  "inbox.sample.skip": "Skip — I know how this works",
+  "inbox.sample.cleared": "Onboarding complete. Liaoran is ready.",
   "inbox.liaoran.kicker": "Next best action",
   "inbox.liaoran.title": "Clarify with Liaoran",
   "inbox.liaoran.description":

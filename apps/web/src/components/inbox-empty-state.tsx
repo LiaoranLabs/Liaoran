@@ -1,13 +1,17 @@
 import { Inbox, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSeedSampleInbox } from "@/hooks/use-tasks";
-import { useOnboardingComplete } from "@/hooks/use-users";
+import {
+  useMarkOnboardingComplete,
+  useOnboardingComplete,
+} from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 
 export function InboxEmptyState() {
   const { t } = useI18n();
   const onboardingComplete = useOnboardingComplete();
   const seed = useSeedSampleInbox();
+  const markComplete = useMarkOnboardingComplete();
 
   const showSampleCta = onboardingComplete === false;
 
@@ -36,7 +40,7 @@ export function InboxEmptyState() {
               {t("inbox.sample.description")}
             </p>
           </div>
-          <div>
+          <div className="flex items-center gap-3">
             <Button
               type="button"
               size="sm"
@@ -52,6 +56,14 @@ export function InboxEmptyState() {
                 ? t("inbox.sample.seeding")
                 : t("inbox.sample.cta")}
             </Button>
+            <button
+              type="button"
+              onClick={() => markComplete.mutate()}
+              disabled={markComplete.isPending}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              {t("inbox.sample.skip")}
+            </button>
           </div>
         </div>
       )}
