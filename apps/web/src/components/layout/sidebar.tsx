@@ -1,5 +1,6 @@
 import {
   Bot,
+  Calendar,
   CalendarCheck,
   ChevronRight,
   Columns3,
@@ -269,6 +270,7 @@ export function Sidebar() {
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
+    { to: "/calendar", label: t("sidebar.calendar"), icon: Calendar },
     { to: "/filters", label: t("sidebar.filters"), icon: Filter },
     { to: "/review", label: t("sidebar.review"), icon: Repeat },
   ];

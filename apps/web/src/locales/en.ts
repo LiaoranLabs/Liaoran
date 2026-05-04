@@ -17,6 +17,7 @@ export const en: TranslationDictionary = {
   "sidebar.inbox": "Inbox",
   "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
+  "sidebar.calendar": "Calendar",
   "sidebar.review": "Review",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
@@ -179,6 +180,22 @@ export const en: TranslationDictionary = {
   "review.complete.openTodayCta": "Open Today",
   "review.complete.showDashboard": "Show diagnostic dashboard",
   "review.complete.hideDashboard": "Hide dashboard",
+
+  "calendar.title": "Calendar",
+  "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",
+  "calendar.todayButton": "Today",
+  "calendar.empty.title": "Nothing scheduled",
+  "calendar.empty.body":
+    "Tasks with a due date show up here. Add a date to a task to put it on the calendar.",
+  "calendar.section.overdue": "Overdue",
+  "calendar.section.overdue.body": "Past due. Drag forward to reschedule, or open and finish.",
+  "calendar.section.today": "Today",
+  "calendar.section.tomorrow": "Tomorrow",
+  "calendar.dayCount.one": "1 task",
+  "calendar.dayCount.many": "{count} tasks",
+  "calendar.reschedule.toast": "Rescheduled to {date}",
+  "calendar.reschedule.error": "Couldn't reschedule. Try again.",
+  "calendar.dropHint": "Drop to reschedule",
 
   "review.section.staleCaptures.title": "Stale captures",
   "review.section.staleCaptures.body":
