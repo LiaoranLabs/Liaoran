@@ -7,7 +7,6 @@ import {
   FolderKanban,
   FolderOpen,
   Inbox,
-  ListTodo,
   Map,
   Plus,
   Search,
@@ -278,11 +277,6 @@ export function Sidebar() {
           <span className="h-10 w-px rounded-full bg-border/60" />
         </div>
       )}
-
-      <div className="flex items-center gap-2 px-4 py-3">
-        <ListTodo className="h-5 w-5 text-primary" />
-        <span className="font-semibold">Liaoran</span>
-      </div>
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-2">
