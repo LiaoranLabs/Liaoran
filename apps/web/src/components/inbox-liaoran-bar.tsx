@@ -142,7 +142,6 @@ export function InboxLiaoranBar() {
           size="sm"
           onClick={start}
           disabled={clarifyDisabled}
-          className={CLARIFY_BUTTON_CLASS}
         >
           {t("inbox.liaoran.runAgain")}
         </Button>
