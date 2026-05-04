@@ -21,8 +21,15 @@ vi.mock("@/hooks/use-agents", () => ({
 }));
 
 const ackCoach = vi.fn();
+type CoachRunMockResult = {
+  data?: { coachSummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
+};
+const useCoachRunMock = vi.fn<(runId: string | null | undefined) => CoachRunMockResult>(
+  () => ({ data: undefined }),
+);
 vi.mock("@/hooks/use-coach", () => ({
   useAckCoachReview: () => ({ mutate: ackCoach }),
+  useCoachRun: (runId: string | null | undefined) => useCoachRunMock(runId),
 }));
 
 const openAgentTerminal = vi.fn();
@@ -153,6 +160,8 @@ describe("TaskItem — Open agent terminal affordance", () => {
 describe("TaskItem — coach-review surface keyboard contract", () => {
   beforeEach(() => {
     ackCoach.mockReset();
+    useCoachRunMock.mockReset();
+    useCoachRunMock.mockReturnValue({ data: undefined });
   });
 
   it("Enter on a coach-touched row in coach-review surface acks (no openTaskDetail)", () => {
@@ -196,5 +205,75 @@ describe("TaskItem — coach-review surface keyboard contract", () => {
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
     expect(ackCoach).not.toHaveBeenCalled();
+  });
+});
+
+describe("TaskItem — coach proposed-fields diff pills", () => {
+  beforeEach(() => {
+    useCoachRunMock.mockReset();
+  });
+
+  it("renders diff pills in coach-review surface when the run summary lists touched fields", () => {
+    useCoachRunMock.mockReturnValue({
+      data: {
+        coachSummary: {
+          touchedTasks: [
+            { taskId: "t1", fields: ["status", "projectId", "dueDate"] },
+          ],
+        },
+      },
+    });
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} surface="coach-review" />);
+    const pillRow = screen.getByTestId("coach-diff-pills");
+    expect(pillRow).toHaveTextContent("status");
+    expect(pillRow).toHaveTextContent("project");
+    expect(pillRow).toHaveTextContent("due");
+  });
+
+  it("does NOT render diff pills outside the coach-review surface even when the task is coach-touched", () => {
+    useCoachRunMock.mockReturnValue({
+      data: {
+        coachSummary: {
+          touchedTasks: [{ taskId: "t1", fields: ["status"] }],
+        },
+      },
+    });
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} />);
+    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render diff pills when the run summary has no entry for this task", () => {
+    useCoachRunMock.mockReturnValue({
+      data: {
+        coachSummary: {
+          touchedTasks: [{ taskId: "other-task", fields: ["status"] }],
+        },
+      },
+    });
+    const task = makeTask({
+      id: "t1",
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} surface="coach-review" />);
+    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
+  });
+
+  it("does NOT render diff pills while the run is still loading (no data yet)", () => {
+    useCoachRunMock.mockReturnValue({ data: undefined });
+    const task = makeTask({
+      coachLastRunId: "run-7",
+      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+    });
+    render(<TaskItem task={task} surface="coach-review" />);
+    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
   });
 });

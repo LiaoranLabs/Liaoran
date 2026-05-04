@@ -361,6 +361,7 @@ export const en: TranslationDictionary = {
   "task.delete": "Delete",
   "task.archive": "Archive",
   "task.coach.openTerminal": "Open agent terminal",
+  "task.coach.diff.label": "Coach proposed:",
   "task.markDone": "Mark done",
   "task.markUndone": "Mark not done",
   "task.statusChanged": "Status updated",

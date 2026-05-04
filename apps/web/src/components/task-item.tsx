@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
-import { useAckCoachReview } from "@/hooks/use-coach";
+import { useAckCoachReview, useCoachRun } from "@/hooks/use-coach";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
@@ -134,6 +134,27 @@ function dueDateTone(value: Task["dueDate"]): string {
  */
 export type TaskItemSurface = "default" | "coach-review";
 
+/** Field-name → human label for the coach-proposed diff pills. */
+const COACH_FIELD_LABELS: Record<string, string> = {
+  status: "status",
+  projectId: "project",
+  sectionId: "section",
+  areaId: "area",
+  contexts: "context",
+  dueDate: "due",
+  priority: "priority",
+  energyLevel: "energy",
+  timeEstimate: "time",
+  description: "description",
+  assigneeId: "assignee",
+  isFocusedToday: "today",
+  blockerReason: "blocker",
+};
+
+function coachFieldLabel(field: string): string {
+  return COACH_FIELD_LABELS[field] ?? field;
+}
+
 export function TaskItem({
   task,
   surface = "default",
@@ -147,6 +168,20 @@ export function TaskItem({
   const ackCoach = useAckCoachReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  // Coach-review surface fetches the run's summary so each row can render
+  // a "Coach proposed: status, project, due" pill list. React Query
+  // dedups across rows that share the same coachLastRunId (the common
+  // case: all 5 rows from one inbox triage point at the same run id).
+  const coachRunFetchEnabled =
+    surface === "coach-review" && !!task.coachLastRunId;
+  const { data: coachRun } = useCoachRun(
+    coachRunFetchEnabled ? task.coachLastRunId : null,
+  );
+  const proposedFields: string[] =
+    coachRunFetchEnabled && coachRun?.coachSummary?.touchedTasks
+      ? (coachRun.coachSummary.touchedTasks.find((tt) => tt.taskId === task.id)
+          ?.fields ?? [])
+      : [];
 
   const contexts = parseJsonArray(task.contexts);
   const checklist = parseChecklist(task.checklist);
@@ -357,6 +392,24 @@ export function TaskItem({
                 className="rounded bg-blue-500/30 px-1.5 py-0.5 text-foreground"
               >
                 {c}
+              </span>
+            ))}
+          </div>
+        )}
+        {proposedFields.length > 0 && (
+          <div
+            className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+            data-testid="coach-diff-pills"
+          >
+            <span className="text-emerald-400">
+              {t("task.coach.diff.label")}
+            </span>
+            {proposedFields.map((field) => (
+              <span
+                key={field}
+                className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300"
+              >
+                {coachFieldLabel(field)}
               </span>
             ))}
           </div>
