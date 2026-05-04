@@ -72,6 +72,9 @@ export function useAckLiaoranReview() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["liaoran"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
+      // Filter pages query under ["tasks-query"]; that prefix doesn't
+      // match ["tasks"] so it has to be invalidated explicitly.
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
 }
