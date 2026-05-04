@@ -256,7 +256,7 @@ export const en: TranslationDictionary = {
   "inbox.liaoran.cta": "Clarify inbox",
   "inbox.liaoran.starting": "Starting…",
   "inbox.liaoran.running.title": "Liaoran is processing…",
-  "inbox.liaoran.running.cta": "Open run",
+  "inbox.liaoran.running.cta": "Running…",
   "inbox.liaoran.done.kicker": "Liaoran finished {time}",
   "inbox.liaoran.done.bodyTouched": "Touched {touched}",
   "inbox.liaoran.done.bodyReview": "{count} to review",

@@ -256,7 +256,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.liaoran.cta": "澄清收件箱",
   "inbox.liaoran.starting": "启动中…",
   "inbox.liaoran.running.title": "Liaoran 正在处理…",
-  "inbox.liaoran.running.cta": "查看运行",
+  "inbox.liaoran.running.cta": "运行中…",
   "inbox.liaoran.done.kicker": "Liaoran 于 {time} 完成",
   "inbox.liaoran.done.bodyTouched": "已触达 {touched}",
   "inbox.liaoran.done.bodyReview": "{count} 项待复核",
