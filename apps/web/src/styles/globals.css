@@ -58,6 +58,14 @@ body,
   overflow: hidden;
 }
 
+/* Tell the browser to render native form controls (date pickers, time
+   inputs, scrollbars, etc.) in their dark variant. Without this the
+   browser uses its light defaults — which paints date-input text black
+   on our dark background and pops a white calendar widget on click. */
+:root {
+  color-scheme: dark;
+}
+
 body {
   font-family: var(--font-sans);
   font-weight: 400;
