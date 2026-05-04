@@ -100,7 +100,11 @@ describe("TaskItem — to-review visual marker", () => {
     expect(item.className).toMatch(/border-emerald-400/);
   });
 
-  it("shows the muted stripe when the user has already reviewed the latest Liaoran touch", () => {
+  it("clears the stripe entirely once the user has reviewed the latest Liaoran touch", () => {
+    // Previously this surface kept a muted gray "reviewed-this-run"
+    // border, which read as "still in review state" after ack. The
+    // border now disappears completely on ack — the to-review filter
+    // itself scopes the queue.
     const task = makeTask({
       liaoranLastRunId: "run-1",
       liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
@@ -108,8 +112,7 @@ describe("TaskItem — to-review visual marker", () => {
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).toMatch(/border-l-2/);
-    expect(item.className).toMatch(/border-muted/);
+    expect(item.className).not.toMatch(/border-l-2/);
     expect(item.className).not.toMatch(/border-emerald-400/);
   });
 });

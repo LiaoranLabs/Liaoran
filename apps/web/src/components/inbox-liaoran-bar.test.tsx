@@ -26,6 +26,10 @@ vi.mock("@/hooks/use-tasks", () => ({
     isPending: false,
     error: null,
   }),
+  // The bar reads inbox length to gate the Clarify button. Tests don't
+  // care about the value beyond "non-empty"; return one stub task so
+  // the button is enabled.
+  useTasks: () => ({ data: [{ id: "stub" }] }),
 }));
 
 function wrap(initialData: unknown) {
