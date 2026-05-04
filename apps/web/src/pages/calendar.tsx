@@ -191,6 +191,10 @@ interface DayDropZoneProps {
   /** Optional sub-heading (e.g. "Drop to reschedule"). */
   subHeading?: string;
   isToday?: boolean;
+  /** When true, the section is a drag SOURCE only — no drop registration,
+   *  no hover affordance. Use for the virtual Overdue bucket, which isn't a
+   *  real day and can't accept a meaningful dueDate. */
+  dropDisabled?: boolean;
   registerRef?: (iso: string, el: HTMLElement | null) => void;
 }
 
@@ -202,14 +206,18 @@ function DayDropZone({
   heading,
   subHeading,
   isToday,
+  dropDisabled,
   registerRef,
 }: DayDropZoneProps) {
   const { t } = useI18n();
+  // Hooks can't be called conditionally; pass `disabled` so dnd-kit ignores
+  // collisions on this zone instead of skipping the hook.
   const { ref: dropRef, isDropTarget } = useDroppable({
     id: group,
     type: "day",
     accept: "task",
     collisionPriority: CollisionPriority.Low,
+    disabled: dropDisabled ?? false,
     data: { type: "day", iso },
   });
 
@@ -231,10 +239,12 @@ function DayDropZone({
       ref={captureRefs}
       className={cn(
         "rounded-xl border bg-card/30 transition-colors",
-        isDropTarget
+        isDropTarget && !dropDisabled
           ? "border-primary/60 bg-primary/5"
           : isToday
           ? "border-primary/30"
+          : dropDisabled
+          ? "border-amber-500/30"
           : "border-border",
       )}
     >
@@ -244,6 +254,7 @@ function DayDropZone({
             className={cn(
               "text-sm font-semibold",
               isToday && "text-primary",
+              dropDisabled && "text-amber-300",
             )}
           >
             {heading}
@@ -287,7 +298,6 @@ export default function CalendarPage() {
 
   // Collect day-section refs so the "Today" button can scroll us back.
   const dayRefs = useRef<Map<string, HTMLElement>>(new Map());
-  const overdueRef = useRef<HTMLElement | null>(null);
   const registerDayRef = useCallback((iso: string, el: HTMLElement | null) => {
     if (el) dayRefs.current.set(iso, el);
     else dayRefs.current.delete(iso);
@@ -320,6 +330,10 @@ export default function CalendarPage() {
 
       const task = sourceData.task;
       const targetIso = targetData.iso;
+      // Defensive: the Overdue bucket has dropDisabled=true so dnd-kit
+      // shouldn't fire a drop with iso === "overdue", but guard anyway —
+      // "overdue" is not a real date and would parse to NaN below.
+      if (targetIso === "overdue") return;
       const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
       if (currentIso === targetIso) return;
 
@@ -401,9 +415,7 @@ export default function CalendarPage() {
                   count={agenda.overdue.length}
                   heading={t("calendar.section.overdue")}
                   subHeading={t("calendar.section.overdue.body")}
-                  registerRef={(_, el) => {
-                    overdueRef.current = el;
-                  }}
+                  dropDisabled
                 >
                   {agenda.overdue.map((task) => (
                     <DraggableTask
