@@ -48,7 +48,7 @@ describe("InboxLiaoranBar", () => {
 
   it("shows running state when last run is running", () => {
     const Wrapper = wrap({
-      id: "r1", agentId: "a1", agentName: "Coach", kind: "gtd-inbox",
+      id: "r1", agentId: "a1", agentName: "Liaoran", kind: "gtd-inbox",
       status: "running", liaoranSummary: null, unreviewedCount: 0,
       startedAt: null, completedAt: null, createdAt: new Date().toISOString(),
     });
@@ -58,7 +58,7 @@ describe("InboxLiaoranBar", () => {
 
   it("shows done-with-unreviewed when unreviewedCount > 0", () => {
     const Wrapper = wrap({
-      id: "r1", agentId: "a1", agentName: "Coach", kind: "gtd-inbox",
+      id: "r1", agentId: "a1", agentName: "Liaoran", kind: "gtd-inbox",
       status: "completed",
       liaoranSummary: { touchedTasks: [{ taskId: "t1", fields: ["status"] }], comments: [], completedAt: new Date().toISOString() },
       unreviewedCount: 1,

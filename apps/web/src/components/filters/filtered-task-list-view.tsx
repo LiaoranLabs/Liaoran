@@ -27,7 +27,7 @@ export interface FilteredTaskListBodyProps {
   isLoading?: boolean;
   groupBy?: GroupingKey;
   emptyMessage?: React.ReactNode;
-  /** Surface forwarded to each TaskItem so coach-review can remap keys. */
+  /** Surface forwarded to each TaskItem so to-review can remap keys. */
   taskSurface?: TaskItemSurface;
 }
 

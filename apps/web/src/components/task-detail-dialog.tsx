@@ -63,8 +63,8 @@ import { useUiStore } from "@/stores/ui";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
-  findGtdCoachAgent,
-  isGtdCoachAgent,
+  findLiaoranAgent,
+  isLiaoranAgent,
   parseChecklist,
   startChecklistItemEdit,
   syncChecklistItemEdit,
@@ -961,7 +961,7 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
 function DispatchButton({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: coachRuns = [] } = useLiaoranRunsForTask(task.id);
+  const { data: liaoranRuns = [] } = useLiaoranRunsForTask(task.id);
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -971,7 +971,7 @@ function DispatchButton({ task }: { task: Task }) {
 
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = coachRuns.find(
+  const activeRun = liaoranRuns.find(
     (r) => r.status === "pending" || r.status === "running",
   );
   const blockedReason = !isBound
@@ -1009,16 +1009,16 @@ function DispatchButton({ task }: { task: Task }) {
   );
 }
 
-function CoachSetupWizard({
+function LiaoranSetupWizard({
   open,
   onOpenChange,
   agents,
-  coach,
+  liaoran,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   agents: AgentSummary[];
-  coach: AgentSummary | null;
+  liaoran: AgentSummary | null;
 }) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
@@ -1028,8 +1028,8 @@ function CoachSetupWizard({
   const [selectedAgentId, setSelectedAgentId] = useState<string>(NONE);
   const [error, setError] = useState<string | null>(null);
 
-  const gtdPreset = personas.find((p) => p.key === "gtd-coach");
-  const selectableAgents = agents.filter((a) => !isGtdCoachAgent(a));
+  const gtdPreset = personas.find((p) => p.key === "liaoran");
+  const selectableAgents = agents.filter((a) => !isLiaoranAgent(a));
   const selectedAgent = selectableAgents.find((a) => a.id === selectedAgentId);
 
   useEffect(() => {
@@ -1040,12 +1040,12 @@ function CoachSetupWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function handleCreateCoach() {
+  function handleCreateLiaoran() {
     setError(null);
     create.mutate(
       {
         name: gtdPreset?.persona ?? t("task.detail.askAi.fallbackName"),
-        persona: "gtd-coach",
+        persona: "liaoran",
         systemPrompt: gtdPreset?.systemPrompt ?? "",
         tools: gtdPreset?.tools ?? [],
       },
@@ -1065,7 +1065,7 @@ function CoachSetupWizard({
       {
         agentId: selectedAgent.id,
         name: selectedAgent.name,
-        persona: "gtd-coach",
+        persona: "liaoran",
         systemPrompt: cfg?.systemPrompt || gtdPreset?.systemPrompt || "",
         tools: cfg?.tools?.length ? cfg.tools : (gtdPreset?.tools ?? []),
         provider: cfg?.provider,
@@ -1079,13 +1079,13 @@ function CoachSetupWizard({
     );
   }
 
-  if (coach) {
+  if (liaoran) {
     return (
       <AgentFormDialog
         mode="edit"
         open={open}
         onOpenChange={onOpenChange}
-        agent={coach}
+        agent={liaoran}
       />
     );
   }
@@ -1110,7 +1110,7 @@ function CoachSetupWizard({
               type="button"
               size="sm"
               className="mt-3"
-              onClick={handleCreateCoach}
+              onClick={handleCreateLiaoran}
               disabled={create.isPending}
             >
               {create.isPending ? t("common.saving") : t("task.detail.liaoranSetup.createCta")}
@@ -1170,21 +1170,21 @@ function CoachSetupWizard({
 function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: coachRuns = [] } = useLiaoranRunsForTask(task.id);
+  const { data: liaoranRuns = [] } = useLiaoranRunsForTask(task.id);
   const ask = useAskAI();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
 
-  const coach = findGtdCoachAgent(agents);
-  const cfg = coach?.botConfig;
+  const liaoran = findLiaoranAgent(agents);
+  const cfg = liaoran?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = coachRuns.find(
+  const activeRun = liaoranRuns.find(
     (r) => r.status === "pending" || r.status === "running",
   );
 
-  const canAsk = !!coach && isBound && !activeRun;
-  const blockedReason = !coach
+  const canAsk = !!liaoran && isBound && !activeRun;
+  const blockedReason = !liaoran
     ? t("task.detail.askAi.noLiaoran")
     : !isBound
       ? t("task.detail.askAi.notBound")
@@ -1200,7 +1200,7 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
       openAgentTerminal(activeRun.id);
       return;
     }
-    if (!coach || !isBound) {
+    if (!liaoran || !isBound) {
       setSetupOpen(true);
       return;
     }
@@ -1237,11 +1237,11 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
         )}
         <span>{t("task.detail.askAi.cta")}</span>
       </button>
-      <CoachSetupWizard
+      <LiaoranSetupWizard
         open={setupOpen}
         onOpenChange={setSetupOpen}
         agents={agents}
-        coach={coach ?? null}
+        liaoran={liaoran ?? null}
       />
     </>
   );

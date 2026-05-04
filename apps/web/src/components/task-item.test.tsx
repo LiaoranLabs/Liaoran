@@ -21,10 +21,10 @@ vi.mock("@/hooks/use-agents", () => ({
 }));
 
 const ackLiaoran = vi.fn();
-type CoachRunMockResult = {
+type LiaoranRunMockResult = {
   data?: { liaoranSummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
 };
-const useLiaoranRunMock = vi.fn<(runId: string | null | undefined) => CoachRunMockResult>(
+const useLiaoranRunMock = vi.fn<(runId: string | null | undefined) => LiaoranRunMockResult>(
   () => ({ data: undefined }),
 );
 vi.mock("@/hooks/use-liaoran", () => ({
@@ -64,20 +64,20 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 /**
- * Regression suite for the coach-unreviewed visual marker after the
+ * Regression suite for the awaiting-review visual marker after the
  * /plan-eng-review DRY refactor (task-item.tsx now uses isAwaitingReviewTask
  * from lib/task-filter-defs.ts). The four states below MUST keep their
  * stripe behavior so users can scan what to review.
  */
 describe("TaskItem — to-review visual marker", () => {
-  it("shows no stripe when the task has no coach activity", () => {
+  it("shows no stripe when the task has no Liaoran activity", () => {
     render(<TaskItem task={makeTask()} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
     expect(item.className).not.toMatch(/border-emerald-400/);
     expect(item.className).not.toMatch(/border-l-2/);
   });
 
-  it("shows a green stripe when the coach touched the task and the user has not reviewed it", () => {
+  it("shows a green stripe when Liaoran touched the task and the user has not reviewed it", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -89,7 +89,7 @@ describe("TaskItem — to-review visual marker", () => {
     expect(item.className).toMatch(/border-emerald-400/);
   });
 
-  it("shows a green stripe when the coach touched the task AFTER the user's last review", () => {
+  it("shows a green stripe when Liaoran touched the task AFTER the user's last review", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -100,7 +100,7 @@ describe("TaskItem — to-review visual marker", () => {
     expect(item.className).toMatch(/border-emerald-400/);
   });
 
-  it("shows the muted stripe when the user has already reviewed the latest coach touch", () => {
+  it("shows the muted stripe when the user has already reviewed the latest Liaoran touch", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
@@ -119,7 +119,7 @@ describe("TaskItem — Open agent terminal affordance", () => {
     openAgentTerminal.mockReset();
   });
 
-  it("hides the Open Terminal button when the task has no coach run", () => {
+  it("hides the Open Terminal button when the task has no Liaoran run", () => {
     render(<TaskItem task={makeTask()} />);
     expect(
       screen.queryByRole("button", { name: /task\.liaoran\.openTerminal/i }),
@@ -208,7 +208,7 @@ describe("TaskItem — to-review surface keyboard contract", () => {
   });
 });
 
-describe("TaskItem — coach proposed-fields diff pills", () => {
+describe("TaskItem — Liaoran proposed-fields diff pills", () => {
   beforeEach(() => {
     useLiaoranRunMock.mockReset();
   });

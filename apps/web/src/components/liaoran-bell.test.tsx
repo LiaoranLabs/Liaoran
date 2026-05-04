@@ -42,7 +42,7 @@ describe("LiaoranBell", () => {
   it("renders the dot when any run is unreviewed", () => {
     const Wrapper = wrap([
       {
-        id: "r1", agentId: "a1", agentName: "Coach", kind: "gtd-inbox",
+        id: "r1", agentId: "a1", agentName: "Liaoran", kind: "gtd-inbox",
         status: "completed", liaoranSummary: null, unreviewedCount: 1,
         startedAt: null, completedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),

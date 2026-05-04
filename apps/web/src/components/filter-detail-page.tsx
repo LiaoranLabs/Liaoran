@@ -12,7 +12,7 @@ export function FilterDetailPage() {
   const { filterKey } = useParams<{ filterKey: string }>();
   const def =
     filterKey && isKnownFilterKey(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
-  // coach-review needs all statuses (so done/archived tasks the coach touched
+  // to-review needs all statuses (so done/archived tasks Liaoran touched
   // are visible). Other built-in filters use the default open-status set.
   const includeArchived = def?.key === "to-review";
   const { data: tasks = [], isLoading } = useTasks({ includeArchived });
@@ -40,8 +40,8 @@ export function FilterDetailPage() {
 }
 
 /**
- * Calm empty state for the coach-review filter. Shown when the user
- * has reviewed everything the Coach touched. Per /plan-design-review:
+ * Calm empty state for the to-review filter. Shown when the user
+ * has reviewed everything Liaoran touched. Per /plan-design-review:
  * a one-line acknowledgement plus a primary CTA back to inbox so the
  * surface never reads as a dead page.
  */

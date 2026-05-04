@@ -240,7 +240,7 @@ export function Sidebar() {
     });
   }
 
-  const { data: coachReviewCount = 0 } = useLiaoranReviewCount();
+  const { data: toReviewCount = 0 } = useLiaoranReviewCount();
 
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
@@ -317,15 +317,15 @@ export function Sidebar() {
                 >
                   <Icon className="h-4 w-4" />
                   <span className="flex-1">{item.label}</span>
-                  {item.to === "/filters" && coachReviewCount > 0 && (
+                  {item.to === "/filters" && toReviewCount > 0 && (
                     <span
                       aria-label={interpCount(
                         t("sidebar.filters.reviewBadgeAria"),
-                        coachReviewCount,
+                        toReviewCount,
                       )}
                       className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold leading-4 text-emerald-300"
                     >
-                      {coachReviewCount}
+                      {toReviewCount}
                     </span>
                   )}
                   {item.to === "/inbox" && (

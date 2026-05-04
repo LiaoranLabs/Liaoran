@@ -104,7 +104,7 @@ export function LiaoranBell() {
                 {t(`liaoran.bell.group.${g}` as never)}
               </div>
               {groups[g].map((r) => (
-                <CoachBellRow
+                <LiaoranBellRow
                   key={r.id}
                   run={r}
                   onClick={() => onClickRun(r)}
@@ -119,7 +119,7 @@ export function LiaoranBell() {
   );
 }
 
-function CoachBellRow({
+function LiaoranBellRow({
   run,
   onClick,
   onDismiss,

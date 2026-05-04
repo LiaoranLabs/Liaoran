@@ -81,7 +81,7 @@ describe("applyRealtimeCacheUpdate", () => {
           updatedAt: new Date("2026-05-02T00:00:00.000Z"),
           author: {
             id: "agent-1",
-            name: "GTD Coach",
+            name: "Liaoran",
             avatarUrl: null,
             isBot: true,
           },
@@ -94,7 +94,7 @@ describe("applyRealtimeCacheUpdate", () => {
       expect.objectContaining({
         id: "comment-1",
         text: "Please clarify the project.",
-        author: expect.objectContaining({ name: "GTD Coach", isBot: true }),
+        author: expect.objectContaining({ name: "Liaoran", isBot: true }),
       }),
     ]);
   });

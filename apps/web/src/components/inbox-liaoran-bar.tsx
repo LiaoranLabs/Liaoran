@@ -109,7 +109,7 @@ export function InboxLiaoranBar() {
             type="button"
             size="sm"
             variant="default"
-            onClick={() => navigate("/filters?filter=coach-review")}
+            onClick={() => navigate("/filters?filter=to-review")}
           >
             <ListChecks className="mr-1 h-3 w-3" />
             {interp(t("inbox.liaoran.done.reviewCta"), {

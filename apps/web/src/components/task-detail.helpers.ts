@@ -7,19 +7,19 @@ export {
   removeContext,
 } from "@/lib/task-contexts";
 
-export interface CoachAgentCandidate {
+export interface LiaoranAgentCandidate {
   id: string;
   botConfig: BotConfig | null;
 }
 
-export function isGtdCoachAgent(agent: CoachAgentCandidate): boolean {
-  return agent.botConfig?.persona === "gtd-coach";
+export function isLiaoranAgent(agent: LiaoranAgentCandidate): boolean {
+  return agent.botConfig?.persona === "liaoran";
 }
 
-export function findGtdCoachAgent<T extends CoachAgentCandidate>(
+export function findLiaoranAgent<T extends LiaoranAgentCandidate>(
   agents: T[],
 ): T | undefined {
-  return agents.find(isGtdCoachAgent);
+  return agents.find(isLiaoranAgent);
 }
 
 export interface ChecklistItem {

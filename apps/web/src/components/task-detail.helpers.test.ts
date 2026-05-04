@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   applyChecklistItemEdit,
   cancelChecklistItemEdit,
-  findGtdCoachAgent,
+  findLiaoranAgent,
   getTaskStateValue,
   getTaskPillVariant,
-  isGtdCoachAgent,
+  isLiaoranAgent,
   parseChecklist,
   startChecklistItemEdit,
   syncChecklistItemEdit,
@@ -17,10 +17,10 @@ const items: ChecklistItem[] = [
   { id: "b", title: "Step two", isCompleted: true },
 ];
 
-describe("GTD coach helpers", () => {
-  const coach = {
-    id: "coach",
-    botConfig: { persona: "gtd-coach", systemPrompt: "", tools: [] },
+describe("Liaoran agent helpers", () => {
+  const liaoran = {
+    id: "liaoran",
+    botConfig: { persona: "liaoran", systemPrompt: "", tools: [] },
   };
   const developer = {
     id: "dev",
@@ -28,15 +28,15 @@ describe("GTD coach helpers", () => {
   };
   const human = { id: "human", botConfig: null };
 
-  it("detects GTD coach agents by persona", () => {
-    expect(isGtdCoachAgent(coach)).toBe(true);
-    expect(isGtdCoachAgent(developer)).toBe(false);
-    expect(isGtdCoachAgent(human)).toBe(false);
+  it("detects Liaoran agents by persona", () => {
+    expect(isLiaoranAgent(liaoran)).toBe(true);
+    expect(isLiaoranAgent(developer)).toBe(false);
+    expect(isLiaoranAgent(human)).toBe(false);
   });
 
-  it("finds the configured GTD coach when one exists", () => {
-    expect(findGtdCoachAgent([human, developer, coach])).toBe(coach);
-    expect(findGtdCoachAgent([human, developer])).toBeUndefined();
+  it("finds the configured Liaoran agent when one exists", () => {
+    expect(findLiaoranAgent([human, developer, liaoran])).toBe(liaoran);
+    expect(findLiaoranAgent([human, developer])).toBeUndefined();
   });
 });
 

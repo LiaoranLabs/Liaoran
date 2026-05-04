@@ -238,7 +238,7 @@ export function TaskItem({
       onKeyDown={(e) => {
         // Liaoran-review surface remaps Enter (ack only) and E (open
         // detail). Falls through to legacy Enter/Space → open-detail
-        // for non-coach-touched rows or non-coach-review surfaces.
+        // for rows with no Liaoran activity, or surfaces other than to-review.
         if (
           surface === "to-review" &&
           task.coachLastRunId &&

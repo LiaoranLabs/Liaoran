@@ -64,7 +64,7 @@ describe("built-in task filter definitions", () => {
     expect(noDate.match(makeTask({ status: "archived", dueDate: null }))).toBe(false);
   });
 
-  it("matches coach-review only when a coach change is still unreviewed", () => {
+  it("matches to-review only when a Liaoran change is still unreviewed", () => {
     expect(isAwaitingReviewTask(makeTask({ coachLastRunId: null }))).toBe(false);
     expect(isAwaitingReviewTask(makeTask({ coachLastRunId: "run-1", coachReviewedAt: null }))).toBe(true);
     expect(

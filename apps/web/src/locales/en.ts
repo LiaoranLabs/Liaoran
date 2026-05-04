@@ -455,7 +455,7 @@ export const en: TranslationDictionary = {
   "task.detail.newLabelPlaceholder": "Label name",
   "task.detail.blockedBy": "Blocked by",
   "task.detail.blocks": "Blocks",
-  "task.detail.liaoran.banner": "COACH · Updated {time} · {count} fields",
+  "task.detail.liaoran.banner": "LIAORAN · Updated {time} · {count} fields",
   "task.detail.liaoran.viewRun": "view run",
   "task.detail.liaoran.dispatchTo": "Send to {name}",
   "task.detail.liaoran.dispatchUnbound": "{name} has no model bound",

@@ -85,17 +85,17 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 /**
  * Regression suite for TaskLiaoranBanner after the /plan-eng-review DRY
- * refactor. The banner must show when the coach touched the task and
+ * refactor. The banner must show when Liaoran touched the task and
  * the user has not reviewed it, hide otherwise. Behavior must match
  * isAwaitingReviewTask exactly.
  */
 describe("TaskLiaoranBanner — show/hide", () => {
-  it("hides when the task has no coach activity", () => {
+  it("hides when the task has no Liaoran activity", () => {
     const { container } = render(<TaskLiaoranBanner task={makeTask()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows when the coach touched the task and the user has not reviewed it", () => {
+  it("shows when Liaoran touched the task and the user has not reviewed it", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -105,7 +105,7 @@ describe("TaskLiaoranBanner — show/hide", () => {
     expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
   });
 
-  it("shows when the coach touched the task AFTER the user's last review", () => {
+  it("shows when Liaoran touched the task AFTER the user's last review", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -115,7 +115,7 @@ describe("TaskLiaoranBanner — show/hide", () => {
     expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
   });
 
-  it("hides when the user has already reviewed the latest coach touch", () => {
+  it("hides when the user has already reviewed the latest Liaoran touch", () => {
     const task = makeTask({
       coachLastRunId: "run-1",
       coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),

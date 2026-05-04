@@ -223,7 +223,7 @@ describe("tool renderer registry", () => {
           "taskId: abcdef12-1111-2222-3333-abcdefabcdef",
           "title: Clarify inbox capture",
           "commentId: comment-123",
-          "author: GTD Coach",
+          "author: Liaoran",
           "authorId: agent-456",
           "createdAt: 2026-05-02T01:00:00.000Z",
           "",
@@ -237,7 +237,7 @@ describe("tool renderer registry", () => {
 
     expect(markup).toContain("Comment posted");
     expect(markup).toContain("Clarify inbox capture");
-    expect(markup).toContain("GTD Coach");
+    expect(markup).toContain("Liaoran");
     expect(markup).toContain("comment-123");
     expect(markup).toContain("2026-05-02T01:00:00.000Z");
     expect(markup).toContain("Could you confirm the intended project?");
