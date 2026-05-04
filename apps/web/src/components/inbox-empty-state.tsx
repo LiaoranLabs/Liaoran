@@ -1,19 +1,60 @@
-import { Inbox } from "lucide-react";
+import { Inbox, Loader2, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useSeedSampleInbox } from "@/hooks/use-tasks";
+import { useOnboardingComplete } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 
 export function InboxEmptyState() {
   const { t } = useI18n();
+  const onboardingComplete = useOnboardingComplete();
+  const seed = useSeedSampleInbox();
+
+  const showSampleCta = onboardingComplete === false;
 
   return (
-    <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 text-center">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Inbox className="h-5 w-5" />
+    <div className="flex flex-col gap-4">
+      <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 text-center">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Inbox className="h-5 w-5" />
+        </div>
+        <h2 className="mt-4 text-base font-semibold">{t("inbox.empty.title")}</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
+          {t("inbox.empty.description")}
+        </p>
+        <p className="mt-3 text-xs text-muted-foreground">{t("inbox.empty.hint")}</p>
       </div>
-      <h2 className="mt-4 text-base font-semibold">{t("inbox.empty.title")}</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-        {t("inbox.empty.description")}
-      </p>
-      <p className="mt-3 text-xs text-muted-foreground">{t("inbox.empty.hint")}</p>
+
+      {showSampleCta && (
+        <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-primary/5 px-6 py-5">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-primary">
+              <Sparkles className="h-3.5 w-3.5" />
+              {t("inbox.sample.kicker")}
+            </div>
+            <h3 className="text-sm font-semibold">{t("inbox.sample.title")}</h3>
+            <p className="max-w-xl text-xs leading-5 text-muted-foreground">
+              {t("inbox.sample.description")}
+            </p>
+          </div>
+          <div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => seed.mutate()}
+              disabled={seed.isPending}
+            >
+              {seed.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              {seed.isPending
+                ? t("inbox.sample.seeding")
+                : t("inbox.sample.cta")}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

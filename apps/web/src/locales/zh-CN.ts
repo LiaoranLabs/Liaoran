@@ -238,6 +238,13 @@ export const zhCN: TranslationDictionary = {
     "当某件事占据你的注意力，先把它捕获到这里，不急着分类。之后 Liaoran 会帮你澄清下一步行动。",
   "inbox.empty.hint": "随时按 Ctrl+G 捕获新事项。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
+  "inbox.sample.kicker": "试用 Liaoran",
+  "inbox.sample.title": "用示例收件箱开始",
+  "inbox.sample.description": "5 个原始捕获的样本，用来看 Liaoran 如何澄清你的收件箱。看完后一键清除。",
+  "inbox.sample.cta": "添加 5 条样本",
+  "inbox.sample.seeding": "正在生成…",
+  "inbox.sample.activeBanner": "示例收件箱已开启",
+  "inbox.sample.clearCta": "清除样本",
   "inbox.liaoran.kicker": "下一步最佳行动",
   "inbox.liaoran.title": "用 Liaoran澄清",
   "inbox.liaoran.description":

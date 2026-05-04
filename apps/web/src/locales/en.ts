@@ -238,6 +238,13 @@ export const en: TranslationDictionary = {
     "When something grabs your attention, capture it here without organizing it yet. Liaoran will help you clarify the next action afterward.",
   "inbox.empty.hint": "Press Ctrl+G anytime to capture a new item.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
+  "inbox.sample.kicker": "Try Liaoran",
+  "inbox.sample.title": "Start with sample inbox",
+  "inbox.sample.description": "5 messy items to see how Liaoran clarifies your inbox. Clear them with one click after.",
+  "inbox.sample.cta": "Add 5 sample items",
+  "inbox.sample.seeding": "Seeding…",
+  "inbox.sample.activeBanner": "Sample inbox is active",
+  "inbox.sample.clearCta": "Clear sample",
   "inbox.liaoran.kicker": "Next best action",
   "inbox.liaoran.title": "Clarify with Liaoran",
   "inbox.liaoran.description":
