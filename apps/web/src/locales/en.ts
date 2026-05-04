@@ -164,6 +164,22 @@ export const en: TranslationDictionary = {
   "review.show.more": "Show all {count}",
   "review.show.less": "Show fewer",
 
+  "review.complete.title": "Review complete",
+  "review.complete.subtitle":
+    "Reviewed {time} ago. Your system is steady — close this and trust it until next week.",
+  "review.complete.nextIn.zero": "Next review suggested today",
+  "review.complete.nextIn.one": "Next review suggested in 1 day",
+  "review.complete.nextIn.many": "Next review suggested in {days} days",
+  "review.complete.nextOverdue.one": "Next review was due 1 day ago",
+  "review.complete.nextOverdue.many": "Next review was due {days} days ago",
+  "review.complete.delta.label": "Since your review:",
+  "review.complete.delta.completed": "{count} completed",
+  "review.complete.delta.captured": "{count} captured",
+  "review.complete.delta.empty": "Nothing has changed since.",
+  "review.complete.openTodayCta": "Open Today",
+  "review.complete.showDashboard": "Show diagnostic dashboard",
+  "review.complete.hideDashboard": "Hide dashboard",
+
   "review.section.staleCaptures.title": "Stale captures",
   "review.section.staleCaptures.body":
     "Inbox items captured more than 7 days ago. Clarify them or drop them — they shouldn't sit.",

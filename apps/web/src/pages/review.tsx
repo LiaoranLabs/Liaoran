@@ -395,6 +395,141 @@ function StalledProjectRows({ projects }: { projects: Project[] }) {
   );
 }
 
+interface ReviewCompleteStateProps {
+  lastReviewedAt: Date;
+  now: Date;
+  tasks: Task[];
+  expanded: boolean;
+  onToggleExpanded: () => void;
+}
+
+function ReviewCompleteState({
+  lastReviewedAt,
+  now,
+  tasks,
+  expanded,
+  onToggleExpanded,
+}: ReviewCompleteStateProps) {
+  const { t } = useI18n();
+  const reviewedMs = lastReviewedAt.getTime();
+  // 7-day cadence — same window the emerald pill uses. After this, the page
+  // reverts to the diagnostic dashboard automatically (recentlyReviewed === false).
+  const nextReviewMs = reviewedMs + 7 * DAY_MS;
+  const dayDelta = Math.round((nextReviewMs - now.getTime()) / DAY_MS);
+  const isOverdue = dayDelta < 0;
+  const overdueDays = Math.abs(dayDelta);
+
+  const completedSinceReview = tasks.filter((task) => {
+    if (task.status !== "done") return false;
+    const stamp = task.completedAt
+      ? task.completedAt instanceof Date
+        ? task.completedAt
+        : new Date(task.completedAt)
+      : task.updatedAt instanceof Date
+      ? task.updatedAt
+      : new Date(task.updatedAt);
+    return stamp.getTime() >= reviewedMs;
+  }).length;
+
+  const capturedSinceReview = tasks.filter((task) => {
+    const stamp = task.createdAt instanceof Date ? task.createdAt : new Date(task.createdAt);
+    return stamp.getTime() >= reviewedMs;
+  }).length;
+
+  const hasDelta = completedSinceReview > 0 || capturedSinceReview > 0;
+
+  let nextLabel: string;
+  if (isOverdue) {
+    nextLabel =
+      overdueDays === 1
+        ? t("review.complete.nextOverdue.one")
+        : interp(t("review.complete.nextOverdue.many"), { days: overdueDays });
+  } else if (dayDelta === 0) {
+    nextLabel = t("review.complete.nextIn.zero");
+  } else if (dayDelta === 1) {
+    nextLabel = t("review.complete.nextIn.one");
+  } else {
+    nextLabel = interp(t("review.complete.nextIn.many"), { days: dayDelta });
+  }
+
+  return (
+    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-6 py-8">
+      <div className="flex flex-col items-start gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-4">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300">
+            <CheckCircle2 className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold">{t("review.complete.title")}</h2>
+            <p className="mt-1 max-w-xl text-sm leading-6 text-muted-foreground">
+              {interp(t("review.complete.subtitle"), {
+                time: fmtRelative(lastReviewedAt),
+              })}
+            </p>
+            <p
+              className={cn(
+                "mt-2 text-xs",
+                isOverdue ? "text-amber-300" : "text-muted-foreground",
+              )}
+            >
+              {nextLabel}
+            </p>
+          </div>
+        </div>
+        <Button asChild size="sm">
+          <Link to="/today">
+            {t("review.complete.openTodayCta")}
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </Button>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-emerald-500/15 pt-4 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground/80">
+          {t("review.complete.delta.label")}
+        </span>
+        {hasDelta ? (
+          <>
+            {completedSinceReview > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                <CheckCircle2 className="h-3 w-3" />
+                {interp(t("review.complete.delta.completed"), {
+                  count: completedSinceReview,
+                })}
+              </span>
+            )}
+            {capturedSinceReview > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-primary">
+                <Inbox className="h-3 w-3" />
+                {interp(t("review.complete.delta.captured"), {
+                  count: capturedSinceReview,
+                })}
+              </span>
+            )}
+          </>
+        ) : (
+          <span>{t("review.complete.delta.empty")}</span>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={onToggleExpanded}
+        className="mt-4 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+      >
+        {expanded ? (
+          <ChevronDown className="h-3 w-3" />
+        ) : (
+          <ChevronRight className="h-3 w-3" />
+        )}
+        {expanded
+          ? t("review.complete.hideDashboard")
+          : t("review.complete.showDashboard")}
+      </button>
+    </div>
+  );
+}
+
 function AskLiaoranButton({ taskId }: { taskId: string }) {
   const { t } = useI18n();
   const ask = useAskAI();
@@ -473,12 +608,20 @@ export default function ReviewPage() {
     });
   }, [processInbox, openAgentTerminal]);
 
+  // Lets the user peek at the diagnostic dashboard while still in the
+  // post-review "complete" state. Resets to false on each new mark-complete
+  // so the calm state takes over again.
+  const [showDashboardWhenComplete, setShowDashboardWhenComplete] = useState(false);
+
   const handleMarkComplete = useCallback(() => {
     const stamp = new Date();
     writeLastReviewedAt(stamp);
     setLastReviewedAt(stamp);
+    setShowDashboardWhenComplete(false);
     toast.success(t("review.markedComplete.toast"));
   }, [t]);
+
+  const showDashboard = !recentlyReviewed || showDashboardWhenComplete;
 
   return (
     <div className="flex h-full flex-col">
@@ -521,34 +664,47 @@ export default function ReviewPage() {
             )}
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
-              attentionCount === 0
-                ? SEVERITY_BADGE.good
-                : attentionCount > 5
-                ? SEVERITY_BADGE.danger
-                : SEVERITY_BADGE.warn,
-            )}
-          >
-            {attentionCount === 0 ? (
-              <CheckCircle2 className="h-3 w-3" />
-            ) : (
-              <AlertTriangle className="h-3 w-3" />
-            )}
-            {attentionCount === 0
-              ? t("review.attention.zero")
-              : interp(t("review.attention.some"), { count: attentionCount })}
-          </span>
-        </div>
+        {!recentlyReviewed && (
+          <div className="mt-3 flex items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs",
+                attentionCount === 0
+                  ? SEVERITY_BADGE.good
+                  : attentionCount > 5
+                  ? SEVERITY_BADGE.danger
+                  : SEVERITY_BADGE.warn,
+              )}
+            >
+              {attentionCount === 0 ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : (
+                <AlertTriangle className="h-3 w-3" />
+              )}
+              {attentionCount === 0
+                ? t("review.attention.zero")
+                : interp(t("review.attention.some"), { count: attentionCount })}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
+            {recentlyReviewed && lastReviewedAt && (
+              <ReviewCompleteState
+                lastReviewedAt={lastReviewedAt}
+                now={now}
+                tasks={tasks}
+                expanded={showDashboardWhenComplete}
+                onToggleExpanded={() => setShowDashboardWhenComplete((v) => !v)}
+              />
+            )}
+            {showDashboard && (
+            <div className="flex flex-col gap-3">
             <SectionShell
               icon={Inbox}
               titleKey="review.section.staleCaptures.title"
@@ -634,6 +790,8 @@ export default function ReviewPage() {
             >
               <TaskRows tasks={diagnostics.wins} />
             </SectionShell>
+            </div>
+            )}
           </div>
         )}
       </div>

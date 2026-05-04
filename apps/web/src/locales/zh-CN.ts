@@ -164,6 +164,22 @@ export const zhCN: TranslationDictionary = {
   "review.show.more": "查看全部 {count}",
   "review.show.less": "收起",
 
+  "review.complete.title": "回顾完成",
+  "review.complete.subtitle":
+    "在 {time} 前完成了回顾。系统是稳的——关掉它，相信它，直到下周。",
+  "review.complete.nextIn.zero": "建议今天再做一次回顾",
+  "review.complete.nextIn.one": "建议 1 天后再回顾",
+  "review.complete.nextIn.many": "建议 {days} 天后再回顾",
+  "review.complete.nextOverdue.one": "本应 1 天前再回顾",
+  "review.complete.nextOverdue.many": "本应 {days} 天前再回顾",
+  "review.complete.delta.label": "回顾之后：",
+  "review.complete.delta.completed": "{count} 项已完成",
+  "review.complete.delta.captured": "{count} 项新捕获",
+  "review.complete.delta.empty": "之后没有变化。",
+  "review.complete.openTodayCta": "打开今天",
+  "review.complete.showDashboard": "展开诊断面板",
+  "review.complete.hideDashboard": "收起面板",
+
   "review.section.staleCaptures.title": "陈旧的捕获",
   "review.section.staleCaptures.body":
     "在收件箱里超过 7 天的条目。澄清或放弃——不该一直堆着。",
