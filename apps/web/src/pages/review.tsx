@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { TaskItem } from "@/components/task-item";
 import { useProjects } from "@/hooks/use-projects";
+import { useStartReviewRun } from "@/hooks/use-review";
 import { useAskAI, useProcessInbox, useTasks } from "@/hooks/use-tasks";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
@@ -585,14 +585,27 @@ export default function ReviewPage() {
     });
   }, [processInbox, openAgentTerminal]);
 
+  const startReview = useStartReviewRun();
+
+  const handleStartReview = useCallback(() => {
+    startReview.mutate(undefined, {
+      onSuccess: (result) => {
+        openAgentTerminal(result.agentTaskId);
+      },
+      onError: (err) => {
+        // 409 surfaces as a normal error. The error body might have an
+        // existing run id, but the api client doesn't expose response
+        // bodies on errors — fall through with a toast. The
+        // running-state bar (Task 13) will pick up the inflight run via
+        // useLastReviewRun, so the user still sees something happening.
+        toast.error(err.message ?? "Failed to start review");
+      },
+    });
+  }, [startReview, openAgentTerminal]);
+
   // Lets the user peek at the diagnostic dashboard while still in the
   // post-review "complete" state.
   const [showDashboardWhenComplete, setShowDashboardWhenComplete] = useState(false);
-
-  const handleMarkComplete = useCallback(() => {
-    // Stub. Task 11 replaces this with useStartReviewRun.
-    toast.success(t("review.markedComplete.toast"));
-  }, [t]);
 
   const showDashboard = !recentlyReviewed || showDashboardWhenComplete;
 
@@ -607,34 +620,27 @@ export default function ReviewPage() {
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-start gap-1 lg:items-end">
-            {recentlyReviewed && lastReviewedAt ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleMarkComplete}
-                className="border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:text-emerald-200"
-                title={t("review.markComplete")}
-              >
-                <Check className="h-3 w-3" />
+            {lastReviewedAt && (
+              <span className="text-xs text-muted-foreground">
                 {interp(t("review.lastReviewed.recent"), {
                   time: fmtRelative(lastReviewedAt),
                 })}
-              </Button>
-            ) : (
-              <>
-                {lastReviewedAt && (
-                  <span className="text-xs text-muted-foreground">
-                    {interp(t("review.lastReviewed.recent"), {
-                      time: fmtRelative(lastReviewedAt),
-                    })}
-                  </span>
-                )}
-                <Button type="button" size="sm" onClick={handleMarkComplete}>
-                  {t("review.markComplete")}
-                </Button>
-              </>
+              </span>
             )}
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleStartReview}
+              disabled={startReview.isPending}
+              className="bg-emerald-600 text-white hover:bg-emerald-600/90"
+            >
+              {startReview.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              {t("review.runReview")}
+            </Button>
           </div>
         </div>
         {!recentlyReviewed && (
