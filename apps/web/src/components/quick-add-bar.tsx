@@ -1,5 +1,6 @@
 import { Inbox } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useCaptureTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 
@@ -59,13 +60,14 @@ export function QuickAddBar() {
         disabled={capture.isPending}
         autoFocus
       />
-      <button
+      <Button
         type="submit"
+        size="sm"
         disabled={capture.isPending || !value.trim()}
-        className="rounded bg-emerald-600 px-2 py-1 text-xs text-white hover:bg-emerald-600/90 disabled:opacity-50"
+        className="bg-emerald-600 text-white hover:bg-emerald-600/90"
       >
         {t("capture.submit")}
-      </button>
+      </Button>
     </form>
   );
 }
