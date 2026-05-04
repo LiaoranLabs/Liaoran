@@ -84,12 +84,40 @@ export function applyRealtimeCacheUpdate(
   }
 }
 
+/** AppShell listens for this event and navigates to /settings. Lets toast
+ *  actions deep-link without dragging react-router into a non-component
+ *  module. */
+const OPEN_SETTINGS_EVENT = "liaoran:open-settings";
+
+function isConfigError(error: string): boolean {
+  // Heuristic: "Model not found" / "Provider not configured" / "Failed to
+  // connect to <provider>" all originate from server-side
+  // resolveModel/getProviderOptions failures. They are fixable in
+  // Settings → Agents.
+  const lower = error.toLowerCase();
+  return (
+    lower.includes("not found") ||
+    lower.includes("not configured") ||
+    lower.includes("failed to connect")
+  );
+}
+
 function maybeToastAgentFailure(msg: WsServerMessage) {
   if (msg.type !== "agent.failed") return;
   // Server emits user-friendly text in `error` (provider name, model name,
-  // "configure in Settings" hints). Forward it as-is to a toast so the
-  // user actually sees the failure instead of staring at a stuck UI.
-  toast.error(msg.error);
+  // hints to fix). Surface it via toast so the user actually sees the
+  // failure instead of staring at a stuck UI.
+  const action = isConfigError(msg.error)
+    ? {
+        label: "Open Settings",
+        onClick: () =>
+          window.dispatchEvent(new Event(OPEN_SETTINGS_EVENT)),
+      }
+    : undefined;
+  toast.error(msg.error, {
+    duration: 10000,
+    action,
+  });
 }
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {

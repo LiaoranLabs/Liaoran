@@ -43,8 +43,16 @@ export function AppShell() {
       focusCapture();
     }
 
+    function openSettings() {
+      navigate("/settings");
+    }
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("liaoran:open-settings", openSettings);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("liaoran:open-settings", openSettings);
+    };
   }, [navigate]);
 
   return (
