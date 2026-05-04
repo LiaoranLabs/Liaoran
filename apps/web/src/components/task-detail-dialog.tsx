@@ -13,8 +13,14 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Select,
@@ -672,17 +678,42 @@ function DateField({
   onChange: (date: Date | null) => void;
 }) {
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const iso = toDateInput(value);
+  const display = value
+    ? (value instanceof Date ? value : new Date(value)).toLocaleDateString(
+        undefined,
+        { year: "numeric", month: "short", day: "numeric" },
+      )
+    : null;
   return (
     <div>
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {t(labelKey)}
       </label>
-      <Input
-        type="date"
-        value={toDateInput(value)}
-        onChange={(e) => onChange(fromDateInput(e.target.value))}
-        className="h-9 text-sm"
-      />
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-9 w-full items-center justify-between rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+          >
+            <span className={display ? "text-foreground" : "text-muted-foreground"}>
+              {display ?? t("task.detail.scheduleFor")}…
+            </span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-3">
+          <InlineCalendar
+            value={iso || null}
+            onChange={(next) => {
+              onChange(next ? fromDateInput(next) : null);
+              setOpen(false);
+            }}
+            todayLabel={t("common.today")}
+            clearLabel={t("task.detail.waitingClear")}
+          />
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
