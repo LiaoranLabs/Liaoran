@@ -261,8 +261,8 @@ export const zhCN: TranslationDictionary = {
   "inbox.liaoran.done.bodyTouched": "已触达 {touched}",
   "inbox.liaoran.done.bodyReview": "{count} 项待复核",
   "inbox.liaoran.done.viewSummary": "查看汇总",
-  "inbox.liaoran.doneAll.title": "Liaoran 上次处理收件箱：{time}前",
-  "inbox.liaoran.runAgain": "再次运行",
+  "inbox.liaoran.doneAll.title": "{time}前已澄清",
+  "inbox.liaoran.runAgain": "澄清",
 
   "labels.rename.title": "重命名",
   "labels.rename.placeholder": "名称",

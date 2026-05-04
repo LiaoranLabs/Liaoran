@@ -261,8 +261,8 @@ export const en: TranslationDictionary = {
   "inbox.liaoran.done.bodyTouched": "Touched {touched}",
   "inbox.liaoran.done.bodyReview": "{count} to review",
   "inbox.liaoran.done.viewSummary": "View summary",
-  "inbox.liaoran.doneAll.title": "Liaoran last triaged inbox {time} ago",
-  "inbox.liaoran.runAgain": "Run again",
+  "inbox.liaoran.doneAll.title": "Clarified {time} ago",
+  "inbox.liaoran.runAgain": "Clarify",
 
   "labels.rename.title": "Rename",
   "labels.rename.placeholder": "Name",
