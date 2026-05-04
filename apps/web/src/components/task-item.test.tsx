@@ -54,9 +54,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energyLevel: null,
-    coachLastRunId: null,
-    coachLastTouchedAt: null,
-    coachReviewedAt: null,
+    liaoranLastRunId: null,
+    liaoranLastTouchedAt: null,
+    liaoranReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -79,9 +79,9 @@ describe("TaskItem — to-review visual marker", () => {
 
   it("shows a green stripe when Liaoran touched the task and the user has not reviewed it", () => {
     const task = makeTask({
-      coachLastRunId: "run-1",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      coachReviewedAt: null,
+      liaoranLastRunId: "run-1",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranReviewedAt: null,
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -91,9 +91,9 @@ describe("TaskItem — to-review visual marker", () => {
 
   it("shows a green stripe when Liaoran touched the task AFTER the user's last review", () => {
     const task = makeTask({
-      coachLastRunId: "run-1",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      liaoranLastRunId: "run-1",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -102,9 +102,9 @@ describe("TaskItem — to-review visual marker", () => {
 
   it("shows the muted stripe when the user has already reviewed the latest Liaoran touch", () => {
     const task = makeTask({
-      coachLastRunId: "run-1",
-      coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-      coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      liaoranLastRunId: "run-1",
+      liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -126,10 +126,10 @@ describe("TaskItem — Open agent terminal affordance", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the Open Terminal button when coachLastRunId is set", () => {
+  it("shows the Open Terminal button when liaoranLastRunId is set", () => {
     const task = makeTask({
-      coachLastRunId: "run-42",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-42",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     expect(
@@ -146,8 +146,8 @@ describe("TaskItem — Open agent terminal affordance", () => {
       ) => selector({ openTaskDetail, openAgentTerminal }),
     }));
     const task = makeTask({
-      coachLastRunId: "run-42",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-42",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     fireEvent.click(
@@ -166,8 +166,8 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
   it("Enter on a liaoran-touched row in to-review surface acks (no openTaskDetail)", () => {
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -177,8 +177,8 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
   it("E on a to-review surface row opens task detail (and does not ack)", () => {
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -189,7 +189,7 @@ describe("TaskItem — to-review surface keyboard contract", () => {
   });
 
   it("Enter on a non-liaoran-touched row in to-review surface falls through to legacy open-detail (no ack)", () => {
-    const task = makeTask({ coachLastRunId: null });
+    const task = makeTask({ liaoranLastRunId: null });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
@@ -198,8 +198,8 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
   it("Enter on a liaoran-touched row in default surface does NOT ack", () => {
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -224,8 +224,8 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
       },
     });
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const pillRow = screen.getByTestId("liaoran-diff-pills");
@@ -243,8 +243,8 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
       },
     });
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
@@ -260,8 +260,8 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
     });
     const task = makeTask({
       id: "t1",
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
@@ -270,8 +270,8 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
   it("does NOT render diff pills while the run is still loading (no data yet)", () => {
     useLiaoranRunMock.mockReturnValue({ data: undefined });
     const task = makeTask({
-      coachLastRunId: "run-7",
-      coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      liaoranLastRunId: "run-7",
+      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();

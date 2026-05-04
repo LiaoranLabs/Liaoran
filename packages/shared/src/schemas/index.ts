@@ -122,9 +122,9 @@ export const TaskSchema = z.object({
   sectionId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
-  coachLastRunId: z.string().nullable().optional(),
-  coachLastTouchedAt: z.coerce.date().nullable().optional(),
-  coachReviewedAt: z.coerce.date().nullable().optional(),
+  liaoranLastRunId: z.string().nullable().optional(),
+  liaoranLastTouchedAt: z.coerce.date().nullable().optional(),
+  liaoranReviewedAt: z.coerce.date().nullable().optional(),
   blockerReason: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
@@ -452,8 +452,8 @@ export const CreateProjectAgentInput = z.object({
 });
 
 // === Liaoran run summary ===
-// (DB columns retain coach_* names per /plan-eng-review TODO; schema-level
-// types use the user-facing "Liaoran" vocabulary.)
+
+
 
 export const LiaoranTouchedTaskSchema = z.object({
   taskId: z.string(),
@@ -481,8 +481,8 @@ export const LiaoranRunSchema = z.object({
   kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
-  // The DB column is still `agent_tasks.coach_summary`; the wire-format
-  // field follows the new vocabulary.
+  // Wire-format field — matches DB column agent_tasks.liaoran_summary.
+  
   liaoranSummary: LiaoranSummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
   startedAt: z.coerce.date().nullable().optional(),

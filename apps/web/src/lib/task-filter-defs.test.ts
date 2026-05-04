@@ -22,9 +22,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
-    coachLastRunId: null,
-    coachLastTouchedAt: null,
-    coachReviewedAt: null,
+    liaoranLastRunId: null,
+    liaoranLastTouchedAt: null,
+    liaoranReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -65,32 +65,32 @@ describe("built-in task filter definitions", () => {
   });
 
   it("matches to-review only when a Liaoran change is still unreviewed", () => {
-    expect(isAwaitingReviewTask(makeTask({ coachLastRunId: null }))).toBe(false);
-    expect(isAwaitingReviewTask(makeTask({ coachLastRunId: "run-1", coachReviewedAt: null }))).toBe(true);
+    expect(isAwaitingReviewTask(makeTask({ liaoranLastRunId: null }))).toBe(false);
+    expect(isAwaitingReviewTask(makeTask({ liaoranLastRunId: "run-1", liaoranReviewedAt: null }))).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          coachLastRunId: "run-1",
-          coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-          coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          liaoranLastRunId: "run-1",
+          liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          coachLastRunId: "run-1",
-          coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-          coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          liaoranLastRunId: "run-1",
+          liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          coachLastRunId: "run-1",
-          coachLastTouchedAt: null,
-          coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          liaoranLastRunId: "run-1",
+          liaoranLastTouchedAt: null,
+          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);

@@ -922,7 +922,7 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const ack = useAckLiaoranReview();
-  const { data: run } = useLiaoranRun(task.coachLastRunId ?? null);
+  const { data: run } = useLiaoranRun(task.liaoranLastRunId ?? null);
 
   const unreviewed = isAwaitingReviewTask(task);
 
@@ -938,8 +938,8 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
     : [];
   const fieldCount =
     touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
-  const timeAgo = task.coachLastTouchedAt
-    ? relativeTime(new Date(task.coachLastTouchedAt))
+  const timeAgo = task.liaoranLastTouchedAt
+    ? relativeTime(new Date(task.liaoranLastTouchedAt))
     : "just now";
 
   return (

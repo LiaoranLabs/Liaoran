@@ -170,12 +170,12 @@ export function TaskItem({
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   // Liaoran-review surface fetches the run's summary so each row can render
   // a "Liaoran proposed: status, project, due" pill list. React Query
-  // dedups across rows that share the same coachLastRunId (the common
+  // dedups across rows that share the same liaoranLastRunId (the common
   // case: all 5 rows from one inbox triage point at the same run id).
   const liaoranRunFetchEnabled =
-    surface === "to-review" && !!task.coachLastRunId;
+    surface === "to-review" && !!task.liaoranLastRunId;
   const { data: liaoranRun } = useLiaoranRun(
-    liaoranRunFetchEnabled ? task.coachLastRunId : null,
+    liaoranRunFetchEnabled ? task.liaoranLastRunId : null,
   );
   const proposedFields: string[] =
     liaoranRunFetchEnabled && liaoranRun?.liaoranSummary?.touchedTasks
@@ -215,10 +215,10 @@ export function TaskItem({
   const awaitingReview = isAwaitingReviewTask(task);
 
   const reviewedThisRun =
-    !!task.coachLastRunId &&
-    !!task.coachReviewedAt &&
-    !!task.coachLastTouchedAt &&
-    new Date(task.coachLastTouchedAt) <= new Date(task.coachReviewedAt);
+    !!task.liaoranLastRunId &&
+    !!task.liaoranReviewedAt &&
+    !!task.liaoranLastTouchedAt &&
+    new Date(task.liaoranLastTouchedAt) <= new Date(task.liaoranReviewedAt);
 
   const reviewStripeClass = awaitingReview
     ? "border-l-2 border-emerald-400"
@@ -241,7 +241,7 @@ export function TaskItem({
         // for rows with no Liaoran activity, or surfaces other than to-review.
         if (
           surface === "to-review" &&
-          task.coachLastRunId &&
+          task.liaoranLastRunId &&
           e.key === "Enter"
         ) {
           e.preventDefault();
@@ -425,12 +425,12 @@ export function TaskItem({
           @{assignee.name}
         </span>
       )}
-      {task.coachLastRunId && (
+      {task.liaoranLastRunId && (
         <button
           onClick={(e) => {
             stop(e);
-            if (task.coachLastRunId) {
-              openAgentTerminal(task.coachLastRunId);
+            if (task.liaoranLastRunId) {
+              openAgentTerminal(task.liaoranLastRunId);
             }
           }}
           className="text-muted-foreground hover:text-foreground"
