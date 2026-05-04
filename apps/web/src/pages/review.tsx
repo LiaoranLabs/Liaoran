@@ -628,29 +628,31 @@ export default function ReviewPage() {
               {t("review.subtitle")}
             </p>
           </div>
-          <div className="flex shrink-0 flex-col items-start gap-1 lg:items-end">
-            {lastReviewedAt && (
-              <span className="text-xs text-muted-foreground">
-                {interp(t("review.lastReviewed.recent"), {
-                  time: fmtRelative(lastReviewedAt),
-                })}
-              </span>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleStartReview}
-              disabled={startReview.isPending || isReviewRunning}
-              className="bg-emerald-600 text-white hover:bg-emerald-600/90"
-            >
-              {startReview.isPending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Sparkles className="h-3 w-3" />
+          {!(isOverdue || isFirstRun) && !isReviewRunning && (
+            <div className="flex shrink-0 flex-col items-start gap-1 lg:items-end">
+              {lastReviewedAt && (
+                <span className="text-xs text-muted-foreground">
+                  {interp(t("review.lastReviewed.recent"), {
+                    time: fmtRelative(lastReviewedAt),
+                  })}
+                </span>
               )}
-              {t("review.runReview")}
-            </Button>
-          </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleStartReview}
+                disabled={startReview.isPending || isReviewRunning}
+                className="bg-emerald-600 text-white hover:bg-emerald-600/90"
+              >
+                {startReview.isPending ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {t("review.runReview")}
+              </Button>
+            </div>
+          )}
         </div>
         {!recentlyReviewed && (
           <div className="mt-3 flex items-center gap-2">
