@@ -161,6 +161,11 @@ export const messageKeys = [
 
   "review.title",
   "review.subtitle",
+  "review.runReview",
+  "review.banner.overdue",
+  "review.banner.firstRun",
+  "review.running.title",
+  "review.running.cta",
   "review.attention.zero",
   "review.attention.some",
   "review.lastReviewed.never",

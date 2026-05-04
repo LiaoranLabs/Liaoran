@@ -156,6 +156,11 @@ export const zhCN: TranslationDictionary = {
   "review.title": "回顾",
   "review.subtitle":
     "看看你的可信系统里哪些地方走偏了。在原地处理——必要时让 Liaoran 帮你过一遍。",
+  "review.runReview": "用 Liaoran 复盘",
+  "review.banner.overdue": "上次回顾在 {time} 前 — 现在跑一次吧？",
+  "review.banner.firstRun": "开始你的第一次回顾",
+  "review.running.title": "Liaoran 正在复盘…",
+  "review.running.cta": "查看运行",
   "review.attention.zero": "系统是干净的，目前没有需要处理的内容。",
   "review.attention.some": "有 {count} 项需要关注",
   "review.lastReviewed.never": "尚未回顾",

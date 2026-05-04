@@ -11,6 +11,8 @@ type UserPublic = {
   isBot: boolean;
   /** Set when the user finished the wedge-demo walkthrough. */
   onboardingCompletedAt?: string | null;
+  /** Set on each gtd-review run completion. NULL = never reviewed. */
+  lastReviewedAt?: string | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;
 };

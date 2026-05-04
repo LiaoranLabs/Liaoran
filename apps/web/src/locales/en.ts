@@ -156,6 +156,11 @@ export const en: TranslationDictionary = {
   "review.title": "Review",
   "review.subtitle":
     "What's gone stale in your trust system. Triage in place — Liaoran can take a pass on anything that's drifted.",
+  "review.runReview": "Run review with Liaoran",
+  "review.banner.overdue": "Last review was {time} ago — run one now?",
+  "review.banner.firstRun": "Run your first review with Liaoran",
+  "review.running.title": "Liaoran is reviewing…",
+  "review.running.cta": "Open run",
   "review.attention.zero": "Your system is clear. Nothing needs attention right now.",
   "review.attention.some": "{count} items need attention",
   "review.lastReviewed.never": "Not reviewed yet",
