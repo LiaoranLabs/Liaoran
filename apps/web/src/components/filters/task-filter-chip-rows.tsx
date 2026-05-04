@@ -1,10 +1,10 @@
 import type { Task } from "@liaoran/shared";
 import { AtSign, Tag } from "lucide-react";
 import { useMemo } from "react";
-import { FILTERS } from "@/components/filters";
-import type { LabelWithCount } from "@/hooks/use-labels";
+import { FILTERS, type FilterKey } from "@/components/filters";
 import type { UseTaskFiltersResult } from "@/hooks/use-task-filters";
 import { useI18n } from "@/lib/i18n";
+import { parseContexts } from "@/components/task-detail.helpers";
 import type { TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type FilterChipKind = "label" | "context";
@@ -13,28 +13,123 @@ export interface FilterChipEditTarget {
   kind: FilterChipKind;
 }
 
+export interface TaskFilterChipOption {
+  name: string;
+  color?: string | null;
+  taskCount: number;
+}
+
+function isOpenTask(task: Task): boolean {
+  return task.status !== "done" && task.status !== "archived";
+}
+
+function sortedOptions(
+  options: Map<string, { name: string; color?: string | null; taskCount: number }>,
+): TaskFilterChipOption[] {
+  return Array.from(options.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function deriveTaskFilterChipOptions(tasks: Task[]): {
+  labels: TaskFilterChipOption[];
+  contextLabels: TaskFilterChipOption[];
+} {
+  const labels = new Map<string, TaskFilterChipOption>();
+  const contexts = new Map<string, TaskFilterChipOption>();
+
+  for (const task of tasks) {
+    const shouldCount = isOpenTask(task);
+    const taskLabelNames = new Set<string>();
+    for (const label of task.labels ?? []) {
+      taskLabelNames.add(label.name);
+      const current = labels.get(label.name) ?? {
+        name: label.name,
+        color: label.color,
+        taskCount: 0,
+      };
+      if (!current.color && label.color) current.color = label.color;
+      labels.set(label.name, current);
+    }
+    if (shouldCount) {
+      for (const name of taskLabelNames) {
+        const current = labels.get(name);
+        if (current) current.taskCount += 1;
+      }
+    }
+
+    const taskContexts = new Set(parseContexts(task.contexts));
+    for (const name of taskContexts) {
+      const current = contexts.get(name) ?? {
+        name,
+        color: "blue",
+        taskCount: 0,
+      };
+      contexts.set(name, current);
+      if (shouldCount) current.taskCount += 1;
+    }
+  }
+
+  return {
+    labels: sortedOptions(labels),
+    contextLabels: sortedOptions(contexts),
+  };
+}
+
+
+export function taskFacetLabelsToChipOptions(
+  labels: Array<{ name: string; color?: string | null; count: number }> | undefined,
+): TaskFilterChipOption[] {
+  return (labels ?? []).map((label) => ({
+    name: label.name,
+    color: label.color,
+    taskCount: label.count,
+  }));
+}
+
+export function taskFacetBuiltInCounts(
+  facets: { builtIn?: Array<{ value: string; count: number }> } | undefined,
+): Partial<Record<FilterKey, number>> {
+  const counts: Partial<Record<FilterKey, number>> = {};
+  for (const item of facets?.builtIn ?? []) {
+    if (FILTERS.some((filter) => filter.key === item.value)) {
+      counts[item.value as FilterKey] = item.count;
+    }
+  }
+  return counts;
+}
+
+export function useTaskFilterChipOptionsFromTasks(tasks: Task[]): {
+  labels: TaskFilterChipOption[];
+  contextLabels: TaskFilterChipOption[];
+} {
+  return useMemo(() => deriveTaskFilterChipOptions(tasks), [tasks]);
+}
+
 export function useTaskFilterChipRows({
   tasks,
   filters,
   labels,
   contextLabels,
+  builtInCounts,
   onEdit,
 }: {
-  tasks: Task[];
+  tasks?: Task[];
   filters: UseTaskFiltersResult;
-  labels: LabelWithCount[];
-  contextLabels: LabelWithCount[];
+  labels: TaskFilterChipOption[];
+  contextLabels: TaskFilterChipOption[];
+  /** Server-provided counts. Falls back to deriving from tasks when omitted. */
+  builtInCounts?: Partial<Record<FilterKey, number>>;
   onEdit?: (target: FilterChipEditTarget) => void;
 }): TaskFilterChipRowConfig[] {
   const { t } = useI18n();
 
-  const builtInCounts = useMemo(() => {
-    const out: Record<string, number> = {};
+  const builtInCountsFromTasks = useMemo(() => {
+    const out: Partial<Record<FilterKey, number>> = {};
     for (const f of FILTERS) {
-      out[f.key] = tasks.filter(f.match).length;
+      out[f.key] = (tasks ?? []).filter(f.match).length;
     }
     return out;
   }, [tasks]);
+  const effectiveBuiltInCounts = builtInCounts ?? builtInCountsFromTasks;
 
   return useMemo(
     () => [
@@ -44,7 +139,7 @@ export function useTaskFilterChipRows({
         items: FILTERS.map((f) => ({
           id: f.key,
           label: t(f.labelKey),
-          count: builtInCounts[f.key] ?? 0,
+          count: effectiveBuiltInCounts[f.key] ?? 0,
           icon: f.icon,
           active: filters.user.builtInFilterKey === f.key,
           onClick: () =>
@@ -102,6 +197,6 @@ export function useTaskFilterChipRows({
         })),
       },
     ],
-    [builtInCounts, contextLabels, filters, labels, onEdit, t],
+    [contextLabels, effectiveBuiltInCounts, filters, labels, onEdit, t],
   );
 }

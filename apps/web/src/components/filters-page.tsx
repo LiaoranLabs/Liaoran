@@ -1,71 +1,72 @@
-import type { Task } from "@liaoran/shared";
 import { useMemo, useState } from "react";
 import { LabelRenamePopover } from "./label-rename-popover";
 import { FilteredTaskListShell } from "./filters/filtered-task-list-view";
-import { useTaskFilterChipRows } from "./filters/task-filter-chip-rows";
+import {
+  taskFacetBuiltInCounts,
+  taskFacetLabelsToChipOptions,
+  useTaskFilterChipRows,
+} from "./filters/task-filter-chip-rows";
 import { useTaskFilters } from "@/hooks/use-task-filters";
-import { useLabelTasks, useLabelsWithCounts } from "@/hooks/use-labels";
 import { useProjects } from "@/hooks/use-projects";
-import { useTasks } from "@/hooks/use-tasks";
+import { useTaskQuery } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
-import { applyFilters } from "@/lib/task-filters";
 
 export function FiltersPage() {
   const { t } = useI18n();
-
-  // Server hides archived by default; fetch with includeArchived so the user's
-  // status toolbar can opt them in client-side.
-  const { data: allTasks = [], isLoading: tasksLoading } = useTasks({
-    includeArchived: true,
-  });
-  const { data: labels = [] } = useLabelsWithCounts(undefined);
-  const { data: contextLabels = [] } = useLabelsWithCounts(undefined, "context");
   const { data: projects = [] } = useProjects();
 
   const filters = useTaskFilters({
-    tasks: allTasks,
+    tasks: [],
     projects,
   });
 
-  // Label/context chip selection swaps the task source. The hook's `filtered`
-  // is computed against `allTasks`, so we re-apply user filters against the
-  // chip-selected source and override `filtered` in the controller below.
-  const { data: labelTasks = [] } = useLabelTasks(filters.user.labelName ?? null);
-  const { data: contextTasks = [] } = useLabelTasks(filters.user.contextName ?? null);
+  const queryInput = useMemo(
+    () => ({
+      search: filters.user.search || undefined,
+      statuses: filters.user.statuses,
+      priorities: filters.user.priorities,
+      projectIds: filters.user.projectIds,
+      builtInFilterKey: filters.user.builtInFilterKey,
+      labelName: filters.user.labelName,
+      contextName: filters.user.contextName,
+      labels: filters.user.labels,
+      contexts: filters.user.contexts,
+      includeArchived: true,
+      includeFacets: true,
+      sort: "due-desc" as const,
+    }),
+    [filters.user],
+  );
+  const taskQuery = useTaskQuery(queryInput);
+
+  const controller = useMemo(
+    () => ({ ...filters, filtered: taskQuery.data?.tasks ?? [] }),
+    [filters, taskQuery.data?.tasks],
+  );
+
+  const labels = useMemo(
+    () => taskFacetLabelsToChipOptions(taskQuery.data?.facets?.labels),
+    [taskQuery.data?.facets?.labels],
+  );
+  const contextLabels = useMemo(
+    () => taskFacetLabelsToChipOptions(taskQuery.data?.facets?.contexts),
+    [taskQuery.data?.facets?.contexts],
+  );
+  const builtInCounts = useMemo(
+    () => taskFacetBuiltInCounts(taskQuery.data?.facets),
+    [taskQuery.data?.facets],
+  );
 
   const [renameTarget, setRenameTarget] = useState<{
     name: string;
     kind: "label" | "context";
   } | null>(null);
 
-
-  const projectsById = useMemo(() => {
-    const m = new Map<string, { id: string; name: string }>();
-    for (const p of projects) m.set(p.id, { id: p.id, name: p.name });
-    return m;
-  }, [projects]);
-
-  const tasksForList: Task[] = filters.user.labelName
-    ? labelTasks
-    : filters.user.contextName
-      ? contextTasks
-      : allTasks;
-
-  const filteredForList = useMemo(
-    () => applyFilters(tasksForList, {}, filters.user, new Date(), { projectsById }),
-    [tasksForList, filters.user, projectsById],
-  );
-
-  const controller = useMemo(
-    () => ({ ...filters, filtered: filteredForList }),
-    [filters, filteredForList],
-  );
-
   const chipRows = useTaskFilterChipRows({
-    tasks: allTasks,
     filters,
     labels,
     contextLabels,
+    builtInCounts,
     onEdit: setRenameTarget,
   });
 
@@ -74,10 +75,11 @@ export function FiltersPage() {
       <FilteredTaskListShell
         title={t("filters.title")}
         filters={controller}
-        isLoading={tasksLoading}
+        isLoading={taskQuery.isLoading}
         projects={projects}
         hiddenAxes={["label", "context"]}
         chipRows={chipRows}
+        totalCount={taskQuery.data?.total}
       />
       {renameTarget && (
         <LabelRenamePopover

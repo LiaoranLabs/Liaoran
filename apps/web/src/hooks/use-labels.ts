@@ -78,6 +78,7 @@ export function useCreateLabel() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["labels"] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
 }
@@ -92,6 +93,7 @@ export function useDeleteLabel() {
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["task-labels"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
 }
@@ -115,6 +117,7 @@ export function useRenameLabel() {
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["task-labels"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
 }
@@ -134,6 +137,7 @@ export function useAddTaskLabel() {
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
       if (vars.kind === "context") {
         qc.invalidateQueries({ queryKey: ["tasks"] });
       }
@@ -156,6 +160,7 @@ export function useRemoveTaskLabel() {
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
       if (vars.kind === "context") {
         qc.invalidateQueries({ queryKey: ["tasks"] });
       }

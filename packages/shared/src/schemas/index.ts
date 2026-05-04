@@ -135,6 +135,43 @@ export const TaskSchema = z.object({
 });
 export type Task = z.infer<typeof TaskSchema>;
 
+export const BuiltInTaskFilterKey = z.enum([
+  "high-priority",
+  "in-progress",
+  "blocked",
+  "no-date",
+  "coach-review",
+]);
+export type BuiltInTaskFilterKey = z.infer<typeof BuiltInTaskFilterKey>;
+
+export const TaskQuerySort = z.enum([
+  "order",
+  "created-desc",
+  "due-desc",
+  "updated-desc",
+]);
+export type TaskQuerySort = z.infer<typeof TaskQuerySort>;
+
+export const TaskQueryInput = z.object({
+  search: z.string().optional(),
+  statuses: z.array(TaskStatus).optional(),
+  priorities: z.array(TaskPriority).optional(),
+  projectIds: z.array(z.string()).optional(),
+  labels: z.array(z.string()).optional(),
+  contexts: z.array(z.string()).optional(),
+  builtInFilterKey: BuiltInTaskFilterKey.nullable().optional(),
+  labelName: z.string().nullable().optional(),
+  contextName: z.string().nullable().optional(),
+  includeArchived: z.boolean().optional(),
+  kind: z.enum(["user", "all"]).optional(),
+  sort: TaskQuerySort.optional(),
+  limit: z.number().int().min(0).optional(),
+  offset: z.number().int().min(0).optional(),
+  includeFacets: z.boolean().optional(),
+});
+export type TaskQueryInput = z.infer<typeof TaskQueryInput>;
+
+
 // === Entity Schemas ===
 
 export const UserSchema = z.object({

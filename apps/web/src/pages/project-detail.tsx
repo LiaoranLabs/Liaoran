@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowLeft, KanbanSquare, List, Settings } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
@@ -6,16 +6,17 @@ import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
 import { LabelRenamePopover } from "@/components/label-rename-popover";
 import {
+  taskFacetBuiltInCounts,
+  taskFacetLabelsToChipOptions,
   useTaskFilterChipRows,
   type FilterChipEditTarget,
 } from "@/components/filters/task-filter-chip-rows";
 import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
-import { useLabelsWithCounts } from "@/hooks/use-labels";
 import { useProject, useProjects } from "@/hooks/use-projects";
 import { useTaskFilters } from "@/hooks/use-task-filters";
-import { useTasks } from "@/hooks/use-tasks";
+import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
@@ -34,18 +35,10 @@ export default function ProjectDetailPage() {
 
   const { data: project, isLoading } = useProject(projectId ?? "");
   const { data: projects = [] } = useProjects();
-  const { data: tasks = [], isLoading: tasksLoading } = useTasks({
+  const { data: tasks = [] } = useTasks({
     projectId: projectId ?? undefined,
     includeArchived: true,
   });
-  // Pull labels and contexts scoped to this project so the full filter
-  // panel only offers values that actually appear here.
-  const { data: projectLabels = [] } = useLabelsWithCounts(projectId);
-  const { data: projectContexts = [] } = useLabelsWithCounts(
-    projectId,
-    "context",
-  );
-
   // Project axis is always hidden — this page is scoped. Labels and
   // contexts are rendered as full-width chip rows below the toolbar.
   // Status remains visible and uses the same default open-status set as Filters.
@@ -54,11 +47,41 @@ export default function ProjectDetailPage() {
   const filters = useTaskFilters({
     tasks,
     projects,
-    knownLabelNames: projectLabels.map((l) => l.name),
-    knownContextNames: projectContexts.map((c) => c.name),
     lockedScope: projectId ? { projectId } : undefined,
     hiddenAxes,
   });
+
+  const serverTaskQueryInput = useMemo(
+    () => ({
+      search: filters.user.search || undefined,
+      projectIds: projectId ? [projectId] : [],
+      statuses: filters.user.statuses,
+      priorities: filters.user.priorities,
+      builtInFilterKey: filters.user.builtInFilterKey,
+      labelName: filters.user.labelName,
+      contextName: filters.user.contextName,
+      labels: filters.user.labels,
+      contexts: filters.user.contexts,
+      includeArchived: true,
+      includeFacets: true,
+      sort: view === "kanban" ? ("order" as const) : ("due-desc" as const),
+      limit: view === "kanban" ? 0 : undefined,
+    }),
+    [filters.user, projectId, view],
+  );
+  const serverTaskQuery = useTaskQuery(serverTaskQueryInput, { enabled: !!projectId });
+  const projectLabels = useMemo(
+    () => taskFacetLabelsToChipOptions(serverTaskQuery.data?.facets?.labels),
+    [serverTaskQuery.data?.facets?.labels],
+  );
+  const projectContexts = useMemo(
+    () => taskFacetLabelsToChipOptions(serverTaskQuery.data?.facets?.contexts),
+    [serverTaskQuery.data?.facets?.contexts],
+  );
+  const builtInCounts = useMemo(
+    () => taskFacetBuiltInCounts(serverTaskQuery.data?.facets),
+    [serverTaskQuery.data?.facets],
+  );
 
   const [renameTarget, setRenameTarget] = useState<FilterChipEditTarget | null>(null);
   const chipRows = useTaskFilterChipRows({
@@ -66,6 +89,7 @@ export default function ProjectDetailPage() {
     filters,
     labels: projectLabels,
     contextLabels: projectContexts,
+    builtInCounts,
     onEdit: setRenameTarget,
   });
 
@@ -152,11 +176,11 @@ export default function ProjectDetailPage() {
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t("filters.section.tasks")}
-              <Badge variant="secondary">{filters.filtered.length}</Badge>
+              <Badge variant="secondary">{serverTaskQuery.data?.total ?? 0}</Badge>
             </div>
             <FilteredTaskListBody
-              filtered={filters.filtered}
-              isLoading={tasksLoading}
+              filtered={serverTaskQuery.data?.tasks ?? []}
+              isLoading={serverTaskQuery.isLoading}
               emptyMessage={t("project.list.empty")}
             />
           </div>

@@ -108,6 +108,7 @@ export function FilteredTaskListShell({
   emptyMessage,
   beforeList,
   chipRows,
+  totalCount,
 }: {
   title: React.ReactNode;
   backTo?: string;
@@ -120,6 +121,7 @@ export function FilteredTaskListShell({
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
   chipRows?: TaskFilterChipRowConfig[];
+  totalCount?: number;
 }) {
   const { t } = useI18n();
   return (
@@ -153,7 +155,7 @@ export function FilteredTaskListShell({
       <div className="flex-1 overflow-y-auto px-6 py-4">
         <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t("filters.section.tasks")}
-          <Badge variant="secondary">{filters.filtered.length}</Badge>
+          <Badge variant="secondary">{totalCount ?? filters.filtered.length}</Badge>
         </div>
         <FilteredTaskListBody
           filtered={filters.filtered}
@@ -181,6 +183,7 @@ export interface FilteredTaskListViewProps {
   emptyMessage?: React.ReactNode;
   beforeList?: React.ReactNode;
   chipRows?: TaskFilterChipRowConfig[];
+  totalCount?: number;
 }
 
 /**
@@ -209,6 +212,7 @@ export function FilteredTaskListView(props: FilteredTaskListViewProps) {
       emptyMessage={props.emptyMessage}
       beforeList={props.beforeList}
       chipRows={props.chipRows}
+      totalCount={props.totalCount}
     />
   );
 }
