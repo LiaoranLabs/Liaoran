@@ -2,6 +2,7 @@ import type { CommentWithAuthor, Task, WsServerMessage } from "@liaoran/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import { useAgentLogStore } from "@/stores/agent-logs";
 
 let ws: WebSocket | null = null;
@@ -83,8 +84,17 @@ export function applyRealtimeCacheUpdate(
   }
 }
 
+function maybeToastAgentFailure(msg: WsServerMessage) {
+  if (msg.type !== "agent.failed") return;
+  // Server emits user-friendly text in `error` (provider name, model name,
+  // "configure in Settings" hints). Forward it as-is to a toast so the
+  // user actually sees the failure instead of staring at a stuck UI.
+  toast.error(msg.error);
+}
+
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybePushAgentLog(msg);
+  maybeToastAgentFailure(msg);
   applyRealtimeCacheUpdate(msg, queryClient);
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
