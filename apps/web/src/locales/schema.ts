@@ -325,6 +325,8 @@ export const messageKeys = [
   "filters.blocked",
   "filters.noDate",
   "filters.coachReview",
+  "filters.coachReview.empty.title",
+  "filters.coachReview.empty.cta",
   "sidebar.filters.reviewBadgeAria",
   "inbox.coach.done.reviewCta",
   "filters.searchPlaceholder",
