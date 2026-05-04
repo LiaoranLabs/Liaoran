@@ -11,7 +11,8 @@ import {
 } from "@dnd-kit/react";
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Plus } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +49,24 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
   const updateTask = useUpdateTask();
   const updateSection = useUpdateSection();
   const createSection = useCreateSection();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Sidebar deep-links a section as ?section=<id>; scroll the matching
+  // column into view once it has rendered, then strip the param so a
+  // page refresh doesn't re-scroll.
+  useEffect(() => {
+    const target = searchParams.get("section");
+    if (!target) return;
+    if (sections.length === 0 && target !== "unsorted") return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-section-id="${CSS.escape(target)}"]`,
+    );
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+    const next = new URLSearchParams(searchParams);
+    next.delete("section");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, sections, setSearchParams]);
 
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);

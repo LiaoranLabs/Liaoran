@@ -34,6 +34,7 @@ export const messageKeys = [
   "sidebar.settings",
   "sidebar.newProject",
   "sidebar.workspaces",
+  "sidebar.sections",
   "sidebar.resize",
 
   "projects.title",

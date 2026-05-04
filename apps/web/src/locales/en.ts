@@ -25,6 +25,7 @@ export const en: TranslationDictionary = {
   "sidebar.settings": "Settings",
   "sidebar.newProject": "New project",
   "sidebar.workspaces": "Workspaces",
+  "sidebar.sections": "Sections",
   "sidebar.resize": "Resize sidebar",
 
   "projects.title": "Projects",

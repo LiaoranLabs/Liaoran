@@ -126,6 +126,7 @@ export function KanbanColumn({
   return (
     <div
       ref={setSortableRef}
+      data-section-id={column.section?.id ?? "unsorted"}
       className={`flex w-72 shrink-0 flex-col rounded-md border border-border bg-muted/20 ${
         isDragging ? "opacity-60" : ""
       }`}
