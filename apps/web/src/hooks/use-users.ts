@@ -60,14 +60,18 @@ export function useMarkOnboardingComplete() {
   });
 }
 
+/**
+ * Reset onboarding state. Composes the two existing endpoints —
+ * clears any sample-tagged tasks via /api/inbox/sample/clear, then
+ * unstamps the user via /api/users/me/onboarding-reset.
+ */
 export function useResetOnboarding() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      api.post<{ ok: true; samplesDeleted: number }>(
-        "/users/me/onboarding-reset",
-        {},
-      ),
+    mutationFn: async () => {
+      await api.post<{ deleted: number }>("/inbox/sample/clear", {});
+      await api.post<{ ok: true }>("/users/me/onboarding-reset", {});
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["users", "me"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
