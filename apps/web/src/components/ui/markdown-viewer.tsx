@@ -1,7 +1,12 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
+import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+
+function isInternalHref(href: string | undefined): href is string {
+  return typeof href === "string" && href.startsWith("/");
+}
 
 type MarkdownViewerProps = {
   content: string;
@@ -136,21 +141,29 @@ function createComponents(compact: boolean): Components {
       <blockquote className={cn(theme.blockquote, className)} {...props} />
     ),
     hr: ({ className, ...props }) => <hr className={cn(theme.rule, className)} {...props} />,
-    a: ({ className, onClick, ...props }) => (
-      <a
-        className={cn(theme.link, className)}
-        target="_blank"
-        rel="noreferrer"
-        onClick={(e) => {
-          // The renderer is often nested inside a clickable card or
-          // edit-on-click panel — let the browser navigate without also
-          // triggering the parent.
-          e.stopPropagation();
-          onClick?.(e);
-        }}
-        {...props}
-      />
-    ),
+    a: ({ className, onClick, href, ...props }) => {
+      const linkClass = cn(theme.link, className);
+      // The renderer is often nested inside a clickable card or
+      // edit-on-click panel — let the browser navigate without also
+      // triggering the parent.
+      const stop = (e: React.MouseEvent<HTMLAnchorElement>) => {
+        e.stopPropagation();
+        onClick?.(e);
+      };
+      if (isInternalHref(href)) {
+        return <Link to={href} className={linkClass} onClick={stop} {...props} />;
+      }
+      return (
+        <a
+          href={href}
+          className={linkClass}
+          target="_blank"
+          rel="noreferrer"
+          onClick={stop}
+          {...props}
+        />
+      );
+    },
     table: ({ className, ...props }) => (
       <div className={theme.tableWrapper}>
         <table className={cn(theme.table, className)} {...props} />
