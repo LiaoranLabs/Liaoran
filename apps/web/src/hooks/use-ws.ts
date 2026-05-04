@@ -30,11 +30,16 @@ export function useWsSubscription(callback: WsSubscriber) {
   }, [callback]);
 }
 
+// Filter pages query under ["tasks-query"] (server-side facet/filter
+// results) and the To-review badge under ["liaoran"]. Both depend on
+// task/agent state, so any task or agent event must invalidate them
+// alongside ["tasks"] — otherwise filter counts stay stale until the
+// next user-driven refetch.
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
-  ["task.", ["tasks"]],
+  ["task.", ["tasks", "tasks-query", "liaoran"]],
   ["project.", ["projects"]],
   ["comment.", ["comments"]],
-  ["agent.", ["tasks", "agent-tasks"]],
+  ["agent.", ["tasks", "tasks-query", "agent-tasks", "liaoran"]],
 ];
 
 function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryClient>) {
