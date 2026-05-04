@@ -80,7 +80,7 @@ function ProjectSections({ projectId }: { projectId: string }) {
       {sections.map((section) => (
         <Link
           key={section.id}
-          to={`/projects/${projectId}?section=${section.id}`}
+          to={`/projects/${projectId}?view=list&section=${section.id}`}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
         >
           <Columns3 className="h-3.5 w-3.5" />
