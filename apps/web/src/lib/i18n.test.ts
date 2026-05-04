@@ -24,7 +24,7 @@ describe("i18n", () => {
 
   it("translates the GTD-first inbox onboarding copy", () => {
     expect(translate("en", "onboarding.flow.title")).toBe("Start by getting work out of your head");
-    expect(translate("en", "inbox.coach.cta")).toBe("Clarify inbox");
+    expect(translate("en", "inbox.liaoran.cta")).toBe("Clarify inbox");
     expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("委托");
   });
 });

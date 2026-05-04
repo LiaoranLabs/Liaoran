@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   FILTERS,
   FILTERS_BY_KEY,
-  isCoachReviewTask,
+  isAwaitingReviewTask,
   isKnownFilterKey,
 } from "./task-filter-defs";
 
@@ -65,10 +65,10 @@ describe("built-in task filter definitions", () => {
   });
 
   it("matches coach-review only when a coach change is still unreviewed", () => {
-    expect(isCoachReviewTask(makeTask({ coachLastRunId: null }))).toBe(false);
-    expect(isCoachReviewTask(makeTask({ coachLastRunId: "run-1", coachReviewedAt: null }))).toBe(true);
+    expect(isAwaitingReviewTask(makeTask({ coachLastRunId: null }))).toBe(false);
+    expect(isAwaitingReviewTask(makeTask({ coachLastRunId: "run-1", coachReviewedAt: null }))).toBe(true);
     expect(
-      isCoachReviewTask(
+      isAwaitingReviewTask(
         makeTask({
           coachLastRunId: "run-1",
           coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -77,7 +77,7 @@ describe("built-in task filter definitions", () => {
       ),
     ).toBe(true);
     expect(
-      isCoachReviewTask(
+      isAwaitingReviewTask(
         makeTask({
           coachLastRunId: "run-1",
           coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
@@ -86,7 +86,7 @@ describe("built-in task filter definitions", () => {
       ),
     ).toBe(false);
     expect(
-      isCoachReviewTask(
+      isAwaitingReviewTask(
         makeTask({
           coachLastRunId: "run-1",
           coachLastTouchedAt: null,

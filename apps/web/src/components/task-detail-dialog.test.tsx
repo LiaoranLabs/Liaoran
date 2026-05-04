@@ -14,12 +14,12 @@ vi.mock("@/stores/ui", () => ({
 }));
 
 const ackMutate = vi.fn();
-vi.mock("@/hooks/use-coach", () => ({
-  useAckCoachReview: () => ({ mutate: ackMutate }),
-  useCoachRun: () => ({
+vi.mock("@/hooks/use-liaoran", () => ({
+  useAckLiaoranReview: () => ({ mutate: ackMutate }),
+  useLiaoranRun: () => ({
     data: {
       id: "run-1",
-      coachSummary: {
+      liaoranSummary: {
         touchedTasks: [{ taskId: "t1", fields: ["status", "projectId"] }],
       },
     },
@@ -28,7 +28,7 @@ vi.mock("@/hooks/use-coach", () => ({
 
 // task-detail-dialog imports many other hooks at module load. Mock them
 // stub-style so the import succeeds; the regression test only renders
-// TaskCoachBanner, which uses only the mocks above.
+// TaskLiaoranBanner, which uses only the mocks above.
 vi.mock("@/hooks/use-tasks", () => ({
   useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
@@ -56,7 +56,7 @@ vi.mock("@/hooks/use-sections", () => ({
   useSections: () => ({ data: [] }),
 }));
 
-import { TaskCoachBanner } from "./task-detail-dialog";
+import { TaskLiaoranBanner } from "./task-detail-dialog";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -84,14 +84,14 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 /**
- * Regression suite for TaskCoachBanner after the /plan-eng-review DRY
+ * Regression suite for TaskLiaoranBanner after the /plan-eng-review DRY
  * refactor. The banner must show when the coach touched the task and
  * the user has not reviewed it, hide otherwise. Behavior must match
- * isCoachReviewTask exactly.
+ * isAwaitingReviewTask exactly.
  */
-describe("TaskCoachBanner — show/hide", () => {
+describe("TaskLiaoranBanner — show/hide", () => {
   it("hides when the task has no coach activity", () => {
-    const { container } = render(<TaskCoachBanner task={makeTask()} />);
+    const { container } = render(<TaskLiaoranBanner task={makeTask()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -101,8 +101,8 @@ describe("TaskCoachBanner — show/hide", () => {
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
       coachReviewedAt: null,
     });
-    render(<TaskCoachBanner task={task} />);
-    expect(screen.getByText("task.detail.coach.viewRun")).toBeInTheDocument();
+    render(<TaskLiaoranBanner task={task} />);
+    expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
   });
 
   it("shows when the coach touched the task AFTER the user's last review", () => {
@@ -111,8 +111,8 @@ describe("TaskCoachBanner — show/hide", () => {
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
       coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
-    render(<TaskCoachBanner task={task} />);
-    expect(screen.getByText("task.detail.coach.viewRun")).toBeInTheDocument();
+    render(<TaskLiaoranBanner task={task} />);
+    expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
   });
 
   it("hides when the user has already reviewed the latest coach touch", () => {
@@ -121,7 +121,7 @@ describe("TaskCoachBanner — show/hide", () => {
       coachLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
       coachReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
-    const { container } = render(<TaskCoachBanner task={task} />);
+    const { container } = render(<TaskLiaoranBanner task={task} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

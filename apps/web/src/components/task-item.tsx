@@ -13,12 +13,12 @@ import {
   Zap,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
-import { useAckCoachReview, useCoachRun } from "@/hooks/use-coach";
+import { useAckLiaoranReview, useLiaoranRun } from "@/hooks/use-liaoran";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
-import { isCoachReviewTask } from "@/lib/task-filter-defs";
+import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -126,16 +126,16 @@ function dueDateTone(value: Task["dueDate"]): string {
 }
 
 /**
- * Surface the row is rendered in. "coach-review" remaps Enter to ack
- * the coach changes (without opening detail) and binds E to open
+ * Surface the row is rendered in. "to-review" remaps Enter to ack
+ * Liaoran changes (without opening detail) and binds E to open
  * detail for editing — per /plan-design-review's review-queue
  * keyboard contract. Other surfaces keep the legacy
  * Enter/Space → open-detail behavior.
  */
-export type TaskItemSurface = "default" | "coach-review";
+export type TaskItemSurface = "default" | "to-review";
 
-/** Field-name → human label for the coach-proposed diff pills. */
-const COACH_FIELD_LABELS: Record<string, string> = {
+/** Field-name → human label for the Liaoran-proposed diff pills. */
+const LIAORAN_FIELD_LABELS: Record<string, string> = {
   status: "status",
   projectId: "project",
   sectionId: "section",
@@ -151,8 +151,8 @@ const COACH_FIELD_LABELS: Record<string, string> = {
   blockerReason: "blocker",
 };
 
-function coachFieldLabel(field: string): string {
-  return COACH_FIELD_LABELS[field] ?? field;
+function liaoranFieldLabel(field: string): string {
+  return LIAORAN_FIELD_LABELS[field] ?? field;
 }
 
 export function TaskItem({
@@ -165,21 +165,21 @@ export function TaskItem({
   const { t } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
-  const ackCoach = useAckCoachReview();
+  const ackLiaoran = useAckLiaoranReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  // Coach-review surface fetches the run's summary so each row can render
-  // a "Coach proposed: status, project, due" pill list. React Query
+  // Liaoran-review surface fetches the run's summary so each row can render
+  // a "Liaoran proposed: status, project, due" pill list. React Query
   // dedups across rows that share the same coachLastRunId (the common
   // case: all 5 rows from one inbox triage point at the same run id).
-  const coachRunFetchEnabled =
-    surface === "coach-review" && !!task.coachLastRunId;
-  const { data: coachRun } = useCoachRun(
-    coachRunFetchEnabled ? task.coachLastRunId : null,
+  const liaoranRunFetchEnabled =
+    surface === "to-review" && !!task.coachLastRunId;
+  const { data: liaoranRun } = useLiaoranRun(
+    liaoranRunFetchEnabled ? task.coachLastRunId : null,
   );
   const proposedFields: string[] =
-    coachRunFetchEnabled && coachRun?.coachSummary?.touchedTasks
-      ? (coachRun.coachSummary.touchedTasks.find((tt) => tt.taskId === task.id)
+    liaoranRunFetchEnabled && liaoranRun?.liaoranSummary?.touchedTasks
+      ? (liaoranRun.liaoranSummary.touchedTasks.find((tt) => tt.taskId === task.id)
           ?.fields ?? [])
       : [];
 
@@ -212,17 +212,17 @@ export function TaskItem({
     checklistTotal > 0 ||
     labels.length > 0;
 
-  const coachUnreviewed = isCoachReviewTask(task);
+  const awaitingReview = isAwaitingReviewTask(task);
 
-  const coachReviewedSameRun =
+  const reviewedThisRun =
     !!task.coachLastRunId &&
     !!task.coachReviewedAt &&
     !!task.coachLastTouchedAt &&
     new Date(task.coachLastTouchedAt) <= new Date(task.coachReviewedAt);
 
-  const coachStripeClass = coachUnreviewed
+  const reviewStripeClass = awaitingReview
     ? "border-l-2 border-emerald-400"
-    : coachReviewedSameRun
+    : reviewedThisRun
       ? "border-l-2 border-muted"
       : "";
 
@@ -236,20 +236,20 @@ export function TaskItem({
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
       onKeyDown={(e) => {
-        // Coach-review surface remaps Enter (ack only) and E (open
+        // Liaoran-review surface remaps Enter (ack only) and E (open
         // detail). Falls through to legacy Enter/Space → open-detail
         // for non-coach-touched rows or non-coach-review surfaces.
         if (
-          surface === "coach-review" &&
+          surface === "to-review" &&
           task.coachLastRunId &&
           e.key === "Enter"
         ) {
           e.preventDefault();
-          ackCoach.mutate(task.id);
+          ackLiaoran.mutate(task.id);
           return;
         }
         if (
-          surface === "coach-review" &&
+          surface === "to-review" &&
           (e.key === "e" || e.key === "E")
         ) {
           e.preventDefault();
@@ -265,7 +265,7 @@ export function TaskItem({
         "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30",
         isDone && "opacity-70",
         isArchived && "opacity-60",
-        coachStripeClass,
+        reviewStripeClass,
       )}
     >
       <button
@@ -399,17 +399,17 @@ export function TaskItem({
         {proposedFields.length > 0 && (
           <div
             className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
-            data-testid="coach-diff-pills"
+            data-testid="liaoran-diff-pills"
           >
             <span className="text-emerald-400">
-              {t("task.coach.diff.label")}
+              {t("task.liaoran.diff.label")}
             </span>
             {proposedFields.map((field) => (
               <span
                 key={field}
                 className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300"
               >
-                {coachFieldLabel(field)}
+                {liaoranFieldLabel(field)}
               </span>
             ))}
           </div>
@@ -434,8 +434,8 @@ export function TaskItem({
             }
           }}
           className="text-muted-foreground hover:text-foreground"
-          title={t("task.coach.openTerminal")}
-          aria-label={t("task.coach.openTerminal")}
+          title={t("task.liaoran.openTerminal")}
+          aria-label={t("task.liaoran.openTerminal")}
         >
           <Terminal className="h-4 w-4" />
         </button>

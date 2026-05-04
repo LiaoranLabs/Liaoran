@@ -147,9 +147,9 @@ export function FilteredTaskListShell({
           <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{title}</h1>
           {headerExtras}
         </div>
-        {taskSurface === "coach-review" && (
+        {taskSurface === "to-review" && (
           <p className="ml-7 font-mono text-[11px] text-muted-foreground">
-            {t("filters.coachReview.kbdHint")}
+            {t("filters.toReview.kbdHint")}
           </p>
         )}
       </div>

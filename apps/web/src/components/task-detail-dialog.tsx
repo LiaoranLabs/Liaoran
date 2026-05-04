@@ -36,7 +36,7 @@ import {
   useUpdateAgent,
   type AgentSummary,
 } from "@/hooks/use-agents";
-import { useCoachRun, useAckCoachReview } from "@/hooks/use-coach";
+import { useLiaoranRun, useAckLiaoranReview } from "@/hooks/use-liaoran";
 import {
   useComments,
   useCreateComment,
@@ -48,7 +48,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
-  useCoachRunsForTask,
+  useLiaoranRunsForTask,
   useTask,
   useUpdateTask,
 } from "@/hooks/use-tasks";
@@ -57,7 +57,7 @@ import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import { parseContexts } from "@/lib/task-contexts";
-import { isCoachReviewTask } from "@/lib/task-filter-defs";
+import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import {
@@ -207,7 +207,7 @@ function TaskDetailBody({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
-            <TaskCoachBanner task={task} />
+            <TaskLiaoranBanner task={task} />
             <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
               task={task}
@@ -918,23 +918,23 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
   );
 }
 
-export function TaskCoachBanner({ task }: { task: Task }) {
+export function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const ack = useAckCoachReview();
-  const { data: run } = useCoachRun(task.coachLastRunId ?? null);
+  const ack = useAckLiaoranReview();
+  const { data: run } = useLiaoranRun(task.coachLastRunId ?? null);
 
-  const unreviewed = isCoachReviewTask(task);
+  const unreviewed = isAwaitingReviewTask(task);
 
   useEffect(() => {
     if (unreviewed) ack.mutate(task.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!unreviewed || !run?.coachSummary) return null;
+  if (!unreviewed || !run?.liaoranSummary) return null;
 
-  const touchedTasks = Array.isArray(run.coachSummary.touchedTasks)
-    ? run.coachSummary.touchedTasks
+  const touchedTasks = Array.isArray(run.liaoranSummary.touchedTasks)
+    ? run.liaoranSummary.touchedTasks
     : [];
   const fieldCount =
     touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
@@ -945,14 +945,14 @@ export function TaskCoachBanner({ task }: { task: Task }) {
   return (
     <div className="mb-3 flex items-center justify-between rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
       <span className="text-emerald-300">
-        {interp(t("task.detail.coach.banner"), { time: timeAgo, count: fieldCount })}
+        {interp(t("task.detail.liaoran.banner"), { time: timeAgo, count: fieldCount })}
       </span>
       <button
         type="button"
         className="text-emerald-400 underline-offset-2 hover:underline"
         onClick={() => openAgentTerminal(run.id)}
       >
-        {t("task.detail.coach.viewRun")}
+        {t("task.detail.liaoran.viewRun")}
       </button>
     </div>
   );
@@ -961,7 +961,7 @@ export function TaskCoachBanner({ task }: { task: Task }) {
 function DispatchButton({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
+  const { data: coachRuns = [] } = useLiaoranRunsForTask(task.id);
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -975,9 +975,9 @@ function DispatchButton({ task }: { task: Task }) {
     (r) => r.status === "pending" || r.status === "running",
   );
   const blockedReason = !isBound
-    ? interp(t("task.detail.coach.dispatchUnbound"), { name: agent.name })
+    ? interp(t("task.detail.liaoran.dispatchUnbound"), { name: agent.name })
     : activeRun
-      ? t("task.detail.coach.dispatchActive")
+      ? t("task.detail.liaoran.dispatchActive")
       : null;
 
   function handleClick() {
@@ -996,7 +996,7 @@ function DispatchButton({ task }: { task: Task }) {
       type="button"
       onClick={handleClick}
       disabled={!!blockedReason || run.isPending}
-      title={blockedReason ?? interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}
+      title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}
       className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {run.isPending ? (
@@ -1004,7 +1004,7 @@ function DispatchButton({ task }: { task: Task }) {
       ) : (
         <Send className="h-3 w-3" />
       )}
-      <span>{interp(t("task.detail.coach.dispatchTo"), { name: agent.name })}</span>
+      <span>{interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}</span>
     </button>
   );
 }
@@ -1093,18 +1093,18 @@ function CoachSetupWizard({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogTitle>{t("task.detail.coachSetup.title")}</DialogTitle>
+        <DialogTitle>{t("task.detail.liaoranSetup.title")}</DialogTitle>
         <div className="flex flex-col gap-4 text-sm">
           <p className="leading-6 text-muted-foreground">
-            {t("task.detail.coachSetup.description")}
+            {t("task.detail.liaoranSetup.description")}
           </p>
 
           <div className="rounded-lg border border-border bg-muted/10 p-3">
             <h3 className="text-sm font-medium text-foreground">
-              {t("task.detail.coachSetup.createTitle")}
+              {t("task.detail.liaoranSetup.createTitle")}
             </h3>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t("task.detail.coachSetup.createDescription")}
+              {t("task.detail.liaoranSetup.createDescription")}
             </p>
             <Button
               type="button"
@@ -1113,17 +1113,17 @@ function CoachSetupWizard({
               onClick={handleCreateCoach}
               disabled={create.isPending}
             >
-              {create.isPending ? t("common.saving") : t("task.detail.coachSetup.createCta")}
+              {create.isPending ? t("common.saving") : t("task.detail.liaoranSetup.createCta")}
             </Button>
           </div>
 
           {selectableAgents.length > 0 && (
             <div className="rounded-lg border border-border bg-muted/10 p-3">
               <h3 className="text-sm font-medium text-foreground">
-                {t("task.detail.coachSetup.selectTitle")}
+                {t("task.detail.liaoranSetup.selectTitle")}
               </h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                {t("task.detail.coachSetup.selectDescription")}
+                {t("task.detail.liaoranSetup.selectDescription")}
               </p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <Select value={selectedAgentId} onValueChange={setSelectedAgentId}>
@@ -1145,14 +1145,14 @@ function CoachSetupWizard({
                   onClick={handleUseExisting}
                   disabled={!selectedAgent || update.isPending}
                 >
-                  {update.isPending ? t("common.saving") : t("task.detail.coachSetup.selectCta")}
+                  {update.isPending ? t("common.saving") : t("task.detail.liaoranSetup.selectCta")}
                 </Button>
               </div>
             </div>
           )}
 
           <Button type="button" variant="ghost" size="sm" onClick={() => setEditOpen(true)}>
-            {t("task.detail.coachSetup.advancedCta")}
+            {t("task.detail.liaoranSetup.advancedCta")}
           </Button>
           {error && <p className="text-xs text-destructive">{error}</p>}
         </div>
@@ -1170,7 +1170,7 @@ function CoachSetupWizard({
 function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: coachRuns = [] } = useCoachRunsForTask(task.id);
+  const { data: coachRuns = [] } = useLiaoranRunsForTask(task.id);
   const ask = useAskAI();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
@@ -1185,7 +1185,7 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
 
   const canAsk = !!coach && isBound && !activeRun;
   const blockedReason = !coach
-    ? t("task.detail.askAi.noCoach")
+    ? t("task.detail.askAi.noLiaoran")
     : !isBound
       ? t("task.detail.askAi.notBound")
       : activeRun

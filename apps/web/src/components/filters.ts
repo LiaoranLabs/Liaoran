@@ -23,7 +23,7 @@ const FILTER_ICONS: Record<FilterKey, LucideIcon> = {
   "in-progress": Play,
   blocked: AlertOctagon,
   "no-date": CalendarOff,
-  "coach-review": Sparkles,
+  "to-review": Sparkles,
 };
 
 export const FILTERS: readonly FilterDef[] = DOMAIN_FILTERS.map((filter) => ({

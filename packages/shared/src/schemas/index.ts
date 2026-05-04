@@ -104,7 +104,7 @@ export const TaskSchema = z.object({
   id: z.string(),
   title: z.string(),
   status: TaskStatus,
-  /** "user" by default; reserved for future task kinds. Coach runs use agent_tasks.kind. */
+  /** "user" by default; reserved for future task kinds. Liaoran runs use agent_tasks.kind. */
   kind: z.string().default("user"),
   description: z.string().nullable().optional(),
   priority: TaskPriority.nullable().optional(),
@@ -140,7 +140,7 @@ export const BuiltInTaskFilterKey = z.enum([
   "in-progress",
   "blocked",
   "no-date",
-  "coach-review",
+  "to-review",
 ]);
 export type BuiltInTaskFilterKey = z.infer<typeof BuiltInTaskFilterKey>;
 
@@ -451,41 +451,45 @@ export const CreateProjectAgentInput = z.object({
   ollamaBaseUrl: z.string().nullable().optional(),
 });
 
-// === GTD Coach run summary ===
+// === Liaoran run summary ===
+// (DB columns retain coach_* names per /plan-eng-review TODO; schema-level
+// types use the user-facing "Liaoran" vocabulary.)
 
-export const CoachTouchedTaskSchema = z.object({
+export const LiaoranTouchedTaskSchema = z.object({
   taskId: z.string(),
   fields: z.array(z.string()),
   assigneeChanged: z.boolean().optional(),
   assignedTo: z.string().nullable().optional(),
 });
 
-export const CoachCommentSchema = z.object({
+export const LiaoranCommentSchema = z.object({
   taskId: z.string(),
   preview: z.string(),
 });
 
-export const CoachSummarySchema = z.object({
-  touchedTasks: z.array(CoachTouchedTaskSchema),
-  comments: z.array(CoachCommentSchema),
+export const LiaoranSummarySchema = z.object({
+  touchedTasks: z.array(LiaoranTouchedTaskSchema),
+  comments: z.array(LiaoranCommentSchema),
   completedAt: z.coerce.date(),
 });
-export type CoachSummary = z.infer<typeof CoachSummarySchema>;
+export type LiaoranSummary = z.infer<typeof LiaoranSummarySchema>;
 
-export const CoachRunSchema = z.object({
+export const LiaoranRunSchema = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string().nullable().optional(),
   kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
-  coachSummary: CoachSummarySchema.nullable().optional(),
+  // The DB column is still `agent_tasks.coach_summary`; the wire-format
+  // field follows the new vocabulary.
+  liaoranSummary: LiaoranSummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
   startedAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
 });
-export type CoachRun = z.infer<typeof CoachRunSchema>;
+export type LiaoranRun = z.infer<typeof LiaoranRunSchema>;
 
 export {
   MemoryTypeSchema,

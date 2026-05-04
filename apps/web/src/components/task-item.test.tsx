@@ -20,16 +20,16 @@ vi.mock("@/hooks/use-agents", () => ({
   useAgents: () => ({ data: [] }),
 }));
 
-const ackCoach = vi.fn();
+const ackLiaoran = vi.fn();
 type CoachRunMockResult = {
-  data?: { coachSummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
+  data?: { liaoranSummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
 };
-const useCoachRunMock = vi.fn<(runId: string | null | undefined) => CoachRunMockResult>(
+const useLiaoranRunMock = vi.fn<(runId: string | null | undefined) => CoachRunMockResult>(
   () => ({ data: undefined }),
 );
-vi.mock("@/hooks/use-coach", () => ({
-  useAckCoachReview: () => ({ mutate: ackCoach }),
-  useCoachRun: (runId: string | null | undefined) => useCoachRunMock(runId),
+vi.mock("@/hooks/use-liaoran", () => ({
+  useAckLiaoranReview: () => ({ mutate: ackLiaoran }),
+  useLiaoranRun: (runId: string | null | undefined) => useLiaoranRunMock(runId),
 }));
 
 const openAgentTerminal = vi.fn();
@@ -65,11 +65,11 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 
 /**
  * Regression suite for the coach-unreviewed visual marker after the
- * /plan-eng-review DRY refactor (task-item.tsx now uses isCoachReviewTask
+ * /plan-eng-review DRY refactor (task-item.tsx now uses isAwaitingReviewTask
  * from lib/task-filter-defs.ts). The four states below MUST keep their
  * stripe behavior so users can scan what to review.
  */
-describe("TaskItem — coach-review visual marker", () => {
+describe("TaskItem — to-review visual marker", () => {
   it("shows no stripe when the task has no coach activity", () => {
     render(<TaskItem task={makeTask()} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -122,7 +122,7 @@ describe("TaskItem — Open agent terminal affordance", () => {
   it("hides the Open Terminal button when the task has no coach run", () => {
     render(<TaskItem task={makeTask()} />);
     expect(
-      screen.queryByRole("button", { name: /task\.coach\.openTerminal/i }),
+      screen.queryByRole("button", { name: /task\.liaoran\.openTerminal/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe("TaskItem — Open agent terminal affordance", () => {
     });
     render(<TaskItem task={task} />);
     expect(
-      screen.getByRole("button", { name: /task\.coach\.openTerminal/i }),
+      screen.getByRole("button", { name: /task\.liaoran\.openTerminal/i }),
     ).toBeInTheDocument();
   });
 
@@ -151,52 +151,52 @@ describe("TaskItem — Open agent terminal affordance", () => {
     });
     render(<TaskItem task={task} />);
     fireEvent.click(
-      screen.getByRole("button", { name: /task\.coach\.openTerminal/i }),
+      screen.getByRole("button", { name: /task\.liaoran\.openTerminal/i }),
     );
     expect(openAgentTerminal).toHaveBeenCalledWith("run-42");
   });
 });
 
-describe("TaskItem — coach-review surface keyboard contract", () => {
+describe("TaskItem — to-review surface keyboard contract", () => {
   beforeEach(() => {
-    ackCoach.mockReset();
-    useCoachRunMock.mockReset();
-    useCoachRunMock.mockReturnValue({ data: undefined });
+    ackLiaoran.mockReset();
+    useLiaoranRunMock.mockReset();
+    useLiaoranRunMock.mockReturnValue({ data: undefined });
   });
 
-  it("Enter on a coach-touched row in coach-review surface acks (no openTaskDetail)", () => {
+  it("Enter on a liaoran-touched row in to-review surface acks (no openTaskDetail)", () => {
     const task = makeTask({
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
-    render(<TaskItem task={task} surface="coach-review" />);
+    render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
-    expect(ackCoach).toHaveBeenCalledWith(task.id);
+    expect(ackLiaoran).toHaveBeenCalledWith(task.id);
   });
 
-  it("E on a coach-review surface row opens task detail (and does not ack)", () => {
+  it("E on a to-review surface row opens task detail (and does not ack)", () => {
     const task = makeTask({
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
-    render(<TaskItem task={task} surface="coach-review" />);
+    render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "E" });
-    // Pressing E in coach-review surface should NOT trigger ack — that
+    // Pressing E in to-review surface should NOT trigger ack — that
     // path is for Enter only. openTaskDetail is mocked as no-op above.
-    expect(ackCoach).not.toHaveBeenCalled();
+    expect(ackLiaoran).not.toHaveBeenCalled();
   });
 
-  it("Enter on a non-coach-touched row in coach-review surface falls through to legacy open-detail (no ack)", () => {
+  it("Enter on a non-liaoran-touched row in to-review surface falls through to legacy open-detail (no ack)", () => {
     const task = makeTask({ coachLastRunId: null });
-    render(<TaskItem task={task} surface="coach-review" />);
+    render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
-    expect(ackCoach).not.toHaveBeenCalled();
+    expect(ackLiaoran).not.toHaveBeenCalled();
   });
 
-  it("Enter on a coach-touched row in default surface does NOT ack", () => {
+  it("Enter on a liaoran-touched row in default surface does NOT ack", () => {
     const task = makeTask({
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
@@ -204,19 +204,19 @@ describe("TaskItem — coach-review surface keyboard contract", () => {
     render(<TaskItem task={task} />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
-    expect(ackCoach).not.toHaveBeenCalled();
+    expect(ackLiaoran).not.toHaveBeenCalled();
   });
 });
 
 describe("TaskItem — coach proposed-fields diff pills", () => {
   beforeEach(() => {
-    useCoachRunMock.mockReset();
+    useLiaoranRunMock.mockReset();
   });
 
-  it("renders diff pills in coach-review surface when the run summary lists touched fields", () => {
-    useCoachRunMock.mockReturnValue({
+  it("renders diff pills in to-review surface when the run summary lists touched fields", () => {
+    useLiaoranRunMock.mockReturnValue({
       data: {
-        coachSummary: {
+        liaoranSummary: {
           touchedTasks: [
             { taskId: "t1", fields: ["status", "projectId", "dueDate"] },
           ],
@@ -227,17 +227,17 @@ describe("TaskItem — coach proposed-fields diff pills", () => {
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
-    render(<TaskItem task={task} surface="coach-review" />);
-    const pillRow = screen.getByTestId("coach-diff-pills");
+    render(<TaskItem task={task} surface="to-review" />);
+    const pillRow = screen.getByTestId("liaoran-diff-pills");
     expect(pillRow).toHaveTextContent("status");
     expect(pillRow).toHaveTextContent("project");
     expect(pillRow).toHaveTextContent("due");
   });
 
-  it("does NOT render diff pills outside the coach-review surface even when the task is coach-touched", () => {
-    useCoachRunMock.mockReturnValue({
+  it("does NOT render diff pills outside the to-review surface even when the task is liaoran-touched", () => {
+    useLiaoranRunMock.mockReturnValue({
       data: {
-        coachSummary: {
+        liaoranSummary: {
           touchedTasks: [{ taskId: "t1", fields: ["status"] }],
         },
       },
@@ -247,13 +247,13 @@ describe("TaskItem — coach proposed-fields diff pills", () => {
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
-    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 
   it("does NOT render diff pills when the run summary has no entry for this task", () => {
-    useCoachRunMock.mockReturnValue({
+    useLiaoranRunMock.mockReturnValue({
       data: {
-        coachSummary: {
+        liaoranSummary: {
           touchedTasks: [{ taskId: "other-task", fields: ["status"] }],
         },
       },
@@ -263,17 +263,17 @@ describe("TaskItem — coach proposed-fields diff pills", () => {
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
-    render(<TaskItem task={task} surface="coach-review" />);
-    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
+    render(<TaskItem task={task} surface="to-review" />);
+    expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 
   it("does NOT render diff pills while the run is still loading (no data yet)", () => {
-    useCoachRunMock.mockReturnValue({ data: undefined });
+    useLiaoranRunMock.mockReturnValue({ data: undefined });
     const task = makeTask({
       coachLastRunId: "run-7",
       coachLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
-    render(<TaskItem task={task} surface="coach-review" />);
-    expect(screen.queryByTestId("coach-diff-pills")).not.toBeInTheDocument();
+    render(<TaskItem task={task} surface="to-review" />);
+    expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 });

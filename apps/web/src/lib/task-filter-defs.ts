@@ -6,7 +6,7 @@ export type FilterKey =
   | "in-progress"
   | "blocked"
   | "no-date"
-  | "coach-review";
+  | "to-review";
 
 export interface FilterDef {
   key: FilterKey;
@@ -18,7 +18,7 @@ function isOpen(task: Pick<Task, "status">): boolean {
   return task.status !== "done" && task.status !== "archived";
 }
 
-export function isCoachReviewTask(
+export function isAwaitingReviewTask(
   task: Pick<Task, "coachLastRunId" | "coachLastTouchedAt" | "coachReviewedAt">,
 ): boolean {
   if (!task.coachLastRunId) return false;
@@ -50,9 +50,9 @@ export const FILTERS: readonly FilterDef[] = [
     match: (task) => isOpen(task) && !task.dueDate,
   },
   {
-    key: "coach-review",
-    labelKey: "filters.coachReview",
-    match: isCoachReviewTask,
+    key: "to-review",
+    labelKey: "filters.toReview",
+    match: isAwaitingReviewTask,
   },
 ];
 

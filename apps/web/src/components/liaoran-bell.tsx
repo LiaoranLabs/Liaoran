@@ -8,20 +8,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import {
-  useCoachRuns,
-  useDismissAllCoachRuns,
-  useDismissCoachRun,
-} from "@/hooks/use-coach";
+  useLiaoranRuns,
+  useDismissAllLiaoranRuns,
+  useDismissLiaoranRun,
+} from "@/hooks/use-liaoran";
 import { useUiStore } from "@/stores/ui";
-import type { CoachRun } from "@liaoran/shared";
+import type { LiaoranRun } from "@liaoran/shared";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * ONE_HOUR_MS;
 
-function groupRuns(runs: CoachRun[]): Record<"now" | "today" | "earlier", CoachRun[]> {
-  const now: CoachRun[] = [];
-  const today: CoachRun[] = [];
-  const earlier: CoachRun[] = [];
+function groupRuns(runs: LiaoranRun[]): Record<"now" | "today" | "earlier", LiaoranRun[]> {
+  const now: LiaoranRun[] = [];
+  const today: LiaoranRun[] = [];
+  const earlier: LiaoranRun[] = [];
   const t = Date.now();
   for (const r of runs) {
     if (r.status === "pending" || r.status === "running") {
@@ -35,11 +35,11 @@ function groupRuns(runs: CoachRun[]): Record<"now" | "today" | "earlier", CoachR
   return { now, today, earlier };
 }
 
-export function CoachBell() {
+export function LiaoranBell() {
   const { t } = useI18n();
-  const { data: runs = [] } = useCoachRuns();
-  const dismissAll = useDismissAllCoachRuns();
-  const dismiss = useDismissCoachRun();
+  const { data: runs = [] } = useLiaoranRuns();
+  const dismissAll = useDismissAllLiaoranRuns();
+  const dismiss = useDismissLiaoranRun();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ export function CoachBell() {
 
   const groups = groupRuns(runs);
 
-  function onClickRun(r: CoachRun) {
+  function onClickRun(r: LiaoranRun) {
     if (r.kind === "gtd-inbox") {
       navigate("/inbox");
       openAgentTerminal(r.id);
@@ -67,13 +67,13 @@ export function CoachBell() {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label={t("coach.bell.title")}
+          aria-label={t("liaoran.bell.title")}
           className="relative"
         >
           <Bell className="h-4 w-4" />
           {hasDot && (
             <span
-              data-testid="coach-bell-dot"
+              data-testid="liaoran-bell-dot"
               className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-background"
             />
           )}
@@ -81,27 +81,27 @@ export function CoachBell() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 max-h-[420px] overflow-auto p-0">
         <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
-          <span className="font-semibold">{t("coach.bell.title")}</span>
+          <span className="font-semibold">{t("liaoran.bell.title")}</span>
           {runs.length > 0 && (
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"
               onClick={() => dismissAll.mutate()}
             >
-              {t("coach.bell.clearAll")}
+              {t("liaoran.bell.clearAll")}
             </button>
           )}
         </div>
         {runs.length === 0 && (
           <div className="px-3 py-4 text-xs text-muted-foreground">
-            {t("coach.bell.empty")}
+            {t("liaoran.bell.empty")}
           </div>
         )}
         {(["now", "today", "earlier"] as const).map((g) =>
           groups[g].length === 0 ? null : (
             <div key={g}>
               <div className="px-3 py-1 text-[10px] uppercase tracking-widest text-muted-foreground">
-                {t(`coach.bell.group.${g}` as never)}
+                {t(`liaoran.bell.group.${g}` as never)}
               </div>
               {groups[g].map((r) => (
                 <CoachBellRow
@@ -124,7 +124,7 @@ function CoachBellRow({
   onClick,
   onDismiss,
 }: {
-  run: CoachRun;
+  run: LiaoranRun;
   onClick: () => void;
   onDismiss: () => void;
 }) {
@@ -137,8 +137,8 @@ function CoachBellRow({
         : Check;
   const title =
     run.kind === "gtd-inbox"
-      ? t("coach.bell.run.inbox")
-      : t("coach.bell.run.task").replace("{title}", "");
+      ? t("liaoran.bell.run.inbox")
+      : t("liaoran.bell.run.task").replace("{title}", "");
   return (
     <button
       type="button"

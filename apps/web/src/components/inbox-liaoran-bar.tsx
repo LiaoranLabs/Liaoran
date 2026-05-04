@@ -2,7 +2,7 @@ import { Sparkles, Loader2, ArrowRight, ListChecks } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useProcessInbox } from "@/hooks/use-tasks";
-import { useLastInboxCoachRun } from "@/hooks/use-coach";
+import { useLastInboxLiaoranRun } from "@/hooks/use-liaoran";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
@@ -25,12 +25,12 @@ function interp(template: string, vars: Record<string, string | number>): string
   );
 }
 
-export function InboxCoachBar() {
+export function InboxLiaoranBar() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
-  const { data: lastRun } = useLastInboxCoachRun();
+  const { data: lastRun } = useLastInboxLiaoranRun();
 
   const errorMessage = process.error
     ? process.error instanceof Error
@@ -73,7 +73,7 @@ export function InboxCoachBar() {
       <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <Loader2 className="h-4 w-4 animate-spin text-primary" />
-          {t("inbox.coach.running.title")}
+          {t("inbox.liaoran.running.title")}
         </div>
         <Button
           type="button"
@@ -81,7 +81,7 @@ export function InboxCoachBar() {
           variant="ghost"
           onClick={() => openAgentTerminal(lastRun.id)}
         >
-          {t("inbox.coach.running.cta")}
+          {t("inbox.liaoran.running.cta")}
           <ArrowRight className="ml-1 h-3 w-3" />
         </Button>
       </div>
@@ -89,18 +89,18 @@ export function InboxCoachBar() {
   }
 
   if (state === "done-unreviewed" && lastRun) {
-    const summary = lastRun.coachSummary;
+    const summary = lastRun.liaoranSummary;
     const touched = summary?.touchedTasks.length ?? 0;
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
         <div className="flex flex-col gap-0.5">
           <div className="text-xs font-medium uppercase tracking-widest text-emerald-400">
-            {interp(t("inbox.coach.done.kicker"), { time: relativeTime })}
+            {interp(t("inbox.liaoran.done.kicker"), { time: relativeTime })}
           </div>
           <div className="text-sm">
-            {interp(t("inbox.coach.done.bodyTouched"), { touched })} ·{" "}
+            {interp(t("inbox.liaoran.done.bodyTouched"), { touched })} ·{" "}
             <strong>
-              {interp(t("inbox.coach.done.bodyReview"), { count: lastRun.unreviewedCount ?? 0 })}
+              {interp(t("inbox.liaoran.done.bodyReview"), { count: lastRun.unreviewedCount ?? 0 })}
             </strong>
           </div>
         </div>
@@ -112,7 +112,7 @@ export function InboxCoachBar() {
             onClick={() => navigate("/filters?filter=coach-review")}
           >
             <ListChecks className="mr-1 h-3 w-3" />
-            {interp(t("inbox.coach.done.reviewCta"), {
+            {interp(t("inbox.liaoran.done.reviewCta"), {
               count: lastRun.unreviewedCount ?? 0,
             })}
           </Button>
@@ -123,7 +123,7 @@ export function InboxCoachBar() {
             onClick={start}
             disabled={process.isPending}
           >
-            {t("inbox.coach.runAgain")}
+            {t("inbox.liaoran.runAgain")}
           </Button>
         </div>
       </div>
@@ -133,7 +133,7 @@ export function InboxCoachBar() {
   if (state === "done-reviewed") {
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border/50 bg-muted/20 px-4 py-2 text-xs text-muted-foreground">
-        <span>{interp(t("inbox.coach.doneAll.title"), { time: relativeTime })}</span>
+        <span>{interp(t("inbox.liaoran.doneAll.title"), { time: relativeTime })}</span>
         <Button
           type="button"
           size="sm"
@@ -141,7 +141,7 @@ export function InboxCoachBar() {
           onClick={start}
           disabled={process.isPending}
         >
-          {t("inbox.coach.runAgain")}
+          {t("inbox.liaoran.runAgain")}
         </Button>
       </div>
     );
@@ -153,14 +153,14 @@ export function InboxCoachBar() {
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex flex-1 flex-col gap-1">
           <div className="text-xs font-medium uppercase tracking-widest text-primary">
-            {t("inbox.coach.kicker")}
+            {t("inbox.liaoran.kicker")}
           </div>
           <div className="flex items-center gap-2 text-sm font-medium">
             <Sparkles className="h-4 w-4 text-primary" />
-            {t("inbox.coach.title")}
+            {t("inbox.liaoran.title")}
           </div>
           <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
-            {t("inbox.coach.description")}
+            {t("inbox.liaoran.description")}
           </p>
         </div>
         <Button
@@ -175,7 +175,7 @@ export function InboxCoachBar() {
           ) : (
             <ArrowRight className="h-3 w-3" />
           )}
-          {process.isPending ? t("inbox.coach.starting") : t("inbox.coach.cta")}
+          {process.isPending ? t("inbox.liaoran.starting") : t("inbox.liaoran.cta")}
         </Button>
       </div>
       {errorMessage && (

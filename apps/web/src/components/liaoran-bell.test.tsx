@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CoachBell } from "./coach-bell";
+import { LiaoranBell } from "./liaoran-bell";
 import type { ReactNode } from "react";
 
 vi.mock("@/lib/i18n", () => ({
@@ -25,30 +25,30 @@ vi.mock("react-router", () => ({
 
 function wrap(runs: unknown[]) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  qc.setQueryData(["coach", "runs"], runs);
+  qc.setQueryData(["liaoran", "runs"], runs);
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   );
 }
 
-describe("CoachBell", () => {
+describe("LiaoranBell", () => {
   it("renders the bell with no dot when there are no unreviewed runs", () => {
     const Wrapper = wrap([]);
-    render(<Wrapper><CoachBell /></Wrapper>);
-    expect(screen.getByRole("button", { name: /coach\.bell\.title/i })).toBeInTheDocument();
-    expect(screen.queryByTestId("coach-bell-dot")).not.toBeInTheDocument();
+    render(<Wrapper><LiaoranBell /></Wrapper>);
+    expect(screen.getByRole("button", { name: /liaoran\.bell\.title/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("liaoran-bell-dot")).not.toBeInTheDocument();
   });
 
   it("renders the dot when any run is unreviewed", () => {
     const Wrapper = wrap([
       {
         id: "r1", agentId: "a1", agentName: "Coach", kind: "gtd-inbox",
-        status: "completed", coachSummary: null, unreviewedCount: 1,
+        status: "completed", liaoranSummary: null, unreviewedCount: 1,
         startedAt: null, completedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
       },
     ]);
-    render(<Wrapper><CoachBell /></Wrapper>);
-    expect(screen.getByTestId("coach-bell-dot")).toBeInTheDocument();
+    render(<Wrapper><LiaoranBell /></Wrapper>);
+    expect(screen.getByTestId("liaoran-bell-dot")).toBeInTheDocument();
   });
 });

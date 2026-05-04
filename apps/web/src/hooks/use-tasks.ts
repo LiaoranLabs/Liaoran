@@ -107,11 +107,11 @@ export function useCaptureTask() {
 
 export interface ProcessInboxResult {
   agentTaskId: string;
-  coachId: string;
-  coachName: string;
+  liaoranId: string;
+  liaoranName: string;
 }
 
-/** Dispatch a taskless GTD Coach run to clarify the inbox. */
+/** Dispatch a taskless Liaoran run to clarify the inbox. */
 export function useProcessInbox() {
   const qc = useQueryClient();
   return useMutation({
@@ -127,12 +127,12 @@ export function useProcessInbox() {
 export interface AskAiResult {
   taskId: string;
   agentTaskId: string;
-  coachId: string;
-  coachName: string;
+  liaoranId: string;
+  liaoranName: string;
 }
 
-/** Ask the GTD Coach to triage a task. The coach is never assigned to the
- *  user's task; we queue a coach run and it applies field updates back to the
+/** Ask Liaoran to triage a task. Liaoran is never assigned to the
+ *  user's task; we queue a Liaoran run and it applies field updates back to the
  *  original. */
 export function useAskAI() {
   const qc = useQueryClient();
@@ -143,12 +143,12 @@ export function useAskAI() {
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
       qc.invalidateQueries({ queryKey: ["tasks", taskId] });
-      qc.invalidateQueries({ queryKey: ["coach-runs", taskId] });
+      qc.invalidateQueries({ queryKey: ["liaoran-runs", taskId] });
     },
   });
 }
 
-export interface CoachRunRow {
+export interface LiaoranRunRow {
   id: string;
   agentId: string;
   taskId: string;
@@ -162,12 +162,12 @@ export interface CoachRunRow {
   targetTaskTitle: string | null;
 }
 
-/** Coach runs that have been launched against a given user task via Ask AI.
+/** Liaoran runs that have been launched against a given user task via Ask AI.
  *  Polls while any are pending/running so the panel reflects live state. */
-export function useCoachRunsForTask(taskId: string | null | undefined) {
+export function useLiaoranRunsForTask(taskId: string | null | undefined) {
   return useQuery({
-    queryKey: ["coach-runs", taskId],
-    queryFn: () => api.get<CoachRunRow[]>(`/tasks/${taskId}/coach-runs`),
+    queryKey: ["liaoran-runs", taskId],
+    queryFn: () => api.get<LiaoranRunRow[]>(`/tasks/${taskId}/liaoran-runs`),
     enabled: !!taskId,
     refetchInterval: (q) => {
       const rows = q.state.data;

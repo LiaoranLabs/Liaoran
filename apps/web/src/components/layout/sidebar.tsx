@@ -26,7 +26,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents } from "@/hooks/use-agents";
-import { useCoachReviewCount } from "@/hooks/use-coach";
+import { useLiaoranReviewCount } from "@/hooks/use-liaoran";
 import { useProjects } from "@/hooks/use-projects";
 import {
   useOpenWorkspaceDir,
@@ -240,7 +240,7 @@ export function Sidebar() {
     });
   }
 
-  const { data: coachReviewCount = 0 } = useCoachReviewCount();
+  const { data: coachReviewCount = 0 } = useLiaoranReviewCount();
 
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },

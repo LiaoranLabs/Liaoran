@@ -14,7 +14,7 @@ export function FilterDetailPage() {
     filterKey && isKnownFilterKey(filterKey) ? FILTERS_BY_KEY[filterKey] : null;
   // coach-review needs all statuses (so done/archived tasks the coach touched
   // are visible). Other built-in filters use the default open-status set.
-  const includeArchived = def?.key === "coach-review";
+  const includeArchived = def?.key === "to-review";
   const { data: tasks = [], isLoading } = useTasks({ includeArchived });
   const { data: projects = [] } = useProjects();
 
@@ -30,11 +30,11 @@ export function FilterDetailPage() {
       isLoading={isLoading}
       projects={projects}
       lockedScope={{ builtInFilterKey: def.key }}
-      defaults={def.key === "coach-review" ? { statuses: [] } : undefined}
+      defaults={def.key === "to-review" ? { statuses: [] } : undefined}
       emptyMessage={
-        def.key === "coach-review" ? <CoachReviewEmptyState /> : undefined
+        def.key === "to-review" ? <AwaitingReviewEmptyState /> : undefined
       }
-      taskSurface={def.key === "coach-review" ? "coach-review" : undefined}
+      taskSurface={def.key === "to-review" ? "to-review" : undefined}
     />
   );
 }
@@ -45,17 +45,17 @@ export function FilterDetailPage() {
  * a one-line acknowledgement plus a primary CTA back to inbox so the
  * surface never reads as a dead page.
  */
-export function CoachReviewEmptyState() {
+export function AwaitingReviewEmptyState() {
   const { t } = useI18n();
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex items-center gap-2 text-sm text-foreground">
         <Sparkles className="h-4 w-4 text-emerald-400" />
-        <span>{t("filters.coachReview.empty.title")}</span>
+        <span>{t("filters.toReview.empty.title")}</span>
       </div>
       <Button asChild size="sm" variant="outline">
         <Link to="/inbox">
-          {t("filters.coachReview.empty.cta")}
+          {t("filters.toReview.empty.cta")}
           <ArrowRight className="ml-1 h-3 w-3" />
         </Link>
       </Button>
