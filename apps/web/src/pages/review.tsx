@@ -574,6 +574,12 @@ export default function ReviewPage() {
     lastReviewedAt !== null &&
     now.getTime() - lastReviewedAt.getTime() < 7 * DAY_MS;
 
+  const REVIEW_OVERDUE_THRESHOLD_MS = 7 * DAY_MS;
+  const isOverdue =
+    lastReviewedAt !== null &&
+    now.getTime() - lastReviewedAt.getTime() > REVIEW_OVERDUE_THRESHOLD_MS;
+  const isFirstRun = lastReviewedAt === null;
+
   const processInbox = useProcessInbox();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -669,6 +675,36 @@ export default function ReviewPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
+        {(isOverdue || isFirstRun) && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+            <div className="flex items-start gap-3">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  {isFirstRun
+                    ? t("review.banner.firstRun")
+                    : interp(t("review.banner.overdue"), {
+                        time: fmtRelative(lastReviewedAt!),
+                      })}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleStartReview}
+              disabled={startReview.isPending}
+              className="bg-emerald-600 text-white hover:bg-emerald-600/90"
+            >
+              {startReview.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              {t("review.runReview")}
+            </Button>
+          </div>
+        )}
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : (
