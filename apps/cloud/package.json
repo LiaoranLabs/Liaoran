@@ -18,12 +18,14 @@
   "dependencies": {
     "@cloudflare/containers": "^0.0.20",
     "@cloudflare/sandbox": "^0.9.3",
+    "@hono/zod-validator": "^0.5.0",
     "@liaoran/agent-core": "workspace:*",
     "@liaoran/shared": "workspace:*",
     "better-auth": "^1.2.0",
     "cloudflare": "^6.0.0",
     "drizzle-orm": "^0.41.0",
-    "hono": "^4.7.0"
+    "hono": "^4.7.0",
+    "zod": "^3.24.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250101.0",

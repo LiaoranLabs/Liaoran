@@ -1,12 +1,12 @@
 import { Container } from "@cloudflare/containers";
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
-import { type Context, Hono } from "hono";
-import * as schema from "./db/user/schema";
-import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
+import { Hono } from "hono";
 import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
-import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
+import { projectsRouter } from "./routes/projects";
+import { tasksRouter } from "./routes/tasks";
+import { usersRouter } from "./routes/users";
 
 export { Sandbox } from "@cloudflare/sandbox";
 export { LocalD1Vault } from "./local-d1";
@@ -88,71 +88,9 @@ document.getElementById('go').onclick = async () => {
 </script>`);
 });
 
-type AppCtx = Context<{ Bindings: Env }>;
-
-async function withAuthedUserDb(
-  c: AppCtx,
-  fn: (
-    userId: string,
-    db: Awaited<ReturnType<typeof getUserDb>>,
-  ) => Promise<Response>,
-): Promise<Response> {
-  let user: Awaited<ReturnType<typeof getAuthedUser>>;
-  try {
-    user = await getAuthedUser(c.env, c.req.raw.headers);
-  } catch (e) {
-    if (e instanceof UnauthenticatedError) {
-      return c.json({ ok: false, error: e.message }, 401);
-    }
-    throw e;
-  }
-
-  const d1 = getD1Manager(c.env);
-  let db: Awaited<ReturnType<typeof getUserDb>>;
-  try {
-    db = await getUserDb(user.id, c.env.liaoran_control, d1);
-  } catch (e) {
-    // First protected request after signup: lazy-provision the user's
-    // D1, then retry the lookup. ON CONFLICT DO NOTHING in
-    // provisionUser tolerates Better-Auth having already inserted the
-    // user row.
-    if (e instanceof UserNotProvisionedError) {
-      await provisionUser(c.env.liaoran_control, d1, {
-        userId: user.id,
-        email: user.email,
-        name: user.name,
-      });
-      db = await getUserDb(user.id, c.env.liaoran_control, d1);
-    } else {
-      throw e;
-    }
-  }
-  return await fn(user.id, db);
-}
-
-app.post("/tasks", (c) =>
-  withAuthedUserDb(c, async (_userId, db) => {
-    const body = await c.req.json<{ title?: unknown }>();
-    if (typeof body.title !== "string" || body.title.length === 0) {
-      return c.json({ ok: false, error: "title required" }, 400);
-    }
-    // Defaults: id via $defaultFn, status="inbox", createdAt via SQL
-    // datetime('now'). RETURNING gives us the row back with defaults
-    // populated.
-    const [task] = await db
-      .insert(schema.tasks)
-      .values({ title: body.title })
-      .returning();
-    return c.json({ ok: true, task });
-  }),
-);
-
-app.get("/tasks", (c) =>
-  withAuthedUserDb(c, async (_userId, db) => {
-    const rows = await db.select().from(schema.tasks);
-    return c.json({ ok: true, tasks: rows });
-  }),
-);
+app.route("/api/users", usersRouter);
+app.route("/api/projects", projectsRouter);
+app.route("/api/tasks", tasksRouter);
 
 app.put("/artifacts/:key{.+}", async (c) => {
   const key = c.req.param("key");
