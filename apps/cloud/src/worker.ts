@@ -1,9 +1,10 @@
 import { Container } from "@cloudflare/containers";
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
-import { drizzle } from "drizzle-orm/d1";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import * as schema from "./db/user/schema";
+import { UnauthenticatedError, getAuthedUserId } from "./lib/auth";
 import { provisionUser } from "./lib/provision";
+import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
 
 export { Sandbox } from "@cloudflare/sandbox";
 
@@ -34,27 +35,61 @@ app.get("/container/health", async (c) => {
   return stub.fetch(new Request("http://container/health"));
 });
 
-app.post("/tasks", async (c) => {
-  const db = drizzle(c.env.liaoran_test, { schema });
-  const body = await c.req.json<{ title?: unknown }>();
-  if (typeof body.title !== "string" || body.title.length === 0) {
-    return c.json({ ok: false, error: "title required" }, 400);
-  }
-  const task = {
-    id: crypto.randomUUID(),
-    title: body.title,
-    status: "pending",
-    createdAt: new Date(),
-  };
-  await db.insert(schema.tasks).values(task);
-  return c.json({ ok: true, task });
-});
+type AppCtx = Context<{ Bindings: Env }>;
 
-app.get("/tasks", async (c) => {
-  const db = drizzle(c.env.liaoran_test, { schema });
-  const rows = await db.select().from(schema.tasks);
-  return c.json({ ok: true, tasks: rows });
-});
+async function withAuthedUserDb(
+  c: AppCtx,
+  fn: (
+    userId: string,
+    db: Awaited<ReturnType<typeof getUserDb>>,
+  ) => Promise<Response>,
+): Promise<Response> {
+  let userId: string;
+  try {
+    userId = getAuthedUserId(c);
+  } catch (e) {
+    if (e instanceof UnauthenticatedError) {
+      return c.json({ ok: false, error: e.message }, 401);
+    }
+    throw e;
+  }
+  try {
+    const db = await getUserDb(userId, c.env.liaoran_control, {
+      CF_ACCOUNT_ID: c.env.CF_ACCOUNT_ID,
+      CF_API_TOKEN: c.env.CF_API_TOKEN,
+    });
+    return await fn(userId, db);
+  } catch (e) {
+    if (e instanceof UserNotProvisionedError) {
+      return c.json({ ok: false, error: e.message }, 404);
+    }
+    throw e;
+  }
+}
+
+app.post("/tasks", (c) =>
+  withAuthedUserDb(c, async (_userId, db) => {
+    const body = await c.req.json<{ title?: unknown }>();
+    if (typeof body.title !== "string" || body.title.length === 0) {
+      return c.json({ ok: false, error: "title required" }, 400);
+    }
+    const task = {
+      id: crypto.randomUUID(),
+      title: body.title,
+      status: "pending",
+      createdAt: new Date(),
+    };
+    await db.insert(schema.tasks).values(task);
+    return c.json({ ok: true, task });
+  }),
+);
+
+app.get("/tasks", (c) =>
+  withAuthedUserDb(c, async (_userId, db) => {
+    const rows = await db.select().from(schema.tasks);
+    return c.json({ ok: true, tasks: rows });
+  }),
+);
 
 app.put("/artifacts/:key{.+}", async (c) => {
   const key = c.req.param("key");

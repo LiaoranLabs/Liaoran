@@ -34,20 +34,25 @@ export async function createD1(
   return { databaseId: result.uuid, databaseName: result.name };
 }
 
-export async function executeOnD1(
+// Executes SQL against any D1 in the account, returning row arrays
+// (Object.values per row) suitable for Drizzle's sqlite-proxy driver.
+// Schema-apply callers ignore the return; query callers consume it.
+export async function queryD1(
   env: CfApiEnv,
   databaseId: string,
   sql: string,
-  params: string[] = [],
-): Promise<void> {
-  // query() returns an async-paginated iterable; consuming it surfaces
-  // any per-result error. We don't need the rows for schema migrations.
-  const results = client(env).d1.database.query(databaseId, {
+  params: unknown[] = [],
+): Promise<{ rows: unknown[][] }> {
+  const stream = client(env).d1.database.query(databaseId, {
     account_id: env.CF_ACCOUNT_ID,
     sql,
-    params,
+    params: params as string[],
   });
-  for await (const _ of results) {
-    // drain
+  const rows: unknown[][] = [];
+  for await (const result of stream) {
+    const block = result.results as Record<string, unknown>[] | undefined;
+    if (!block) continue;
+    for (const r of block) rows.push(Object.values(r));
   }
+  return { rows };
 }

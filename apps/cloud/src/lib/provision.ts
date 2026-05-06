@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/d1";
 // biome-ignore lint/correctness/noUnknownImport: bundled as text via wrangler rules
 import userInitialSchema from "../../migrations/user/0000_complete_shatterstar.sql";
 import * as control from "../db/control/schema";
-import { type CfApiEnv, createD1, executeOnD1 } from "./cf-api";
+import { type CfApiEnv, createD1, queryD1 } from "./cf-api";
 
 export type ProvisionInput = {
   userId: string;
@@ -50,7 +50,7 @@ export async function provisionUser(
   // Apply the user-schema initial migration. Step 4 turns this into a
   // proper migration runner walking migrations/user/ and tracking state
   // in a _migrations table inside the user DB.
-  await executeOnD1(cf, databaseId, userInitialSchema);
+  await queryD1(cf, databaseId, userInitialSchema);
 
   // Record the mapping in the control plane so step 3's per-user
   // request routing can resolve userId → database_id.
