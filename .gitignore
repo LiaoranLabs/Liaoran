@@ -14,6 +14,9 @@ apps/desktop/.packaged/
 # Turbo
 .turbo/
 
+# Wrangler local state (miniflare D1/R2/KV/DO snapshots, build cache)
+.wrangler/
+
 # TypeScript
 *.tsbuildinfo
 
