@@ -5,10 +5,14 @@ import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
+import { commentsRouter } from "./routes/comments";
+import { labelsRouter } from "./routes/labels";
 import { projectsRouter } from "./routes/projects";
 import { runsRouter } from "./routes/runs";
+import { sectionsRouter } from "./routes/sections";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
+import { workspacesRouter } from "./routes/workspaces";
 
 export { Sandbox } from "@cloudflare/sandbox";
 export { LocalD1Vault } from "./local-d1";
@@ -132,6 +136,10 @@ document.getElementById('go').onclick = async () => {
 app.route("/api/users", usersRouter);
 app.route("/api/projects", projectsRouter);
 app.route("/api/tasks", tasksRouter);
+app.route("/api/sections", sectionsRouter);
+app.route("/api/labels", labelsRouter);
+app.route("/api/comments", commentsRouter);
+app.route("/api/workspaces", workspacesRouter);
 app.route("/api/runs", runsRouter);
 
 app.put("/artifacts/:key{.+}", async (c) => {

@@ -1,0 +1,109 @@
+import { zValidator } from "@hono/zod-validator";
+import { CreateCommentInput, UpdateCommentInput } from "@liaoran/shared";
+import { Hono } from "hono";
+import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import * as agentTaskService from "../services/agent-task";
+import * as commentService from "../services/comment";
+import * as taskService from "../services/task";
+
+export const commentsRouter = new Hono<{ Bindings: RouteEnv }>();
+
+// List comments for a task. apps/web hits GET /api/comments?taskId=...
+commentsRouter.get("/", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const taskId = c.req.query("taskId");
+    if (!taskId) return c.json({ error: "taskId required" }, 400);
+
+    const task = await taskService.getTask(db, taskId);
+    if (!task) return c.json({ error: "Not found" }, 404);
+
+    const rows = await commentService.listComments(db, taskId);
+    return c.json(rows);
+  }),
+);
+
+// Create comment. apps/web hits POST /api/comments/on/:taskId
+commentsRouter.post(
+  "/on/:taskId",
+  zValidator("json", CreateCommentInput),
+  (c) =>
+    withAuthedUserDb(c, async (user, db) => {
+      const taskId = c.req.param("taskId");
+      const input = c.req.valid("json");
+
+      const task = await taskService.getTask(db, taskId);
+      if (!task) return c.json({ error: "Not found" }, 404);
+
+      let agentTaskId: string | null = null;
+      if (input.agentTaskId) {
+        const agentTask = await agentTaskService.getAgentTask(
+          db,
+          input.agentTaskId,
+        );
+        if (!agentTask || agentTask.taskId !== taskId) {
+          return c.json(
+            { error: "Agent activity does not belong to this task." },
+            400,
+          );
+        }
+        if (agentTask.status !== "pending" && agentTask.status !== "running") {
+          return c.json({ error: "Agent activity is not active." }, 400);
+        }
+        agentTaskId = input.agentTaskId;
+      }
+
+      const comment = await commentService.createComment(db, {
+        text: input.text,
+        taskId,
+        userId: user.id,
+        agentTaskId,
+      });
+
+      await commentService.logCommentAction(db, taskId, user.id, comment.id);
+
+      // ws broadcast, hooks emission, and the wake-up-assigned-bot
+      // path from apps/server are intentionally deferred — they
+      // belong to the run-trigger plumbing that the cloud rebuild
+      // wires later. For now the comment is just persisted.
+
+      return c.json(comment, 201);
+    }),
+);
+
+// Update comment (author only).
+commentsRouter.patch(
+  "/:commentId",
+  zValidator("json", UpdateCommentInput),
+  (c) =>
+    withAuthedUserDb(c, async (user, db) => {
+      const commentId = c.req.param("commentId");
+      const input = c.req.valid("json");
+
+      const comment = await commentService.getCommentByAuthor(
+        db,
+        commentId,
+        user.id,
+      );
+      if (!comment) return c.json({ error: "Not found" }, 404);
+
+      const updated = await commentService.updateComment(db, commentId, input);
+      return c.json(updated);
+    }),
+);
+
+// Delete comment (author only).
+commentsRouter.delete("/:commentId", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const commentId = c.req.param("commentId");
+
+    const comment = await commentService.getCommentByAuthor(
+      db,
+      commentId,
+      user.id,
+    );
+    if (!comment) return c.json({ error: "Not found" }, 404);
+
+    await commentService.deleteComment(db, commentId);
+    return c.json({ ok: true });
+  }),
+);
