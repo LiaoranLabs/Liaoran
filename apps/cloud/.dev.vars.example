@@ -1,0 +1,25 @@
+# Copy this file to .dev.vars (gitignored) and fill in real values
+# for `wrangler dev`. Production reads the same keys from Worker
+# secrets set via `wrangler secret put`.
+
+# --- Better-Auth ---
+# Random 32+ byte hex string. Generate with: openssl rand -hex 32
+BETTER_AUTH_SECRET=
+
+# Origin Better-Auth uses to mint cookies and OAuth callback URLs.
+# In dev, point at the wrangler dev port. In prod this comes from
+# the deployed worker URL (or omit and let Better-Auth derive it).
+BETTER_AUTH_URL=http://localhost:8787
+
+# --- GitHub OAuth (optional in dev, required for GitHub signin) ---
+# Register an OAuth app at https://github.com/settings/developers
+# with callback URL: http://localhost:8787/api/auth/callback/github
+# (and your prod URL for the deployed app).
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+
+# --- Cloudflare API (only required when IS_DEV is unset, i.e. prod) ---
+# Dev mode (IS_DEV=1, set in wrangler.jsonc dev.vars) routes through
+# LocalD1Vault DOs and never touches the CF API, so this is unused
+# locally. Kept here for parity if you ever flip dev to talk to remote.
+# CF_API_TOKEN=

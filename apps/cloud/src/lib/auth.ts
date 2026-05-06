@@ -1,4 +1,4 @@
-import type { Context } from "hono";
+import { type AuthEnv, type AuthedUser, createAuth } from "./auth-server";
 
 export class UnauthenticatedError extends Error {
   constructor() {
@@ -7,12 +7,19 @@ export class UnauthenticatedError extends Error {
   }
 }
 
-// Stub authentication for steps 3–4. Reads X-User-Id directly so we
-// can exercise per-tenant routing without yak-shaving OAuth first.
-// Step 5 replaces this with a Better-Auth session lookup that returns
-// the same `string` userId.
-export function getAuthedUserId(c: Context): string {
-  const userId = c.req.header("x-user-id");
-  if (!userId) throw new UnauthenticatedError();
-  return userId;
+// Resolves the authenticated user from a Better-Auth session cookie,
+// or throws UnauthenticatedError. Decoupled from Hono so the env
+// type doesn't have to satisfy Context's invariant Bindings shape.
+export async function getAuthedUser(
+  env: AuthEnv,
+  headers: Headers,
+): Promise<AuthedUser> {
+  const auth = createAuth(env);
+  const session = await auth.api.getSession({ headers });
+  if (!session) throw new UnauthenticatedError();
+  return {
+    id: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+  };
 }

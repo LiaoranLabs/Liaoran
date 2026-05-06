@@ -19,6 +19,7 @@ apps/desktop/.packaged/
 # Wrangler local dev secrets (CF_API_TOKEN etc.)
 .dev.vars
 .dev.vars.*
+!.dev.vars.example
 
 # TypeScript
 *.tsbuildinfo

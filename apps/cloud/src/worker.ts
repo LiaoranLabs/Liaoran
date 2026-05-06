@@ -2,7 +2,8 @@ import { Container } from "@cloudflare/containers";
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { type Context, Hono } from "hono";
 import * as schema from "./db/user/schema";
-import { UnauthenticatedError, getAuthedUserId } from "./lib/auth";
+import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
+import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
 import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
@@ -27,6 +28,10 @@ type Env = {
   CF_ACCOUNT_ID: string;
   CF_API_TOKEN?: string;
   IS_DEV?: string;
+  BETTER_AUTH_SECRET: string;
+  BETTER_AUTH_URL?: string;
+  GITHUB_CLIENT_ID?: string;
+  GITHUB_CLIENT_SECRET?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -41,6 +46,12 @@ app.get("/container/health", async (c) => {
   return stub.fetch(new Request("http://container/health"));
 });
 
+// Better-Auth handles its full set of routes at /api/auth/*: signup,
+// signin, signout, OAuth callback, session, etc.
+app.on(["GET", "POST"], "/api/auth/*", (c) =>
+  createAuth(c.env).handler(c.req.raw),
+);
+
 type AppCtx = Context<{ Bindings: Env }>;
 
 async function withAuthedUserDb(
@@ -50,28 +61,37 @@ async function withAuthedUserDb(
     db: Awaited<ReturnType<typeof getUserDb>>,
   ) => Promise<Response>,
 ): Promise<Response> {
-  let userId: string;
+  let user: Awaited<ReturnType<typeof getAuthedUser>>;
   try {
-    userId = getAuthedUserId(c);
+    user = await getAuthedUser(c.env, c.req.raw.headers);
   } catch (e) {
     if (e instanceof UnauthenticatedError) {
       return c.json({ ok: false, error: e.message }, 401);
     }
     throw e;
   }
+
+  const d1 = getD1Manager(c.env);
+  let db: Awaited<ReturnType<typeof getUserDb>>;
   try {
-    const db = await getUserDb(
-      userId,
-      c.env.liaoran_control,
-      getD1Manager(c.env),
-    );
-    return await fn(userId, db);
+    db = await getUserDb(user.id, c.env.liaoran_control, d1);
   } catch (e) {
+    // First protected request after signup: lazy-provision the user's
+    // D1, then retry the lookup. ON CONFLICT DO NOTHING in
+    // provisionUser tolerates Better-Auth having already inserted the
+    // user row.
     if (e instanceof UserNotProvisionedError) {
-      return c.json({ ok: false, error: e.message }, 404);
+      await provisionUser(c.env.liaoran_control, d1, {
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+      });
+      db = await getUserDb(user.id, c.env.liaoran_control, d1);
+    } else {
+      throw e;
     }
-    throw e;
   }
+  return await fn(user.id, db);
 }
 
 app.post("/tasks", (c) =>
