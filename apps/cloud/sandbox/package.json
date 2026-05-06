@@ -1,0 +1,10 @@
+{
+  "name": "@liaoran/cloud-sandbox-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mariozechner/pi-agent-core": "0.72.0",
+    "@mariozechner/pi-ai": "0.72.0"
+  }
+}
