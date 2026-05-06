@@ -1,1 +1,5 @@
 FROM docker.io/cloudflare/sandbox:0.9.3
+
+# 2d.1 spike: bake the Ollama-round-trip test script into the image.
+# Replace with a real pi-agent-core entrypoint in 2d.2.
+COPY sandbox/run-agent.mjs /app/run-agent.mjs
