@@ -2,23 +2,26 @@
  * AI provider registry — cloud-side port of
  * apps/server/src/ai/providers/index.ts.
  *
- * Why static lists (mostly):
- * - apps/cloud's package.json does not depend on `@mariozechner/pi-ai`,
- *   and Workers can't run pi-ai's provider modules anyway (Node fs /
- *   process bindings). The model lists below ship the same shape pi-ai
- *   would return so apps/web's settings UI renders identically.
- * - ollama is the one exception: model availability is dynamic and a
- *   plain HTTP GET against the user-configured baseUrl is cheap, so we
- *   hit `${baseUrl}/api/tags` live.
- *
- * `db` is threaded in so listModels can resolve the per-user baseUrl
- * from `provider-settings`. listProviders is read-only metadata and
- * stays sync.
+ * Cloud keeps the same pi-ai model resolution and test-call path as
+ * apps/server, but reads provider settings from the per-user D1 row
+ * instead of the server's local settings file.
  */
+import {
+  getModel,
+  getModels,
+  type Api,
+  type Model,
+  type StreamOptions,
+} from "@mariozechner/pi-ai";
 import {
   readProviderSettings,
   type ProviderSettings,
 } from "../services/provider-settings";
+
+// OAuth providers (openai-codex, github-copilot) are not supported in
+// cloud — Workers can't bind the localhost OAuth callback port, and
+// chatgpt.com blocks workerd's TLS fingerprint. Both providers were
+// removed from the registry along with the OAuth route handlers.
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
@@ -42,111 +45,181 @@ export interface ProviderModel {
 interface ProviderDef {
   name: string;
   label: string;
+  /** pi-ai provider name for getModel/getModels. */
+  piName?: string;
   auth: ProviderAuth;
   envVar?: string;
   keyLabel?: string;
   keyPlaceholder?: string;
-  /** Static model list — used when pi-ai isn't available (always, in cloud). */
-  staticModels?: ProviderModel[];
-  /** Live model lookup. Receives the per-user provider settings blob. */
-  listModels?: (settings: ProviderSettings) => Promise<ProviderModel[]>;
+  /** pi-ai provider modules to register before use. */
+  imports?: string[];
+  getOptions: (settings: ProviderSettings, db: Db) => Promise<StreamOptions>;
+  listModels: (settings: ProviderSettings) => Promise<ProviderModel[]>;
+  resolveModel: (
+    modelId: string,
+    settings: ProviderSettings,
+  ) => Promise<Model<Api>>;
 }
 
-const ANTHROPIC_MODELS: ProviderModel[] = [
-  { id: "claude-opus-4-5", name: "Claude Opus 4.5" },
-  { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" },
-  { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
-  { id: "claude-3-7-sonnet-latest", name: "Claude 3.7 Sonnet" },
-  { id: "claude-3-5-haiku-latest", name: "Claude 3.5 Haiku" },
-];
+const registered = new Set<string>();
 
-const OPENAI_MODELS: ProviderModel[] = [
-  { id: "gpt-5", name: "GPT-5" },
-  { id: "gpt-5-mini", name: "GPT-5 Mini" },
-  { id: "gpt-4.1", name: "GPT-4.1" },
-  { id: "gpt-4.1-mini", name: "GPT-4.1 Mini" },
-  { id: "o4-mini", name: "o4-mini" },
-];
+async function ensureImported(modules: string[] = []): Promise<void> {
+  for (const mod of modules) {
+    if (registered.has(mod)) continue;
+    registered.add(mod);
+    await import(mod).catch(() => {});
+  }
+}
 
-// OpenRouter exposes hundreds; the static list below is just the
-// curated set Liaoran's UI used to surface for quick selection. Users
-// can type a custom id in the agent config form.
-const OPENROUTER_MODELS: ProviderModel[] = [
-  { id: "anthropic/claude-opus-4.5", name: "Claude Opus 4.5 (via OpenRouter)" },
-  { id: "anthropic/claude-sonnet-4.5", name: "Claude Sonnet 4.5 (via OpenRouter)" },
-  { id: "openai/gpt-5", name: "GPT-5 (via OpenRouter)" },
-  { id: "openai/gpt-5-mini", name: "GPT-5 Mini (via OpenRouter)" },
-  { id: "google/gemini-2.5-pro", name: "Gemini 2.5 Pro (via OpenRouter)" },
-  { id: "qwen/qwen3-coder", name: "Qwen3 Coder (via OpenRouter)" },
-];
+function piModels(piProvider: string): ProviderModel[] {
+  const models = (getModels as (p: string) => Model<Api>[])(piProvider);
+  if (!models) return [];
+  return Array.from(models.values()).map((m) => ({ id: m.id, name: m.name }));
+}
 
-const OPENAI_CODEX_MODELS: ProviderModel[] = [
-  { id: "gpt-5-codex", name: "GPT-5 Codex" },
-];
+function piModel(piProvider: string, modelId: string): Model<Api> {
+  const model = (getModel as (
+    p: string,
+    m: string,
+  ) => Model<Api> | undefined)(piProvider, modelId);
+  if (!model) throw new Error(`Model not found: ${piProvider}/${modelId}`);
+  return model;
+}
 
-const GITHUB_COPILOT_MODELS: ProviderModel[] = [
-  { id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5 (via Copilot)" },
-  { id: "gpt-5", name: "GPT-5 (via Copilot)" },
-  { id: "gpt-4.1", name: "GPT-4.1 (via Copilot)" },
-];
+function storedApiKey(
+  settings: ProviderSettings,
+  providerName: string,
+): StreamOptions {
+  const key = settings[providerName]?.apiKey;
+  return key ? { apiKey: key } : {};
+}
 
-const PROVIDERS: ProviderDef[] = [
+function storedBaseUrl(
+  settings: ProviderSettings,
+  providerName: string,
+  fallback: string,
+): string {
+  return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
+}
+
+async function listPiModels(
+  piName: string,
+  imports?: string[],
+): Promise<ProviderModel[]> {
+  await ensureImported(imports);
+  return piModels(piName);
+}
+
+async function resolvePiModel(
+  piName: string,
+  modelId: string,
+  imports?: string[],
+): Promise<Model<Api>> {
+  await ensureImported(imports);
+  return piModel(piName, modelId);
+}
+
+const providers: ProviderDef[] = [
   {
     name: "ollama",
     label: "Ollama",
     auth: "base-url",
+    imports: ["@mariozechner/pi-ai/openai-completions"],
+    getOptions: async () => ({ apiKey: "ollama" }),
     listModels: async (settings) => {
-      const baseUrl =
-        settings.ollama?.baseUrl ?? "http://localhost:11434";
+      const baseUrl = storedBaseUrl(
+        settings,
+        "ollama",
+        "http://localhost:11434",
+      );
       const res = await fetch(`${baseUrl}/api/tags`);
       if (!res.ok) throw new Error(`Ollama error: ${res.status}`);
       const data = (await res.json()) as { models?: { name: string }[] };
       return (data.models ?? []).map((m) => ({ id: m.name, name: m.name }));
     },
+    resolveModel: async (modelId, settings) => {
+      await ensureImported(["@mariozechner/pi-ai/openai-completions"]);
+      const baseUrl = storedBaseUrl(
+        settings,
+        "ollama",
+        "http://localhost:11434",
+      );
+      return {
+        id: modelId,
+        name: modelId,
+        api: "openai-completions" as const,
+        provider: "ollama",
+        baseUrl: `${baseUrl}/v1`,
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128_000,
+        maxTokens: 4096,
+      };
+    },
   },
   {
     name: "claude",
     label: "Claude (Anthropic)",
+    piName: "anthropic",
     auth: "api-key",
     envVar: "ANTHROPIC_API_KEY",
     keyLabel: "Anthropic API Key",
     keyPlaceholder: "sk-ant-...",
-    staticModels: ANTHROPIC_MODELS,
+    imports: ["@mariozechner/pi-ai/anthropic"],
+    getOptions: async (settings) => storedApiKey(settings, "claude"),
+    listModels: async () =>
+      listPiModels("anthropic", ["@mariozechner/pi-ai/anthropic"]),
+    resolveModel: async (modelId) =>
+      resolvePiModel(
+        "anthropic",
+        modelId,
+        ["@mariozechner/pi-ai/anthropic"],
+      ),
   },
   {
     name: "openai",
     label: "OpenAI",
+    piName: "openai",
     auth: "api-key",
     envVar: "OPENAI_API_KEY",
     keyLabel: "OpenAI API Key",
     keyPlaceholder: "sk-...",
-    staticModels: OPENAI_MODELS,
+    imports: ["@mariozechner/pi-ai/openai-responses"],
+    getOptions: async (settings) => storedApiKey(settings, "openai"),
+    listModels: async () =>
+      listPiModels("openai", ["@mariozechner/pi-ai/openai-responses"]),
+    resolveModel: async (modelId) =>
+      resolvePiModel(
+        "openai",
+        modelId,
+        ["@mariozechner/pi-ai/openai-responses"],
+      ),
   },
   {
     name: "openrouter",
     label: "OpenRouter",
+    piName: "openrouter",
     auth: "api-key",
     envVar: "OPENROUTER_API_KEY",
     keyLabel: "OpenRouter API Key",
     keyPlaceholder: "sk-or-...",
-    staticModels: OPENROUTER_MODELS,
+    imports: ["@mariozechner/pi-ai/openai-completions"],
+    getOptions: async (settings) => storedApiKey(settings, "openrouter"),
+    listModels: async () =>
+      listPiModels("openrouter", ["@mariozechner/pi-ai/openai-completions"]),
+    resolveModel: async (modelId) =>
+      resolvePiModel(
+        "openrouter",
+        modelId,
+        ["@mariozechner/pi-ai/openai-completions"],
+      ),
   },
-  {
-    name: "openai-codex",
-    label: "OpenAI Codex",
-    auth: "oauth",
-    staticModels: OPENAI_CODEX_MODELS,
-  },
-  {
-    name: "github-copilot",
-    label: "GitHub Copilot",
-    auth: "oauth",
-    staticModels: GITHUB_COPILOT_MODELS,
-  },
+  // openai-codex + github-copilot intentionally omitted: see header note.
 ];
 
 const providerMap = new Map<string, ProviderDef>(
-  PROVIDERS.map((p) => [p.name, p]),
+  providers.map((p) => [p.name, p]),
 );
 
 export function getProvider(name: string): ProviderDef | undefined {
@@ -154,28 +227,32 @@ export function getProvider(name: string): ProviderDef | undefined {
 }
 
 export function getAllProviders(): ProviderDef[] {
-  return PROVIDERS;
+  return providers;
 }
 
-function isConfigured(p: ProviderDef, settings: ProviderSettings): boolean {
+async function isConfigured(
+  p: ProviderDef,
+  settings: ProviderSettings,
+  _db: Db,
+): Promise<boolean> {
   const s = settings[p.name];
   if (p.auth === "base-url") return !!s?.baseUrl;
   if (p.auth === "api-key") return !!s?.apiKey;
-  // OAuth providers can't be probed without per-user OAuth state, which
-  // the cloud rebuild hasn't wired yet — report as not configured.
   return false;
 }
 
 export async function listProviders(db: Db): Promise<ProviderInfo[]> {
   const settings = await readProviderSettings(db);
-  return PROVIDERS.map((p) => ({
-    name: p.name,
-    label: p.label,
-    configured: isConfigured(p, settings),
-    auth: p.auth,
-    keyLabel: p.keyLabel,
-    keyPlaceholder: p.keyPlaceholder,
-  }));
+  return Promise.all(
+    providers.map(async (p) => ({
+      name: p.name,
+      label: p.label,
+      configured: await isConfigured(p, settings, db),
+      auth: p.auth,
+      keyLabel: p.keyLabel,
+      keyPlaceholder: p.keyPlaceholder,
+    })),
+  );
 }
 
 export async function listModels(
@@ -184,9 +261,27 @@ export async function listModels(
 ): Promise<ProviderModel[]> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
-  if (provider.listModels) {
-    const settings = await readProviderSettings(db);
-    return provider.listModels(settings);
-  }
-  return provider.staticModels ?? [];
+  const settings = await readProviderSettings(db);
+  return provider.listModels(settings);
+}
+
+export async function resolveModel(
+  providerName: string,
+  modelId: string,
+  db: Db,
+): Promise<Model<Api>> {
+  const provider = providerMap.get(providerName);
+  if (!provider) throw new Error(`Unknown provider: ${providerName}`);
+  const settings = await readProviderSettings(db);
+  return provider.resolveModel(modelId, settings);
+}
+
+export async function getProviderOptions(
+  providerName: string,
+  db: Db,
+): Promise<StreamOptions> {
+  const provider = providerMap.get(providerName);
+  if (!provider) throw new Error(`Unknown provider: ${providerName}`);
+  const settings = await readProviderSettings(db);
+  return provider.getOptions(settings, db);
 }

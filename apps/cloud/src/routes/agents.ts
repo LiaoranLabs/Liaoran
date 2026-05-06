@@ -424,7 +424,7 @@ agentsRouter.get("/tasks/:agentTaskId/transcript", (c) =>
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
 
-    const transcript = await transcriptService.readTranscript(
+    const transcript = await transcriptService.readTranscriptEntries(
       c.env.liaoran_artifacts,
       user.id,
       agentTaskId,

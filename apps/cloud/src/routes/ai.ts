@@ -13,11 +13,6 @@
  *   - GET /default-skills: per-user default skill discovery is
  *     filesystem-bound on apps/server (DEFAULTS_DIR walk). The cloud
  *     story is "skills live in workspace storage / R2"; not wired.
- *   - POST /test-model and OAuth flows: pi-ai is not depended on in
- *     apps/cloud (Workers can't run its node-bound provider modules).
- *     We stub the LLM round-trip and report a clear error so the UI
- *     can render. OAuth needs a per-user durable store with redirect
- *     plumbing — design pending.
  */
 import { zValidator } from "@hono/zod-validator";
 import { UpdateAppSettingsInput } from "@liaoran/shared";
@@ -25,8 +20,10 @@ import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   getProvider,
+  getProviderOptions,
   listModels,
   listProviders,
+  resolveModel,
 } from "../lib/ai-providers";
 import { getAllToolDefs } from "../lib/ai-tools";
 import {
@@ -97,7 +94,7 @@ aiRouter.post("/providers/:provider/test", (c) =>
 // --- Test a provider+model combo with a minimal LLM call ------------
 
 aiRouter.post("/test-model", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
+  withAuthedUserDb(c, async (_user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       provider?: string;
       model?: string;
@@ -108,17 +105,54 @@ aiRouter.post("/test-model", (c) =>
         400,
       );
     }
-    // TODO: wire a Workers-compatible LLM round-trip. The server uses
-    // pi-ai's completeSimple with per-provider modules; pi-ai is a
-    // node-only dependency and not on apps/cloud's package list.
-    return c.json(
-      {
-        ok: false,
-        error:
-          "Model test not yet wired in cloud — pi-ai needs a Workers-compatible adapter. Save your key; the agent run path will validate it on first use.",
-      },
-      501,
-    );
+
+    try {
+      const { completeSimple } = await import("@mariozechner/pi-ai");
+
+      const model = await resolveModel(body.provider, body.model, db);
+      const opts = await getProviderOptions(body.provider, db);
+
+      const response = await completeSimple(
+        model,
+        {
+          systemPrompt: "respond with exactly: pong",
+          messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
+        },
+        { ...opts, maxTokens: 20 },
+      );
+
+      if ((response as any).errorMessage) {
+        const errMsg = (response as any).errorMessage;
+        console.warn(
+          `[ai] Model test: ${body.provider}/${body.model} -> error: ${errMsg}`,
+        );
+        return c.json({ ok: false, error: errMsg });
+      }
+
+      const text = response.content
+        .filter((c: any) => c.type === "text")
+        .map((c: any) => c.text)
+        .join("")
+        .trim();
+
+      if (!text) {
+        console.warn(
+          `[ai] Model test: ${body.provider}/${body.model} -> empty response (auth may have failed)`,
+        );
+        return c.json({
+          ok: false,
+          error: "Model returned empty response — check your API key.",
+        });
+      }
+      console.log(`[ai] Model test: ${body.provider}/${body.model} -> "${text}"`);
+      return c.json({ ok: true, response: text });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[ai] Model test failed: ${body.provider}/${body.model} -> ${msg}`,
+      );
+      return c.json({ ok: false, error: msg });
+    }
   }),
 );
 
@@ -161,8 +195,8 @@ aiRouter.put("/provider-settings/:provider", (c) =>
     }
 
     // Verify by listing models. For ollama this hits the live API;
-    // for static-list providers this is essentially a sanity check
-    // (the apiKey is verified for real on first agent run).
+    // for registry-backed providers this is a sanity check (the apiKey
+    // is verified for real on first model call).
     try {
       const models = await listModels(providerName, db);
       return c.json({ ok: true, modelCount: models.length });
@@ -195,44 +229,9 @@ aiRouter.get("/default-skills", (c) =>
   }),
 );
 
-// --- OAuth (stubs) ---------------------------------------------------
-
-aiRouter.get("/oauth/:provider/status", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    // TODO: per-user OAuth credentials store + refresh. The server
-    // backs this with `oauth-store.ts` on disk; the cloud equivalent
-    // needs a durable per-user vault and design isn't done.
-    return c.json({ connected: false, configured: false });
-  }),
-);
-
-aiRouter.post("/oauth/:provider/login", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    // TODO: pi-ai's loginOpenAICodex / loginGitHubCopilot need Node
-    // bindings that aren't available in Workers. Likely lives on the
-    // sandbox container side and exchanges credentials back through R2.
-    return c.json(
-      { ok: false, error: "OAuth not yet wired in cloud" },
-      501,
-    );
-  }),
-);
-
-aiRouter.post("/oauth/:provider/manual-code", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    // TODO: paired with the login flow above.
-    return c.json(
-      { ok: false, error: "OAuth not yet wired in cloud" },
-      501,
-    );
-  }),
-);
-
-aiRouter.post("/oauth/:provider/logout", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    // TODO: clear the per-user OAuth store entry once it exists. Until
-    // then this is a no-op so the apps/web "log out" button doesn't
-    // hard-fail.
-    return c.json({ ok: true });
-  }),
-);
+// OAuth providers (openai-codex, github-copilot) are intentionally not
+// supported in cloud. The flow needs a localhost callback server (port
+// 1455) which Workers can't bind, and the Codex API endpoint
+// (chatgpt.com/backend-api) blocks workerd's TLS fingerprint regardless
+// of valid credentials. Use these providers via apps/desktop / apps/server,
+// where Node's runtime fingerprint is accepted.

@@ -106,7 +106,7 @@ runsRouter.get("/:agentTaskId", (c) =>
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
-    const transcript = await transcriptService.readTranscript(
+    const transcript = await transcriptService.readTranscriptEntries(
       c.env.liaoran_artifacts,
       user.id,
       agentTaskId,
@@ -157,7 +157,7 @@ runsRouter.get("/:agentTaskId/stream", (c) =>
           }
         }
 
-        const transcript = await transcriptService.readTranscript(
+        const transcript = await transcriptService.readTranscriptEntries(
           r2,
           userId,
           agentTaskId,
