@@ -3,10 +3,12 @@ import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { type Context, Hono } from "hono";
 import * as schema from "./db/user/schema";
 import { UnauthenticatedError, getAuthedUserId } from "./lib/auth";
+import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
 import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
 
 export { Sandbox } from "@cloudflare/sandbox";
+export { LocalD1Vault } from "./local-d1";
 
 export class AgentContainer extends Container {
   defaultPort = 8080;
@@ -16,11 +18,15 @@ export class AgentContainer extends Container {
 type Env = {
   AGENT_CONTAINER: DurableObjectNamespace<AgentContainer>;
   Sandbox: DurableObjectNamespace<Sandbox>;
+  LOCAL_D1: DurableObjectNamespace<
+    import("./local-d1").LocalD1Vault
+  >;
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
   CF_ACCOUNT_ID: string;
-  CF_API_TOKEN: string;
+  CF_API_TOKEN?: string;
+  IS_DEV?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -54,10 +60,11 @@ async function withAuthedUserDb(
     throw e;
   }
   try {
-    const db = await getUserDb(userId, c.env.liaoran_control, {
-      CF_ACCOUNT_ID: c.env.CF_ACCOUNT_ID,
-      CF_API_TOKEN: c.env.CF_API_TOKEN,
-    });
+    const db = await getUserDb(
+      userId,
+      c.env.liaoran_control,
+      getD1Manager(c.env),
+    );
     return await fn(userId, db);
   } catch (e) {
     if (e instanceof UserNotProvisionedError) {
@@ -134,7 +141,7 @@ app.post("/admin/provision", async (c) => {
   try {
     const result = await provisionUser(
       c.env.liaoran_control,
-      { CF_ACCOUNT_ID: c.env.CF_ACCOUNT_ID, CF_API_TOKEN: c.env.CF_API_TOKEN },
+      getD1Manager(c.env),
       { userId: body.userId, email: body.email, name: body.name },
     );
     return c.json({ ok: true, ...result });

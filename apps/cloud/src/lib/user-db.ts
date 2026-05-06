@@ -3,7 +3,7 @@ import { drizzle as d1Drizzle } from "drizzle-orm/d1";
 import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import * as control from "../db/control/schema";
 import * as userSchema from "../db/user/schema";
-import { type CfApiEnv, queryD1 } from "./cf-api";
+import type { D1Manager } from "./d1-manager";
 
 export class UserNotProvisionedError extends Error {
   constructor(public userId: string) {
@@ -14,13 +14,13 @@ export class UserNotProvisionedError extends Error {
 
 // Routes a request to the authenticated user's D1 by looking up the
 // userId → database_id mapping in the control plane, then constructing
-// a Drizzle client whose transport is D1's REST API. No static binding
-// needed; the database_id alone is enough to address any D1 in the
-// account via the same CF_API_TOKEN.
+// a Drizzle client whose transport is the injected D1Manager. The
+// manager hides whether the underlying DB is a real Cloudflare D1 or
+// a LocalD1Vault Durable Object — same Drizzle surface either way.
 export async function getUserDb(
   userId: string,
   controlDb: D1Database,
-  cf: CfApiEnv,
+  d1: D1Manager,
 ) {
   const ctrl = d1Drizzle(controlDb, { schema: control });
   const [row] = await ctrl
@@ -34,7 +34,7 @@ export async function getUserDb(
 
   return proxyDrizzle(
     async (sql, params, method) => {
-      const { rows } = await queryD1(cf, databaseId, sql, params);
+      const { rows } = await d1.query(databaseId, sql, params);
       if (method === "get") return { rows: rows[0] ?? [] };
       return { rows };
     },

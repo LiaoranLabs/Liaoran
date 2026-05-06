@@ -10,6 +10,12 @@
     "vars": {
         "CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
     },
+    "dev": {
+        "enable_containers": false,
+        "vars": {
+            "IS_DEV": "1"
+        }
+    },
     "containers": [
         {
             "class_name": "AgentContainer",
@@ -33,6 +39,10 @@
             {
                 "class_name": "Sandbox",
                 "name": "Sandbox"
+            },
+            {
+                "class_name": "LocalD1Vault",
+                "name": "LOCAL_D1"
             }
         ]
     },
@@ -44,6 +54,10 @@
         {
             "tag": "v2",
             "new_sqlite_classes": ["Sandbox"]
+        },
+        {
+            "tag": "v3",
+            "new_sqlite_classes": ["LocalD1Vault"]
         }
     ],
     "d1_databases": [

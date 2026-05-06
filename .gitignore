@@ -16,6 +16,9 @@ apps/desktop/.packaged/
 
 # Wrangler local state (miniflare D1/R2/KV/DO snapshots, build cache)
 .wrangler/
+# Wrangler local dev secrets (CF_API_TOKEN etc.)
+.dev.vars
+.dev.vars.*
 
 # TypeScript
 *.tsbuildinfo

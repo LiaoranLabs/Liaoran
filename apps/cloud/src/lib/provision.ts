@@ -1,8 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
-// biome-ignore lint/correctness/noUnknownImport: bundled as text via wrangler rules
 import userInitialSchema from "../../migrations/user/0000_complete_shatterstar.sql";
 import * as control from "../db/control/schema";
-import { type CfApiEnv, createD1, queryD1 } from "./cf-api";
+import type { D1Manager } from "./d1-manager";
 
 export type ProvisionInput = {
   userId: string;
@@ -22,16 +21,13 @@ export type ProvisionResult = {
 // FK from user_databases → user holds.
 export async function provisionUser(
   controlDb: D1Database,
-  cf: CfApiEnv,
+  d1: D1Manager,
   input: ProvisionInput,
 ): Promise<ProvisionResult> {
   const databaseName = `liaoran-user-${input.userId}`;
   const db = drizzle(controlDb, { schema: control });
   const now = new Date();
 
-  // Idempotency on the user row: if the same userId is provisioned twice,
-  // step 5's signup hook should be the only writer to `user`. For the
-  // spike, OR IGNORE the duplicate so re-runs don't fail.
   await db
     .insert(control.user)
     .values({
@@ -44,16 +40,10 @@ export async function provisionUser(
     })
     .onConflictDoNothing();
 
-  // Create the per-user D1 via the Cloudflare REST API.
-  const { databaseId } = await createD1(cf, databaseName);
+  const { databaseId } = await d1.create(databaseName);
 
-  // Apply the user-schema initial migration. Step 4 turns this into a
-  // proper migration runner walking migrations/user/ and tracking state
-  // in a _migrations table inside the user DB.
-  await queryD1(cf, databaseId, userInitialSchema);
+  await d1.query(databaseId, userInitialSchema);
 
-  // Record the mapping in the control plane so step 3's per-user
-  // request routing can resolve userId → database_id.
   await db.insert(control.userDatabases).values({
     userId: input.userId,
     databaseId,
