@@ -1,5 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
-import { CreateTaskInput, UpdateTaskInput } from "@liaoran/shared";
+import {
+  CreateTaskInput,
+  QuickCaptureInput,
+  TaskQueryInput,
+  UpdateTaskInput,
+} from "@liaoran/shared";
 import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as taskService from "../services/task";
@@ -23,6 +28,33 @@ tasksRouter.get("/", (c) =>
       kind,
     });
     return c.json(rows);
+  }),
+);
+
+tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const input = c.req.valid("json");
+    const row = await taskService.quickCapture(db, { raw: input.raw });
+    return c.json(row, 201);
+  }),
+);
+
+tasksRouter.post("/query", zValidator("json", TaskQueryInput), (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const input = c.req.valid("json");
+    // Stub: collapse the multi-value filters to first value for the
+    // simple service. Faceted filtering across arrays + search is on
+    // the proper-implementation list when apps/web actually exercises
+    // them.
+    const result = await taskService.queryTasks(db, {
+      status: input.statuses?.[0],
+      projectId: input.projectIds?.[0],
+      includeArchived: input.includeArchived,
+      kind: input.kind,
+      limit: input.limit,
+      offset: input.offset,
+    });
+    return c.json(result);
   }),
 );
 

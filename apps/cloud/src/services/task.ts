@@ -226,6 +226,63 @@ export async function updateTask(
 }
 
 /**
+ * Quick capture from a single raw text line. apps/server runs NL
+ * parsing here (extracts due-dates, @contexts, !priorities, project
+ * tags); the cloud rebuild keeps it minimal — title = raw, everything
+ * else default. Add NL parsing back when actually needed.
+ */
+export async function quickCapture(
+  db: Db,
+  params: { raw: string },
+) {
+  const title = params.raw.trim().slice(0, 500) || "(untitled)";
+  return createTask(db, { title });
+}
+
+/**
+ * Faceted search stub. apps/server computes status/priority/project/
+ * label/context counts in-process; cloud rebuild returns empty facets
+ * and just runs the same filters as listTasks. Wire real faceting when
+ * apps/web's faceted UI actually needs it.
+ */
+export async function queryTasks(
+  db: Db,
+  input: {
+    status?: string;
+    projectId?: string;
+    assigneeId?: string;
+    includeArchived?: boolean;
+    kind?: "user" | "all";
+    limit?: number;
+    offset?: number;
+  },
+) {
+  const tasks = await listTasks(db, {
+    status: input.status,
+    projectId: input.projectId,
+    assigneeId: input.assigneeId,
+    includeArchived: input.includeArchived,
+    kind: input.kind,
+  });
+  const offset = input.offset ?? 0;
+  const limit = input.limit ?? tasks.length;
+  return {
+    tasks: tasks.slice(offset, offset + limit),
+    total: tasks.length,
+    limit,
+    offset,
+    facets: {
+      statuses: [],
+      priorities: [],
+      projects: [],
+      labels: [],
+      contexts: [],
+      builtIn: [],
+    },
+  };
+}
+
+/**
  * Two-step delete (mirrors apps/server): first call archives,
  * second call soft-deletes via deletedAt.
  */
