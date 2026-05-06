@@ -166,13 +166,21 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       agentId: liaoran.id,
     });
     if (!result.ok) {
+      const status =
+        result.reason === "task_not_found" ||
+        result.reason === "agent_not_found"
+          ? 404
+          : result.reason === "task_has_active_task" ||
+              result.reason === "agent_has_active_task"
+            ? 409
+            : 400;
       return c.json(
         {
           error: result.message,
           code: "dispatch_failed",
           reason: result.reason,
         },
-        500,
+        status,
       );
     }
 
