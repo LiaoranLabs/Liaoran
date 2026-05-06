@@ -73,18 +73,25 @@ runsRouter.post("/", (c) =>
     }
 
     c.executionCtx.waitUntil(
-      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
-        agentTaskId: agentTask.id,
-        prompt: body.prompt,
-        model: typeof body.model === "string" ? body.model : undefined,
-        systemPrompt:
-          typeof body.systemPrompt === "string"
-            ? body.systemPrompt
-            : undefined,
-        resumeMessages,
-        projectId:
-          typeof body.projectId === "string" ? body.projectId : undefined,
-      }),
+      executeRun(
+        c.env.Sandbox,
+        c.env.liaoran_artifacts,
+        db,
+        user.id,
+        {
+          agentTaskId: agentTask.id,
+          prompt: body.prompt,
+          model: typeof body.model === "string" ? body.model : undefined,
+          systemPrompt:
+            typeof body.systemPrompt === "string"
+              ? body.systemPrompt
+              : undefined,
+          resumeMessages,
+          projectId:
+            typeof body.projectId === "string" ? body.projectId : undefined,
+        },
+        { UserRoom: c.env.UserRoom },
+      ),
     );
 
     return c.json(

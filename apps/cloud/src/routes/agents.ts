@@ -244,12 +244,19 @@ agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
           : "Continue.";
 
     c.executionCtx.waitUntil(
-      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
-        agentTaskId,
-        prompt,
-        model: botConfig.model,
-        systemPrompt: botConfig.systemPrompt,
-      }),
+      executeRun(
+        c.env.Sandbox,
+        c.env.liaoran_artifacts,
+        db,
+        user.id,
+        {
+          agentTaskId,
+          prompt,
+          model: botConfig.model,
+          systemPrompt: botConfig.systemPrompt,
+        },
+        { UserRoom: c.env.UserRoom },
+      ),
     );
 
     return c.json({ agentTaskId, status: "pending" }, 202);
@@ -381,13 +388,20 @@ agentsRouter.post(
       );
 
       c.executionCtx.waitUntil(
-        executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
-          agentTaskId: newId,
-          prompt: text,
-          model: botConfig.model,
-          systemPrompt: botConfig.systemPrompt,
-          resumeMessages,
-        }),
+        executeRun(
+          c.env.Sandbox,
+          c.env.liaoran_artifacts,
+          db,
+          user.id,
+          {
+            agentTaskId: newId,
+            prompt: text,
+            model: botConfig.model,
+            systemPrompt: botConfig.systemPrompt,
+            resumeMessages,
+          },
+          { UserRoom: c.env.UserRoom },
+        ),
       );
 
       return c.json(

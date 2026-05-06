@@ -130,10 +130,10 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
 // no internal task row is created and the original's assigneeId stays
 // untouched. Mirrors apps/server's POST /tasks/:taskId/ask-ai.
 //
-// Tools gap: run-agent.mjs only registers a `shell` tool today, so the
-// triage will dispatch but won't actually mutate fields until the GTD
-// tool surface (tasks_list / task_view / task_update) lands. The DB
-// rows + status updates apps/web's UI relies on are wired now.
+// The GTD tool surface (task_view / task_update / task_comment / etc.)
+// is wired up in lib/agent-tools and exposed through buildAgentTools in
+// lib/run-driver, so the triage run can mutate fields and post comments
+// directly. broadcasts via ctx.broadcast keep apps/web's UI in sync.
 tasksRouter.post("/:taskId/ask-ai", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
@@ -177,12 +177,19 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
     }
 
     c.executionCtx.waitUntil(
-      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
-        agentTaskId: result.taskId,
-        prompt: `Triage task ${taskId}.`,
-        model: liaoran.botConfig.model,
-        systemPrompt: liaoran.botConfig.systemPrompt,
-      }),
+      executeRun(
+        c.env.Sandbox,
+        c.env.liaoran_artifacts,
+        db,
+        user.id,
+        {
+          agentTaskId: result.taskId,
+          prompt: `Triage task ${taskId}.`,
+          model: liaoran.botConfig.model,
+          systemPrompt: liaoran.botConfig.systemPrompt,
+        },
+        { UserRoom: c.env.UserRoom },
+      ),
     );
 
     return c.json(

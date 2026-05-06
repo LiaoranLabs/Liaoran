@@ -1,5 +1,5 @@
 import { Container } from "@cloudflare/containers";
-import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
+import type { Sandbox } from "@cloudflare/sandbox";
 import { Hono } from "hono";
 import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
@@ -208,29 +208,11 @@ app.post("/admin/provision", async (c) => {
   }
 });
 
-// 2d.1: prove a Node script in the CF Sandbox container can reach
-// Ollama on the host and get a real LLM response. Local dev only —
-// host.docker.internal won't resolve in deployed sandboxes; prod will
-// need a tunnel or hosted LLM in 2d.2.
-app.post("/sandbox/test-agent", async (c) => {
-  const body = await c.req
-    .json<{ model?: string; prompt?: string; baseUrl?: string }>()
-    .catch(() => ({}) as Record<string, never>);
-  const sandbox = getSandbox(c.env.Sandbox, "spike-session");
-  const result = await sandbox.exec("node /app/run-agent.mjs", {
-    env: {
-      OLLAMA_BASE_URL: body.baseUrl ?? "http://host.docker.internal:11434",
-      MODEL: body.model ?? "qwen3.6:35b-a3b-nvfp4",
-      PROMPT: body.prompt ?? "Reply with one word.",
-    },
-  });
-  return c.json({
-    ok: result.success,
-    exitCode: result.exitCode,
-    stdout: result.stdout.trim(),
-    stderr: result.stderr.trim(),
-  });
-});
+// Removed: /sandbox/test-agent. The 2d.1 spike route ran a Node script
+// (sandbox/run-agent.mjs) inside the sandbox to prove the LLM loop. The
+// loop now runs in the worker via @mariozechner/pi-agent-core
+// (see lib/run-driver.ts); the sandbox no longer ships a Node runtime
+// or run-agent.mjs, so the spike endpoint is gone.
 
 // Fallback to apps/web's static bundle. wrangler.jsonc declares
 // run_worker_first=true with single-page-application not_found_handling,

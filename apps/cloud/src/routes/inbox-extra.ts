@@ -31,12 +31,9 @@ inboxExtraRouter.get("/liaoran-runs", (c) =>
 // host.docker.internal, so the local dev sandbox reaches the host's
 // Ollama regardless of what's stored in botConfig.ollamaBaseUrl.
 //
-// Tools gap: run-agent.mjs only registers a `shell` tool today. The
-// GTD tool surface (tasks_list / task_view / task_update) is part of
-// run-trigger plumbing and not yet ported. So this endpoint creates
-// the agent_task row and dispatches a run, but the run won't actually
-// triage anything until the tool surface lands. Apps/web's UI now
-// gets the row + status updates it expects.
+// The GTD tool surface (tasks_list / task_view / task_update / etc.)
+// is wired up in lib/agent-tools and surfaced through buildAgentTools
+// in lib/run-driver, so the dispatched run can triage tasks directly.
 inboxExtraRouter.post("/process", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const inFlight = (await db
@@ -89,12 +86,19 @@ inboxExtraRouter.post("/process", (c) =>
     }
 
     c.executionCtx.waitUntil(
-      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
-        agentTaskId: agentTask.id,
-        prompt: "Triage my inbox now.",
-        model: liaoran.botConfig.model,
-        systemPrompt: liaoran.botConfig.systemPrompt,
-      }),
+      executeRun(
+        c.env.Sandbox,
+        c.env.liaoran_artifacts,
+        db,
+        user.id,
+        {
+          agentTaskId: agentTask.id,
+          prompt: "Triage my inbox now.",
+          model: liaoran.botConfig.model,
+          systemPrompt: liaoran.botConfig.systemPrompt,
+        },
+        { UserRoom: c.env.UserRoom },
+      ),
     );
 
     return c.json(
