@@ -1,4 +1,4 @@
-import migration_0000 from "../../migrations/user/0000_complete_shatterstar.sql";
+import migration_0000 from "../../migrations/user/0000_amused_corsair.sql";
 import type { D1Manager } from "./d1-manager";
 
 // Per-user-DB migration list. Manually maintained for now: each new
@@ -7,7 +7,7 @@ import type { D1Manager } from "./d1-manager";
 type Migration = { tag: string; sql: string };
 
 export const USER_MIGRATIONS: readonly Migration[] = [
-  { tag: "0000_complete_shatterstar", sql: migration_0000 },
+  { tag: "0000_amused_corsair", sql: migration_0000 },
 ];
 
 const CREATE_MIGRATIONS_TABLE = `

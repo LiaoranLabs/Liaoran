@@ -135,13 +135,13 @@ app.post("/tasks", (c) =>
     if (typeof body.title !== "string" || body.title.length === 0) {
       return c.json({ ok: false, error: "title required" }, 400);
     }
-    const task = {
-      id: crypto.randomUUID(),
-      title: body.title,
-      status: "pending",
-      createdAt: new Date(),
-    };
-    await db.insert(schema.tasks).values(task);
+    // Defaults: id via $defaultFn, status="inbox", createdAt via SQL
+    // datetime('now'). RETURNING gives us the row back with defaults
+    // populated.
+    const [task] = await db
+      .insert(schema.tasks)
+      .values({ title: body.title })
+      .returning();
     return c.json({ ok: true, task });
   }),
 );

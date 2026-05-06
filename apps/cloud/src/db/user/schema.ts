@@ -1,8 +1,288 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import {
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+// Per-user-D1 schema. One D1 per Liaoran user; everything in this
+// schema is owned by that user implicitly. Foreign keys that referenced
+// `users.id` in the legacy single-DB schema (apps/server) become plain
+// text columns here — `users` lives in the control plane DB, not in
+// the per-user DB, so a SQL-level FK is not enforceable. App-level
+// validation polices userId values where it matters.
+
+const timestamp = (name: string) => text(name);
+
+const uuid = (name: string) =>
+  text(name).$defaultFn(() => crypto.randomUUID());
+
+// === GTD: areas ===
+
+export const areas = sqliteTable("areas", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  color: text("color"),
+  icon: text("icon"),
+  orderNum: integer("order_num"),
+  rev: integer("rev"),
+  revBy: text("rev_by"),
+  deletedAt: timestamp("deleted_at"),
+  purgedAt: timestamp("purged_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
+// === Projects ===
+
+export const projects = sqliteTable("projects", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  backgroundUrl: text("background_url"),
+  // pmAgentId references a bot user — bots are not modeled in the
+  // per-user DB today, so kept as plain text.
+  pmAgentId: text("pm_agent_id"),
+  archivedAt: timestamp("archived_at"),
+  status: text("status").notNull().default("active"),
+  // biome-ignore lint/suspicious/noExplicitAny: cyclic ref to areas
+  areaId: text("area_id").references((): any => areas.id, {
+    onDelete: "set null",
+  }),
+  supportNotes: text("support_notes"),
+  isSequential: integer("is_sequential"),
+  isFocused: integer("is_focused"),
+  rev: integer("rev"),
+  revBy: text("rev_by"),
+  deletedAt: timestamp("deleted_at"),
+  purgedAt: timestamp("purged_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const projectWorkspaces = sqliteTable("project_workspaces", {
+  id: uuid("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  // In the cloud-first product this becomes a workspace identifier
+  // (git remote URL, R2 prefix, etc.) rather than an absolute path.
+  // Stored as opaque text.
+  path: text("path").notNull(),
+  isDefault: integer("is_default").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const projectAgents = sqliteTable(
+  "project_agents",
+  {
+    id: uuid("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // agentId is a bot user id — see pmAgentId comment above.
+    agentId: text("agent_id").notNull(),
+    createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    uniqueIndex("project_agents_project_agent_idx").on(
+      table.projectId,
+      table.agentId,
+    ),
+  ],
+);
+
+// === Sections + tasks ===
+
+export const sections = sqliteTable("sections", {
+  id: uuid("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  orderNum: integer("order_num"),
+  isCollapsed: integer("is_collapsed"),
+  rev: integer("rev"),
+  revBy: text("rev_by"),
+  deletedAt: timestamp("deleted_at"),
+  purgedAt: timestamp("purged_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
 
 export const tasks = sqliteTable("tasks", {
-  id: text("id").primaryKey(),
+  id: uuid("id").primaryKey(),
   title: text("title").notNull(),
-  status: text("status").notNull().default("pending"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  status: text("status").notNull().default("inbox"),
+  // "user" by default; reserved for future task kinds. Liaoran runs
+  // use agent_tasks.kind instead of internal task rows.
+  kind: text("kind").notNull().default("user"),
+  description: text("description"),
+  priority: text("priority"),
+  energyLevel: text("energy_level"),
+  timeEstimate: text("time_estimate"),
+  isFocusedToday: integer("is_focused_today"),
+  dueDate: timestamp("due_date"),
+  startDate: timestamp("start_date"),
+  reviewAt: timestamp("review_at"),
+  completedAt: timestamp("completed_at"),
+  contexts: text("contexts"),
+  recurrence: text("recurrence"),
+  attachments: text("attachments"),
+  checklist: text("checklist"),
+  projectId: text("project_id").references(() => projects.id, {
+    onDelete: "set null",
+  }),
+  sectionId: text("section_id").references(() => sections.id, {
+    onDelete: "set null",
+  }),
+  areaId: text("area_id").references(() => areas.id, { onDelete: "set null" }),
+  parentTaskId: text("parent_task_id"),
+  // assigneeId is a user (or bot) id; FK stripped — see file header.
+  assigneeId: text("assignee_id"),
+  blockerReason: text("blocker_reason"),
+  blockedBy: text("blocked_by"),
+  blocks: text("blocks"),
+  orderNum: integer("order_num"),
+  liaoranLastRunId: text("liaoran_last_run_id"),
+  liaoranLastTouchedAt: timestamp("liaoran_last_touched_at"),
+  liaoranReviewedAt: timestamp("liaoran_reviewed_at"),
+  rev: integer("rev"),
+  revBy: text("rev_by"),
+  archivedAt: timestamp("archived_at"),
+  deletedAt: timestamp("deleted_at"),
+  purgedAt: timestamp("purged_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
 });
+
+// === Labels ===
+
+export const labels = sqliteTable("labels", {
+  name: text("name").primaryKey(),
+  // biome-ignore lint/suspicious/noExplicitAny: cyclic ref
+  projectId: text("project_id").references((): any => projects.id, {
+    onDelete: "cascade",
+  }),
+  kind: text("kind").notNull().default("label"),
+  color: text("color"),
+  orderNum: integer("order_num"),
+  rev: integer("rev"),
+  revBy: text("rev_by"),
+  deletedAt: timestamp("deleted_at"),
+  purgedAt: timestamp("purged_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const taskLabels = sqliteTable(
+  "task_labels",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    labelName: text("label_name")
+      .notNull()
+      .references(() => labels.name, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.labelName] })],
+);
+
+// taskMembers stays as text userId — collaborator userIds are not
+// resolvable in this DB. The legacy multi-user-per-DB model used a
+// hard FK; per-user-D1 makes this a soft reference at best.
+export const taskMembers = sqliteTable(
+  "task_members",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.taskId, t.userId] })],
+);
+
+// === Comments + notifications + actions ===
+
+export const comments = sqliteTable("comments", {
+  id: uuid("id").primaryKey(),
+  taskId: text("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  // userId is the comment author (human or bot user id).
+  userId: text("user_id").notNull(),
+  agentTaskId: text("agent_task_id"),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const notifications = sqliteTable("notifications", {
+  id: uuid("id").primaryKey(),
+  // userId is implicitly the owner of this DB; kept for parity with
+  // the source schema and in case multi-user DBs return later.
+  userId: text("user_id").notNull(),
+  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+  actionType: text("action_type").notNull(),
+  isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const actions = sqliteTable("actions", {
+  id: uuid("id").primaryKey(),
+  taskId: text("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
+  type: text("type").notNull(),
+  data: text("data"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
+// === Agent runs ===
+
+export const agentTasks = sqliteTable("agent_tasks", {
+  id: uuid("id").primaryKey(),
+  agentId: text("agent_id").notNull(),
+  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("execution"),
+  triggerCommentId: text("trigger_comment_id"),
+  status: text("status").notNull().default("pending"),
+  summary: text("summary"),
+  liaoranSummary: text("liaoran_summary"),
+  error: text("error"),
+  logs: text("logs"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  totalInputTokens: integer("total_input_tokens").default(0),
+  totalOutputTokens: integer("total_output_tokens").default(0),
+  totalCacheReadTokens: integer("total_cache_read_tokens").default(0),
+  totalCost: real("total_cost").default(0),
+  turnCount: integer("turn_count").default(0),
+  modelId: text("model_id"),
+  contextWindow: integer("context_window"),
+  resumeFromTaskId: text("resume_from_task_id"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+});
+
+export const liaoranRunDismissals = sqliteTable(
+  "liaoran_run_dismissals",
+  {
+    userId: text("user_id").notNull(),
+    runId: text("run_id")
+      .notNull()
+      .references(() => agentTasks.id, { onDelete: "cascade" }),
+    dismissedAt: timestamp("dismissed_at")
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.runId] })],
+);
