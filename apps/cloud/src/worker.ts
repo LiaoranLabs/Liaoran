@@ -1,6 +1,7 @@
 import { Container } from "@cloudflare/containers";
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { Hono } from "hono";
+import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
@@ -11,6 +12,7 @@ import { usersRouter } from "./routes/users";
 
 export { Sandbox } from "@cloudflare/sandbox";
 export { LocalD1Vault } from "./local-d1";
+export { UserRoom } from "./user-room";
 
 export class AgentContainer extends Container {
   defaultPort = 8080;
@@ -23,6 +25,7 @@ type Env = {
   LOCAL_D1: DurableObjectNamespace<
     import("./local-d1").LocalD1Vault
   >;
+  UserRoom: DurableObjectNamespace<import("./user-room").UserRoom>;
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
@@ -54,23 +57,41 @@ app.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );
 
-// /ws stub: apps/web opens a WebSocket here for live updates (project
-// changes, comment broadcasts, agent log feed). We accept-and-hold so
-// the apps/web reconnect loop doesn't flood the console — no events
-// flow yet. Phase 4 wires real broadcasts through a ProjectRoom DO
-// with hibernation; until then this is a deliberate no-op.
-app.get("/ws", (c) => {
+// /ws — Phase 4. Forwards the upgrade to the authenticated user's
+// UserRoom DO so the connection lives in DO storage with the
+// Hibernation API. Server-side broadcasts go through
+// POST /api/me/broadcast which lands on the same DO via stub.fetch.
+app.get("/ws", async (c) => {
   if (c.req.header("upgrade") !== "websocket") {
     return c.text("Expected WebSocket upgrade", 426);
   }
-  const pair = new WebSocketPair();
-  const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
-  server.accept();
-  // ignore inbound, never send outbound
-  server.addEventListener("message", () => {
-    /* intentional no-op */
-  });
-  return new Response(null, { status: 101, webSocket: client });
+  let user: Awaited<ReturnType<typeof getAuthedUser>>;
+  try {
+    user = await getAuthedUser(c.env, c.req.raw.headers);
+  } catch {
+    return c.text("auth required", 401);
+  }
+  const id = c.env.UserRoom.idFromName(user.id);
+  const stub = c.env.UserRoom.get(id);
+  return stub.fetch(new Request("http://room/connect", c.req.raw));
+});
+
+// Server-side broadcast helper. Anything authenticated as the user
+// can push a message to all of that user's open WebSockets.
+app.post("/api/me/broadcast", async (c) => {
+  let user: Awaited<ReturnType<typeof getAuthedUser>>;
+  try {
+    user = await getAuthedUser(c.env, c.req.raw.headers);
+  } catch {
+    return c.json({ error: "auth required" }, 401);
+  }
+  const body = await c.req.text();
+  const id = c.env.UserRoom.idFromName(user.id);
+  const stub = c.env.UserRoom.get(id);
+  const res = await stub.fetch(
+    new Request("http://room/broadcast", { method: "POST", body }),
+  );
+  return res;
 });
 
 // Tiny browser-side launcher for OAuth flows. The state cookie BA sets

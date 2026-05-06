@@ -43,6 +43,10 @@
             {
                 "class_name": "LocalD1Vault",
                 "name": "LOCAL_D1"
+            },
+            {
+                "class_name": "UserRoom",
+                "name": "UserRoom"
             }
         ]
     },
@@ -58,6 +62,10 @@
         {
             "tag": "v3",
             "new_sqlite_classes": ["LocalD1Vault"]
+        },
+        {
+            "tag": "v4",
+            "new_sqlite_classes": ["UserRoom"]
         }
     ],
     "d1_databases": [
