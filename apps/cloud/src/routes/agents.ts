@@ -1,4 +1,4 @@
-import type { Sandbox } from "@cloudflare/sandbox";
+import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { zValidator } from "@hono/zod-validator";
 import { CreateAgentInput, RunAgentInput, UpdateAgentInput } from "@liaoran/shared";
 import { Hono } from "hono";
@@ -9,6 +9,7 @@ import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as commentService from "../services/comment";
 import * as logService from "../services/log";
 import {
   abortActiveTasksForTask,
@@ -255,20 +256,16 @@ agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
   }),
 );
 
-// Stop a running (or pending) agent task. Server force-fails the row
-// when the in-memory runner has already lost track of it; cloud has no
-// sandbox-stop primitive yet, so we just mark the row failed.
+// Stop a running (or pending) agent task. Marks the row failed and
+// kills the sandbox's running node process. The Sandbox SDK exposes
+// killAllProcesses() per-DO; each run uses a unique DO id of
+// `run-${agentTaskId}`, so killing all processes only affects this run.
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
 
-    // TODO(sandbox-kill): cloud doesn't expose a sandbox.kill primitive
-    // for the run-${agentTaskId} Durable Object yet, so the in-flight
-    // `node /app/run-agent.mjs` may keep going until it finishes
-    // naturally and then no-ops on the already-failed row. Once the
-    // sandbox SDK exposes a stop/kill, wire it here.
     if (agentTask.taskId) {
       await abortActiveTasksForTask(db, {
         taskId: agentTask.taskId,
@@ -280,6 +277,16 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
         agentTaskId,
         "stopped by user",
       );
+    }
+
+    // Best-effort sandbox kill — if the process has already exited,
+    // killAllProcesses returns 0 and we move on. If the sandbox itself
+    // is no longer warm, the call rejects; swallow that.
+    try {
+      const sandbox = getSandbox(c.env.Sandbox, `run-${agentTaskId}`);
+      await sandbox.killAllProcesses();
+    } catch {
+      // Sandbox already torn down or process already exited.
     }
 
     return c.json({ ok: true });
@@ -295,12 +302,64 @@ agentsRouter.post(
   (c) =>
     withAuthedUserDb(c, async (user, db) => {
       const agentTaskId = c.req.param("agentTaskId");
-      const { text } = c.req.valid("json");
+      const { text: rawText } = c.req.valid("json");
+      const text = rawText.trim();
 
       const priorRun = await agentTaskService.getAgentTask(db, agentTaskId);
       if (!priorRun) return c.json({ error: "Agent task not found" }, 404);
+      if (priorRun.status === "pending" || priorRun.status === "running") {
+        return c.json(
+          {
+            error:
+              "This activity is still active. Use the live input instead.",
+          },
+          409,
+        );
+      }
+      if (!priorRun.taskId) {
+        return c.json(
+          {
+            error:
+              "This activity is not attached to a task, so it cannot be continued as chat.",
+          },
+          400,
+        );
+      }
 
-      const queued = await requeueAgentTaskForChat(db, { agentTaskId });
+      const agent = await agentService.getAgent(db, priorRun.agentId);
+      if (!agent) return c.json({ error: "Agent not found" }, 404);
+      const botConfig = agent.botConfig ?? {};
+      if (!botConfig.provider || !botConfig.model) {
+        return c.json(
+          {
+            error:
+              "Agent has no provider or model configured. Bind one in Settings.",
+          },
+          400,
+        );
+      }
+
+      const comment = await commentService.createComment(db, {
+        taskId: priorRun.taskId,
+        userId: user.id,
+        text,
+        agentTaskId: priorRun.id,
+      });
+      await commentService.logCommentAction(
+        db,
+        priorRun.taskId,
+        user.id,
+        comment.id,
+      );
+      await broadcastToUser(c.env.UserRoom, user.id, {
+        type: "comment.created",
+        comment,
+      });
+
+      const queued = await requeueAgentTaskForChat(db, {
+        agentTaskId,
+        triggerCommentId: comment.id,
+      });
       if (!queued.ok) {
         const status =
           queued.reason === "task_not_found" ||
@@ -315,18 +374,11 @@ agentsRouter.post(
 
       const newId = queued.taskId;
 
-      // Replay the prior transcript so the next run resumes mid-thread.
-      // requeueAgentTaskForChat updates the same row in place, but the
-      // executeRun args carry resumeMessages explicitly — they aren't
-      // read from the DB row.
       const resumeMessages = await transcriptService.readTranscript(
         c.env.liaoran_artifacts,
         user.id,
         agentTaskId,
       );
-
-      const agent = await agentService.getAgent(db, priorRun.agentId);
-      const botConfig = agent?.botConfig ?? {};
 
       c.executionCtx.waitUntil(
         executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
@@ -338,7 +390,14 @@ agentsRouter.post(
         }),
       );
 
-      return c.json({ agentTaskId: newId }, 202);
+      return c.json(
+        {
+          taskId: priorRun.taskId,
+          agentTaskId: newId,
+          comment,
+        },
+        201,
+      );
     }),
 );
 

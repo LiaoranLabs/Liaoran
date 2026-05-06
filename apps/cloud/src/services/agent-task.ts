@@ -927,23 +927,10 @@ export async function countUnreviewedLiaoranTasks(db: Db): Promise<number> {
   return Number(count) || 0;
 }
 
-export async function ackLiaoranReview(
-  db: Db,
-  taskId: string,
-): Promise<boolean> {
-  const [row] = await db
-    .update(schema.tasks)
-    .set({ liaoranReviewedAt: sqliteNow() })
-    .where(eq(schema.tasks.id, taskId))
-    .returning();
-  if (!row) return false;
-  // TODO(phase-2-port-broadcast): server calls broadcastTaskUpdated
-  // (../ws/broadcast.js) to push the update over WebSocket so every
-  // open view refreshes the row immediately. Cloud's broadcast layer
-  // (lib/broadcast.ts → broadcastToUser) needs the userId/namespace
-  // bindings that don't thread through this service yet; defer.
-  return true;
-}
+// ackLiaoranReview lives on services/liaoran.ts — that's the version the
+// /api/tasks/:id/ack-review route calls. It returns the updated row so
+// the route can broadcast task.updated. Leaving the duplicate out of
+// agent-task.ts to avoid a dead-code path.
 
 // ── Cloud-only helpers ───────────────────────────────────
 //
