@@ -8,9 +8,26 @@
 // steering, tool-result streaming subevents.
 
 import { execSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { Agent } from "@mariozechner/pi-agent-core";
 import { streamSimpleOpenAICompletions } from "@mariozechner/pi-ai";
 import { Type } from "@sinclair/typebox";
+
+// Workspace bookend: when the worker has pre-staged a tarball at
+// /tmp/ws.tar.gz, extract it into /workspace before the agent runs.
+// On exit, tar /workspace back to /tmp/ws-out.tar.gz so the worker
+// can push to R2. Missing /tmp/ws.tar.gz = empty fresh workspace.
+const workspaceDir = process.env.WORKSPACE_DIR ?? "/workspace";
+execSync(`mkdir -p ${workspaceDir}`);
+if (existsSync("/tmp/ws.tar.gz")) {
+  try {
+    execSync(`tar xzf /tmp/ws.tar.gz -C ${workspaceDir}`);
+  } catch (e) {
+    process.stderr.write(
+      `workspace extract failed: ${e instanceof Error ? e.message : String(e)}\n`,
+    );
+  }
+}
 
 const baseUrl =
   process.env.OLLAMA_BASE_URL ?? "http://host.docker.internal:11434";
@@ -52,6 +69,7 @@ const shellTool = {
         timeout: 30_000,
         maxBuffer: 32 * 1024,
         shell: "/bin/bash",
+        cwd: workspaceDir,
       });
       return {
         content: [{ type: "text", text: stdout || "(no output)" }],
@@ -142,6 +160,16 @@ const usage = messages.reduce(
   },
   { input: 0, output: 0, cacheRead: 0, cost: 0, turns: 0 },
 );
+
+// Tar workspace for the worker to push to R2. Empty workspace still
+// produces a (small) tarball; worker uploads regardless.
+try {
+  execSync(`tar czf /tmp/ws-out.tar.gz -C ${workspaceDir} .`);
+} catch (e) {
+  process.stderr.write(
+    `workspace tar failed: ${e instanceof Error ? e.message : String(e)}\n`,
+  );
+}
 
 emit({
   kind: "result",

@@ -33,6 +33,7 @@ runsRouter.post("/", (c) =>
         taskId?: unknown;
         kind?: unknown;
         resumeFromTaskId?: unknown;
+        projectId?: unknown;
       }>()
       .catch(() => ({}) as Record<string, never>);
 
@@ -81,6 +82,8 @@ runsRouter.post("/", (c) =>
             ? body.systemPrompt
             : undefined,
         resumeMessages,
+        projectId:
+          typeof body.projectId === "string" ? body.projectId : undefined,
       }),
     );
 

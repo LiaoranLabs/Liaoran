@@ -2,6 +2,7 @@ import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import * as agentTaskService from "../services/agent-task";
 import * as logService from "../services/log";
 import * as transcriptService from "../services/transcript";
+import * as workspaceService from "../services/workspace";
 
 // Background driver: spawn the sandbox, capture its stdout once, parse
 // the final {kind:"result"} line, persist transcript + log to R2 +
@@ -37,6 +38,15 @@ interface RunInput {
    * would fall back to a writeFile pattern (not yet needed).
    */
   resumeMessages?: unknown[];
+  /**
+   * Project workspace. When set, the worker pulls
+   * workspaces/{userId}/{projectId}.tar.gz from R2 and writes it to
+   * /tmp/ws.tar.gz before the run; run-agent.mjs extracts it to
+   * /workspace. After the run, run-agent.mjs tars /workspace to
+   * /tmp/ws-out.tar.gz and the worker uploads it back to R2,
+   * overwriting the previous snapshot.
+   */
+  projectId?: string;
 }
 
 function extractTextSummary(messages: unknown[]): string | null {
@@ -107,6 +117,46 @@ export async function executeRun(
     }
   };
 
+  // Pre-flight: pull this project's workspace tarball into the
+  // sandbox if one exists. run-agent.mjs extracts /tmp/ws.tar.gz to
+  // /workspace at startup; missing file = fresh empty workspace.
+  // Like the post-flight read, the SDK round-trips binary content as
+  // base64-encoded strings — passing a raw byte stream to writeFile
+  // mangles it. Base64-encode at the worker, decode in the sandbox
+  // via writeFile's encoding option.
+  if (input.projectId) {
+    const debugPullKey = `debug/ws-pull/${input.agentTaskId}.txt`;
+    try {
+      const obj = await workspaceService.readWorkspaceTar(
+        r2,
+        userId,
+        input.projectId,
+      );
+      if (obj) {
+        const buf = await obj.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binaryString = "";
+        for (let i = 0; i < bytes.length; i++) {
+          binaryString += String.fromCharCode(bytes[i]);
+        }
+        const base64 = btoa(binaryString);
+        await sandbox.writeFile("/tmp/ws.tar.gz", base64, {
+          encoding: "base64",
+        });
+        await r2.put(debugPullKey, `ok ${bytes.byteLength} bytes`);
+      } else {
+        await r2.put(debugPullKey, "no prior workspace");
+      }
+    } catch (e) {
+      await r2.put(
+        debugPullKey,
+        e instanceof Error
+          ? `${e.name}: ${e.message}\n${e.stack ?? ""}`
+          : String(e),
+      );
+    }
+  }
+
   let exec: Awaited<ReturnType<typeof sandbox.exec>>;
   try {
     const env: Record<string, string> = {
@@ -118,6 +168,9 @@ export async function executeRun(
     };
     if (input.resumeMessages?.length) {
       env.RESUME_MESSAGES = JSON.stringify(input.resumeMessages);
+    }
+    if (input.projectId) {
+      env.WORKSPACE_DIR = "/workspace";
     }
 
     exec = await sandbox.exec("node /app/run-agent.mjs", {
@@ -168,6 +221,39 @@ export async function executeRun(
   }
   if (result.events?.length) {
     await logService.appendLog(r2, userId, input.agentTaskId, result.events);
+  }
+
+  // Post-flight: push the (possibly modified) workspace back to R2.
+  // run-agent.mjs writes /tmp/ws-out.tar.gz at the end; missing file
+  // = no workspace work was done, skip.
+  if (input.projectId) {
+    const debugKey = `debug/ws-push/${input.agentTaskId}.txt`;
+    try {
+      // sandbox.readFileStream returns SSE-formatted events, not raw
+      // bytes — wrong shape for R2. readFile(path, { encoding:"base64" })
+      // returns ReadFileResult.content as a base64 string for binary
+      // files; decode + put.
+      const result = await sandbox.readFile("/tmp/ws-out.tar.gz", {
+        encoding: "base64",
+      });
+      const binary = atob(result.content);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      await workspaceService.writeWorkspaceTar(
+        r2,
+        userId,
+        input.projectId,
+        bytes,
+      );
+      await r2.put(debugKey, `ok ${bytes.byteLength} bytes`);
+    } catch (e) {
+      await r2.put(
+        debugKey,
+        e instanceof Error
+          ? `${e.name}: ${e.message}\n${e.stack ?? ""}`
+          : String(e),
+      );
+    }
   }
 
   const summary = result.messages
