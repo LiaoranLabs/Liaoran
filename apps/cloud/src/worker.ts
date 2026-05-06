@@ -52,6 +52,41 @@ app.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );
 
+// Tiny browser-side launcher for OAuth flows. The state cookie BA sets
+// during sign-in/social must live in the same browser that gets
+// redirected back from GitHub, so the POST has to happen client-side.
+// Strictly a spike convenience — apps/web replaces this with a real
+// signin component using better-auth's client SDK.
+app.get("/signin/:provider{[a-z]+}", (c) => {
+  const provider = c.req.param("provider");
+  return c.html(`<!doctype html>
+<title>Sign in with ${provider}</title>
+<button id="go" style="font:14px system-ui;padding:8px 16px">Sign in with ${provider}</button>
+<pre id="out" style="font:12px ui-monospace;color:#666;margin-top:1em"></pre>
+<script>
+document.getElementById('go').onclick = async () => {
+  const out = document.getElementById('out');
+  out.textContent = 'requesting auth url...';
+  try {
+    const res = await fetch('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: ${JSON.stringify(provider)}, callbackURL: '/' }),
+      credentials: 'include',
+    });
+    const data = await res.json();
+    if (!res.ok || !data.url) {
+      out.textContent = 'sign-in failed: ' + JSON.stringify(data);
+      return;
+    }
+    window.location.href = data.url;
+  } catch (e) {
+    out.textContent = 'error: ' + e.message;
+  }
+};
+</script>`);
+});
+
 type AppCtx = Context<{ Bindings: Env }>;
 
 async function withAuthedUserDb(
