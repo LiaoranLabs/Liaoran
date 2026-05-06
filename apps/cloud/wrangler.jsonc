@@ -36,5 +36,11 @@
 			"database_name": "liaoran-test",
 			"database_id": "d34a2b5e-9b89-4e10-a79d-3446a69c0e67"
 		}
+	],
+	"r2_buckets": [
+		{
+			"bucket_name": "liaoran-artifacts",
+			"binding": "liaoran_artifacts"
+		}
 	]
 }
