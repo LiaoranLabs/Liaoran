@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
-import userInitialSchema from "../../migrations/user/0000_complete_shatterstar.sql";
 import * as control from "../db/control/schema";
 import type { D1Manager } from "./d1-manager";
+import { ensureUserDbCurrent } from "./user-migrations";
 
 export type ProvisionInput = {
   userId: string;
@@ -42,7 +42,10 @@ export async function provisionUser(
 
   const { databaseId } = await d1.create(databaseName);
 
-  await d1.query(databaseId, userInitialSchema);
+  // Apply the user-schema via the migration runner so the new DB has
+  // a populated _migrations row from the start (matches the contract
+  // getUserDb expects; no bootstrap path needed for fresh provisions).
+  await ensureUserDbCurrent(d1, databaseId);
 
   await db.insert(control.userDatabases).values({
     userId: input.userId,
