@@ -9,6 +9,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.0.20",
     "@liaoran/shared": "workspace:*",
     "hono": "^4.7.0"
   },
