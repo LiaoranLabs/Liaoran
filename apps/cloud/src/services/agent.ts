@@ -2,16 +2,13 @@
  * Agent service — DB operations for agents in the per-user D1.
  *
  * Cloud rebuild port of apps/server/src/services/agent.ts. The legacy
- * version stored agents as users rows with isBot=1; the cloud rebuild
- * moves them into a dedicated `agents` table per the Phase 5 plan.
- *
- * Out of scope for this pass (defer to run-trigger plumbing):
- *   - installDefaultSkills filesystem hook
- *   - listAccessibleAgentIds (per-user D1 = user owns every agent here)
- *   - persistTaskUsage / forceFailTask / hasAgentWithPersona
+ * version stored agents as users rows with isBot=1 and a botConfig JSON
+ * column; the cloud rebuild moves them into a dedicated per-user
+ * `agents` table. Every query that filtered users by isBot=1 is
+ * rewritten against `agents` (the table is implicitly bot-only).
  */
 
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
@@ -30,7 +27,7 @@ export interface BotConfig {
   thinkingLevel?: string;
 }
 
-function parseBotConfig(raw: string | null): BotConfig | null {
+function parseBotConfig(raw: string | null | undefined): BotConfig | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -52,6 +49,8 @@ function rowToAgent(row: typeof schema.agents.$inferSelect) {
     updatedAt: row.updatedAt,
   };
 }
+
+// ── Agent CRUD ──────────────────────────────────────────
 
 export interface ListAgentsFilters {
   persona?: string;
@@ -80,26 +79,65 @@ export async function getAgent(db: Db, id: string) {
   return rowToAgent(row);
 }
 
+export async function listAgentsByIds(db: Db, agentIds: string[]) {
+  if (agentIds.length === 0) return [];
+  const rows = (await db
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      email: schema.agents.email,
+      botConfig: schema.agents.botConfig,
+    })
+    .from(schema.agents)
+    .where(inArray(schema.agents.id, agentIds))) as Array<{
+    id: string;
+    name: string;
+    email: string | null;
+    botConfig: string | null;
+  }>;
+
+  return rows.map((row) => ({
+    ...row,
+    botConfig: parseBotConfig(row.botConfig),
+  }));
+}
+
+/**
+ * Returns the raw agent row (parity with server's getAgentUser, which
+ * returned the bot-flagged users row). The cloud equivalent is the
+ * agents table row.
+ */
+export async function getAgentUser(db: Db, agentId: string) {
+  const [row] = (await db
+    .select()
+    .from(schema.agents)
+    .where(eq(schema.agents.id, agentId))
+    .limit(1)) as Array<typeof schema.agents.$inferSelect>;
+  return row ?? null;
+}
+
 export interface CreateAgentParams {
   name: string;
+  // Provider/model may be absent — agent starts unbound until the user
+  // wires up an AI provider in Settings.
+  provider?: string;
+  model?: string;
   persona: string;
   systemPrompt: string;
   tools: string[];
-  provider?: string;
-  model?: string;
   ollamaBaseUrl?: string;
   thinkingLevel?: string;
 }
 
 export async function createAgent(db: Db, params: CreateAgentParams) {
-  const id = crypto.randomUUID();
   const nameSlug = params.name
     .toLowerCase()
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9-]/g, "");
+  const id = crypto.randomUUID();
   const email = `${nameSlug}-${id.slice(0, 8)}@bot.liaoran.local`;
 
-  const botConfig: BotConfig = {
+  const botConfig = JSON.stringify({
     persona: params.persona,
     systemPrompt: params.systemPrompt,
     tools: params.tools,
@@ -107,18 +145,24 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     ...(params.model ? { model: params.model } : {}),
     ...(params.ollamaBaseUrl ? { ollamaBaseUrl: params.ollamaBaseUrl } : {}),
     ...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
-  };
+  });
 
-  const [row] = await db
+  const [row] = (await db
     .insert(schema.agents)
     .values({
       id,
       name: params.name,
       email,
       avatarUrl: null,
-      botConfig: JSON.stringify(botConfig),
+      botConfig,
     })
-    .returning();
+    .returning()) as Array<typeof schema.agents.$inferSelect>;
+
+  // installDefaultSkills dropped: the server hook writes skill files to
+  // the agent's home directory on disk. Cloud workers have no
+  // filesystem, so default skills will need to be wired through R2 /
+  // Durable Object storage when the run-trigger plumbing lands.
+
   return rowToAgent(row);
 }
 
@@ -135,10 +179,10 @@ export interface UpdateAgentParams {
 
 export async function updateAgent(
   db: Db,
-  id: string,
+  agentId: string,
   params: UpdateAgentParams,
 ) {
-  const existing = await getAgent(db, id);
+  const existing = await getAgent(db, agentId);
   if (!existing) return null;
 
   const existingConfig = existing.botConfig ?? {};
@@ -165,18 +209,217 @@ export async function updateAgent(
   };
   if (params.name !== undefined) updates.name = params.name;
 
-  const [row] = await db
+  const [row] = (await db
     .update(schema.agents)
     .set(updates)
-    .where(eq(schema.agents.id, id))
-    .returning();
+    .where(eq(schema.agents.id, agentId))
+    .returning()) as Array<typeof schema.agents.$inferSelect>;
   if (!row) return null;
   return rowToAgent(row);
 }
 
-export async function deleteAgent(db: Db, id: string) {
-  const existing = await getAgent(db, id);
+export async function deleteAgent(db: Db, agentId: string) {
+  const existing = await getAgent(db, agentId);
   if (!existing) return false;
-  await db.delete(schema.agents).where(eq(schema.agents.id, id));
+  await db.delete(schema.agents).where(eq(schema.agents.id, agentId));
   return true;
+}
+
+// ── Agent task queries ──────────────────────────────────
+
+export async function getTaskById(db: Db, taskId: string) {
+  const [task] = await db
+    .select()
+    .from(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, taskId));
+  return task ?? null;
+}
+
+export async function listTasksForCard(
+  db: Db,
+  taskId: string,
+  status?: string,
+) {
+  const rows = await db
+    .select()
+    .from(schema.agentTasks)
+    .where(
+      status
+        ? and(
+            eq(schema.agentTasks.taskId, taskId),
+            eq(schema.agentTasks.status, status),
+          )
+        : eq(schema.agentTasks.taskId, taskId),
+    );
+  return rows;
+}
+
+export async function listTasksForAgent(
+  db: Db,
+  agentId: string,
+  options: { status?: string; limit?: number; offset?: number } = {},
+) {
+  const { status, limit = 20, offset = 0 } = options;
+  const conditions = [eq(schema.agentTasks.agentId, agentId)];
+  if (status) conditions.push(eq(schema.agentTasks.status, status));
+
+  return db
+    .select({
+      id: schema.agentTasks.id,
+      agentId: schema.agentTasks.agentId,
+      taskId: schema.agentTasks.taskId,
+      triggerCommentId: schema.agentTasks.triggerCommentId,
+      status: schema.agentTasks.status,
+      summary: schema.agentTasks.summary,
+      error: schema.agentTasks.error,
+      startedAt: schema.agentTasks.startedAt,
+      completedAt: schema.agentTasks.completedAt,
+      totalInputTokens: schema.agentTasks.totalInputTokens,
+      totalOutputTokens: schema.agentTasks.totalOutputTokens,
+      totalCacheReadTokens: schema.agentTasks.totalCacheReadTokens,
+      totalCost: schema.agentTasks.totalCost,
+      turnCount: schema.agentTasks.turnCount,
+      modelId: schema.agentTasks.modelId,
+      contextWindow: schema.agentTasks.contextWindow,
+      resumeFromTaskId: schema.agentTasks.resumeFromTaskId,
+      createdAt: schema.agentTasks.createdAt,
+      taskTitle: schema.tasks.title,
+    })
+    .from(schema.agentTasks)
+    .leftJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
+    .where(and(...conditions))
+    .orderBy(
+      desc(
+        sql`coalesce(${schema.agentTasks.completedAt}, ${schema.agentTasks.startedAt}, ${schema.agentTasks.createdAt})`,
+      ),
+      desc(schema.agentTasks.createdAt),
+    )
+    .limit(limit)
+    .offset(offset);
+}
+
+export async function countTasksForAgent(
+  db: Db,
+  agentId: string,
+  status?: string,
+) {
+  const conditions = [eq(schema.agentTasks.agentId, agentId)];
+  if (status) conditions.push(eq(schema.agentTasks.status, status));
+
+  const [row] = await db
+    .select({ total: sql<number>`count(*)`.mapWith(Number) })
+    .from(schema.agentTasks)
+    .where(and(...conditions));
+  return row?.total ?? 0;
+}
+
+export async function listTasksForAgentIds(
+  db: Db,
+  agentIds: string[],
+  status?: string,
+) {
+  if (agentIds.length === 0) return [];
+  return db
+    .select()
+    .from(schema.agentTasks)
+    .where(
+      status
+        ? and(
+            inArray(schema.agentTasks.agentId, agentIds),
+            eq(schema.agentTasks.status, status),
+          )
+        : inArray(schema.agentTasks.agentId, agentIds),
+    );
+}
+
+export async function getAgentCards(db: Db, agentId: string) {
+  return db
+    .select({
+      id: schema.tasks.id,
+      title: schema.tasks.title,
+      status: schema.tasks.status,
+      projectId: schema.tasks.projectId,
+    })
+    .from(schema.tasks)
+    .where(and(eq(schema.tasks.assigneeId, agentId)));
+}
+
+/**
+ * Legacy wrapper: agents are public, so this checks that the id refers
+ * to an agent in this user's DB. The server version delegated to
+ * isAgentOnProject which itself ignored the projectId — per-user-D1
+ * means the same: ownership is implicit. Kept for API parity.
+ */
+export async function isAgentInProject(
+  db: Db,
+  agentId: string,
+  _projectId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(eq(schema.agents.id, agentId))
+    .limit(1);
+  return !!row;
+}
+
+export async function forceFailTask(db: Db, taskId: string) {
+  const { failAgentTask } = await import("./agent-task");
+  await failAgentTask(db, taskId, "Stopped by user");
+}
+
+export async function persistTaskUsage(
+  db: Db,
+  taskId: string,
+  usage: {
+    totalInputTokens: number;
+    totalOutputTokens: number;
+    totalCacheReadTokens: number;
+    totalCost: number;
+    turnCount: number;
+    modelId: string;
+    contextWindow: number;
+  },
+) {
+  await db
+    .update(schema.agentTasks)
+    .set({
+      totalInputTokens: usage.totalInputTokens,
+      totalOutputTokens: usage.totalOutputTokens,
+      totalCacheReadTokens: usage.totalCacheReadTokens,
+      totalCost: usage.totalCost,
+      turnCount: usage.turnCount,
+      modelId: usage.modelId,
+      contextWindow: usage.contextWindow,
+    })
+    .where(eq(schema.agentTasks.id, taskId));
+}
+
+/**
+ * Whether at least one agent exists with the given persona key. Used by
+ * the auth.user.create hook to avoid auto-creating duplicate Liaoran
+ * agents when multiple users land on the database (e.g. the bootstrap
+ * admin plus the actual login user — both fire the create hook).
+ */
+export async function hasAgentWithPersona(
+  db: Db,
+  persona: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(like(schema.agents.botConfig, `%"persona":"${persona}"%`))
+    .limit(1);
+  return !!row;
+}
+
+export async function listAccessibleAgentIds(
+  db: Db,
+  _userId: string,
+): Promise<string[]> {
+  // Per-user-D1: every agent in this DB is owned by the human user.
+  // Project membership doesn't gate visibility — agents are teammates,
+  // not project resources.
+  const rows = await db.select({ id: schema.agents.id }).from(schema.agents);
+  return rows.map((r: { id: string }) => r.id);
 }

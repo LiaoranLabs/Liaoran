@@ -1,48 +1,27 @@
 /**
  * Task service — DB operations for tasks in the per-user D1.
  *
- * Cloud rebuild port of apps/server/src/services/task.ts. Stage 1
- * scope: CRUD only. Out of scope (port when their feature lands):
- *   - listLabelsForTasks join (label service is Stage 2)
- *   - queryTasks with facets (faceted search not yet wired in apps/web)
- *   - quickCapture NL parsing (no LLM in this service yet)
- *   - syncContextLabels (depends on label service)
- *   - actor metadata on updates (audit trail not yet ported)
+ * Cloud rebuild port of apps/server/src/services/task.ts. Adapted for
+ * drizzle-d1 (async) + per-user D1 (no users table). Pure DB; the
+ * route layer takes care of broadcasts.
  */
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import type {
+  BuiltInTaskFilterKey,
+  TaskQueryInput,
+  TaskQuerySort,
+} from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
 
-const sqliteNow = () =>
+// Helper kept for parity with other cloud services; unused here because
+// this port mirrors the server's `new Date().toISOString()` calls verbatim.
+const _sqliteNow = () =>
   new Date().toISOString().slice(0, 19).replace("T", " ");
-
-const toIso = (d: Date | null | undefined): string | null =>
-  d == null ? null : d.toISOString();
-
-const toJsonString = (v: unknown): string | null =>
-  v == null ? null : JSON.stringify(v);
-
-const toIntFlag = (v: boolean | null | undefined): number | null => {
-  if (v === undefined || v === null) return null;
-  return v ? 1 : 0;
-};
-
-function normalizeContextsForStorage(
-  contexts: string[] | null | undefined,
-): string[] | null | undefined {
-  if (contexts === undefined || contexts === null) return contexts;
-  return Array.from(
-    new Set(
-      contexts
-        .map((c) => c.trim().replace(/^@+/, ""))
-        .filter(Boolean)
-        .map((c) => `@${c}`),
-    ),
-  );
-}
+void _sqliteNow;
 
 export interface CreateTaskParams {
   title: string;
@@ -64,20 +43,56 @@ export interface CreateTaskParams {
   assigneeId?: string | null;
 }
 
+function toJsonString(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  return JSON.stringify(value);
+}
+
+function normalizeContextsForStorage(
+  contexts: string[] | null | undefined,
+): string[] | null | undefined {
+  if (contexts === undefined || contexts === null) return contexts;
+  return Array.from(
+    new Set(
+      contexts
+        .map((context) => context.trim().replace(/^@+/, ""))
+        .filter(Boolean)
+        .map((context) => `@${context}`),
+    ),
+  );
+}
+
+async function syncContextLabels(
+  db: Db,
+  taskId: string,
+  contexts: string[] | null | undefined,
+) {
+  const { setContextLabelsForTask } = await import("./label");
+  await setContextLabelsForTask(db, taskId, contexts);
+}
+
+function toIsoOrNull(d: Date | null | undefined): string | null {
+  if (!d) return null;
+  return d instanceof Date ? d.toISOString() : new Date(d).toISOString();
+}
+
 export async function createTask(db: Db, params: CreateTaskParams) {
+  const id = crypto.randomUUID();
+  const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
   const [row] = await db
     .insert(schema.tasks)
     .values({
+      id,
       title: params.title,
-      status: params.status ?? "inbox",
+      status,
       kind: params.kind ?? "user",
       description: params.description ?? null,
       priority: params.priority ?? null,
       energyLevel: params.energyLevel ?? null,
-      dueDate: toIso(params.dueDate),
-      startDate: toIso(params.startDate),
-      reviewAt: toIso(params.reviewAt),
+      dueDate: toIsoOrNull(params.dueDate),
+      startDate: toIsoOrNull(params.startDate),
+      reviewAt: toIsoOrNull(params.reviewAt),
       contexts: toJsonString(contexts ?? null),
       recurrence: toJsonString(params.recurrence),
       attachments: toJsonString(params.attachments),
@@ -88,6 +103,7 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       assigneeId: params.assigneeId ?? null,
     })
     .returning();
+  await syncContextLabels(db, id, contexts ?? []);
   return row;
 }
 
@@ -95,11 +111,11 @@ export async function getTask(db: Db, id: string) {
   const [row] = await db
     .select()
     .from(schema.tasks)
-    .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)))
-    .limit(1);
+    .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)));
   if (!row) return null;
-  // labels: [] for now — Stage 2 wires in the label service.
-  return { ...row, labels: [] };
+  const { listLabelsForTasks } = await import("./label");
+  const labelsByTaskId = await listLabelsForTasks(db, [id]);
+  return { ...row, labels: labelsByTaskId.get(id) ?? [] };
 }
 
 export interface ListTasksParams {
@@ -107,50 +123,520 @@ export interface ListTasksParams {
   projectId?: string;
   assigneeId?: string;
   includeDeleted?: boolean;
+  /** Default false — archived tasks are hidden the same way deleted ones are.
+   *  Pass true when the caller actually wants archived rows (e.g. an explicit
+   *  status="archived" filter, or an "include archived" toggle). */
   includeArchived?: boolean;
+  /** Filter by `kind`. Default: only `user` tasks. Pass "all" to drop the
+   *  filter entirely. */
   kind?: "user" | "all";
 }
 
 export async function listTasks(db: Db, params: ListTasksParams = {}) {
-  let rows = await db.select().from(schema.tasks);
-  if (!params.includeDeleted) {
-    rows = rows.filter((r: typeof schema.tasks.$inferSelect) => r.deletedAt == null);
-  }
-  if (!params.includeArchived) {
-    rows = rows.filter((r: typeof schema.tasks.$inferSelect) => r.archivedAt == null);
-  }
+  const conditions = [];
+  if (!params.includeDeleted) conditions.push(isNull(schema.tasks.deletedAt));
+  if (!params.includeArchived) conditions.push(isNull(schema.tasks.archivedAt));
   const kind = params.kind ?? "user";
-  if (kind === "user") {
-    rows = rows.filter((r: typeof schema.tasks.$inferSelect) => r.kind === "user");
-  }
-  if (params.status) {
-    rows = rows.filter(
-      (r: typeof schema.tasks.$inferSelect) => r.status === params.status,
-    );
-  }
-  if (params.projectId) {
-    rows = rows.filter(
-      (r: typeof schema.tasks.$inferSelect) => r.projectId === params.projectId,
-    );
-  }
-  if (params.assigneeId) {
-    rows = rows.filter(
-      (r: typeof schema.tasks.$inferSelect) =>
-        r.assigneeId === params.assigneeId,
-    );
-  }
-  rows.sort(
-    (a: typeof schema.tasks.$inferSelect, b: typeof schema.tasks.$inferSelect) => {
-      const ao = a.orderNum ?? Number.MAX_SAFE_INTEGER;
-      const bo = b.orderNum ?? Number.MAX_SAFE_INTEGER;
-      if (ao !== bo) return ao - bo;
-      return (a.createdAt ?? "").localeCompare(b.createdAt ?? "");
-    },
+  if (kind === "user") conditions.push(eq(schema.tasks.kind, "user"));
+  // kind === "all" → no filter
+  if (params.status) conditions.push(eq(schema.tasks.status, params.status));
+  if (params.projectId)
+    conditions.push(eq(schema.tasks.projectId, params.projectId));
+  if (params.assigneeId)
+    conditions.push(eq(schema.tasks.assigneeId, params.assigneeId));
+  const where = conditions.length > 1 ? and(...conditions) : conditions[0];
+  // Order by orderNum so the client cache array matches kanban display order.
+  // createdAt breaks ties (e.g. legacy rows where orderNum is null).
+  const rows = await db
+    .select()
+    .from(schema.tasks)
+    .where(where)
+    .orderBy(schema.tasks.orderNum, schema.tasks.createdAt);
+
+  const { listLabelsForTasks } = await import("./label");
+  const labelsByTaskId = await listLabelsForTasks(
+    db,
+    rows.map((r: typeof schema.tasks.$inferSelect) => r.id),
   );
-  return rows.map((r: typeof schema.tasks.$inferSelect) => ({
-    ...r,
-    labels: [],
+  return rows.map((row: typeof schema.tasks.$inferSelect) => ({
+    ...row,
+    labels: labelsByTaskId.get(row.id) ?? [],
   }));
+}
+
+export interface TaskQueryFacetValue {
+  value: string;
+  count: number;
+}
+
+export interface TaskQueryProjectFacet {
+  id: string | null;
+  name: string;
+  count: number;
+}
+
+export interface TaskQueryLabelFacet {
+  name: string;
+  color: string | null;
+  count: number;
+}
+
+export interface TaskQueryFacets {
+  statuses: TaskQueryFacetValue[];
+  priorities: TaskQueryFacetValue[];
+  projects: TaskQueryProjectFacet[];
+  labels: TaskQueryLabelFacet[];
+  contexts: TaskQueryLabelFacet[];
+  builtIn: TaskQueryFacetValue[];
+}
+
+export interface TaskQueryResult {
+  tasks: Array<typeof schema.tasks.$inferSelect & { labels: LabelRow[] }>;
+  total: number;
+  limit: number;
+  offset: number;
+  facets?: TaskQueryFacets;
+}
+
+type TaskRow = typeof schema.tasks.$inferSelect;
+type LabelRow = {
+  name: string;
+  color?: string | null;
+};
+
+type EnrichedTaskRow = TaskRow & {
+  labels: LabelRow[];
+  contextLabels: LabelRow[];
+  contextNames: string[];
+};
+
+function parseJsonStringArray(value: unknown): string[] {
+  if (Array.isArray(value))
+    return value.filter((item): item is string => typeof item === "string");
+  if (typeof value !== "string" || value.length === 0) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return parseJsonStringArray(parsed);
+  } catch {
+    return [];
+  }
+}
+
+function normalizeContextName(value: string): string | null {
+  const trimmed = value.trim().replace(/^@+/, "");
+  return trimmed ? `@${trimmed}` : null;
+}
+
+function normalizeContextFilter(values: string[] | undefined): string[] {
+  return Array.from(
+    new Set(
+      (values ?? [])
+        .map(normalizeContextName)
+        .filter((value): value is string => value !== null),
+    ),
+  );
+}
+
+function isOpenStatus(status: string): boolean {
+  return status !== "done" && status !== "archived";
+}
+
+function isAwaitingReviewTask(task: TaskRow): boolean {
+  if (!task.liaoranLastRunId) return false;
+  if (!task.liaoranReviewedAt) return true;
+  if (!task.liaoranLastTouchedAt) return false;
+  return (
+    new Date(task.liaoranLastTouchedAt).getTime() >
+    new Date(task.liaoranReviewedAt).getTime()
+  );
+}
+
+function matchesBuiltInFilter(
+  task: TaskRow,
+  key: BuiltInTaskFilterKey,
+): boolean {
+  switch (key) {
+    case "high-priority":
+      return (
+        isOpenStatus(task.status) &&
+        (task.priority === "urgent" || task.priority === "high")
+      );
+    case "in-progress":
+      return task.status === "in_progress";
+    case "blocked":
+      return task.status === "blocked";
+    case "no-date":
+      return isOpenStatus(task.status) && !task.dueDate;
+    case "to-review":
+      return isAwaitingReviewTask(task);
+  }
+}
+
+function dueTime(task: TaskRow): number {
+  if (!task.dueDate) return Number.NEGATIVE_INFINITY;
+  const time = new Date(task.dueDate).getTime();
+  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+}
+
+function dateTime(value: unknown): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const time = new Date(value as string | Date).getTime();
+  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time;
+}
+
+function sortQueriedTasks(
+  rows: EnrichedTaskRow[],
+  sort: TaskQuerySort,
+): EnrichedTaskRow[] {
+  const copy = rows.slice();
+  switch (sort) {
+    case "created-desc":
+      return copy.sort((a, b) => dateTime(b.createdAt) - dateTime(a.createdAt));
+    case "updated-desc":
+      return copy.sort((a, b) => dateTime(b.updatedAt) - dateTime(a.updatedAt));
+    case "due-desc":
+      return copy.sort(
+        (a, b) =>
+          dueTime(b) - dueTime(a) ||
+          dateTime(b.createdAt) - dateTime(a.createdAt),
+      );
+    case "order":
+      return copy.sort(
+        (a, b) =>
+          (a.orderNum ?? Number.MAX_SAFE_INTEGER) -
+            (b.orderNum ?? Number.MAX_SAFE_INTEGER) ||
+          dateTime(a.createdAt) - dateTime(b.createdAt),
+      );
+  }
+}
+
+function pushCount(
+  map: Map<string, number>,
+  key: string | null | undefined,
+  amount = 1,
+) {
+  if (!key) return;
+  map.set(key, (map.get(key) ?? 0) + amount);
+}
+
+function mapCounts(map: Map<string, number>): TaskQueryFacetValue[] {
+  return Array.from(map.entries())
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => a.value.localeCompare(b.value));
+}
+
+async function loadProjectNames(
+  db: Db,
+  projectIds: string[],
+): Promise<Map<string, string>> {
+  const uniqueIds = Array.from(new Set(projectIds.filter(Boolean)));
+  const names = new Map<string, string>();
+  if (uniqueIds.length === 0) return names;
+  const rows = await db
+    .select({ id: schema.projects.id, name: schema.projects.name })
+    .from(schema.projects)
+    .where(inArray(schema.projects.id, uniqueIds));
+  for (const row of rows as Array<{ id: string; name: string }>)
+    names.set(row.id, row.name);
+  return names;
+}
+
+function buildFacets(
+  rows: EnrichedTaskRow[],
+  projectNames: Map<string, string>,
+  labelCandidates: Array<{
+    kind: string;
+    name: string;
+    color: string | null;
+  }> = [],
+): TaskQueryFacets {
+  const statuses = new Map<string, number>();
+  const priorities = new Map<string, number>();
+  const projects = new Map<string, number>();
+  const labels = new Map<
+    string,
+    { name: string; color: string | null; count: number }
+  >();
+  const contexts = new Map<
+    string,
+    { name: string; color: string | null; count: number }
+  >();
+  for (const label of labelCandidates) {
+    const target =
+      label.kind === "context"
+        ? contexts
+        : label.kind === "label"
+          ? labels
+          : null;
+    if (target) {
+      target.set(label.name, {
+        name: label.name,
+        color: label.color ?? (label.kind === "context" ? "blue" : null),
+        count: 0,
+      });
+    }
+  }
+  const builtInKeys: BuiltInTaskFilterKey[] = [
+    "high-priority",
+    "in-progress",
+    "blocked",
+    "no-date",
+    "to-review",
+  ];
+  const builtIn = new Map<string, number>(builtInKeys.map((key) => [key, 0]));
+
+  for (const row of rows) {
+    pushCount(statuses, row.status);
+    pushCount(priorities, row.priority);
+    projects.set(
+      row.projectId ?? "none",
+      (projects.get(row.projectId ?? "none") ?? 0) + 1,
+    );
+    for (const key of builtInKeys) {
+      if (matchesBuiltInFilter(row, key))
+        builtIn.set(key, (builtIn.get(key) ?? 0) + 1);
+    }
+    for (const label of row.labels) {
+      const current = labels.get(label.name) ?? {
+        name: label.name,
+        color: label.color ?? null,
+        count: 0,
+      };
+      if (!current.color && label.color) current.color = label.color;
+      current.count += 1;
+      labels.set(label.name, current);
+    }
+    for (const context of row.contextNames) {
+      const label = row.contextLabels.find((item) => item.name === context);
+      const current = contexts.get(context) ?? {
+        name: context,
+        color: label?.color ?? "blue",
+        count: 0,
+      };
+      if (!current.color && label?.color) current.color = label.color;
+      current.count += 1;
+      contexts.set(context, current);
+    }
+  }
+
+  return {
+    statuses: mapCounts(statuses),
+    priorities: mapCounts(priorities),
+    projects: Array.from(projects.entries())
+      .map(([id, count]) => ({
+        id: id === "none" ? null : id,
+        name:
+          id === "none" ? "No project" : (projectNames.get(id) ?? id),
+        count,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    labels: Array.from(labels.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+    contexts: Array.from(contexts.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+    builtIn: mapCounts(builtIn),
+  };
+}
+
+function matchesSearch(
+  row: EnrichedTaskRow,
+  search: string | undefined,
+  projectNames: Map<string, string>,
+): boolean {
+  const q = search?.trim().toLowerCase();
+  if (!q) return true;
+  if (row.title.toLowerCase().includes(q)) return true;
+  if (row.projectId && projectNames.get(row.projectId)?.toLowerCase().includes(q))
+    return true;
+  if (row.labels.some((label) => label.name.toLowerCase().includes(q)))
+    return true;
+  if (row.contextNames.some((context) => context.toLowerCase().includes(q)))
+    return true;
+  return false;
+}
+
+function matchesTaskQueryFilters(
+  row: EnrichedTaskRow,
+  params: TaskQueryInput,
+  projectNames: Map<string, string>,
+): boolean {
+  const labels = params.labels ?? [];
+  const contexts = normalizeContextFilter(params.contexts);
+  const contextName = params.contextName
+    ? normalizeContextName(params.contextName)
+    : null;
+  const labelNames = new Set(row.labels.map((label) => label.name));
+  const contextNames = new Set(row.contextNames);
+
+  if (params.builtInFilterKey && !matchesBuiltInFilter(row, params.builtInFilterKey))
+    return false;
+  if (params.labelName && !labelNames.has(params.labelName)) return false;
+  if (contextName && !contextNames.has(contextName)) return false;
+  if (labels.length > 0 && !labels.some((label) => labelNames.has(label)))
+    return false;
+  if (
+    contexts.length > 0 &&
+    !contexts.some((context) => contextNames.has(context))
+  )
+    return false;
+  return matchesSearch(row, params.search, projectNames);
+}
+
+async function loadFacetLabelCandidates(
+  db: Db,
+): Promise<Array<{ kind: string; name: string; color: string | null }>> {
+  return db
+    .select({
+      kind: schema.labels.kind,
+      name: schema.labels.name,
+      color: schema.labels.color,
+    })
+    .from(schema.labels)
+    .where(isNull(schema.labels.deletedAt));
+}
+
+async function enrichTaskRows(
+  db: Db,
+  baseRows: TaskRow[],
+): Promise<{
+  enriched: EnrichedTaskRow[];
+  projectNames: Map<string, string>;
+}> {
+  const taskIds = baseRows.map((row) => row.id);
+  const { listLabelsForTasks } = await import("./label");
+  const labelsByTaskId = await listLabelsForTasks(db, taskIds, "label");
+  const contextLabelsByTaskId = await listLabelsForTasks(
+    db,
+    taskIds,
+    "context",
+  );
+  const projectNames = await loadProjectNames(
+    db,
+    baseRows.map((row) => row.projectId).filter((id): id is string => !!id),
+  );
+
+  const enriched: EnrichedTaskRow[] = baseRows.map((row) => {
+    const contextLabels = (contextLabelsByTaskId.get(row.id) ??
+      []) as LabelRow[];
+    const contextNames = Array.from(
+      new Set([
+        ...contextLabels.map((label) => label.name),
+        ...parseJsonStringArray(row.contexts)
+          .map(normalizeContextName)
+          .filter((value): value is string => value !== null),
+      ]),
+    );
+    return {
+      ...row,
+      labels: (labelsByTaskId.get(row.id) ?? []) as LabelRow[],
+      contextLabels,
+      contextNames,
+    };
+  });
+
+  return { enriched, projectNames };
+}
+
+/** Extra single-value aliases tolerated for back-compat with the
+ *  existing cloud route which passes `status`/`projectId` (singular).
+ *  Folded into the array fields before the rest of the query runs. */
+export interface QueryTasksInput extends TaskQueryInput {
+  status?: string;
+  projectId?: string;
+  assigneeId?: string;
+}
+
+export async function queryTasks(
+  db: Db,
+  params: QueryTasksInput = {},
+): Promise<TaskQueryResult> {
+  const statuses = params.statuses ?? (params.status ? [params.status] : []);
+  const priorities = params.priorities ?? [];
+  const projectIds =
+    params.projectIds ?? (params.projectId ? [params.projectId] : []);
+  const realProjectIds = projectIds.filter((id) => id !== "none");
+  const includesNoProject = projectIds.includes("none");
+  const includeArchived =
+    params.includeArchived || statuses.includes("archived");
+
+  const scopedConditions = [isNull(schema.tasks.deletedAt)];
+  if (!includeArchived) scopedConditions.push(isNull(schema.tasks.archivedAt));
+  if ((params.kind ?? "user") === "user")
+    scopedConditions.push(eq(schema.tasks.kind, "user"));
+  if (realProjectIds.length > 0 && includesNoProject) {
+    scopedConditions.push(
+      or(
+        inArray(schema.tasks.projectId, realProjectIds),
+        isNull(schema.tasks.projectId),
+      )!,
+    );
+  } else if (realProjectIds.length > 0) {
+    scopedConditions.push(inArray(schema.tasks.projectId, realProjectIds));
+  } else if (includesNoProject) {
+    scopedConditions.push(isNull(schema.tasks.projectId));
+  }
+
+  const resultConditions = [...scopedConditions];
+  if (statuses.length > 0)
+    resultConditions.push(inArray(schema.tasks.status, statuses));
+  if (priorities.length > 0)
+    resultConditions.push(inArray(schema.tasks.priority, priorities));
+
+  const resultWhere =
+    resultConditions.length > 1 ? and(...resultConditions) : resultConditions[0];
+  const baseRows = await db
+    .select()
+    .from(schema.tasks)
+    .where(resultWhere)
+    .orderBy(schema.tasks.orderNum, desc(schema.tasks.createdAt));
+
+  const { enriched, projectNames } = await enrichTaskRows(db, baseRows);
+  const filtered = enriched.filter((row) =>
+    matchesTaskQueryFilters(row, params, projectNames),
+  );
+  const total = filtered.length;
+  const limit = params.limit;
+  const offset = params.offset ?? 0;
+  const sorted = sortQueriedTasks(filtered, params.sort ?? "created-desc");
+  const page =
+    limit === undefined
+      ? sorted.slice(offset)
+      : limit === 0
+        ? []
+        : sorted.slice(offset, offset + limit);
+
+  let facets: TaskQueryFacets | undefined;
+  if (params.includeFacets !== false) {
+    // Facets are candidate sets for the current DB-filtered query window
+    // (scope + status + priority). Label/context rows are also seeded from
+    // the labels table so candidates stay visible with a 0 count.
+    const facetWhere =
+      resultConditions.length > 1
+        ? and(...resultConditions)
+        : resultConditions[0];
+    const facetBaseRows = await db
+      .select()
+      .from(schema.tasks)
+      .where(facetWhere)
+      .orderBy(schema.tasks.orderNum, desc(schema.tasks.createdAt));
+    const { enriched: facetRows, projectNames: facetProjectNames } =
+      await enrichTaskRows(db, facetBaseRows);
+    const labelCandidates = await loadFacetLabelCandidates(db);
+    facets = buildFacets(facetRows, facetProjectNames, labelCandidates);
+  }
+
+  return {
+    tasks: page.map(
+      ({ contextLabels: _contextLabels, contextNames: _contextNames, ...row }) =>
+        row,
+    ),
+    total,
+    limit: limit ?? Math.max(0, total - offset),
+    offset,
+    facets,
+  };
 }
 
 export interface UpdateTaskParams {
@@ -167,7 +653,7 @@ export interface UpdateTaskParams {
   contexts?: string[] | null;
   recurrence?: unknown;
   attachments?: unknown;
-  checklist?: unknown;
+  checklist?: Array<{ id: string; title: string; isCompleted: boolean }> | null;
   projectId?: string | null;
   sectionId?: string | null;
   parentTaskId?: string | null;
@@ -176,30 +662,41 @@ export interface UpdateTaskParams {
   blockedBy?: string[] | null;
   blocks?: string[] | null;
   orderNum?: number | null;
+  archivedAt?: Date | null;
+}
+
+export interface UpdateTaskOptions {
+  /** "human" auto-clears liaoranReviewedAt when a touched field is edited.
+   *  "agent" never touches liaoranReviewedAt (the runner's run-end hook
+   *  handles liaoranLastTouchedAt instead). Default: "human". */
+  actor?: "human" | "agent";
 }
 
 export async function updateTask(
   db: Db,
   id: string,
   params: UpdateTaskParams,
+  options: UpdateTaskOptions = {},
 ) {
-  const updates: Record<string, unknown> = { updatedAt: sqliteNow() };
+  const actor = options.actor ?? "human";
+
+  const updates: Record<string, unknown> = {
+    updatedAt: new Date().toISOString(),
+  };
   if (params.title !== undefined) updates.title = params.title;
-  if (params.status !== undefined) updates.status = params.status;
   if (params.description !== undefined) updates.description = params.description;
   if (params.priority !== undefined) updates.priority = params.priority;
-  if (params.energyLevel !== undefined)
-    updates.energyLevel = params.energyLevel;
+  if (params.energyLevel !== undefined) updates.energyLevel = params.energyLevel;
   if (params.isFocusedToday !== undefined)
-    updates.isFocusedToday = toIntFlag(params.isFocusedToday);
-  if (params.dueDate !== undefined) updates.dueDate = toIso(params.dueDate);
+    updates.isFocusedToday = params.isFocusedToday ? 1 : 0;
+  if (params.dueDate !== undefined) updates.dueDate = toIsoOrNull(params.dueDate);
   if (params.startDate !== undefined)
-    updates.startDate = toIso(params.startDate);
-  if (params.reviewAt !== undefined) updates.reviewAt = toIso(params.reviewAt);
-  if (params.completedAt !== undefined)
-    updates.completedAt = toIso(params.completedAt);
+    updates.startDate = toIsoOrNull(params.startDate);
+  if (params.reviewAt !== undefined)
+    updates.reviewAt = toIsoOrNull(params.reviewAt);
+  const normalizedContexts = normalizeContextsForStorage(params.contexts);
   if (params.contexts !== undefined)
-    updates.contexts = toJsonString(normalizeContextsForStorage(params.contexts) ?? null);
+    updates.contexts = toJsonString(normalizedContexts);
   if (params.recurrence !== undefined)
     updates.recurrence = toJsonString(params.recurrence);
   if (params.attachments !== undefined)
@@ -217,99 +714,144 @@ export async function updateTask(
     updates.blockedBy = toJsonString(params.blockedBy);
   if (params.blocks !== undefined) updates.blocks = toJsonString(params.blocks);
   if (params.orderNum !== undefined) updates.orderNum = params.orderNum;
+  if (params.status !== undefined) {
+    updates.status = params.status;
+    if (params.status === "done" && params.completedAt === undefined) {
+      updates.completedAt = new Date().toISOString();
+    }
+    // Auto-set/clear archivedAt on status flip so the column stays in
+    // sync with the legacy "archived" status. Callers can still pass
+    // archivedAt explicitly to override.
+    if (params.archivedAt === undefined) {
+      if (params.status === "archived") {
+        updates.archivedAt = new Date().toISOString();
+      } else {
+        updates.archivedAt = null;
+      }
+    }
+  }
+  if (params.completedAt !== undefined)
+    updates.completedAt = toIsoOrNull(params.completedAt);
+  if (params.archivedAt !== undefined)
+    updates.archivedAt = toIsoOrNull(params.archivedAt);
+
+  // Human edits to Liaoran-touched fields auto-clear liaoranReviewedAt so the
+  // Liaoran review banner stays visible until the user explicitly dismisses it.
+  if (actor === "human") {
+    const editedFields = Object.keys(params).filter(
+      (k) => params[k as keyof UpdateTaskParams] !== undefined,
+    );
+    if (editedFields.length > 0) {
+      const [existing] = await db
+        .select({
+          liaoranLastRunId: schema.tasks.liaoranLastRunId,
+          liaoranLastTouchedAt: schema.tasks.liaoranLastTouchedAt,
+          liaoranReviewedAt: schema.tasks.liaoranReviewedAt,
+        })
+        .from(schema.tasks)
+        .where(eq(schema.tasks.id, id));
+      if (
+        existing?.liaoranLastRunId &&
+        (existing.liaoranReviewedAt == null ||
+          (existing.liaoranLastTouchedAt ?? "") >
+            (existing.liaoranReviewedAt ?? ""))
+      ) {
+        const [run] = await db
+          .select({ liaoranSummary: schema.agentTasks.liaoranSummary })
+          .from(schema.agentTasks)
+          .where(eq(schema.agentTasks.id, existing.liaoranLastRunId));
+        const summary = run?.liaoranSummary
+          ? (JSON.parse(run.liaoranSummary) as {
+              touchedTasks: Array<{ taskId: string; fields: string[] }>;
+            })
+          : null;
+        const touchedFields =
+          summary?.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
+        if (editedFields.some((f) => touchedFields.includes(f))) {
+          updates.liaoranReviewedAt = new Date().toISOString();
+        }
+      }
+    }
+  }
+
   const [row] = await db
     .update(schema.tasks)
     .set(updates)
     .where(eq(schema.tasks.id, id))
     .returning();
+  if (row && params.contexts !== undefined) {
+    await syncContextLabels(db, id, normalizedContexts);
+  }
   return row ?? null;
 }
 
-/**
- * Quick capture from a single raw text line. apps/server runs NL
- * parsing here (extracts due-dates, @contexts, !priorities, project
- * tags); the cloud rebuild keeps it minimal — title = raw, everything
- * else default. Add NL parsing back when actually needed.
- */
-export async function quickCapture(
-  db: Db,
-  params: { raw: string },
-) {
-  const title = params.raw.trim().slice(0, 500) || "(untitled)";
-  return createTask(db, { title });
-}
-
-/**
- * Faceted search stub. apps/server computes status/priority/project/
- * label/context counts in-process; cloud rebuild returns empty facets
- * and just runs the same filters as listTasks. Wire real faceting when
- * apps/web's faceted UI actually needs it.
- */
-export async function queryTasks(
-  db: Db,
-  input: {
-    status?: string;
-    projectId?: string;
-    assigneeId?: string;
-    includeArchived?: boolean;
-    kind?: "user" | "all";
-    limit?: number;
-    offset?: number;
-  },
-) {
-  const tasks = await listTasks(db, {
-    status: input.status,
-    projectId: input.projectId,
-    assigneeId: input.assigneeId,
-    includeArchived: input.includeArchived,
-    kind: input.kind,
-  });
-  const offset = input.offset ?? 0;
-  const limit = input.limit ?? tasks.length;
-  return {
-    tasks: tasks.slice(offset, offset + limit),
-    total: tasks.length,
-    limit,
-    offset,
-    facets: {
-      statuses: [],
-      priorities: [],
-      projects: [],
-      labels: [],
-      contexts: [],
-      builtIn: [],
-    },
-  };
-}
-
-/**
- * Two-step delete (mirrors apps/server): first call archives,
- * second call soft-deletes via deletedAt.
- */
-export async function deleteTask(
-  db: Db,
-  id: string,
-): Promise<{ action: "archived" | "deleted" } | null> {
-  const [current] = await db
-    .select({
-      archivedAt: schema.tasks.archivedAt,
-      deletedAt: schema.tasks.deletedAt,
-    })
+export async function deleteTask(db: Db, id: string) {
+  const now = new Date().toISOString();
+  const [existing] = await db
+    .select()
     .from(schema.tasks)
-    .where(eq(schema.tasks.id, id))
+    .where(and(eq(schema.tasks.id, id), isNull(schema.tasks.deletedAt)))
     .limit(1);
-  if (!current || current.deletedAt) return null;
-  const now = sqliteNow();
-  if (!current.archivedAt) {
-    await db
+  if (!existing) return null;
+
+  if (existing.status !== "archived") {
+    const [row] = await db
       .update(schema.tasks)
-      .set({ archivedAt: now, updatedAt: now })
-      .where(eq(schema.tasks.id, id));
-    return { action: "archived" };
+      .set({
+        status: "archived",
+        archivedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(schema.tasks.id, id))
+      .returning();
+    return row ? { action: "archived" as const, task: row } : null;
   }
-  await db
+
+  const [row] = await db
     .update(schema.tasks)
     .set({ deletedAt: now, updatedAt: now })
-    .where(eq(schema.tasks.id, id));
-  return { action: "deleted" };
+    .where(eq(schema.tasks.id, id))
+    .returning();
+  return row ? { action: "deleted" as const, task: row } : null;
 }
+
+// Quick-capture parser: extracts @contexts and #label-names, leaves the rest as title
+const CONTEXT_RX = /\s@([\p{L}\p{N}\-_/]+)/gu;
+
+export function parseQuickCapture(raw: string): {
+  title: string;
+  contexts: string[];
+  labelNames: string[];
+} {
+  const contexts: string[] = [];
+  const labelNames: string[] = [];
+  let title = ` ${raw} `;
+  title = title.replace(CONTEXT_RX, (_, ctx) => {
+    contexts.push(`@${ctx}`);
+    return "";
+  });
+  // Extract #hashtags as label names (label resolution happens at the service layer)
+  title = title.replace(/\s#([\p{L}\p{N}\-_]+)/gu, (_, t) => {
+    labelNames.push(t);
+    return "";
+  });
+  return { title: title.trim(), contexts, labelNames };
+}
+
+export async function quickCapture(db: Db, params: { raw: string }) {
+  const parsed = parseQuickCapture(params.raw);
+  const task = await createTask(db, {
+    title: parsed.title,
+    contexts: parsed.contexts,
+    status: "inbox",
+  });
+  if (parsed.labelNames.length > 0) {
+    const { getOrCreateGlobalLabel, addLabelToTask } = await import("./label");
+    for (const name of parsed.labelNames) {
+      const label = await getOrCreateGlobalLabel(db, name);
+      await addLabelToTask(db, task.id, label.name);
+    }
+  }
+  return task;
+}
+
