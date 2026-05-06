@@ -8,6 +8,7 @@ import {
 import { Hono } from "hono";
 import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import * as liaoranService from "../services/liaoran";
 import * as taskService from "../services/task";
 
 export const tasksRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -108,6 +109,21 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
       task: row,
     });
     return c.json(row);
+  }),
+);
+
+// Mark a task's Liaoran activity as reviewed. Updates the row's
+// liaoranReviewedAt and broadcasts so the inbox + dialog refresh.
+tasksRouter.post("/:taskId/ack-review", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    const row = await liaoranService.ackLiaoranReview(db, taskId);
+    if (!row) return c.json({ error: "Not found" }, 404);
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "task.updated",
+      task: row,
+    });
+    return c.json({ ok: true });
   }),
 );
 

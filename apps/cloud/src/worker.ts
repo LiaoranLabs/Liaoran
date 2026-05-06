@@ -5,12 +5,18 @@ import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
+import { agentsRouter } from "./routes/agents";
 import { commentsRouter } from "./routes/comments";
+import { inboxExtraRouter } from "./routes/inbox-extra";
 import { labelsRouter } from "./routes/labels";
+import { liaoranRouter } from "./routes/liaoran";
+import { personasRouter } from "./routes/personas";
 import { projectsRouter } from "./routes/projects";
+import { reviewRouter } from "./routes/review";
 import { runsRouter } from "./routes/runs";
 import { sectionsRouter } from "./routes/sections";
 import { tasksRouter } from "./routes/tasks";
+import { toReviewRouter } from "./routes/to-review";
 import { usersRouter } from "./routes/users";
 import { workspacesRouter } from "./routes/workspaces";
 
@@ -141,6 +147,12 @@ app.route("/api/labels", labelsRouter);
 app.route("/api/comments", commentsRouter);
 app.route("/api/workspaces", workspacesRouter);
 app.route("/api/runs", runsRouter);
+app.route("/api/agents", agentsRouter);
+app.route("/api/personas", personasRouter);
+app.route("/api/liaoran-runs", liaoranRouter);
+app.route("/api/review", reviewRouter);
+app.route("/api/inbox", inboxExtraRouter);
+app.route("/api/to-review", toReviewRouter);
 
 app.put("/artifacts/:key{.+}", async (c) => {
   const key = c.req.param("key");

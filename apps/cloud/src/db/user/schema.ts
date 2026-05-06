@@ -286,3 +286,22 @@ export const liaoranRunDismissals = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.runId] })],
 );
+
+// === Agents (per-user dedicated table) ===
+//
+// apps/server stored agents as users rows with isBot=1 and a botConfig
+// JSON blob. The cloud rebuild moves them into a dedicated per-user
+// table — the per-user D1 already implies ownership, so we don't need
+// the isBot/isAdmin/email-verified columns from the legacy users table.
+// botConfig keeps its JSON shape: { provider, model, persona,
+// systemPrompt, tools, ollamaBaseUrl?, thinkingLevel? }.
+
+export const agents = sqliteTable("agents", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email"),
+  avatarUrl: text("avatar_url"),
+  botConfig: text("bot_config"),
+  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
