@@ -88,10 +88,9 @@ runsRouter.post("/", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    const sandbox = getSandbox(
-      c.env.Sandbox,
-      `run-${user.id}-${agentTask.id}`,
-    );
+    // Sandbox IDs are capped at 63 chars; agent_task.id is a uuid (36)
+    // which is unique enough on its own.
+    const sandbox = getSandbox(c.env.Sandbox, `run-${agentTask.id}`);
 
     let exec: Awaited<ReturnType<typeof sandbox.exec>>;
     try {
