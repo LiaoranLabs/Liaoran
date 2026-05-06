@@ -4,6 +4,12 @@
     "main": "src/worker.ts",
     "compatibility_date": "2026-05-01",
     "compatibility_flags": ["nodejs_compat"],
+    "rules": [
+        { "type": "Text", "globs": ["**/*.sql"] }
+    ],
+    "vars": {
+        "CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
+    },
     "containers": [
         {
             "class_name": "AgentContainer",
