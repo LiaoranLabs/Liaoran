@@ -17,6 +17,7 @@
   "dependencies": {
     "@cloudflare/containers": "^0.0.20",
     "@cloudflare/sandbox": "^0.9.3",
+    "@liaoran/agent-core": "workspace:*",
     "@liaoran/shared": "workspace:*",
     "better-auth": "^1.2.0",
     "cloudflare": "^6.0.0",
