@@ -109,3 +109,51 @@ projectsRouter.delete("/:projectId", (c) =>
     return c.json({ ok: true });
   }),
 );
+
+// ── Project Agents ────────────────────────────────────────
+// Single-user model: every agent in the user's per-user DB is reachable
+// from every project. The /agents subset endpoints stay for apps/web
+// compatibility but no admin gate is needed.
+
+projectsRouter.get("/:projectId/agents", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const project = await projectService.getProject(db, projectId);
+    if (!project) return c.json({ error: "Not found" }, 404);
+    return c.json(await projectService.listProjectAgents(db, projectId));
+  }),
+);
+
+// Attach an existing agent to a project. Idempotent — re-attaching is a
+// no-op. Service validates the agent exists and surfaces a structured
+// error result so we can mirror server's 400 on unknown agent.
+projectsRouter.put("/:projectId/agents/:agentId", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const agentId = c.req.param("agentId");
+    const result = await projectService.addAgentToProject(
+      db,
+      projectId,
+      agentId,
+    );
+    if (!result.ok) return c.json({ error: result.error }, 400);
+    return c.json(result.assignment, 201);
+  }),
+);
+
+projectsRouter.delete("/:projectId/agents/:agentId", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const agentId = c.req.param("agentId");
+
+    if (await projectService.isAgentProjectPm(db, projectId, agentId)) {
+      return c.json(
+        { error: "Reassign the project manager before removing that agent" },
+        400,
+      );
+    }
+
+    await projectService.removeAgentFromProject(db, projectId, agentId);
+    return c.json({ ok: true });
+  }),
+);

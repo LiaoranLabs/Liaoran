@@ -7,6 +7,7 @@ import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as liaoranService from "../services/liaoran";
+import * as sampleInboxService from "../services/sample-inbox";
 
 type InboxEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
@@ -104,5 +105,29 @@ inboxExtraRouter.post("/process", (c) =>
       },
       201,
     );
+  }),
+);
+
+// ── Onboarding sample inbox (W2) ─────────────────────────
+// Opt-in seed for the wedge-demo walkthrough. Clearable in one click
+// once the user has seen the loop. Idempotent on both ends.
+
+inboxExtraRouter.post("/sample/seed", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const result = await sampleInboxService.seedSampleInbox(db);
+    return c.json(result, 201);
+  }),
+);
+
+inboxExtraRouter.post("/sample/clear", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const result = await sampleInboxService.clearSampleInbox(db);
+    return c.json(result);
+  }),
+);
+
+inboxExtraRouter.get("/sample/exists", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    return c.json({ exists: await sampleInboxService.hasSampleTasks(db) });
   }),
 );

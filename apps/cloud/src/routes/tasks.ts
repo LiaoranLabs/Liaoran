@@ -1,3 +1,4 @@
+import type { Sandbox } from "@cloudflare/sandbox";
 import { zValidator } from "@hono/zod-validator";
 import {
   CreateTaskInput,
@@ -7,11 +8,19 @@ import {
 } from "@liaoran/shared";
 import { Hono } from "hono";
 import { broadcastToUser } from "../lib/broadcast";
+import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import * as agentService from "../services/agent";
 import * as liaoranService from "../services/liaoran";
 import * as taskService from "../services/task";
+import * as taskWorkflowService from "../services/task-workflow";
 
-export const tasksRouter = new Hono<{ Bindings: RouteEnv }>();
+type TasksEnv = RouteEnv & {
+  Sandbox: DurableObjectNamespace<Sandbox>;
+  liaoran_artifacts: R2Bucket;
+};
+
+export const tasksRouter = new Hono<{ Bindings: TasksEnv }>();
 
 tasksRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
@@ -113,6 +122,87 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
       task: row,
     });
     return c.json({ ok: true });
+  }),
+);
+
+// Ask the user's Liaoran agent to triage this task's GTD fields. The
+// run is a `gtd-task-triage` agent_task pointed at the original task —
+// no internal task row is created and the original's assigneeId stays
+// untouched. Mirrors apps/server's POST /tasks/:taskId/ask-ai.
+//
+// Tools gap: run-agent.mjs only registers a `shell` tool today, so the
+// triage will dispatch but won't actually mutate fields until the GTD
+// tool surface (tasks_list / task_view / task_update) lands. The DB
+// rows + status updates apps/web's UI relies on are wired now.
+tasksRouter.post("/:taskId/ask-ai", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    const task = await taskService.getTask(db, taskId);
+    if (!task) return c.json({ error: "Task not found" }, 404);
+
+    const NO_LIAORAN_MESSAGE =
+      "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";
+
+    const liaoranAgents = await agentService.listAgents(db, {
+      persona: "liaoran",
+    });
+    const liaoran = liaoranAgents[0];
+    if (!liaoran) {
+      return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
+    }
+    if (!liaoran.botConfig?.provider || !liaoran.botConfig?.model) {
+      return c.json(
+        {
+          error: `Your Liaoran agent (${liaoran.name}) has no provider/model bound. Open it in Settings to configure.`,
+          code: "unbound_liaoran",
+        },
+        400,
+      );
+    }
+
+    const result = await taskWorkflowService.queueLiaoranRun(db, {
+      kind: "gtd-task-triage",
+      targetTaskId: taskId,
+      agentId: liaoran.id,
+    });
+    if (!result.ok) {
+      return c.json(
+        {
+          error: result.message,
+          code: "dispatch_failed",
+          reason: result.reason,
+        },
+        500,
+      );
+    }
+
+    c.executionCtx.waitUntil(
+      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
+        agentTaskId: result.taskId,
+        prompt: `Triage task ${taskId}.`,
+        model: liaoran.botConfig.model,
+        systemPrompt: liaoran.botConfig.systemPrompt,
+      }),
+    );
+
+    return c.json(
+      {
+        taskId,
+        agentTaskId: result.taskId,
+        liaoranId: liaoran.id,
+        liaoranName: liaoran.name,
+      },
+      201,
+    );
+  }),
+);
+
+// List Liaoran runs launched against this task (kind="gtd-task-triage").
+tasksRouter.get("/:taskId/liaoran-runs", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const taskId = c.req.param("taskId");
+    const rows = await liaoranService.listLiaoranRunsForTask(db, taskId);
+    return c.json(rows);
   }),
 );
 

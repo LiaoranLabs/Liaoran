@@ -1,13 +1,33 @@
+import type { Sandbox } from "@cloudflare/sandbox";
 import { zValidator } from "@hono/zod-validator";
-import { CreateAgentInput, UpdateAgentInput } from "@liaoran/shared";
+import { CreateAgentInput, RunAgentInput, UpdateAgentInput } from "@liaoran/shared";
 import { Hono } from "hono";
+import { z } from "zod";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
+import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as logService from "../services/log";
+import {
+  abortActiveTasksForTask,
+  queueAgentTaskForTask,
+  requeueAgentTaskForChat,
+} from "../services/task-workflow";
+import * as transcriptService from "../services/transcript";
 
-export const agentsRouter = new Hono<{ Bindings: RouteEnv }>();
+// Agent run-trigger endpoints (/:agentId/run, /tasks/:agentTaskId/{stop,
+// chat-again,transcript}) need the Sandbox DO and R2 artifacts bucket
+// alongside the per-user DB that withAuthedUserDb already wires up.
+type AgentsEnv = RouteEnv & {
+  Sandbox: DurableObjectNamespace<Sandbox>;
+  liaoran_artifacts: R2Bucket;
+};
+
+export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
+
+const ChatAgainInput = z.object({ text: z.string().min(1).max(10_000) });
 
 // ── Personas (Record shape, mirrors apps/server's /agents/personas) ──
 
@@ -128,5 +148,185 @@ agentsRouter.delete("/:id", (c) =>
     });
 
     return c.json({ ok: true });
+  }),
+);
+
+// ── Run triggers ─────────────────────────────────────────
+//
+// Cloud equivalents of apps/server's /agents/:id/run and
+// /agents/tasks/:taskId/{stop,chat-again,transcript}. The server runs
+// agents in-process via runner.js; cloud dispatches via
+// ctx.waitUntil(executeRun(...)) — same pattern as routes/runs.ts.
+
+// Trigger agent on a task. Server's flow: load agent → verify
+// provider+model bound → check task exists/assigned → queueAgentTaskForTask
+// → dispatch via waitUntil. Cloud mirrors that, but defers the
+// assignee/status checks to queueAgentTaskForTask (which already runs
+// the same `assignee_mismatch`/`task_not_ready` validation).
+agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentId = c.req.param("agentId");
+    const input = c.req.valid("json");
+
+    const agent = await agentService.getAgent(db, agentId);
+    if (!agent) return c.json({ error: "Agent not found" }, 404);
+
+    const botConfig = agent.botConfig ?? {};
+    if (!botConfig.provider || !botConfig.model) {
+      return c.json(
+        {
+          error:
+            "Agent has no provider or model configured. Bind one in Settings.",
+        },
+        400,
+      );
+    }
+
+    const queued = await queueAgentTaskForTask(db, {
+      taskId: input.taskId,
+      agentId,
+    });
+    if (!queued.ok) {
+      const status =
+        queued.reason === "task_not_found" ||
+        queued.reason === "agent_not_found"
+          ? 404
+          : 400;
+      return c.json({ error: queued.message, reason: queued.reason }, status);
+    }
+
+    const agentTaskId = queued.taskId;
+    // RunAgentInput today is just { taskId }, but apps/web sometimes
+    // sends a prompt/text alongside it. Read those off the raw body to
+    // honor them without widening the shared schema.
+    const rawBody = (input as Record<string, unknown>) ?? {};
+    const prompt =
+      typeof rawBody.prompt === "string"
+        ? rawBody.prompt
+        : typeof rawBody.text === "string"
+          ? rawBody.text
+          : "Continue.";
+
+    c.executionCtx.waitUntil(
+      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
+        agentTaskId,
+        prompt,
+        model: botConfig.model,
+        systemPrompt: botConfig.systemPrompt,
+      }),
+    );
+
+    return c.json({ agentTaskId, status: "pending" }, 202);
+  }),
+);
+
+// Stop a running (or pending) agent task. Server force-fails the row
+// when the in-memory runner has already lost track of it; cloud has no
+// sandbox-stop primitive yet, so we just mark the row failed.
+agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
+
+    // TODO(sandbox-kill): cloud doesn't expose a sandbox.kill primitive
+    // for the run-${agentTaskId} Durable Object yet, so the in-flight
+    // `node /app/run-agent.mjs` may keep going until it finishes
+    // naturally and then no-ops on the already-failed row. Once the
+    // sandbox SDK exposes a stop/kill, wire it here.
+    if (agentTask.taskId) {
+      await abortActiveTasksForTask(db, {
+        taskId: agentTask.taskId,
+        error: "stopped by user",
+      });
+    } else {
+      await agentTaskService.failAgentTask(
+        db,
+        agentTaskId,
+        "stopped by user",
+      );
+    }
+
+    return c.json({ ok: true });
+  }),
+);
+
+// Continue a previous task-backed activity in-place. Same shape as
+// runs.ts /api/runs (resumeFromTaskId) but routed via the server's
+// /agents/tasks/:taskId/chat-again path for apps/web compat.
+agentsRouter.post(
+  "/tasks/:agentTaskId/chat-again",
+  zValidator("json", ChatAgainInput),
+  (c) =>
+    withAuthedUserDb(c, async (user, db) => {
+      const agentTaskId = c.req.param("agentTaskId");
+      const { text } = c.req.valid("json");
+
+      const priorRun = await agentTaskService.getAgentTask(db, agentTaskId);
+      if (!priorRun) return c.json({ error: "Agent task not found" }, 404);
+
+      const queued = await requeueAgentTaskForChat(db, { agentTaskId });
+      if (!queued.ok) {
+        const status =
+          queued.reason === "task_not_found" ||
+          queued.reason === "agent_not_found"
+            ? 404
+            : 400;
+        return c.json(
+          { error: queued.message, reason: queued.reason },
+          status,
+        );
+      }
+
+      const newId = queued.taskId;
+
+      // Replay the prior transcript so the next run resumes mid-thread.
+      // requeueAgentTaskForChat updates the same row in place, but the
+      // executeRun args carry resumeMessages explicitly — they aren't
+      // read from the DB row.
+      const resumeMessages = await transcriptService.readTranscript(
+        c.env.liaoran_artifacts,
+        user.id,
+        agentTaskId,
+      );
+
+      const agent = await agentService.getAgent(db, priorRun.agentId);
+      const botConfig = agent?.botConfig ?? {};
+
+      c.executionCtx.waitUntil(
+        executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
+          agentTaskId: newId,
+          prompt: text,
+          model: botConfig.model,
+          systemPrompt: botConfig.systemPrompt,
+          resumeMessages,
+        }),
+      );
+
+      return c.json({ agentTaskId: newId }, 202);
+    }),
+);
+
+// Read transcript + logs for an agent task. Duplicates the
+// /api/runs/:agentTaskId GET shape under the agents path so apps/web's
+// existing /agents/tasks/:taskId/transcript callers keep working.
+agentsRouter.get("/tasks/:agentTaskId/transcript", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
+
+    const transcript = await transcriptService.readTranscript(
+      c.env.liaoran_artifacts,
+      user.id,
+      agentTaskId,
+    );
+    const logs = await logService.readLogs(
+      c.env.liaoran_artifacts,
+      user.id,
+      agentTaskId,
+    );
+
+    return c.json({ agentTask, transcript, logs });
   }),
 );
