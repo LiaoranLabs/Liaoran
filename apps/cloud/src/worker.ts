@@ -54,6 +54,25 @@ app.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );
 
+// /ws stub: apps/web opens a WebSocket here for live updates (project
+// changes, comment broadcasts, agent log feed). We accept-and-hold so
+// the apps/web reconnect loop doesn't flood the console — no events
+// flow yet. Phase 4 wires real broadcasts through a ProjectRoom DO
+// with hibernation; until then this is a deliberate no-op.
+app.get("/ws", (c) => {
+  if (c.req.header("upgrade") !== "websocket") {
+    return c.text("Expected WebSocket upgrade", 426);
+  }
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+  server.accept();
+  // ignore inbound, never send outbound
+  server.addEventListener("message", () => {
+    /* intentional no-op */
+  });
+  return new Response(null, { status: 101, webSocket: client });
+});
+
 // Tiny browser-side launcher for OAuth flows. The state cookie BA sets
 // during sign-in/social must live in the same browser that gets
 // redirected back from GitHub, so the POST has to happen client-side.
