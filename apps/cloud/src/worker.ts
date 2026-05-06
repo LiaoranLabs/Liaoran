@@ -5,6 +5,7 @@ import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
 import { projectsRouter } from "./routes/projects";
+import { runsRouter } from "./routes/runs";
 import { tasksRouter } from "./routes/tasks";
 import { usersRouter } from "./routes/users";
 
@@ -91,6 +92,7 @@ document.getElementById('go').onclick = async () => {
 app.route("/api/users", usersRouter);
 app.route("/api/projects", projectsRouter);
 app.route("/api/tasks", tasksRouter);
+app.route("/api/runs", runsRouter);
 
 app.put("/artifacts/:key{.+}", async (c) => {
   const key = c.req.param("key");

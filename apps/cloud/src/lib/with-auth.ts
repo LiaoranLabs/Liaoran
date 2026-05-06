@@ -14,15 +14,17 @@ export type RouteEnv = D1ManagerEnv & {
   GITHUB_CLIENT_SECRET?: string;
 };
 
-export type RouteCtx = Context<{ Bindings: RouteEnv }>;
+export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{
+  Bindings: E;
+}>;
 
 // Resolves the session, ensures the user has a provisioned per-user
 // D1 (lazy-provisions on first protected request), and hands the
 // caller the authenticated user + a Drizzle client pointed at their
-// DB. The same helper used to wrap the spike's /tasks endpoints; now
-// shared by every /api/* route module.
-export async function withAuthedUserDb(
-  c: RouteCtx,
+// DB. Generic over the env subtype so route modules with extra
+// bindings (Sandbox, R2, etc.) can extend RouteEnv freely.
+export async function withAuthedUserDb<E extends RouteEnv>(
+  c: RouteCtx<E>,
   fn: (
     user: AuthedUser,
     db: Awaited<ReturnType<typeof getUserDb>>,

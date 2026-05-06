@@ -1,9 +1,9 @@
-// 2d.2 spike: prove pi-agent-core's Agent loop works inside the
-// CF Sandbox container. Wired against Ollama via pi-ai's OpenAI
-// completions provider (Ollama serves an OpenAI-compatible API at /v1).
+// 2e.1 — full run output: messages, events, token usage. The worker
+// captures stdout once when sandbox.exec completes and feeds the
+// payload into transcript + log + agent_task services.
 //
-// Out of scope (saved for 2d.3): tools, multi-turn steering, transcript
-// persistence, hooks emission.
+// Streaming variant comes in 2e.2; for now the worker waits for
+// completion and writes everything in one batch.
 
 import { Agent } from "@mariozechner/pi-agent-core";
 import { streamSimpleOpenAICompletions } from "@mariozechner/pi-ai";
@@ -26,7 +26,7 @@ const model = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 
-const eventTypes = [];
+const events = [];
 
 const agent = new Agent({
   initialState: {
@@ -35,12 +35,14 @@ const agent = new Agent({
     tools: [],
   },
   streamFn: streamSimpleOpenAICompletions,
-  // Ollama doesn't validate, but pi-ai still expects a non-empty key.
   getApiKey: async () => "ollama",
 });
 
 agent.subscribe((event) => {
-  eventTypes.push(event.type);
+  // Slim per-event payload — full event objects are huge and
+  // mostly redundant with the messages array. 2e.2 will choose
+  // exactly which fields to persist; for now type + timestamp.
+  events.push({ type: event.type, ts: Date.now() });
 });
 
 try {
@@ -51,26 +53,33 @@ try {
     JSON.stringify({
       ok: false,
       error: e instanceof Error ? e.message : String(e),
-      eventTypes,
+      events,
+      messages: agent.state.messages ?? [],
     }),
   );
   process.exit(1);
 }
 
-// Last assistant message's text content, joined.
 const messages = agent.state.messages;
-const last = messages[messages.length - 1];
-const text =
-  last?.content
-    ?.filter((c) => c.type === "text")
-    ?.map((c) => c.text)
-    ?.join("\n") ?? "";
+const usage = messages.reduce(
+  (acc, m) => {
+    if (m.role !== "assistant" || !m.usage) return acc;
+    acc.input += m.usage.input ?? 0;
+    acc.output += m.usage.output ?? 0;
+    acc.cacheRead += m.usage.cacheRead ?? 0;
+    acc.cost += m.usage.cost?.total ?? 0;
+    acc.turns += 1;
+    return acc;
+  },
+  { input: 0, output: 0, cacheRead: 0, cost: 0, turns: 0 },
+);
 
 console.log(
   JSON.stringify({
     ok: true,
-    eventTypes,
-    text,
-    messageCount: messages.length,
+    modelId: model.id,
+    messages,
+    events,
+    usage,
   }),
 );
