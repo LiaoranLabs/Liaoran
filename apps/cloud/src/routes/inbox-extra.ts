@@ -1,15 +1,108 @@
+import type { Sandbox } from "@cloudflare/sandbox";
+import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import * as schema from "../db/user/schema";
+import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import * as agentService from "../services/agent";
+import * as agentTaskService from "../services/agent-task";
 import * as liaoranService from "../services/liaoran";
 
-export const inboxExtraRouter = new Hono<{ Bindings: RouteEnv }>();
+type InboxEnv = RouteEnv & {
+  Sandbox: DurableObjectNamespace<Sandbox>;
+  liaoran_artifacts: R2Bucket;
+};
 
-// Mounted at /api/inbox.
-// apps/web hits GET /inbox/liaoran-runs to render the inbox banner —
-// returns the latest gtd-inbox run summary (or null).
+export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
+
+// GET /inbox/liaoran-runs — latest gtd-inbox run summary (or null).
 inboxExtraRouter.get("/liaoran-runs", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const run = await liaoranService.getLastLiaoranRunByKind(db, "gtd-inbox");
     return c.json(run ?? null);
+  }),
+);
+
+// POST /inbox/process — dispatch a taskless Liaoran inbox-triage run.
+// Concurrency-guarded: 409 if another gtd-inbox is pending or running.
+// Requires the user to have an agent with botConfig.persona === "liaoran"
+// and provider+model bound. Run-driver hardcodes the Ollama base URL to
+// host.docker.internal, so the local dev sandbox reaches the host's
+// Ollama regardless of what's stored in botConfig.ollamaBaseUrl.
+//
+// Tools gap: run-agent.mjs only registers a `shell` tool today. The
+// GTD tool surface (tasks_list / task_view / task_update) is part of
+// run-trigger plumbing and not yet ported. So this endpoint creates
+// the agent_task row and dispatches a run, but the run won't actually
+// triage anything until the tool surface lands. Apps/web's UI now
+// gets the row + status updates it expects.
+inboxExtraRouter.post("/process", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const inFlight = (await db
+      .select({ id: schema.agentTasks.id })
+      .from(schema.agentTasks)
+      .where(
+        and(
+          eq(schema.agentTasks.kind, "gtd-inbox"),
+          inArray(schema.agentTasks.status, ["pending", "running"]),
+        ),
+      )
+      .limit(1)) as Array<{ id: string }>;
+    if (inFlight.length > 0) {
+      return c.json(
+        {
+          error: "An inbox triage run is already in progress.",
+          code: "in_flight",
+        },
+        409,
+      );
+    }
+
+    const NO_LIAORAN_MESSAGE =
+      "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";
+
+    const liaoranAgents = await agentService.listAgents(db, {
+      persona: "liaoran",
+    });
+    const liaoran = liaoranAgents[0];
+    if (!liaoran) {
+      return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
+    }
+    if (!liaoran.botConfig?.provider || !liaoran.botConfig?.model) {
+      return c.json(
+        {
+          error: `Your Liaoran agent (${liaoran.name}) has no provider/model bound. Open it in Settings to configure.`,
+          code: "unbound_liaoran",
+        },
+        400,
+      );
+    }
+
+    const agentTask = await agentTaskService.createAgentTask(db, {
+      agentId: liaoran.id,
+      taskId: null,
+      kind: "gtd-inbox",
+    });
+    if (!agentTask) {
+      return c.json({ error: "createAgentTask: insert returned no row" }, 500);
+    }
+
+    c.executionCtx.waitUntil(
+      executeRun(c.env.Sandbox, c.env.liaoran_artifacts, db, user.id, {
+        agentTaskId: agentTask.id,
+        prompt: "Triage my inbox now.",
+        model: liaoran.botConfig.model,
+        systemPrompt: liaoran.botConfig.systemPrompt,
+      }),
+    );
+
+    return c.json(
+      {
+        agentTaskId: agentTask.id,
+        liaoranId: liaoran.id,
+        liaoranName: liaoran.name,
+      },
+      201,
+    );
   }),
 );
