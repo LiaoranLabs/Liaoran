@@ -1,19 +1,23 @@
-// 2e.1 — full run output: messages, events, token usage. The worker
-// captures stdout once when sandbox.exec completes and feeds the
-// payload into transcript + log + agent_task services.
+// 2e.1 → 2d.3 — pi-agent-core run inside the Sandbox container, now
+// with a shell tool. Execution stays inside the same container so the
+// sandbox itself is the isolation boundary; no callbacks back to the
+// worker for tool execution.
 //
-// Streaming variant comes in 2e.2; for now the worker waits for
-// completion and writes everything in one batch.
+// Out of scope: execute_code, web_fetch, file ops (later in 2d.3 or
+// when actually needed), tool-result streaming, multi-turn steering.
 
+import { execSync } from "node:child_process";
 import { Agent } from "@mariozechner/pi-agent-core";
 import { streamSimpleOpenAICompletions } from "@mariozechner/pi-ai";
+import { Type } from "@sinclair/typebox";
 
 const baseUrl =
   process.env.OLLAMA_BASE_URL ?? "http://host.docker.internal:11434";
 const modelId = process.env.MODEL ?? "qwen3.6:35b-a3b-nvfp4";
-const prompt = process.env.PROMPT ?? "Reply with one word.";
+const prompt = process.env.PROMPT ?? "List the files in /app.";
 const systemPrompt =
-  process.env.SYSTEM_PROMPT ?? "You are a test agent. Reply briefly.";
+  process.env.SYSTEM_PROMPT ??
+  "You are a test agent. You have a `shell` tool you can call to run commands. Use it when asked to inspect the system; otherwise reply directly.";
 
 const model = {
   id: modelId,
@@ -26,22 +30,62 @@ const model = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 
+// Minimal shell tool — no workspace resolution, no safety patterns
+// beyond what the sandbox container already provides. Stdout capped at
+// 32 KB so a runaway command can't blow the response.
+const shellTool = {
+  name: "shell",
+  label: "Run shell command",
+  description:
+    "Execute a shell command in the sandbox and return its stdout. Times out after 30s.",
+  parameters: Type.Object({
+    command: Type.String({ description: "Shell command to execute" }),
+  }),
+  execute: async (_toolCallId, { command }) => {
+    try {
+      const stdout = execSync(command, {
+        encoding: "utf-8",
+        timeout: 30_000,
+        maxBuffer: 32 * 1024,
+        shell: "/bin/bash",
+      });
+      return {
+        content: [{ type: "text", text: stdout || "(no output)" }],
+        details: { command, exitCode: 0 },
+      };
+    } catch (e) {
+      const stdout = typeof e?.stdout === "string" ? e.stdout : "";
+      const stderr = typeof e?.stderr === "string" ? e.stderr : "";
+      const message = e?.message ?? String(e);
+      return {
+        content: [
+          {
+            type: "text",
+            text: `command failed: ${message}\n--- stdout ---\n${stdout}\n--- stderr ---\n${stderr}`,
+          },
+        ],
+        details: {
+          command,
+          exitCode: typeof e?.status === "number" ? e.status : -1,
+        },
+      };
+    }
+  },
+};
+
 const events = [];
 
 const agent = new Agent({
   initialState: {
     systemPrompt,
     model,
-    tools: [],
+    tools: [shellTool],
   },
   streamFn: streamSimpleOpenAICompletions,
   getApiKey: async () => "ollama",
 });
 
 agent.subscribe((event) => {
-  // Slim per-event payload — full event objects are huge and
-  // mostly redundant with the messages array. 2e.2 will choose
-  // exactly which fields to persist; for now type + timestamp.
   events.push({ type: event.type, ts: Date.now() });
 });
 
