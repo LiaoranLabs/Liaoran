@@ -1,10 +1,22 @@
 import { zValidator } from "@hono/zod-validator";
 import { CreateProjectInput, UpdateProjectInput } from "@liaoran/shared";
 import { Hono } from "hono";
+import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
 
 export const projectsRouter = new Hono<{ Bindings: RouteEnv }>();
+
+const broadcastProjectChange = async (
+  env: RouteEnv,
+  userId: string,
+  projectId: string,
+) => {
+  await broadcastToUser(env.UserRoom, userId, {
+    type: "project.updated",
+    projectId,
+  });
+};
 
 projectsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
@@ -21,7 +33,7 @@ projectsRouter.get("/", (c) =>
 );
 
 projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     try {
       const { project, pmAgentId } = await projectService.createProject(db, {
@@ -33,6 +45,7 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
         isSequential: input.isSequential,
         isFocused: input.isFocused,
       });
+      await broadcastProjectChange(c.env, user.id, project.id);
       return c.json(
         { ...project, pmAgentId, role: "admin" as const },
         201,
@@ -58,7 +71,7 @@ projectsRouter.patch(
   "/:projectId",
   zValidator("json", UpdateProjectInput),
   (c) =>
-    withAuthedUserDb(c, async (_user, db) => {
+    withAuthedUserDb(c, async (user, db) => {
       const projectId = c.req.param("projectId");
       const input = c.req.valid("json");
       if (input.archived !== undefined) {
@@ -69,6 +82,7 @@ projectsRouter.patch(
         }
         const project = await projectService.getProject(db, projectId);
         if (!project) return c.json({ error: "Not found" }, 404);
+        await broadcastProjectChange(c.env, user.id, projectId);
         return c.json(project);
       }
       const updated = await projectService.updateProjectFields(db, projectId, {
@@ -82,13 +96,16 @@ projectsRouter.patch(
         isFocused: input.isFocused,
       });
       if (!updated) return c.json({ error: "Not found" }, 404);
+      await broadcastProjectChange(c.env, user.id, projectId);
       return c.json({ ...updated, role: "admin" as const });
     }),
 );
 
 projectsRouter.delete("/:projectId", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    await projectService.deleteProject(db, c.req.param("projectId"));
+  withAuthedUserDb(c, async (user, db) => {
+    const projectId = c.req.param("projectId");
+    await projectService.deleteProject(db, projectId);
+    await broadcastProjectChange(c.env, user.id, projectId);
     return c.json({ ok: true });
   }),
 );

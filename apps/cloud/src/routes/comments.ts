@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { CreateCommentInput, UpdateCommentInput } from "@liaoran/shared";
 import { Hono } from "hono";
+import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentTaskService from "../services/agent-task";
 import * as commentService from "../services/comment";
@@ -61,10 +62,14 @@ commentsRouter.post(
 
       await commentService.logCommentAction(db, taskId, user.id, comment.id);
 
-      // ws broadcast, hooks emission, and the wake-up-assigned-bot
-      // path from apps/server are intentionally deferred — they
-      // belong to the run-trigger plumbing that the cloud rebuild
-      // wires later. For now the comment is just persisted.
+      await broadcastToUser(c.env.UserRoom, user.id, {
+        type: "comment.created",
+        comment,
+      });
+
+      // hooks emission and the wake-up-assigned-bot path from
+      // apps/server are intentionally deferred — they belong to the
+      // run-trigger plumbing the cloud rebuild wires later.
 
       return c.json(comment, 201);
     }),

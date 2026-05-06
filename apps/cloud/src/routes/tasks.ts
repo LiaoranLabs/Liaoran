@@ -6,6 +6,7 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
+import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as taskService from "../services/task";
 
@@ -59,7 +60,7 @@ tasksRouter.post("/query", zValidator("json", TaskQueryInput), (c) =>
 );
 
 tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     const row = await taskService.createTask(db, {
       title: input.title,
@@ -79,6 +80,12 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
       parentTaskId: input.parentTaskId ?? null,
       assigneeId: input.assigneeId ?? null,
     });
+    if (row) {
+      await broadcastToUser(c.env.UserRoom, user.id, {
+        type: "task.updated",
+        task: row,
+      });
+    }
     return c.json(row, 201);
   }),
 );
@@ -92,18 +99,27 @@ tasksRouter.get("/:taskId", (c) =>
 );
 
 tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     const row = await taskService.updateTask(db, c.req.param("taskId"), input);
     if (!row) return c.json({ error: "Not found" }, 404);
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "task.updated",
+      task: row,
+    });
     return c.json(row);
   }),
 );
 
 tasksRouter.delete("/:taskId", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const result = await taskService.deleteTask(db, c.req.param("taskId"));
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    const result = await taskService.deleteTask(db, taskId);
     if (!result) return c.json({ error: "Not found" }, 404);
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "task.updated",
+      task: { id: taskId, ...result },
+    });
     return c.json({ ok: true, ...result });
   }),
 );

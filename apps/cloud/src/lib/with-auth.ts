@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { UnauthenticatedError, getAuthedUser } from "./auth";
 import type { AuthedUser } from "./auth-server";
+import type { UserRoom } from "../user-room";
 import { type D1ManagerEnv, getD1Manager } from "./d1-manager";
 import { provisionUser } from "./provision";
 import { UserNotProvisionedError, getUserDb } from "./user-db";
@@ -12,6 +13,7 @@ export type RouteEnv = D1ManagerEnv & {
   BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  UserRoom: DurableObjectNamespace<UserRoom>;
 };
 
 export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{
