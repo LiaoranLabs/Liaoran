@@ -32,6 +32,7 @@ runsRouter.post("/", (c) =>
         systemPrompt?: unknown;
         taskId?: unknown;
         kind?: unknown;
+        resumeFromTaskId?: unknown;
       }>()
       .catch(() => ({}) as Record<string, never>);
 
@@ -42,10 +43,29 @@ runsRouter.post("/", (c) =>
       );
     }
 
+    const resumeFromTaskId =
+      typeof body.resumeFromTaskId === "string" ? body.resumeFromTaskId : null;
+    let resumeMessages: unknown[] | undefined;
+    if (resumeFromTaskId) {
+      const prior = await agentTaskService.getAgentTask(db, resumeFromTaskId);
+      if (!prior) {
+        return c.json(
+          { error: `resumeFromTaskId ${resumeFromTaskId} not found` },
+          400,
+        );
+      }
+      resumeMessages = await transcriptService.readTranscript(
+        c.env.liaoran_artifacts,
+        user.id,
+        resumeFromTaskId,
+      );
+    }
+
     const agentTask = await agentTaskService.createAgentTask(db, {
       agentId: body.agentId,
       taskId: typeof body.taskId === "string" ? body.taskId : null,
       kind: typeof body.kind === "string" ? body.kind : "execution",
+      resumeFromTaskId,
     });
     if (!agentTask) {
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
@@ -60,6 +80,7 @@ runsRouter.post("/", (c) =>
           typeof body.systemPrompt === "string"
             ? body.systemPrompt
             : undefined,
+        resumeMessages,
       }),
     );
 

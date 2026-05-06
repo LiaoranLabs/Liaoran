@@ -79,11 +79,31 @@ const shellTool = {
 
 const events = [];
 
+// 2f resume: when RESUME_MESSAGES is set, load the prior transcript
+// into agent.state.messages before prompting. agent.prompt() appends a
+// new user message and runs from there, so the prior context flows in.
+//
+// Capped at env-var-friendly size by the worker; large transcripts
+// would fall back to a writeFile + RESUME_FILE pattern (not yet
+// needed).
+let resumeMessages = null;
+if (process.env.RESUME_MESSAGES) {
+  try {
+    resumeMessages = JSON.parse(process.env.RESUME_MESSAGES);
+  } catch (e) {
+    process.stdout.write(
+      `${JSON.stringify({ kind: "result", ok: false, error: `bad RESUME_MESSAGES: ${e instanceof Error ? e.message : String(e)}` })}\n`,
+    );
+    process.exit(1);
+  }
+}
+
 const agent = new Agent({
   initialState: {
     systemPrompt,
     model,
     tools: [shellTool],
+    messages: Array.isArray(resumeMessages) ? resumeMessages : [],
   },
   streamFn: streamSimpleOpenAICompletions,
   getApiKey: async () => "ollama",

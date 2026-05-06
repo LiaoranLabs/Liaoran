@@ -29,6 +29,14 @@ interface RunInput {
   prompt: string;
   model?: string;
   systemPrompt?: string;
+  /**
+   * Prior messages to pre-load into agent.state.messages before
+   * prompting. Supplied by the worker after reading the prior run's
+   * transcript from R2. JSON-encoded into the sandbox's RESUME_MESSAGES
+   * env var; capped at ~64KB by sandbox env limits — long transcripts
+   * would fall back to a writeFile pattern (not yet needed).
+   */
+  resumeMessages?: unknown[];
 }
 
 function extractTextSummary(messages: unknown[]): string | null {
@@ -101,14 +109,19 @@ export async function executeRun(
 
   let exec: Awaited<ReturnType<typeof sandbox.exec>>;
   try {
+    const env: Record<string, string> = {
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434",
+      MODEL: input.model ?? "qwen3.6:35b-a3b-nvfp4",
+      PROMPT: input.prompt,
+      SYSTEM_PROMPT:
+        input.systemPrompt ?? "You are a test agent. Reply briefly.",
+    };
+    if (input.resumeMessages?.length) {
+      env.RESUME_MESSAGES = JSON.stringify(input.resumeMessages);
+    }
+
     exec = await sandbox.exec("node /app/run-agent.mjs", {
-      env: {
-        OLLAMA_BASE_URL: "http://host.docker.internal:11434",
-        MODEL: input.model ?? "qwen3.6:35b-a3b-nvfp4",
-        PROMPT: input.prompt,
-        SYSTEM_PROMPT:
-          input.systemPrompt ?? "You are a test agent. Reply briefly.",
-      },
+      env,
       stream: true,
       onOutput: (streamName: "stdout" | "stderr", data: string) => {
         if (streamName !== "stdout") return;
