@@ -6,6 +6,7 @@ import { createAuth } from "./lib/auth-server";
 import { getD1Manager } from "./lib/d1-manager";
 import { provisionUser } from "./lib/provision";
 import { agentsRouter } from "./routes/agents";
+import { aiRouter } from "./routes/ai";
 import { commentsRouter } from "./routes/comments";
 import { inboxExtraRouter } from "./routes/inbox-extra";
 import { labelsRouter } from "./routes/labels";
@@ -139,6 +140,7 @@ document.getElementById('go').onclick = async () => {
 </script>`);
 });
 
+app.route("/api/ai", aiRouter);
 app.route("/api/users", usersRouter);
 app.route("/api/projects", projectsRouter);
 app.route("/api/tasks", tasksRouter);
