@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "build:web": "LIAORAN_SKIP_OBFUSCATION=1 pnpm --filter @liaoran/web build",
+    "deploy": "pnpm run build:web && wrangler deploy",
     "lint": "tsc --noEmit",
     "db:generate:control": "drizzle-kit generate --config drizzle.config.control.ts",
     "db:generate:user": "drizzle-kit generate --config drizzle.config.user.ts",

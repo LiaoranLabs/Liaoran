@@ -25,6 +25,7 @@ type Env = {
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
+  ASSETS: Fetcher;
   CF_ACCOUNT_ID: string;
   CF_API_TOKEN?: string;
   IS_DEV?: string;
@@ -215,5 +216,11 @@ app.get("/sandbox/echo", async (c) => {
     python: { stdout: py.stdout.trim(), exitCode: py.exitCode },
   });
 });
+
+// Fallback to apps/web's static bundle. wrangler.jsonc declares
+// run_worker_first=true with single-page-application not_found_handling,
+// so any non-API path lands here and gets served from ../web/dist
+// (or falls through to index.html for client-side routes).
+app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default app;
