@@ -2,7 +2,7 @@ import { Container } from "@cloudflare/containers";
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
-import * as schema from "./db/schema";
+import * as schema from "./db/user/schema";
 
 export { Sandbox } from "@cloudflare/sandbox";
 

@@ -1,62 +1,63 @@
 {
-	"$schema": "https://json.schemastore.org/wrangler.json",
-	"name": "liaoran-cloud",
-	"main": "src/worker.ts",
-	"compatibility_date": "2026-05-01",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
-	"containers": [
-		{
-			"class_name": "AgentContainer",
-			"image": "./Dockerfile",
-			"max_instances": 5,
-			"instance_type": "dev"
-		},
-		{
-			"class_name": "Sandbox",
-			"image": "./Dockerfile.sandbox",
-			"max_instances": 5,
-			"instance_type": "dev"
-		}
-	],
-	"durable_objects": {
-		"bindings": [
-			{
-				"class_name": "AgentContainer",
-				"name": "AGENT_CONTAINER"
-			},
-			{
-				"class_name": "Sandbox",
-				"name": "Sandbox"
-			}
-		]
-	},
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": [
-				"AgentContainer"
-			]
-		},
-		{
-			"tag": "v2",
-			"new_sqlite_classes": [
-				"Sandbox"
-			]
-		}
-	],
-	"d1_databases": [
-		{
-			"binding": "liaoran_test",
-			"database_name": "liaoran-test",
-			"database_id": "d34a2b5e-9b89-4e10-a79d-3446a69c0e67"
-		}
-	],
-	"r2_buckets": [
-		{
-			"bucket_name": "liaoran-artifacts",
-			"binding": "liaoran_artifacts"
-		}
-	]
+    "$schema": "https://json.schemastore.org/wrangler.json",
+    "name": "liaoran-cloud",
+    "main": "src/worker.ts",
+    "compatibility_date": "2026-05-01",
+    "compatibility_flags": ["nodejs_compat"],
+    "containers": [
+        {
+            "class_name": "AgentContainer",
+            "image": "./Dockerfile",
+            "max_instances": 5,
+            "instance_type": "dev"
+        },
+        {
+            "class_name": "Sandbox",
+            "image": "./Dockerfile.sandbox",
+            "max_instances": 5,
+            "instance_type": "dev"
+        }
+    ],
+    "durable_objects": {
+        "bindings": [
+            {
+                "class_name": "AgentContainer",
+                "name": "AGENT_CONTAINER"
+            },
+            {
+                "class_name": "Sandbox",
+                "name": "Sandbox"
+            }
+        ]
+    },
+    "migrations": [
+        {
+            "tag": "v1",
+            "new_sqlite_classes": ["AgentContainer"]
+        },
+        {
+            "tag": "v2",
+            "new_sqlite_classes": ["Sandbox"]
+        }
+    ],
+    "d1_databases": [
+        {
+            "binding": "liaoran_test",
+            "database_name": "liaoran-test",
+            "database_id": "d34a2b5e-9b89-4e10-a79d-3446a69c0e67",
+            "migrations_dir": "./migrations/user"
+        },
+        {
+            "binding": "liaoran_control",
+            "database_name": "liaoran-control",
+            "database_id": "2eb4466f-d8e2-4a81-827d-bf4f84c144f4",
+            "migrations_dir": "./migrations/control"
+        }
+    ],
+    "r2_buckets": [
+        {
+            "bucket_name": "liaoran-artifacts",
+            "binding": "liaoran_artifacts"
+        }
+    ]
 }
