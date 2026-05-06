@@ -12,6 +12,12 @@
 			"image": "./Dockerfile",
 			"max_instances": 5,
 			"instance_type": "dev"
+		},
+		{
+			"class_name": "Sandbox",
+			"image": "./Dockerfile.sandbox",
+			"max_instances": 5,
+			"instance_type": "dev"
 		}
 	],
 	"durable_objects": {
@@ -19,6 +25,10 @@
 			{
 				"class_name": "AgentContainer",
 				"name": "AGENT_CONTAINER"
+			},
+			{
+				"class_name": "Sandbox",
+				"name": "Sandbox"
 			}
 		]
 	},
@@ -27,6 +37,12 @@
 			"tag": "v1",
 			"new_sqlite_classes": [
 				"AgentContainer"
+			]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": [
+				"Sandbox"
 			]
 		}
 	],

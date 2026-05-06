@@ -1,7 +1,10 @@
 import { Container } from "@cloudflare/containers";
+import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import * as schema from "./db/schema";
+
+export { Sandbox } from "@cloudflare/sandbox";
 
 export class AgentContainer extends Container {
   defaultPort = 8080;
@@ -10,6 +13,7 @@ export class AgentContainer extends Container {
 
 type Env = {
   AGENT_CONTAINER: DurableObjectNamespace<AgentContainer>;
+  Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_test: D1Database;
   liaoran_artifacts: R2Bucket;
 };
@@ -69,6 +73,17 @@ app.get("/artifacts/:key{.+}", async (c) => {
         obj.httpMetadata?.contentType ?? "application/octet-stream",
       "x-r2-etag": obj.etag,
     },
+  });
+});
+
+app.get("/sandbox/echo", async (c) => {
+  const sandbox = getSandbox(c.env.Sandbox, "spike-session");
+  const sh = await sandbox.exec("echo hello from sandbox");
+  const py = await sandbox.exec('python3 -c "print(40 + 2)"');
+  return c.json({
+    ok: sh.success && py.success,
+    shell: { stdout: sh.stdout.trim(), exitCode: sh.exitCode },
+    python: { stdout: py.stdout.trim(), exitCode: py.exitCode },
   });
 });
 

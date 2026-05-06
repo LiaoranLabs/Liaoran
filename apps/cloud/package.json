@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@cloudflare/containers": "^0.0.20",
+    "@cloudflare/sandbox": "^0.9.3",
     "@liaoran/shared": "workspace:*",
     "drizzle-orm": "^0.41.0",
     "hono": "^4.7.0"
