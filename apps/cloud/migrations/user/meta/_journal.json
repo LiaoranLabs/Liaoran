@@ -15,6 +15,13 @@
       "when": 1778070165544,
       "tag": "0001_absurd_overlord",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1778072399268,
+      "tag": "0002_equal_star_brand",
+      "breakpoints": true
     }
   ]
 }

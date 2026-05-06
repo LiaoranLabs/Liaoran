@@ -287,6 +287,21 @@ export const liaoranRunDismissals = sqliteTable(
   (table) => [primaryKey({ columns: [table.userId, table.runId] })],
 );
 
+// === User preferences (per-user K/V) ===
+//
+// In apps/server, "users" lived in the same DB and we hung GTD-extra
+// columns on the users table directly (onboardingCompletedAt,
+// lastReviewedAt, etc.). Per-user-D1 has no users table — the user
+// identity lives in the control DB. Lightweight per-user prefs (the
+// onboarding completion flag, "last reviewed at" stamps, dev resets)
+// land in this opaque K/V table so we don't have to round-trip the
+// control DB for every flag flip.
+export const userPreferences = sqliteTable("user_preferences", {
+  key: text("key").primaryKey(),
+  value: text("value"),
+  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+});
+
 // === Agents (per-user dedicated table) ===
 //
 // apps/server stored agents as users rows with isBot=1 and a botConfig

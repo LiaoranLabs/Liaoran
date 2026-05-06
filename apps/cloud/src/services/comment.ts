@@ -1,17 +1,14 @@
 /**
  * Comment service — DB operations for comment CRUD in the per-user D1.
  *
- * Cloud rebuild port of apps/server/src/services/comment.ts. Stage 1
- * scope: CRUD only. Notable differences from apps/server:
- *   - The `users` table lives in the CONTROL DB, not this per-user DB,
- *     so listComments drops the LEFT JOIN that produces the author
- *     block. apps/web (or a later plumbing pass) resolves user info
- *     separately. Returns the raw comment row with userId only.
- *   - No FK to users.id from comments.userId — it's a plain text
- *     column in the cloud schema.
- *   - Skipped: ws broadcastToProject, hooks emission, and the
- *     comment-triggered agent-run queueing (task-workflow.ts) — those
- *     come back when the run-trigger pattern is wired in.
+ * Cloud rebuild port of apps/server/src/services/comment.ts. The
+ * `users` table doesn't live in the per-user DB (it's in the control
+ * plane), so:
+ *   - listComments drops the LEFT JOIN on users.{name,avatarUrl,isBot};
+ *     callers enrich author info from the control DB.
+ *   - getUserBotStatus / getUserNameAndBotStatus look up the agents
+ *     table instead (the cloud rebuild moved bot users into agents).
+ *   - There is no comments.userId → users.id FK; userId is plain text.
  */
 import { and, asc, eq, gt } from "drizzle-orm";
 import * as schema from "../db/user/schema";
@@ -79,6 +76,27 @@ export async function getTaskMembersForNotification(db: Db, taskId: string) {
     .where(eq(schema.taskMembers.taskId, taskId));
 }
 
+/**
+ * Apps/server resolved isBot via users.isBot. In cloud, "bot users"
+ * live in the agents table — if a row exists there for this id it's
+ * a bot, otherwise it isn't. Returns the same shape the legacy caller
+ * expected so callers don't have to branch on schema.
+ */
+export async function getUserBotStatus(db: Db, userId: string) {
+  const [agent] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(eq(schema.agents.id, userId))
+    .limit(1);
+  return agent ? { isBot: 1 as const } : { isBot: 0 as const };
+}
+
+export async function getProjectPmAgent(db: Db, projectId: string) {
+  const { getProjectPmAgentId } = await import("./project");
+  const pmAgentId = await getProjectPmAgentId(db, projectId);
+  return pmAgentId ? { pmAgentId } : null;
+}
+
 export async function getCommentByAuthor(
   db: Db,
   commentId: string,
@@ -133,4 +151,21 @@ export async function getNewCommentsAfter(
         gt(schema.comments.createdAt, after),
       ),
     );
+}
+
+/**
+ * Apps/server returned `{ name, isBot }` from a single users row. In
+ * cloud, agents have a name + are inherently bots; non-agent userIds
+ * resolve to null name (caller fetches from control DB) + isBot=0.
+ */
+export async function getUserNameAndBotStatus(db: Db, userId: string) {
+  const [agent] = await db
+    .select({ name: schema.agents.name })
+    .from(schema.agents)
+    .where(eq(schema.agents.id, userId))
+    .limit(1);
+  if (agent) return { name: agent.name, isBot: 1 as const };
+  // Non-agent (i.e., the human user). Name lives in the control DB;
+  // callers that need it must look it up there.
+  return { name: null, isBot: 0 as const };
 }

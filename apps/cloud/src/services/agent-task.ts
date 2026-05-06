@@ -25,6 +25,7 @@ import {
 import { isTasklessLiaoranRun } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { getAgent } from "./agent";
+import { syncParentTaskStatus } from "./task-workflow";
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
@@ -627,9 +628,7 @@ export async function markCardDone(
     .where(eq(schema.tasks.id, taskId));
 
   if (parentCardId) {
-    // TODO(phase-2-port-task-workflow): syncParentTaskStatus from
-    // ./task-workflow hasn't been ported yet.
-    // await syncParentTaskStatus(db, parentCardId);
+    await syncParentTaskStatus(db, parentCardId);
   }
 
   return true;
@@ -668,9 +667,7 @@ export async function resetCardToReady(
     .where(eq(schema.tasks.id, taskId));
 
   if (parentCardId) {
-    // TODO(phase-2-port-task-workflow): syncParentTaskStatus from
-    // ./task-workflow hasn't been ported yet.
-    // await syncParentTaskStatus(db, parentCardId);
+    await syncParentTaskStatus(db, parentCardId);
   }
 
   return true;
