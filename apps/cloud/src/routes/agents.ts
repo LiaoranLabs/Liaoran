@@ -51,15 +51,50 @@ agentsRouter.get("/personas", (c) =>
 //   GET /agents/tasks?agentId=...
 //   GET /agents/tasks/:agentTaskId
 agentsRouter.get("/tasks", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.query("taskId") ?? undefined;
     const agentId = c.req.query("agentId") ?? undefined;
     const status = c.req.query("status") ?? undefined;
-    const rows = await agentTaskService.listAgentTasks(db, {
-      taskId,
-      agentId,
+    const includeTotal = c.req.query("includeTotal") === "1";
+    const limit = Math.min(
+      Math.max(Number.parseInt(c.req.query("limit") ?? "20", 10) || 20, 1),
+      100,
+    );
+    const offset = Math.max(
+      Number.parseInt(c.req.query("offset") ?? "0", 10) || 0,
+      0,
+    );
+
+    if (taskId) {
+      return c.json(await agentService.listTasksForCard(db, taskId, status));
+    }
+
+    if (agentId) {
+      const rows = await agentService.listTasksForAgent(db, agentId, {
+        status,
+        limit,
+        offset,
+      });
+      if (includeTotal) {
+        const total = await agentService.countTasksForAgent(
+          db,
+          agentId,
+          status,
+        );
+        return c.json({ rows, total });
+      }
+      return c.json(rows);
+    }
+
+    const accessibleIds = await agentService.listAccessibleAgentIds(
+      db,
+      user.id,
+    );
+    const rows = await agentService.listTasksForAgentIds(
+      db,
+      accessibleIds,
       status,
-    });
+    );
     return c.json(rows);
   }),
 );
