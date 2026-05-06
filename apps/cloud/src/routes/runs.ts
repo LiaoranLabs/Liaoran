@@ -5,10 +5,15 @@ import * as agentTaskService from "../services/agent-task";
 import * as logService from "../services/log";
 import * as transcriptService from "../services/transcript";
 
-// 2e.1 dispatch: sync HTTP-triggered run. Worker creates an agent_task,
-// spawns the Sandbox container, captures stdout in one batch, persists
-// transcript + logs to R2, marks the agent_task done. No queue, no DO,
-// no streaming yet — those come in 2e.2/2e.3.
+// 2e.2 — streaming run lifecycle. Worker creates an agent_task,
+// spawns the Sandbox container, forwards each stdout line as an SSE
+// event to the client, persists transcript + log to R2 + completes the
+// agent_task on the final result line.
+//
+// Sandbox emits NDJSON: one `{kind:"event", type, ts}` per lifecycle
+// event, then a final `{kind:"result", ...}` carrying the full
+// transcript + usage. Worker forwards everything verbatim as SSE
+// `data: <json>` frames, plus a synthetic `event: done` at the end.
 
 type RunsEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
@@ -17,7 +22,8 @@ type RunsEnv = RouteEnv & {
 
 export const runsRouter = new Hono<{ Bindings: RunsEnv }>();
 
-interface RunOutput {
+interface RunResult {
+  kind: "result";
   ok: boolean;
   modelId?: string;
   messages?: unknown[];
@@ -33,7 +39,6 @@ interface RunOutput {
 }
 
 function extractTextSummary(messages: unknown[]): string | null {
-  // Last assistant text content, joined.
   const last = messages
     .slice()
     .reverse()
@@ -88,117 +93,152 @@ runsRouter.post("/", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    // Sandbox IDs are capped at 63 chars; agent_task.id is a uuid (36)
-    // which is unique enough on its own.
     const sandbox = getSandbox(c.env.Sandbox, `run-${agentTask.id}`);
+    const r2 = c.env.liaoran_artifacts;
+    const userId = user.id;
+    const agentTaskId = agentTask.id;
 
-    let exec: Awaited<ReturnType<typeof sandbox.exec>>;
-    try {
-      exec = await sandbox.exec("node /app/run-agent.mjs", {
-        env: {
-          OLLAMA_BASE_URL: "http://host.docker.internal:11434",
-          MODEL:
-            typeof body.model === "string"
-              ? body.model
-              : "qwen3.6:35b-a3b-nvfp4",
-          PROMPT: body.prompt,
-          SYSTEM_PROMPT:
-            typeof body.systemPrompt === "string"
-              ? body.systemPrompt
-              : "You are a test agent. Reply briefly.",
-        },
-      });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      await agentTaskService.failAgentTask(db, agentTask.id, `sandbox: ${msg}`);
-      return c.json(
-        { error: `sandbox spawn failed: ${msg}`, agentTaskId: agentTask.id },
-        500,
-      );
-    }
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        const sse = (frame: string) => controller.enqueue(encoder.encode(frame));
+        sse(`data: {"kind":"start","agentTaskId":${JSON.stringify(agentTaskId)}}\n\n`);
 
-    if (!exec.success || exec.exitCode !== 0) {
-      await agentTaskService.failAgentTask(
-        db,
-        agentTask.id,
-        `exit ${exec.exitCode}: ${exec.stderr.trim().slice(0, 500)}`,
-      );
-      return c.json(
-        {
-          error: "sandbox exited non-zero",
-          exitCode: exec.exitCode,
-          stderr: exec.stderr,
-          agentTaskId: agentTask.id,
-        },
-        500,
-      );
-    }
+        // Line-buffer stdout — chunks may not align on newline.
+        let buf = "";
+        let result: RunResult | null = null as RunResult | null;
+        const onLine = (line: string) => {
+          if (!line) return;
+          // Forward verbatim as one SSE data frame.
+          sse(`data: ${line}\n\n`);
+          try {
+            const parsed = JSON.parse(line);
+            if (parsed && parsed.kind === "result") {
+              result = parsed as RunResult;
+            }
+          } catch {
+            // non-JSON line, already forwarded; ignore for parsing
+          }
+        };
+        const drainBuffer = () => {
+          let nl: number;
+          // biome-ignore lint/suspicious/noAssignInExpressions: classic line splitter
+          while ((nl = buf.indexOf("\n")) !== -1) {
+            const line = buf.slice(0, nl).trim();
+            buf = buf.slice(nl + 1);
+            onLine(line);
+          }
+        };
 
-    let parsed: RunOutput;
-    try {
-      parsed = JSON.parse(exec.stdout) as RunOutput;
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      await agentTaskService.failAgentTask(
-        db,
-        agentTask.id,
-        `bad sandbox stdout: ${msg}`,
-      );
-      return c.json(
-        { error: "sandbox stdout not JSON", stdout: exec.stdout, agentTaskId: agentTask.id },
-        500,
-      );
-    }
+        try {
+          const exec = await sandbox.exec("node /app/run-agent.mjs", {
+            env: {
+              OLLAMA_BASE_URL: "http://host.docker.internal:11434",
+              MODEL:
+                typeof body.model === "string"
+                  ? body.model
+                  : "qwen3.6:35b-a3b-nvfp4",
+              PROMPT: body.prompt as string,
+              SYSTEM_PROMPT:
+                typeof body.systemPrompt === "string"
+                  ? body.systemPrompt
+                  : "You are a test agent. Reply briefly.",
+            },
+            stream: true,
+            onOutput: (
+              streamName: "stdout" | "stderr",
+              data: string,
+            ) => {
+              if (streamName !== "stdout") return;
+              buf += data;
+              drainBuffer();
+            },
+          });
+          if (buf.trim()) onLine(buf.trim());
 
-    if (!parsed.ok) {
-      await agentTaskService.failAgentTask(
-        db,
-        agentTask.id,
-        parsed.error ?? "agent reported failure",
-      );
-      return c.json(
-        { error: parsed.error ?? "agent failed", agentTaskId: agentTask.id },
-        500,
-      );
-    }
+          if (!exec.success || exec.exitCode !== 0) {
+            const stderr = exec.stderr.trim().slice(0, 500);
+            await agentTaskService.failAgentTask(
+              db,
+              agentTaskId,
+              `exit ${exec.exitCode}: ${stderr}`,
+            );
+            sse(
+              `event: done\ndata: ${JSON.stringify({ ok: false, agentTaskId, exitCode: exec.exitCode, stderr })}\n\n`,
+            );
+            controller.close();
+            return;
+          }
 
-    if (parsed.messages?.length) {
-      await transcriptService.appendTranscript(
-        c.env.liaoran_artifacts,
-        user.id,
-        agentTask.id,
-        parsed.messages,
-      );
-    }
-    if (parsed.events?.length) {
-      await logService.appendLog(
-        c.env.liaoran_artifacts,
-        user.id,
-        agentTask.id,
-        parsed.events,
-      );
-    }
+          if (!result || !result.ok) {
+            await agentTaskService.failAgentTask(
+              db,
+              agentTaskId,
+              result?.error ?? "agent reported failure",
+            );
+            sse(
+              `event: done\ndata: ${JSON.stringify({ ok: false, agentTaskId, error: result?.error ?? "agent reported failure" })}\n\n`,
+            );
+            controller.close();
+            return;
+          }
 
-    const summary = parsed.messages
-      ? extractTextSummary(parsed.messages)
-      : null;
-    await agentTaskService.completeAgentTask(db, agentTask.id, {
-      summary: summary ?? undefined,
-      totalInputTokens: parsed.usage?.input ?? 0,
-      totalOutputTokens: parsed.usage?.output ?? 0,
-      totalCacheReadTokens: parsed.usage?.cacheRead ?? 0,
-      totalCost: parsed.usage?.cost ?? 0,
-      turnCount: parsed.usage?.turns ?? 0,
-      modelId: parsed.modelId,
+          if (result.messages?.length) {
+            await transcriptService.appendTranscript(
+              r2,
+              userId,
+              agentTaskId,
+              result.messages,
+            );
+          }
+          if (result.events?.length) {
+            await logService.appendLog(r2, userId, agentTaskId, result.events);
+          }
+          const summary = result.messages
+            ? extractTextSummary(result.messages)
+            : null;
+          await agentTaskService.completeAgentTask(db, agentTaskId, {
+            summary: summary ?? undefined,
+            totalInputTokens: result.usage?.input ?? 0,
+            totalOutputTokens: result.usage?.output ?? 0,
+            totalCacheReadTokens: result.usage?.cacheRead ?? 0,
+            totalCost: result.usage?.cost ?? 0,
+            turnCount: result.usage?.turns ?? 0,
+            modelId: result.modelId,
+          });
+
+          sse(
+            `event: done\ndata: ${JSON.stringify({
+              ok: true,
+              agentTaskId,
+              summary,
+              usage: result.usage,
+              messageCount: result.messages?.length ?? 0,
+              eventCount: result.events?.length ?? 0,
+            })}\n\n`,
+          );
+          controller.close();
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          await agentTaskService.failAgentTask(
+            db,
+            agentTaskId,
+            `sandbox error: ${msg}`,
+          );
+          sse(
+            `event: done\ndata: ${JSON.stringify({ ok: false, agentTaskId, error: msg })}\n\n`,
+          );
+          controller.close();
+        }
+      },
     });
 
-    return c.json({
-      ok: true,
-      agentTaskId: agentTask.id,
-      summary,
-      usage: parsed.usage,
-      messageCount: parsed.messages?.length ?? 0,
-      eventCount: parsed.events?.length ?? 0,
+    return new Response(stream, {
+      headers: {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        "x-accel-buffering": "no",
+      },
     });
   }),
 );

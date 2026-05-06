@@ -1,10 +1,11 @@
-// 2e.1 → 2d.3 — pi-agent-core run inside the Sandbox container, now
-// with a shell tool. Execution stays inside the same container so the
-// sandbox itself is the isolation boundary; no callbacks back to the
-// worker for tool execution.
+// 2e.2 — streaming output. One NDJSON line per lifecycle event, then
+// a final `{kind:"result", ...}` line carrying the full transcript +
+// usage for the worker to persist. The worker reads stdout via the
+// sandbox SDK's onStdout callback and forwards each line as an SSE
+// event to the client.
 //
-// Out of scope: execute_code, web_fetch, file ops (later in 2d.3 or
-// when actually needed), tool-result streaming, multi-turn steering.
+// Out of scope (later): execute_code, web_fetch, file ops, multi-turn
+// steering, tool-result streaming subevents.
 
 import { execSync } from "node:child_process";
 import { Agent } from "@mariozechner/pi-agent-core";
@@ -30,9 +31,12 @@ const model = {
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 
-// Minimal shell tool — no workspace resolution, no safety patterns
-// beyond what the sandbox container already provides. Stdout capped at
-// 32 KB so a runaway command can't blow the response.
+// One JSON object per line; `kind` discriminates between lifecycle
+// events and the final result.
+function emit(payload) {
+  process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
 const shellTool = {
   name: "shell",
   label: "Run shell command",
@@ -86,21 +90,22 @@ const agent = new Agent({
 });
 
 agent.subscribe((event) => {
-  events.push({ type: event.type, ts: Date.now() });
+  const slim = { kind: "event", type: event.type, ts: Date.now() };
+  events.push(slim);
+  emit(slim);
 });
 
 try {
   await agent.prompt(prompt);
   await agent.waitForIdle();
 } catch (e) {
-  console.log(
-    JSON.stringify({
-      ok: false,
-      error: e instanceof Error ? e.message : String(e),
-      events,
-      messages: agent.state.messages ?? [],
-    }),
-  );
+  emit({
+    kind: "result",
+    ok: false,
+    error: e instanceof Error ? e.message : String(e),
+    events,
+    messages: agent.state.messages ?? [],
+  });
   process.exit(1);
 }
 
@@ -118,12 +123,11 @@ const usage = messages.reduce(
   { input: 0, output: 0, cacheRead: 0, cost: 0, turns: 0 },
 );
 
-console.log(
-  JSON.stringify({
-    ok: true,
-    modelId: model.id,
-    messages,
-    events,
-    usage,
-  }),
-);
+emit({
+  kind: "result",
+  ok: true,
+  modelId: model.id,
+  messages,
+  events,
+  usage,
+});
