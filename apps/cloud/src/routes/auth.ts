@@ -10,6 +10,24 @@ import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 
+// Tells the unauthenticated login page which auth modes the server
+// actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
+// in auth-server.ts), so the client uses this to swap between the
+// display-name dev form and the GitHub OAuth button — instead of the
+// previous import.meta.env.DEV check, which was wrong whenever wrangler
+// served a prod-built apps/web bundle from /dist.
+//
+// Must come BEFORE the /api/auth/* catch-all that hands the request
+// off to Better-Auth, otherwise BA returns 404 for anything it doesn't
+// own.
+authRouter.get("/api/auth-modes", (c) =>
+  c.json({
+    emailAndPassword: c.env.IS_DEV === "1",
+    socialProviders:
+      c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET ? ["github"] : [],
+  }),
+);
+
 authRouter.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );

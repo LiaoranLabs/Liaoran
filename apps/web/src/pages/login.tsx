@@ -4,20 +4,16 @@ import { signIn, signUp } from "@/lib/auth";
 import { getPostAuthDestination } from "@/lib/auth-redirect";
 import { useI18n } from "@/lib/i18n";
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
-// Vite injects DEV at build time (true under `vite dev`, false under
-// `vite build`). The two paths are mutually exclusive: dev shows only
-// the display-name form (GitHub OAuth callback isn't registered for
-// localhost, so the button would always fail); prod shows only GitHub
-// (email+password is also disabled server-side via env.IS_DEV in
-// auth-server.ts). Inline cast because tsconfig.app.json doesn't
-// include vite/client in its types array.
-const SHOW_DEV_LOGIN =
-  (import.meta as { env?: { DEV?: boolean } }).env?.DEV ?? false;
+
+interface AuthModes {
+  emailAndPassword: boolean;
+  socialProviders: string[];
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -26,6 +22,27 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Server-reported auth surface. The dev display-name form requires
+  // emailAndPassword; the GitHub button requires "github" in
+  // socialProviders. Both are gated server-side (auth-server.ts) so this
+  // mirrors what the API will actually accept — works correctly even when
+  // wrangler dev serves a prod-built apps/web bundle.
+  const [modes, setModes] = useState<AuthModes | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth-modes", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: AuthModes | null) => {
+        if (!cancelled) setModes(data);
+      })
+      .catch(() => {
+        if (!cancelled) setModes({ emailAndPassword: false, socialProviders: [] });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -98,7 +115,11 @@ export default function LoginPage() {
           </div>
         )}
 
-        {SHOW_DEV_LOGIN ? (
+        {modes === null ? (
+          <div className="flex justify-center py-4 text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+          </div>
+        ) : modes.emailAndPassword ? (
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             <Input
               id="username"
@@ -128,7 +149,7 @@ export default function LoginPage() {
               {t("login.devModeHint")}
             </p>
           </form>
-        ) : (
+        ) : modes.socialProviders.includes("github") ? (
           <Button
             type="button"
             onClick={handleGithub}
@@ -138,6 +159,10 @@ export default function LoginPage() {
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
             {t("login.continueWithGithub")}
           </Button>
+        ) : (
+          <p className="text-center text-sm text-muted-foreground">
+            {t("login.failed")}
+          </p>
         )}
       </div>
     </div>
