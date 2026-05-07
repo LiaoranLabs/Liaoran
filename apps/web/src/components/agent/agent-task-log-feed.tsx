@@ -96,7 +96,7 @@ function ToolCallBlock({
     <div className="mt-2">
       <button
         type="button"
-        className={`flex w-full items-start gap-2 text-left ${
+        className={`flex w-full items-start gap-2 border-l-2 border-transparent pl-3 text-left ${
           hasDetails ? "cursor-pointer" : "cursor-default"
         }`}
         onClick={() => {
