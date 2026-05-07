@@ -27,7 +27,11 @@ export function useAgentTaskChat(agentTaskId: string | null | undefined) {
 
   const chat = useAgentChat({
     agent,
-    getInitialMessages: null,
+    // Default fetch hits /agents/<slug>/<name>/get-messages, which Think
+    // auto-serves from DO sqlite. Required for opening a finished run —
+    // without the fetch the messages array stays empty until a fresh
+    // chunk arrives, which never happens for a completed turn.
+    // (Downy passes `null` here because it observes runs live.)
     // High-fan-out tool turns can blow past React's per-fiber update
     // depth without throttling. 100ms matches Downy's main chat tuning.
     experimental_throttle: 100,

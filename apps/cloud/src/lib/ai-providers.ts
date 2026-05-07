@@ -133,11 +133,14 @@ const providers: ProviderDef[] = [
         "ollama",
         "http://localhost:11434",
       );
-      // Ollama exposes an OpenAI-compatible /v1 surface.
+      // Ollama exposes an OpenAI-compatible chat-completions surface.
+      // `.chat()` keeps the SDK on /v1/chat/completions; calling the
+      // provider as a function defaults to the Responses API, which
+      // emits `item_reference` items the Ollama shim can't parse.
       return createOpenAI({
         baseURL: `${baseUrl}/v1`,
         apiKey: "ollama",
-      })(modelId);
+      }).chat(modelId);
     },
   },
   {
@@ -172,7 +175,10 @@ const providers: ProviderDef[] = [
         .map((m) => ({ id: m.id, name: m.id }));
     },
     resolveModel: async (modelId, settings) => {
-      return createOpenAI({ apiKey: storedApiKey(settings, "openai") })(
+      // Default to chat-completions for portability. To use the
+      // Responses API (with reasoning content + tool-call store),
+      // swap `.chat()` for `.responses()` on this provider only.
+      return createOpenAI({ apiKey: storedApiKey(settings, "openai") }).chat(
         modelId,
       );
     },
