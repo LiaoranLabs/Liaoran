@@ -449,11 +449,11 @@ export function Sidebar() {
                 <p className="px-2 py-1 text-xs text-muted-foreground">—</p>
               ) : (
                 agents.map((agent) => {
-                  const active = pathname === `/agents/${agent.id}`;
+                  const active = pathname === `/agent/${agent.id}`;
                   return (
                     <Link
                       key={agent.id}
-                      to={`/agents/${agent.id}`}
+                      to={`/agent/${agent.id}`}
                       title={agent.botConfig?.persona ?? agent.name}
                       className={cn(
                         "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",

@@ -65,7 +65,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/filters" element={<FiltersPage />} />
                   <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
                   <Route path="/labels/:labelName" element={<LabelDetailPage />} />
-                  <Route path="/agents/:agentId" element={<AgentPage />} />
+                  <Route path="/agent/:agentId" element={<AgentPage />} />
                   <Route path="/projects" element={<ProjectsPage />} />
                   <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
                   <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
