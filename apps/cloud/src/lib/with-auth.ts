@@ -13,6 +13,8 @@ export type RouteEnv = D1ManagerEnv & {
   BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /** "1" in dev (.dev.vars). Auth gates email+password sign-up on this. */
+  IS_DEV?: string;
   UserRoom: DurableObjectNamespace<UserRoom>;
   /** Workers AI binding — required for the workers-ai provider. */
   AI?: Ai;

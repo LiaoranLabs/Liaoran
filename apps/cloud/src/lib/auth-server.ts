@@ -9,6 +9,13 @@ export type AuthEnv = {
   BETTER_AUTH_URL?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
+  /**
+   * Set to "1" by .dev.vars during `wrangler dev`. Production worker
+   * leaves it unset, which keeps `emailAndPassword` off — without this
+   * gate, anyone hitting /api/auth/sign-up/email in prod can mint an
+   * account, bypassing GitHub OAuth entirely.
+   */
+  IS_DEV?: string;
 };
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
@@ -57,7 +64,10 @@ export function createAuth(env: AuthEnv) {
         ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
       },
     },
-    emailAndPassword: { enabled: true },
+    // Dev-only: the local sign-in screen short-circuits via
+    // signIn.email({ email: "<slug>@local.liaoran.com", password: "..." }).
+    // In prod we lock this off so GitHub OAuth is the only sign-up path.
+    emailAndPassword: { enabled: env.IS_DEV === "1" },
     socialProviders:
       env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
         ? {

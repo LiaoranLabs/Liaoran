@@ -130,6 +130,9 @@ export const zhCN: TranslationDictionary = {
   "login.continue": "进入 Liaoran",
   "login.signingIn": "进入中…",
   "login.failed": "无法启动本地会话。",
+  "login.continueWithGithub": "使用 GitHub 继续",
+  "login.devModeHeader": "开发快捷方式",
+  "login.devModeHint": "邮箱 + 密码注册仅在开发环境启用。生产环境使用 GitHub OAuth。",
 
   "onboarding.kicker": "开始使用",
   "onboarding.title": "建立可信的工作循环",

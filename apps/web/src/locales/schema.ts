@@ -230,6 +230,10 @@ export const messageKeys = [
   "review.section.wins.body",
   "review.section.wins.empty",
 
+  "login.continueWithGithub",
+  "login.devModeHeader",
+  "login.devModeHint",
+
   "settings.title",
   "settings.subtitle",
   "settings.backToProjects",

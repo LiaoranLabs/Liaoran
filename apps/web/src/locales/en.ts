@@ -130,6 +130,10 @@ export const en: TranslationDictionary = {
   "login.continue": "Enter Liaoran",
   "login.signingIn": "Entering…",
   "login.failed": "Could not start your local session.",
+  "login.continueWithGithub": "Continue with GitHub",
+  "login.devModeHeader": "Dev shortcut",
+  "login.devModeHint":
+    "Email + password sign-up is only enabled in dev. Production uses GitHub OAuth.",
 
   "onboarding.kicker": "Getting started",
   "onboarding.title": "Build your trusted work loop",
