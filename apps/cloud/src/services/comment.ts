@@ -5,12 +5,13 @@
  * `users` table doesn't live in the per-user DB (it's in the control
  * plane), so:
  *   - listComments drops the LEFT JOIN on users.{name,avatarUrl,isBot};
- *     callers enrich author info from the control DB.
+ *     listCommentsWithAuthors rebuilds that shape from the authed user
+ *     and per-user agents table.
  *   - getUserBotStatus / getUserNameAndBotStatus look up the agents
  *     table instead (the cloud rebuild moved bot users into agents).
  *   - There is no comments.userId → users.id FK; userId is plain text.
  */
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
@@ -18,6 +19,91 @@ type Db = any;
 
 const sqliteNow = () =>
   new Date().toISOString().slice(0, 19).replace("T", " ");
+
+export interface CommentHumanAuthor {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+}
+
+export interface CommentAgentAuthor {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+}
+
+export interface CommentAuthor {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  isBot: boolean;
+}
+
+export function attachCommentAuthors<T extends { userId: string }>(
+  comments: T[],
+  authors: {
+    human: CommentHumanAuthor;
+    agents: CommentAgentAuthor[];
+  },
+): Array<T & { author: CommentAuthor | null }> {
+  const byId = new Map<string, CommentAuthor>();
+  const humanName = authors.human.name.trim();
+  if (humanName) {
+    byId.set(authors.human.id, {
+      id: authors.human.id,
+      name: humanName,
+      avatarUrl: authors.human.avatarUrl ?? null,
+      isBot: false,
+    });
+  }
+
+  for (const agent of authors.agents) {
+    const name = agent.name.trim();
+    if (!name) continue;
+    byId.set(agent.id, {
+      id: agent.id,
+      name,
+      avatarUrl: agent.avatarUrl ?? null,
+      isBot: true,
+    });
+  }
+
+  return comments.map((comment) => ({
+    ...comment,
+    author: byId.get(comment.userId) ?? null,
+  }));
+}
+
+async function listAgentAuthorsByIds(
+  db: Db,
+  agentIds: string[],
+): Promise<CommentAgentAuthor[]> {
+  if (agentIds.length === 0) return [];
+  return db
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      avatarUrl: schema.agents.avatarUrl,
+    })
+    .from(schema.agents)
+    .where(inArray(schema.agents.id, agentIds));
+}
+
+export async function addAuthorsToComments<T extends { userId: string }>(
+  db: Db,
+  comments: T[],
+  human: CommentHumanAuthor,
+) {
+  const agentIds = Array.from(
+    new Set(
+      comments
+        .map((comment) => comment.userId)
+        .filter((userId) => userId !== human.id),
+    ),
+  );
+  const agents = await listAgentAuthorsByIds(db, agentIds);
+  return attachCommentAuthors(comments, { human, agents });
+}
 
 export async function listComments(db: Db, taskId: string) {
   const rows = await db
@@ -28,6 +114,15 @@ export async function listComments(db: Db, taskId: string) {
   // author block is intentionally absent — users live in the control
   // DB. Return the bare row; callers join author info elsewhere.
   return rows;
+}
+
+export async function listCommentsWithAuthors(
+  db: Db,
+  taskId: string,
+  human: CommentHumanAuthor,
+) {
+  const rows = await listComments(db, taskId);
+  return addAuthorsToComments(db, rows, human);
 }
 
 export interface CreateCommentParams {

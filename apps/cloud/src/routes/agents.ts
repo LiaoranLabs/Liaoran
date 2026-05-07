@@ -368,9 +368,14 @@ agentsRouter.post(
         user.id,
         comment.id,
       );
+      const [commentWithAuthor] = await commentService.addAuthorsToComments(
+        db,
+        [comment],
+        user,
+      );
       await broadcastToUser(c.env.UserRoom, user.id, {
         type: "comment.created",
-        comment,
+        comment: commentWithAuthor,
       });
 
       const queued = await requeueAgentTaskForChat(db, {

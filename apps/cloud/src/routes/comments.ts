@@ -11,14 +11,18 @@ export const commentsRouter = new Hono<{ Bindings: RouteEnv }>();
 
 // List comments for a task. apps/web hits GET /api/comments?taskId=...
 commentsRouter.get("/", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.query("taskId");
     if (!taskId) return c.json({ error: "taskId required" }, 400);
 
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Not found" }, 404);
 
-    const rows = await commentService.listComments(db, taskId);
+    const rows = await commentService.listCommentsWithAuthors(
+      db,
+      taskId,
+      user,
+    );
     return c.json(rows);
   }),
 );
@@ -61,17 +65,22 @@ commentsRouter.post(
       });
 
       await commentService.logCommentAction(db, taskId, user.id, comment.id);
+      const [commentWithAuthor] = await commentService.addAuthorsToComments(
+        db,
+        [comment],
+        user,
+      );
 
       await broadcastToUser(c.env.UserRoom, user.id, {
         type: "comment.created",
-        comment,
+        comment: commentWithAuthor,
       });
 
       // hooks emission and the wake-up-assigned-bot path from
       // apps/server are intentionally deferred — they belong to the
       // run-trigger plumbing the cloud rebuild wires later.
 
-      return c.json(comment, 201);
+      return c.json(commentWithAuthor, 201);
     }),
 );
 
