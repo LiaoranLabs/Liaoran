@@ -4,11 +4,24 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
+import { Suspense } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentTaskDetail } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";
+
+// Local fallback so swapping between agent_tasks suspends the terminal
+// area only — without it, useAgentChat's get-messages promise bubbles
+// up to the route Suspense boundary and the entire page flashes.
+function TerminalLoading() {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-500">
+      <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+      Loading transcript…
+    </div>
+  );
+}
 
 function statusBadge(status: string | undefined) {
   switch (status) {
@@ -84,15 +97,17 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
         </SheetTitle>
       </SheetHeader>
 
-      <AgentTaskLogFeed
-        agentTaskId={agentTaskId}
-        showInput
-        allowChatAgain
-        onChatAgain={openAgentTerminal}
-        showJumpToEnd
-        defaultToolExpanded
-        className="min-h-0 flex-1"
-      />
+      <Suspense key={agentTaskId} fallback={<TerminalLoading />}>
+        <AgentTaskLogFeed
+          agentTaskId={agentTaskId}
+          showInput
+          allowChatAgain
+          onChatAgain={openAgentTerminal}
+          showJumpToEnd
+          defaultToolExpanded
+          className="min-h-0 flex-1"
+        />
+      </Suspense>
     </>
   );
 }

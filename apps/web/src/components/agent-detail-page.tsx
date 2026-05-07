@@ -7,7 +7,7 @@ import {
   Pencil,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
@@ -252,14 +252,27 @@ export function AgentDetailPage() {
               )}
             </div>
             {selectedRunId ? (
-              <AgentTaskLogFeed
-                agentTaskId={selectedRunId}
-                defaultToolExpanded={false}
-                showJumpToEnd
-                allowChatAgain
-                onChatAgain={setSelectedRunId}
-                className="min-h-0 flex-1"
-              />
+              // Local Suspense so swapping runs only reloads the feed,
+              // not the whole route. Keyed by run id so the boundary
+              // resets cleanly per swap.
+              <Suspense
+                key={selectedRunId}
+                fallback={
+                  <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-500">
+                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    Loading transcript…
+                  </div>
+                }
+              >
+                <AgentTaskLogFeed
+                  agentTaskId={selectedRunId}
+                  defaultToolExpanded={false}
+                  showJumpToEnd
+                  allowChatAgain
+                  onChatAgain={setSelectedRunId}
+                  className="min-h-0 flex-1"
+                />
+              </Suspense>
             ) : (
               <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
                 {t("agentDetail.noRuns")}
