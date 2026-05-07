@@ -135,6 +135,41 @@ function asResultText(output: unknown): string {
   }
 }
 
+export interface UserMessageBubble {
+  id: string;
+  text: string;
+  timestamp: string;
+}
+
+/**
+ * Pull user-authored text out of the Think session for rendering as
+ * chat bubbles in the terminal feed. Each user message becomes one
+ * bubble (concatenating its text parts).
+ */
+export function messagesToUserBubbles(
+  messages: UIMessage[],
+): UserMessageBubble[] {
+  const bubbles: UserMessageBubble[] = [];
+  for (const message of messages) {
+    if (message.role !== "user") continue;
+    const text = (message.parts as ToolPart[])
+      .filter((p) => p.type === "text")
+      .map((p) => p.text ?? "")
+      .join("\n")
+      .trim();
+    if (!text) continue;
+    bubbles.push({
+      id: message.id,
+      text,
+      // UIMessage doesn't carry a timestamp; use createdAt-from-id when
+      // it's a uuidv4 by falling back to "now". Bubbles inherit their
+      // ordering from the surrounding feed entries via `order`.
+      timestamp: new Date().toISOString(),
+    });
+  }
+  return bubbles;
+}
+
 /**
  * Flatten a Think `UIMessage[]` stream into the terminal's existing
  * `AgentStepLog[]` shape so the Tool/Log block renderers don't need to
@@ -144,6 +179,7 @@ function asResultText(output: unknown): string {
  * - Tool parts (`tool-foo`, `dynamic-tool`) → paired `tool_call` +
  *   `tool_result` entries when output is available, or just the `call`
  *   while still streaming
+ * - User parts are extracted separately via `messagesToUserBubbles`.
  * - Step counter is monotonic across the whole message array, mirroring
  *   how the legacy run-driver numbered steps
  */

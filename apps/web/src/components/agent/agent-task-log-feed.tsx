@@ -30,6 +30,7 @@ import {
   formatStepTimestamp,
   isNearBottom,
   messagesToLogs,
+  messagesToUserBubbles,
   type AgentStepLog,
 } from "./agent-task-log-feed.helpers";
 
@@ -301,6 +302,13 @@ export function AgentTaskLogFeed({
   const composerPending = isStreaming;
 
   const feedEntries = useMemo(() => buildFeedEntries(logs, []), [logs]);
+  // User-authored messages live in the Think session. They don't go to
+  // D1 unless the user posts a real comment via the task UI, so we
+  // surface them straight from chat.messages here.
+  const userBubbles = useMemo(
+    () => messagesToUserBubbles(messages),
+    [messages],
+  );
   const activityMessages = useMemo(
     () =>
       (taskComments ?? [])
@@ -414,12 +422,33 @@ export function AgentTaskLogFeed({
         message,
       });
     });
+    // User messages from the Think session — sendMessage's optimistic
+    // user message lands here too, so the bubble appears the moment the
+    // user hits Enter.
+    userBubbles.forEach((bubble, index) => {
+      entries.push({
+        type: "message",
+        key: `user-${bubble.id}`,
+        timestamp: bubble.timestamp,
+        order:
+          feedEntries.length +
+          activityMessages.length +
+          visibleToolCommentMessages.length +
+          index,
+        message: {
+          text: bubble.text,
+          timestamp: bubble.timestamp,
+          authorName: "you",
+          isBot: false,
+        },
+      });
+    });
     return entries.sort((a, b) => {
       const timeDiff =
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
       return timeDiff !== 0 ? timeDiff : a.order - b.order;
     });
-  }, [activityMessages, feedEntries, visibleToolCommentMessages]);
+  }, [activityMessages, feedEntries, userBubbles, visibleToolCommentMessages]);
   const totalCount = timelineEntries.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
