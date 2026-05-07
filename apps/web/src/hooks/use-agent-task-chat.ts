@@ -16,6 +16,14 @@ import { useAgent } from "agents/react";
 
 const INERT_AGENT_NAME = "__inert__";
 
+// Stable reference. agents/react passes options through to
+// usePartySocket; a fresh function on every render makes that hook
+// reconnect, which re-renders us, which makes a new function — infinite
+// reconnect loop. Defining it at module scope dodges that.
+const noopIdentityChange = () => {
+  /* expected — each agent_task is its own DO */
+};
+
 export function useAgentTaskChat(agentTaskId: string | null | undefined) {
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
 
@@ -23,12 +31,7 @@ export function useAgentTaskChat(agentTaskId: string | null | undefined) {
     agent: "LiaoranTaskAgent",
     name: agentTaskId ?? INERT_AGENT_NAME,
     protocol,
-    // Each agent_task gets its own DO; switching tasks is expected,
-    // not a session/auth boundary. No-op to silence the
-    // `[agents] Identity changed on reconnect` warning.
-    onIdentityChange: () => {
-      /* no-op */
-    },
+    onIdentityChange: noopIdentityChange,
   });
 
   const chat = useAgentChat({
