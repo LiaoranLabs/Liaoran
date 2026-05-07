@@ -87,6 +87,79 @@ function storedBaseUrl(
   return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
 }
 
+// Walks every page of /accounts/:id/ai/models/search and returns chat-
+// capable text-generation entries. The previous implementation pinned
+// `task=Text Generation` and `hide_experimental=true`, which silently
+// dropped any model the catalog tagged differently or marked as
+// preview. Filter client-side instead so newly-launched models surface
+// without code changes.
+interface CfAiModel {
+  name: string;
+  description?: string;
+  task?: { name?: string };
+  tags?: string[];
+  experimental?: boolean;
+}
+
+async function fetchAllWorkersAiModels(
+  accountId: string,
+  apiToken: string,
+): Promise<CfAiModel[]> {
+  const collected: CfAiModel[] = [];
+  // Generous per-page so the fast path is one request; we still walk
+  // pagination if the catalog grows past it.
+  const perPage = 200;
+  let page = 1;
+  // Hard ceiling so a misbehaving response can't loop forever.
+  while (page < 20) {
+    const url = new URL(
+      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/models/search`,
+    );
+    url.searchParams.set("page", String(page));
+    url.searchParams.set("per_page", String(perPage));
+    const res = await fetch(url, {
+      headers: { authorization: `Bearer ${apiToken}` },
+    });
+    if (!res.ok) throw new Error(`Workers AI error: ${res.status}`);
+    const data = (await res.json()) as {
+      result?: CfAiModel[];
+      result_info?: { total_pages?: number };
+    };
+    const items = data.result ?? [];
+    collected.push(...items);
+    const totalPages = data.result_info?.total_pages ?? 1;
+    if (page >= totalPages || items.length === 0) break;
+    page += 1;
+  }
+  // Keep only chat-capable text generators. Some entries carry a
+  // `Text Generation` task on their model row; others surface it via
+  // tags. Excluding non-chat tasks (image, embeddings, ASR) keeps the
+  // dropdown usable as an agent model picker.
+  return collected.filter((m) => isChatCapableModel(m));
+}
+
+function isChatCapableModel(m: CfAiModel): boolean {
+  const taskName = m.task?.name?.toLowerCase() ?? "";
+  if (taskName.includes("text generation")) return true;
+  // Some catalog entries don't expose a normalized task name, so fall
+  // back to tags + name heuristics. Anything explicitly tagged as
+  // image, embedding, audio, or summarization should stay out.
+  const lowerName = m.name.toLowerCase();
+  const blocked =
+    lowerName.includes("text-embedding") ||
+    lowerName.includes("embedding") ||
+    lowerName.includes("whisper") ||
+    lowerName.includes("flux") ||
+    lowerName.includes("stable-diffusion") ||
+    lowerName.includes("dreamshaper") ||
+    lowerName.includes("melotts") ||
+    lowerName.includes("resnet");
+  if (blocked) return false;
+  // No task and not in the blocklist — assume chat-capable. Worst case
+  // the user picks one and gets an error from the inference call.
+  return !taskName;
+}
+
 // Static fallback used when a live model listing fails or isn't
 // configured. Every live-sourced provider falls back to its curated
 // list rather than surfacing a network error to the UI.
@@ -249,19 +322,11 @@ const providers: ProviderDef[] = [
         return WORKERS_AI_FALLBACK;
       }
       try {
-        const url = new URL(
-          `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/models/search`,
+        const all = await fetchAllWorkersAiModels(
+          env.CF_ACCOUNT_ID,
+          env.CF_API_TOKEN,
         );
-        url.searchParams.set("task", "Text Generation");
-        url.searchParams.set("hide_experimental", "true");
-        const res = await fetch(url, {
-          headers: { authorization: `Bearer ${env.CF_API_TOKEN}` },
-        });
-        if (!res.ok) throw new Error(`Workers AI error: ${res.status}`);
-        const data = (await res.json()) as {
-          result?: { name: string }[];
-        };
-        const models = (data.result ?? []).map((m) => ({
+        const models = all.map((m) => ({
           id: m.name,
           // CF model names are namespaced "@cf/meta/..." or "@hf/...";
           // the description field is a long paragraph that splits
