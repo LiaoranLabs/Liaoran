@@ -319,9 +319,94 @@ export async function executeRun(
     getApiKey: async () => apiKey,
   });
 
-  const events: Array<{ type: string; ts: number }> = [];
+  // AgentStepLog shape that apps/web's terminal + log store consume.
+  // Keep the field set in lockstep with packages/shared/src/ws-types.ts
+  // (`agent.log` payload).
+  interface StepLog {
+    step: number;
+    type: string;
+    toolName?: string;
+    args?: Record<string, unknown>;
+    result?: string;
+    text?: string;
+    timestamp: string;
+  }
+
+  const events: StepLog[] = [];
+  let stepCounter = 0;
+
+  function extractAssistantText(message: AgentMessage): string {
+    if ((message as { role?: string }).role !== "assistant") return "";
+    const content = (message as AssistantMessage).content;
+    if (!Array.isArray(content)) return "";
+    return content
+      .filter((c): c is { type: "text"; text: string } => c.type === "text")
+      .map((c) => c.text ?? "")
+      .join("\n")
+      .trim();
+  }
+
   piAgent.subscribe((event: AgentEvent) => {
-    events.push({ type: event.type, ts: Date.now() });
+    let log: StepLog | null = null;
+    const base = { step: stepCounter, timestamp: new Date().toISOString() };
+
+    switch (event.type) {
+      case "tool_execution_start":
+        log = {
+          ...base,
+          type: event.type,
+          toolName: event.toolName,
+          args:
+            typeof event.args === "object" && event.args !== null
+              ? (event.args as Record<string, unknown>)
+              : { value: event.args },
+        };
+        break;
+      case "tool_execution_end": {
+        const result = event.result;
+        const resultText =
+          typeof result === "string"
+            ? result
+            : (() => {
+                try {
+                  return JSON.stringify(result);
+                } catch {
+                  return String(result);
+                }
+              })();
+        log = {
+          ...base,
+          type: event.type,
+          toolName: event.toolName,
+          result: resultText,
+        };
+        break;
+      }
+      case "message_end": {
+        const text = extractAssistantText(event.message);
+        if (text) log = { ...base, type: event.type, text };
+        else log = { ...base, type: event.type };
+        break;
+      }
+      default:
+        log = { ...base, type: event.type };
+    }
+
+    if (!log) return;
+    stepCounter++;
+    events.push(log);
+
+    // Fire-and-forget live broadcast so apps/web's terminal renders the
+    // event within ~ms instead of waiting for the next /agents/tasks/:id
+    // poll. UserRoom.fetch is internal — failures are silent (broadcastToUser
+    // already swallows them).
+    void broadcastToUser(env.UserRoom, userId, {
+      type: "agent.log",
+      agentTaskId: input.agentTaskId,
+      taskId: agentTask.taskId ?? "",
+      agentId: agentTask.agentId,
+      log,
+    });
   });
 
   try {
