@@ -61,6 +61,10 @@ interface RunInput {
 
 interface RunEnv {
   UserRoom: DurableObjectNamespace<UserRoom>;
+  /** Required for the workers-ai provider; passed through to baseUrl. */
+  CF_ACCOUNT_ID?: string;
+  /** Required for the workers-ai provider; sent as the bearer token. */
+  CF_API_TOKEN?: string;
 }
 
 function extractTextSummary(messages: AgentMessage[]): string | null {
@@ -105,27 +109,35 @@ interface BotConfig {
 }
 
 /**
- * Build the pi-ai Model object from the agent's botConfig.
- *
- * Today we only target ollama via openai-completions (matches the
- * previous run-agent.mjs shape). Other providers will plug in here
- * once cloud's per-provider settings can supply baseUrl + apiKey.
+ * Build the pi-ai Model object from the agent's botConfig. Wired
+ * providers: workers-ai (default for new agents), ollama (local dev).
+ * Other api-key providers (claude/openai/openrouter) take the same
+ * openai-completions path with their own baseUrl + apiKey from the
+ * per-user provider-settings row.
  */
 function resolveModel(
   botConfig: BotConfig,
   ollamaFallbackBaseUrl: string,
+  env: RunEnv,
 ): Model<"openai-completions"> {
-  const provider = botConfig.provider ?? "ollama";
-  const modelId = botConfig.model ?? "qwen3.6:35b-a3b-nvfp4";
-  const ollamaBase =
-    botConfig.ollamaBaseUrl ?? ollamaFallbackBaseUrl;
+  const provider = botConfig.provider ?? "workers-ai";
+  const modelId =
+    botConfig.model ?? "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-  // Provider knob exists for future expansion; ollama is the only
-  // wired path today.
-  const baseUrl =
-    provider === "ollama"
-      ? `${ollamaBase.replace(/\/$/, "")}/v1`
-      : ollamaBase;
+  let baseUrl: string;
+  if (provider === "workers-ai") {
+    if (!env.CF_ACCOUNT_ID) {
+      throw new Error("workers-ai requires CF_ACCOUNT_ID env var");
+    }
+    baseUrl = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/v1`;
+  } else if (provider === "ollama") {
+    const ollamaBase = botConfig.ollamaBaseUrl ?? ollamaFallbackBaseUrl;
+    baseUrl = `${ollamaBase.replace(/\/$/, "")}/v1`;
+  } else {
+    // openai/claude/openrouter take baseUrl from pi-ai's defaults via the
+    // openai-completions adapter; the apiKey is read in resolveApiKey.
+    baseUrl = botConfig.ollamaBaseUrl ?? ollamaFallbackBaseUrl;
+  }
 
   return {
     id: modelId,
@@ -136,7 +148,7 @@ function resolveModel(
     reasoning: false,
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 32_768,
+    contextWindow: provider === "workers-ai" ? 128_000 : 32_768,
     maxTokens: 4_096,
   };
 }
@@ -145,7 +157,9 @@ async function resolveApiKey(
   // biome-ignore lint/suspicious/noExplicitAny: per-user db
   db: any,
   provider: string,
+  env: RunEnv,
 ): Promise<string> {
+  if (provider === "workers-ai") return env.CF_API_TOKEN ?? "";
   if (provider === "ollama") return "ollama";
   const settings = await readProviderSettings(db);
   return settings[provider]?.apiKey ?? "";
@@ -283,8 +297,8 @@ export async function executeRun(
   const modelOverride = input.model
     ? { ...botConfig, model: input.model }
     : botConfig;
-  const model = resolveModel(modelOverride, ollamaFallback);
-  const apiKey = await resolveApiKey(db, provider);
+  const model = resolveModel(modelOverride, ollamaFallback, env);
+  const apiKey = await resolveApiKey(db, provider, env);
 
   // Build tools bound to this run's context.
   const tools = buildAgentTools(

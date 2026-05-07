@@ -61,7 +61,7 @@ aiRouter.put("/settings", zValidator("json", UpdateAppSettingsInput), (c) =>
 
 aiRouter.get("/providers", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    return c.json(await listProviders(db));
+    return c.json(await listProviders(db, c.env));
   }),
 );
 
@@ -69,7 +69,7 @@ aiRouter.get("/providers/:provider/models", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const provider = c.req.param("provider");
     try {
-      const models = await listModels(provider, db);
+      const models = await listModels(provider, db, c.env);
       return c.json(models);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -82,7 +82,7 @@ aiRouter.post("/providers/:provider/test", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const provider = c.req.param("provider");
     try {
-      const models = await listModels(provider, db);
+      const models = await listModels(provider, db, c.env);
       return c.json({ ok: true, modelCount: models.length });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -109,8 +109,8 @@ aiRouter.post("/test-model", (c) =>
     try {
       const { completeSimple } = await import("@mariozechner/pi-ai");
 
-      const model = await resolveModel(body.provider, body.model, db);
-      const opts = await getProviderOptions(body.provider, db);
+      const model = await resolveModel(body.provider, body.model, db, c.env);
+      const opts = await getProviderOptions(body.provider, db, c.env);
 
       const response = await completeSimple(
         model,
@@ -184,7 +184,17 @@ aiRouter.put("/provider-settings/:provider", (c) =>
       return c.json({ error: `Unknown provider: ${providerName}` }, 400);
     }
 
-    if (providerDef.auth === "base-url") {
+    if (providerDef.auth === "managed") {
+      // Workers AI is bound at the worker level — nothing to persist.
+      // Confirms model listing works so the UI can show modelCount.
+      try {
+        const models = await listModels(providerName, db, c.env);
+        return c.json({ ok: true, modelCount: models.length });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return c.json({ ok: false, error: msg });
+      }
+    } else if (providerDef.auth === "base-url") {
       await setProviderSetting(db, providerName, {
         baseUrl: body.baseUrl || "http://localhost:11434",
       });
@@ -198,7 +208,7 @@ aiRouter.put("/provider-settings/:provider", (c) =>
     // for registry-backed providers this is a sanity check (the apiKey
     // is verified for real on first model call).
     try {
-      const models = await listModels(providerName, db);
+      const models = await listModels(providerName, db, c.env);
       return c.json({ ok: true, modelCount: models.length });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

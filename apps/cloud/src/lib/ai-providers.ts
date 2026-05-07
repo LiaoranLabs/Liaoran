@@ -26,7 +26,17 @@ import {
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
 
-export type ProviderAuth = "api-key" | "oauth" | "base-url" | "none";
+export type ProviderAuth = "api-key" | "oauth" | "base-url" | "managed" | "none";
+
+/**
+ * Subset of the worker Env that managed providers can read. Routes pass
+ * `c.env` through; the registry only touches the named keys it declares
+ * in `requiredEnv`.
+ */
+export interface ProviderEnv {
+  CF_ACCOUNT_ID?: string;
+  CF_API_TOKEN?: string;
+}
 
 export interface ProviderInfo {
   name: string;
@@ -49,15 +59,25 @@ interface ProviderDef {
   piName?: string;
   auth: ProviderAuth;
   envVar?: string;
+  /** Worker env keys that must be set for `auth: "managed"` providers. */
+  requiredEnv?: (keyof ProviderEnv)[];
   keyLabel?: string;
   keyPlaceholder?: string;
   /** pi-ai provider modules to register before use. */
   imports?: string[];
-  getOptions: (settings: ProviderSettings, db: Db) => Promise<StreamOptions>;
-  listModels: (settings: ProviderSettings) => Promise<ProviderModel[]>;
+  getOptions: (
+    settings: ProviderSettings,
+    db: Db,
+    env?: ProviderEnv,
+  ) => Promise<StreamOptions>;
+  listModels: (
+    settings: ProviderSettings,
+    env?: ProviderEnv,
+  ) => Promise<ProviderModel[]>;
   resolveModel: (
     modelId: string,
     settings: ProviderSettings,
+    env?: ProviderEnv,
   ) => Promise<Model<Api>>;
 }
 
@@ -216,6 +236,63 @@ const providers: ProviderDef[] = [
       ),
   },
   // openai-codex + github-copilot intentionally omitted: see header note.
+  {
+    name: "workers-ai",
+    label: "Workers AI (Cloudflare)",
+    auth: "managed",
+    requiredEnv: ["CF_ACCOUNT_ID", "CF_API_TOKEN"],
+    imports: ["@mariozechner/pi-ai/openai-completions"],
+    getOptions: async (_settings, _db, env) => ({
+      apiKey: env?.CF_API_TOKEN ?? "",
+    }),
+    // Static catalog — the OpenAI-compat endpoint doesn't expose a list.
+    // Update as Cloudflare adds models. Free-tier eligible models are
+    // marked in their docs (https://developers.cloudflare.com/workers-ai/models/).
+    listModels: async () => [
+      {
+        id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        name: "Llama 3.3 70B (fp8-fast)",
+      },
+      { id: "@cf/meta/llama-3.1-70b-instruct", name: "Llama 3.1 70B" },
+      {
+        id: "@cf/meta/llama-3.1-8b-instruct-fp8",
+        name: "Llama 3.1 8B (fp8)",
+      },
+      {
+        id: "@cf/qwen/qwen2.5-coder-32b-instruct",
+        name: "Qwen 2.5 Coder 32B",
+      },
+      {
+        id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+        name: "DeepSeek R1 Distill Qwen 32B",
+      },
+      { id: "@cf/google/gemma-3-12b-it", name: "Gemma 3 12B" },
+      {
+        id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+        name: "Mistral Small 3.1 24B",
+      },
+    ],
+    resolveModel: async (modelId, _settings, env) => {
+      if (!env?.CF_ACCOUNT_ID) {
+        throw new Error(
+          "workers-ai requires CF_ACCOUNT_ID env var on the worker",
+        );
+      }
+      await ensureImported(["@mariozechner/pi-ai/openai-completions"]);
+      return {
+        id: modelId,
+        name: modelId,
+        api: "openai-completions" as const,
+        provider: "workers-ai" as never,
+        baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/v1`,
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128_000,
+        maxTokens: 4096,
+      };
+    },
+  },
 ];
 
 const providerMap = new Map<string, ProviderDef>(
@@ -234,20 +311,30 @@ async function isConfigured(
   p: ProviderDef,
   settings: ProviderSettings,
   _db: Db,
+  env?: ProviderEnv,
 ): Promise<boolean> {
+  if (p.auth === "managed") {
+    if (!env || !p.requiredEnv) return false;
+    return p.requiredEnv.every(
+      (key) => !!(env as Record<string, unknown>)[key],
+    );
+  }
   const s = settings[p.name];
   if (p.auth === "base-url") return !!s?.baseUrl;
   if (p.auth === "api-key") return !!s?.apiKey;
   return false;
 }
 
-export async function listProviders(db: Db): Promise<ProviderInfo[]> {
+export async function listProviders(
+  db: Db,
+  env?: ProviderEnv,
+): Promise<ProviderInfo[]> {
   const settings = await readProviderSettings(db);
   return Promise.all(
     providers.map(async (p) => ({
       name: p.name,
       label: p.label,
-      configured: await isConfigured(p, settings, db),
+      configured: await isConfigured(p, settings, db, env),
       auth: p.auth,
       keyLabel: p.keyLabel,
       keyPlaceholder: p.keyPlaceholder,
@@ -258,30 +345,33 @@ export async function listProviders(db: Db): Promise<ProviderInfo[]> {
 export async function listModels(
   providerName: string,
   db: Db,
+  env?: ProviderEnv,
 ): Promise<ProviderModel[]> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
   const settings = await readProviderSettings(db);
-  return provider.listModels(settings);
+  return provider.listModels(settings, env);
 }
 
 export async function resolveModel(
   providerName: string,
   modelId: string,
   db: Db,
+  env?: ProviderEnv,
 ): Promise<Model<Api>> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
   const settings = await readProviderSettings(db);
-  return provider.resolveModel(modelId, settings);
+  return provider.resolveModel(modelId, settings, env);
 }
 
 export async function getProviderOptions(
   providerName: string,
   db: Db,
+  env?: ProviderEnv,
 ): Promise<StreamOptions> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
   const settings = await readProviderSettings(db);
-  return provider.getOptions(settings, db);
+  return provider.getOptions(settings, db, env);
 }

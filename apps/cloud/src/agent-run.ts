@@ -136,7 +136,11 @@ export class AgentRun extends DurableObject<AgentRunEnv> {
           resumeMessages: state.params.resumeMessages,
           projectId: state.params.projectId,
         },
-        { UserRoom: this.env.UserRoom },
+        {
+          UserRoom: this.env.UserRoom,
+          CF_ACCOUNT_ID: this.env.CF_ACCOUNT_ID,
+          CF_API_TOKEN: this.env.CF_API_TOKEN,
+        },
       );
     } catch (e) {
       // executeRun handles its own failure path (writes to agent_tasks);
