@@ -65,12 +65,14 @@ pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
+pnpm --dir apps/cloud exec wrangler secret put CF_ACCOUNT_ID
 
 # apply remote control-plane migrations (user/session/account tables for Better-Auth)
 pnpm --dir apps/cloud db:migrate:control
 
 # build apps/web and deploy the worker
-pnpm --dir apps/cloud deploy
+# (`run` is required — `pnpm deploy` is a pnpm built-in that shadows the script)
+pnpm --dir apps/cloud run deploy
 ```
 
 After the first deploy:
