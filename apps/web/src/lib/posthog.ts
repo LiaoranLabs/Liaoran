@@ -3,15 +3,28 @@ import type { PostHog } from "posthog-js";
 const POSTHOG_KEY = "REDACTED_POSTHOG_PROJECT_TOKEN";
 const POSTHOG_HOST = "https://phevent.liaoran.com";
 
-// Disabled in dev — Vite's import.meta.env.DEV is true under `vite dev`
-// and false in the production bundle. Keeps autocapture / pageview
-// noise out of the prod project while iterating locally.
-const POSTHOG_DISABLED = import.meta.env.DEV;
+// Disabled in dev — checked at RUNTIME, not build time, so a prod
+// bundle served by `wrangler dev` against localhost still skips init.
+// Override with localStorage.setItem("liaoran:posthog", "1") if you
+// ever need to verify wiring against the real backend from a dev host.
+function isPostHogDisabled() {
+  if (typeof window === "undefined") return true;
+  if (window.localStorage?.getItem("liaoran:posthog") === "1") return false;
+  const host = window.location.hostname;
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host.endsWith(".localhost") ||
+    // wrangler dev's docker-internal alias
+    host === "host.docker.internal"
+  );
+}
 
 let posthogPromise: Promise<PostHog> | null = null;
 
 function loadPostHog() {
-  if (POSTHOG_DISABLED) return Promise.resolve(null);
+  if (isPostHogDisabled()) return Promise.resolve(null);
   posthogPromise ??= import("posthog-js")
     .then((module) => {
       const posthog = module.default;
