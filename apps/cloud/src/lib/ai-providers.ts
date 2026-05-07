@@ -369,7 +369,15 @@ export async function listModels(
   const now = Date.now();
   if (cached && cached.expiresAt > now) return cached.models;
 
-  const models = await provider.listModels(settings, env);
+  const raw = await provider.listModels(settings, env);
+  // Defensive dedupe by id — upstream catalogs (Cloudflare's
+  // ai/models/search across task variants, OpenRouter alias rows, etc.)
+  // can hand the same id back twice. React would then render two
+  // <SelectItem key={m.id}/> with the same key and the user sees the
+  // model listed twice.
+  const models = Array.from(
+    new Map(raw.map((m) => [m.id, m])).values(),
+  );
   modelCache.set(key, { models, expiresAt: now + MODEL_CACHE_TTL_MS });
   return models;
 }
