@@ -23,6 +23,12 @@ export function useAgentTaskChat(agentTaskId: string | null | undefined) {
     agent: "LiaoranTaskAgent",
     name: agentTaskId ?? INERT_AGENT_NAME,
     protocol,
+    // Each agent_task gets its own DO; switching tasks is expected,
+    // not a session/auth boundary. No-op to silence the
+    // `[agents] Identity changed on reconnect` warning.
+    onIdentityChange: () => {
+      /* no-op */
+    },
   });
 
   const chat = useAgentChat({
