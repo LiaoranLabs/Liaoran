@@ -24,7 +24,7 @@ pnpm --dir apps/cloud db:migrate:control:local
 pnpm dev
 ```
 
-Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/local-d1.ts`) — they're auto-provisioned on first request and migrated by `apps/cloud/src/lib/user-migrations.ts`. The bound `liaoran-test` D1 is essentially vestigial in dev mode; the live data is in the DO sqlite under `.wrangler/state/v3/do/liaoran-cloud-LocalD1Vault/`.
+Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/local-d1.ts`) — they're auto-provisioned on first request and migrated by `apps/cloud/src/lib/user-migrations.ts`. Live data sits in the DO sqlite under `.wrangler/state/v3/do/liaoran-cloud-LocalD1Vault/`. There is no shared user-schema D1 binding; per-user databases are minted on demand (dev: a `LocalD1Vault` DO per user; prod: a real Cloudflare D1 per user via `D1Manager.create`).
 
 ## Environment variables
 
@@ -47,15 +47,14 @@ In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.var
 The `database_id` and `bucket_name` values in `wrangler.jsonc` belong to whoever created the project — first deploys from a fresh account need their own resources.
 
 ```bash
-# create the two D1 databases
+# create the control-plane D1
 pnpm --dir apps/cloud exec wrangler d1 create liaoran-control
-pnpm --dir apps/cloud exec wrangler d1 create liaoran-test
 
 # create the R2 bucket
 pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 ```
 
-Each `wrangler d1 create` prints a UUID — paste them into `wrangler.jsonc` under the matching `d1_databases[].database_id` (`liaoran_control` and `liaoran_test`). Replace the `vars.CF_ACCOUNT_ID` value with your own account id (find it under any zone in the dashboard, or `wrangler whoami`).
+`wrangler d1 create` prints a UUID — paste it into `wrangler.jsonc` under `d1_databases[].database_id` for the `liaoran_control` binding. Replace the `vars.CF_ACCOUNT_ID` value with your own account id (find it under any zone in the dashboard, or `wrangler whoami`). Per-user D1s aren't created here — `D1Manager.create` mints one per user on first login via the Cloudflare REST API.
 
 ### Deploy
 
@@ -67,9 +66,8 @@ pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 
-# apply remote migrations (control plane = user/session/account; user = per-user data baseline)
+# apply remote control-plane migrations (user/session/account tables for Better-Auth)
 pnpm --dir apps/cloud db:migrate:control
-pnpm --dir apps/cloud db:migrate:user
 
 # build apps/web and deploy the worker
 pnpm --dir apps/cloud deploy

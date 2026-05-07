@@ -29,7 +29,6 @@ type Env = {
   LiaoranTaskAgent: DurableObjectNamespace<
     import("./agent/liaoran-task-agent").LiaoranTaskAgent
   >;
-  liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
   ASSETS: Fetcher;

@@ -1,68 +1,69 @@
 {
-    "$schema": "https://json.schemastore.org/wrangler.json",
-    "name": "liaoran-cloud",
-    "main": "src/worker.ts",
-    "compatibility_date": "2026-05-01",
-    "compatibility_flags": ["nodejs_compat"],
-    "rules": [
-        { "type": "Text", "globs": ["**/*.sql"] }
-    ],
-    "vars": {
-        "CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
-    },
-    "ai": {
-        "binding": "AI"
-    },
-    "durable_objects": {
-        "bindings": [
-            {
-                "class_name": "LocalD1Vault",
-                "name": "LOCAL_D1"
-            },
-            {
-                "class_name": "UserRoom",
-                "name": "UserRoom"
-            },
-            {
-                "class_name": "LiaoranTaskAgent",
-                "name": "LiaoranTaskAgent"
-            }
-        ]
-    },
-    "migrations": [
-        {
-            "tag": "v1",
-            "new_sqlite_classes": [
-                "LocalD1Vault",
-                "UserRoom",
-                "LiaoranTaskAgent"
-            ]
-        }
-    ],
-    "d1_databases": [
-        {
-            "binding": "liaoran_test",
-            "database_name": "liaoran-test",
-            "database_id": "d34a2b5e-9b89-4e10-a79d-3446a69c0e67",
-            "migrations_dir": "./migrations/user"
-        },
-        {
-            "binding": "liaoran_control",
-            "database_name": "liaoran-control",
-            "database_id": "2eb4466f-d8e2-4a81-827d-bf4f84c144f4",
-            "migrations_dir": "./migrations/control"
-        }
-    ],
-    "r2_buckets": [
-        {
-            "bucket_name": "liaoran-artifacts",
-            "binding": "liaoran_artifacts"
-        }
-    ],
-    "assets": {
-        "directory": "../web/dist",
-        "binding": "ASSETS",
-        "not_found_handling": "single-page-application",
-        "run_worker_first": true
-    }
+	"$schema": "https://json.schemastore.org/wrangler.json",
+	"name": "liaoran-cloud",
+	"main": "src/worker.ts",
+	"compatibility_date": "2026-05-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"rules": [
+		{
+			"type": "Text",
+			"globs": [
+				"**/*.sql"
+			]
+		}
+	],
+	"vars": {
+		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
+	},
+	"ai": {
+		"binding": "AI"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"class_name": "LocalD1Vault",
+				"name": "LOCAL_D1"
+			},
+			{
+				"class_name": "UserRoom",
+				"name": "UserRoom"
+			},
+			{
+				"class_name": "LiaoranTaskAgent",
+				"name": "LiaoranTaskAgent"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"LocalD1Vault",
+				"UserRoom",
+				"LiaoranTaskAgent"
+			]
+		}
+	],
+	"d1_databases": [
+		{
+			"binding": "liaoran_control",
+			"database_name": "liaoran-control",
+			"database_id": "ae8b5822-4b99-49b2-8d07-5d278e725475",
+			"migrations_dir": "./migrations/control"
+		}
+	],
+	"r2_buckets": [
+		{
+			"bucket_name": "liaoran-artifacts",
+			"binding": "liaoran_artifacts"
+		}
+	],
+	"assets": {
+		"directory": "../web/dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": true
+	}
 }

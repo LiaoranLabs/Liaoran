@@ -11,9 +11,7 @@
     "db:generate:control": "drizzle-kit generate --config drizzle.config.control.ts",
     "db:generate:user": "drizzle-kit generate --config drizzle.config.user.ts",
     "db:migrate:control": "wrangler d1 migrations apply liaoran-control --remote",
-    "db:migrate:control:local": "wrangler d1 migrations apply liaoran-control --local",
-    "db:migrate:user": "wrangler d1 migrations apply liaoran-test --remote",
-    "db:migrate:user:local": "wrangler d1 migrations apply liaoran-test --local"
+    "db:migrate:control:local": "wrangler d1 migrations apply liaoran-control --local"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.75",
