@@ -234,6 +234,8 @@ export const en: TranslationDictionary = {
     "No wins logged this week. Mark something done to see it here.",
 
   "settings.title": "Settings",
+  "settings.subtitle": "Configure your account, agents, and providers.",
+  "settings.backToProjects": "Back to projects",
   "settings.account": "Account",
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",

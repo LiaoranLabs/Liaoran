@@ -230,6 +230,8 @@ export const zhCN: TranslationDictionary = {
   "review.section.wins.empty": "本周还没有完成项。把任务标记为完成就会显示在这里。",
 
   "settings.title": "设置",
+  "settings.subtitle": "配置你的账户、智能体和模型提供方。",
+  "settings.backToProjects": "返回项目",
   "settings.account": "账户",
   "settings.appearance": "外观",
   "settings.theme": "主题",

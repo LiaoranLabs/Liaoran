@@ -231,6 +231,8 @@ export const messageKeys = [
   "review.section.wins.empty",
 
   "settings.title",
+  "settings.subtitle",
+  "settings.backToProjects",
   "settings.account",
   "settings.appearance",
   "settings.theme",
