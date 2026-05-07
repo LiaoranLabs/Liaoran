@@ -272,16 +272,17 @@ export async function countUnreviewedTasks(db: Db): Promise<number> {
   return Number(rows[0]?.count ?? 0) || 0;
 }
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
-
 export async function ackLiaoranReview(
   db: Db,
   taskId: string,
 ): Promise<typeof schema.tasks.$inferSelect | null> {
+  // Must match the ISO format used when liaoranLastTouchedAt is stamped
+  // (lib/agent-tools/task-update.ts). Mismatched formats break both the
+  // SQL-side gt() comparison (text sort: space < 'T') and the client's
+  // Date(...) comparison (TZ-naive string parses as local time).
   const [row] = await db
     .update(schema.tasks)
-    .set({ liaoranReviewedAt: sqliteNow() })
+    .set({ liaoranReviewedAt: new Date().toISOString() })
     .where(eq(schema.tasks.id, taskId))
     .returning();
   return row ?? null;
