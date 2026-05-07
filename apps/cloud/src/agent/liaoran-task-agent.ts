@@ -87,6 +87,47 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
   // for now. Re-enable once we want resumable streams across hibernation.
   override chatRecovery = false;
 
+  constructor(ctx: DurableObjectState, env: LiaoranTaskAgentEnv) {
+    super(ctx, env);
+    // Think's constructor wraps onRequest to serve /get-messages as
+    // `Response.json(this.messages)` — UIMessages without timestamps.
+    // Wrap one more layer so the response carries each message's
+    // session createdAt under metadata, which the terminal feed prefers
+    // over its render-time stamp cache when replaying a finished run.
+    const baseOnRequest = this.onRequest.bind(this);
+    this.onRequest = async (request: Request): Promise<Response> => {
+      const url = new URL(request.url);
+      if (
+        url.pathname === "/get-messages" ||
+        url.pathname.endsWith("/get-messages")
+      ) {
+        return this.#getMessagesWithTimestamps();
+      }
+      return baseOnRequest(request);
+    };
+  }
+
+  async #getMessagesWithTimestamps(): Promise<Response> {
+    // session is created inside Think's onStart, so it can be undefined
+    // if this fires before the first hook ran. Empty array is the right
+    // fallback — Think's default would return [] from the same getter.
+    const history = this.session?.getHistory() ?? [];
+    const enriched = history.map((message) => {
+      const createdAt =
+        message.createdAt instanceof Date
+          ? message.createdAt.toISOString()
+          : null;
+      if (!createdAt) return message;
+      const meta = (message as { metadata?: unknown }).metadata;
+      const existing =
+        meta && typeof meta === "object"
+          ? (meta as Record<string, unknown>)
+          : {};
+      return { ...message, metadata: { ...existing, createdAt } };
+    });
+    return Response.json(enriched);
+  }
+
   /**
    * Synchronous fallback. The real per-turn model selection happens in
    * `beforeTurn` against the captured `TaskMeta`.

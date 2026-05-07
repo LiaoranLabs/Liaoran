@@ -91,8 +91,27 @@ function asResultText(output: unknown): string {
  * that fires on every streaming chunk, and without a stable cache it'd
  * stamp every entry with the latest `Date.now()` each time, making the
  * displayed clock tick forward in lockstep with the stream.
+ *
+ * Used as a fallback when a message hasn't been persisted yet (i.e.
+ * still streaming, server hasn't written `metadata.createdAt`).
  */
 export type StampFn = (key: string) => string;
+
+/**
+ * Pull `createdAt` out of a UIMessage's metadata if the server set it.
+ * LiaoranTaskAgent's /get-messages override injects this from the
+ * Session's sqlite-backed history. In-flight messages from the live
+ * stream may not have it yet, in which case the caller falls back to
+ * the local stamp cache.
+ */
+function messageCreatedAt(message: UIMessage): string | null {
+  const meta = message.metadata;
+  if (meta && typeof meta === "object" && "createdAt" in meta) {
+    const ts = (meta as { createdAt?: unknown }).createdAt;
+    if (typeof ts === "string") return ts;
+  }
+  return null;
+}
 
 interface BuildTimelineOpts {
   /** Display name for the agent — used as `authorName` on agent bubbles. */
@@ -129,6 +148,12 @@ export function buildTimeline(
   let step = 0;
 
   for (const message of messages) {
+    // Once the message lands in the Session's sqlite history, its
+    // createdAt covers every part inside it (Think persists per-message,
+    // not per-part). We use it as the floor for all parts and only fall
+    // back to the local stamp cache while the message is still in flight.
+    const messageTs = messageCreatedAt(message);
+
     if (message.role === "user") {
       const text = (message.parts as ToolPart[])
         .filter((p) => p.type === "text")
@@ -140,7 +165,7 @@ export function buildTimeline(
         type: "user-bubble",
         key: `user:${message.id}`,
         text,
-        timestamp: stamp(`user:${message.id}`),
+        timestamp: messageTs ?? stamp(`user:${message.id}`),
       });
       continue;
     }
@@ -162,7 +187,7 @@ export function buildTimeline(
             step,
             type: "text",
             text,
-            timestamp: stamp(`${baseKey}:text`),
+            timestamp: messageTs ?? stamp(`${baseKey}:text`),
           },
         });
         step += 1;
@@ -183,7 +208,7 @@ export function buildTimeline(
             type: "agent-bubble",
             key: `bubble:${baseKey}`,
             text,
-            timestamp: stamp(`${baseKey}:call`),
+            timestamp: messageTs ?? stamp(`${baseKey}:call`),
             authorName: opts.agentName,
           });
         }
@@ -196,7 +221,7 @@ export function buildTimeline(
         type: "tool_call",
         toolName,
         args,
-        timestamp: stamp(`${baseKey}:call`),
+        timestamp: messageTs ?? stamp(`${baseKey}:call`),
       };
 
       const hasOutput =
@@ -215,10 +240,11 @@ export function buildTimeline(
           type: "tool_result",
           toolName,
           result: resultText,
-          // The result arrives in a separate chunk than the call — stamp
-          // it under its own key so the gap between call and result is
-          // visible in the rendered times.
-          timestamp: stamp(`${baseKey}:result`),
+          // Falls back to its own stamp key (separate from `call`) so the
+          // gap between call and result is visible in the rendered times
+          // while streaming. Once the message persists, both share the
+          // message's createdAt — Think records per-message, not per-part.
+          timestamp: messageTs ?? stamp(`${baseKey}:result`),
         };
       }
 
