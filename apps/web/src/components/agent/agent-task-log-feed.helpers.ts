@@ -153,6 +153,22 @@ export interface UserMessageBubble {
 export type StampFn = (key: string) => string;
 
 /**
+ * Pull `createdAt` out of a UIMessage's metadata if the server set it.
+ * LiaoranTaskAgent's /get-messages override injects this from the
+ * Session's sqlite-backed history; in-flight messages from the live
+ * stream may not have it yet, in which case we fall back to the local
+ * stamp cache.
+ */
+function messageCreatedAt(message: UIMessage): string | null {
+  const meta = message.metadata;
+  if (meta && typeof meta === "object" && "createdAt" in meta) {
+    const ts = (meta as { createdAt?: unknown }).createdAt;
+    if (typeof ts === "string") return ts;
+  }
+  return null;
+}
+
+/**
  * Pull user-authored text out of the Think session for rendering as
  * chat bubbles in the terminal feed. Each user message becomes one
  * bubble (concatenating its text parts).
@@ -173,7 +189,7 @@ export function messagesToUserBubbles(
     bubbles.push({
       id: message.id,
       text,
-      timestamp: stamp(`user:${message.id}`),
+      timestamp: messageCreatedAt(message) ?? stamp(`user:${message.id}`),
     });
   }
   return bubbles;
@@ -201,6 +217,11 @@ export function messagesToLogs(
 
   for (const message of messages) {
     if (message.role === "user") continue;
+    // The server-side createdAt is per-message; we use it as the floor
+    // for every part inside that message. Tool result + assistant text
+    // produced inside the same model turn share that timestamp, which
+    // matches what Think persists.
+    const messageTs = messageCreatedAt(message);
     let partIndex = 0;
     for (const rawPart of message.parts as ToolPart[]) {
       const baseKey = `${message.id}:${partIndex}`;
@@ -213,7 +234,7 @@ export function messagesToLogs(
           step,
           type: "text",
           text,
-          timestamp: stamp(`${baseKey}:text`),
+          timestamp: messageTs ?? stamp(`${baseKey}:text`),
         });
         step += 1;
         continue;
@@ -227,7 +248,7 @@ export function messagesToLogs(
         type: "tool_call",
         toolName,
         args: asArgs(rawPart.input),
-        timestamp: stamp(`${baseKey}:call`),
+        timestamp: messageTs ?? stamp(`${baseKey}:call`),
       });
 
       const hasOutput =
@@ -248,7 +269,7 @@ export function messagesToLogs(
           // The result arrives in a separate chunk than the call — stamp
           // it under its own key so the gap between call and result is
           // visible in the rendered times.
-          timestamp: stamp(`${baseKey}:result`),
+          timestamp: messageTs ?? stamp(`${baseKey}:result`),
         });
       }
       step += 1;
