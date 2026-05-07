@@ -1,4 +1,3 @@
-import { Container } from "@cloudflare/containers";
 import type { Sandbox } from "@cloudflare/sandbox";
 import { Hono } from "hono";
 import { getAuthedUser } from "./lib/auth";
@@ -26,13 +25,7 @@ export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
 export { LiaoranAgent } from "./liaoran-agent";
 
-export class AgentContainer extends Container {
-  defaultPort = 8080;
-  sleepAfter = "5m";
-}
-
 type Env = {
-  AGENT_CONTAINER: DurableObjectNamespace<AgentContainer>;
   Sandbox: DurableObjectNamespace<Sandbox>;
   LOCAL_D1: DurableObjectNamespace<
     import("./local-d1").LocalD1Vault
@@ -57,12 +50,6 @@ const app = new Hono<{ Bindings: Env }>();
 app.get("/health", (c) =>
   c.json({ ok: true, source: "worker", ts: Date.now() }),
 );
-
-app.get("/container/health", async (c) => {
-  const id = c.env.AGENT_CONTAINER.idFromName("singleton");
-  const stub = c.env.AGENT_CONTAINER.get(id);
-  return stub.fetch(new Request("http://container/health"));
-});
 
 // Better-Auth handles its full set of routes at /api/auth/*: signup,
 // signin, signout, OAuth callback, session, etc.

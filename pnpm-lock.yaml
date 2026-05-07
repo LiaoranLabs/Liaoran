@@ -17,9 +17,6 @@ importers:
 
   apps/cloud:
     dependencies:
-      '@cloudflare/containers':
-        specifier: ^0.0.20
-        version: 0.0.20
       '@cloudflare/sandbox':
         specifier: ^0.9.3
         version: 0.9.3
@@ -690,9 +687,6 @@ packages:
         optional: true
       zod:
         optional: true
-
-  '@cloudflare/containers@0.0.20':
-    resolution: {integrity: sha512-Se6rHVgNBSZJ+MR+XQ5lY/LsCiecnZdOS1gFYUr5Jxu/xezaMzD0dIE7n5/OUo3KwObC1fmXAjZHYZbzeFh1yA==}
 
   '@cloudflare/containers@0.3.3':
     resolution: {integrity: sha512-ZSXmArCoo5bVTp8pGAJdl5WKmwtZDcffJqr4JcZEbSmMIFjU+AlBqgysuxXMgu03Rp239cOdqerbjK7H0K2krQ==}
@@ -6605,8 +6599,6 @@ snapshots:
       acorn: 8.16.0
     optionalDependencies:
       zod: 3.25.76
-
-  '@cloudflare/containers@0.0.20': {}
 
   '@cloudflare/containers@0.3.3': {}
 
