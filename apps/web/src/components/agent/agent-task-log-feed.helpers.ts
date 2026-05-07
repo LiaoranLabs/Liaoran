@@ -142,12 +142,24 @@ export interface UserMessageBubble {
 }
 
 /**
+ * Resolves a stable timestamp for a given key. The terminal feed lifts
+ * one of these out of a useRef so the same key always returns the same
+ * ISO timestamp across re-renders — `messagesToLogs` and friends are
+ * pure recomputes that fire on every streaming chunk, and without a
+ * stable cache they'd stamp every entry with the latest `Date.now()`
+ * each time, making the displayed clock tick forward in lockstep with
+ * the stream.
+ */
+export type StampFn = (key: string) => string;
+
+/**
  * Pull user-authored text out of the Think session for rendering as
  * chat bubbles in the terminal feed. Each user message becomes one
  * bubble (concatenating its text parts).
  */
 export function messagesToUserBubbles(
   messages: UIMessage[],
+  stamp: StampFn,
 ): UserMessageBubble[] {
   const bubbles: UserMessageBubble[] = [];
   for (const message of messages) {
@@ -161,10 +173,7 @@ export function messagesToUserBubbles(
     bubbles.push({
       id: message.id,
       text,
-      // UIMessage doesn't carry a timestamp; use createdAt-from-id when
-      // it's a uuidv4 by falling back to "now". Bubbles inherit their
-      // ordering from the surrounding feed entries via `order`.
-      timestamp: new Date().toISOString(),
+      timestamp: stamp(`user:${message.id}`),
     });
   }
   return bubbles;
@@ -183,18 +192,29 @@ export function messagesToUserBubbles(
  * - Step counter is monotonic across the whole message array, mirroring
  *   how the legacy run-driver numbered steps
  */
-export function messagesToLogs(messages: UIMessage[]): AgentStepLog[] {
+export function messagesToLogs(
+  messages: UIMessage[],
+  stamp: StampFn,
+): AgentStepLog[] {
   const logs: AgentStepLog[] = [];
   let step = 0;
-  const now = () => new Date().toISOString();
 
   for (const message of messages) {
     if (message.role === "user") continue;
+    let partIndex = 0;
     for (const rawPart of message.parts as ToolPart[]) {
+      const baseKey = `${message.id}:${partIndex}`;
+      partIndex += 1;
+
       if (rawPart.type === "text" && message.role === "assistant") {
         const text = rawPart.text ?? "";
         if (!text) continue;
-        logs.push({ step, type: "text", text, timestamp: now() });
+        logs.push({
+          step,
+          type: "text",
+          text,
+          timestamp: stamp(`${baseKey}:text`),
+        });
         step += 1;
         continue;
       }
@@ -207,7 +227,7 @@ export function messagesToLogs(messages: UIMessage[]): AgentStepLog[] {
         type: "tool_call",
         toolName,
         args: asArgs(rawPart.input),
-        timestamp: now(),
+        timestamp: stamp(`${baseKey}:call`),
       });
 
       const hasOutput =
@@ -225,7 +245,10 @@ export function messagesToLogs(messages: UIMessage[]): AgentStepLog[] {
           type: "tool_result",
           toolName,
           result,
-          timestamp: now(),
+          // The result arrives in a separate chunk than the call — stamp
+          // it under its own key so the gap between call and result is
+          // visible in the rendered times.
+          timestamp: stamp(`${baseKey}:result`),
         });
       }
       step += 1;

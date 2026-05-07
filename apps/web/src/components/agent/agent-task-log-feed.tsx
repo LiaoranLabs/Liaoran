@@ -273,6 +273,21 @@ export function AgentTaskLogFeed({
   const [inputValue, setInputValue] = useState("");
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
+  // Stable timestamp cache — first time we see a key (message id + part
+  // index + role), record the wall clock; on subsequent renders return
+  // the cached value. Without this every streaming chunk would refresh
+  // the displayed time on every prior entry.
+  const stampCacheRef = useRef<Map<string, string>>(new Map());
+  const stamp = useCallback((key: string) => {
+    const cache = stampCacheRef.current;
+    let value = cache.get(key);
+    if (!value) {
+      value = new Date().toISOString();
+      cache.set(key, value);
+    }
+    return value;
+  }, []);
+
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const status = detail?.status;
   const taskId = detail?.taskId ?? null;
@@ -290,8 +305,8 @@ export function AgentTaskLogFeed({
   }, [agentTaskId]);
 
   const logs = useMemo<AgentStepLog[]>(
-    () => messagesToLogs(messages),
-    [messages],
+    () => messagesToLogs(messages, stamp),
+    [messages, stamp],
   );
   // The composer routes through chat.sendMessage in all cases. During
   // an active turn Think queues the new message into the next inference
@@ -306,8 +321,8 @@ export function AgentTaskLogFeed({
   // D1 unless the user posts a real comment via the task UI, so we
   // surface them straight from chat.messages here.
   const userBubbles = useMemo(
-    () => messagesToUserBubbles(messages),
-    [messages],
+    () => messagesToUserBubbles(messages, stamp),
+    [messages, stamp],
   );
   const activityMessages = useMemo(
     () =>
