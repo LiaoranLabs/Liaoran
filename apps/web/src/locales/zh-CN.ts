@@ -318,7 +318,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":
     "当某件事占据你的注意力，先把它捕获到这里，不急着分类。之后 Liaoran 会帮你澄清下一步行动。",
-  "inbox.empty.hint": "随时按 Ctrl+G 捕获新事项。",
+  "inbox.empty.hint": "在任意页面按 Ctrl+I 回到收件箱。",
   "inbox.placeholder": "记录一个想法、任务或主意…",
   "inbox.sample.kicker": "试用 Liaoran",
   "inbox.sample.title": "用示例收件箱开始",

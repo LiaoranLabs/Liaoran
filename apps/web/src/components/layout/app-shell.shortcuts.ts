@@ -11,19 +11,11 @@ function isEditableTarget(target: EventTarget | null) {
   );
 }
 
-function matchesPlainCtrl(event: KeyboardEvent, key: string) {
+export function shouldTriggerInboxShortcut(event: KeyboardEvent) {
   if (event.defaultPrevented) return false;
   if (!(event.ctrlKey || event.metaKey)) return false;
   if (event.altKey || event.shiftKey) return false;
-  if (event.key.toLowerCase() !== key) return false;
+  if (event.key.toLowerCase() !== "i") return false;
   if (isEditableTarget(event.target)) return false;
   return true;
-}
-
-export function shouldTriggerCaptureShortcut(event: KeyboardEvent) {
-  return matchesPlainCtrl(event, "g");
-}
-
-export function shouldTriggerInboxShortcut(event: KeyboardEvent) {
-  return matchesPlainCtrl(event, "i");
 }

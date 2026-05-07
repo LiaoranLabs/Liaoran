@@ -7,14 +7,8 @@ import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "./header";
-import {
-  shouldTriggerCaptureShortcut,
-  shouldTriggerInboxShortcut,
-} from "./app-shell.shortcuts";
+import { shouldTriggerInboxShortcut } from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
-
-const CAPTURE_FOCUS_EVENT = "liaoran:capture-focus";
-const CAPTURE_FOCUS_PENDING_KEY = "liaoran:capture-focus-pending";
 
 export function AppShell() {
   const navigate = useNavigate();
@@ -23,25 +17,7 @@ export function AppShell() {
   useI18n();
 
   useEffect(() => {
-    function focusCapture() {
-      try {
-        window.sessionStorage.setItem(CAPTURE_FOCUS_PENDING_KEY, "1");
-      } catch {
-        // Ignore unavailable session storage.
-      }
-      navigate("/inbox");
-      window.dispatchEvent(new Event(CAPTURE_FOCUS_EVENT));
-      window.setTimeout(() => {
-        window.dispatchEvent(new Event(CAPTURE_FOCUS_EVENT));
-      }, 150);
-    }
-
     function onKeyDown(event: KeyboardEvent) {
-      if (shouldTriggerCaptureShortcut(event)) {
-        event.preventDefault();
-        focusCapture();
-        return;
-      }
       if (shouldTriggerInboxShortcut(event)) {
         event.preventDefault();
         navigate("/inbox");

@@ -322,7 +322,7 @@ export const en: TranslationDictionary = {
   "inbox.empty.title": "Your inbox is clear",
   "inbox.empty.description":
     "When something grabs your attention, capture it here without organizing it yet. Liaoran will help you clarify the next action afterward.",
-  "inbox.empty.hint": "Press Ctrl+G anytime to capture a new item.",
+  "inbox.empty.hint": "Press Ctrl+I from anywhere to jump back to your inbox.",
   "inbox.placeholder": "Capture a thought, task, or idea…",
   "inbox.sample.kicker": "Try Liaoran",
   "inbox.sample.title": "Start with sample inbox",

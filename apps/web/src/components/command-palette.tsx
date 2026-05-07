@@ -239,13 +239,9 @@ export function CommandPalette() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const meta = e.metaKey || e.ctrlKey;
-      if (!meta) return;
-      const key = e.key.toLowerCase();
-      // Ctrl/Cmd+K is the canonical trigger; Ctrl/Cmd+S is the
-      // search alias (preventDefault swallows the browser's "save
-      // page" dialog).
-      if (key !== "k" && key !== "s") return;
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key.toLowerCase() !== "s") return;
+      // Swallow the browser's "save page" dialog and toggle the palette.
       e.preventDefault();
       const state = useUiStore.getState();
       if (state.commandOpen) state.closeCommand();

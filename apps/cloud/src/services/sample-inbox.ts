@@ -5,7 +5,7 @@
  * task the new user actually needs to do to get Liaoran working. Reading
  * order walks them through the core loop:
  *   1. Set up an AI provider (so Liaoran can run at all)
- *   2. Capture (Ctrl+G shortcut)
+ *   2. Learn the keyboard shortcuts (Ctrl+I inbox, Ctrl+S search)
  *   3. Clarify (Process inbox button)
  *   4. Review (the to-review filter)
  *   5. Delegate (specialist agents)
@@ -42,9 +42,9 @@ const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
       "Liaoran needs a provider (OpenRouter, OpenAI, Anthropic, Ollama, etc) and a model bound to it before it can run. Open [Settings](/settings), find the Agents section, click your Liaoran agent, and connect a provider + model.",
   },
   {
-    title: "Try Ctrl+G to capture a thought without leaving the keyboard",
+    title: "Get fluent with Ctrl+I (inbox) and Ctrl+S (search)",
     description:
-      "Capture is the first step of GTD. Press Ctrl+G (Cmd+G on macOS) from anywhere in Liaoran to drop a quick capture into the inbox. Try it now — type anything, hit enter.",
+      "Two shortcuts move you around without the mouse: **Ctrl+I** (Cmd+I on macOS) jumps straight to your inbox from anywhere, and **Ctrl+S** opens search across tasks, projects, and pages. Try both now.",
   },
   {
     title: "Click Clarify above to watch Liaoran classify these items",
