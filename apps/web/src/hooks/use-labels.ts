@@ -138,9 +138,10 @@ export function useAddTaskLabel() {
       qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      if (vars.kind === "context") {
-        qc.invalidateQueries({ queryKey: ["tasks"] });
-      }
+      // Both label and context kinds change fields embedded in the task
+      // row (task.labels for "label", task.contexts for "context"), so
+      // the main task list must refresh either way.
+      qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 }
@@ -161,9 +162,7 @@ export function useRemoveTaskLabel() {
       qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
       qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      if (vars.kind === "context") {
-        qc.invalidateQueries({ queryKey: ["tasks"] });
-      }
+      qc.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 }
