@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
   useDeleteProviderSettings,
   useOAuthLogin,
@@ -374,18 +375,17 @@ export function ProviderModelSelector({
         {isOAuth && oauthConfigured ? (
           <div className="flex flex-col gap-2">
             <div className="flex gap-2">
-              <Select value={model || undefined} onValueChange={onModelChange}>
-                <SelectTrigger className="flex-1">
-                  <SelectValue placeholder={t("provider.selectModel")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(models ?? []).map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchableSelect
+                value={model || undefined}
+                onValueChange={onModelChange}
+                options={(models ?? []).map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                }))}
+                placeholder={t("provider.selectModel")}
+                searchPlaceholder={t("provider.searchModels")}
+                className="flex-1"
+              />
               {model && (
                 <TestModelButton
                   provider={provider}
@@ -430,18 +430,14 @@ export function ProviderModelSelector({
           </div>
         ) : (
           <div className="flex gap-2">
-            <Select value={model || undefined} onValueChange={onModelChange}>
-              <SelectTrigger className="flex-1">
-                <SelectValue placeholder={t("provider.selectModel")} />
-              </SelectTrigger>
-              <SelectContent>
-                {models.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchableSelect
+              value={model || undefined}
+              onValueChange={onModelChange}
+              options={models.map((m) => ({ value: m.id, label: m.name }))}
+              placeholder={t("provider.selectModel")}
+              searchPlaceholder={t("provider.searchModels")}
+              className="flex-1"
+            />
             {model && (
               <TestModelButton
                 provider={provider}

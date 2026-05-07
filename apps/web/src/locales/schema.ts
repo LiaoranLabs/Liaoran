@@ -307,6 +307,7 @@ export const messageKeys = [
   "provider.pasteCallbackHint",
   "provider.model",
   "provider.selectModel",
+  "provider.searchModels",
   "provider.modelPlaceholder",
   "provider.selectProviderFirst",
   "provider.test",

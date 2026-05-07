@@ -305,6 +305,7 @@ export const zhCN: TranslationDictionary = {
   "provider.pasteCallbackHint": "当自动回调无法到达本机时使用。",
   "provider.model": "模型",
   "provider.selectModel": "选择模型",
+  "provider.searchModels": "搜索模型…",
   "provider.modelPlaceholder": "例如 claude-sonnet-4-5",
   "provider.selectProviderFirst": "请先选择 provider",
   "provider.test": "测试",

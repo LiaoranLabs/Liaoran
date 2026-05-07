@@ -310,6 +310,7 @@ export const en: TranslationDictionary = {
   "provider.pasteCallbackHint": "Use this if the auto-callback can't reach your machine.",
   "provider.model": "Model",
   "provider.selectModel": "Select a model",
+  "provider.searchModels": "Search models…",
   "provider.modelPlaceholder": "e.g. claude-sonnet-4-5",
   "provider.selectProviderFirst": "Select a provider first",
   "provider.test": "Test",
