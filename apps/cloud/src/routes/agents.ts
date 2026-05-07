@@ -1,11 +1,10 @@
-import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
+import type { Sandbox } from "@cloudflare/sandbox";
 import { zValidator } from "@hono/zod-validator";
 import { CreateAgentInput, RunAgentInput, UpdateAgentInput } from "@liaoran/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
-import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -19,11 +18,13 @@ import {
 import * as transcriptService from "../services/transcript";
 
 // Agent run-trigger endpoints (/:agentId/run, /tasks/:agentTaskId/{stop,
-// chat-again,transcript}) need the Sandbox DO and R2 artifacts bucket
-// alongside the per-user DB that withAuthedUserDb already wires up.
+// chat-again,transcript}) need the Sandbox DO, the AgentRun DO, and the
+// R2 artifacts bucket alongside the per-user DB that withAuthedUserDb
+// already wires up.
 type AgentsEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
+  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
 };
 
 export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
@@ -191,8 +192,8 @@ agentsRouter.delete("/:id", (c) =>
 //
 // Cloud equivalents of apps/server's /agents/:id/run and
 // /agents/tasks/:taskId/{stop,chat-again,transcript}. The server runs
-// agents in-process via runner.js; cloud dispatches via
-// ctx.waitUntil(executeRun(...)) — same pattern as routes/runs.ts.
+// agents in-process via runner.js; cloud dispatches into the AgentRun
+// Durable Object — same pattern as routes/runs.ts.
 
 // Trigger agent on a task. Server's flow: load agent → verify
 // provider+model bound → check task exists/assigned → queueAgentTaskForTask
@@ -243,30 +244,28 @@ agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
           ? rawBody.text
           : "Continue.";
 
-    c.executionCtx.waitUntil(
-      executeRun(
-        c.env.Sandbox,
-        c.env.liaoran_artifacts,
-        db,
-        user.id,
-        {
+    const stub = c.env.AGENT_RUN.get(c.env.AGENT_RUN.idFromName(agentTaskId));
+    await stub.fetch(
+      new Request("https://internal/start", {
+        method: "POST",
+        body: JSON.stringify({
+          userId: user.id,
           agentTaskId,
           prompt,
           model: botConfig.model,
           systemPrompt: botConfig.systemPrompt,
-        },
-        { UserRoom: c.env.UserRoom },
-      ),
+        }),
+      }),
     );
 
     return c.json({ agentTaskId, status: "pending" }, 202);
   }),
 );
 
-// Stop a running (or pending) agent task. Marks the row failed and
-// kills the sandbox's running node process. The Sandbox SDK exposes
-// killAllProcesses() per-DO; each run uses a unique DO id of
-// `run-${agentTaskId}`, so killing all processes only affects this run.
+// Stop a running (or pending) agent task. D1 stays the source of truth
+// for status — we mark the row failed first. Then the AgentRun DO's
+// /cancel handler sets the cancelRequested flag (read by the inner loop
+// in B.2) and best-effort kills the sandbox processes for this run.
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
@@ -286,14 +285,20 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
       );
     }
 
-    // Best-effort sandbox kill — if the process has already exited,
-    // killAllProcesses returns 0 and we move on. If the sandbox itself
-    // is no longer warm, the call rejects; swallow that.
+    // Hand cancellation to the per-run DO. It owns the sandbox kill and
+    // the cancelRequested flag; the inner executeRun loop will read the
+    // flag in B.2. The DO swallows sandbox/teardown errors itself, so
+    // this fetch always resolves with 200.
     try {
-      const sandbox = getSandbox(c.env.Sandbox, `run-${agentTaskId}`);
-      await sandbox.killAllProcesses();
+      const stub = c.env.AGENT_RUN.get(
+        c.env.AGENT_RUN.idFromName(agentTaskId),
+      );
+      await stub.fetch(
+        new Request("https://internal/cancel", { method: "POST" }),
+      );
     } catch {
-      // Sandbox already torn down or process already exited.
+      // DO unreachable / teardown raced; the row is already marked
+      // failed, so the user-visible state is correct either way.
     }
 
     return c.json({ ok: true });
@@ -387,21 +392,19 @@ agentsRouter.post(
         agentTaskId,
       );
 
-      c.executionCtx.waitUntil(
-        executeRun(
-          c.env.Sandbox,
-          c.env.liaoran_artifacts,
-          db,
-          user.id,
-          {
+      const stub = c.env.AGENT_RUN.get(c.env.AGENT_RUN.idFromName(newId));
+      await stub.fetch(
+        new Request("https://internal/start", {
+          method: "POST",
+          body: JSON.stringify({
+            userId: user.id,
             agentTaskId: newId,
             prompt: text,
             model: botConfig.model,
             systemPrompt: botConfig.systemPrompt,
             resumeMessages,
-          },
-          { UserRoom: c.env.UserRoom },
-        ),
+          }),
+        }),
       );
 
       return c.json(

@@ -24,6 +24,7 @@ import { workspacesRouter } from "./routes/workspaces";
 export { Sandbox } from "@cloudflare/sandbox";
 export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
+export { AgentRun } from "./agent-run";
 
 export class AgentContainer extends Container {
   defaultPort = 8080;
@@ -37,6 +38,7 @@ type Env = {
     import("./local-d1").LocalD1Vault
   >;
   UserRoom: DurableObjectNamespace<import("./user-room").UserRoom>;
+  AGENT_RUN: DurableObjectNamespace<import("./agent-run").AgentRun>;
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;

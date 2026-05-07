@@ -2,7 +2,6 @@ import type { Sandbox } from "@cloudflare/sandbox";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import * as schema from "../db/user/schema";
-import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -12,6 +11,7 @@ import * as sampleInboxService from "../services/sample-inbox";
 type InboxEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
+  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
 };
 
 export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
@@ -85,20 +85,20 @@ inboxExtraRouter.post("/process", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    c.executionCtx.waitUntil(
-      executeRun(
-        c.env.Sandbox,
-        c.env.liaoran_artifacts,
-        db,
-        user.id,
-        {
+    const stub = c.env.AGENT_RUN.get(
+      c.env.AGENT_RUN.idFromName(agentTask.id),
+    );
+    await stub.fetch(
+      new Request("https://internal/start", {
+        method: "POST",
+        body: JSON.stringify({
+          userId: user.id,
           agentTaskId: agentTask.id,
           prompt: "Triage my inbox now.",
           model: liaoran.botConfig.model,
           systemPrompt: liaoran.botConfig.systemPrompt,
-        },
-        { UserRoom: c.env.UserRoom },
-      ),
+        }),
+      }),
     );
 
     return c.json(

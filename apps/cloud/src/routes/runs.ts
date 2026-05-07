@@ -1,23 +1,22 @@
 import type { Sandbox } from "@cloudflare/sandbox";
 import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
-import { executeRun } from "../lib/run-driver";
 import * as agentTaskService from "../services/agent-task";
 import * as logService from "../services/log";
 import * as transcriptService from "../services/transcript";
 
-// 2e.3 — async dispatch via ctx.waitUntil. POST creates the agent_task,
-// schedules executeRun to continue after the response is sent, and
-// returns 202 with the agentTaskId. Client subscribes to
+// Phase B.1 — async dispatch via the AgentRun Durable Object. POST
+// creates the agent_task row, hands the run off to a per-run DO via
+// /start, and returns 202 with the agentTaskId. The DO's alarm()
+// handler runs the actual loop with its own compute budget, so multi-
+// minute Ollama runs are no longer constrained by ctx.waitUntil's
+// ~30s additional-Worker-lifetime cap. Client subscribes to
 // GET /api/runs/:id/stream for live status, or polls GET /api/runs/:id.
-//
-// ctx.waitUntil ceiling is ~30s of additional Worker lifetime per
-// request — fine for short Ollama runs but not for multi-minute agent
-// work. Cloudflare Queues consumer (2e.3.next) lifts that limit.
 
 type RunsEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
+  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
 };
 
 export const runsRouter = new Hono<{ Bindings: RunsEnv }>();
@@ -72,13 +71,14 @@ runsRouter.post("/", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    c.executionCtx.waitUntil(
-      executeRun(
-        c.env.Sandbox,
-        c.env.liaoran_artifacts,
-        db,
-        user.id,
-        {
+    const stub = c.env.AGENT_RUN.get(
+      c.env.AGENT_RUN.idFromName(agentTask.id),
+    );
+    await stub.fetch(
+      new Request("https://internal/start", {
+        method: "POST",
+        body: JSON.stringify({
+          userId: user.id,
           agentTaskId: agentTask.id,
           prompt: body.prompt,
           model: typeof body.model === "string" ? body.model : undefined,
@@ -89,9 +89,8 @@ runsRouter.post("/", (c) =>
           resumeMessages,
           projectId:
             typeof body.projectId === "string" ? body.projectId : undefined,
-        },
-        { UserRoom: c.env.UserRoom },
-      ),
+        }),
+      }),
     );
 
     return c.json(

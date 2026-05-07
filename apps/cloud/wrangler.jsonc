@@ -47,6 +47,10 @@
             {
                 "class_name": "UserRoom",
                 "name": "UserRoom"
+            },
+            {
+                "class_name": "AgentRun",
+                "name": "AGENT_RUN"
             }
         ]
     },
@@ -66,6 +70,10 @@
         {
             "tag": "v4",
             "new_sqlite_classes": ["UserRoom"]
+        },
+        {
+            "tag": "v5",
+            "new_sqlite_classes": ["AgentRun"]
         }
     ],
     "d1_databases": [

@@ -8,7 +8,6 @@ import {
 } from "@liaoran/shared";
 import { Hono } from "hono";
 import { broadcastToUser } from "../lib/broadcast";
-import { executeRun } from "../lib/run-driver";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as liaoranService from "../services/liaoran";
@@ -18,6 +17,7 @@ import * as taskWorkflowService from "../services/task-workflow";
 type TasksEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
+  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
 };
 
 export const tasksRouter = new Hono<{ Bindings: TasksEnv }>();
@@ -184,20 +184,20 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       );
     }
 
-    c.executionCtx.waitUntil(
-      executeRun(
-        c.env.Sandbox,
-        c.env.liaoran_artifacts,
-        db,
-        user.id,
-        {
+    const stub = c.env.AGENT_RUN.get(
+      c.env.AGENT_RUN.idFromName(result.taskId),
+    );
+    await stub.fetch(
+      new Request("https://internal/start", {
+        method: "POST",
+        body: JSON.stringify({
+          userId: user.id,
           agentTaskId: result.taskId,
           prompt: `Triage task ${taskId}.`,
           model: liaoran.botConfig.model,
           systemPrompt: liaoran.botConfig.systemPrompt,
-        },
-        { UserRoom: c.env.UserRoom },
-      ),
+        }),
+      }),
     );
 
     return c.json(
