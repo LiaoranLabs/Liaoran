@@ -73,6 +73,14 @@ function extractAssistantText(message: UIMessage): string {
     .trim();
 }
 
+// Structural type — the agents experimental Session isn't re-exported
+// from @cloudflare/think's public surface, but appendMessage's shape is
+// stable. Local declaration avoids depending on the experimental import.
+type AppendMessageFn = (
+  message: UIMessage,
+  parentId?: string | null,
+) => Promise<void> | void;
+
 export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
   override workspace = new Workspace({
     sql: this.ctx.storage.sql,
@@ -87,71 +95,91 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
   // for now. Re-enable once we want resumable streams across hibernation.
   override chatRecovery = false;
 
-  override async onStart(): Promise<void> {
-    await super.onStart();
-    // Think installs its /get-messages handler inside onStart (via
-    // _setupProtocolHandlers), so wrapping in the constructor would be
-    // a no-op — Think would overwrite our wrapper afterwards. Wrap
-    // here, after super, so this is the outermost layer.
-    //
-    // The default returns `Response.json(this.messages)` — UIMessages
-    // without any timestamps. Our wrapper enriches each with the row's
-    // created_at under metadata, which the terminal feed prefers over
-    // its render-time stamp cache when replaying a finished run.
-    const baseOnRequest = this.onRequest.bind(this);
-    this.onRequest = async (request: Request): Promise<Response> => {
-      const url = new URL(request.url);
-      if (
-        url.pathname === "/get-messages" ||
-        url.pathname.endsWith("/get-messages")
-      ) {
-        return this.#getMessagesWithTimestamps();
-      }
-      return baseOnRequest(request);
-    };
-  }
+  /**
+   * Bake `metadata.createdAt` into every message at append time so the
+   * persisted JSON carries it. Think's default `/get-messages` handler
+   * then returns enriched messages with no per-request work — the
+   * terminal feed reads metadata.createdAt directly.
+   *
+   * Session.getHistory only reprojects the `content` JSON column on
+   * read, so SessionMessage.createdAt (set at write time on the row's
+   * created_at column) is invisible to consumers. Setting it inside
+   * the JSON instead means it round-trips for free.
+   *
+   * Messages persisted before this hook existed won't have a
+   * timestamp; the web client falls back to its render-time stamp
+   * cache for those.
+   */
+  override configureSession<
+    S extends { appendMessage: AppendMessageFn; sessionId?: string },
+  >(session: S): S {
+    this.#backfillCreatedAt(session.sessionId ?? "");
 
-  async #getMessagesWithTimestamps(): Promise<Response> {
-    // session is created inside Think's onStart, so it can be undefined
-    // if this fires before the first hook ran. Empty array is the right
-    // fallback — Think's default would return [] from the same getter.
-    const history = this.session?.getHistory() ?? [];
-    if (history.length === 0) return Response.json(history);
-
-    // Session.appendMessage writes the row with created_at =
-    // CURRENT_TIMESTAMP, but Session.getHistory only re-projects the
-    // `content` JSON column — the persisted timestamp is dropped on
-    // read. Pull it back ourselves from assistant_messages and join by
-    // id. sessionId defaults to "" but Think may override; read from
-    // session in case.
-    const sessionId =
-      (this.session as { sessionId?: string } | undefined)?.sessionId ?? "";
-    const createdAtById = new Map<string, string>();
-    for (const row of this.ctx.storage.sql.exec<{
-      id: string;
-      created_at: string;
-    }>(
-      "SELECT id, created_at FROM assistant_messages WHERE session_id = ?",
-      sessionId,
-    )) {
-      // sqlite CURRENT_TIMESTAMP returns "YYYY-MM-DD HH:MM:SS" in UTC.
-      const iso = new Date(`${row.created_at.replace(" ", "T")}Z`);
-      if (!Number.isNaN(iso.getTime())) {
-        createdAtById.set(row.id, iso.toISOString());
-      }
-    }
-
-    const enriched = history.map((message) => {
-      const createdAt = createdAtById.get(message.id);
-      if (!createdAt) return message;
+    const originalAppend = session.appendMessage.bind(session);
+    session.appendMessage = (message, parentId) => {
       const meta = (message as { metadata?: unknown }).metadata;
       const existing =
         meta && typeof meta === "object"
           ? (meta as Record<string, unknown>)
           : {};
-      return { ...message, metadata: { ...existing, createdAt } };
-    });
-    return Response.json(enriched);
+      if (typeof existing.createdAt === "string") {
+        return originalAppend(message, parentId);
+      }
+      return originalAppend(
+        {
+          ...message,
+          metadata: { ...existing, createdAt: new Date().toISOString() },
+        },
+        parentId,
+      );
+    };
+    return session;
+  }
+
+  /**
+   * One-time backfill for rows persisted before the configureSession
+   * hook existed. Only rows whose JSON lacks `metadata.createdAt` are
+   * touched — `json_extract` filters in sqlite, so the worker process
+   * does parse+stringify only for the rows that actually need it.
+   * Subsequent DO starts find no missing rows and skip the loop.
+   */
+  #backfillCreatedAt(sessionId: string): void {
+    const rows = this.ctx.storage.sql.exec<{
+      id: string;
+      content: string;
+      created_at: string;
+    }>(
+      `SELECT id, content, created_at FROM assistant_messages
+       WHERE session_id = ?
+         AND json_extract(content, '$.metadata.createdAt') IS NULL`,
+      sessionId,
+    );
+    for (const row of rows) {
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = JSON.parse(row.content) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const meta = parsed.metadata;
+      const existing =
+        meta && typeof meta === "object"
+          ? (meta as Record<string, unknown>)
+          : {};
+      // sqlite CURRENT_TIMESTAMP returns "YYYY-MM-DD HH:MM:SS" in UTC.
+      const createdAt = new Date(`${row.created_at.replace(" ", "T")}Z`);
+      if (Number.isNaN(createdAt.getTime())) continue;
+      parsed.metadata = {
+        ...existing,
+        createdAt: createdAt.toISOString(),
+      };
+      this.ctx.storage.sql.exec(
+        "UPDATE assistant_messages SET content = ? WHERE id = ? AND session_id = ?",
+        JSON.stringify(parsed),
+        row.id,
+        sessionId,
+      );
+    }
   }
 
   /**
