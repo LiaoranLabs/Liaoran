@@ -380,13 +380,29 @@ export const QuickCaptureInput = z.object({
 
 // === AI Agent Schemas ===
 
+// Single source of truth for accepted providers across BotConfig +
+// agent CRUD inputs. `workers-ai` is the cloud-only managed binding;
+// `openai-codex` and `github-copilot` work only in apps/server (their
+// OAuth flow needs a localhost callback the worker runtime can't bind).
+export const PROVIDER_VALUES = [
+  "ollama",
+  "claude",
+  "openai",
+  "openrouter",
+  "openai-codex",
+  "github-copilot",
+  "workers-ai",
+] as const;
+export const ProviderSchema = z.enum(PROVIDER_VALUES);
+export type Provider = z.infer<typeof ProviderSchema>;
+
 export const ThinkingLevelSchema = z.enum(["off", "minimal", "low", "medium", "high"]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
 
 export const BotConfigSchema = z.object({
   // Provider/model start unbound — wired by the user via Settings or the
   // first-run wizard. Run paths must guard for both being set.
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
+  provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   persona: z.string().min(1),
   systemPrompt: z.string(),
@@ -417,7 +433,7 @@ export type AgentTask = z.infer<typeof AgentTaskSchema>;
 export const CreateAgentInput = z.object({
   name: z.string().min(1).max(255),
   persona: z.string().min(1),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
+  provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
@@ -428,7 +444,7 @@ export const CreateAgentInput = z.object({
 export const UpdateAgentInput = z.object({
   name: z.string().min(1).max(255).optional(),
   persona: z.string().min(1).optional(),
-  provider: z.enum(["ollama", "claude", "openai", "openrouter", "openai-codex", "github-copilot"]).optional(),
+  provider: ProviderSchema.optional(),
   model: z.string().min(1).optional(),
   systemPrompt: z.string().optional(),
   tools: z.array(z.string()).optional(),
