@@ -69,13 +69,24 @@ export default defineConfig({
     allowedHosts: ["host.docker.internal"],
     port: 5173,
     proxy: {
+      // apps/cloud (wrangler dev) is the active backend. Legacy
+      // apps/server on :3000 still runs under `pnpm dev` but the React
+      // app no longer talks to it.
       "/api": {
-        target: "http://localhost:3000",
+        target: "http://localhost:8787",
         changeOrigin: true,
       },
       "/ws": {
-        target: "ws://localhost:3000",
+        target: "ws://localhost:8787",
         ws: true,
+      },
+      // Think DOs (LiaoranTaskAgent, etc.) are reached over WebSocket
+      // at /agents/<binding-kebab>/<name>; routeAgentRequest in
+      // apps/cloud/src/worker.ts handles the upgrade.
+      "/agents": {
+        target: "ws://localhost:8787",
+        ws: true,
+        changeOrigin: true,
       },
     },
   },
