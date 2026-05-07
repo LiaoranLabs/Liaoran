@@ -15,6 +15,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
+import Cloudflare from "cloudflare";
 import { createWorkersAI } from "workers-ai-provider";
 import {
   readProviderSettings,
@@ -87,54 +88,32 @@ function storedBaseUrl(
   return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
 }
 
-// Walks every page of /accounts/:id/ai/models/search and returns chat-
-// capable text-generation entries. The previous implementation pinned
-// `task=Text Generation` and `hide_experimental=true`, which silently
-// dropped any model the catalog tagged differently or marked as
-// preview. Filter client-side instead so newly-launched models surface
-// without code changes.
+// Walks Cloudflare's Workers AI catalog via the official SDK (handles
+// pagination natively via PagePromise) and keeps chat-capable entries.
+// Filtering client-side lets newly-launched models surface without
+// chasing CF's task-name taxonomy — anything not obviously embedding /
+// image / audio / classification stays in.
 interface CfAiModel {
   name: string;
   description?: string;
   task?: { name?: string };
   tags?: string[];
-  experimental?: boolean;
 }
 
 async function fetchAllWorkersAiModels(
   accountId: string,
   apiToken: string,
 ): Promise<CfAiModel[]> {
+  const cf = new Cloudflare({ apiToken });
   const collected: CfAiModel[] = [];
-  // Generous per-page so the fast path is one request; we still walk
-  // pagination if the catalog grows past it.
-  const perPage = 200;
-  let page = 1;
-  // Hard ceiling so a misbehaving response can't loop forever.
-  while (page < 20) {
-    const url = new URL(
-      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/models/search`,
-    );
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", String(perPage));
-    const res = await fetch(url, {
-      headers: { authorization: `Bearer ${apiToken}` },
-    });
-    if (!res.ok) throw new Error(`Workers AI error: ${res.status}`);
-    const data = (await res.json()) as {
-      result?: CfAiModel[];
-      result_info?: { total_pages?: number };
-    };
-    const items = data.result ?? [];
-    collected.push(...items);
-    const totalPages = data.result_info?.total_pages ?? 1;
-    if (page >= totalPages || items.length === 0) break;
-    page += 1;
+  // SDK iterator paginates transparently — one for-await loop covers
+  // every page. per_page: 200 makes the fast path a single request.
+  for await (const item of cf.ai.models.list({
+    account_id: accountId,
+    per_page: 200,
+  })) {
+    collected.push(item as CfAiModel);
   }
-  // Keep only chat-capable text generators. Some entries carry a
-  // `Text Generation` task on their model row; others surface it via
-  // tags. Excluding non-chat tasks (image, embeddings, ASR) keeps the
-  // dropdown usable as an agent model picker.
   return collected.filter((m) => isChatCapableModel(m));
 }
 
@@ -142,8 +121,9 @@ function isChatCapableModel(m: CfAiModel): boolean {
   const taskName = m.task?.name?.toLowerCase() ?? "";
   if (taskName.includes("text generation")) return true;
   // Some catalog entries don't expose a normalized task name, so fall
-  // back to tags + name heuristics. Anything explicitly tagged as
-  // image, embedding, audio, or summarization should stay out.
+  // back to a name-based blocklist for non-chat families. Anything not
+  // in the blocklist is assumed chat-capable; worst case the inference
+  // call errors and the user picks something else.
   const lowerName = m.name.toLowerCase();
   const blocked =
     lowerName.includes("text-embedding") ||
@@ -155,8 +135,6 @@ function isChatCapableModel(m: CfAiModel): boolean {
     lowerName.includes("melotts") ||
     lowerName.includes("resnet");
   if (blocked) return false;
-  // No task and not in the blocklist — assume chat-capable. Worst case
-  // the user picks one and gets an error from the inference call.
   return !taskName;
 }
 
