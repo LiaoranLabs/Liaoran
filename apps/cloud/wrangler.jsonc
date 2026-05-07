@@ -37,44 +37,11 @@
     "migrations": [
         {
             "tag": "v1",
-            "new_sqlite_classes": ["AgentContainer"]
-        },
-        {
-            "tag": "v2",
-            "new_sqlite_classes": ["Sandbox"]
-        },
-        {
-            "tag": "v3",
-            "new_sqlite_classes": ["LocalD1Vault"]
-        },
-        {
-            "tag": "v4",
-            "new_sqlite_classes": ["UserRoom"]
-        },
-        {
-            "tag": "v5",
-            "new_sqlite_classes": ["AgentRun"]
-        },
-        {
-            "tag": "v6",
-            "deleted_classes": ["AgentRun"],
-            "new_sqlite_classes": ["LiaoranAgent"]
-        },
-        {
-            "tag": "v7",
-            "deleted_classes": ["AgentContainer"]
-        },
-        {
-            "tag": "v8",
-            "deleted_classes": ["Sandbox"]
-        },
-        {
-            "tag": "v9",
-            "deleted_classes": ["LiaoranAgent"]
-        },
-        {
-            "tag": "v10",
-            "new_sqlite_classes": ["LiaoranTaskAgent"]
+            "new_sqlite_classes": [
+                "LocalD1Vault",
+                "UserRoom",
+                "LiaoranTaskAgent"
+            ]
         }
     ],
     "d1_databases": [
