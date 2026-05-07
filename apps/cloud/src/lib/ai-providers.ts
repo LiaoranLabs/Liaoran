@@ -259,11 +259,16 @@ const providers: ProviderDef[] = [
         });
         if (!res.ok) throw new Error(`Workers AI error: ${res.status}`);
         const data = (await res.json()) as {
-          result?: { name: string; description?: string }[];
+          result?: { name: string }[];
         };
         const models = (data.result ?? []).map((m) => ({
           id: m.name,
-          name: m.description?.split(".")[0]?.trim() || m.name,
+          // CF model names are namespaced "@cf/meta/..." or "@hf/...";
+          // the description field is a long paragraph that splits
+          // poorly (Llama 3.2 -> "The Llama 3"). The registry prefix
+          // is uniform across the catalog and not useful in a dropdown,
+          // so strip it and show vendor/variant.
+          name: m.name.replace(/^@(cf|hf)\//, ""),
         }));
         return models.length > 0 ? models : WORKERS_AI_FALLBACK;
       } catch {
