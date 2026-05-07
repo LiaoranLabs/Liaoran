@@ -6,14 +6,9 @@ import { DEFAULT_PERSONAS } from "../lib/personas";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
-import * as logService from "../services/log";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 
-// Agent task read endpoints need the R2 artifacts bucket for transcript
-// + log lookups alongside the per-user DB that withAuthedUserDb wires up.
-type AgentsEnv = RouteEnv & {
-  liaoran_artifacts: R2Bucket;
-};
+type AgentsEnv = RouteEnv;
 
 export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
 
@@ -88,18 +83,14 @@ agentsRouter.get("/tasks", (c) =>
 );
 
 agentsRouter.get("/tasks/:agentTaskId", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
-    const [agent, logs] = await Promise.all([
-      agentService.getAgent(db, row.agentId),
-      logService.readLogs(c.env.liaoran_artifacts, user.id, agentTaskId),
-    ]);
+    const agent = await agentService.getAgent(db, row.agentId);
     return c.json({
       ...row,
       agentName: agent?.name ?? null,
-      logs,
     });
   }),
 );

@@ -155,15 +155,6 @@ export function useStopAgentTask() {
 
 export interface AgentTaskDetail extends AgentTaskRow {
   agentName: string | null;
-  logs: Array<{
-    step: number;
-    type: string;
-    toolName?: string;
-    args?: Record<string, unknown>;
-    result?: string;
-    text?: string;
-    timestamp: string;
-  }>;
 }
 
 export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
