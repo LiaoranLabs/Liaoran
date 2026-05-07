@@ -1,17 +1,11 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, CheckSquare, Loader2, RotateCw } from "lucide-react";
+import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useAgents, useAgentTasks } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUiStore } from "@/stores/ui";
 import { SORTABLE_PLUGINS } from "./dnd";
-
-interface ChecklistItem {
-  id: string;
-  title: string;
-  isCompleted: boolean;
-}
 
 function parseJsonArray<T = unknown>(value: unknown): T[] {
   if (Array.isArray(value)) return value as T[];
@@ -74,11 +68,6 @@ export function KanbanCard({
   });
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
-  const checklist = useMemo(
-    () => parseJsonArray<ChecklistItem>(task.checklist),
-    [task.checklist],
-  );
-  const checklistDone = checklist.filter((c) => c.isCompleted).length;
   const due = task.dueDate ?? null;
   const overdue = isOverdue(due);
   const recurrence = task.recurrence;
@@ -109,7 +98,6 @@ export function KanbanCard({
 
       {(labels.length > 0 ||
         contexts.length > 0 ||
-        checklist.length > 0 ||
         due ||
         recurrence) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -131,12 +119,6 @@ export function KanbanCard({
               {c}
             </span>
           ))}
-          {checklist.length > 0 && (
-            <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-              <CheckSquare className="h-3 w-3" />
-              {checklistDone}/{checklist.length}
-            </span>
-          )}
           {due && (
             <span
               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${

@@ -1,21 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyChecklistItemEdit,
-  cancelChecklistItemEdit,
   findLiaoranAgent,
   getTaskStateValue,
   getTaskPillVariant,
   isLiaoranAgent,
-  parseChecklist,
-  startChecklistItemEdit,
-  syncChecklistItemEdit,
-  type ChecklistItem,
 } from "./task-detail.helpers";
-
-const items: ChecklistItem[] = [
-  { id: "a", title: "Step one", isCompleted: false },
-  { id: "b", title: "Step two", isCompleted: true },
-];
 
 describe("Liaoran agent helpers", () => {
   const liaoran = {
@@ -89,66 +78,5 @@ describe("getTaskPillVariant", () => {
         dueDate: new Date("2026-05-15T00:00:00Z"),
       }),
     ).toBe("scheduled");
-  });
-});
-
-describe("parseChecklist", () => {
-  it("returns the array if already parsed", () => {
-    expect(parseChecklist(items)).toEqual(items);
-  });
-
-  it("parses JSON string payloads", () => {
-    expect(parseChecklist(JSON.stringify(items))).toEqual(items);
-  });
-
-  it("returns empty array for null/undefined/invalid", () => {
-    expect(parseChecklist(null)).toEqual([]);
-    expect(parseChecklist(undefined)).toEqual([]);
-    expect(parseChecklist("")).toEqual([]);
-    expect(parseChecklist("{not json}")).toEqual([]);
-    expect(parseChecklist('"a string"')).toEqual([]);
-  });
-});
-
-describe("checklist edit state", () => {
-  it("starts editing with the existing item title unless locked", () => {
-    expect(startChecklistItemEdit(items[0], false)).toEqual({
-      editingItemId: "a",
-      editingText: "Step one",
-    });
-    expect(startChecklistItemEdit(items[0], true)).toEqual(cancelChecklistItemEdit());
-  });
-
-  it("cancels editing when locked or the edited item disappears", () => {
-    expect(
-      syncChecklistItemEdit(items, { editingItemId: "a", editingText: "x" }, true),
-    ).toEqual(cancelChecklistItemEdit());
-    expect(
-      syncChecklistItemEdit(items, { editingItemId: "missing", editingText: "x" }, false),
-    ).toEqual(cancelChecklistItemEdit());
-  });
-
-  it("preserves edit state when item still exists and unlocked", () => {
-    expect(
-      syncChecklistItemEdit(items, { editingItemId: "a", editingText: "x" }, false),
-    ).toEqual({ editingItemId: "a", editingText: "x" });
-  });
-
-  it("applies edit with trimmed title and exits edit mode", () => {
-    const { updatedItems, nextState } = applyChecklistItemEdit(items, {
-      editingItemId: "a",
-      editingText: "  renamed  ",
-    });
-    expect(updatedItems?.[0].title).toBe("renamed");
-    expect(nextState).toEqual(cancelChecklistItemEdit());
-  });
-
-  it("does not commit empty text but keeps edit state open", () => {
-    const { updatedItems, nextState } = applyChecklistItemEdit(items, {
-      editingItemId: "a",
-      editingText: "   ",
-    });
-    expect(updatedItems).toBeNull();
-    expect(nextState).toEqual({ editingItemId: "a", editingText: "   " });
   });
 });

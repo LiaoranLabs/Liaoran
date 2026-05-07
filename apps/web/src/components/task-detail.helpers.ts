@@ -22,12 +22,6 @@ export function findLiaoranAgent<T extends LiaoranAgentCandidate>(
   return agents.find(isLiaoranAgent);
 }
 
-export interface ChecklistItem {
-  id: string;
-  title: string;
-  isCompleted: boolean;
-}
-
 export type TaskStateValue =
   | "inbox"
   | "next"
@@ -65,61 +59,4 @@ export function getTaskPillVariant(task: {
   if (task.status === "in_progress") return "in_progress";
   if (task.status === "blocked") return "blocked";
   return getTaskStateValue(task);
-}
-
-export interface ChecklistEditState {
-  editingItemId: string | null;
-  editingText: string;
-}
-
-export function parseChecklist(value: unknown): ChecklistItem[] {
-  if (Array.isArray(value)) return value as ChecklistItem[];
-  if (typeof value !== "string" || value.length === 0) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function startChecklistItemEdit(
-  item: ChecklistItem,
-  isLocked: boolean,
-): ChecklistEditState {
-  if (isLocked) return cancelChecklistItemEdit();
-  return { editingItemId: item.id, editingText: item.title };
-}
-
-export function cancelChecklistItemEdit(): ChecklistEditState {
-  return { editingItemId: null, editingText: "" };
-}
-
-export function syncChecklistItemEdit(
-  items: ChecklistItem[],
-  state: ChecklistEditState,
-  isLocked: boolean,
-): ChecklistEditState {
-  if (isLocked || !state.editingItemId) return cancelChecklistItemEdit();
-  if (!items.some((item) => item.id === state.editingItemId)) {
-    return cancelChecklistItemEdit();
-  }
-  return state;
-}
-
-export function applyChecklistItemEdit(
-  items: ChecklistItem[],
-  state: ChecklistEditState,
-): { updatedItems: ChecklistItem[] | null; nextState: ChecklistEditState } {
-  if (!state.editingItemId) {
-    return { updatedItems: null, nextState: cancelChecklistItemEdit() };
-  }
-  const trimmed = state.editingText.trim();
-  if (!trimmed) {
-    return { updatedItems: null, nextState: state };
-  }
-  const updated = items.map((item) =>
-    item.id === state.editingItemId ? { ...item, title: trimmed } : item,
-  );
-  return { updatedItems: updated, nextState: cancelChecklistItemEdit() };
 }

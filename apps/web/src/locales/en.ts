@@ -533,8 +533,6 @@ export const en: TranslationDictionary = {
   "task.detail.newContext": "Create new",
   "task.detail.noContextCandidates": "No more contexts",
   "task.detail.deleteContext": "Delete context",
-  "task.detail.checklist": "Checklist",
-  "task.detail.addChecklistItem": "Add an item…",
   "task.detail.comments": "Comments",
   "task.detail.noComments": "No comments yet.",
   "task.detail.addComment": "Add a comment… (⌘+Enter to post)",

@@ -12,7 +12,6 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Checkbox } from "@/components/ui/checkbox";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
@@ -69,15 +68,8 @@ import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import {
-  applyChecklistItemEdit,
-  cancelChecklistItemEdit,
   findLiaoranAgent,
   isLiaoranAgent,
-  parseChecklist,
-  startChecklistItemEdit,
-  syncChecklistItemEdit,
-  type ChecklistEditState,
-  type ChecklistItem,
 } from "./task-detail.helpers";
 
 
@@ -220,10 +212,6 @@ function TaskDetailBody({
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
-            />
-            <TaskChecklistEditor
-              task={task}
-              onSave={(checklist) => patch({ checklist })}
             />
             <TaskDependencies task={task} />
             <TaskCommentsThread taskId={task.id} />
@@ -715,160 +703,6 @@ function DateField({
         </PopoverContent>
       </Popover>
     </div>
-  );
-}
-
-function TaskChecklistEditor({
-  task,
-  onSave,
-}: {
-  task: Task;
-  onSave: (checklist: ChecklistItem[]) => void;
-}) {
-  const { t } = useI18n();
-  const items = useMemo(() => parseChecklist(task.checklist), [task.checklist]);
-  const [newText, setNewText] = useState("");
-  const [editState, setEditState] = useState<ChecklistEditState>({
-    editingItemId: null,
-    editingText: "",
-  });
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setEditState((prev) => syncChecklistItemEdit(items, prev, false));
-  }, [items]);
-
-  const doneCount = items.filter((i) => i.isCompleted).length;
-  const allDone = items.length > 0 && doneCount === items.length;
-
-  function toggle(id: string) {
-    onSave(
-      items.map((i) =>
-        i.id === id ? { ...i, isCompleted: !i.isCompleted } : i,
-      ),
-    );
-  }
-
-  function addItem() {
-    const text = newText.trim();
-    if (!text) return;
-    onSave([
-      ...items,
-      { id: crypto.randomUUID(), title: text, isCompleted: false },
-    ]);
-    setNewText("");
-    setTimeout(() => inputRef.current?.focus(), 0);
-  }
-
-  function startEdit(item: ChecklistItem) {
-    setEditState(startChecklistItemEdit(item, false));
-  }
-
-  function commitEdit() {
-    const { updatedItems, nextState } = applyChecklistItemEdit(
-      items,
-      editState,
-    );
-    if (updatedItems) onSave(updatedItems);
-    setEditState(nextState);
-  }
-
-  function remove(id: string) {
-    if (editState.editingItemId === id) setEditState(cancelChecklistItemEdit());
-    onSave(items.filter((i) => i.id !== id));
-  }
-
-  return (
-    <section className="rounded-xl border border-border bg-card/30 p-4">
-      <SectionHeader title={t("task.detail.checklist")}>
-        {items.length > 0 && (
-          <span className="inline-flex items-center gap-1 normal-case text-xs font-normal text-muted-foreground/80">
-            {allDone && <CheckCircle2 className="h-3 w-3 text-emerald-400" />}
-            {doneCount}/{items.length}
-          </span>
-        )}
-      </SectionHeader>
-      {items.length > 0 && (
-        <div className="mb-2 h-1 overflow-hidden rounded-full bg-muted">
-          <div
-            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-            style={{ width: `${(doneCount / items.length) * 100}%` }}
-          />
-        </div>
-      )}
-      <div className="flex flex-col gap-1">
-        {items.map((item) => {
-          const isEditing = editState.editingItemId === item.id;
-          return (
-            <div
-              key={item.id}
-              className="group flex items-start gap-2 rounded px-1 py-1 hover:bg-accent/30"
-            >
-              <Checkbox
-                checked={item.isCompleted}
-                onChange={() => toggle(item.id)}
-                className="mt-0.5"
-                disabled={isEditing}
-              />
-              {isEditing ? (
-                <Input
-                  autoFocus
-                  value={editState.editingText}
-                  onChange={(e) =>
-                    setEditState({ ...editState, editingText: e.target.value })
-                  }
-                  onBlur={commitEdit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      commitEdit();
-                    } else if (e.key === "Escape") {
-                      e.preventDefault();
-                      setEditState(cancelChecklistItemEdit());
-                    }
-                  }}
-                  className="h-7 flex-1 text-sm"
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => startEdit(item)}
-                  className={`flex-1 text-left text-sm ${
-                    item.isCompleted ? "text-muted-foreground line-through" : ""
-                  }`}
-                >
-                  {item.title}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => remove(item.id)}
-                className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
-                aria-label="Remove"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          );
-        })}
-        <div className="flex items-center gap-2 pt-1">
-          <Plus className="h-4 w-4 text-muted-foreground" />
-          <Input
-            ref={inputRef}
-            value={newText}
-            onChange={(e) => setNewText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                addItem();
-              }
-            }}
-            placeholder={t("task.detail.addChecklistItem")}
-            className="h-7 text-sm"
-          />
-        </div>
-      </div>
-    </section>
   );
 }
 

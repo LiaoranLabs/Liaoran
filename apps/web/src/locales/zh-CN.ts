@@ -529,8 +529,6 @@ export const zhCN: TranslationDictionary = {
   "task.detail.newContext": "新建",
   "task.detail.noContextCandidates": "没有更多情境",
   "task.detail.deleteContext": "删除情境",
-  "task.detail.checklist": "清单",
-  "task.detail.addChecklistItem": "添加项目…",
   "task.detail.comments": "评论",
   "task.detail.noComments": "还没有评论。",
   "task.detail.addComment": "添加评论…（⌘+Enter 发送）",

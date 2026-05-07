@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import { InlineMarkdown } from "./ui/inline-markdown";
-import { parseChecklist } from "./task-detail.helpers";
 
 const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   inbox: "task.status.inbox",
@@ -185,9 +184,6 @@ export function TaskItem({
       : [];
 
   const contexts = parseJsonArray(task.contexts);
-  const checklist = parseChecklist(task.checklist);
-  const checklistDone = checklist.filter((item) => item.isCompleted).length;
-  const checklistTotal = checklist.length;
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
   const labels = task.labels ?? [];
@@ -210,7 +206,6 @@ export function TaskItem({
     contexts.length > 0 ||
     priority !== null ||
     energy !== null ||
-    checklistTotal > 0 ||
     labels.length > 0;
 
   const awaitingReview = isAwaitingReviewTask(task);
@@ -334,18 +329,6 @@ export function TaskItem({
                   return <Icon className="h-3 w-3" />;
                 })()}
                 {t(ENERGY_DISPLAY[energy].labelKey)}
-              </span>
-            )}
-            {checklistTotal > 0 && (
-              <span
-                className={cn(
-                  "inline-flex items-center rounded px-1.5 py-0.5",
-                  checklistDone === checklistTotal
-                    ? "bg-emerald-500/10 text-emerald-400"
-                    : "bg-muted/40 text-muted-foreground",
-                )}
-              >
-                {checklistDone}/{checklistTotal}
               </span>
             )}
             {labels.map((label) => {

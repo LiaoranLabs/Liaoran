@@ -524,8 +524,6 @@ export const messageKeys = [
   "task.detail.newContext",
   "task.detail.noContextCandidates",
   "task.detail.deleteContext",
-  "task.detail.checklist",
-  "task.detail.addChecklistItem",
   "task.detail.comments",
   "task.detail.noComments",
   "task.detail.addComment",
