@@ -72,19 +72,24 @@ export default defineConfig({
       // apps/cloud (wrangler dev) is the active backend. Legacy
       // apps/server on :3000 still runs under `pnpm dev` but the React
       // app no longer talks to it.
+      //
+      // All three blocks point at http://; `ws: true` opts the path
+      // into WebSocket upgrade handling on top. Using ws:// as the
+      // target breaks regular HTTP requests on the same prefix, which
+      // matters because useAgentChat does both an HTTP GET on
+      // /agents/<slug>/<name>/get-messages and a WS upgrade on
+      // /agents/<slug>/<name>.
       "/api": {
         target: "http://localhost:8787",
         changeOrigin: true,
       },
       "/ws": {
-        target: "ws://localhost:8787",
+        target: "http://localhost:8787",
         ws: true,
+        changeOrigin: true,
       },
-      // Think DOs (LiaoranTaskAgent, etc.) are reached over WebSocket
-      // at /agents/<binding-kebab>/<name>; routeAgentRequest in
-      // apps/cloud/src/worker.ts handles the upgrade.
       "/agents": {
-        target: "ws://localhost:8787",
+        target: "http://localhost:8787",
         ws: true,
         changeOrigin: true,
       },
