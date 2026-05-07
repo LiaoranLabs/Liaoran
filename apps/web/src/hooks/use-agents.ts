@@ -144,30 +144,10 @@ export function useStopAgentTask() {
   });
 }
 
-export function useChatAgainAgentTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      agentTaskId,
-      text,
-    }: {
-      agentTaskId: string;
-      text: string;
-    }) =>
-      api.post<{ taskId: string; agentTaskId: string }>(
-        `/agents/tasks/${agentTaskId}/chat-again`,
-        { text },
-      ),
-    onSuccess: (data, vars) => {
-      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-      qc.invalidateQueries({ queryKey: ["agent-task", vars.agentTaskId] });
-      qc.invalidateQueries({ queryKey: ["agent-task", data.agentTaskId] });
-      qc.invalidateQueries({ queryKey: ["comments", { taskId: data.taskId }] });
-      qc.invalidateQueries({ queryKey: ["tasks", data.taskId] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-    },
-  });
-}
+// useChatAgainAgentTask was removed alongside the run-driver. The
+// terminal composer now sends new turns through chat.sendMessage on
+// useAgentTaskChat, which lands on the same LiaoranTaskAgent DO and
+// queues into the next inference step (no new agent_task row).
 
 // useAgentTaskTranscript was removed alongside the run-driver. Live
 // transcripts now stream from LiaoranTaskAgent's Think session via

@@ -20,10 +20,9 @@ import {
 } from "@/components/agent/tools";
 import {
   useAgentTaskDetail,
-  useChatAgainAgentTask,
   useStopAgentTask,
 } from "@/hooks/use-agents";
-import { useComments, useCreateComment } from "@/hooks/use-comments";
+import { useComments } from "@/hooks/use-comments";
 import { useI18n } from "@/lib/i18n";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
@@ -247,9 +246,10 @@ function normalizeTimestamp(value: Date | string): string {
 
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
+  /** Show the composer when the run is active (status: running/pending). */
   showInput?: boolean;
+  /** Show the composer when the run is finished (sends a new turn). */
   allowChatAgain?: boolean;
-  onChatAgain?: (agentTaskId: string) => void;
   className?: string;
   defaultToolExpanded?: boolean;
   showJumpToEnd?: boolean;
@@ -259,25 +259,17 @@ export function AgentTaskLogFeed({
   agentTaskId,
   showInput = false,
   allowChatAgain = false,
-  onChatAgain,
   className = "",
   defaultToolExpanded = true,
   showJumpToEnd = false,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
-  const { messages, isStreaming } = useAgentTaskChat(agentTaskId);
+  const { messages, isStreaming, sendMessage, stop: stopChat } =
+    useAgentTaskChat(agentTaskId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const pendingChatMessageRef = useRef<{
-    agentTaskId: string;
-    text: string;
-    timestamp: string;
-  } | null>(null);
   const [inputValue, setInputValue] = useState("");
-  const [userMessages, setUserMessages] = useState<
-    Array<{ text: string; timestamp: string }>
-  >([]);
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
   const { data: detail } = useAgentTaskDetail(agentTaskId);
@@ -285,8 +277,6 @@ export function AgentTaskLogFeed({
   const taskId = detail?.taskId ?? null;
   const triggerCommentId = detail?.triggerCommentId ?? null;
   const stop = useStopAgentTask();
-  const createComment = useCreateComment();
-  const chatAgain = useChatAgainAgentTask();
   const dbActive = status === "running" || status === "pending";
   // The DB row reaches "completed" when LiaoranTaskAgent's onChatResponse
   // fires, which can lag a beat behind the live chunk stream. Treat the
@@ -295,13 +285,6 @@ export function AgentTaskLogFeed({
   const { data: taskComments } = useComments(taskId, { live: isActive });
 
   useEffect(() => {
-    const pending = pendingChatMessageRef.current;
-    if (pending?.agentTaskId === agentTaskId) {
-      setUserMessages([{ text: pending.text, timestamp: pending.timestamp }]);
-      pendingChatMessageRef.current = null;
-    } else {
-      setUserMessages([]);
-    }
     setInputValue("");
   }, [agentTaskId]);
 
@@ -309,10 +292,13 @@ export function AgentTaskLogFeed({
     () => messagesToLogs(messages),
     [messages],
   );
-  const canComment = showInput && isActive && !!taskId;
-  const canChatAgain = allowChatAgain && !isActive && !!taskId;
-  const showComposer = canComment || canChatAgain;
-  const composerPending = canComment ? createComment.isPending : chatAgain.isPending;
+  // The composer routes through chat.sendMessage in all cases. During
+  // an active turn Think queues the new message into the next inference
+  // step (messageConcurrency: "queue"); after a turn it triggers a
+  // fresh turn on the same DO.
+  const canSend = (showInput || allowChatAgain) && !!agentTaskId;
+  const showComposer = canSend;
+  const composerPending = isStreaming;
 
   const feedEntries = useMemo(() => buildFeedEntries(logs, []), [logs]);
   const activityMessages = useMemo(
@@ -373,16 +359,6 @@ export function AgentTaskLogFeed({
         ),
     [activityMessages, detail?.agentName, feedEntries, taskId],
   );
-  const visibleUserMessages = useMemo(
-    () =>
-      userMessages.filter(
-        (message) =>
-          !activityMessages.some(
-            (comment) => !comment.isBot && comment.text === message.text,
-          ),
-      ),
-    [activityMessages, userMessages],
-  );
   const timelineEntries = useMemo(() => {
     const entries: Array<
       | {
@@ -438,30 +414,12 @@ export function AgentTaskLogFeed({
         message,
       });
     });
-    visibleUserMessages.forEach((message, index) => {
-      entries.push({
-        type: "message",
-        key: `pending-user-${index}-${message.timestamp}`,
-        timestamp: message.timestamp,
-        order:
-          feedEntries.length +
-          activityMessages.length +
-          visibleToolCommentMessages.length +
-          index,
-        message: {
-          ...message,
-          authorName: "you",
-          isBot: false,
-        },
-      });
-    });
-
     return entries.sort((a, b) => {
       const timeDiff =
         new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
       return timeDiff !== 0 ? timeDiff : a.order - b.order;
     });
-  }, [activityMessages, feedEntries, visibleToolCommentMessages, visibleUserMessages]);
+  }, [activityMessages, feedEntries, visibleToolCommentMessages]);
   const totalCount = timelineEntries.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
@@ -496,36 +454,10 @@ export function AgentTaskLogFeed({
 
   function handleSend() {
     const text = inputValue.trim();
-    if (!text || !taskId) return;
-    if (canComment) {
-      createComment.mutate({ taskId, text, agentTaskId });
-      setUserMessages((prev) => [...prev, { text, timestamp: new Date().toISOString() }]);
-      setInputValue("");
-      inputRef.current?.focus();
-      return;
-    }
-    if (canChatAgain) {
-      chatAgain.mutate(
-        { agentTaskId, text },
-        {
-          onSuccess: (data) => {
-            const message = { text, timestamp: new Date().toISOString() };
-            setInputValue("");
-            if (data.agentTaskId === agentTaskId) {
-              setUserMessages((prev) => [...prev, message]);
-            } else if (onChatAgain) {
-              pendingChatMessageRef.current = {
-                agentTaskId: data.agentTaskId,
-                ...message,
-              };
-              onChatAgain(data.agentTaskId);
-            } else {
-              setUserMessages((prev) => [...prev, message]);
-            }
-          },
-        },
-      );
-    }
+    if (!text || !canSend) return;
+    void sendMessage({ text });
+    setInputValue("");
+    inputRef.current?.focus();
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -554,7 +486,7 @@ export function AgentTaskLogFeed({
                   {t("terminal.queued")}
                 </p>
               )}
-              {canComment && (
+              {canSend && (
                 <p className="mt-2 font-mono text-xs text-zinc-600">
                   {t("terminal.inputHint")}
                 </p>
@@ -631,7 +563,7 @@ export function AgentTaskLogFeed({
 
       {showComposer && (
         <div className="shrink-0 border-t border-border bg-card px-4 py-3">
-          {canComment ? (
+          {isActive ? (
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {status === "running" && (
                 <Badge variant="default" className="gap-1 font-mono text-xs">
@@ -648,7 +580,10 @@ export function AgentTaskLogFeed({
                 variant="destructive"
                 size="sm"
                 className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
-                onClick={() => stop.mutate({ agentTaskId, taskId })}
+                onClick={() => {
+                  stopChat();
+                  if (taskId) stop.mutate({ agentTaskId, taskId });
+                }}
                 disabled={stop.isPending}
               >
                 <Square className="h-3 w-3" />
@@ -660,66 +595,34 @@ export function AgentTaskLogFeed({
               {t("terminal.chatAgainHint")}
             </p>
           )}
-          {canComment && (
-            <div className="relative flex items-center gap-2">
-              <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={t("terminal.inputPlaceholder")}
-                className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
-                disabled={composerPending}
-              />
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-cyan-500 hover:text-cyan-400"
-                onClick={handleSend}
-                disabled={!inputValue.trim() || composerPending}
-              >
-                <SendHorizonal className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-          {canChatAgain && (
-            <div className="relative flex items-center gap-2">
-              <span className="select-none font-mono text-sm text-cyan-500">{">"}</span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder={t("terminal.chatAgainPlaceholder")}
-                className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
-                disabled={composerPending}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 gap-1.5 font-mono text-xs"
-                onClick={handleSend}
-                disabled={!inputValue.trim() || composerPending}
-              >
-                {chatAgain.isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <SendHorizonal className="h-3 w-3" />
-                )}
-                {t("terminal.chatAgain")}
-              </Button>
-            </div>
-          )}
-          {canChatAgain && chatAgain.error && (
-            <p className="mt-2 font-mono text-xs text-red-400">
-              {chatAgain.error instanceof Error
-                ? chatAgain.error.message
-                : String(chatAgain.error)}
-            </p>
-          )}
+          <div className="relative flex items-center gap-2">
+            <span className="select-none font-mono text-sm text-cyan-500">
+              {">"}
+            </span>
+            <input
+              ref={inputRef}
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                isActive
+                  ? t("terminal.inputPlaceholder")
+                  : t("terminal.chatAgainPlaceholder")
+              }
+              className="flex-1 bg-transparent font-mono text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+              disabled={composerPending}
+            />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-cyan-500 hover:text-cyan-400"
+              onClick={handleSend}
+              disabled={!inputValue.trim() || composerPending}
+            >
+              <SendHorizonal className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       )}
     </div>

@@ -269,7 +269,6 @@ export function AgentDetailPage() {
                   defaultToolExpanded={false}
                   showJumpToEnd
                   allowChatAgain
-                  onChatAgain={setSelectedRunId}
                   className="min-h-0 flex-1"
                 />
               </Suspense>

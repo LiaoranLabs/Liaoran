@@ -83,7 +83,6 @@ export function AgentTerminal() {
 function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const { t } = useI18n();
   const { data: detail } = useAgentTaskDetail(agentTaskId);
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
   return (
     <>
@@ -102,7 +101,6 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
           agentTaskId={agentTaskId}
           showInput
           allowChatAgain
-          onChatAgain={openAgentTerminal}
           showJumpToEnd
           defaultToolExpanded
           className="min-h-0 flex-1"
