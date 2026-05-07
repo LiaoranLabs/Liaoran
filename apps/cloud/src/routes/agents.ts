@@ -24,7 +24,9 @@ import * as transcriptService from "../services/transcript";
 type AgentsEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
-  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
+  LIAORAN_AGENT: DurableObjectNamespace<
+    import("../liaoran-agent").LiaoranAgent
+  >;
 };
 
 export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
@@ -244,12 +246,15 @@ agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
           ? rawBody.text
           : "Continue.";
 
-    const stub = c.env.AGENT_RUN.get(c.env.AGENT_RUN.idFromName(agentTaskId));
+    const stub = c.env.LIAORAN_AGENT.get(
+      c.env.LIAORAN_AGENT.idFromName(`${user.id}:${agentId}`),
+    );
     await stub.fetch(
       new Request("https://internal/start", {
         method: "POST",
         body: JSON.stringify({
           userId: user.id,
+          agentId,
           agentTaskId,
           prompt,
           model: botConfig.model,
@@ -267,7 +272,7 @@ agentsRouter.post("/:agentId/run", zValidator("json", RunAgentInput), (c) =>
 // /cancel handler sets the cancelRequested flag (read by the inner loop
 // in B.2) and best-effort kills the sandbox processes for this run.
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
@@ -285,13 +290,13 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
       );
     }
 
-    // Hand cancellation to the per-run DO. It owns the sandbox kill and
-    // the cancelRequested flag; the inner executeRun loop will read the
-    // flag in B.2. The DO swallows sandbox/teardown errors itself, so
-    // this fetch always resolves with 200.
+    // Hand cancellation to the per-agent DO. It owns the sandbox kill
+    // and the cancelRequested flag; the inner executeRun loop will read
+    // the flag in B.2.x. The DO swallows sandbox/teardown errors itself,
+    // so this fetch always resolves with 200.
     try {
-      const stub = c.env.AGENT_RUN.get(
-        c.env.AGENT_RUN.idFromName(agentTaskId),
+      const stub = c.env.LIAORAN_AGENT.get(
+        c.env.LIAORAN_AGENT.idFromName(`${user.id}:${agentTask.agentId}`),
       );
       await stub.fetch(
         new Request("https://internal/cancel", { method: "POST" }),
@@ -392,12 +397,15 @@ agentsRouter.post(
         agentTaskId,
       );
 
-      const stub = c.env.AGENT_RUN.get(c.env.AGENT_RUN.idFromName(newId));
+      const stub = c.env.LIAORAN_AGENT.get(
+        c.env.LIAORAN_AGENT.idFromName(`${user.id}:${priorRun.agentId}`),
+      );
       await stub.fetch(
         new Request("https://internal/start", {
           method: "POST",
           body: JSON.stringify({
             userId: user.id,
+            agentId: priorRun.agentId,
             agentTaskId: newId,
             prompt: text,
             model: botConfig.model,

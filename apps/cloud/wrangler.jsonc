@@ -49,8 +49,8 @@
                 "name": "UserRoom"
             },
             {
-                "class_name": "AgentRun",
-                "name": "AGENT_RUN"
+                "class_name": "LiaoranAgent",
+                "name": "LIAORAN_AGENT"
             }
         ]
     },
@@ -74,6 +74,11 @@
         {
             "tag": "v5",
             "new_sqlite_classes": ["AgentRun"]
+        },
+        {
+            "tag": "v6",
+            "deleted_classes": ["AgentRun"],
+            "new_sqlite_classes": ["LiaoranAgent"]
         }
     ],
     "d1_databases": [

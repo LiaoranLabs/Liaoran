@@ -16,7 +16,9 @@ import * as transcriptService from "../services/transcript";
 type RunsEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
-  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
+  LIAORAN_AGENT: DurableObjectNamespace<
+    import("../liaoran-agent").LiaoranAgent
+  >;
 };
 
 export const runsRouter = new Hono<{ Bindings: RunsEnv }>();
@@ -71,14 +73,15 @@ runsRouter.post("/", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    const stub = c.env.AGENT_RUN.get(
-      c.env.AGENT_RUN.idFromName(agentTask.id),
+    const stub = c.env.LIAORAN_AGENT.get(
+      c.env.LIAORAN_AGENT.idFromName(`${user.id}:${body.agentId}`),
     );
     await stub.fetch(
       new Request("https://internal/start", {
         method: "POST",
         body: JSON.stringify({
           userId: user.id,
+          agentId: body.agentId,
           agentTaskId: agentTask.id,
           prompt: body.prompt,
           model: typeof body.model === "string" ? body.model : undefined,

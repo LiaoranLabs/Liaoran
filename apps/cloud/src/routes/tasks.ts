@@ -17,7 +17,9 @@ import * as taskWorkflowService from "../services/task-workflow";
 type TasksEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
-  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
+  LIAORAN_AGENT: DurableObjectNamespace<
+    import("../liaoran-agent").LiaoranAgent
+  >;
 };
 
 export const tasksRouter = new Hono<{ Bindings: TasksEnv }>();
@@ -184,14 +186,15 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       );
     }
 
-    const stub = c.env.AGENT_RUN.get(
-      c.env.AGENT_RUN.idFromName(result.taskId),
+    const stub = c.env.LIAORAN_AGENT.get(
+      c.env.LIAORAN_AGENT.idFromName(`${user.id}:${liaoran.id}`),
     );
     await stub.fetch(
       new Request("https://internal/start", {
         method: "POST",
         body: JSON.stringify({
           userId: user.id,
+          agentId: liaoran.id,
           agentTaskId: result.taskId,
           prompt: `Triage task ${taskId}.`,
           model: liaoran.botConfig.model,

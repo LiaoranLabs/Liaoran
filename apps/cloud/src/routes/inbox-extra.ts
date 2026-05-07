@@ -11,7 +11,9 @@ import * as sampleInboxService from "../services/sample-inbox";
 type InboxEnv = RouteEnv & {
   Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
-  AGENT_RUN: DurableObjectNamespace<import("../agent-run").AgentRun>;
+  LIAORAN_AGENT: DurableObjectNamespace<
+    import("../liaoran-agent").LiaoranAgent
+  >;
 };
 
 export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
@@ -85,14 +87,15 @@ inboxExtraRouter.post("/process", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    const stub = c.env.AGENT_RUN.get(
-      c.env.AGENT_RUN.idFromName(agentTask.id),
+    const stub = c.env.LIAORAN_AGENT.get(
+      c.env.LIAORAN_AGENT.idFromName(`${user.id}:${liaoran.id}`),
     );
     await stub.fetch(
       new Request("https://internal/start", {
         method: "POST",
         body: JSON.stringify({
           userId: user.id,
+          agentId: liaoran.id,
           agentTaskId: agentTask.id,
           prompt: "Triage my inbox now.",
           model: liaoran.botConfig.model,
