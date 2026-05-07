@@ -244,6 +244,13 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
         agentTaskId: meta.agentTaskId,
         error: result.error,
       });
+      await broadcastToUser(this.env.UserRoom, meta.userId, {
+        type: "agent.failed",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+        taskId: meta.taskId,
+        error: result.error ?? "unknown error",
+      });
       return;
     }
 
@@ -254,6 +261,12 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     console.log("[LiaoranTaskAgent] turn completed", {
       agentTaskId: meta.agentTaskId,
       summaryLen: summary.length,
+    });
+    await broadcastToUser(this.env.UserRoom, meta.userId, {
+      type: "agent.completed",
+      agentId: meta.agentId,
+      agentTaskId: meta.agentTaskId,
+      taskId: meta.taskId,
     });
   }
 }

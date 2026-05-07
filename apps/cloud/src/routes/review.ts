@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -18,7 +19,7 @@ const NO_LIAORAN_MESSAGE =
 // pending/running task already exists for the Liaoran agent, we
 // return 409 with the in-flight id.
 reviewRouter.post("/run", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const agents = await agentService.listAgents(db, { persona: "liaoran" });
     const liaoran = agents[0];
     if (!liaoran) {
@@ -52,6 +53,13 @@ reviewRouter.post("/run", (c) =>
     const created = await agentTaskService.createAgentTask(db, {
       agentId: liaoran.id,
       kind: "gtd-review",
+      taskId: null,
+    });
+
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "agent.started",
+      agentId: liaoran.id,
+      agentTaskId: created.id,
       taskId: null,
     });
 

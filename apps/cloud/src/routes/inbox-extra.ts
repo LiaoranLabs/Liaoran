@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import * as schema from "../db/user/schema";
+import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -94,6 +95,13 @@ inboxExtraRouter.post("/process", (c) =>
       provider: liaoran.botConfig.provider,
       model: liaoran.botConfig.model,
       systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
+    });
+
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "agent.started",
+      agentId: liaoran.id,
+      agentTaskId: agentTask.id,
+      taskId: null,
     });
 
     return c.json(
