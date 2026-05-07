@@ -110,11 +110,9 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
    * timestamp; the web client falls back to its render-time stamp
    * cache for those.
    */
-  override configureSession<
-    S extends { appendMessage: AppendMessageFn; sessionId?: string },
-  >(session: S): S {
-    this.#backfillCreatedAt(session.sessionId ?? "");
-
+  override configureSession<S extends { appendMessage: AppendMessageFn }>(
+    session: S,
+  ): S {
     const originalAppend = session.appendMessage.bind(session);
     session.appendMessage = (message, parentId) => {
       const meta = (message as { metadata?: unknown }).metadata;
@@ -134,52 +132,6 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
       );
     };
     return session;
-  }
-
-  /**
-   * One-time backfill for rows persisted before the configureSession
-   * hook existed. Only rows whose JSON lacks `metadata.createdAt` are
-   * touched — `json_extract` filters in sqlite, so the worker process
-   * does parse+stringify only for the rows that actually need it.
-   * Subsequent DO starts find no missing rows and skip the loop.
-   */
-  #backfillCreatedAt(sessionId: string): void {
-    const rows = this.ctx.storage.sql.exec<{
-      id: string;
-      content: string;
-      created_at: string;
-    }>(
-      `SELECT id, content, created_at FROM assistant_messages
-       WHERE session_id = ?
-         AND json_extract(content, '$.metadata.createdAt') IS NULL`,
-      sessionId,
-    );
-    for (const row of rows) {
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = JSON.parse(row.content) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      const meta = parsed.metadata;
-      const existing =
-        meta && typeof meta === "object"
-          ? (meta as Record<string, unknown>)
-          : {};
-      // sqlite CURRENT_TIMESTAMP returns "YYYY-MM-DD HH:MM:SS" in UTC.
-      const createdAt = new Date(`${row.created_at.replace(" ", "T")}Z`);
-      if (Number.isNaN(createdAt.getTime())) continue;
-      parsed.metadata = {
-        ...existing,
-        createdAt: createdAt.toISOString(),
-      };
-      this.ctx.storage.sql.exec(
-        "UPDATE assistant_messages SET content = ? WHERE id = ? AND session_id = ?",
-        JSON.stringify(parsed),
-        row.id,
-        sessionId,
-      );
-    }
   }
 
   /**
