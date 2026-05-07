@@ -2,6 +2,12 @@
 # for `wrangler dev`. Production reads the same keys from Worker
 # secrets set via `wrangler secret put`.
 
+# --- Mode flag ---
+# `1` makes the D1 manager route through LocalD1Vault Durable Objects
+# instead of Cloudflare's D1 REST API. Always 1 in dev; deploy
+# environments don't set this so they hit real D1.
+IS_DEV=1
+
 # --- Better-Auth ---
 # Random 32+ byte hex string. Generate with: openssl rand -hex 32
 BETTER_AUTH_SECRET=

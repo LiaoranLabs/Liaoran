@@ -28,29 +28,46 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 
 ## Environment variables
 
-| Var | Required | Where it's set | Notes |
-|---|---|---|---|
-| `BETTER_AUTH_SECRET` | yes | secret | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies. |
-| `BETTER_AUTH_URL` | recommended | secret | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees. |
-| `GITHUB_CLIENT_ID` | for GitHub signin | secret | OAuth app client id. |
-| `GITHUB_CLIENT_SECRET` | for GitHub signin | secret | OAuth app client secret. |
-| `CF_ACCOUNT_ID` | for prod D1 | `wrangler.jsonc` `vars` | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing. |
-| `CF_API_TOKEN` | for prod D1 | secret | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
-| `IS_DEV` | dev only | `wrangler.jsonc` dev `vars` | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1. |
+| Var                    | Required          | Where it's set              | Notes                                                                                            |
+| ---------------------- | ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
+| `BETTER_AUTH_SECRET`   | yes               | secret                      | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                             |
+| `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
+| `GITHUB_CLIENT_ID`     | for GitHub signin | secret                      | OAuth app client id.                                                                             |
+| `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
+| `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
+| `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
+| `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
 
 In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`). In prod, set each via `wrangler secret put`.
 
 ## Deploying to Cloudflare
 
+### One-time setup per Cloudflare account
+
+The `database_id` and `bucket_name` values in `wrangler.jsonc` belong to whoever created the project — first deploys from a fresh account need their own resources.
+
 ```bash
-# one-time per environment: push every secret
+# create the two D1 databases
+pnpm --dir apps/cloud exec wrangler d1 create liaoran-control
+pnpm --dir apps/cloud exec wrangler d1 create liaoran-test
+
+# create the R2 bucket
+pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
+```
+
+Each `wrangler d1 create` prints a UUID — paste them into `wrangler.jsonc` under the matching `d1_databases[].database_id` (`liaoran_control` and `liaoran_test`). Replace the `vars.CF_ACCOUNT_ID` value with your own account id (find it under any zone in the dashboard, or `wrangler whoami`).
+
+### Deploy
+
+```bash
+# push every secret (one-time, then again whenever a value changes)
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 
-# apply remote migrations (control plane has the user/session/account tables)
+# apply remote migrations (control plane = user/session/account; user = per-user data baseline)
 pnpm --dir apps/cloud db:migrate:control
 pnpm --dir apps/cloud db:migrate:user
 
@@ -68,5 +85,5 @@ After the first deploy:
 
 - **`BETTER_AUTH_URL` hostname mismatch.** Better-Auth scopes the session cookie to whatever host this resolves to. If it's `http://localhost:8787` but the page is loaded at `http://host.docker.internal:8787`, the cookie lands on `localhost`, the browser doesn't replay it, and you get an infinite re-login loop. Match exactly what `window.location.origin` shows in the browser.
 - **OAuth callback drift.** When you change `BETTER_AUTH_URL`, the GitHub callback URL must change in lockstep — they have to match exactly or the callback rejects.
-- **Stale per-user data after a schema change.** `apps/cloud/src/lib/user-migrations.ts` is hand-maintained: every drizzle-kit generate output needs an entry there *and* an import. CI doesn't catch a missing entry; the DO will silently use the old schema until the next manual sync.
+- **Stale per-user data after a schema change.** `apps/cloud/src/lib/user-migrations.ts` is hand-maintained: every drizzle-kit generate output needs an entry there _and_ an import. CI doesn't catch a missing entry; the DO will silently use the old schema until the next manual sync.
 - **Workers AI model list in dev.** Without `CF_API_TOKEN` the Workers AI model picker falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.
