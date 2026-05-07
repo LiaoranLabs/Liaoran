@@ -8,7 +8,6 @@ import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as logService from "../services/log";
 import { abortActiveTasksForTask } from "../services/task-workflow";
-import * as transcriptService from "../services/transcript";
 
 // Agent task read endpoints need the R2 artifacts bucket for transcript
 // + log lookups alongside the per-user DB that withAuthedUserDb wires up.
@@ -213,26 +212,6 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   }),
 );
 
-// Read transcript + logs for an agent task. Duplicates the
-// /api/runs/:agentTaskId GET shape under the agents path so apps/web's
-// existing /agents/tasks/:taskId/transcript callers keep working.
-agentsRouter.get("/tasks/:agentTaskId/transcript", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
-    const agentTaskId = c.req.param("agentTaskId");
-    const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
-    if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
-
-    const transcript = await transcriptService.readTranscriptEntries(
-      c.env.liaoran_artifacts,
-      user.id,
-      agentTaskId,
-    );
-    const logs = await logService.readLogs(
-      c.env.liaoran_artifacts,
-      user.id,
-      agentTaskId,
-    );
-
-    return c.json({ agentTask, transcript, logs });
-  }),
-);
+// /tasks/:id/transcript was removed alongside the run-driver — Think
+// persists messages in the LiaoranTaskAgent DO sqlite and apps/web's
+// useAgentTaskChat reads them directly over the WebSocket.

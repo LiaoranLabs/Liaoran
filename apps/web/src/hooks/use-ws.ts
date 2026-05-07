@@ -3,22 +3,13 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { useAgentLogStore } from "@/stores/agent-logs";
 
 let ws: WebSocket | null = null;
 
-function maybePushAgentLog(msg: WsServerMessage) {
-  if (msg.type !== "agent.log") return;
-  useAgentLogStore.getState().pushLog(msg.agentTaskId, {
-    step: msg.log.step,
-    type: msg.log.type,
-    toolName: msg.log.toolName,
-    args: msg.log.args,
-    result: msg.log.result,
-    text: msg.log.text,
-    timestamp: msg.log.timestamp,
-  });
-}
+// `agent.log` events are no longer broadcast over the UserRoom WS — the
+// terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
+// Only app-wide events (task.updated, comment.created, agent.failed)
+// flow through here now.
 
 type WsSubscriber = (msg: WsServerMessage) => void;
 const subscribers = new Set<WsSubscriber>();
@@ -126,7 +117,6 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
 }
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
-  maybePushAgentLog(msg);
   maybeToastAgentFailure(msg);
   applyRealtimeCacheUpdate(msg, queryClient);
   for (const sub of subscribers) {

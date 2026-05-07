@@ -3,7 +3,7 @@
  * Each tool has its own file: tools/{tool}.ts
  * Add new tools by creating a file and registering it here.
  */
-import type { AgentStepLog } from "@/stores/agent-logs";
+import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
 import type { ToolRenderer } from "./types";
 
 // File tools

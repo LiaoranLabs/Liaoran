@@ -1,4 +1,20 @@
-import type { AgentStepLog } from "@/stores/agent-logs";
+import type { UIMessage } from "ai";
+
+/**
+ * Single line in the terminal feed. The legacy run-driver streamed these
+ * over WebSocket; today they're derived from a Think `UIMessage[]` via
+ * `messagesToLogs`. The shape is preserved so the existing tool/log block
+ * renderers don't need to know the source changed.
+ */
+export interface AgentStepLog {
+  step: number;
+  type: string;
+  toolName?: string;
+  args?: Record<string, unknown>;
+  result?: string;
+  text?: string;
+  timestamp: string;
+}
 
 export type FeedEntry =
   | { type: "tool"; call: AgentStepLog; result?: AgentStepLog }
@@ -79,4 +95,106 @@ export function formatStepTimestamp(timestamp: string): string {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+interface ToolPart {
+  type: string;
+  toolCallId?: string;
+  state?: string;
+  input?: unknown;
+  output?: unknown;
+  errorText?: string;
+  text?: string;
+  toolName?: string;
+}
+
+function partToolName(part: ToolPart): string | null {
+  if (part.type === "dynamic-tool") {
+    return typeof part.toolName === "string" ? part.toolName : "(unknown)";
+  }
+  if (part.type.startsWith("tool-")) {
+    return part.type.slice("tool-".length);
+  }
+  return null;
+}
+
+function asArgs(input: unknown): Record<string, unknown> {
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    return input as Record<string, unknown>;
+  }
+  return { value: input };
+}
+
+function asResultText(output: unknown): string {
+  if (typeof output === "string") return output;
+  if (output == null) return "";
+  try {
+    return JSON.stringify(output);
+  } catch {
+    return String(output);
+  }
+}
+
+/**
+ * Flatten a Think `UIMessage[]` stream into the terminal's existing
+ * `AgentStepLog[]` shape so the Tool/Log block renderers don't need to
+ * know about UIMessage parts.
+ *
+ * - Assistant `text` parts → `{ type: "text", text }` log entries
+ * - Tool parts (`tool-foo`, `dynamic-tool`) → paired `tool_call` +
+ *   `tool_result` entries when output is available, or just the `call`
+ *   while still streaming
+ * - Step counter is monotonic across the whole message array, mirroring
+ *   how the legacy run-driver numbered steps
+ */
+export function messagesToLogs(messages: UIMessage[]): AgentStepLog[] {
+  const logs: AgentStepLog[] = [];
+  let step = 0;
+  const now = () => new Date().toISOString();
+
+  for (const message of messages) {
+    if (message.role === "user") continue;
+    for (const rawPart of message.parts as ToolPart[]) {
+      if (rawPart.type === "text" && message.role === "assistant") {
+        const text = rawPart.text ?? "";
+        if (!text) continue;
+        logs.push({ step, type: "text", text, timestamp: now() });
+        step += 1;
+        continue;
+      }
+
+      const toolName = partToolName(rawPart);
+      if (!toolName) continue;
+
+      logs.push({
+        step,
+        type: "tool_call",
+        toolName,
+        args: asArgs(rawPart.input),
+        timestamp: now(),
+      });
+
+      const hasOutput =
+        rawPart.state === "output-available" || rawPart.output !== undefined;
+      const hasError =
+        rawPart.state === "output-error" ||
+        (typeof rawPart.errorText === "string" && rawPart.errorText.length > 0);
+
+      if (hasOutput || hasError) {
+        const result = hasError
+          ? `ERROR: ${rawPart.errorText ?? "tool errored"}`
+          : asResultText(rawPart.output);
+        logs.push({
+          step,
+          type: "tool_result",
+          toolName,
+          result,
+          timestamp: now(),
+        });
+      }
+      step += 1;
+    }
+  }
+
+  return logs;
 }

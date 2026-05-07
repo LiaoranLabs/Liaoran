@@ -20,19 +20,18 @@ import {
 } from "@/components/agent/tools";
 import {
   useAgentTaskDetail,
-  useAgentTaskTranscript,
   useChatAgainAgentTask,
   useStopAgentTask,
-  type AgentTranscriptEntry,
 } from "@/hooks/use-agents";
 import { useComments, useCreateComment } from "@/hooks/use-comments";
 import { useI18n } from "@/lib/i18n";
-import type { TranslationKey } from "@/locales/schema";
-import { useAgentLogStore, type AgentStepLog } from "@/stores/agent-logs";
+import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
   buildFeedEntries,
   formatStepTimestamp,
   isNearBottom,
+  messagesToLogs,
+  type AgentStepLog,
 } from "./agent-task-log-feed.helpers";
 
 function ToolResultBlock({
@@ -242,102 +241,9 @@ function normalizeTimestamp(value: Date | string): string {
   return Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
 }
 
-// ── LLM transcript panel ────────────────────────────────────────────────
-
-const TRANSCRIPT_LABEL_KEYS: Record<AgentTranscriptEntry["role"], TranslationKey> = {
-  system: "terminal.llmIO.systemPrompt",
-  user: "terminal.llmIO.input",
-  assistant: "terminal.llmIO.output",
-  toolResult: "terminal.llmIO.toolOutput",
-  compaction: "terminal.llmIO.compaction",
-};
-
-function stringifyTranscriptContent(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) {
-    return content
-      .map((part) => {
-        if (typeof part === "string") return part;
-        if (part && typeof part === "object") {
-          const r = part as Record<string, unknown>;
-          if (typeof r.text === "string") return r.text;
-          if (typeof r.thinking === "string") return r.thinking;
-          if (r.type === "toolCall") {
-            return `[toolCall] ${String(r.name ?? "")} ${JSON.stringify(r.arguments ?? {})}`;
-          }
-        }
-        return JSON.stringify(part);
-      })
-      .filter(Boolean)
-      .join("\n");
-  }
-  if (content == null) return "";
-  return JSON.stringify(content, null, 2);
-}
-
-function TranscriptEntryBlock({ entry }: { entry: AgentTranscriptEntry }) {
-  const { t } = useI18n();
-  const content = stringifyTranscriptContent(entry.message.content);
-  const label =
-    entry.role === "toolResult" && entry.message.toolName
-      ? `${t("terminal.llmIO.toolOutput")}: ${entry.message.toolName}`
-      : t(TRANSCRIPT_LABEL_KEYS[entry.role] ?? "terminal.llmIO.input");
-  const usage = entry.usage
-    ? `input ${entry.usage.input} · output ${entry.usage.output} · cache ${entry.usage.cacheRead} · $${entry.usage.cost.toFixed(4)}`
-    : null;
-  const tone =
-    entry.role === "assistant"
-      ? "border-emerald-500/20 bg-emerald-500/[0.03]"
-      : entry.role === "toolResult"
-        ? "border-blue-500/20 bg-blue-500/[0.03]"
-        : entry.role === "compaction"
-          ? "border-violet-500/20 bg-violet-500/[0.03]"
-          : "border-amber-500/20 bg-amber-500/[0.03]";
-
-  return (
-    <div className={`rounded-md border p-3 ${tone}`}>
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs uppercase tracking-widest text-zinc-500">
-        <span>{formatStepTimestamp(entry.ts)}</span>
-        <span>#{entry.seq}</span>
-        <span>{label}</span>
-        {usage && (
-          <span className="normal-case tracking-normal text-zinc-600">{usage}</span>
-        )}
-      </div>
-      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-zinc-300">
-        {content || t("terminal.llmIO.contentEmpty")}
-      </pre>
-    </div>
-  );
-}
-
-function TranscriptPanel({ agentTaskId }: { agentTaskId: string }) {
-  const { t } = useI18n();
-  const { data, isLoading } = useAgentTaskTranscript(agentTaskId);
-  const entries = data?.transcript ?? [];
-
-  if (isLoading) {
-    return (
-      <div className="rounded-md border border-zinc-800 p-3 text-xs text-zinc-500">
-        {t("terminal.llmIO.loading")}
-      </div>
-    );
-  }
-  if (entries.length === 0) {
-    return (
-      <div className="rounded-md border border-zinc-800 p-3 text-xs text-zinc-500">
-        {t("terminal.llmIO.empty")}
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-2">
-      {entries.map((entry) => (
-        <TranscriptEntryBlock key={`${entry.seq}-${entry.ts}`} entry={entry} />
-      ))}
-    </div>
-  );
-}
+// The legacy LLM-IO/transcript panel was deleted along with the
+// run-driver. Think persists messages in DO sqlite; useAgentChat
+// streams them through messagesToLogs into the activity feed below.
 
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
@@ -359,8 +265,7 @@ export function AgentTaskLogFeed({
   showJumpToEnd = false,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
-  const liveLogs = useAgentLogStore((s) => s.logs[agentTaskId]);
-  const setLogs = useAgentLogStore((s) => s.setLogs);
+  const { messages, isStreaming } = useAgentTaskChat(agentTaskId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -374,7 +279,6 @@ export function AgentTaskLogFeed({
     Array<{ text: string; timestamp: string }>
   >([]);
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
 
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const status = detail?.status;
@@ -383,7 +287,11 @@ export function AgentTaskLogFeed({
   const stop = useStopAgentTask();
   const createComment = useCreateComment();
   const chatAgain = useChatAgainAgentTask();
-  const isActive = status === "running" || status === "pending";
+  const dbActive = status === "running" || status === "pending";
+  // The DB row reaches "completed" when LiaoranTaskAgent's onChatResponse
+  // fires, which can lag a beat behind the live chunk stream. Treat the
+  // run as active while either side says so.
+  const isActive = dbActive || isStreaming;
   const { data: taskComments } = useComments(taskId, { live: isActive });
 
   useEffect(() => {
@@ -397,20 +305,16 @@ export function AgentTaskLogFeed({
     setInputValue("");
   }, [agentTaskId]);
 
-  // Seed live store from disk logs once they arrive.
-  useEffect(() => {
-    if (!detail?.logs) return;
-    setLogs(agentTaskId, detail.logs as AgentStepLog[]);
-  }, [agentTaskId, detail?.logs, setLogs]);
-
-  const live = liveLogs ?? [];
-  const stored = (detail?.logs as AgentStepLog[]) ?? [];
+  const logs = useMemo<AgentStepLog[]>(
+    () => messagesToLogs(messages),
+    [messages],
+  );
   const canComment = showInput && isActive && !!taskId;
   const canChatAgain = allowChatAgain && !isActive && !!taskId;
   const showComposer = canComment || canChatAgain;
   const composerPending = canComment ? createComment.isPending : chatAgain.isPending;
 
-  const feedEntries = useMemo(() => buildFeedEntries(stored, live), [stored, live]);
+  const feedEntries = useMemo(() => buildFeedEntries(logs, []), [logs]);
   const activityMessages = useMemo(
     () =>
       (taskComments ?? [])
@@ -634,41 +538,11 @@ export function AgentTaskLogFeed({
   return (
     <div className={`relative flex min-h-0 flex-col overflow-hidden ${className}`.trim()}>
       <div
-        role="tablist"
-        aria-label="agent log view"
-        className="flex shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-1.5"
-      >
-        {[
-          { key: false, label: t("terminal.tabs.activity") },
-          { key: true, label: t("terminal.tabs.llmIO") },
-        ].map((tab) => {
-          const active = showTranscript === tab.key;
-          return (
-            <button
-              key={String(tab.key)}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setShowTranscript(tab.key)}
-              className={`rounded-md px-3 py-1 text-xs font-mono transition-colors ${
-                active
-                  ? "bg-zinc-800 text-foreground"
-                  : "text-zinc-500 hover:text-zinc-300"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-      <div
         ref={scrollRef}
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
       >
-        {showTranscript ? (
-          <TranscriptPanel agentTaskId={agentTaskId} />
-        ) : timelineEntries.length === 0 ? (
+        {timelineEntries.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
             <div className="text-center">
               <Terminal className="mx-auto mb-3 h-10 w-10 text-zinc-700" />

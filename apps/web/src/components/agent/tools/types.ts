@@ -1,4 +1,4 @@
-import type { AgentStepLog } from "@/stores/agent-logs";
+import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
 
 export interface ToolRenderer {
   /** Format the command summary shown on the tool call line. */

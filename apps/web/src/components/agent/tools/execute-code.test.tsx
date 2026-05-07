@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { AgentStepLog } from "@/stores/agent-logs";
+import type { AgentStepLog } from "@/components/agent/agent-task-log-feed.helpers";
 import { renderer } from "./execute-code";
 
 function makeCall(overrides: Partial<AgentStepLog> = {}): AgentStepLog {
