@@ -87,13 +87,17 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
   // for now. Re-enable once we want resumable streams across hibernation.
   override chatRecovery = false;
 
-  constructor(ctx: DurableObjectState, env: LiaoranTaskAgentEnv) {
-    super(ctx, env);
-    // Think's constructor wraps onRequest to serve /get-messages as
-    // `Response.json(this.messages)` — UIMessages without timestamps.
-    // Wrap one more layer so the response carries each message's
-    // session createdAt under metadata, which the terminal feed prefers
-    // over its render-time stamp cache when replaying a finished run.
+  override async onStart(): Promise<void> {
+    await super.onStart();
+    // Think installs its /get-messages handler inside onStart (via
+    // _setupProtocolHandlers), so wrapping in the constructor would be
+    // a no-op — Think would overwrite our wrapper afterwards. Wrap
+    // here, after super, so this is the outermost layer.
+    //
+    // The default returns `Response.json(this.messages)` — UIMessages
+    // without any timestamps. Our wrapper enriches each with the row's
+    // created_at under metadata, which the terminal feed prefers over
+    // its render-time stamp cache when replaying a finished run.
     const baseOnRequest = this.onRequest.bind(this);
     this.onRequest = async (request: Request): Promise<Response> => {
       const url = new URL(request.url);
@@ -112,11 +116,33 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     // if this fires before the first hook ran. Empty array is the right
     // fallback — Think's default would return [] from the same getter.
     const history = this.session?.getHistory() ?? [];
+    if (history.length === 0) return Response.json(history);
+
+    // Session.appendMessage writes the row with created_at =
+    // CURRENT_TIMESTAMP, but Session.getHistory only re-projects the
+    // `content` JSON column — the persisted timestamp is dropped on
+    // read. Pull it back ourselves from assistant_messages and join by
+    // id. sessionId defaults to "" but Think may override; read from
+    // session in case.
+    const sessionId =
+      (this.session as { sessionId?: string } | undefined)?.sessionId ?? "";
+    const createdAtById = new Map<string, string>();
+    for (const row of this.ctx.storage.sql.exec<{
+      id: string;
+      created_at: string;
+    }>(
+      "SELECT id, created_at FROM assistant_messages WHERE session_id = ?",
+      sessionId,
+    )) {
+      // sqlite CURRENT_TIMESTAMP returns "YYYY-MM-DD HH:MM:SS" in UTC.
+      const iso = new Date(`${row.created_at.replace(" ", "T")}Z`);
+      if (!Number.isNaN(iso.getTime())) {
+        createdAtById.set(row.id, iso.toISOString());
+      }
+    }
+
     const enriched = history.map((message) => {
-      const createdAt =
-        message.createdAt instanceof Date
-          ? message.createdAt.toISOString()
-          : null;
+      const createdAt = createdAtById.get(message.id);
       if (!createdAt) return message;
       const meta = (message as { metadata?: unknown }).metadata;
       const existing =
