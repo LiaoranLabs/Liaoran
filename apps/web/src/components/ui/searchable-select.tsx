@@ -97,7 +97,12 @@ export function SearchableSelect({
                 className="flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
               />
             </div>
-            <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground">
+            {/*
+             * Base UI keeps Empty mounted as an aria-live status region
+             * even when matches exist. Without `:empty:hidden` the
+             * padding leaves a ~3rem gap above every populated list.
+             */}
+            <Combobox.Empty className="px-3 py-6 text-center text-sm text-muted-foreground [&:empty]:hidden">
               {emptyMessage ?? "No matches"}
             </Combobox.Empty>
             <Combobox.List className="max-h-80 overflow-y-auto overscroll-contain p-1">
