@@ -21,13 +21,13 @@ import { workspacesRouter } from "./routes/workspaces";
 
 export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
-export { LiaoranTaskAgent } from "./agent/LiaoranTaskAgent";
+export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 
 type Env = {
   LOCAL_D1: DurableObjectNamespace<import("./local-d1").LocalD1Vault>;
   UserRoom: DurableObjectNamespace<import("./user-room").UserRoom>;
   LiaoranTaskAgent: DurableObjectNamespace<
-    import("./agent/LiaoranTaskAgent").LiaoranTaskAgent
+    import("./agent/liaoran-task-agent").LiaoranTaskAgent
   >;
   liaoran_test: D1Database;
   liaoran_control: D1Database;

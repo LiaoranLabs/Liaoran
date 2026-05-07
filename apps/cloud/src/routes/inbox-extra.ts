@@ -1,7 +1,7 @@
 import { getAgentByName } from "agents";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import type { LiaoranTaskAgent } from "../agent/LiaoranTaskAgent";
+import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import * as schema from "../db/user/schema";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
