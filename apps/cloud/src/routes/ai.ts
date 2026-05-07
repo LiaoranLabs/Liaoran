@@ -19,6 +19,7 @@ import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   getProvider,
+  invalidateModelCache,
   listModels,
   listProviders,
   resolveModel,
@@ -160,6 +161,10 @@ aiRouter.put("/provider-settings/:provider", (c) =>
       return c.json({ error: `Missing config for ${providerName}` }, 400);
     }
 
+    // Settings just changed — drop any cached catalog from the old
+    // creds before the verification call repopulates it.
+    invalidateModelCache(providerName);
+
     // Verify by listing models. For ollama this hits the live API;
     // for registry-backed providers this is a sanity check (the apiKey
     // is verified for real on first model call).
@@ -171,6 +176,7 @@ aiRouter.put("/provider-settings/:provider", (c) =>
       // Roll back the saved settings on connection failure so the UI
       // doesn't show "configured" for a provider that isn't reachable.
       await deleteProviderSetting(db, providerName);
+      invalidateModelCache(providerName);
       return c.json({ ok: false, error: msg });
     }
   }),
@@ -180,6 +186,7 @@ aiRouter.delete("/provider-settings/:provider", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const providerName = c.req.param("provider");
     await deleteProviderSetting(db, providerName);
+    invalidateModelCache(providerName);
     return c.json({ ok: true });
   }),
 );

@@ -29,10 +29,14 @@ export type ProviderAuth = "api-key" | "base-url" | "managed";
 /**
  * Subset of the worker Env that managed providers can read. Routes pass
  * `c.env` through; the registry only touches the named bindings it
- * declares in `requiredBindings`.
+ * declares in `requiredBindings`. Workers AI uses the AI binding for
+ * inference and the Cloudflare REST API for the model catalog when an
+ * account-level token is configured (no token → static fallback).
  */
 export interface ProviderEnv {
   AI?: Ai;
+  CF_ACCOUNT_ID?: string;
+  CF_API_TOKEN?: string;
 }
 
 export interface ProviderInfo {
@@ -83,9 +87,10 @@ function storedBaseUrl(
   return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
 }
 
-// Static catalog used where the upstream API doesn't expose a /models
-// listing or where we want to curate the surface.
-const WORKERS_AI_MODELS: ProviderModel[] = [
+// Static fallback used when a live model listing fails or isn't
+// configured. Every live-sourced provider falls back to its curated
+// list rather than surfacing a network error to the UI.
+const WORKERS_AI_FALLBACK: ProviderModel[] = [
   {
     id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     name: "Llama 3.3 70B (fp8-fast)",
@@ -105,7 +110,7 @@ const WORKERS_AI_MODELS: ProviderModel[] = [
   { id: "@cf/moonshotai/kimi-k2.5", name: "Kimi K2.5" },
 ];
 
-const ANTHROPIC_MODELS: ProviderModel[] = [
+const ANTHROPIC_FALLBACK: ProviderModel[] = [
   { id: "claude-3-5-sonnet-latest", name: "Claude 3.5 Sonnet" },
   { id: "claude-3-5-haiku-latest", name: "Claude 3.5 Haiku" },
   { id: "claude-3-opus-latest", name: "Claude 3 Opus" },
@@ -149,7 +154,29 @@ const providers: ProviderDef[] = [
     auth: "api-key",
     keyLabel: "Anthropic API Key",
     keyPlaceholder: "sk-ant-...",
-    listModels: async () => ANTHROPIC_MODELS,
+    listModels: async (settings) => {
+      const apiKey = storedApiKey(settings, "claude");
+      if (!apiKey) return ANTHROPIC_FALLBACK;
+      try {
+        const res = await fetch("https://api.anthropic.com/v1/models", {
+          headers: {
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+        });
+        if (!res.ok) throw new Error(`Anthropic error: ${res.status}`);
+        const data = (await res.json()) as {
+          data?: { id: string; display_name?: string }[];
+        };
+        const models = (data.data ?? []).map((m) => ({
+          id: m.id,
+          name: m.display_name ?? m.id,
+        }));
+        return models.length > 0 ? models : ANTHROPIC_FALLBACK;
+      } catch {
+        return ANTHROPIC_FALLBACK;
+      }
+    },
     resolveModel: async (modelId, settings) => {
       return createAnthropic({ apiKey: storedApiKey(settings, "claude") })(
         modelId,
@@ -213,7 +240,36 @@ const providers: ProviderDef[] = [
     label: "Workers AI (Cloudflare)",
     auth: "managed",
     requiredBindings: ["AI"],
-    listModels: async () => WORKERS_AI_MODELS,
+    listModels: async (_settings, env) => {
+      // The AI binding doesn't expose a catalog endpoint, so the live
+      // listing goes through Cloudflare's REST API. Requires
+      // CF_ACCOUNT_ID + CF_API_TOKEN; in dev neither is set and we
+      // fall back to the curated list.
+      if (!env?.CF_ACCOUNT_ID || !env?.CF_API_TOKEN) {
+        return WORKERS_AI_FALLBACK;
+      }
+      try {
+        const url = new URL(
+          `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/models/search`,
+        );
+        url.searchParams.set("task", "Text Generation");
+        url.searchParams.set("hide_experimental", "true");
+        const res = await fetch(url, {
+          headers: { authorization: `Bearer ${env.CF_API_TOKEN}` },
+        });
+        if (!res.ok) throw new Error(`Workers AI error: ${res.status}`);
+        const data = (await res.json()) as {
+          result?: { name: string; description?: string }[];
+        };
+        const models = (data.result ?? []).map((m) => ({
+          id: m.name,
+          name: m.description?.split(".")[0]?.trim() || m.name,
+        }));
+        return models.length > 0 ? models : WORKERS_AI_FALLBACK;
+      } catch {
+        return WORKERS_AI_FALLBACK;
+      }
+    },
     resolveModel: async (modelId, _settings, env) => {
       if (!env?.AI) {
         throw new Error("workers-ai requires the AI binding");
@@ -271,6 +327,34 @@ export async function listProviders(
   );
 }
 
+// In-memory model-list cache. Workers reuse isolates across many
+// requests, so this absorbs the bursty model-dropdown traffic without
+// any persistent storage. TTL is short enough that a freshly-published
+// upstream model lands within minutes; cache key includes the api key
+// / base url so swapping creds switches catalogs cleanly. Cold isolate
+// pays one upstream call; everything else within the TTL is free.
+const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+const modelCache = new Map<
+  string,
+  { models: ProviderModel[]; expiresAt: number }
+>();
+
+function modelCacheKey(
+  providerName: string,
+  settings: ProviderSettings,
+): string {
+  const s = settings[providerName] ?? {};
+  return `${providerName}|${s.apiKey ?? ""}|${s.baseUrl ?? ""}`;
+}
+
+/** Drop cached model lists for a provider — call when its settings change. */
+export function invalidateModelCache(providerName: string): void {
+  const prefix = `${providerName}|`;
+  for (const key of modelCache.keys()) {
+    if (key.startsWith(prefix)) modelCache.delete(key);
+  }
+}
+
 export async function listModels(
   providerName: string,
   db: Db,
@@ -279,7 +363,15 @@ export async function listModels(
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
   const settings = await readProviderSettings(db);
-  return provider.listModels(settings, env);
+
+  const key = modelCacheKey(providerName, settings);
+  const cached = modelCache.get(key);
+  const now = Date.now();
+  if (cached && cached.expiresAt > now) return cached.models;
+
+  const models = await provider.listModels(settings, env);
+  modelCache.set(key, { models, expiresAt: now + MODEL_CACHE_TTL_MS });
+  return models;
 }
 
 export async function resolveModel(
