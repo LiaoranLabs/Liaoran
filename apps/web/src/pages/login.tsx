@@ -10,11 +10,12 @@ import { useLocation, useNavigate } from "react-router";
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
 // Vite injects DEV at build time (true under `vite dev`, false under
-// `vite build`). Email+password sign-up is also gated server-side
-// (auth-server.ts checks env.IS_DEV) — this just hides the form from
-// the prod UI so users see GitHub as the only option instead of a
-// control that always errors. Inline cast because tsconfig.app.json
-// doesn't include vite/client in its types array.
+// `vite build`). The two paths are mutually exclusive: dev shows only
+// the display-name form (GitHub OAuth callback isn't registered for
+// localhost, so the button would always fail); prod shows only GitHub
+// (email+password is also disabled server-side via env.IS_DEV in
+// auth-server.ts). Inline cast because tsconfig.app.json doesn't
+// include vite/client in its types array.
 const SHOW_DEV_LOGIN =
   (import.meta as { env?: { DEV?: boolean } }).env?.DEV ?? false;
 
@@ -25,7 +26,6 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [oauthLoading, setOauthLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -61,12 +61,12 @@ export default function LoginPage() {
 
   async function handleGithub() {
     setError("");
-    setOauthLoading(true);
+    setLoading(true);
     const callbackURL = getPostAuthDestination(location.state);
     const result = await signIn.social({ provider: "github", callbackURL });
     if (result.error) {
       setError(result.error.message ?? t("login.failed"));
-      setOauthLoading(false);
+      setLoading(false);
     }
     // On success the browser navigates to GitHub — no further state.
   }
@@ -98,54 +98,46 @@ export default function LoginPage() {
           </div>
         )}
 
-        <Button
-          type="button"
-          onClick={handleGithub}
-          disabled={oauthLoading || loading}
-          className="w-full gap-2"
-        >
-          {oauthLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-          {t("login.continueWithGithub")}
-        </Button>
-
-        {SHOW_DEV_LOGIN && (
-          <>
-            <div className="my-6 flex items-center gap-3 text-xs uppercase tracking-wider text-muted-foreground">
-              <div className="h-px flex-1 bg-border" />
-              <span>{t("login.devModeHeader")}</span>
-              <div className="h-px flex-1 bg-border" />
-            </div>
-
-            <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-              <Input
-                id="username"
-                type="text"
-                placeholder={t("login.namePlaceholder")}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="name"
-                required
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                disabled={loading || oauthLoading || !username.trim()}
-                className="w-full"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {t("login.signingIn")}
-                  </>
-                ) : (
-                  t("login.continue")
-                )}
-              </Button>
-              <p className="text-center text-xs text-muted-foreground">
-                {t("login.devModeHint")}
-              </p>
-            </form>
-          </>
+        {SHOW_DEV_LOGIN ? (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+            <Input
+              id="username"
+              type="text"
+              placeholder={t("login.namePlaceholder")}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="name"
+              autoFocus
+              required
+            />
+            <Button
+              type="submit"
+              disabled={loading || !username.trim()}
+              className="w-full"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {t("login.signingIn")}
+                </>
+              ) : (
+                t("login.continue")
+              )}
+            </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              {t("login.devModeHint")}
+            </p>
+          </form>
+        ) : (
+          <Button
+            type="button"
+            onClick={handleGithub}
+            disabled={loading}
+            className="w-full gap-2"
+          >
+            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+            {t("login.continueWithGithub")}
+          </Button>
         )}
       </div>
     </div>
