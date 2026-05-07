@@ -1,0 +1,72 @@
+# @liaoran/cloud
+
+Cloudflare Workers app — Hono routes + Better-Auth + Durable Objects. Hosts the API, serves the built `apps/web` bundle, and runs each `agent_task` inside a `LiaoranTaskAgent` Durable Object.
+
+## Local development
+
+```bash
+cp apps/cloud/.dev.vars.example apps/cloud/.dev.vars
+# fill in BETTER_AUTH_SECRET (openssl rand -hex 32) and any GitHub OAuth ids
+pnpm --dir apps/cloud db:migrate:control:local   # creates the control D1
+pnpm dev                                          # wrangler dev + vite
+```
+
+The wrangler dev listener defaults to `http://localhost:8787`. In containerized environments it's reached at `http://host.docker.internal:8787` instead — set `BETTER_AUTH_URL` to whichever host the **browser** sees, not what the worker binds to (see "Pitfalls" below).
+
+Log in by typing a display name on the local sign-in screen. The page slugs the name (e.g. `zweb` → `zweb@local.liaoran.com`) and uses `liaoran-local-auth` as the password — first submit auto-creates the Better-Auth user, subsequent ones sign in.
+
+### Resetting local state
+
+```bash
+# stop wrangler dev first
+rm -rf apps/cloud/.wrangler/state
+pnpm --dir apps/cloud db:migrate:control:local
+pnpm dev
+```
+
+Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/local-d1.ts`) — they're auto-provisioned on first request and migrated by `apps/cloud/src/lib/user-migrations.ts`. The bound `liaoran-test` D1 is essentially vestigial in dev mode; the live data is in the DO sqlite under `.wrangler/state/v3/do/liaoran-cloud-LocalD1Vault/`.
+
+## Environment variables
+
+| Var | Required | Where it's set | Notes |
+|---|---|---|---|
+| `BETTER_AUTH_SECRET` | yes | secret | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies. |
+| `BETTER_AUTH_URL` | recommended | secret | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees. |
+| `GITHUB_CLIENT_ID` | for GitHub signin | secret | OAuth app client id. |
+| `GITHUB_CLIENT_SECRET` | for GitHub signin | secret | OAuth app client secret. |
+| `CF_ACCOUNT_ID` | for prod D1 | `wrangler.jsonc` `vars` | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing. |
+| `CF_API_TOKEN` | for prod D1 | secret | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
+| `IS_DEV` | dev only | `wrangler.jsonc` dev `vars` | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1. |
+
+In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`). In prod, set each via `wrangler secret put`.
+
+## Deploying to Cloudflare
+
+```bash
+# one-time per environment: push every secret
+pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
+pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
+pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
+pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
+pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
+
+# apply remote migrations (control plane has the user/session/account tables)
+pnpm --dir apps/cloud db:migrate:control
+pnpm --dir apps/cloud db:migrate:user
+
+# build apps/web and deploy the worker
+pnpm --dir apps/cloud deploy
+```
+
+After the first deploy:
+
+1. Set `BETTER_AUTH_URL` to your deployed origin, e.g. `https://liaoran.example.com`. No trailing slash.
+2. In the GitHub OAuth app settings, register the production callback: `${BETTER_AUTH_URL}/api/auth/callback/github`.
+3. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
+
+### Pitfalls
+
+- **`BETTER_AUTH_URL` hostname mismatch.** Better-Auth scopes the session cookie to whatever host this resolves to. If it's `http://localhost:8787` but the page is loaded at `http://host.docker.internal:8787`, the cookie lands on `localhost`, the browser doesn't replay it, and you get an infinite re-login loop. Match exactly what `window.location.origin` shows in the browser.
+- **OAuth callback drift.** When you change `BETTER_AUTH_URL`, the GitHub callback URL must change in lockstep — they have to match exactly or the callback rejects.
+- **Stale per-user data after a schema change.** `apps/cloud/src/lib/user-migrations.ts` is hand-maintained: every drizzle-kit generate output needs an entry there *and* an import. CI doesn't catch a missing entry; the DO will silently use the old schema until the next manual sync.
+- **Workers AI model list in dev.** Without `CF_API_TOKEN` the Workers AI model picker falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.
