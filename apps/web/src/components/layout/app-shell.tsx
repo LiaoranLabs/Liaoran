@@ -7,7 +7,10 @@ import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Header } from "./header";
-import { shouldTriggerCaptureShortcut } from "./app-shell.shortcuts";
+import {
+  shouldTriggerCaptureShortcut,
+  shouldTriggerInboxShortcut,
+} from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
 
 const CAPTURE_FOCUS_EVENT = "liaoran:capture-focus";
@@ -34,9 +37,15 @@ export function AppShell() {
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (!shouldTriggerCaptureShortcut(event)) return;
-      event.preventDefault();
-      focusCapture();
+      if (shouldTriggerCaptureShortcut(event)) {
+        event.preventDefault();
+        focusCapture();
+        return;
+      }
+      if (shouldTriggerInboxShortcut(event)) {
+        event.preventDefault();
+        navigate("/inbox");
+      }
     }
 
     function openSettings() {
