@@ -27,8 +27,7 @@ export type MaskedProviderSetting = {
   maskedKey?: string;
 };
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const sqliteNow = () => new Date().toISOString();
 
 export async function readProviderSettings(
   db: Db,

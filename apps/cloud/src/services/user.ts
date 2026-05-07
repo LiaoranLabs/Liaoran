@@ -30,8 +30,7 @@ type Db = any;
 
 export type ControlDb = ReturnType<typeof drizzle<typeof control>>;
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const sqliteNow = () => new Date().toISOString();
 
 const ONBOARDING_COMPLETED_KEY = "onboarding.completedAt";
 

@@ -13,8 +13,7 @@ import * as schema from "../db/user/schema";
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const sqliteNow = () => new Date().toISOString();
 
 export type LabelKind = "label" | "context";
 

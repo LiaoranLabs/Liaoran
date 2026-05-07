@@ -19,8 +19,7 @@ type Db = any;
 
 // Helper kept for parity with other cloud services; unused here because
 // this port mirrors the server's `new Date().toISOString()` calls verbatim.
-const _sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const _sqliteNow = () => new Date().toISOString();
 void _sqliteNow;
 
 export interface CreateTaskParams {

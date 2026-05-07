@@ -17,6 +17,13 @@ import {
 
 const timestamp = (name: string) => text(name);
 
+// sqlite's `datetime('now')` produces "YYYY-MM-DD HH:MM:SS" with no
+// timezone marker — UTC under the hood, but V8 parses non-ISO strings
+// as local time, which makes every Date round-trip skew by the local
+// offset. Use strftime to emit proper ISO with millisecond precision
+// and a Z suffix so `new Date(value)` is unambiguous everywhere.
+const isoNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+
 const uuid = (name: string) =>
   text(name).$defaultFn(() => crypto.randomUUID());
 
@@ -32,8 +39,8 @@ export const areas = sqliteTable("areas", {
   revBy: text("rev_by"),
   deletedAt: timestamp("deleted_at"),
   purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 // === Projects ===
@@ -59,8 +66,8 @@ export const projects = sqliteTable("projects", {
   revBy: text("rev_by"),
   deletedAt: timestamp("deleted_at"),
   purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 export const projectWorkspaces = sqliteTable("project_workspaces", {
@@ -74,7 +81,7 @@ export const projectWorkspaces = sqliteTable("project_workspaces", {
   // Stored as opaque text.
   path: text("path").notNull(),
   isDefault: integer("is_default").notNull().default(0),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
 });
 
 export const projectAgents = sqliteTable(
@@ -86,7 +93,7 @@ export const projectAgents = sqliteTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     // agentId is a bot user id — see pmAgentId comment above.
     agentId: text("agent_id").notNull(),
-    createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
   },
   (table) => [
     uniqueIndex("project_agents_project_agent_idx").on(
@@ -111,8 +118,8 @@ export const sections = sqliteTable("sections", {
   revBy: text("rev_by"),
   deletedAt: timestamp("deleted_at"),
   purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 export const tasks = sqliteTable("tasks", {
@@ -157,8 +164,8 @@ export const tasks = sqliteTable("tasks", {
   archivedAt: timestamp("archived_at"),
   deletedAt: timestamp("deleted_at"),
   purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 // === Labels ===
@@ -176,8 +183,8 @@ export const labels = sqliteTable("labels", {
   revBy: text("rev_by"),
   deletedAt: timestamp("deleted_at"),
   purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 export const taskLabels = sqliteTable(
@@ -221,8 +228,8 @@ export const comments = sqliteTable("comments", {
   userId: text("user_id").notNull(),
   agentTaskId: text("agent_task_id"),
   text: text("text").notNull(),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 export const notifications = sqliteTable("notifications", {
@@ -233,7 +240,7 @@ export const notifications = sqliteTable("notifications", {
   taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
   actionType: text("action_type").notNull(),
   isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
 });
 
 export const actions = sqliteTable("actions", {
@@ -244,7 +251,7 @@ export const actions = sqliteTable("actions", {
   userId: text("user_id").notNull(),
   type: text("type").notNull(),
   data: text("data"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
 });
 
 // === Agent runs ===
@@ -270,7 +277,7 @@ export const agentTasks = sqliteTable("agent_tasks", {
   modelId: text("model_id"),
   contextWindow: integer("context_window"),
   resumeFromTaskId: text("resume_from_task_id"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
 });
 
 export const liaoranRunDismissals = sqliteTable(
@@ -280,9 +287,7 @@ export const liaoranRunDismissals = sqliteTable(
     runId: text("run_id")
       .notNull()
       .references(() => agentTasks.id, { onDelete: "cascade" }),
-    dismissedAt: timestamp("dismissed_at")
-      .notNull()
-      .default(sql`(datetime('now'))`),
+    dismissedAt: timestamp("dismissed_at").notNull().default(isoNow),
   },
   (table) => [primaryKey({ columns: [table.userId, table.runId] })],
 );
@@ -299,7 +304,7 @@ export const liaoranRunDismissals = sqliteTable(
 export const userPreferences = sqliteTable("user_preferences", {
   key: text("key").primaryKey(),
   value: text("value"),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
 // === Agents (per-user dedicated table) ===
@@ -317,6 +322,6 @@ export const agents = sqliteTable("agents", {
   email: text("email"),
   avatarUrl: text("avatar_url"),
   botConfig: text("bot_config"),
-  createdAt: timestamp("created_at").notNull().default(sql`(datetime('now'))`),
-  updatedAt: timestamp("updated_at").notNull().default(sql`(datetime('now'))`),
+  createdAt: timestamp("created_at").notNull().default(isoNow),
+  updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });

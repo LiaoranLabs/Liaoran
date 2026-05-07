@@ -12,8 +12,7 @@ import * as schema from "../db/user/schema";
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const sqliteNow = () => new Date().toISOString();
 
 const toIntFlag = (v: boolean | null | undefined): number | null => {
   if (v === undefined) return null;

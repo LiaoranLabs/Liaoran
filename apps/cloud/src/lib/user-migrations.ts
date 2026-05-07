@@ -1,6 +1,7 @@
 import migration_0000 from "../../migrations/user/0000_amused_corsair.sql";
 import migration_0001 from "../../migrations/user/0001_absurd_overlord.sql";
 import migration_0002 from "../../migrations/user/0002_equal_star_brand.sql";
+import migration_0003 from "../../migrations/user/0003_modern_quasimodo.sql";
 import type { D1Manager } from "./d1-manager";
 
 // Per-user-DB migration list. Manually maintained for now: each new
@@ -12,6 +13,7 @@ export const USER_MIGRATIONS: readonly Migration[] = [
   { tag: "0000_amused_corsair", sql: migration_0000 },
   { tag: "0001_absurd_overlord", sql: migration_0001 },
   { tag: "0002_equal_star_brand", sql: migration_0002 },
+  { tag: "0003_modern_quasimodo", sql: migration_0003 },
 ];
 
 const CREATE_MIGRATIONS_TABLE = `

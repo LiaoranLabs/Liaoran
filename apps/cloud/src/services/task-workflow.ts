@@ -15,8 +15,7 @@ import * as schema from "../db/user/schema";
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
 type Db = any;
 
-const sqliteNow = () =>
-  new Date().toISOString().slice(0, 19).replace("T", " ");
+const sqliteNow = () => new Date().toISOString();
 
 // ── Inlined from apps/server/src/lib/task-rules.ts ────────
 // task-rules hasn't been ported yet; inlining only the helpers this
