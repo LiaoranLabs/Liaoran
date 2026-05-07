@@ -9,10 +9,14 @@ import type { ToolDeps } from "./types";
 const Parameters = Type.Object({
   view: Type.Optional(
     Type.Union(
-      [Type.Literal("available"), Type.Literal("all")],
+      [
+        Type.Literal("available"),
+        Type.Literal("all"),
+        Type.Literal("inbox"),
+      ],
       {
         description:
-          "Broad list preset when status is omitted. 'available' lists every non-done, non-archived task. 'all' includes done and archived. Default: 'available'.",
+          "Broad list preset when status is omitted. 'available' lists every non-done, non-archived task; 'all' includes done and archived; 'inbox' is sugar for status='inbox' (the triage queue). Default: 'available'.",
         default: "available",
       },
     ),
@@ -67,13 +71,20 @@ export function createTasksListTool(deps: ToolDeps) {
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
       const limit = Math.min(args.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-      const view = args.status ? undefined : (args.view ?? "available");
+
+      // view="inbox" is sugar — normalize it into status before deciding
+      // the effective preset. Explicit `status` always wins.
+      const effectiveStatus =
+        args.status ?? (args.view === "inbox" ? "inbox" : undefined);
+      const view = effectiveStatus
+        ? undefined
+        : ((args.view as "available" | "all" | undefined) ?? "available");
 
       const rows = await taskService.listTasks(deps.db, {
-        status: args.status,
+        status: effectiveStatus,
         projectId: args.projectId,
         assigneeId: args.assigneeId,
-        includeArchived: args.status === "archived" || view === "all",
+        includeArchived: effectiveStatus === "archived" || view === "all",
       });
       const visibleRows =
         view === "available"
@@ -87,7 +98,7 @@ export function createTasksListTool(deps: ToolDeps) {
       const lines: string[] = [];
       const filterParts: string[] = [];
       if (view) filterParts.push(`view=${view}`);
-      if (args.status) filterParts.push(`status=${args.status}`);
+      if (effectiveStatus) filterParts.push(`status=${effectiveStatus}`);
       if (args.projectId) filterParts.push(`projectId=${args.projectId}`);
       if (args.assigneeId) filterParts.push(`assigneeId=${args.assigneeId}`);
       const filterDesc =
