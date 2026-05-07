@@ -1,4 +1,3 @@
-import type { Sandbox } from "@cloudflare/sandbox";
 import { zValidator } from "@hono/zod-validator";
 import {
   CreateTaskInput,
@@ -15,11 +14,7 @@ import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
 
 type TasksEnv = RouteEnv & {
-  Sandbox: DurableObjectNamespace<Sandbox>;
   liaoran_artifacts: R2Bucket;
-  LIAORAN_AGENT: DurableObjectNamespace<
-    import("../liaoran-agent").LiaoranAgent
-  >;
 };
 
 export const tasksRouter = new Hono<{ Bindings: TasksEnv }>();
@@ -132,12 +127,11 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
 // no internal task row is created and the original's assigneeId stays
 // untouched. Mirrors apps/server's POST /tasks/:taskId/ask-ai.
 //
-// The GTD tool surface (task_view / task_update / task_comment / etc.)
-// is wired up in lib/agent-tools and exposed through buildAgentTools in
-// lib/run-driver, so the triage run can mutate fields and post comments
-// directly. broadcasts via ctx.broadcast keep apps/web's UI in sync.
+// Run dispatch is deferred to the run-driver rewrite — for now this
+// endpoint creates the agent_task row in `pending` and returns 201; the
+// new dispatcher will pick it up.
 tasksRouter.post("/:taskId/ask-ai", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedUserDb(c, async (_user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Task not found" }, 404);
@@ -186,22 +180,9 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       );
     }
 
-    const stub = c.env.LIAORAN_AGENT.get(
-      c.env.LIAORAN_AGENT.idFromName(`${user.id}:${liaoran.id}`),
-    );
-    await stub.fetch(
-      new Request("https://internal/start", {
-        method: "POST",
-        body: JSON.stringify({
-          userId: user.id,
-          agentId: liaoran.id,
-          agentTaskId: result.taskId,
-          prompt: `Triage task ${taskId}.`,
-          model: liaoran.botConfig.model,
-          systemPrompt: liaoran.botConfig.systemPrompt,
-        }),
-      }),
-    );
+    // TODO: dispatch the run. The LiaoranAgent DO + run-driver were
+    // removed pending a rewrite; the row stays in `pending` until the
+    // new dispatcher picks it up.
 
     return c.json(
       {

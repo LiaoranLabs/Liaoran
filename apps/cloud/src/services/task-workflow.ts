@@ -4,9 +4,9 @@
  *
  * Cloud rebuild port of apps/server/src/services/task-workflow.ts.
  * Adapted for drizzle-d1 (async) + per-user D1 (no users table — bots
- * live in the dedicated `agents` table). Pure DB-side workflow service:
- * dispatching the actual sandbox run is handled at the route layer via
- * ctx.waitUntil(executeRun(...)) (see lib/run-driver.ts).
+ * live in the dedicated `agents` table). Pure DB-side workflow service.
+ * Run dispatch is the responsibility of the run-driver layer; this
+ * module only manages agent_task rows + status transitions.
  */
 
 import { and, desc, eq, inArray, lt, ne } from "drizzle-orm";
@@ -532,8 +532,7 @@ export async function queueAgentTaskForTask(
     return fail("task_not_found", "Failed to create agent task.");
   }
 
-  // dispatch is handled at the route layer via
-  // ctx.waitUntil(executeRun(...))
+  // Dispatch is handled by the run-driver layer (rewriting).
   return { ok: true, taskId: agentTask.id };
 }
 
@@ -620,8 +619,7 @@ export async function queueLiaoranRun(
     return fail("task_not_found", "Failed to create agent task.");
   }
 
-  // dispatch is handled at the route layer via
-  // ctx.waitUntil(executeRun(...))
+  // Dispatch is handled by the run-driver layer (rewriting).
   return { ok: true, taskId: agentTask.id };
 }
 
@@ -729,8 +727,7 @@ export async function requeueAgentTaskForChat(
     return fail("task_not_found", "Failed to requeue agent task.");
   }
 
-  // dispatch is handled at the route layer via
-  // ctx.waitUntil(executeRun(...))
+  // Dispatch is handled by the run-driver layer (rewriting).
   return { ok: true, taskId: agentTask.id };
 }
 

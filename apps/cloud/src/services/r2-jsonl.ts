@@ -21,6 +21,27 @@ export async function appendJsonl(
   });
 }
 
+/**
+ * Overwrite a JSONL object with the full set of entries. Use when the
+ * caller already maintains the canonical array in memory (e.g. live
+ * progressive flushes during an agent run) — skips the read in
+ * appendJsonl's read-modify-write.
+ */
+export async function writeJsonl(
+  r2: R2Bucket,
+  key: string,
+  entries: unknown[],
+): Promise<void> {
+  if (entries.length === 0) {
+    await r2.delete(key);
+    return;
+  }
+  const body = `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`;
+  await r2.put(key, body, {
+    httpMetadata: { contentType: "application/jsonl" },
+  });
+}
+
 export async function readJsonl<T = unknown>(
   r2: R2Bucket,
   key: string,

@@ -1,4 +1,3 @@
-import type { Sandbox } from "@cloudflare/sandbox";
 import type { Workspace } from "@cloudflare/shell";
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import type { TSchema } from "@sinclair/typebox";
@@ -6,7 +5,6 @@ import type { TSchema } from "@sinclair/typebox";
 export type ToolCategory =
   | "files"
   | "search"
-  | "shell"
   | "gtd"
   | "memory"
   | "web"
@@ -17,10 +15,9 @@ export type ToolCategory =
 /**
  * Per-run context that every cloud-side tool execute closure receives.
  *
- * Mirrors apps/server's ToolContext, slimmed for the cloud rebuild:
- * - `db` is a per-user drizzle client (D1) instead of a global handle
- * - `sandbox` is a `@cloudflare/sandbox` DurableObject stub used for
- *   shell/file primitives only — the agent loop runs in the worker
+ * - `db` is a per-user drizzle client (D1).
+ * - `workspace` is the per-agent persistent filesystem (DO sqlite for
+ *   metadata, R2 for byte spillover above 1.5 MB) used by file_* tools.
  * - `broadcast(event)` posts a `{type, ...}` event to the user's
  *   UserRoom so apps/web's React Query cache invalidates on the
  *   destructive ops the tool performs (task.updated, comment.created).
@@ -28,14 +25,6 @@ export type ToolCategory =
 export interface ToolCtx {
   // biome-ignore lint/suspicious/noExplicitAny: drizzle client; see services/project.ts
   db: any;
-  sandbox: ReturnType<
-    typeof import("@cloudflare/sandbox").getSandbox<Sandbox>
-  >;
-  /**
-   * Per-agent persistent filesystem (DO sqlite for metadata, R2 for byte
-   * spillover above 1.5 MB). file_read / file_write tools use this; shell
-   * stays bound to the sandbox for stateless exec.
-   */
   workspace: Workspace;
   userId: string;
   agentId: string;
@@ -47,8 +36,6 @@ export interface ToolCtx {
   /** When true, GTD tools that default to taskId require an explicit taskId. */
   requireExplicitTaskId?: boolean;
   projectId?: string;
-  /** Default cwd for shell/file tools inside the sandbox. */
-  workspaceDir: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
 }
 

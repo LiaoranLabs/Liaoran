@@ -24,7 +24,7 @@ export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{
 // D1 (lazy-provisions on first protected request), and hands the
 // caller the authenticated user + a Drizzle client pointed at their
 // DB. Generic over the env subtype so route modules with extra
-// bindings (Sandbox, R2, etc.) can extend RouteEnv freely.
+// bindings (R2, DO namespaces, etc.) can extend RouteEnv freely.
 export async function withAuthedUserDb<E extends RouteEnv>(
   c: RouteCtx<E>,
   fn: (

@@ -16,12 +16,12 @@ import {
 import { signOut, useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
-import { AlertTriangle, Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
+import { Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
 import { LiaoranBell } from "@/components/liaoran-bell";
 
-export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean }) {
+export function Header() {
   const { data: session } = useSession();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const { locale, localeLabels, locales, setLocale, t } = useI18n();
@@ -38,12 +38,7 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
 
   return (
     <header
-      className={[
-        "flex h-12 items-center justify-between border-b px-4",
-        sandboxDisabled
-          ? "border-red-900/60 bg-red-950/40"
-          : "border-border bg-background",
-      ].join(" ")}
+      className="flex h-12 items-center justify-between border-b border-border bg-background px-4"
       style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
     >
       <div className="flex items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
@@ -62,11 +57,10 @@ export function Header({ sandboxDisabled = false }: { sandboxDisabled?: boolean 
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <LiaoranBell />
-        <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} className={sandboxDisabled ? "text-red-200 hover:bg-red-950/60 hover:text-white" : undefined} asChild>
+        <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} asChild>
           <Link to="/settings">
             <Settings className="h-4 w-4" />
             <span>{t("header.settings")}</span>
-            {sandboxDisabled && <AlertTriangle className="h-4 w-4 text-red-300" />}
           </Link>
         </Button>
         <DropdownMenu>

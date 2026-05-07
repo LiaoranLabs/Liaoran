@@ -1,14 +1,12 @@
 /**
  * Cloud-side tool catalog. Tools are pi-agent-core AgentTool[] returned
- * from `buildAgentTools(ctx, allowed?)`. The agent loop runs in the
- * worker (lib/run-driver.ts) so tools can use the per-user db, the
- * sandbox stub, and the broadcast helper directly.
+ * from `buildAgentTools(ctx, allowed?)`. ToolCtx supplies the per-user
+ * db, the per-agent Workspace, and a broadcast helper.
  */
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { fileReadTool } from "./file-read";
 import { fileWriteTool } from "./file-write";
 import { projectsListTool } from "./projects-list";
-import { shellTool } from "./shell";
 import { taskAssignTool } from "./task-assign";
 import { taskCommentTool } from "./task-comment";
 import { taskCreateTool } from "./task-create";
@@ -28,8 +26,7 @@ const ALL_TOOLS: CloudToolDef[] = [
   taskAssignTool as CloudToolDef,
   taskCommentTool as CloudToolDef,
   projectsListTool as CloudToolDef,
-  // Shell + files (sandbox-driven)
-  shellTool as CloudToolDef,
+  // Files — backed by the per-agent Workspace (DO sqlite + R2)
   fileReadTool as CloudToolDef,
   fileWriteTool as CloudToolDef,
 ];
@@ -39,7 +36,7 @@ export const CLOUD_TOOL_NAMES = ALL_TOOLS.map((t) => t.name);
 /**
  * Build the AgentTool[] passed to pi-agent-core's Agent.
  *
- * @param ctx run context (db, sandbox, userId, broadcast, etc.)
+ * @param ctx run context (db, workspace, userId, broadcast, etc.)
  * @param allowed optional whitelist; if omitted, every tool is enabled
  */
 export function buildAgentTools(

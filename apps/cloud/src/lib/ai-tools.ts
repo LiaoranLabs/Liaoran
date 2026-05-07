@@ -2,25 +2,15 @@
  * Tool registry — cloud-side port of the static metadata returned by
  * apps/server/src/ai/tools/index.ts → getAllToolDefs().
  *
- * The server registry mixes UI metadata (name/description/isReadOnly/
- * category — what apps/web's agent config form renders) with runtime
- * factories (createExecute, parameter schemas, sandbox bindings). The
- * apps/web GET /ai/tools surface is metadata-only, so this file inlines
- * just the UI fields. Filesystem-bound tools (file_read, shell, etc.)
- * are still listed because they describe what the sandbox-side runner
- * can do — agents are configured here and execute over there.
- *
- * Tools in the source registry that depend on apps/server-only
- * filesystem helpers (skill_invoke, discover_skills, browser_*) keep
- * appearing in the list because the description still ports cleanly;
- * actual execution lives on the sandbox side and gets added when the
- * cloud run-driver gains parity with the server's runner.
+ * Metadata only (name/description/isReadOnly/category). The apps/web
+ * GET /ai/tools surface uses this to render agent config forms. Tools
+ * whose runtime isn't implemented in the cloud yet are still listed
+ * because the description still ports cleanly.
  */
 
 export type ToolCategory =
   | "files"
   | "search"
-  | "shell"
   | "gtd"
   | "memory"
   | "web"
@@ -36,14 +26,6 @@ export interface ToolInfo {
 }
 
 const TOOLS: ToolInfo[] = [
-  // --- shell ---
-  {
-    name: "shell",
-    description:
-      "Run a shell command in the project workspace. Use for builds, tests, installs, and CLI tasks that cannot be handled by a more specific tool.",
-    isReadOnly: false,
-    category: "shell",
-  },
   // --- files ---
   {
     name: "file_read",

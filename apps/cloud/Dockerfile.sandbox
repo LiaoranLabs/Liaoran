@@ -1,9 +1,0 @@
-FROM docker.io/cloudflare/sandbox:0.9.3
-
-# The agent loop now runs in the worker (apps/cloud/src/lib/run-driver.ts)
-# using @mariozechner/pi-agent-core. The sandbox is used only for shell
-# and file primitives via @cloudflare/sandbox SDK methods, so this image
-# no longer needs Node deps or run-agent.mjs.
-#
-# Future work: bake in the standard tool surface (git, ripgrep, python,
-# language servers) so workspace-bound tools have what they need.

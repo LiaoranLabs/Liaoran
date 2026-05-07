@@ -1,9 +1,8 @@
 /**
  * file_read — cloud port of apps/server/src/ai/tools/file-read/index.ts.
  *
- * Reads via sandbox.readFile(). The server tool streams large files
- * with node:readline; here we lean on the sandbox's own size limits and
- * line-based offset/limit slicing on the returned string.
+ * Reads via the per-agent Workspace (DO sqlite + R2). Line-based
+ * offset/limit slicing on the returned string.
  */
 import { Type } from "@sinclair/typebox";
 import type { CloudToolDef, ToolCtx } from "./types";

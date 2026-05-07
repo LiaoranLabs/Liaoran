@@ -1,10 +1,9 @@
 /**
  * file_write — cloud port of apps/server/src/ai/tools/file-write/index.ts.
  *
- * Goes through sandbox.writeFile(); the sandbox creates parent
- * directories on its own. We mirror the server's "no-op when content
- * matches" behaviour by reading first and skipping the write when the
- * content is already what was requested.
+ * Writes through the per-agent Workspace. Mirrors the server's "no-op
+ * when content matches" behaviour by reading first and skipping the
+ * write when the content is already what was requested.
  */
 import { Type } from "@sinclair/typebox";
 import type { CloudToolDef, ToolCtx } from "./types";

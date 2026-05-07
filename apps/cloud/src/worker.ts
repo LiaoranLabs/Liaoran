@@ -1,4 +1,3 @@
-import type { Sandbox } from "@cloudflare/sandbox";
 import { Hono } from "hono";
 import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
@@ -13,25 +12,20 @@ import { liaoranRouter } from "./routes/liaoran";
 import { personasRouter } from "./routes/personas";
 import { projectsRouter } from "./routes/projects";
 import { reviewRouter } from "./routes/review";
-import { runsRouter } from "./routes/runs";
 import { sectionsRouter } from "./routes/sections";
 import { tasksRouter } from "./routes/tasks";
 import { toReviewRouter } from "./routes/to-review";
 import { usersRouter } from "./routes/users";
 import { workspacesRouter } from "./routes/workspaces";
 
-export { Sandbox } from "@cloudflare/sandbox";
 export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
-export { LiaoranAgent } from "./liaoran-agent";
 
 type Env = {
-  Sandbox: DurableObjectNamespace<Sandbox>;
   LOCAL_D1: DurableObjectNamespace<
     import("./local-d1").LocalD1Vault
   >;
   UserRoom: DurableObjectNamespace<import("./user-room").UserRoom>;
-  LIAORAN_AGENT: DurableObjectNamespace<import("./liaoran-agent").LiaoranAgent>;
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
@@ -137,7 +131,6 @@ app.route("/api/sections", sectionsRouter);
 app.route("/api/labels", labelsRouter);
 app.route("/api/comments", commentsRouter);
 app.route("/api/workspaces", workspacesRouter);
-app.route("/api/runs", runsRouter);
 app.route("/api/agents", agentsRouter);
 app.route("/api/personas", personasRouter);
 app.route("/api/liaoran-runs", liaoranRouter);
@@ -196,12 +189,6 @@ app.post("/admin/provision", async (c) => {
     return c.json({ ok: false, error: (e as Error).message }, 500);
   }
 });
-
-// Removed: /sandbox/test-agent. The 2d.1 spike route ran a Node script
-// (sandbox/run-agent.mjs) inside the sandbox to prove the LLM loop. The
-// loop now runs in the worker via @mariozechner/pi-agent-core
-// (see lib/run-driver.ts); the sandbox no longer ships a Node runtime
-// or run-agent.mjs, so the spike endpoint is gone.
 
 // Fallback to apps/web's static bundle. wrangler.jsonc declares
 // run_worker_first=true with single-page-application not_found_handling,

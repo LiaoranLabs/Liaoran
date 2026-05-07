@@ -16,7 +16,6 @@
     "db:migrate:user:local": "wrangler d1 migrations apply liaoran-test --local"
   },
   "dependencies": {
-    "@cloudflare/sandbox": "^0.9.3",
     "@cloudflare/shell": "^0.3.2",
     "@hono/zod-validator": "^0.5.0",
     "@liaoran/agent-core": "workspace:*",

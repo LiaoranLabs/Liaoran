@@ -9,7 +9,7 @@
  * ~/.liaoran/agents/{agentId}/logs/{taskId}.jsonl files.
  */
 
-import { appendJsonl, jsonlExists, readJsonl } from "./r2-jsonl";
+import { appendJsonl, jsonlExists, readJsonl, writeJsonl } from "./r2-jsonl";
 
 const logKey = (userId: string, agentTaskId: string) =>
   `logs/${userId}/${agentTaskId}.jsonl`;
@@ -21,6 +21,16 @@ export async function appendLog(
   entries: unknown[],
 ): Promise<void> {
   await appendJsonl(r2, logKey(userId, agentTaskId), entries);
+}
+
+/** Overwrite the log with the full canonical array. See r2-jsonl.writeJsonl. */
+export async function writeLogs(
+  r2: R2Bucket,
+  userId: string,
+  agentTaskId: string,
+  entries: unknown[],
+): Promise<void> {
+  await writeJsonl(r2, logKey(userId, agentTaskId), entries);
 }
 
 export async function readLogs<T = unknown>(

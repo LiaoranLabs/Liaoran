@@ -14,8 +14,6 @@
  *     filesystem-bound on apps/server (DEFAULTS_DIR walk). The cloud
  *     story is "skills live in workspace storage / R2"; not wired.
  */
-import { zValidator } from "@hono/zod-validator";
-import { UpdateAppSettingsInput } from "@liaoran/shared";
 import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
@@ -27,35 +25,12 @@ import {
 } from "../lib/ai-providers";
 import { getAllToolDefs } from "../lib/ai-tools";
 import {
-  readAppSettings,
-  writeAppSettings,
-} from "../services/app-settings";
-import {
   deleteProviderSetting,
   readMaskedProviderSettings,
   setProviderSetting,
 } from "../services/provider-settings";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
-
-// --- App settings ----------------------------------------------------
-
-aiRouter.get("/settings", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    return c.json(await readAppSettings(db));
-  }),
-);
-
-aiRouter.put("/settings", zValidator("json", UpdateAppSettingsInput), (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const input = c.req.valid("json");
-    const settings = await writeAppSettings(db, input);
-    // No setSandboxEnabled side effect: per-process sandbox toggles
-    // don't make sense in workers; the value lives in the DB and
-    // run-driver reads it per-run.
-    return c.json(settings);
-  }),
-);
 
 // --- Providers + models ---------------------------------------------
 
