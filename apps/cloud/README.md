@@ -83,7 +83,7 @@ After the first deploy:
 
 ### Pitfalls
 
-- **`BETTER_AUTH_URL` hostname mismatch.** Better-Auth scopes the session cookie to whatever host this resolves to. If it's `http://localhost:8787` but the page is loaded at `http://host.docker.internal:8787`, the cookie lands on `localhost`, the browser doesn't replay it, and you get an infinite re-login loop. Match exactly what `window.location.origin` shows in the browser.
+- **`BETTER_AUTH_URL` hostname mismatch.** Better-Auth scopes the session cookie to whatever host this resolves to. If it's `http://localhost:8787` but the page is loaded at `http://host.docker.internal:8787`, the cookie lands on `localhost`, the browser doesn't replay it, and you get an infinite re-login loop. Match exactly what `window.location.origin` shows in the browser. (CSRF origin checks are auto-relaxed via `trustedOrigins` in `auth-server.ts` so a missing/stale `BETTER_AUTH_URL` won't block sign-in — but cookie scoping and OAuth callbacks still depend on it being right.)
 - **OAuth callback drift.** When you change `BETTER_AUTH_URL`, the GitHub callback URL must change in lockstep — they have to match exactly or the callback rejects.
 - **Stale per-user data after a schema change.** `apps/cloud/src/lib/user-migrations.ts` is hand-maintained: every drizzle-kit generate output needs an entry there _and_ an import. CI doesn't catch a missing entry; the DO will silently use the old schema until the next manual sync.
 - **Workers AI model list in dev.** Without `CF_API_TOKEN` the Workers AI model picker falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.

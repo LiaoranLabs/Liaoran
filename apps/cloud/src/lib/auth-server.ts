@@ -32,6 +32,31 @@ export function createAuth(env: AuthEnv) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
+    // Auto-trust the host the worker is actually being hit at. Better-Auth's
+    // CSRF check compares the browser's Origin header against trustedOrigins;
+    // a forged third-party request still has the attacker's origin in that
+    // header, so this stays safe — but it removes the deploy footgun where
+    // BETTER_AUTH_URL is unset / stale and every auth call rejects with
+    // "Invalid origin".
+    trustedOrigins: (request) => {
+      const origins = new Set<string>();
+      if (request) {
+        try {
+          origins.add(new URL(request.url).origin);
+        } catch {
+          /* ignore malformed request URLs */
+        }
+      }
+      return [...origins];
+    },
+    advanced: {
+      // Cloudflare puts the real client IP in cf-connecting-ip, not the
+      // standard x-forwarded-for. Without this, rate limiting silently
+      // skips every request ("could not determine client IP address").
+      ipAddress: {
+        ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
+      },
+    },
     emailAndPassword: { enabled: true },
     socialProviders:
       env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
