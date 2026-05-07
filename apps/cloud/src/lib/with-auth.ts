@@ -14,6 +14,8 @@ export type RouteEnv = D1ManagerEnv & {
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   UserRoom: DurableObjectNamespace<UserRoom>;
+  /** Workers AI binding — required for the workers-ai provider. */
+  AI?: Ai;
 };
 
 export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{

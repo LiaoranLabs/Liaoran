@@ -1,3 +1,4 @@
+import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { getAuthedUser } from "./lib/auth";
 import { createAuth } from "./lib/auth-server";
@@ -20,16 +21,21 @@ import { workspacesRouter } from "./routes/workspaces";
 
 export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
+export { LiaoranTaskAgent } from "./agent/LiaoranTaskAgent";
 
 type Env = {
   LOCAL_D1: DurableObjectNamespace<
     import("./local-d1").LocalD1Vault
   >;
   UserRoom: DurableObjectNamespace<import("./user-room").UserRoom>;
+  LiaoranTaskAgent: DurableObjectNamespace<
+    import("./agent/LiaoranTaskAgent").LiaoranTaskAgent
+  >;
   liaoran_test: D1Database;
   liaoran_control: D1Database;
   liaoran_artifacts: R2Bucket;
   ASSETS: Fetcher;
+  AI?: Ai;
   CF_ACCOUNT_ID: string;
   CF_API_TOKEN?: string;
   IS_DEV?: string;
@@ -188,6 +194,14 @@ app.post("/admin/provision", async (c) => {
   } catch (e) {
     return c.json({ ok: false, error: (e as Error).message }, 500);
   }
+});
+
+// Think DOs (LiaoranTaskAgent) are reached at /agents/<class-name>/<name>
+// over WebSocket. routeAgentRequest forwards the upgrade to the right
+// DO and returns null for any path it doesn't claim.
+app.all("/agents/*", async (c) => {
+  const res = await routeAgentRequest(c.req.raw, c.env);
+  return res ?? c.text("Not found", 404);
 });
 
 // Fallback to apps/web's static bundle. wrangler.jsonc declares

@@ -1,41 +1,38 @@
 /**
- * AI provider registry — cloud-side port of
- * apps/server/src/ai/providers/index.ts.
+ * AI provider registry — AI SDK v6 + Think.
  *
- * Cloud keeps the same pi-ai model resolution and test-call path as
- * apps/server, but reads provider settings from the per-user D1 row
- * instead of the server's local settings file.
+ * Each provider exposes:
+ *   - listModels(settings, env): catalog for the Settings UI
+ *   - resolveModel(modelId, settings, env): a `LanguageModel` instance
+ *     ready to hand to `streamText` / `generateText` / a Think hook
+ *
+ * Provider settings (apiKey, baseUrl) live in the per-user D1
+ * `provider_settings` row. Workers AI is a managed binding — no API key,
+ * the `AI` binding does the auth — so it's always configured in deploys
+ * that wire the binding.
  */
-import {
-  getModel,
-  getModels,
-  type Api,
-  type Model,
-  type StreamOptions,
-} from "@mariozechner/pi-ai";
+import { createAnthropic } from "@ai-sdk/anthropic";
+import { createOpenAI } from "@ai-sdk/openai";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
+import type { LanguageModel } from "ai";
+import { createWorkersAI } from "workers-ai-provider";
 import {
   readProviderSettings,
   type ProviderSettings,
 } from "../services/provider-settings";
 
-// OAuth providers (openai-codex, github-copilot) are not supported in
-// cloud — Workers can't bind the localhost OAuth callback port, and
-// chatgpt.com blocks workerd's TLS fingerprint. Both providers were
-// removed from the registry along with the OAuth route handlers.
-
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
+// biome-ignore lint/suspicious/noExplicitAny: per-user drizzle client
 type Db = any;
 
-export type ProviderAuth = "api-key" | "oauth" | "base-url" | "managed" | "none";
+export type ProviderAuth = "api-key" | "base-url" | "managed";
 
 /**
  * Subset of the worker Env that managed providers can read. Routes pass
- * `c.env` through; the registry only touches the named keys it declares
- * in `requiredEnv`.
+ * `c.env` through; the registry only touches the named bindings it
+ * declares in `requiredBindings`.
  */
 export interface ProviderEnv {
-  CF_ACCOUNT_ID?: string;
-  CF_API_TOKEN?: string;
+  AI?: Ai;
 }
 
 export interface ProviderInfo {
@@ -55,21 +52,11 @@ export interface ProviderModel {
 interface ProviderDef {
   name: string;
   label: string;
-  /** pi-ai provider name for getModel/getModels. */
-  piName?: string;
   auth: ProviderAuth;
-  envVar?: string;
-  /** Worker env keys that must be set for `auth: "managed"` providers. */
-  requiredEnv?: (keyof ProviderEnv)[];
   keyLabel?: string;
   keyPlaceholder?: string;
-  /** pi-ai provider modules to register before use. */
-  imports?: string[];
-  getOptions: (
-    settings: ProviderSettings,
-    db: Db,
-    env?: ProviderEnv,
-  ) => Promise<StreamOptions>;
+  /** Worker bindings that must be set for `auth: "managed"` providers. */
+  requiredBindings?: (keyof ProviderEnv)[];
   listModels: (
     settings: ProviderSettings,
     env?: ProviderEnv,
@@ -78,40 +65,14 @@ interface ProviderDef {
     modelId: string,
     settings: ProviderSettings,
     env?: ProviderEnv,
-  ) => Promise<Model<Api>>;
-}
-
-const registered = new Set<string>();
-
-async function ensureImported(modules: string[] = []): Promise<void> {
-  for (const mod of modules) {
-    if (registered.has(mod)) continue;
-    registered.add(mod);
-    await import(mod).catch(() => {});
-  }
-}
-
-function piModels(piProvider: string): ProviderModel[] {
-  const models = (getModels as (p: string) => Model<Api>[])(piProvider);
-  if (!models) return [];
-  return Array.from(models.values()).map((m) => ({ id: m.id, name: m.name }));
-}
-
-function piModel(piProvider: string, modelId: string): Model<Api> {
-  const model = (getModel as (
-    p: string,
-    m: string,
-  ) => Model<Api> | undefined)(piProvider, modelId);
-  if (!model) throw new Error(`Model not found: ${piProvider}/${modelId}`);
-  return model;
+  ) => Promise<LanguageModel>;
 }
 
 function storedApiKey(
   settings: ProviderSettings,
   providerName: string,
-): StreamOptions {
-  const key = settings[providerName]?.apiKey;
-  return key ? { apiKey: key } : {};
+): string {
+  return settings[providerName]?.apiKey ?? "";
 }
 
 function storedBaseUrl(
@@ -122,30 +83,39 @@ function storedBaseUrl(
   return (settings[providerName]?.baseUrl ?? fallback).replace(/\/$/, "");
 }
 
-async function listPiModels(
-  piName: string,
-  imports?: string[],
-): Promise<ProviderModel[]> {
-  await ensureImported(imports);
-  return piModels(piName);
-}
+// Static catalog used where the upstream API doesn't expose a /models
+// listing or where we want to curate the surface.
+const WORKERS_AI_MODELS: ProviderModel[] = [
+  {
+    id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    name: "Llama 3.3 70B (fp8-fast)",
+  },
+  { id: "@cf/meta/llama-3.1-70b-instruct", name: "Llama 3.1 70B" },
+  { id: "@cf/meta/llama-3.1-8b-instruct-fp8", name: "Llama 3.1 8B (fp8)" },
+  { id: "@cf/qwen/qwen2.5-coder-32b-instruct", name: "Qwen 2.5 Coder 32B" },
+  {
+    id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
+    name: "DeepSeek R1 Distill Qwen 32B",
+  },
+  { id: "@cf/google/gemma-3-12b-it", name: "Gemma 3 12B" },
+  {
+    id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
+    name: "Mistral Small 3.1 24B",
+  },
+  { id: "@cf/moonshotai/kimi-k2.5", name: "Kimi K2.5" },
+];
 
-async function resolvePiModel(
-  piName: string,
-  modelId: string,
-  imports?: string[],
-): Promise<Model<Api>> {
-  await ensureImported(imports);
-  return piModel(piName, modelId);
-}
+const ANTHROPIC_MODELS: ProviderModel[] = [
+  { id: "claude-3-5-sonnet-latest", name: "Claude 3.5 Sonnet" },
+  { id: "claude-3-5-haiku-latest", name: "Claude 3.5 Haiku" },
+  { id: "claude-3-opus-latest", name: "Claude 3 Opus" },
+];
 
 const providers: ProviderDef[] = [
   {
     name: "ollama",
     label: "Ollama",
     auth: "base-url",
-    imports: ["@mariozechner/pi-ai/openai-completions"],
-    getOptions: async () => ({ apiKey: "ollama" }),
     listModels: async (settings) => {
       const baseUrl = storedBaseUrl(
         settings,
@@ -158,139 +128,93 @@ const providers: ProviderDef[] = [
       return (data.models ?? []).map((m) => ({ id: m.name, name: m.name }));
     },
     resolveModel: async (modelId, settings) => {
-      await ensureImported(["@mariozechner/pi-ai/openai-completions"]);
       const baseUrl = storedBaseUrl(
         settings,
         "ollama",
         "http://localhost:11434",
       );
-      return {
-        id: modelId,
-        name: modelId,
-        api: "openai-completions" as const,
-        provider: "ollama",
-        baseUrl: `${baseUrl}/v1`,
-        reasoning: false,
-        input: ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 128_000,
-        maxTokens: 4096,
-      };
+      // Ollama exposes an OpenAI-compatible /v1 surface.
+      return createOpenAI({
+        baseURL: `${baseUrl}/v1`,
+        apiKey: "ollama",
+      })(modelId);
     },
   },
   {
     name: "claude",
     label: "Claude (Anthropic)",
-    piName: "anthropic",
     auth: "api-key",
-    envVar: "ANTHROPIC_API_KEY",
     keyLabel: "Anthropic API Key",
     keyPlaceholder: "sk-ant-...",
-    imports: ["@mariozechner/pi-ai/anthropic"],
-    getOptions: async (settings) => storedApiKey(settings, "claude"),
-    listModels: async () =>
-      listPiModels("anthropic", ["@mariozechner/pi-ai/anthropic"]),
-    resolveModel: async (modelId) =>
-      resolvePiModel(
-        "anthropic",
+    listModels: async () => ANTHROPIC_MODELS,
+    resolveModel: async (modelId, settings) => {
+      return createAnthropic({ apiKey: storedApiKey(settings, "claude") })(
         modelId,
-        ["@mariozechner/pi-ai/anthropic"],
-      ),
+      );
+    },
   },
   {
     name: "openai",
     label: "OpenAI",
-    piName: "openai",
     auth: "api-key",
-    envVar: "OPENAI_API_KEY",
     keyLabel: "OpenAI API Key",
     keyPlaceholder: "sk-...",
-    imports: ["@mariozechner/pi-ai/openai-responses"],
-    getOptions: async (settings) => storedApiKey(settings, "openai"),
-    listModels: async () =>
-      listPiModels("openai", ["@mariozechner/pi-ai/openai-responses"]),
-    resolveModel: async (modelId) =>
-      resolvePiModel(
-        "openai",
+    listModels: async (settings) => {
+      const apiKey = storedApiKey(settings, "openai");
+      if (!apiKey) return [];
+      const res = await fetch("https://api.openai.com/v1/models", {
+        headers: { authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) throw new Error(`OpenAI error: ${res.status}`);
+      const data = (await res.json()) as { data?: { id: string }[] };
+      return (data.data ?? [])
+        .filter((m) => m.id.startsWith("gpt-") || m.id.startsWith("o"))
+        .map((m) => ({ id: m.id, name: m.id }));
+    },
+    resolveModel: async (modelId, settings) => {
+      return createOpenAI({ apiKey: storedApiKey(settings, "openai") })(
         modelId,
-        ["@mariozechner/pi-ai/openai-responses"],
-      ),
+      );
+    },
   },
   {
     name: "openrouter",
     label: "OpenRouter",
-    piName: "openrouter",
     auth: "api-key",
-    envVar: "OPENROUTER_API_KEY",
     keyLabel: "OpenRouter API Key",
     keyPlaceholder: "sk-or-...",
-    imports: ["@mariozechner/pi-ai/openai-completions"],
-    getOptions: async (settings) => storedApiKey(settings, "openrouter"),
-    listModels: async () =>
-      listPiModels("openrouter", ["@mariozechner/pi-ai/openai-completions"]),
-    resolveModel: async (modelId) =>
-      resolvePiModel(
-        "openrouter",
-        modelId,
-        ["@mariozechner/pi-ai/openai-completions"],
-      ),
+    listModels: async (settings) => {
+      const apiKey = storedApiKey(settings, "openrouter");
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.authorization = `Bearer ${apiKey}`;
+      const res = await fetch("https://openrouter.ai/api/v1/models", {
+        headers,
+      });
+      if (!res.ok) throw new Error(`OpenRouter error: ${res.status}`);
+      const data = (await res.json()) as {
+        data?: { id: string; name?: string }[];
+      };
+      return (data.data ?? []).map((m) => ({ id: m.id, name: m.name ?? m.id }));
+    },
+    resolveModel: async (modelId, settings) => {
+      return createOpenRouter({
+        apiKey: storedApiKey(settings, "openrouter"),
+      })(modelId);
+    },
   },
-  // openai-codex + github-copilot intentionally omitted: see header note.
   {
     name: "workers-ai",
     label: "Workers AI (Cloudflare)",
     auth: "managed",
-    requiredEnv: ["CF_ACCOUNT_ID", "CF_API_TOKEN"],
-    imports: ["@mariozechner/pi-ai/openai-completions"],
-    getOptions: async (_settings, _db, env) => ({
-      apiKey: env?.CF_API_TOKEN ?? "",
-    }),
-    // Static catalog — the OpenAI-compat endpoint doesn't expose a list.
-    // Update as Cloudflare adds models. Free-tier eligible models are
-    // marked in their docs (https://developers.cloudflare.com/workers-ai/models/).
-    listModels: async () => [
-      {
-        id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-        name: "Llama 3.3 70B (fp8-fast)",
-      },
-      { id: "@cf/meta/llama-3.1-70b-instruct", name: "Llama 3.1 70B" },
-      {
-        id: "@cf/meta/llama-3.1-8b-instruct-fp8",
-        name: "Llama 3.1 8B (fp8)",
-      },
-      {
-        id: "@cf/qwen/qwen2.5-coder-32b-instruct",
-        name: "Qwen 2.5 Coder 32B",
-      },
-      {
-        id: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b",
-        name: "DeepSeek R1 Distill Qwen 32B",
-      },
-      { id: "@cf/google/gemma-3-12b-it", name: "Gemma 3 12B" },
-      {
-        id: "@cf/mistralai/mistral-small-3.1-24b-instruct",
-        name: "Mistral Small 3.1 24B",
-      },
-    ],
+    requiredBindings: ["AI"],
+    listModels: async () => WORKERS_AI_MODELS,
     resolveModel: async (modelId, _settings, env) => {
-      if (!env?.CF_ACCOUNT_ID) {
-        throw new Error(
-          "workers-ai requires CF_ACCOUNT_ID env var on the worker",
-        );
+      if (!env?.AI) {
+        throw new Error("workers-ai requires the AI binding");
       }
-      await ensureImported(["@mariozechner/pi-ai/openai-completions"]);
-      return {
-        id: modelId,
-        name: modelId,
-        api: "openai-completions" as const,
-        provider: "workers-ai" as never,
-        baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/ai/v1`,
-        reasoning: false,
-        input: ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 128_000,
-        maxTokens: 4096,
-      };
+      // workers-ai-provider's chat() returns a v6-compatible LanguageModel.
+      // biome-ignore lint/suspicious/noExplicitAny: model id catalog is open
+      return createWorkersAI({ binding: env.AI }).chat(modelId as any);
     },
   },
 ];
@@ -310,12 +234,11 @@ export function getAllProviders(): ProviderDef[] {
 async function isConfigured(
   p: ProviderDef,
   settings: ProviderSettings,
-  _db: Db,
   env?: ProviderEnv,
 ): Promise<boolean> {
   if (p.auth === "managed") {
-    if (!env || !p.requiredEnv) return false;
-    return p.requiredEnv.every(
+    if (!env || !p.requiredBindings) return false;
+    return p.requiredBindings.every(
       (key) => !!(env as Record<string, unknown>)[key],
     );
   }
@@ -334,7 +257,7 @@ export async function listProviders(
     providers.map(async (p) => ({
       name: p.name,
       label: p.label,
-      configured: await isConfigured(p, settings, db, env),
+      configured: await isConfigured(p, settings, env),
       auth: p.auth,
       keyLabel: p.keyLabel,
       keyPlaceholder: p.keyPlaceholder,
@@ -358,20 +281,9 @@ export async function resolveModel(
   modelId: string,
   db: Db,
   env?: ProviderEnv,
-): Promise<Model<Api>> {
+): Promise<LanguageModel> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
   const settings = await readProviderSettings(db);
   return provider.resolveModel(modelId, settings, env);
-}
-
-export async function getProviderOptions(
-  providerName: string,
-  db: Db,
-  env?: ProviderEnv,
-): Promise<StreamOptions> {
-  const provider = providerMap.get(providerName);
-  if (!provider) throw new Error(`Unknown provider: ${providerName}`);
-  const settings = await readProviderSettings(db);
-  return provider.getOptions(settings, db, env);
 }

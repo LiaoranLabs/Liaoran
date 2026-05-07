@@ -14,11 +14,11 @@
  *     filesystem-bound on apps/server (DEFAULTS_DIR walk). The cloud
  *     story is "skills live in workspace storage / R2"; not wired.
  */
+import { generateText } from "ai";
 import { Hono } from "hono";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   getProvider,
-  getProviderOptions,
   listModels,
   listProviders,
   resolveModel,
@@ -82,35 +82,14 @@ aiRouter.post("/test-model", (c) =>
     }
 
     try {
-      const { completeSimple } = await import("@mariozechner/pi-ai");
-
       const model = await resolveModel(body.provider, body.model, db, c.env);
-      const opts = await getProviderOptions(body.provider, db, c.env);
-
-      const response = await completeSimple(
+      const { text } = await generateText({
         model,
-        {
-          systemPrompt: "respond with exactly: pong",
-          messages: [{ role: "user", content: "ping", timestamp: Date.now() }],
-        },
-        { ...opts, maxTokens: 20 },
-      );
-
-      if ((response as any).errorMessage) {
-        const errMsg = (response as any).errorMessage;
-        console.warn(
-          `[ai] Model test: ${body.provider}/${body.model} -> error: ${errMsg}`,
-        );
-        return c.json({ ok: false, error: errMsg });
-      }
-
-      const text = response.content
-        .filter((c: any) => c.type === "text")
-        .map((c: any) => c.text)
-        .join("")
-        .trim();
-
-      if (!text) {
+        system: "respond with exactly: pong",
+        prompt: "ping",
+      });
+      const trimmed = text.trim();
+      if (!trimmed) {
         console.warn(
           `[ai] Model test: ${body.provider}/${body.model} -> empty response (auth may have failed)`,
         );
@@ -119,8 +98,10 @@ aiRouter.post("/test-model", (c) =>
           error: "Model returned empty response — check your API key.",
         });
       }
-      console.log(`[ai] Model test: ${body.provider}/${body.model} -> "${text}"`);
-      return c.json({ ok: true, response: text });
+      console.log(
+        `[ai] Model test: ${body.provider}/${body.model} -> "${trimmed}"`,
+      );
+      return c.json({ ok: true, response: trimmed });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.warn(

@@ -1,5 +1,7 @@
+import { getAgentByName } from "agents";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
+import type { LiaoranTaskAgent } from "../agent/LiaoranTaskAgent";
 import * as schema from "../db/user/schema";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -9,6 +11,7 @@ import * as sampleInboxService from "../services/sample-inbox";
 
 type InboxEnv = RouteEnv & {
   liaoran_artifacts: R2Bucket;
+  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
 };
 
 export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
@@ -30,7 +33,7 @@ inboxExtraRouter.get("/liaoran-runs", (c) =>
 // is wired up in lib/agent-tools and will be surfaced to the run loop
 // once the new run-driver lands.
 inboxExtraRouter.post("/process", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const inFlight = (await db
       .select({ id: schema.agentTasks.id })
       .from(schema.agentTasks)
@@ -80,9 +83,18 @@ inboxExtraRouter.post("/process", (c) =>
       return c.json({ error: "createAgentTask: insert returned no row" }, 500);
     }
 
-    // TODO: dispatch the run. The LiaoranAgent DO + run-driver were
-    // removed pending a rewrite; the row stays in `pending` until the
-    // new dispatcher picks it up.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTask.id);
+    await stub.startTask({
+      userId: user.id,
+      agentId: liaoran.id,
+      agentTaskId: agentTask.id,
+      taskId: null,
+      kind: "gtd-inbox",
+      brief: "Triage my inbox now.",
+      provider: liaoran.botConfig.provider,
+      model: liaoran.botConfig.model,
+      systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
+    });
 
     return c.json(
       {

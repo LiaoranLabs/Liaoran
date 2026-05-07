@@ -1,28 +1,23 @@
 import type { Workspace } from "@cloudflare/shell";
-import type { AgentTool } from "@mariozechner/pi-agent-core";
-import type { TSchema } from "@sinclair/typebox";
-
-export type ToolCategory =
-  | "files"
-  | "search"
-  | "gtd"
-  | "memory"
-  | "web"
-  | "agent"
-  | "code"
-  | "browser";
 
 /**
- * Per-run context that every cloud-side tool execute closure receives.
+ * Per-run dependencies every cloud-side tool factory closes over.
  *
- * - `db` is a per-user drizzle client (D1).
- * - `workspace` is the per-agent persistent filesystem (DO sqlite for
- *   metadata, R2 for byte spillover above 1.5 MB) used by file_* tools.
- * - `broadcast(event)` posts a `{type, ...}` event to the user's
- *   UserRoom so apps/web's React Query cache invalidates on the
- *   destructive ops the tool performs (task.updated, comment.created).
+ * Tools are AI SDK `tool({ inputSchema, execute })` instances built by
+ * factory functions in this directory. The factory captures `deps` once
+ * and returns a `tool()` whose `execute` is a closure over the
+ * captured deps.
+ *
+ * - `db` — per-user drizzle client (D1).
+ * - `workspace` — per-agent persistent filesystem (DO sqlite + R2 spill).
+ *   Workspace file tools are auto-registered by Think off `this.workspace`,
+ *   so individual tools here only need `workspace` if they reach beyond
+ *   the auto-registered surface.
+ * - `broadcast(event)` — push a `{type, ...}` event to the user's
+ *   UserRoom WebSocket so apps/web's React Query cache invalidates on
+ *   the destructive ops the tool performs (task.updated, comment.created).
  */
-export interface ToolCtx {
+export interface ToolDeps {
   // biome-ignore lint/suspicious/noExplicitAny: drizzle client; see services/project.ts
   db: any;
   workspace: Workspace;
@@ -37,26 +32,4 @@ export interface ToolCtx {
   requireExplicitTaskId?: boolean;
   projectId?: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
-}
-
-/**
- * Cloud-side equivalent of LiaoranToolDef from apps/server.
- *
- * Each tool exports a small module with:
- *   - the typebox `parameters` schema
- *   - description / label / category / isReadOnly / prompt metadata
- *   - a `createExecute(ctx)` factory returning the AgentTool execute fn
- *
- * `buildAgentTools(ctx)` snaps these into AgentTool[] for the worker's
- * pi-agent-core Agent.
- */
-export interface CloudToolDef<TParams extends TSchema = TSchema> {
-  name: string;
-  description: string;
-  label: string;
-  category: ToolCategory;
-  parameters: TParams;
-  isReadOnly: boolean;
-  prompt?: string;
-  createExecute: (ctx: ToolCtx) => AgentTool<TParams>["execute"];
 }

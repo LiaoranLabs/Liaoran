@@ -1,12 +1,11 @@
 /**
- * task_view — cloud port of apps/server/src/ai/tools/task-view/index.ts.
- *
- * DB-only. Output markdown matches the server tool exactly.
+ * task_view — read a single GTD task with its recent comments.
  */
-import { Type } from "@sinclair/typebox";
+import { Type, type Static } from "@sinclair/typebox";
+import { jsonSchema, tool } from "ai";
 import * as commentService from "../../services/comment";
 import * as taskService from "../../services/task";
-import type { CloudToolDef, ToolCtx } from "./types";
+import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   taskId: Type.Optional(
@@ -16,6 +15,7 @@ const Parameters = Type.Object({
     }),
   ),
 });
+type Args = Static<typeof Parameters>;
 
 interface TaskRow {
   id: string;
@@ -56,85 +56,54 @@ function formatTask(task: TaskRow | null): string {
   return lines.join("\n");
 }
 
-export const taskViewTool: CloudToolDef<typeof Parameters> = {
-  name: "task_view",
-  description:
-    "Read a GTD task by id. Returns title, status, priority, dates, description, and recent comments. Defaults to the task you were assigned.",
-  label: "Task View",
-  category: "gtd",
-  parameters: Parameters,
-  isReadOnly: true,
-  prompt: [
-    "Use task_view when you need details about another task — for example, to read a",
-    "blocker's description, see comments on a sibling task, or confirm what was handed off",
-    "by a completed dependency. Without arguments it returns the current task.",
-  ].join(" "),
-  createExecute: (ctx: ToolCtx) => async (_id, args) => {
-    if (!args.taskId && ctx.requireExplicitTaskId) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.",
-          },
-        ],
-        details: {},
-      };
-    }
-    const taskId = args.taskId ?? ctx.taskId;
-    if (!taskId) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: "Task ID required. This run has no current task; pass taskId explicitly.",
-          },
-        ],
-        details: {},
-      };
-    }
-
-    const task = (await taskService.getTask(ctx.db, taskId)) as TaskRow | null;
-    if (!task) {
-      return {
-        content: [{ type: "text", text: `Task ${taskId} not found.` }],
-        details: {},
-      };
-    }
-
-    const comments = (await commentService.listComments(ctx.db, taskId)) as Array<{
-      userId: string;
-      text: string;
-      createdAt: string | Date;
-    }>;
-    const recent = comments.slice(-10);
-    const commentLines: string[] = [];
-    if (recent.length > 0) {
-      commentLines.push("");
-      commentLines.push(
-        `## Comments (${comments.length} total, showing latest ${recent.length})`,
-      );
-      for (const c of recent) {
-        const who = await commentService
-          .getUserNameAndBotStatus(ctx.db, c.userId)
-          .catch(() => null);
-        const author = who?.name ?? c.userId;
-        const ts = new Date(c.createdAt)
-          .toISOString()
-          .replace("T", " ")
-          .slice(0, 16);
-        commentLines.push(`- [${ts}] ${author}: ${c.text}`);
+export function createTaskViewTool(deps: ToolDeps) {
+  return tool({
+    description:
+      "Read a GTD task by id. Returns title, status, priority, dates, description, and recent comments. Defaults to the task you were assigned.",
+    inputSchema: jsonSchema<Args>(Parameters),
+    execute: async (args) => {
+      if (!args.taskId && deps.requireExplicitTaskId) {
+        return "Task ID required. This Liaoran run is not attached to a task; pass taskId explicitly.";
       }
-    }
+      const taskId = args.taskId ?? deps.taskId;
+      if (!taskId) {
+        return "Task ID required. This run has no current task; pass taskId explicitly.";
+      }
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: `${formatTask(task)}${commentLines.join("\n")}`,
-        },
-      ],
-      details: { taskId, status: task.status },
-    };
-  },
-};
+      const task = (await taskService.getTask(deps.db, taskId)) as
+        | TaskRow
+        | null;
+      if (!task) return `Task ${taskId} not found.`;
+
+      const comments = (await commentService.listComments(
+        deps.db,
+        taskId,
+      )) as Array<{
+        userId: string;
+        text: string;
+        createdAt: string | Date;
+      }>;
+      const recent = comments.slice(-10);
+      const commentLines: string[] = [];
+      if (recent.length > 0) {
+        commentLines.push("");
+        commentLines.push(
+          `## Comments (${comments.length} total, showing latest ${recent.length})`,
+        );
+        for (const c of recent) {
+          const who = await commentService
+            .getUserNameAndBotStatus(deps.db, c.userId)
+            .catch(() => null);
+          const author = who?.name ?? c.userId;
+          const ts = new Date(c.createdAt)
+            .toISOString()
+            .replace("T", " ")
+            .slice(0, 16);
+          commentLines.push(`- [${ts}] ${author}: ${c.text}`);
+        }
+      }
+
+      return `${formatTask(task)}${commentLines.join("\n")}`;
+    },
+  });
+}

@@ -1,12 +1,11 @@
 /**
- * task_create — cloud port of apps/server/src/ai/tools/task-create/index.ts.
- *
- * DB-only. Broadcasts task.updated so apps/web's kanban refreshes when a
- * subtask appears under the active project.
+ * task_create — create a new GTD task (defaults to a subtask of the
+ * current task). Broadcasts `task.updated` to refresh the apps/web UI.
  */
-import { Type } from "@sinclair/typebox";
+import { Type, type Static } from "@sinclair/typebox";
+import { jsonSchema, tool } from "ai";
 import * as taskService from "../../services/task";
-import type { CloudToolDef, ToolCtx } from "./types";
+import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   title: Type.String({ description: "Short title (one line)." }),
@@ -37,48 +36,33 @@ const Parameters = Type.Object({
     }),
   ),
 });
+type Args = Static<typeof Parameters>;
 
-export const taskCreateTool: CloudToolDef<typeof Parameters> = {
-  name: "task_create",
-  description:
-    "Create a new GTD task. Defaults to a subtask of your current task, inheriting its project. Use to break work into smaller pieces or capture follow-ups.",
-  label: "Task Create",
-  category: "gtd",
-  parameters: Parameters,
-  isReadOnly: false,
-  prompt: [
-    "Use task_create when the work splits into genuinely independent pieces (different",
-    "skill areas, parallelizable, or each needs a different agent). Don't manufacture",
-    "subtasks for a single coherent change — surgical fixes stay one task. Each subtask's",
-    "description should reference specific files/functions, not vague goals.",
-  ].join(" "),
-  createExecute: (ctx: ToolCtx) => async (_id, args) => {
-    const parentTaskId = args.parentTaskId ?? ctx.taskId ?? null;
-    const parent = parentTaskId
-      ? ((await taskService.getTask(ctx.db, parentTaskId).catch(() => null)) as
-          | { projectId?: string | null }
-          | null)
-      : null;
-    const projectId = parent?.projectId ?? ctx.projectId ?? null;
+export function createTaskCreateTool(deps: ToolDeps) {
+  return tool({
+    description:
+      "Create a new GTD task. Defaults to a subtask of your current task, inheriting its project. Use to break work into smaller pieces or capture follow-ups.",
+    inputSchema: jsonSchema<Args>(Parameters),
+    execute: async (args) => {
+      const parentTaskId = args.parentTaskId ?? deps.taskId ?? null;
+      const parent = parentTaskId
+        ? ((await taskService
+            .getTask(deps.db, parentTaskId)
+            .catch(() => null)) as { projectId?: string | null } | null)
+        : null;
+      const projectId = parent?.projectId ?? deps.projectId ?? null;
 
-    const task = (await taskService.createTask(ctx.db, {
-      title: args.title,
-      description: args.description ?? null,
-      status: args.status ?? "inbox",
-      projectId,
-      parentTaskId,
-    })) as { id: string; title: string; status: string };
+      const task = (await taskService.createTask(deps.db, {
+        title: args.title,
+        description: args.description ?? null,
+        status: args.status ?? "inbox",
+        projectId,
+        parentTaskId,
+      })) as { id: string; title: string; status: string };
 
-    await ctx.broadcast({ type: "task.updated", task });
+      await deps.broadcast({ type: "task.updated", task });
 
-    return {
-      content: [
-        {
-          type: "text",
-          text: `Created task ${task.id} ("${task.title}", status=${task.status}, parent=${parentTaskId ?? "(none)"}).`,
-        },
-      ],
-      details: { taskId: task.id, parentTaskId },
-    };
-  },
-};
+      return `Created task ${task.id} ("${task.title}", status=${task.status}, parent=${parentTaskId ?? "(none)"}).`;
+    },
+  });
+}

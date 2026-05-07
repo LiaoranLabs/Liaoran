@@ -1,3 +1,4 @@
+import { getAgentByName } from "agents";
 import { zValidator } from "@hono/zod-validator";
 import {
   CreateTaskInput,
@@ -6,6 +7,7 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
+import type { LiaoranTaskAgent } from "../agent/LiaoranTaskAgent";
 import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -15,6 +17,7 @@ import * as taskWorkflowService from "../services/task-workflow";
 
 type TasksEnv = RouteEnv & {
   liaoran_artifacts: R2Bucket;
+  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
 };
 
 export const tasksRouter = new Hono<{ Bindings: TasksEnv }>();
@@ -131,7 +134,7 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
 // endpoint creates the agent_task row in `pending` and returns 201; the
 // new dispatcher will pick it up.
 tasksRouter.post("/:taskId/ask-ai", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Task not found" }, 404);
@@ -180,9 +183,18 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       );
     }
 
-    // TODO: dispatch the run. The LiaoranAgent DO + run-driver were
-    // removed pending a rewrite; the row stays in `pending` until the
-    // new dispatcher picks it up.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, result.taskId);
+    await stub.startTask({
+      userId: user.id,
+      agentId: liaoran.id,
+      agentTaskId: result.taskId,
+      taskId,
+      kind: "gtd-task-triage",
+      brief: `Triage task ${taskId}.`,
+      provider: liaoran.botConfig.provider,
+      model: liaoran.botConfig.model,
+      systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
+    });
 
     return c.json(
       {
