@@ -20,6 +20,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { type D1ManagerEnv, getD1Manager } from "../lib/d1-manager";
 import { getUserDb } from "../lib/user-db";
 import * as agentTaskService from "../services/agent-task";
+import * as taskService from "../services/task";
 import type { UserRoom } from "../user-room";
 
 export interface LiaoranTaskAgentEnv extends D1ManagerEnv {
@@ -156,6 +157,24 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
 
     const model = await resolveModel(meta.provider, meta.model, db, this.env);
+
+    // Bind to the project's shared R2 prefix when this run is attached
+    // to a task in a project — so every agent on project P reads + writes
+    // the same workspace. Last-writer-wins (no locking, no per-run fork).
+    // The default class-field workspace (per-task scratch) stays in place
+    // for project-less runs (gtd-inbox, gtd-review, ad-hoc).
+    if (meta.taskId) {
+      const task = await taskService.getTask(db, meta.taskId);
+      const projectId = task?.projectId ?? null;
+      if (projectId) {
+        this.workspace = new Workspace({
+          sql: this.ctx.storage.sql,
+          r2: this.env.liaoran_artifacts,
+          r2Prefix: `liaoran-projects/${projectId}`,
+          name: () => `project:${projectId}`,
+        });
+      }
+    }
 
     const deps: ToolDeps = {
       db,
