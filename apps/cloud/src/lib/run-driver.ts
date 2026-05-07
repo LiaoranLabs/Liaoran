@@ -16,6 +16,7 @@
  * only for shell/file primitives via @cloudflare/sandbox.
  */
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
+import type { Workspace } from "@cloudflare/shell";
 import {
   Agent,
   type AgentEvent,
@@ -35,7 +36,6 @@ import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as logService from "../services/log";
 import * as transcriptService from "../services/transcript";
-import * as workspaceService from "../services/workspace";
 import type { UserRoom } from "../user-room";
 
 interface RunInput {
@@ -165,67 +165,11 @@ async function resolveApiKey(
   return settings[provider]?.apiKey ?? "";
 }
 
-async function pullWorkspaceToSandbox(
-  sandbox: ReturnType<typeof getSandbox<Sandbox>>,
-  r2: R2Bucket,
-  userId: string,
-  projectId: string,
-  agentTaskId: string,
-): Promise<void> {
-  const debugPullKey = `debug/ws-pull/${agentTaskId}.txt`;
-  try {
-    const obj = await workspaceService.readWorkspaceTar(r2, userId, projectId);
-    if (!obj) {
-      await r2.put(debugPullKey, "no prior workspace");
-      return;
-    }
-    const buf = await obj.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let binaryString = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binaryString += String.fromCharCode(bytes[i]);
-    }
-    const base64 = btoa(binaryString);
-    await sandbox.writeFile("/tmp/ws.tar.gz", base64, { encoding: "base64" });
-    await sandbox.exec("mkdir -p /workspace && tar xzf /tmp/ws.tar.gz -C /workspace");
-    await r2.put(debugPullKey, `ok ${bytes.byteLength} bytes`);
-  } catch (e) {
-    await r2.put(
-      debugPullKey,
-      e instanceof Error
-        ? `${e.name}: ${e.message}\n${e.stack ?? ""}`
-        : String(e),
-    );
-  }
-}
-
-async function pushWorkspaceFromSandbox(
-  sandbox: ReturnType<typeof getSandbox<Sandbox>>,
-  r2: R2Bucket,
-  userId: string,
-  projectId: string,
-  agentTaskId: string,
-): Promise<void> {
-  const debugKey = `debug/ws-push/${agentTaskId}.txt`;
-  try {
-    await sandbox.exec("tar czf /tmp/ws-out.tar.gz -C /workspace .");
-    const result = await sandbox.readFile("/tmp/ws-out.tar.gz", {
-      encoding: "base64",
-    });
-    const binary = atob(result.content);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    await workspaceService.writeWorkspaceTar(r2, userId, projectId, bytes);
-    await r2.put(debugKey, `ok ${bytes.byteLength} bytes`);
-  } catch (e) {
-    await r2.put(
-      debugKey,
-      e instanceof Error
-        ? `${e.name}: ${e.message}\n${e.stack ?? ""}`
-        : String(e),
-    );
-  }
-}
+// B.3: previous pullWorkspaceToSandbox / pushWorkspaceFromSandbox
+// (R2 tarball pull/push around the sandbox /workspace dir) deleted.
+// File ops now live on the per-agent Workspace primitive that the
+// LiaoranAgent DO owns, so there's nothing to ferry between R2 and
+// the sandbox before/after each run.
 
 /**
  * Run a single agent_task to completion. Updates the row + persists
@@ -243,6 +187,7 @@ export async function executeRun(
   userId: string,
   input: RunInput,
   env: RunEnv,
+  workspace: Workspace,
 ): Promise<void> {
   const sandbox = getSandbox(ns, `run-${input.agentTaskId}`);
 
@@ -270,24 +215,17 @@ export async function executeRun(
   }
   const botConfig: BotConfig = (agent.botConfig as BotConfig | null) ?? {};
 
+  // B.3: file ops live on the per-agent Workspace (DO sqlite + R2). The
+  // sandbox is now used only for shell exec — its filesystem is stateless
+  // per call, so we don't tar files in/out anymore. workspaceDir stays as
+  // a hint for the shell tool's default cwd, but file_read/file_write
+  // ignore it and use ctx.workspace.
   const workspaceDir = input.projectId ? "/workspace" : "/tmp";
-
-  // Workspace pre-flight (project runs only).
-  if (input.projectId) {
-    await pullWorkspaceToSandbox(
-      sandbox,
-      r2,
-      userId,
-      input.projectId,
-      input.agentTaskId,
-    );
-  } else {
-    try {
-      await sandbox.exec(`mkdir -p ${workspaceDir}`);
-    } catch {
-      // sandbox may not be warm yet; the first sandbox.exec below will
-      // surface a clearer error if the box is unreachable.
-    }
+  try {
+    await sandbox.exec(`mkdir -p ${workspaceDir}`);
+  } catch {
+    // sandbox may not be warm yet; the first sandbox.exec below will
+    // surface a clearer error if the box is unreachable.
   }
 
   // Resolve model + api key. modelOverride wins over botConfig.
@@ -305,6 +243,7 @@ export async function executeRun(
     {
       db,
       sandbox,
+      workspace,
       userId,
       agentId: agentTask.agentId,
       agentTaskId: input.agentTaskId,
@@ -439,15 +378,8 @@ export async function executeRun(
     if (events.length > 0) {
       await logService.appendLog(r2, userId, input.agentTaskId, events);
     }
-    if (input.projectId) {
-      await pushWorkspaceFromSandbox(
-        sandbox,
-        r2,
-        userId,
-        input.projectId,
-        input.agentTaskId,
-      );
-    }
+    // B.3: workspace persistence is automatic — every file_write call
+    // committed to the DO's Workspace already; nothing to push back.
     await agentTaskService.failAgentTask(
       db,
       input.agentTaskId,
@@ -470,16 +402,9 @@ export async function executeRun(
     await logService.appendLog(r2, userId, input.agentTaskId, events);
   }
 
-  // Workspace post-flight (project runs only).
-  if (input.projectId) {
-    await pushWorkspaceFromSandbox(
-      sandbox,
-      r2,
-      userId,
-      input.projectId,
-      input.agentTaskId,
-    );
-  }
+  // B.3: workspace persistence is automatic — file ops committed via
+  // ctx.workspace are already durable in DO sqlite + R2. No tarball
+  // serialization needed.
 
   const summary = extractTextSummary(messages);
   const usage = aggregateUsage(messages);

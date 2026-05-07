@@ -1,4 +1,5 @@
 import { type Sandbox, getSandbox } from "@cloudflare/sandbox";
+import { Workspace } from "@cloudflare/shell";
 import { DurableObject } from "cloudflare:workers";
 import { type D1ManagerEnv, getD1Manager } from "./lib/d1-manager";
 import { executeRun } from "./lib/run-driver";
@@ -60,6 +61,19 @@ const LAST_COMPLETED_KEY = "last_completed_agent_task_id";
 const STALE_RUN_MS = 30 * 60_000;
 
 export class LiaoranAgent extends DurableObject<LiaoranAgentEnv> {
+  /**
+   * Per-agent filesystem. Metadata in DO sqlite; bytes spill to R2 above
+   * 1.5 MB. The R2 prefix is the DO id (so each agent gets its own
+   * keyspace under `liaoran_artifacts`). Workspace replaces the previous
+   * tarball pull/push pre/post-flight in run-driver.
+   */
+  workspace = new Workspace({
+    sql: this.ctx.storage.sql,
+    r2: this.env.liaoran_artifacts,
+    r2Prefix: `agent-workspaces/${this.ctx.id.toString()}`,
+    name: () => this.ctx.id.toString(),
+  });
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
@@ -162,6 +176,7 @@ export class LiaoranAgent extends DurableObject<LiaoranAgentEnv> {
           CF_ACCOUNT_ID: this.env.CF_ACCOUNT_ID,
           CF_API_TOKEN: this.env.CF_API_TOKEN,
         },
+        this.workspace,
       );
     } catch (e) {
       // executeRun handles its own failure path (writes to agent_tasks);

@@ -72,37 +72,38 @@ Usage:
 - This tool refuses likely binary files and large overwrite targets.
 - Avoid creating new documentation or README-style files unless the user explicitly asked for them.`,
   createExecute: (ctx: ToolCtx) => async (_id, args) => {
-    const absolutePath = args.path.startsWith("/")
-      ? args.path
-      : `${ctx.workspaceDir.replace(/\/$/, "")}/${args.path}`;
+    // B.3: paths are always workspace-relative. Strip a leading slash or
+    // legacy `/workspace/` prefix; the per-agent Workspace owns the root.
+    const path = args.path
+      .replace(/^\/+/, "")
+      .replace(/^workspace\//, "");
     const relativePath = args.path;
 
-    if (isLikelyBinaryPath(absolutePath)) {
+    if (isLikelyBinaryPath(path)) {
       throw new Error(
         `Refusing to overwrite likely binary file ${relativePath}.`,
       );
     }
 
-    let existed = true;
-    try {
-      const existing = await ctx.sandbox.readFile(absolutePath);
-      if (existing.content === args.content) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `No changes for ${relativePath} (${args.content.length} chars)`,
-            },
-          ],
-          details: {},
-        };
-      }
-    } catch {
-      existed = false;
+    const existing = await ctx.workspace.readFile(path);
+    if (existing !== null && existing === args.content) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: `No changes for ${relativePath} (${args.content.length} chars)`,
+          },
+        ],
+        details: {},
+      };
     }
 
-    await ctx.sandbox.writeFile(absolutePath, args.content);
+    await ctx.workspace.writeFileBytes(
+      path,
+      new TextEncoder().encode(args.content),
+    );
 
+    const existed = existing !== null;
     const text = `${existed ? "Updated" : "Created"} ${relativePath} (${args.content.length} chars)`;
     return {
       content: [{ type: "text", text }],

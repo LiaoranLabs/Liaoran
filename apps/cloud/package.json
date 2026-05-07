@@ -18,6 +18,7 @@
   "dependencies": {
     "@cloudflare/containers": "^0.0.20",
     "@cloudflare/sandbox": "^0.9.3",
+    "@cloudflare/shell": "^0.3.2",
     "@hono/zod-validator": "^0.5.0",
     "@liaoran/agent-core": "workspace:*",
     "@liaoran/shared": "workspace:*",

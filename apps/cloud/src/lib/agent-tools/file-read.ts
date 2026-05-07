@@ -117,9 +117,11 @@ Usage:
 - Files larger than 10 MB require offset and limit so the tool can stream only the requested lines.
 - Use the ls tool to inspect directories and the grep tool to search content before reading large files.`,
   createExecute: (ctx: ToolCtx) => async (_id, args) => {
-    const path = args.path.startsWith("/")
-      ? args.path
-      : `${ctx.workspaceDir.replace(/\/$/, "")}/${args.path}`;
+    // B.3: paths are always workspace-relative. Strip a leading slash or
+    // legacy `/workspace/` prefix; the per-agent Workspace owns the root.
+    const path = args.path
+      .replace(/^\/+/, "")
+      .replace(/^workspace\//, "");
     const offset = validatePositiveInteger("offset", args.offset);
     const limit = validatePositiveInteger("limit", args.limit);
 
@@ -127,11 +129,10 @@ Usage:
       throw new Error("Refusing to read a likely binary file as UTF-8 text.");
     }
 
-    const result = await ctx.sandbox.readFile(path);
-    if (result.isBinary) {
-      throw new Error("Refusing to read a binary file as UTF-8 text.");
+    const content = await ctx.workspace.readFile(path);
+    if (content === null) {
+      throw new Error(`File not found: ${path}`);
     }
-    const content = result.content;
 
     const output =
       offset !== undefined || limit !== undefined

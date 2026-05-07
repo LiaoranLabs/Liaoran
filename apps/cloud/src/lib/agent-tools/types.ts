@@ -1,4 +1,5 @@
 import type { Sandbox } from "@cloudflare/sandbox";
+import type { Workspace } from "@cloudflare/shell";
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import type { TSchema } from "@sinclair/typebox";
 
@@ -30,6 +31,12 @@ export interface ToolCtx {
   sandbox: ReturnType<
     typeof import("@cloudflare/sandbox").getSandbox<Sandbox>
   >;
+  /**
+   * Per-agent persistent filesystem (DO sqlite for metadata, R2 for byte
+   * spillover above 1.5 MB). file_read / file_write tools use this; shell
+   * stays bound to the sandbox for stateless exec.
+   */
+  workspace: Workspace;
   userId: string;
   agentId: string;
   agentTaskId: string;
