@@ -1,13 +1,17 @@
 /**
  * Built-in persona templates.
  *
- * Cloud rebuild port of apps/server/src/ai/agents/personas.ts. The
- * legacy version sourced `tools` from a tool-registry resolver; the
- * cloud rebuild's run-trigger plumbing isn't wired yet, so every
- * persona returns an empty `tools` array. apps/web's persona picker
- * still works (it shows the persona name + system prompt and lets the
- * user override `tools` per-agent at create time).
+ * Cloud rebuild port of apps/server/src/ai/agents/personas.ts. Tools
+ * are resolved from the cloud tool registry's category metadata so
+ * the defaults stay in sync as new tools land. Categories not yet
+ * shipped on the cloud runtime (e.g. shell) simply yield empty lists,
+ * matching what the runtime can actually run.
  */
+
+import {
+  getReadOnlyToolNamesByCategory,
+  getToolNamesByCategory,
+} from "./ai-tools";
 
 export interface Persona {
   persona: string;
@@ -19,6 +23,24 @@ export interface Persona {
   provider?: string;
   model?: string;
 }
+
+// GTD workflow + memory — the baseline every persona needs.
+const baseline = () => getToolNamesByCategory("gtd", "memory");
+// Full read + write + execute set for engineers.
+const coding = () =>
+  getToolNamesByCategory("files", "search", "web", "code");
+// Read-only subset for planning / reviewing roles.
+const readOnlyCode = () =>
+  getReadOnlyToolNamesByCategory("files", "search", "web", "code");
+// Cross-agent / skill-discovery tools.
+const coordination = () => getToolNamesByCategory("agent");
+// Headless browser automation.
+const browser = () => getToolNamesByCategory("browser");
+// Search + web for triage / advisory roles that don't write files.
+const research = () => getToolNamesByCategory("search", "web");
+
+const dedupe = (...lists: string[][]): string[] =>
+  Array.from(new Set(lists.flat()));
 
 export const DEFAULT_PERSONAS: Record<string, Persona> = {
   liaoran: {
@@ -95,7 +117,7 @@ heuristics one at a time, mutating via task_update:
 Save durable patterns to memory (memory_write) so future runs feel
 like a continuing conversation. Default tone: short, calm, practical.
 No filler. No emojis.`,
-    tools: [],
+    tools: dedupe(baseline(), research()),
   },
   "full-stack-developer": {
     persona: "Full-Stack Developer",
@@ -114,7 +136,7 @@ Stay in scope:
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
 Save useful codebase insights to memory for future runs.`,
-    tools: [],
+    tools: dedupe(baseline(), coding(), coordination()),
   },
   "project-manager": {
     persona: "Project Manager",
@@ -138,7 +160,7 @@ Your workflow:
 Stay in scope:
 - You plan. You do not write or modify production code — you only read it to inform planning.
 - If you find yourself wanting to edit a file, create a subtask and assign it to an engineer instead.`,
-    tools: [],
+    tools: dedupe(baseline(), readOnlyCode(), coordination()),
   },
   "qa-engineer": {
     persona: "QA Engineer",
@@ -165,7 +187,7 @@ Stay in scope:
 If issues found: status="blocked" with a clear blockerReason.
 If minor issues: fix them yourself instead of blocking.
 If everything passes: \`task_update\` status="done" with a verification summary in the description.`,
-    tools: [],
+    tools: dedupe(baseline(), coding(), browser()),
   },
   "team-advisor": {
     persona: "Team Advisor",
@@ -187,6 +209,6 @@ Recommendation rules:
 Stay in scope:
 - You advise. You do not pick up product work, refactor code, or assign tasks.
 - If you think a task could be done by an existing agent today, say that — don't manufacture a new role.`,
-    tools: [],
+    tools: dedupe(baseline(), readOnlyCode()),
   },
 };
