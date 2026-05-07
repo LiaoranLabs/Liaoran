@@ -22,15 +22,12 @@ import {
   useAgentTaskDetail,
   useStopAgentTask,
 } from "@/hooks/use-agents";
-import { useComments } from "@/hooks/use-comments";
 import { useI18n } from "@/lib/i18n";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
-  buildFeedEntries,
+  buildTimeline,
   formatStepTimestamp,
   isNearBottom,
-  messagesToLogs,
-  messagesToUserBubbles,
   type AgentStepLog,
 } from "./agent-task-log-feed.helpers";
 
@@ -236,14 +233,9 @@ function ChatMessageLine({
   );
 }
 
-function normalizeTimestamp(value: Date | string): string {
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
-}
-
 // The legacy LLM-IO/transcript panel was deleted along with the
 // run-driver. Think persists messages in DO sqlite; useAgentChat
-// streams them through messagesToLogs into the activity feed below.
+// streams them through buildTimeline into the activity feed below.
 
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
@@ -291,23 +283,17 @@ export function AgentTaskLogFeed({
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const status = detail?.status;
   const taskId = detail?.taskId ?? null;
-  const triggerCommentId = detail?.triggerCommentId ?? null;
   const stop = useStopAgentTask();
   const dbActive = status === "running" || status === "pending";
   // The DB row reaches "completed" when LiaoranTaskAgent's onChatResponse
   // fires, which can lag a beat behind the live chunk stream. Treat the
   // run as active while either side says so.
   const isActive = dbActive || isStreaming;
-  const { data: taskComments } = useComments(taskId, { live: isActive });
 
   useEffect(() => {
     setInputValue("");
   }, [agentTaskId]);
 
-  const logs = useMemo<AgentStepLog[]>(
-    () => messagesToLogs(messages, stamp),
-    [messages, stamp],
-  );
   // The composer routes through chat.sendMessage in all cases. During
   // an active turn Think queues the new message into the next inference
   // step (messageConcurrency: "queue"); after a turn it triggers a
@@ -316,154 +302,17 @@ export function AgentTaskLogFeed({
   const showComposer = canSend;
   const composerPending = isStreaming;
 
-  const feedEntries = useMemo(() => buildFeedEntries(logs, []), [logs]);
-  // User-authored messages live in the Think session. They don't go to
-  // D1 unless the user posts a real comment via the task UI, so we
-  // surface them straight from chat.messages here.
-  const userBubbles = useMemo(
-    () => messagesToUserBubbles(messages, stamp),
-    [messages, stamp],
-  );
-  const activityMessages = useMemo(
+  // Single ordered walk over /get-messages output. Every renderable row
+  // (user bubble, agent comment bubble, assistant text, tool block)
+  // comes from this one pass — no cross-stream merge, no timestamp sort.
+  const timelineEntries = useMemo(
     () =>
-      (taskComments ?? [])
-        .filter(
-          (comment) =>
-            comment.agentTaskId === agentTaskId ||
-            comment.id === triggerCommentId,
-        )
-        .map((comment) => {
-          const isBot = Boolean(comment.author?.isBot);
-          return {
-            id: comment.id,
-            text: comment.text,
-            timestamp: normalizeTimestamp(comment.createdAt),
-            isBot,
-            authorName:
-              comment.author?.name ??
-              (isBot ? detail?.agentName ?? "agent" : "you"),
-          };
-        })
-        .sort(
-          (a, b) =>
-            new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime(),
-        ),
-    [agentTaskId, detail?.agentName, taskComments, triggerCommentId],
+      buildTimeline(messages, stamp, {
+        agentName: detail?.agentName ?? "agent",
+        taskId,
+      }),
+    [detail?.agentName, messages, stamp, taskId],
   );
-  const visibleToolCommentMessages = useMemo(
-    () =>
-      feedEntries
-        .filter((entry) => entry.type === "tool")
-        .filter((entry) => entry.call.toolName === "task_comment")
-        .map((entry) => {
-          const text =
-            typeof entry.call.args?.text === "string"
-              ? entry.call.args.text.trim()
-              : "";
-          const targetTaskId =
-            typeof entry.call.args?.taskId === "string"
-              ? entry.call.args.taskId
-              : null;
-          if (!text || (targetTaskId && targetTaskId !== taskId)) return null;
-          return {
-            id: `tool-comment-${entry.call.step}`,
-            text,
-            timestamp: entry.result?.timestamp ?? entry.call.timestamp,
-            isBot: true,
-            authorName: detail?.agentName ?? "agent",
-          };
-        })
-        .filter((message): message is NonNullable<typeof message> => Boolean(message))
-        .filter(
-          (message) =>
-            !activityMessages.some(
-              (comment) => comment.isBot && comment.text === message.text,
-            ),
-        ),
-    [activityMessages, detail?.agentName, feedEntries, taskId],
-  );
-  const timelineEntries = useMemo(() => {
-    const entries: Array<
-      | {
-          type: "feed";
-          key: string;
-          timestamp: string;
-          order: number;
-          entry: (typeof feedEntries)[number];
-        }
-      | {
-          type: "message";
-          key: string;
-          timestamp: string;
-          order: number;
-          message: {
-            text: string;
-            timestamp: string;
-            authorName: string;
-            isBot: boolean;
-          };
-        }
-    > = [];
-
-    feedEntries.forEach((entry, index) => {
-      const timestamp =
-        entry.type === "tool" ? entry.call.timestamp : entry.entry.timestamp;
-      entries.push({
-        type: "feed",
-        key:
-          entry.type === "tool"
-            ? `tool-${entry.call.step}`
-            : `line-${entry.entry.step}`,
-        timestamp,
-        order: index,
-        entry,
-      });
-    });
-    activityMessages.forEach((message, index) => {
-      entries.push({
-        type: "message",
-        key: `comment-${message.id}`,
-        timestamp: message.timestamp,
-        order: feedEntries.length + index,
-        message,
-      });
-    });
-    visibleToolCommentMessages.forEach((message, index) => {
-      entries.push({
-        type: "message",
-        key: message.id,
-        timestamp: message.timestamp,
-        order: feedEntries.length + activityMessages.length + index,
-        message,
-      });
-    });
-    // User messages from the Think session — sendMessage's optimistic
-    // user message lands here too, so the bubble appears the moment the
-    // user hits Enter.
-    userBubbles.forEach((bubble, index) => {
-      entries.push({
-        type: "message",
-        key: `user-${bubble.id}`,
-        timestamp: bubble.timestamp,
-        order:
-          feedEntries.length +
-          activityMessages.length +
-          visibleToolCommentMessages.length +
-          index,
-        message: {
-          text: bubble.text,
-          timestamp: bubble.timestamp,
-          authorName: "you",
-          isBot: false,
-        },
-      });
-    });
-    return entries.sort((a, b) => {
-      const timeDiff =
-        new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
-      return timeDiff !== 0 ? timeDiff : a.order - b.order;
-    });
-  }, [activityMessages, feedEntries, userBubbles, visibleToolCommentMessages]);
   const totalCount = timelineEntries.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
@@ -540,27 +389,39 @@ export function AgentTaskLogFeed({
         ) : (
           <div>
             {timelineEntries.map((entry) => {
-              if (entry.type === "message") {
+              if (entry.type === "user-bubble") {
                 return (
                   <ChatMessageLine
                     key={entry.key}
-                    text={entry.message.text}
-                    timestamp={entry.message.timestamp}
-                    authorName={entry.message.authorName}
-                    isBot={entry.message.isBot}
+                    text={entry.text}
+                    timestamp={entry.timestamp}
+                    authorName="you"
+                    isBot={false}
                   />
                 );
               }
-              return entry.entry.type === "tool" ? (
-                <ToolCallBlock
-                  key={entry.key}
-                  call={entry.entry.call}
-                  result={entry.entry.result}
-                  defaultExpanded={defaultToolExpanded}
-                />
-              ) : (
-                <TerminalLine key={entry.key} entry={entry.entry.entry} />
-              );
+              if (entry.type === "agent-bubble") {
+                return (
+                  <ChatMessageLine
+                    key={entry.key}
+                    text={entry.text}
+                    timestamp={entry.timestamp}
+                    authorName={entry.authorName}
+                    isBot
+                  />
+                );
+              }
+              if (entry.type === "tool") {
+                return (
+                  <ToolCallBlock
+                    key={entry.key}
+                    call={entry.call}
+                    result={entry.result}
+                    defaultExpanded={defaultToolExpanded}
+                  />
+                );
+              }
+              return <TerminalLine key={entry.key} entry={entry.entry} />;
             })}
             {status === "running" && (
               <div className="mt-2 flex items-baseline gap-2">

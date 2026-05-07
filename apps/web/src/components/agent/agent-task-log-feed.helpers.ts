@@ -3,7 +3,7 @@ import type { UIMessage } from "ai";
 /**
  * Single line in the terminal feed. The legacy run-driver streamed these
  * over WebSocket; today they're derived from a Think `UIMessage[]` via
- * `messagesToLogs`. The shape is preserved so the existing tool/log block
+ * `buildTimeline`. The shape is preserved so the existing tool/log block
  * renderers don't need to know the source changed.
  */
 export interface AgentStepLog {
@@ -16,72 +16,21 @@ export interface AgentStepLog {
   timestamp: string;
 }
 
-export type FeedEntry =
-  | { type: "tool"; call: AgentStepLog; result?: AgentStepLog }
-  | { type: "log"; entry: AgentStepLog };
-
-function getLogKey(entry: AgentStepLog): string {
-  return `${entry.step}:${entry.type}`;
-}
-
-function getTypeRank(entry: AgentStepLog): number {
-  switch (entry.type) {
-    case "tool_call":
-      return 0;
-    case "thinking":
-      return 1;
-    case "text":
-      return 2;
-    case "error":
-      return 3;
-    case "tool_result":
-      return 4;
-    default:
-      return 5;
-  }
-}
-
-function mergeLogs(stored: AgentStepLog[], live: AgentStepLog[]): AgentStepLog[] {
-  const merged = new Map<string, AgentStepLog>();
-  for (const entry of stored) merged.set(getLogKey(entry), entry);
-  for (const entry of live) merged.set(getLogKey(entry), entry);
-  return [...merged.values()].sort((a, b) => {
-    const t = new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime();
-    if (t !== 0) return t;
-    const stepDiff = a.step - b.step;
-    if (stepDiff !== 0) return stepDiff;
-    return getTypeRank(a) - getTypeRank(b);
-  });
-}
-
-export function buildFeedEntries(
-  stored: AgentStepLog[] = [],
-  live: AgentStepLog[] = [],
-): FeedEntry[] {
-  const logs = mergeLogs(stored, live);
-  const result: FeedEntry[] = [];
-  const toolIndexByStep = new Map<number, number>();
-
-  for (const entry of logs) {
-    if (entry.type === "tool_call") {
-      toolIndexByStep.set(entry.step, result.length);
-      result.push({ type: "tool", call: entry });
-    } else if (entry.type === "tool_result") {
-      const idx = toolIndexByStep.get(entry.step);
-      if (idx !== undefined) {
-        const existing = result[idx];
-        if (existing.type === "tool") {
-          result[idx] = { type: "tool", call: existing.call, result: entry };
-        }
-        toolIndexByStep.delete(entry.step);
-      }
-    } else {
-      result.push({ type: "log", entry });
+/**
+ * One row in the terminal timeline. Order is the order produced by
+ * `/get-messages` — we never re-sort by timestamp.
+ */
+export type TimelineEntry =
+  | { type: "user-bubble"; key: string; text: string; timestamp: string }
+  | {
+      type: "agent-bubble";
+      key: string;
+      text: string;
+      timestamp: string;
+      authorName: string;
     }
-  }
-
-  return result;
-}
+  | { type: "tool"; key: string; call: AgentStepLog; result?: AgentStepLog }
+  | { type: "log"; key: string; entry: AgentStepLog };
 
 export function isNearBottom(element: HTMLDivElement, threshold = 50): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
@@ -135,85 +84,86 @@ function asResultText(output: unknown): string {
   }
 }
 
-export interface UserMessageBubble {
-  id: string;
-  text: string;
-  timestamp: string;
-}
-
 /**
  * Resolves a stable timestamp for a given key. The terminal feed lifts
  * one of these out of a useRef so the same key always returns the same
- * ISO timestamp across re-renders — `messagesToLogs` and friends are
- * pure recomputes that fire on every streaming chunk, and without a
- * stable cache they'd stamp every entry with the latest `Date.now()`
- * each time, making the displayed clock tick forward in lockstep with
- * the stream.
+ * ISO timestamp across re-renders — `buildTimeline` is a pure recompute
+ * that fires on every streaming chunk, and without a stable cache it'd
+ * stamp every entry with the latest `Date.now()` each time, making the
+ * displayed clock tick forward in lockstep with the stream.
  */
 export type StampFn = (key: string) => string;
 
-/**
- * Pull user-authored text out of the Think session for rendering as
- * chat bubbles in the terminal feed. Each user message becomes one
- * bubble (concatenating its text parts).
- */
-export function messagesToUserBubbles(
-  messages: UIMessage[],
-  stamp: StampFn,
-): UserMessageBubble[] {
-  const bubbles: UserMessageBubble[] = [];
-  for (const message of messages) {
-    if (message.role !== "user") continue;
-    const text = (message.parts as ToolPart[])
-      .filter((p) => p.type === "text")
-      .map((p) => p.text ?? "")
-      .join("\n")
-      .trim();
-    if (!text) continue;
-    bubbles.push({
-      id: message.id,
-      text,
-      timestamp: stamp(`user:${message.id}`),
-    });
-  }
-  return bubbles;
+interface BuildTimelineOpts {
+  /** Display name for the agent — used as `authorName` on agent bubbles. */
+  agentName: string;
+  /**
+   * Current task id. `task_comment` calls targeted at a different task
+   * are dropped; calls with no `taskId` arg are included.
+   */
+  taskId: string | null;
 }
 
 /**
- * Flatten a Think `UIMessage[]` stream into the terminal's existing
- * `AgentStepLog[]` shape so the Tool/Log block renderers don't need to
- * know about UIMessage parts.
+ * Walk `messages` in array order — the same order `/get-messages`
+ * returned them — and emit one `TimelineEntry` per renderable feature.
  *
- * - Assistant `text` parts → `{ type: "text", text }` log entries
- * - Tool parts (`tool-foo`, `dynamic-tool`) → paired `tool_call` +
- *   `tool_result` entries when output is available, or just the `call`
- *   while still streaming
- * - User parts are extracted separately via `messagesToUserBubbles`.
- * - Step counter is monotonic across the whole message array, mirroring
- *   how the legacy run-driver numbered steps
+ * - User messages → one `user-bubble` per message (text parts joined).
+ * - Assistant `text` parts → `log` entries.
+ * - `task_comment` tool calls → `agent-bubble` at the call's position.
+ *   These are the agent's voice in the task UI; rendering as a bubble
+ *   instead of a tool block keeps the conversation inline.
+ * - Any other tool part → paired `tool` entry (call + optional result
+ *   when the part has output / error available).
+ *
+ * Step counter is monotonic across the whole array, mirroring how the
+ * legacy run-driver numbered steps. No timestamp sort happens — order
+ * is purely positional.
  */
-export function messagesToLogs(
+export function buildTimeline(
   messages: UIMessage[],
   stamp: StampFn,
-): AgentStepLog[] {
-  const logs: AgentStepLog[] = [];
+  opts: BuildTimelineOpts,
+): TimelineEntry[] {
+  const entries: TimelineEntry[] = [];
   let step = 0;
 
   for (const message of messages) {
-    if (message.role === "user") continue;
+    if (message.role === "user") {
+      const text = (message.parts as ToolPart[])
+        .filter((p) => p.type === "text")
+        .map((p) => p.text ?? "")
+        .join("\n")
+        .trim();
+      if (!text) continue;
+      entries.push({
+        type: "user-bubble",
+        key: `user:${message.id}`,
+        text,
+        timestamp: stamp(`user:${message.id}`),
+      });
+      continue;
+    }
+
+    if (message.role !== "assistant") continue;
+
     let partIndex = 0;
     for (const rawPart of message.parts as ToolPart[]) {
       const baseKey = `${message.id}:${partIndex}`;
       partIndex += 1;
 
-      if (rawPart.type === "text" && message.role === "assistant") {
+      if (rawPart.type === "text") {
         const text = rawPart.text ?? "";
         if (!text) continue;
-        logs.push({
-          step,
-          type: "text",
-          text,
-          timestamp: stamp(`${baseKey}:text`),
+        entries.push({
+          type: "log",
+          key: `log:${baseKey}:text`,
+          entry: {
+            step,
+            type: "text",
+            text,
+            timestamp: stamp(`${baseKey}:text`),
+          },
         });
         step += 1;
         continue;
@@ -222,13 +172,32 @@ export function messagesToLogs(
       const toolName = partToolName(rawPart);
       if (!toolName) continue;
 
-      logs.push({
+      const args = asArgs(rawPart.input);
+
+      if (toolName === "task_comment") {
+        const text = typeof args.text === "string" ? args.text.trim() : "";
+        const targetTaskId =
+          typeof args.taskId === "string" ? args.taskId : null;
+        if (text && (!targetTaskId || targetTaskId === opts.taskId)) {
+          entries.push({
+            type: "agent-bubble",
+            key: `bubble:${baseKey}`,
+            text,
+            timestamp: stamp(`${baseKey}:call`),
+            authorName: opts.agentName,
+          });
+        }
+        step += 1;
+        continue;
+      }
+
+      const call: AgentStepLog = {
         step,
         type: "tool_call",
         toolName,
-        args: asArgs(rawPart.input),
+        args,
         timestamp: stamp(`${baseKey}:call`),
-      });
+      };
 
       const hasOutput =
         rawPart.state === "output-available" || rawPart.output !== undefined;
@@ -236,24 +205,27 @@ export function messagesToLogs(
         rawPart.state === "output-error" ||
         (typeof rawPart.errorText === "string" && rawPart.errorText.length > 0);
 
+      let result: AgentStepLog | undefined;
       if (hasOutput || hasError) {
-        const result = hasError
+        const resultText = hasError
           ? `ERROR: ${rawPart.errorText ?? "tool errored"}`
           : asResultText(rawPart.output);
-        logs.push({
+        result = {
           step,
           type: "tool_result",
           toolName,
-          result,
+          result: resultText,
           // The result arrives in a separate chunk than the call — stamp
           // it under its own key so the gap between call and result is
           // visible in the rendered times.
           timestamp: stamp(`${baseKey}:result`),
-        });
+        };
       }
+
+      entries.push({ type: "tool", key: `tool:${baseKey}`, call, result });
       step += 1;
     }
   }
 
-  return logs;
+  return entries;
 }
