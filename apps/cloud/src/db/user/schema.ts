@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  index,
   integer,
   primaryKey,
   real,
@@ -156,9 +157,9 @@ export const tasks = sqliteTable("tasks", {
   blockedBy: text("blocked_by"),
   blocks: text("blocks"),
   orderNum: integer("order_num"),
-  liaoranLastRunId: text("liaoran_last_run_id"),
-  liaoranLastTouchedAt: timestamp("liaoran_last_touched_at"),
-  liaoranReviewedAt: timestamp("liaoran_reviewed_at"),
+  clarifyLastRunId: text("clarify_last_run_id"),
+  clarifyLastTouchedAt: timestamp("clarify_last_touched_at"),
+  clarifyReviewedAt: timestamp("clarify_reviewed_at"),
   rev: integer("rev"),
   revBy: text("rev_by"),
   archivedAt: timestamp("archived_at"),
@@ -232,16 +233,34 @@ export const comments = sqliteTable("comments", {
   updatedAt: timestamp("updated_at").notNull().default(isoNow),
 });
 
-export const notifications = sqliteTable("notifications", {
-  id: uuid("id").primaryKey(),
-  // userId is implicitly the owner of this DB; kept for parity with
-  // the source schema and in case multi-user DBs return later.
-  userId: text("user_id").notNull(),
-  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
-  actionType: text("action_type").notNull(),
-  isRead: integer("is_read", { mode: "boolean" }).notNull().default(false),
-  createdAt: timestamp("created_at").notNull().default(isoNow),
-});
+// Per-user D1 means this table is implicitly owned by the DB owner —
+// every row is a notification for them. `kind` discriminates the
+// payload shape (see packages/shared/src/schemas/index.ts NotificationKind):
+//   clarify        → entityId = agent_tasks.id, payload snapshots run state
+//   agent_comment  → entityId = comments.id, payload has preview/title
+//   task_assigned  → entityId = tasks.id, payload has task title
+//   mention        → entityId = comments.id, payload has preview/title
+// Bell list reads this table directly (no joins) — emitters keep the
+// payload snapshot fresh via updateClarifyNotification on lifecycle
+// transitions.
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey(),
+    kind: text("kind").notNull(),
+    taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    entityId: text("entity_id"),
+    actorId: text("actor_id"),
+    payload: text("payload"),
+    readAt: timestamp("read_at"),
+    dismissedAt: timestamp("dismissed_at"),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
+  },
+  (t) => [
+    index("notifications_inbox_idx").on(t.dismissedAt, t.createdAt),
+    index("notifications_entity_idx").on(t.kind, t.entityId),
+  ],
+);
 
 export const actions = sqliteTable("actions", {
   id: uuid("id").primaryKey(),
@@ -264,7 +283,7 @@ export const agentTasks = sqliteTable("agent_tasks", {
   triggerCommentId: text("trigger_comment_id"),
   status: text("status").notNull().default("pending"),
   summary: text("summary"),
-  liaoranSummary: text("liaoran_summary"),
+  clarifySummary: text("clarify_summary"),
   error: text("error"),
   logs: text("logs"),
   startedAt: timestamp("started_at"),
@@ -279,18 +298,6 @@ export const agentTasks = sqliteTable("agent_tasks", {
   resumeFromTaskId: text("resume_from_task_id"),
   createdAt: timestamp("created_at").notNull().default(isoNow),
 });
-
-export const liaoranRunDismissals = sqliteTable(
-  "liaoran_run_dismissals",
-  {
-    userId: text("user_id").notNull(),
-    runId: text("run_id")
-      .notNull()
-      .references(() => agentTasks.id, { onDelete: "cascade" }),
-    dismissedAt: timestamp("dismissed_at").notNull().default(isoNow),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.runId] })],
-);
 
 // === User preferences (per-user K/V) ===
 //

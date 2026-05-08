@@ -2,7 +2,7 @@ import { Sparkles, Loader2, ArrowRight, ListChecks } from "lucide-react";
 import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useProcessInbox, useTasks } from "@/hooks/use-tasks";
-import { useLastInboxLiaoranRun } from "@/hooks/use-liaoran";
+import { useLastInboxClarify } from "@/hooks/use-clarify";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
@@ -25,12 +25,12 @@ function interp(template: string, vars: Record<string, string | number>): string
   );
 }
 
-export function InboxLiaoranBar() {
+export function InboxClarifyBar() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const process = useProcessInbox();
-  const { data: lastRun } = useLastInboxLiaoranRun();
+  const { data: lastRun } = useLastInboxClarify();
   // Same query the inbox page already runs — React Query dedupes.
   const { data: inboxTasks } = useTasks({ status: "inbox" });
   const hasInbox = (inboxTasks?.length ?? 0) > 0;
@@ -93,7 +93,7 @@ export function InboxLiaoranBar() {
   }
 
   if (state === "done-unreviewed" && lastRun) {
-    const summary = lastRun.liaoranSummary;
+    const summary = lastRun.clarifySummary;
     const touched = summary?.touchedTasks.length ?? 0;
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">

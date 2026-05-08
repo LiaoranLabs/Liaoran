@@ -19,12 +19,12 @@ function isOpen(task: Pick<Task, "status">): boolean {
 }
 
 export function isAwaitingReviewTask(
-  task: Pick<Task, "liaoranLastRunId" | "liaoranLastTouchedAt" | "liaoranReviewedAt">,
+  task: Pick<Task, "clarifyLastRunId" | "clarifyLastTouchedAt" | "clarifyReviewedAt">,
 ): boolean {
-  if (!task.liaoranLastRunId) return false;
-  if (!task.liaoranReviewedAt) return true;
-  if (!task.liaoranLastTouchedAt) return false;
-  return new Date(task.liaoranLastTouchedAt) > new Date(task.liaoranReviewedAt);
+  if (!task.clarifyLastRunId) return false;
+  if (!task.clarifyReviewedAt) return true;
+  if (!task.clarifyLastTouchedAt) return false;
+  return new Date(task.clarifyLastTouchedAt) > new Date(task.clarifyReviewedAt);
 }
 
 export const FILTERS: readonly FilterDef[] = [

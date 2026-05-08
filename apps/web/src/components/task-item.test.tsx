@@ -21,15 +21,15 @@ vi.mock("@/hooks/use-agents", () => ({
 }));
 
 const ackLiaoran = vi.fn();
-type LiaoranRunMockResult = {
-  data?: { liaoranSummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
+type ClarifyMockResult = {
+  data?: { clarifySummary?: { touchedTasks: Array<{ taskId: string; fields: string[] }> } | null };
 };
-const useLiaoranRunMock = vi.fn<(runId: string | null | undefined) => LiaoranRunMockResult>(
+const useClarifyMock = vi.fn<(runId: string | null | undefined) => ClarifyMockResult>(
   () => ({ data: undefined }),
 );
-vi.mock("@/hooks/use-liaoran", () => ({
-  useAckLiaoranReview: () => ({ mutate: ackLiaoran }),
-  useLiaoranRun: (runId: string | null | undefined) => useLiaoranRunMock(runId),
+vi.mock("@/hooks/use-clarify", () => ({
+  useAckClarifyReview: () => ({ mutate: ackLiaoran }),
+  useClarify: (runId: string | null | undefined) => useClarifyMock(runId),
 }));
 
 const openAgentTerminal = vi.fn();
@@ -54,9 +54,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energyLevel: null,
-    liaoranLastRunId: null,
-    liaoranLastTouchedAt: null,
-    liaoranReviewedAt: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -79,9 +79,9 @@ describe("TaskItem — to-review visual marker", () => {
 
   it("shows a green stripe when Liaoran touched the task and the user has not reviewed it", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      liaoranReviewedAt: null,
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyReviewedAt: null,
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -91,9 +91,9 @@ describe("TaskItem — to-review visual marker", () => {
 
   it("shows a green stripe when Liaoran touched the task AFTER the user's last review", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -106,9 +106,9 @@ describe("TaskItem — to-review visual marker", () => {
     // border now disappears completely on ack — the to-review filter
     // itself scopes the queue.
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
@@ -129,10 +129,10 @@ describe("TaskItem — Open agent terminal affordance", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the Open Terminal button when liaoranLastRunId is set", () => {
+  it("shows the Open Terminal button when clarifyLastRunId is set", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-42",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-42",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     expect(
@@ -149,8 +149,8 @@ describe("TaskItem — Open agent terminal affordance", () => {
       ) => selector({ openTaskDetail, openAgentTerminal }),
     }));
     const task = makeTask({
-      liaoranLastRunId: "run-42",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-42",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     fireEvent.click(
@@ -163,14 +163,14 @@ describe("TaskItem — Open agent terminal affordance", () => {
 describe("TaskItem — to-review surface keyboard contract", () => {
   beforeEach(() => {
     ackLiaoran.mockReset();
-    useLiaoranRunMock.mockReset();
-    useLiaoranRunMock.mockReturnValue({ data: undefined });
+    useClarifyMock.mockReset();
+    useClarifyMock.mockReturnValue({ data: undefined });
   });
 
   it("Enter on a liaoran-touched row in to-review surface acks (no openTaskDetail)", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -180,8 +180,8 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
   it("E on a to-review surface row opens task detail (and does not ack)", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -192,7 +192,7 @@ describe("TaskItem — to-review surface keyboard contract", () => {
   });
 
   it("Enter on a non-liaoran-touched row in to-review surface falls through to legacy open-detail (no ack)", () => {
-    const task = makeTask({ liaoranLastRunId: null });
+    const task = makeTask({ clarifyLastRunId: null });
     render(<TaskItem task={task} surface="to-review" />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
     fireEvent.keyDown(row, { key: "Enter" });
@@ -201,8 +201,8 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
   it("Enter on a liaoran-touched row in default surface does NOT ack", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     const row = screen.getByRole("button", { name: /reply to investor/i });
@@ -213,13 +213,13 @@ describe("TaskItem — to-review surface keyboard contract", () => {
 
 describe("TaskItem — Liaoran proposed-fields diff pills", () => {
   beforeEach(() => {
-    useLiaoranRunMock.mockReset();
+    useClarifyMock.mockReset();
   });
 
   it("renders diff pills in to-review surface when the run summary lists touched fields", () => {
-    useLiaoranRunMock.mockReturnValue({
+    useClarifyMock.mockReturnValue({
       data: {
-        liaoranSummary: {
+        clarifySummary: {
           touchedTasks: [
             { taskId: "t1", fields: ["status", "projectId", "dueDate"] },
           ],
@@ -227,8 +227,8 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
       },
     });
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     const pillRow = screen.getByTestId("liaoran-diff-pills");
@@ -238,43 +238,43 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
   });
 
   it("does NOT render diff pills outside the to-review surface even when the task is liaoran-touched", () => {
-    useLiaoranRunMock.mockReturnValue({
+    useClarifyMock.mockReturnValue({
       data: {
-        liaoranSummary: {
+        clarifySummary: {
           touchedTasks: [{ taskId: "t1", fields: ["status"] }],
         },
       },
     });
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 
   it("does NOT render diff pills when the run summary has no entry for this task", () => {
-    useLiaoranRunMock.mockReturnValue({
+    useClarifyMock.mockReturnValue({
       data: {
-        liaoranSummary: {
+        clarifySummary: {
           touchedTasks: [{ taskId: "other-task", fields: ["status"] }],
         },
       },
     });
     const task = makeTask({
       id: "t1",
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 
   it("does NOT render diff pills while the run is still loading (no data yet)", () => {
-    useLiaoranRunMock.mockReturnValue({ data: undefined });
+    useClarifyMock.mockReturnValue({ data: undefined });
     const task = makeTask({
-      liaoranLastRunId: "run-7",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyLastRunId: "run-7",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
     });
     render(<TaskItem task={task} surface="to-review" />);
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();

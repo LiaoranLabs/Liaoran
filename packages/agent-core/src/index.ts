@@ -3,8 +3,8 @@ export {
   type SystemPromptParams,
   KIND_REGISTRY,
   kindDef,
-  isLiaoranRun,
-  isTasklessLiaoranRun,
+  isClarify,
+  isTasklessClarify,
   isChatRun,
   isNonExecutionRun,
 } from "./agent-run-kind.js";

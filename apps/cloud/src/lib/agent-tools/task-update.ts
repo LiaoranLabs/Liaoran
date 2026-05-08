@@ -6,6 +6,8 @@ import { eq } from "drizzle-orm";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as schema from "../../db/user/schema";
+import * as agentService from "../../services/agent";
+import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
 
@@ -244,8 +246,8 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         const [stamped] = await deps.db
           .update(schema.tasks)
           .set({
-            liaoranLastRunId: deps.agentTaskId,
-            liaoranLastTouchedAt: now,
+            clarifyLastRunId: deps.agentTaskId,
+            clarifyLastTouchedAt: now,
             updatedAt: now,
           })
           .where(eq(schema.tasks.id, taskId))
@@ -254,6 +256,37 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       }
 
       await deps.broadcast({ type: "task.updated", task: updated });
+
+      // Emit a `task_assigned` notification when an agent reassigns a
+      // task to a non-agent (i.e. the human owner). Skip self-loops
+      // (agent → same agent) and assignments TO another agent — those
+      // aren't notifications the human cares about.
+      const previousAssigneeId =
+        typeof existing.assigneeId === "string" ? existing.assigneeId : null;
+      if (
+        args.assigneeId !== undefined &&
+        args.assigneeId !== previousAssigneeId &&
+        args.assigneeId
+      ) {
+        const assigneeAgent = await agentService.getAgent(
+          deps.db,
+          args.assigneeId,
+        );
+        if (!assigneeAgent) {
+          const actorAgent = await agentService.getAgent(deps.db, deps.agentId);
+          await notificationService.createNotification(deps.db, {
+            kind: "task_assigned",
+            taskId,
+            entityId: taskId,
+            actorId: deps.agentId,
+            payload: {
+              agentName: actorAgent?.name ?? "Agent",
+              taskTitle: (existing.title as string | undefined) ?? "Task",
+              assigneeId: args.assigneeId,
+            },
+          });
+        }
+      }
 
       const changedFields = Object.keys(patch);
       const changeLines = changedFields.map((field) => {

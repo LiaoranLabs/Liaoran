@@ -1,4 +1,4 @@
-import { InboxLiaoranBar } from "@/components/inbox-liaoran-bar";
+import { InboxClarifyBar } from "@/components/inbox-clarify-bar";
 import { InboxEmptyState } from "@/components/inbox-empty-state";
 import { InboxSampleBar } from "@/components/inbox-sample-bar";
 import { TaskListPage } from "@/components/task-list-page";
@@ -13,7 +13,7 @@ export default function InboxPage() {
       showCapture
       belowCapture={
         <div className="flex flex-col gap-2">
-          <InboxLiaoranBar />
+          <InboxClarifyBar />
           <InboxSampleBar />
         </div>
       }

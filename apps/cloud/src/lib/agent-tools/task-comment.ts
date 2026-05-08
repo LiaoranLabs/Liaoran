@@ -5,8 +5,17 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as commentService from "../../services/comment";
+import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
 import type { ToolDeps } from "./types";
+
+// Match `@<token>` where token is the DB-owner's user id (UUID-ish).
+// Per-user D1 has exactly one human (the owner), so a mention IS a
+// reference to them. Cross-user mentions aren't a thing here.
+function mentionsOwner(text: string, ownerUserId: string): boolean {
+  if (!ownerUserId) return false;
+  return new RegExp(`@${ownerUserId}\\b`).test(text);
+}
 
 const Parameters = Type.Object({
   taskId: Type.Optional(
@@ -86,6 +95,35 @@ export function createTaskCommentTool(deps: ToolDeps) {
               : null,
           },
         });
+
+        const preview = text.slice(0, 200);
+        const agentName = author?.name ?? "Agent";
+        await notificationService.createNotification(deps.db, {
+          kind: "agent_comment",
+          taskId,
+          entityId: comment.id,
+          actorId: deps.agentId,
+          payload: {
+            agentName,
+            taskTitle: task.title,
+            preview,
+            commentId: comment.id,
+          },
+        });
+        if (mentionsOwner(text, deps.userId)) {
+          await notificationService.createNotification(deps.db, {
+            kind: "mention",
+            taskId,
+            entityId: comment.id,
+            actorId: deps.agentId,
+            payload: {
+              agentName,
+              taskTitle: task.title,
+              preview,
+              commentId: comment.id,
+            },
+          });
+        }
       }
 
       const createdAt = formatDate(comment?.createdAt);

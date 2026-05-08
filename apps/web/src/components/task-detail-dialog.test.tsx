@@ -14,12 +14,12 @@ vi.mock("@/stores/ui", () => ({
 }));
 
 const ackMutate = vi.fn();
-vi.mock("@/hooks/use-liaoran", () => ({
-  useAckLiaoranReview: () => ({ mutate: ackMutate }),
-  useLiaoranRun: () => ({
+vi.mock("@/hooks/use-clarify", () => ({
+  useAckClarifyReview: () => ({ mutate: ackMutate }),
+  useClarify: () => ({
     data: {
       id: "run-1",
-      liaoranSummary: {
+      clarifySummary: {
         touchedTasks: [{ taskId: "t1", fields: ["status", "projectId"] }],
       },
     },
@@ -74,9 +74,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energyLevel: null,
-    liaoranLastRunId: null,
-    liaoranLastTouchedAt: null,
-    liaoranReviewedAt: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -97,9 +97,9 @@ describe("TaskLiaoranBanner — show/hide", () => {
 
   it("shows when Liaoran touched the task and the user has not reviewed it", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      liaoranReviewedAt: null,
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyReviewedAt: null,
     });
     render(<TaskLiaoranBanner task={task} />);
     expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
@@ -107,9 +107,9 @@ describe("TaskLiaoranBanner — show/hide", () => {
 
   it("shows when Liaoran touched the task AFTER the user's last review", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     render(<TaskLiaoranBanner task={task} />);
     expect(screen.getByText("task.detail.liaoran.viewRun")).toBeInTheDocument();
@@ -117,9 +117,9 @@ describe("TaskLiaoranBanner — show/hide", () => {
 
   it("hides when the user has already reviewed the latest Liaoran touch", () => {
     const task = makeTask({
-      liaoranLastRunId: "run-1",
-      liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-      liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+      clarifyLastRunId: "run-1",
+      clarifyLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
     });
     const { container } = render(<TaskLiaoranBanner task={task} />);
     expect(container).toBeEmptyDOMElement();

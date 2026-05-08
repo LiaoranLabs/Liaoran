@@ -22,9 +22,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
-    liaoranLastRunId: null,
-    liaoranLastTouchedAt: null,
-    liaoranReviewedAt: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -65,32 +65,32 @@ describe("built-in task filter definitions", () => {
   });
 
   it("matches to-review only when a Liaoran change is still unreviewed", () => {
-    expect(isAwaitingReviewTask(makeTask({ liaoranLastRunId: null }))).toBe(false);
-    expect(isAwaitingReviewTask(makeTask({ liaoranLastRunId: "run-1", liaoranReviewedAt: null }))).toBe(true);
+    expect(isAwaitingReviewTask(makeTask({ clarifyLastRunId: null }))).toBe(false);
+    expect(isAwaitingReviewTask(makeTask({ clarifyLastRunId: "run-1", clarifyReviewedAt: null }))).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          liaoranLastRunId: "run-1",
-          liaoranLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          clarifyLastRunId: "run-1",
+          clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          liaoranLastRunId: "run-1",
-          liaoranLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          clarifyLastRunId: "run-1",
+          clarifyLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          liaoranLastRunId: "run-1",
-          liaoranLastTouchedAt: null,
-          liaoranReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          clarifyLastRunId: "run-1",
+          clarifyLastTouchedAt: null,
+          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);

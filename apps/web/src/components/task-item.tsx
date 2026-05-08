@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAgents } from "@/hooks/use-agents";
-import { useAckLiaoranReview, useLiaoranRun } from "@/hooks/use-liaoran";
+import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
@@ -165,21 +165,21 @@ export function TaskItem({
   const { t } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
-  const ackLiaoran = useAckLiaoranReview();
+  const ackLiaoran = useAckClarifyReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  // Liaoran-review surface fetches the run's summary so each row can render
+  // To-review surface fetches the Clarify summary so each row can render
   // a "Liaoran proposed: status, project, due" pill list. React Query
-  // dedups across rows that share the same liaoranLastRunId (the common
+  // dedups across rows that share the same clarifyLastRunId (the common
   // case: all 5 rows from one inbox triage point at the same run id).
-  const liaoranRunFetchEnabled =
-    surface === "to-review" && !!task.liaoranLastRunId;
-  const { data: liaoranRun } = useLiaoranRun(
-    liaoranRunFetchEnabled ? task.liaoranLastRunId : null,
+  const clarifyFetchEnabled =
+    surface === "to-review" && !!task.clarifyLastRunId;
+  const { data: clarify } = useClarify(
+    clarifyFetchEnabled ? task.clarifyLastRunId : null,
   );
   const proposedFields: string[] =
-    liaoranRunFetchEnabled && liaoranRun?.liaoranSummary?.touchedTasks
-      ? (liaoranRun.liaoranSummary.touchedTasks.find((tt) => tt.taskId === task.id)
+    clarifyFetchEnabled && clarify?.clarifySummary?.touchedTasks
+      ? (clarify.clarifySummary.touchedTasks.find((tt) => tt.taskId === task.id)
           ?.fields ?? [])
       : [];
 
@@ -226,7 +226,7 @@ export function TaskItem({
         // for rows with no Liaoran activity, or surfaces other than to-review.
         if (
           surface === "to-review" &&
-          task.liaoranLastRunId &&
+          task.clarifyLastRunId &&
           e.key === "Enter"
         ) {
           e.preventDefault();
@@ -398,12 +398,12 @@ export function TaskItem({
           @{assignee.name}
         </span>
       )}
-      {task.liaoranLastRunId && (
+      {task.clarifyLastRunId && (
         <button
           onClick={(e) => {
             stop(e);
-            if (task.liaoranLastRunId) {
-              openAgentTerminal(task.liaoranLastRunId);
+            if (task.clarifyLastRunId) {
+              openAgentTerminal(task.clarifyLastRunId);
             }
           }}
           className="text-muted-foreground hover:text-foreground"

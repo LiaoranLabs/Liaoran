@@ -122,9 +122,9 @@ export const TaskSchema = z.object({
   sectionId: z.string().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
-  liaoranLastRunId: z.string().nullable().optional(),
-  liaoranLastTouchedAt: z.coerce.date().nullable().optional(),
-  liaoranReviewedAt: z.coerce.date().nullable().optional(),
+  clarifyLastRunId: z.string().nullable().optional(),
+  clarifyLastTouchedAt: z.coerce.date().nullable().optional(),
+  clarifyReviewedAt: z.coerce.date().nullable().optional(),
   blockerReason: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
@@ -257,12 +257,32 @@ export const CommentWithAuthorSchema = CommentSchema.extend({
 });
 export type CommentWithAuthor = z.infer<typeof CommentWithAuthorSchema>;
 
+export const NotificationKindSchema = z.enum([
+  "clarify",
+  "agent_comment",
+  "task_assigned",
+  "mention",
+]);
+export type NotificationKind = z.infer<typeof NotificationKindSchema>;
+
+// Per-user D1 means every notification row is implicitly for the DB
+// owner — no userId. `kind` discriminates the payload shape:
+//   clarify        → entityId = agent_tasks.id, payload snapshots run state
+//   agent_comment  → entityId = comments.id, payload has preview/title
+//   task_assigned  → entityId = tasks.id,    payload has task title
+//   mention        → entityId = comments.id, payload has preview/title
+//
+// `payload` is intentionally loose here — each emitter writes the
+// shape the bell row needs and the renderer reads what it knows.
 export const NotificationSchema = z.object({
   id: z.string().uuid(),
-  userId: z.string(),
+  kind: z.string(),
   taskId: z.string().uuid().nullable(),
-  actionType: z.string(),
-  isRead: z.boolean(),
+  entityId: z.string().nullable(),
+  actorId: z.string().nullable(),
+  payload: z.record(z.string(), z.unknown()).nullable(),
+  readAt: z.coerce.date().nullable(),
+  dismissedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
@@ -467,45 +487,42 @@ export const CreateProjectAgentInput = z.object({
   ollamaBaseUrl: z.string().nullable().optional(),
 });
 
-// === Liaoran run summary ===
+// === Clarify (GTD-step agent run) summary ===
 
-
-
-export const LiaoranTouchedTaskSchema = z.object({
+export const ClarifyTouchedTaskSchema = z.object({
   taskId: z.string(),
   fields: z.array(z.string()),
   assigneeChanged: z.boolean().optional(),
   assignedTo: z.string().nullable().optional(),
 });
 
-export const LiaoranCommentSchema = z.object({
+export const ClarifyCommentSchema = z.object({
   taskId: z.string(),
   preview: z.string(),
 });
 
-export const LiaoranSummarySchema = z.object({
-  touchedTasks: z.array(LiaoranTouchedTaskSchema),
-  comments: z.array(LiaoranCommentSchema),
+export const ClarifySummarySchema = z.object({
+  touchedTasks: z.array(ClarifyTouchedTaskSchema),
+  comments: z.array(ClarifyCommentSchema),
   completedAt: z.coerce.date(),
 });
-export type LiaoranSummary = z.infer<typeof LiaoranSummarySchema>;
+export type ClarifySummary = z.infer<typeof ClarifySummarySchema>;
 
-export const LiaoranRunSchema = z.object({
+export const ClarifySchema = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string().nullable().optional(),
   kind: z.enum(["gtd-inbox", "gtd-task-triage", "gtd-review"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
-  // Wire-format field — matches DB column agent_tasks.liaoran_summary.
-  
-  liaoranSummary: LiaoranSummarySchema.nullable().optional(),
+  // Wire-format field — matches DB column agent_tasks.clarify_summary.
+  clarifySummary: ClarifySummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
   startedAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
 });
-export type LiaoranRun = z.infer<typeof LiaoranRunSchema>;
+export type Clarify = z.infer<typeof ClarifySchema>;
 
 export {
   MemoryTypeSchema,

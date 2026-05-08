@@ -302,7 +302,7 @@ export type QueueAgentTaskResult =
   | { ok: true; taskId: string }
   | { ok: false; reason: QueueAgentTaskFailureReason; message: string };
 
-export type LiaoranRunKind = "gtd-inbox" | "gtd-task-triage" | "gtd-review";
+export type ClarifyKind = "gtd-inbox" | "gtd-task-triage" | "gtd-review";
 
 export async function listActiveTasksForTask(
   db: Db,
@@ -535,11 +535,11 @@ export async function queueAgentTaskForTask(
   return { ok: true, taskId: agentTask.id };
 }
 
-export async function queueLiaoranRun(
+export async function queueClarify(
   db: Db,
   params: {
     agentId: string;
-    kind: LiaoranRunKind;
+    kind: ClarifyKind;
     targetTaskId?: string | null;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;

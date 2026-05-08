@@ -19,7 +19,7 @@ import { resetPostHog } from "@/lib/posthog";
 import { Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
-import { LiaoranBell } from "@/components/liaoran-bell";
+import { ClarifyBell } from "@/components/clarify-bell";
 
 export function Header() {
   const { data: session } = useSession();
@@ -56,7 +56,7 @@ export function Header() {
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
-        <LiaoranBell />
+        <ClarifyBell />
         <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} asChild>
           <Link to="/settings">
             <Settings className="h-4 w-4" />

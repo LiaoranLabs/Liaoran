@@ -3,7 +3,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
-import * as liaoranService from "../services/liaoran";
+import * as clarifyService from "../services/clarify";
 
 export const reviewRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -13,7 +13,7 @@ const NO_LIAORAN_MESSAGE =
 // Mounted at /api/review.
 // apps/web hits:
 //   POST /review/run        → enqueue a gtd-review run (returns { agentTaskId, ... })
-//   GET  /review/last-run   → latest gtd-review summary or null
+//   GET  /review/last-clarify → latest gtd-review Clarify summary or null
 //
 // Single-flight semantics from apps/server are preserved: if a
 // pending/running task already exists for the Liaoran agent, we
@@ -49,7 +49,7 @@ reviewRouter.post("/run", (c) =>
     }
 
     // Spike: just create the agent_task row. Real run-trigger plumbing
-    // (queueLiaoranRun, sandbox spawn, etc.) lands with the run pipeline.
+    // (queueClarify, sandbox spawn, etc.) lands with the run pipeline.
     const created = await agentTaskService.createAgentTask(db, {
       agentId: liaoran.id,
       kind: "gtd-review",
@@ -74,9 +74,9 @@ reviewRouter.post("/run", (c) =>
   }),
 );
 
-reviewRouter.get("/last-run", (c) =>
+reviewRouter.get("/last-clarify", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    const run = await liaoranService.getLastLiaoranRunByKind(db, "gtd-review");
+    const run = await clarifyService.getLastClarifyByKind(db, "gtd-review");
     return c.json(run ?? null);
   }),
 );

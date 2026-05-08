@@ -143,11 +143,11 @@ export function kindDef(kind: string): AgentRunKindDef {
 }
 
 // Convenience helpers (kept exported because call sites read more
-// cleanly with isLiaoranRun(kind) than kindDef(kind).liaoran).
-export function isLiaoranRun(kind: string): boolean {
+// cleanly with isClarify(kind) than kindDef(kind).liaoran).
+export function isClarify(kind: string): boolean {
   return kindDef(kind).liaoran;
 }
-export function isTasklessLiaoranRun(kind: string): boolean {
+export function isTasklessClarify(kind: string): boolean {
   const d = kindDef(kind);
   return d.liaoran && d.taskless;
 }
@@ -155,5 +155,5 @@ export function isChatRun(kind: string): boolean {
   return kind === "chat";
 }
 export function isNonExecutionRun(kind: string): boolean {
-  return isLiaoranRun(kind) || isChatRun(kind);
+  return isClarify(kind) || isChatRun(kind);
 }

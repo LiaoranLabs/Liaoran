@@ -7,7 +7,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
-import * as liaoranService from "../services/liaoran";
+import * as clarifyService from "../services/clarify";
 import * as sampleInboxService from "../services/sample-inbox";
 
 type InboxEnv = RouteEnv & {
@@ -17,10 +17,10 @@ type InboxEnv = RouteEnv & {
 
 export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
 
-// GET /inbox/liaoran-runs — latest gtd-inbox run summary (or null).
-inboxExtraRouter.get("/liaoran-runs", (c) =>
+// GET /inbox/last-clarify — latest gtd-inbox Clarify summary (or null).
+inboxExtraRouter.get("/last-clarify", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    const run = await liaoranService.getLastLiaoranRunByKind(db, "gtd-inbox");
+    const run = await clarifyService.getLastClarifyByKind(db, "gtd-inbox");
     return c.json(run ?? null);
   }),
 );

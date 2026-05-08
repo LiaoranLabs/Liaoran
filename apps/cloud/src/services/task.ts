@@ -241,12 +241,12 @@ function isOpenStatus(status: string): boolean {
 }
 
 function isAwaitingReviewTask(task: TaskRow): boolean {
-  if (!task.liaoranLastRunId) return false;
-  if (!task.liaoranReviewedAt) return true;
-  if (!task.liaoranLastTouchedAt) return false;
+  if (!task.clarifyLastRunId) return false;
+  if (!task.clarifyReviewedAt) return true;
+  if (!task.clarifyLastTouchedAt) return false;
   return (
-    new Date(task.liaoranLastTouchedAt).getTime() >
-    new Date(task.liaoranReviewedAt).getTime()
+    new Date(task.clarifyLastTouchedAt).getTime() >
+    new Date(task.clarifyReviewedAt).getTime()
   );
 }
 
@@ -665,9 +665,9 @@ export interface UpdateTaskParams {
 }
 
 export interface UpdateTaskOptions {
-  /** "human" auto-clears liaoranReviewedAt when a touched field is edited.
-   *  "agent" never touches liaoranReviewedAt (the runner's run-end hook
-   *  handles liaoranLastTouchedAt instead). Default: "human". */
+  /** "human" auto-clears clarifyReviewedAt when a touched field is edited.
+   *  "agent" never touches clarifyReviewedAt (the runner's run-end hook
+   *  handles clarifyLastTouchedAt instead). Default: "human". */
   actor?: "human" | "agent";
 }
 
@@ -734,7 +734,7 @@ export async function updateTask(
   if (params.archivedAt !== undefined)
     updates.archivedAt = toIsoOrNull(params.archivedAt);
 
-  // Human edits to Liaoran-touched fields auto-clear liaoranReviewedAt so the
+  // Human edits to Liaoran-touched fields auto-clear clarifyReviewedAt so the
   // Liaoran review banner stays visible until the user explicitly dismisses it.
   if (actor === "human") {
     const editedFields = Object.keys(params).filter(
@@ -743,31 +743,31 @@ export async function updateTask(
     if (editedFields.length > 0) {
       const [existing] = await db
         .select({
-          liaoranLastRunId: schema.tasks.liaoranLastRunId,
-          liaoranLastTouchedAt: schema.tasks.liaoranLastTouchedAt,
-          liaoranReviewedAt: schema.tasks.liaoranReviewedAt,
+          clarifyLastRunId: schema.tasks.clarifyLastRunId,
+          clarifyLastTouchedAt: schema.tasks.clarifyLastTouchedAt,
+          clarifyReviewedAt: schema.tasks.clarifyReviewedAt,
         })
         .from(schema.tasks)
         .where(eq(schema.tasks.id, id));
       if (
-        existing?.liaoranLastRunId &&
-        (existing.liaoranReviewedAt == null ||
-          (existing.liaoranLastTouchedAt ?? "") >
-            (existing.liaoranReviewedAt ?? ""))
+        existing?.clarifyLastRunId &&
+        (existing.clarifyReviewedAt == null ||
+          (existing.clarifyLastTouchedAt ?? "") >
+            (existing.clarifyReviewedAt ?? ""))
       ) {
         const [run] = await db
-          .select({ liaoranSummary: schema.agentTasks.liaoranSummary })
+          .select({ clarifySummary: schema.agentTasks.clarifySummary })
           .from(schema.agentTasks)
-          .where(eq(schema.agentTasks.id, existing.liaoranLastRunId));
-        const summary = run?.liaoranSummary
-          ? (JSON.parse(run.liaoranSummary) as {
+          .where(eq(schema.agentTasks.id, existing.clarifyLastRunId));
+        const summary = run?.clarifySummary
+          ? (JSON.parse(run.clarifySummary) as {
               touchedTasks: Array<{ taskId: string; fields: string[] }>;
             })
           : null;
         const touchedFields =
           summary?.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
         if (editedFields.some((f) => touchedFields.includes(f))) {
-          updates.liaoranReviewedAt = new Date().toISOString();
+          updates.clarifyReviewedAt = new Date().toISOString();
         }
       }
     }

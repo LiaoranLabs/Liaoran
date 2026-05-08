@@ -1,4 +1,4 @@
-import type { LiaoranSummary } from "@liaoran/shared";
+import type { ClarifySummary } from "@liaoran/shared";
 
 interface Step {
   type: string;
@@ -26,16 +26,16 @@ interface TouchedTaskAccumulator {
 }
 
 /**
- * Walk a run's step log and build the LiaoranSummary written to
- * agent_tasks.liaoranSummary at terminal state.
+ * Walk a run's step log and build the ClarifySummary written to
+ * agent_tasks.clarifySummary at terminal state.
  *
  * Pure function. Step shape matches what the run-driver passes to the
  * on_session_end hook (subset of AgentStepLog).
  */
-export function buildLiaoranSummary(
+export function buildClarifySummary(
   steps: Step[],
   agentNameById: Map<string, string>,
-): LiaoranSummary {
+): ClarifySummary {
   const touchedMap = new Map<string, TouchedTaskAccumulator>();
   const comments: Array<{ taskId: string; preview: string }> = [];
 

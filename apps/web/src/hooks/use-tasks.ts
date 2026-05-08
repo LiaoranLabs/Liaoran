@@ -184,12 +184,12 @@ export function useAskAI() {
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
       qc.invalidateQueries({ queryKey: ["tasks", taskId] });
-      qc.invalidateQueries({ queryKey: ["liaoran-runs", taskId] });
+      qc.invalidateQueries({ queryKey: ["clarify-history", taskId] });
     },
   });
 }
 
-export interface LiaoranRunRow {
+export interface ClarifyRow {
   id: string;
   agentId: string;
   taskId: string;
@@ -203,12 +203,12 @@ export interface LiaoranRunRow {
   targetTaskTitle: string | null;
 }
 
-// Liaoran runs that have been launched against a given user task via Ask AI.
-// Push-driven via use-ws (["liaoran-runs"] invalidated on task. and agent. events).
-export function useLiaoranRunsForTask(taskId: string | null | undefined) {
+// Clarify runs that have been launched against a given user task via Ask AI.
+// Push-driven via use-ws (["clarify-history"] invalidated on task. and agent. events).
+export function useClarifyHistoryForTask(taskId: string | null | undefined) {
   return useQuery({
-    queryKey: ["liaoran-runs", taskId],
-    queryFn: () => api.get<LiaoranRunRow[]>(`/tasks/${taskId}/liaoran-runs`),
+    queryKey: ["clarify-history", taskId],
+    queryFn: () => api.get<ClarifyRow[]>(`/tasks/${taskId}/clarify-history`),
     enabled: !!taskId,
   });
 }

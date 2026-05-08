@@ -43,7 +43,7 @@ import {
   useUpdateAgent,
   type AgentSummary,
 } from "@/hooks/use-agents";
-import { useLiaoranRun, useAckLiaoranReview } from "@/hooks/use-liaoran";
+import { useClarify, useAckClarifyReview } from "@/hooks/use-clarify";
 import {
   useComments,
   useCreateComment,
@@ -55,7 +55,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
-  useLiaoranRunsForTask,
+  useClarifyHistoryForTask,
   useTask,
   useUpdateTask,
 } from "@/hooks/use-tasks";
@@ -815,8 +815,8 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
 export function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const ack = useAckLiaoranReview();
-  const { data: run } = useLiaoranRun(task.liaoranLastRunId ?? null);
+  const ack = useAckClarifyReview();
+  const { data: run } = useClarify(task.clarifyLastRunId ?? null);
 
   const unreviewed = isAwaitingReviewTask(task);
 
@@ -825,15 +825,15 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!unreviewed || !run?.liaoranSummary) return null;
+  if (!unreviewed || !run?.clarifySummary) return null;
 
-  const touchedTasks = Array.isArray(run.liaoranSummary.touchedTasks)
-    ? run.liaoranSummary.touchedTasks
+  const touchedTasks = Array.isArray(run.clarifySummary.touchedTasks)
+    ? run.clarifySummary.touchedTasks
     : [];
   const fieldCount =
     touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
-  const timeAgo = task.liaoranLastTouchedAt
-    ? relativeTime(new Date(task.liaoranLastTouchedAt))
+  const timeAgo = task.clarifyLastTouchedAt
+    ? relativeTime(new Date(task.clarifyLastTouchedAt))
     : "just now";
 
   return (
@@ -855,7 +855,7 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
 function DispatchButton({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: liaoranRuns = [] } = useLiaoranRunsForTask(task.id);
+  const { data: clarifyHistory = [] } = useClarifyHistoryForTask(task.id);
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -865,7 +865,7 @@ function DispatchButton({ task }: { task: Task }) {
 
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = liaoranRuns.find(
+  const activeRun = clarifyHistory.find(
     (r) => r.status === "pending" || r.status === "running",
   );
   const blockedReason = !isBound
@@ -1064,7 +1064,7 @@ function LiaoranSetupWizard({
 function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: liaoranRuns = [] } = useLiaoranRunsForTask(task.id);
+  const { data: clarifyHistory = [] } = useClarifyHistoryForTask(task.id);
   const ask = useAskAI();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
@@ -1073,7 +1073,7 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
   const liaoran = findLiaoranAgent(agents);
   const cfg = liaoran?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = liaoranRuns.find(
+  const activeRun = clarifyHistory.find(
     (r) => r.status === "pending" || r.status === "running",
   );
 

@@ -25,14 +25,19 @@ export function useWsSubscription(callback: WsSubscriber) {
 // Query keys that depend on it. Hook polling is replaced by listening here.
 //
 //  - ["tasks-query"]: server-side facet/filter results.
-//  - ["liaoran"]: To-review badge + inbox/runs panels.
-//  - ["liaoran-runs"]: per-task Liaoran runs panel (key shape ["liaoran-runs", taskId]).
+//  - ["liaoran"]: To-review badge + inbox header.
+//  - ["clarify-history"]: per-task Clarify history panel (key shape ["clarify-history", taskId]).
+//  - ["notifications"]: bell list + unread count.
 //  - ["agent-task"]: single-agent-task detail (singular key).
 //  - ["review"]: review dashboard's last-run query.
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
-  ["task.", ["tasks", "tasks-query", "liaoran", "liaoran-runs"]],
+  [
+    "task.",
+    ["tasks", "tasks-query", "liaoran", "clarify-history", "notifications"],
+  ],
   ["project.", ["projects"]],
-  ["comment.", ["comments"]],
+  ["comment.", ["comments", "notifications"]],
+  ["notification.", ["notifications"]],
   [
     "agent.",
     [
@@ -41,7 +46,8 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
       "agent-tasks",
       "agent-task",
       "liaoran",
-      "liaoran-runs",
+      "clarify-history",
+      "notifications",
       "review",
     ],
   ],

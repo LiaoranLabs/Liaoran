@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
-import { InboxLiaoranBar } from "./inbox-liaoran-bar";
+import { InboxClarifyBar } from "./inbox-clarify-bar";
 import type { ReactNode } from "react";
 
 vi.mock("@/lib/i18n", () => ({
@@ -42,10 +42,10 @@ function wrap(initialData: unknown) {
   );
 }
 
-describe("InboxLiaoranBar", () => {
+describe("InboxClarifyBar", () => {
   it("shows the idle CTA when there's no last run", () => {
     const Wrapper = wrap(null);
-    render(<Wrapper><InboxLiaoranBar /></Wrapper>);
+    render(<Wrapper><InboxClarifyBar /></Wrapper>);
     // Idle state shows "inbox.liaoran.title" key (i18n mock returns the key)
     expect(screen.getByText("inbox.liaoran.title")).toBeInTheDocument();
   });
@@ -53,10 +53,10 @@ describe("InboxLiaoranBar", () => {
   it("shows running state when last run is running", () => {
     const Wrapper = wrap({
       id: "r1", agentId: "a1", agentName: "Liaoran", kind: "gtd-inbox",
-      status: "running", liaoranSummary: null, unreviewedCount: 0,
+      status: "running", clarifySummary: null, unreviewedCount: 0,
       startedAt: null, completedAt: null, createdAt: new Date().toISOString(),
     });
-    render(<Wrapper><InboxLiaoranBar /></Wrapper>);
+    render(<Wrapper><InboxClarifyBar /></Wrapper>);
     expect(screen.getByText("inbox.liaoran.running.title")).toBeInTheDocument();
   });
 
@@ -64,11 +64,11 @@ describe("InboxLiaoranBar", () => {
     const Wrapper = wrap({
       id: "r1", agentId: "a1", agentName: "Liaoran", kind: "gtd-inbox",
       status: "completed",
-      liaoranSummary: { touchedTasks: [{ taskId: "t1", fields: ["status"] }], comments: [], completedAt: new Date().toISOString() },
+      clarifySummary: { touchedTasks: [{ taskId: "t1", fields: ["status"] }], comments: [], completedAt: new Date().toISOString() },
       unreviewedCount: 1,
       startedAt: null, completedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
     });
-    render(<Wrapper><InboxLiaoranBar /></Wrapper>);
+    render(<Wrapper><InboxClarifyBar /></Wrapper>);
     // Done state's body uses "inbox.liaoran.done.bodyReview" with {count} substitution
     expect(screen.getByText(/inbox\.liaoran\.done\.bodyReview|to review/i)).toBeInTheDocument();
   });

@@ -11,20 +11,11 @@
  * stubbed with TODOs and called out at each site.
  */
 
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "drizzle-orm";
-import { isTasklessLiaoranRun } from "@liaoran/agent-core";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { isClarify, isTasklessClarify } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { getAgent } from "./agent";
+import * as notificationService from "./notification";
 import { syncParentTaskStatus } from "./task-workflow";
 
 // biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
@@ -174,7 +165,7 @@ export async function saveTaskSummary(
 /**
  * On startup, reset interrupted "running" agent-tasks.
  * Tasks with a linked GTD task go back to "pending"; taskless Liaoran
- * runs (see isTasklessLiaoranRun) also go back to pending. Truly orphan
+ * runs (see isTasklessClarify) also go back to pending. Truly orphan
  * tasks are marked failed.
  * Returns the number of recovered tasks.
  */
@@ -189,7 +180,7 @@ export async function resetStaleTasks(db: Db): Promise<number> {
     .where(eq(schema.agentTasks.status, "running"));
 
   for (const agentTask of stale) {
-    if (!agentTask.taskId && !isTasklessLiaoranRun(agentTask.kind)) {
+    if (!agentTask.taskId && !isTasklessClarify(agentTask.kind)) {
       await db
         .update(schema.agentTasks)
         .set({ status: "failed", error: "Interrupted by restart" })
@@ -441,11 +432,11 @@ export async function loadCompletedDependencyContext(
 
 /**
  * List agent runs that were launched against the given user task via the
- * Ask-AI flow. Liaoran runs point directly at the target task through
+ * Ask-AI flow. Clarify runs point directly at the target task through
  * agent_tasks.task_id and carry kind="gtd-task-triage"; no internal task row is
  * created.
  */
-export async function listLiaoranRunsForTask(db: Db, parentTaskId: string) {
+export async function listClarifyHistoryForTask(db: Db, parentTaskId: string) {
   return db
     .select({
       id: schema.agentTasks.id,
@@ -672,261 +663,8 @@ export async function resetCardToReady(
   return true;
 }
 
-// ── Inbox Liaoran run helpers ──────────────────────────────
 
-interface ParsedLiaoranSummary {
-  touchedTasks: Array<{
-    taskId: string;
-    fields: string[];
-    assigneeChanged?: boolean;
-    assignedTo?: string | null;
-  }>;
-  comments: Array<{ taskId: string; preview: string }>;
-  completedAt: string;
-}
-
-function parseLiaoranSummary(
-  raw: string | null,
-): ParsedLiaoranSummary | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as ParsedLiaoranSummary;
-    if (!parsed || !Array.isArray(parsed.touchedTasks)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-export interface InboxLiaoranRunSummary {
-  id: string;
-  agentId: string;
-  agentName: string;
-  kind: string;
-  targetTaskId: string | null;
-  status: string;
-  // Wire-format field for the parsed summary. The DB column is still
-  // agent_tasks.liaoran_summary.
-  liaoranSummary: ParsedLiaoranSummary | null;
-  unreviewedCount: number;
-  startedAt: string | null;
-  completedAt: string | null;
-  createdAt: string;
-}
-
-export async function getLastLiaoranRunByKind(
-  db: Db,
-  kind: string,
-): Promise<InboxLiaoranRunSummary | null> {
-  const [run] = await db
-    .select({
-      id: schema.agentTasks.id,
-      agentId: schema.agentTasks.agentId,
-      kind: schema.agentTasks.kind,
-      taskId: schema.agentTasks.taskId,
-      status: schema.agentTasks.status,
-      liaoranSummary: schema.agentTasks.liaoranSummary,
-      startedAt: schema.agentTasks.startedAt,
-      completedAt: schema.agentTasks.completedAt,
-      createdAt: schema.agentTasks.createdAt,
-    })
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.kind, kind))
-    .orderBy(desc(schema.agentTasks.createdAt))
-    .limit(1);
-  if (!run) return null;
-
-  // Source queried users WHERE id = run.agentId; cloud uses agents.
-  const [agent] = await db
-    .select({ name: schema.agents.name })
-    .from(schema.agents)
-    .where(eq(schema.agents.id, run.agentId));
-
-  const [{ count } = { count: 0 }] = await db
-    .select({ count: sql<number>`count(*)`.as("count") })
-    .from(schema.tasks)
-    .where(
-      and(
-        eq(schema.tasks.liaoranLastRunId, run.id),
-        or(
-          isNull(schema.tasks.liaoranReviewedAt),
-          gt(
-            schema.tasks.liaoranLastTouchedAt,
-            schema.tasks.liaoranReviewedAt,
-          ),
-        ),
-      ),
-    );
-
-  return {
-    id: run.id,
-    agentId: run.agentId,
-    agentName: agent?.name ?? "Liaoran",
-    kind: run.kind,
-    targetTaskId: run.taskId ?? null,
-    status: run.status,
-    liaoranSummary: parseLiaoranSummary(run.liaoranSummary),
-    unreviewedCount: Number(count) || 0,
-    startedAt: run.startedAt,
-    completedAt: run.completedAt,
-    createdAt: run.createdAt,
-  };
-}
-
-export const getLastInboxLiaoranRun = (db: Db, _userId: string) =>
-  getLastLiaoranRunByKind(db, "gtd-inbox");
-export const getLastReviewLiaoranRun = (db: Db, _userId: string) =>
-  getLastLiaoranRunByKind(db, "gtd-review");
-
-export async function listLiaoranRunsForUser(
-  db: Db,
-  userId: string,
-  limit = 50,
-): Promise<InboxLiaoranRunSummary[]> {
-  const dismissedIds = await db
-    .select({ runId: schema.liaoranRunDismissals.runId })
-    .from(schema.liaoranRunDismissals)
-    .where(eq(schema.liaoranRunDismissals.userId, userId));
-  const dismissedSet = new Set(
-    dismissedIds.map((d: { runId: string }) => d.runId),
-  );
-
-  const runs = await db
-    .select()
-    .from(schema.agentTasks)
-    .where(sql`${schema.agentTasks.kind} LIKE 'gtd-%'`)
-    .orderBy(desc(schema.agentTasks.createdAt))
-    .limit(Math.max(limit, 1) * 2);
-
-  const filtered = runs
-    .filter(
-      (r: typeof schema.agentTasks.$inferSelect) => !dismissedSet.has(r.id),
-    )
-    .slice(0, limit);
-
-  const agentIds = Array.from(
-    new Set(
-      filtered.map((r: typeof schema.agentTasks.$inferSelect) => r.agentId),
-    ),
-  ) as string[];
-  // Source queried users; cloud uses agents.
-  const agentRows = agentIds.length
-    ? await db
-        .select({ id: schema.agents.id, name: schema.agents.name })
-        .from(schema.agents)
-        .where(
-          sql`${schema.agents.id} IN (${sql.join(
-            agentIds.map((a) => sql`${a}`),
-            sql`, `,
-          )})`,
-        )
-    : [];
-  const nameById = new Map(
-    (agentRows as Array<{ id: string; name: string }>).map((r) => [
-      r.id,
-      r.name,
-    ]),
-  );
-
-  // Single grouped query replacing the prior per-row COUNT(*) loop.
-  // Same semantics as countUnreviewedLiaoranTasks but partitioned by run id.
-  const runIds = filtered.map(
-    (r: typeof schema.agentTasks.$inferSelect) => r.id,
-  );
-  const countByRunId = new Map<string, number>();
-  if (runIds.length > 0) {
-    const counts = await db
-      .select({
-        runId: schema.tasks.liaoranLastRunId,
-        count: sql<number>`count(*)`.as("count"),
-      })
-      .from(schema.tasks)
-      .where(
-        and(
-          inArray(schema.tasks.liaoranLastRunId, runIds),
-          or(
-            isNull(schema.tasks.liaoranReviewedAt),
-            gt(
-              schema.tasks.liaoranLastTouchedAt,
-              schema.tasks.liaoranReviewedAt,
-            ),
-          ),
-        ),
-      )
-      .groupBy(schema.tasks.liaoranLastRunId);
-    for (const row of counts as Array<{
-      runId: string | null;
-      count: number;
-    }>) {
-      if (row.runId) countByRunId.set(row.runId, Number(row.count) || 0);
-    }
-  }
-
-  return filtered.map((r: typeof schema.agentTasks.$inferSelect) => ({
-    id: r.id,
-    agentId: r.agentId,
-    agentName: nameById.get(r.agentId) ?? "Liaoran",
-    kind: r.kind,
-    targetTaskId: r.taskId ?? null,
-    status: r.status,
-    liaoranSummary: parseLiaoranSummary(r.liaoranSummary),
-    unreviewedCount: countByRunId.get(r.id) ?? 0,
-    startedAt: r.startedAt,
-    completedAt: r.completedAt,
-    createdAt: r.createdAt,
-  }));
-}
-
-export async function dismissLiaoranRun(
-  db: Db,
-  userId: string,
-  runId: string,
-): Promise<void> {
-  await db
-    .insert(schema.liaoranRunDismissals)
-    .values({ userId, runId })
-    .onConflictDoNothing();
-}
-
-export async function dismissAllLiaoranRunsForUser(
-  db: Db,
-  userId: string,
-): Promise<number> {
-  const runs = await db
-    .select({ id: schema.agentTasks.id })
-    .from(schema.agentTasks)
-    .where(sql`${schema.agentTasks.kind} LIKE 'gtd-%'`);
-  if (runs.length === 0) return 0;
-  for (const run of runs) {
-    await db
-      .insert(schema.liaoranRunDismissals)
-      .values({ userId, runId: run.id })
-      .onConflictDoNothing();
-  }
-  return runs.length;
-}
-
-export async function countUnreviewedLiaoranTasks(db: Db): Promise<number> {
-  const [{ count } = { count: 0 }] = await db
-    .select({ count: sql<number>`count(*)`.as("count") })
-    .from(schema.tasks)
-    .where(
-      and(
-        sql`${schema.tasks.liaoranLastRunId} IS NOT NULL`,
-        or(
-          isNull(schema.tasks.liaoranReviewedAt),
-          gt(
-            schema.tasks.liaoranLastTouchedAt,
-            schema.tasks.liaoranReviewedAt,
-          ),
-        ),
-        isNull(schema.tasks.deletedAt),
-      ),
-    );
-  return Number(count) || 0;
-}
-
-// ackLiaoranReview lives on services/liaoran.ts — that's the version the
+// ackClarifyReview lives on services/clarify.ts — that's the version the
 // /api/tasks/:id/ack-review route calls. It returns the updated row so
 // the route can broadcast task.updated. Leaving the duplicate out of
 // agent-task.ts to avoid a dead-code path.
@@ -956,6 +694,30 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
       resumeFromTaskId: params.resumeFromTaskId ?? null,
     })
     .returning();
+  if (row && isClarify(row.kind)) {
+    const [agent] = (await db
+      .select({ name: schema.agents.name })
+      .from(schema.agents)
+      .where(eq(schema.agents.id, row.agentId))
+      .limit(1)) as Array<{ name: string }>;
+    await notificationService.createNotification(db, {
+      kind: "clarify",
+      taskId: row.taskId ?? null,
+      entityId: row.id,
+      actorId: row.agentId,
+      payload: {
+        agentId: row.agentId,
+        agentName: agent?.name ?? "Liaoran",
+        runKind: row.kind,
+        status: row.status,
+        summary: null,
+        error: null,
+        startedAt: row.startedAt,
+        completedAt: row.completedAt,
+        targetTaskId: row.taskId ?? null,
+      },
+    });
+  }
   return row;
 }
 
@@ -1002,11 +764,12 @@ export async function completeAgentTask(
   id: string,
   result?: CompleteAgentTaskResult,
 ) {
+  const completedAt = sqliteNow();
   await db
     .update(schema.agentTasks)
     .set({
       status: "completed",
-      completedAt: sqliteNow(),
+      completedAt,
       summary: result?.summary ?? null,
       logs: result?.logs == null ? null : JSON.stringify(result.logs),
       totalInputTokens: result?.totalInputTokens ?? 0,
@@ -1017,17 +780,27 @@ export async function completeAgentTask(
       modelId: result?.modelId ?? null,
     })
     .where(eq(schema.agentTasks.id, id));
+  await notificationService.updateClarifyNotification(db, id, {
+    status: "completed",
+    completedAt,
+  });
 }
 
 export async function failAgentTask(db: Db, id: string, error: string) {
+  const completedAt = sqliteNow();
   await db
     .update(schema.agentTasks)
     .set({
       status: "failed",
       error,
-      completedAt: sqliteNow(),
+      completedAt,
     })
     .where(eq(schema.agentTasks.id, id));
+  await notificationService.updateClarifyNotification(db, id, {
+    status: "failed",
+    error,
+    completedAt,
+  });
 }
 
 export interface ListAgentTasksFilters {

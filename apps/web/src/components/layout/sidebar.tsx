@@ -28,7 +28,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents } from "@/hooks/use-agents";
-import { useLiaoranReviewCount } from "@/hooks/use-liaoran";
+import { useClarifyReviewCount } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
@@ -266,7 +266,7 @@ export function Sidebar() {
     });
   }
 
-  const { data: toReviewCount = 0 } = useLiaoranReviewCount();
+  const { data: toReviewCount = 0 } = useClarifyReviewCount();
 
   const { data: currentUser } = useCurrentUser();
   const reviewIsOverdue = (() => {

@@ -1,4 +1,4 @@
-import type { LiaoranRun } from "@liaoran/shared";
+import type { Clarify } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
@@ -29,12 +29,12 @@ export function useStartReviewRun() {
 }
 
 /**
- * The latest gtd-review run (or null).
+ * The latest gtd-review Clarify (or null).
  * Push-driven: use-ws invalidates ["review"] on every agent. event.
  */
 export function useLastReviewRun() {
-  return useQuery<LiaoranRun | null>({
+  return useQuery<Clarify | null>({
     queryKey: ["review", "last-run"],
-    queryFn: () => api.get<LiaoranRun | null>("/review/last-run"),
+    queryFn: () => api.get<Clarify | null>("/review/last-clarify"),
   });
 }

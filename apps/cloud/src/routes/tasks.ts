@@ -11,7 +11,7 @@ import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
-import * as liaoranService from "../services/liaoran";
+import * as clarifyService from "../services/clarify";
 import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
 
@@ -111,11 +111,11 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
 );
 
 // Mark a task's Liaoran activity as reviewed. Updates the row's
-// liaoranReviewedAt and broadcasts so the inbox + dialog refresh.
+// clarifyReviewedAt and broadcasts so the inbox + dialog refresh.
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
-    const row = await liaoranService.ackLiaoranReview(db, taskId);
+    const row = await clarifyService.ackClarifyReview(db, taskId);
     if (!row) return c.json({ error: "Not found" }, 404);
     await broadcastToUser(c.env.UserRoom, user.id, {
       type: "task.updated",
@@ -159,7 +159,7 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       );
     }
 
-    const result = await taskWorkflowService.queueLiaoranRun(db, {
+    const result = await taskWorkflowService.queueClarify(db, {
       kind: "gtd-task-triage",
       targetTaskId: taskId,
       agentId: liaoran.id,
@@ -208,11 +208,11 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
   }),
 );
 
-// List Liaoran runs launched against this task (kind="gtd-task-triage").
-tasksRouter.get("/:taskId/liaoran-runs", (c) =>
+// List Clarify runs launched against this task (kind="gtd-task-triage").
+tasksRouter.get("/:taskId/clarify-history", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const taskId = c.req.param("taskId");
-    const rows = await liaoranService.listLiaoranRunsForTask(db, taskId);
+    const rows = await clarifyService.listClarifyHistoryForTask(db, taskId);
     return c.json(rows);
   }),
 );
