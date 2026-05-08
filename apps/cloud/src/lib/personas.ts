@@ -24,20 +24,15 @@ export interface Persona {
   model?: string;
 }
 
-// GTD workflow + memory — the baseline every persona needs.
-const baseline = () => getToolNamesByCategory("gtd", "memory");
-// Full read + write + execute set for engineers.
-const coding = () =>
-  getToolNamesByCategory("files", "search", "web", "code");
-// Read-only subset for planning / reviewing roles.
+// Cloud only ships three tool categories today (gtd + files + search).
+// Helpers below name common combinations; the dropped helpers
+// (memory, web, agent/skills, browser, code) had no implementation
+// behind them — keeping them around just made the picker lie.
+const baseline = () => getToolNamesByCategory("gtd");
+const coding = () => getToolNamesByCategory("files", "search");
 const readOnlyCode = () =>
-  getReadOnlyToolNamesByCategory("files", "search", "web", "code");
-// Cross-agent / skill-discovery tools.
-const coordination = () => getToolNamesByCategory("agent");
-// Headless browser automation.
-const browser = () => getToolNamesByCategory("browser");
-// Search + web for triage / advisory roles that don't write files.
-const research = () => getToolNamesByCategory("search", "web");
+  getReadOnlyToolNamesByCategory("files", "search");
+const research = () => getToolNamesByCategory("search");
 
 const dedupe = (...lists: string[][]): string[] =>
   Array.from(new Set(lists.flat()));
@@ -136,7 +131,7 @@ Stay in scope:
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
 Save useful codebase insights to memory for future runs.`,
-    tools: dedupe(baseline(), coding(), coordination()),
+    tools: dedupe(baseline(), coding()),
   },
   "project-manager": {
     persona: "Project Manager",
@@ -160,7 +155,7 @@ Your workflow:
 Stay in scope:
 - You plan. You do not write or modify production code — you only read it to inform planning.
 - If you find yourself wanting to edit a file, create a subtask and assign it to an engineer instead.`,
-    tools: dedupe(baseline(), readOnlyCode(), coordination()),
+    tools: dedupe(baseline(), readOnlyCode()),
   },
   "qa-engineer": {
     persona: "QA Engineer",
@@ -187,7 +182,7 @@ Stay in scope:
 If issues found: status="blocked" with a clear blockerReason.
 If minor issues: fix them yourself instead of blocking.
 If everything passes: \`task_update\` status="done" with a verification summary in the description.`,
-    tools: dedupe(baseline(), coding(), browser()),
+    tools: dedupe(baseline(), coding()),
   },
   "team-advisor": {
     persona: "Team Advisor",

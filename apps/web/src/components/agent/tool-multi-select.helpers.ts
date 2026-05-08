@@ -10,29 +10,13 @@ export interface ToolGroup {
 
 const CATEGORY_LABELS: Record<ToolCategory, string> = {
   gtd: "GTD Tools",
-  memory: "Agent Memory",
   files: "File Operations",
   search: "Search & Browse",
-  shell: "Shell & Git",
-  code: "Code Intelligence",
-  web: "Web",
-  agent: "Agent & Skills",
-  browser: "Browser Automation",
 };
 
-// GTD + memory first — they're the team-of-one essentials. Then file/search/shell
-// for code-touching agents. Web/agent/browser at the end as supporting capabilities.
-const CATEGORY_ORDER: ToolCategory[] = [
-  "gtd",
-  "memory",
-  "files",
-  "search",
-  "shell",
-  "code",
-  "web",
-  "agent",
-  "browser",
-];
+// GTD first — the team-of-one essentials. File/search after for
+// code-touching agents.
+const CATEGORY_ORDER: ToolCategory[] = ["gtd", "files", "search"];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
   const normalizedQuery = query.trim().toLowerCase();
@@ -77,7 +61,10 @@ export function mergeSelectedToolsWithCatalog(
       name: toolName,
       description: "Selected tool not present in the current catalog.",
       isReadOnly: false,
-      category: "agent",
+      // Bucket missing entries under gtd so they still surface in the
+      // grouped picker — the category is just a display hint, not an
+      // assertion about the tool.
+      category: "gtd",
     }));
   return [...availableTools, ...missingSelectedTools];
 }

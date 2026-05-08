@@ -19,6 +19,7 @@ import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { type D1ManagerEnv, getD1Manager } from "../lib/d1-manager";
 import { getUserDb } from "../lib/user-db";
+import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as taskService from "../services/task";
 import type { UserRoom } from "../user-room";
@@ -163,18 +164,25 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     // the same workspace. Last-writer-wins (no locking, no per-run fork).
     // The default class-field workspace (per-task scratch) stays in place
     // for project-less runs (gtd-inbox, gtd-review, ad-hoc).
+    let workspacePrefix = `liaoran-task-agent/${this.name}`;
     if (meta.taskId) {
       const task = await taskService.getTask(db, meta.taskId);
       const projectId = task?.projectId ?? null;
       if (projectId) {
+        workspacePrefix = `liaoran-projects/${projectId}`;
         this.workspace = new Workspace({
           sql: this.ctx.storage.sql,
           r2: this.env.liaoran_artifacts,
-          r2Prefix: `liaoran-projects/${projectId}`,
+          r2Prefix: workspacePrefix,
           name: () => `project:${projectId}`,
         });
       }
     }
+    console.log("[LiaoranTaskAgent] beforeTurn", {
+      agentTaskId: meta.agentTaskId,
+      taskId: meta.taskId,
+      workspacePrefix,
+    });
 
     const deps: ToolDeps = {
       db,
@@ -188,12 +196,24 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
       broadcast: (event) => broadcastToUser(this.env.UserRoom, meta.userId, event),
     };
 
+    // Honor the agent's per-tool allowlist from botConfig.tools. Empty
+    // / missing array = no restriction (so agents created before the
+    // gate landed don't lose access). Non-empty = strictly the listed
+    // names are callable this turn (tools outside the list are still
+    // *defined* via Think's auto-merge so the model knows they exist,
+    // but `activeTools` keeps them un-callable).
+    const agent = await agentService.getAgent(db, meta.agentId);
+    const configuredTools = agent?.botConfig?.tools ?? [];
+    const activeTools =
+      configuredTools.length > 0 ? configuredTools : undefined;
+
     return {
       model,
       system:
         meta.systemPrompt ??
         "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.",
       tools: buildToolSet(deps),
+      ...(activeTools ? { activeTools } : {}),
     };
   }
 
