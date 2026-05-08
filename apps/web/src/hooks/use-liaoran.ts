@@ -2,17 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import type { LiaoranRun } from "@liaoran/shared";
 
+// Push-driven: use-ws invalidates ["liaoran"] on every task. and agent. event.
+
 export function useLastInboxLiaoranRun() {
   return useQuery<LiaoranRun | null>({
     queryKey: ["liaoran", "inbox-last"],
     queryFn: () => api.get<LiaoranRun | null>("/inbox/liaoran-runs"),
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (data && (data.status === "pending" || data.status === "running")) {
-        return 2000;
-      }
-      return false;
-    },
   });
 }
 
@@ -20,13 +15,6 @@ export function useLiaoranRuns() {
   return useQuery<LiaoranRun[]>({
     queryKey: ["liaoran", "runs"],
     queryFn: () => api.get<LiaoranRun[]>("/liaoran-runs"),
-    refetchInterval: (query) => {
-      const data = query.state.data ?? [];
-      if (data.some((r) => r.status === "pending" || r.status === "running")) {
-        return 2000;
-      }
-      return false;
-    },
   });
 }
 
@@ -80,12 +68,14 @@ export function useAckLiaoranReview() {
 }
 
 export function useLiaoranReviewCount() {
+  // Push-driven: use-ws invalidates ["liaoran"] on every task.* and
+  // agent.* event, and ack-review broadcasts task.updated. Window-focus
+  // refetch covers WS reconnect gaps.
   return useQuery<number>({
     queryKey: ["liaoran", "review-count"],
     queryFn: async () => {
       const res = await api.get<{ count: number }>("/to-review/count");
       return res?.count ?? 0;
     },
-    refetchInterval: 5000,
   });
 }

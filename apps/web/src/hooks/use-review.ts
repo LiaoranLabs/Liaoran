@@ -29,20 +29,12 @@ export function useStartReviewRun() {
 }
 
 /**
- * The latest gtd-review run (or null). Polls every 2s while the run is
- * pending/running so the dashboard's running-state bar stays live without
- * waiting on WS round-trips. Mirrors useLastInboxLiaoranRun's shape.
+ * The latest gtd-review run (or null).
+ * Push-driven: use-ws invalidates ["review"] on every agent. event.
  */
 export function useLastReviewRun() {
   return useQuery<LiaoranRun | null>({
     queryKey: ["review", "last-run"],
     queryFn: () => api.get<LiaoranRun | null>("/review/last-run"),
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      if (data && (data.status === "pending" || data.status === "running")) {
-        return 2000;
-      }
-      return false;
-    },
   });
 }

@@ -56,18 +56,14 @@ interface AgentTaskHistoryPage {
   total: number;
 }
 
+// Push-driven: use-ws invalidates ["agent-tasks"] / ["agent-task"] on every
+// agent.* event (queued/started/completed/failed).
+
 export function useAgentTasks(taskId: string | null | undefined) {
   return useQuery({
     queryKey: ["agent-tasks", { taskId }],
     queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?taskId=${taskId}`),
     enabled: !!taskId,
-    refetchInterval: (q) => {
-      const rows = q.state.data;
-      const hasActive = Array.isArray(rows)
-        ? rows.some((r) => r.status === "pending" || r.status === "running")
-        : false;
-      return hasActive ? 2000 : false;
-    },
   });
 }
 
@@ -76,13 +72,6 @@ export function useAgentTasksByAgent(agentId: string | null | undefined) {
     queryKey: ["agent-tasks", { agentId }],
     queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?agentId=${agentId}`),
     enabled: !!agentId,
-    refetchInterval: (q) => {
-      const rows = q.state.data;
-      const hasActive = Array.isArray(rows)
-        ? rows.some((r) => r.status === "pending" || r.status === "running")
-        : false;
-      return hasActive ? 5000 : false;
-    },
   });
 }
 
@@ -100,13 +89,6 @@ export function useInfiniteAgentTasksByAgent(
     getNextPageParam: (lastPage, allPages) => {
       if (lastPage.rows.length < AGENT_HISTORY_PAGE_SIZE) return undefined;
       return allPages.reduce((total, page) => total + page.rows.length, 0);
-    },
-    refetchInterval: (q) => {
-      const pages = q.state.data?.pages ?? [];
-      const hasActive = pages.some((page) =>
-        page.rows.some((r) => r.status === "pending" || r.status === "running"),
-      );
-      return hasActive ? 5000 : false;
     },
   });
 }
@@ -157,11 +139,6 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
     queryKey: ["agent-task", agentTaskId],
     queryFn: () => api.get<AgentTaskDetail>(`/agents/tasks/${agentTaskId}`),
     enabled: !!agentTaskId,
-    refetchInterval: (q) => {
-      const data = q.state.data;
-      const isActive = data?.status === "pending" || data?.status === "running";
-      return isActive ? 2000 : false;
-    },
   });
 }
 

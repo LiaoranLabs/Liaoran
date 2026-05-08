@@ -2,20 +2,21 @@ import type { Comment, CommentWithAuthor } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
-export function useComments(
-  taskId: string | null | undefined,
-  options?: { live?: boolean },
-) {
+export function useComments(taskId: string | null | undefined) {
+  // Push-driven: use-ws invalidates ["comments"] on every comment.* event.
+  // Cross-client comment edits/deletes don't broadcast yet — those clients
+  // catch up on window-focus refetch (RQ default).
   return useQuery({
     queryKey: ["comments", { taskId }],
     queryFn: () => api.get<CommentWithAuthor[]>(`/comments?taskId=${taskId}`),
     enabled: !!taskId,
-    refetchInterval: options?.live ? 1000 : false,
   });
 }
 
 export function useCreateComment() {
-  const queryClient = useQueryClient();
+  // Cache update flows through the WS comment.created broadcast — write-
+  // through in use-ws.ts prepends the new comment to the cached list.
+  // No onSuccess invalidate (it would just trigger a redundant GET).
   return useMutation({
     mutationFn: ({
       taskId,
@@ -30,7 +31,6 @@ export function useCreateComment() {
         text,
         ...(agentTaskId ? { agentTaskId } : {}),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["comments"] }),
   });
 }
 

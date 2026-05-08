@@ -62,16 +62,13 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
   });
 }
 
-export function useTask(
-  taskId: string | null | undefined,
-  options?: { live?: boolean },
-) {
+export function useTask(taskId: string | null | undefined) {
+  // Push-driven: use-ws invalidates ["tasks"] on every task.* and agent.* event.
   const qc = useQueryClient();
   return useQuery({
     queryKey: ["tasks", taskId],
     queryFn: () => api.get<Task>(`/tasks/${taskId}`),
     enabled: !!taskId,
-    refetchInterval: options?.live ? 1000 : false,
     // Seed from any cached list so the dialog renders instantly while a fresh
     // fetch goes out — avoids a spinner flash for tasks the user is looking at.
     placeholderData: () => {
@@ -206,20 +203,13 @@ export interface LiaoranRunRow {
   targetTaskTitle: string | null;
 }
 
-/** Liaoran runs that have been launched against a given user task via Ask AI.
- *  Polls while any are pending/running so the panel reflects live state. */
+// Liaoran runs that have been launched against a given user task via Ask AI.
+// Push-driven via use-ws (["liaoran-runs"] invalidated on task. and agent. events).
 export function useLiaoranRunsForTask(taskId: string | null | undefined) {
   return useQuery({
     queryKey: ["liaoran-runs", taskId],
     queryFn: () => api.get<LiaoranRunRow[]>(`/tasks/${taskId}/liaoran-runs`),
     enabled: !!taskId,
-    refetchInterval: (q) => {
-      const rows = q.state.data;
-      const hasActive = Array.isArray(rows)
-        ? rows.some((r) => r.status === "pending" || r.status === "running")
-        : false;
-      return hasActive ? 2000 : false;
-    },
   });
 }
 

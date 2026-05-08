@@ -21,22 +21,41 @@ export function useWsSubscription(callback: WsSubscriber) {
   }, [callback]);
 }
 
-// Filter pages query under ["tasks-query"] (server-side facet/filter
-// results) and the To-review badge under ["liaoran"]. Both depend on
-// task/agent state, so any task or agent event must invalidate them
-// alongside ["tasks"] — otherwise filter counts stay stale until the
-// next user-driven refetch.
+// Push-driven invalidation: every server-emitted event maps to the React
+// Query keys that depend on it. Hook polling is replaced by listening here.
+//
+//  - ["tasks-query"]: server-side facet/filter results.
+//  - ["liaoran"]: To-review badge + inbox/runs panels.
+//  - ["liaoran-runs"]: per-task Liaoran runs panel (key shape ["liaoran-runs", taskId]).
+//  - ["agent-task"]: single-agent-task detail (singular key).
+//  - ["review"]: review dashboard's last-run query.
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
-  ["task.", ["tasks", "tasks-query", "liaoran"]],
+  ["task.", ["tasks", "tasks-query", "liaoran", "liaoran-runs"]],
   ["project.", ["projects"]],
   ["comment.", ["comments"]],
-  ["agent.", ["tasks", "tasks-query", "agent-tasks", "liaoran"]],
+  [
+    "agent.",
+    [
+      "tasks",
+      "tasks-query",
+      "agent-tasks",
+      "agent-task",
+      "liaoran",
+      "liaoran-runs",
+      "review",
+    ],
+  ],
 ];
 
-function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryClient>) {
+function invalidateByType(
+  type: string,
+  queryClient: ReturnType<typeof useQueryClient>,
+  handled: ReadonlySet<string>,
+) {
   for (const [prefix, keys] of TYPE_PREFIX_TO_QUERY_KEYS) {
     if (type.startsWith(prefix)) {
       for (const key of keys) {
+        if (handled.has(key)) continue;
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       return;
@@ -44,10 +63,15 @@ function invalidateByType(type: string, queryClient: ReturnType<typeof useQueryC
   }
 }
 
+/** Apply a server event to the query cache and return the set of root
+ *  query keys that were fully written through. Those keys don't need a
+ *  follow-up invalidation — the cache is already correct. */
 export function applyRealtimeCacheUpdate(
   msg: WsServerMessage,
   queryClient: QueryClient,
-) {
+): Set<string> {
+  const handled = new Set<string>();
+
   if (msg.type === "task.updated") {
     const patch = msg.task;
     queryClient.setQueryData<Task>(["tasks", patch.id], (old) =>
@@ -59,7 +83,8 @@ export function applyRealtimeCacheUpdate(
         task.id === patch.id ? { ...task, ...patch } : task,
       );
     });
-    return;
+    handled.add("tasks");
+    return handled;
   }
 
   if (msg.type === "comment.created") {
@@ -67,6 +92,7 @@ export function applyRealtimeCacheUpdate(
       ...msg.comment,
       author: "author" in msg.comment ? msg.comment.author : null,
     } as CommentWithAuthor;
+    // Server returns comments ascending by createdAt — append to match.
     queryClient.setQueryData<CommentWithAuthor[]>(
       ["comments", { taskId: comment.taskId }],
       (old) => {
@@ -74,10 +100,13 @@ export function applyRealtimeCacheUpdate(
         const exists = old.some((item) => item.id === comment.id);
         return exists
           ? old.map((item) => (item.id === comment.id ? comment : item))
-          : [comment, ...old];
+          : [...old, comment];
       },
     );
+    handled.add("comments");
   }
+
+  return handled;
 }
 
 /** AppShell listens for this event and navigates to /settings. Lets toast
@@ -118,11 +147,11 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybeToastAgentFailure(msg);
-  applyRealtimeCacheUpdate(msg, queryClient);
+  const handled = applyRealtimeCacheUpdate(msg, queryClient);
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
   }
-  invalidateByType(msg.type, queryClient);
+  invalidateByType(msg.type, queryClient, handled);
 }
 
 export function useWsConnection() {

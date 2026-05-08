@@ -169,7 +169,7 @@ function TaskDetailBody({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { data: task, isLoading } = useTask(taskId, { live: true });
+  const { data: task, isLoading } = useTask(taskId);
   const update = useUpdateTask();
 
   if (isLoading || !task) {
@@ -708,7 +708,7 @@ function DateField({
 
 function TaskCommentsThread({ taskId }: { taskId: string }) {
   const { t } = useI18n();
-  const { data: comments = [] } = useComments(taskId, { live: true });
+  const { data: comments = [] } = useComments(taskId);
   const create = useCreateComment();
   const del = useDeleteComment();
   const [text, setText] = useState("");
