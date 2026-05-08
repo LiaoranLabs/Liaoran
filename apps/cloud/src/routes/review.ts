@@ -18,13 +18,13 @@ const NO_LIAORAN_MESSAGE =
 
 // Mounted at /api/review.
 // apps/web hits:
-//   POST /review/run        → enqueue + dispatch a gtd-review run
+//   POST /review/process    → enqueue + dispatch a gtd-review run
 //   GET  /review/last-clarify → latest gtd-review Clarify summary or null
 //
 // Single-flight semantics from apps/server are preserved: if a
 // pending/running task already exists for the Liaoran agent, we
 // return 409 with the in-flight id.
-reviewRouter.post("/run", (c) =>
+reviewRouter.post("/process", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agents = await agentService.listAgents(db, { persona: "liaoran" });
     const liaoran = agents[0];

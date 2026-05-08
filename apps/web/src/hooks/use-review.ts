@@ -18,7 +18,7 @@ interface StartReviewRunResponse {
 export function useStartReviewRun() {
   const qc = useQueryClient();
   return useMutation<StartReviewRunResponse, Error, void>({
-    mutationFn: () => api.post<StartReviewRunResponse>("/review/run", {}),
+    mutationFn: () => api.post<StartReviewRunResponse>("/review/process", {}),
     onSuccess: () => {
       // The dashboard reads the user row (lastReviewedAt) and the
       // last-run row to flip into the running state.
