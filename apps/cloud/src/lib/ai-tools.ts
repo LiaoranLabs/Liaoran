@@ -12,7 +12,7 @@
  * picking them in the agent dialog did nothing. Removed.
  */
 
-export type ToolCategory = "files" | "search" | "gtd";
+export type ToolCategory = "files" | "gtd";
 
 export interface ToolInfo {
   name: string;
@@ -51,19 +51,19 @@ const TOOLS: ToolInfo[] = [
     name: "list",
     description: "List the files in a directory.",
     isReadOnly: true,
-    category: "search",
+    category: "files",
   },
   {
     name: "find",
     description: "Find files matching a glob pattern.",
     isReadOnly: true,
-    category: "search",
+    category: "files",
   },
   {
     name: "grep",
     description: "Search file contents (regex or literal).",
     isReadOnly: true,
-    category: "search",
+    category: "files",
   },
   // --- GTD ---
   {

@@ -17,10 +17,10 @@ export interface AgentSummary {
 }
 
 // Mirrors the cloud-side ToolCategory in apps/cloud/src/lib/ai-tools.ts.
-// Other categories the apps/server registry used (memory, web, agent,
-// code, browser, shell) aren't implemented in cloud — keeping them
-// here would just make the picker promise things that don't exist.
-export type ToolCategory = "files" | "search" | "gtd";
+// Other categories the apps/server registry used (memory, web, search,
+// agent, code, browser, shell) aren't implemented in cloud — keeping
+// them here would just make the picker promise things that don't exist.
+export type ToolCategory = "files" | "gtd";
 
 export interface ToolInfo {
   name: string;

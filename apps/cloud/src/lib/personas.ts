@@ -24,15 +24,13 @@ export interface Persona {
   model?: string;
 }
 
-// Cloud only ships three tool categories today (gtd + files + search).
-// Helpers below name common combinations; the dropped helpers
-// (memory, web, agent/skills, browser, code) had no implementation
-// behind them — keeping them around just made the picker lie.
+// Cloud only ships two tool categories today (gtd + files). Helpers
+// below name common combinations; the dropped helpers (memory, web,
+// agent/skills, browser, code, search) had no implementation behind
+// them — keeping them around just made the picker lie.
 const baseline = () => getToolNamesByCategory("gtd");
-const coding = () => getToolNamesByCategory("files", "search");
-const readOnlyCode = () =>
-  getReadOnlyToolNamesByCategory("files", "search");
-const research = () => getToolNamesByCategory("search");
+const coding = () => getToolNamesByCategory("files");
+const readOnlyCode = () => getReadOnlyToolNamesByCategory("files");
 
 const dedupe = (...lists: string[][]): string[] =>
   Array.from(new Set(lists.flat()));
@@ -112,7 +110,7 @@ heuristics one at a time, mutating via task_update:
 Save durable patterns to memory (memory_write) so future runs feel
 like a continuing conversation. Default tone: short, calm, practical.
 No filler. No emojis.`,
-    tools: dedupe(baseline(), research()),
+    tools: baseline(),
   },
   "full-stack-developer": {
     persona: "Full-Stack Developer",

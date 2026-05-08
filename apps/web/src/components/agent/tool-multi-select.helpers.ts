@@ -11,12 +11,11 @@ export interface ToolGroup {
 const CATEGORY_LABELS: Record<ToolCategory, string> = {
   gtd: "GTD Tools",
   files: "File Operations",
-  search: "Search & Browse",
 };
 
-// GTD first — the team-of-one essentials. File/search after for
+// GTD first — the team-of-one essentials. Files after for
 // code-touching agents.
-const CATEGORY_ORDER: ToolCategory[] = ["gtd", "files", "search"];
+const CATEGORY_ORDER: ToolCategory[] = ["gtd", "files"];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
   const normalizedQuery = query.trim().toLowerCase();
