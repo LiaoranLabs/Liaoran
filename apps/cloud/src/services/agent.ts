@@ -267,6 +267,7 @@ export async function listTasksForAgent(
       id: schema.agentTasks.id,
       agentId: schema.agentTasks.agentId,
       taskId: schema.agentTasks.taskId,
+      kind: schema.agentTasks.kind,
       triggerCommentId: schema.agentTasks.triggerCommentId,
       status: schema.agentTasks.status,
       summary: schema.agentTasks.summary,

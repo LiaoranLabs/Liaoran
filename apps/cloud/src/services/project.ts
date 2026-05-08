@@ -94,7 +94,11 @@ export interface CreateProjectInput {
   name: string;
   description?: string | null;
   backgroundUrl?: string | null;
-  workspacePath: string;
+  /**
+   * R2 prefix the agent's Workspace will read/write to. Auto-derived as
+   * `liaoran-projects/<projectId>` when omitted.
+   */
+  workspacePath?: string;
   status?: string;
   supportNotes?: string | null;
   isSequential?: boolean;
@@ -178,12 +182,13 @@ export async function createProject(
       .where(eq(schema.projects.id, project.id));
   }
 
-  // Workspace row. The cloud-first model stores `path` as an opaque
-  // text identifier (git remote URL, R2 prefix, etc.) — no FS mkdir.
+  // Workspace row. `path` is the R2 prefix the agent's Workspace binds
+  // to at run time. Auto-derive `liaoran-projects/<projectId>` when the
+  // caller didn't supply one — keeps the cloud create flow zero-config.
   await db.insert(schema.projectWorkspaces).values({
     projectId: project.id,
     name: "default",
-    path: input.workspacePath,
+    path: input.workspacePath ?? `liaoran-projects/${project.id}`,
     isDefault: 1,
   });
 

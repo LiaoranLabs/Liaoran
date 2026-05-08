@@ -7,15 +7,16 @@ import {
   Filter,
   Folder,
   FolderKanban,
-  FolderOpen,
   Inbox,
+  Loader2,
   Map,
+  MessageSquare,
   Plus,
   Repeat,
   Search,
   Settings,
-  Star,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
@@ -27,15 +28,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useAgents } from "@/hooks/use-agents";
+import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
-import {
-  useOpenWorkspaceDir,
-  useProjectWorkspaces,
-} from "@/hooks/use-workspaces";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -85,37 +82,6 @@ function ProjectSections({ projectId }: { projectId: string }) {
           <Columns3 className="h-3.5 w-3.5" />
           <span className="flex-1 truncate">{section.title}</span>
         </Link>
-      ))}
-    </div>
-  );
-}
-
-function ProjectWorkspaces({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
-  const { data: workspaces = [] } = useProjectWorkspaces(projectId);
-  const openDir = useOpenWorkspaceDir(projectId);
-
-  if (workspaces.length === 0) return null;
-
-  return (
-    <div>
-      <div className="px-2 pt-1 pb-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground/70">
-        {t("sidebar.workspaces")}
-      </div>
-      {workspaces.map((ws) => (
-        <button
-          key={ws.id}
-          type="button"
-          onClick={() => openDir.mutate(ws.id)}
-          title={ws.path}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span className="flex-1 truncate">{ws.name}</span>
-          {ws.isDefault === 1 && (
-            <Star className="h-2.5 w-2.5 shrink-0 text-muted-foreground/70" />
-          )}
-        </button>
       ))}
     </div>
   );
@@ -187,9 +153,65 @@ function ProjectItem({
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
           <ProjectSections projectId={project.id} />
-          <ProjectWorkspaces projectId={project.id} />
         </div>
       )}
+    </div>
+  );
+}
+
+function AgentRow({
+  agent,
+  active,
+}: {
+  agent: { id: string; name: string; botConfig: { persona?: string } | null };
+  active: boolean;
+}) {
+  const { t } = useI18n();
+  const startChat = useStartAgentChat();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  function handleChat(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (startChat.isPending) return;
+    startChat.mutate(agent.id, {
+      onSuccess: ({ agentTaskId }) => openAgentTerminal(agentTaskId),
+      onError: (err) =>
+        toast.error(err instanceof Error ? err.message : String(err)),
+    });
+  }
+
+  return (
+    <div
+      className={cn(
+        "group flex items-center gap-2 rounded-md pr-1 transition-colors hover:bg-accent/40",
+        active && "bg-accent/40",
+      )}
+    >
+      <Link
+        to={`/agent/${agent.id}`}
+        title={agent.botConfig?.persona ?? agent.name}
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-sm font-medium text-muted-foreground hover:text-foreground",
+          active && "text-foreground",
+        )}
+      >
+        <Bot className="h-4 w-4 shrink-0" />
+        <span className="flex-1 truncate">{agent.name}</span>
+      </Link>
+      <button
+        type="button"
+        onClick={handleChat}
+        disabled={startChat.isPending}
+        title={t("sidebar.chatWithAgent").replace("{name}", agent.name)}
+        className="rounded p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-accent/60 hover:text-foreground disabled:cursor-wait"
+      >
+        {startChat.isPending ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <MessageSquare className="h-3.5 w-3.5" />
+        )}
+      </button>
     </div>
   );
 }
@@ -448,23 +470,13 @@ export function Sidebar() {
               {agents.length === 0 ? (
                 <p className="px-2 py-1 text-xs text-muted-foreground">—</p>
               ) : (
-                agents.map((agent) => {
-                  const active = pathname === `/agent/${agent.id}`;
-                  return (
-                    <Link
-                      key={agent.id}
-                      to={`/agent/${agent.id}`}
-                      title={agent.botConfig?.persona ?? agent.name}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
-                        active && "bg-accent/40 text-foreground",
-                      )}
-                    >
-                      <Bot className="h-4 w-4 shrink-0" />
-                      <span className="flex-1 truncate">{agent.name}</span>
-                    </Link>
-                  );
-                })
+                agents.map((agent) => (
+                  <AgentRow
+                    key={agent.id}
+                    agent={agent}
+                    active={pathname === `/agent/${agent.id}`}
+                  />
+                ))
               )}
             </div>
           </div>

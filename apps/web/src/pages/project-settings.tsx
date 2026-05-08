@@ -27,11 +27,9 @@ import { useProject, useUpdateProject } from "@/hooks/use-projects";
 import {
   useCreateWorkspace,
   useDeleteWorkspace,
-  useOpenWorkspaceDir,
   useProjectWorkspaces,
   useUpdateWorkspace,
 } from "@/hooks/use-workspaces";
-import { chooseDirectory, hasDesktopDirectoryPicker } from "@/lib/desktop";
 import { useI18n } from "@/lib/i18n";
 
 function SettingsLoading() {
@@ -50,11 +48,8 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
   const createWorkspace = useCreateWorkspace(projectId);
   const updateWorkspace = useUpdateWorkspace(projectId);
   const deleteWorkspace = useDeleteWorkspace(projectId);
-  const openWorkspaceDir = useOpenWorkspaceDir(projectId);
   const [newName, setNewName] = useState("");
   const [newPath, setNewPath] = useState("");
-  const [pickerError, setPickerError] = useState<string | null>(null);
-  const canBrowseForDirectory = hasDesktopDirectoryPicker();
 
   async function handleAdd() {
     if (!newName.trim() || !newPath.trim()) return;
@@ -65,20 +60,6 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
     });
     setNewName("");
     setNewPath("");
-    setPickerError(null);
-  }
-
-  async function handleBrowse() {
-    try {
-      setPickerError(null);
-      const picked = await chooseDirectory({
-        title: t("projectSettings.workspacePickerTitle"),
-        defaultPath: newPath.trim() || undefined,
-      });
-      if (picked) setNewPath(picked);
-    } catch {
-      setPickerError(t("projectSettings.workspacePickerError"));
-    }
   }
 
   return (
@@ -132,14 +113,6 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
               <Button
                 variant="ghost"
                 size="icon-xs"
-                title={t("projectSettings.openWorkspace")}
-                onClick={() => openWorkspaceDir.mutate(ws.id)}
-              >
-                <FolderOpen className="h-3 w-3" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
                 className="text-destructive hover:text-destructive"
                 onClick={() => {
                   if (
@@ -173,13 +146,7 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
               {t("projectSettings.addWorkspace")}
             </h4>
           </div>
-          <div
-            className={
-              canBrowseForDirectory
-                ? "grid gap-3 md:grid-cols-[1fr_2fr_auto_auto]"
-                : "grid gap-3 md:grid-cols-[1fr_2fr_auto]"
-            }
-          >
+          <div className="grid gap-3 md:grid-cols-[1fr_2fr_auto]">
             <Input
               placeholder={t("projectSettings.workspaceNamePlaceholder")}
               value={newName}
@@ -187,21 +154,11 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
               className="h-9"
             />
             <Input
-              placeholder="/Users/you/work/project"
+              placeholder={t("projectSettings.workspacePathPlaceholder")}
               value={newPath}
               onChange={(e) => setNewPath(e.target.value)}
               className="h-9 font-mono text-sm"
             />
-            {canBrowseForDirectory && (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-9"
-                onClick={handleBrowse}
-              >
-                {t("projectSettings.browse")}
-              </Button>
-            )}
             <Button
               type="button"
               className="h-9"
@@ -215,9 +172,9 @@ function WorkspacesSection({ projectId }: { projectId: string }) {
               {t("projectSettings.add")}
             </Button>
           </div>
-          {pickerError && (
-            <p className="mt-1 text-xs text-destructive">{pickerError}</p>
-          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {t("projectSettings.workspacePathHint")}
+          </p>
         </div>
       </CardContent>
     </Card>

@@ -211,6 +211,21 @@ export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
 export const UpdateAppSettingsInput = AppSettingsSchema;
 
+// R2 prefix used as the project workspace location — drives the agent's
+// `Workspace` r2Prefix at run time. Lowercase letters/digits/dashes/dots,
+// slash-separated segments, no leading/trailing slash, no `..`. Read
+// schemas keep `path` loose because legacy rows may hold filesystem paths
+// from before the cloud rebuild — the agent ignores those at run time.
+export const R2WorkspacePrefix = z
+  .string()
+  .min(1)
+  .max(512)
+  .regex(
+    /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/,
+    "must be lowercase letters, digits, dots, dashes, slash-separated",
+  )
+  .refine((v) => !v.split("/").includes(".."), "must not contain ..");
+
 export const ProjectWorkspaceSchema = z.object({
   id: z.string().uuid(),
   projectId: z.string().uuid(),
@@ -223,13 +238,13 @@ export type ProjectWorkspace = z.infer<typeof ProjectWorkspaceSchema>;
 
 export const CreateProjectWorkspaceInput = z.object({
   name: z.string().min(1).max(255),
-  path: z.string().min(1),
+  path: R2WorkspacePrefix,
   isDefault: z.boolean().optional(),
 });
 
 export const UpdateProjectWorkspaceInput = z.object({
   name: z.string().min(1).max(255).optional(),
-  path: z.string().min(1).optional(),
+  path: R2WorkspacePrefix.optional(),
   isDefault: z.boolean().optional(),
 });
 
@@ -302,7 +317,10 @@ export type Action = z.infer<typeof ActionSchema>;
 export const CreateProjectInput = z.object({
   name: z.string().min(1).max(255),
   description: z.string().max(2000).nullable().optional(),
-  workspacePath: z.string().min(1),
+  // Cloud auto-derives `liaoran-projects/<projectId>` when omitted. Legacy
+  // local-first apps/server still expects an absolute filesystem path, so
+  // it validates required at its own route layer.
+  workspacePath: z.string().min(1).optional(),
   status: ProjectStatus.optional(),
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().optional(),

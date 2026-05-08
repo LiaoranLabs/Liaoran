@@ -42,8 +42,15 @@ export interface AgentTaskRow {
   agentId: string;
   agentName?: string | null;
   taskId: string | null;
+  taskTitle?: string | null;
+  kind: string;
   triggerCommentId?: string | null;
-  status: "pending" | "running" | "completed" | "failed";
+  status:
+    | "pending"
+    | "running"
+    | "discussion"
+    | "completed"
+    | "failed";
   summary: string | null;
   error: string | null;
   startedAt: string | null;
@@ -102,6 +109,43 @@ export function useRunAgent() {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+}
+
+// Open a fresh direct-chat session against a specific agent. Server
+// creates a taskless agent_task (kind="agent-chat") and primes the
+// LiaoranTaskAgent DO; the client opens the terminal drawer against
+// the returned agentTaskId, where the user types the first message.
+export function useStartAgentChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentId: string) =>
+      api.post<{ agentTaskId: string; agentId: string; agentName: string }>(
+        `/agents/${agentId}/chats`,
+        {},
+      ),
+    onSuccess: (_data, agentId) => {
+      qc.invalidateQueries({
+        queryKey: ["agent-tasks-by-agent", { agentId }],
+      });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+    },
+  });
+}
+
+// User-triggered end of an agent-chat session. Marks the agent_task
+// completed so the next sidebar click starts a fresh chat row instead
+// of reopening this one.
+export function useEndAgentChat() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentTaskId: string) =>
+      api.post<{ ok: boolean }>(`/agents/tasks/${agentTaskId}/end-chat`, {}),
+    onSuccess: (_data, agentTaskId) => {
+      qc.invalidateQueries({ queryKey: ["agent-task", agentTaskId] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks-by-agent"] });
     },
   });
 }

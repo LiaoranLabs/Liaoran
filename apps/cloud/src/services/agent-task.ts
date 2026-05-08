@@ -731,6 +731,105 @@ export async function getAgentTask(db: Db, id: string) {
 }
 
 /**
+ * Set the summary only if it's currently null. Used to snapshot the
+ * first user message of a chat as its title without overwriting later
+ * summaries (or anything else a non-chat run wrote on completion).
+ */
+export async function setSummaryIfNull(
+  db: Db,
+  id: string,
+  summary: string,
+) {
+  const [updated] = await db
+    .update(schema.agentTasks)
+    .set({ summary })
+    .where(
+      and(
+        eq(schema.agentTasks.id, id),
+        isNull(schema.agentTasks.summary),
+      ),
+    )
+    .returning();
+  return updated ?? null;
+}
+
+/**
+ * Park an agent-chat row in the between-turns state. Used by
+ * LiaoranTaskAgent.onChatResponse after each chat turn finishes — the
+ * agent has replied and the conversation is in flight, just not
+ * actively inferring. "discussion" is a chat-specific status; non-chat
+ * kinds use completed/failed as their terminal states.
+ */
+export async function markAgentTaskDiscussing(db: Db, id: string) {
+  const [updated] = await db
+    .update(schema.agentTasks)
+    .set({ status: "discussion" })
+    .where(eq(schema.agentTasks.id, id))
+    .returning();
+  return updated ?? null;
+}
+
+/**
+ * Flip a possibly-completed agent_task back to running for a fresh
+ * turn. Called from LiaoranTaskAgent.beforeTurn so a row can't lie
+ * "completed" while the agent is actually mid-inference — important
+ * when the user types a follow-up into a finished run (chat-again),
+ * which lands on the same DO without going through any other status-
+ * changing path. Clears completed_at and the prior summary/error so
+ * the UI doesn't keep rendering stale "stopped"/"completed" badges
+ * for a run that's now active again.
+ */
+export async function markAgentTaskRunning(db: Db, id: string) {
+  const [row] = await db
+    .select({
+      id: schema.agentTasks.id,
+      startedAt: schema.agentTasks.startedAt,
+    })
+    .from(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, id))
+    .limit(1);
+  if (!row) return null;
+
+  const now = sqliteNow();
+  const [updated] = await db
+    .update(schema.agentTasks)
+    .set({
+      status: "running",
+      startedAt: row.startedAt ?? now,
+      completedAt: null,
+      error: null,
+    })
+    .where(eq(schema.agentTasks.id, id))
+    .returning();
+  return updated ?? null;
+}
+
+/**
+ * Find the most-recent open agent-chat row for an agent, or null. A
+ * chat is "open" while `completed_at` is still null. Unlike other
+ * kinds, agent-chat runs are NOT auto-completed at turn end (see
+ * LiaoranTaskAgent.onChatResponse) — the row stays running until the
+ * user explicitly ends the chat, which calls completeAgentTask.
+ * Used by `POST /agents/:id/chats` to reuse an existing conversation
+ * instead of piling up new rows on every sidebar click.
+ */
+export async function findOpenChatForAgent(db: Db, agentId: string) {
+  const [row] = await db
+    .select()
+    .from(schema.agentTasks)
+    .where(
+      and(
+        eq(schema.agentTasks.agentId, agentId),
+        eq(schema.agentTasks.kind, "agent-chat"),
+        isNull(schema.agentTasks.completedAt),
+      ),
+    )
+    .orderBy(desc(schema.agentTasks.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
  * Atomically claim the oldest pending agent_task. Per-user DB means
  * the user owns everything in this DB; no cross-tenant race.
  */

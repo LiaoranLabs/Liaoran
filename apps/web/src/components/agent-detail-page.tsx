@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   ExternalLink,
   Loader2,
+  LogOut,
+  MessageCircle,
   Pencil,
   XCircle,
 } from "lucide-react";
@@ -16,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   useAgent,
+  useEndAgentChat,
   useInfiniteAgentTasksByAgent,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
@@ -25,8 +28,37 @@ import { useUiStore } from "@/stores/ui";
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
   if (status === "pending") return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
+  if (status === "discussion") return <MessageCircle className="h-3.5 w-3.5 text-sky-400" />;
   if (status === "completed") return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
   return <XCircle className="h-3.5 w-3.5 text-destructive" />;
+}
+
+function EndChatButton({ agentTaskId }: { agentTaskId: string }) {
+  const { t } = useI18n();
+  const endChat = useEndAgentChat();
+
+  function handleClick() {
+    if (!window.confirm(t("terminal.endChatConfirm"))) return;
+    endChat.mutate(agentTaskId);
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-8 shrink-0 gap-1.5 text-xs"
+      onClick={handleClick}
+      disabled={endChat.isPending}
+    >
+      {endChat.isPending ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <LogOut className="h-3.5 w-3.5" />
+      )}
+      {t("terminal.endChat")}
+    </Button>
+  );
 }
 
 function formatTime(value: string | null) {
@@ -238,6 +270,10 @@ export function AgentDetailPage() {
                   )}
                 </span>
               )}
+              {selectedRun?.kind === "agent-chat" &&
+                !selectedRun.completedAt && (
+                  <EndChatButton agentTaskId={selectedRun.id} />
+                )}
               {selectedRun?.taskId && (
                 <Button
                   type="button"

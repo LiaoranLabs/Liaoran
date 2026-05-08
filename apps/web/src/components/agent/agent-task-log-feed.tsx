@@ -486,8 +486,13 @@ export function AgentTaskLogFeed({
                 size="sm"
                 className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
                 onClick={() => {
+                  // stopChat() aborts the WS stream client-side; the
+                  // mutation flips the DB row off "running" so the
+                  // status badge stops lying. The /stop route handles
+                  // taskless runs (chats) — drop the previous taskId
+                  // guard which silently no-op'd this for agent-chat.
                   stopChat();
-                  if (taskId) stop.mutate({ agentTaskId, taskId });
+                  stop.mutate({ agentTaskId, taskId: taskId ?? null });
                 }}
                 disabled={stop.isPending}
               >

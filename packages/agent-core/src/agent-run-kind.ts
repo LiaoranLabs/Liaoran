@@ -71,6 +71,26 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
         "Do not change the task status.",
       ]),
   },
+  // Direct chat with an agent from the sidebar — taskless, no GTD task
+  // backing it. The user types into the agent_task chat surface and the
+  // agent replies conversationally; project context flows through the
+  // GTD tools (projects_list / tasks_list) the agent can call itself.
+  "agent-chat": {
+    clarify: false,
+    taskless: true,
+    defaultTitle: "Direct chat",
+    buildModeInstruction: () =>
+      "**Mode:** Direct chat — the user opened a free-form conversation with you from the agent sidebar. There is no backing task. Respond conversationally; if the user asks you to act on tasks or projects, use the GTD tools (`tasks_list`, `task_view`, `task_update`, etc.) directly. Don't invent a parent task.",
+    buildResumePrompt: (taskPrompt) =>
+      join([
+        "You are continuing a previous direct chat session.",
+        "Your prior conversation has been restored.",
+        "",
+        taskPrompt,
+        "",
+        "Pick up the conversation from the latest user message.",
+      ]),
+  },
   "gtd-task-triage": {
     clarify: true,
     taskless: false,

@@ -21,6 +21,7 @@ import { type D1ManagerEnv, getD1Manager } from "../lib/d1-manager";
 import { getUserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import type { UserRoom } from "../user-room";
 
@@ -66,6 +67,17 @@ function fallbackModel(env: LiaoranTaskAgentEnv): LanguageModel {
   return createWorkersAI({ binding: env.AI }).chat(
     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   );
+}
+
+// Mirror of @liaoran/shared's R2WorkspacePrefix regex. Legacy workspace
+// rows from the local-first era hold filesystem paths (e.g. `/Users/...`)
+// that would corrupt R2 keys if used as a prefix verbatim — gate them.
+const R2_PREFIX_RE = /^[a-z0-9][a-z0-9._-]*(\/[a-z0-9._-]+)*$/;
+
+function isSafeR2Prefix(path: string): boolean {
+  if (path.length === 0 || path.length > 512) return false;
+  if (!R2_PREFIX_RE.test(path)) return false;
+  return !path.split("/").includes("..");
 }
 
 function extractAssistantText(message: UIMessage): string {
@@ -126,18 +138,50 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
         meta && typeof meta === "object"
           ? (meta as Record<string, unknown>)
           : {};
-      if (typeof existing.createdAt === "string") {
-        return originalAppend(message, parentId);
+      const stamped =
+        typeof existing.createdAt === "string"
+          ? message
+          : {
+              ...message,
+              metadata: { ...existing, createdAt: new Date().toISOString() },
+            };
+
+      // Fire-and-forget: snapshot the first user message of an
+      // agent-chat as the run's summary so the recent-runs list shows
+      // a recognizable title (instead of a UUID prefix). setSummaryIfNull
+      // is idempotent, so retries / later turns don't clobber it.
+      if (stamped.role === "user") {
+        void this.captureChatTitle(stamped).catch((err: unknown) => {
+          console.warn("[LiaoranTaskAgent] captureChatTitle failed", err);
+        });
       }
-      return originalAppend(
-        {
-          ...message,
-          metadata: { ...existing, createdAt: new Date().toISOString() },
-        },
-        parentId,
-      );
+
+      return originalAppend(stamped, parentId);
     };
     return session;
+  }
+
+  /**
+   * If this DO is running an agent-chat, set the agent_task summary to
+   * the first user message text (truncated). No-op for non-chat kinds
+   * and after a summary has been set once.
+   */
+  private async captureChatTitle(message: UIMessage) {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta || meta.kind !== "agent-chat") return;
+
+    const text = message.parts
+      .flatMap((p) => (p.type === "text" ? [p.text] : []))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!text) return;
+
+    const title = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
+
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    await agentTaskService.setSummaryIfNull(db, meta.agentTaskId, title);
   }
 
   /**
@@ -161,6 +205,21 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     const d1 = getD1Manager(this.env);
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
 
+    // Recall path: if the user typed a follow-up into a previously
+    // finished run (chat-again on a completed agent_task, or a stopped
+    // run resuming), the DB row is still "completed"/"failed" with a
+    // stale completed_at + error. Flip it back to running before the
+    // turn so status badges, list filters, and other consumers see the
+    // run as live again. agent.started broadcast prompts the WS-driven
+    // cache invalidation to refetch.
+    await agentTaskService.markAgentTaskRunning(db, meta.agentTaskId);
+    await broadcastToUser(this.env.UserRoom, meta.userId, {
+      type: "agent.started",
+      agentId: meta.agentId,
+      agentTaskId: meta.agentTaskId,
+      taskId: meta.taskId,
+    });
+
     const model = await resolveModel(meta.provider, meta.model, db, this.env);
 
     // Bind to the project's shared R2 prefix when this run is attached
@@ -168,12 +227,26 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     // the same workspace. Last-writer-wins (no locking, no per-run fork).
     // The default class-field workspace (per-task scratch) stays in place
     // for project-less runs (gtd-inbox, gtd-review, ad-hoc).
+    //
+    // Prefix source of truth: project_workspaces.path on the project's
+    // default row. Legacy rows (and pre-rebuild filesystem paths like
+    // `/Users/...`) won't pass `isSafeR2Prefix`, so we silently fall
+    // back to the implicit `liaoran-projects/<projectId>` rather than
+    // crashing R2 with an invalid key.
     let workspacePrefix = `liaoran-task-agent/${this.name}`;
     if (meta.taskId) {
       const task = await taskService.getTask(db, meta.taskId);
       const projectId = task?.projectId ?? null;
       if (projectId) {
-        workspacePrefix = `liaoran-projects/${projectId}`;
+        const ws = await projectWorkspaceService.getDefaultWorkspace(
+          db,
+          projectId,
+        );
+        const candidate = ws?.path ?? null;
+        workspacePrefix =
+          candidate && isSafeR2Prefix(candidate)
+            ? candidate
+            : `liaoran-projects/${projectId}`;
         this.workspace = new Workspace({
           sql: this.ctx.storage.sql,
           r2: this.env.liaoran_artifacts,
@@ -258,6 +331,25 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
   }
 
   /**
+   * Sidebar "chat with agent" entry point. Same as startTask but with
+   * no brief — the user's first WebSocket message becomes turn 1.
+   * Stores the meta blob so beforeTurn can resolve provider/model/system
+   * prompt when that first turn fires.
+   */
+  async startChat(
+    input: Omit<TaskMeta, "startedAt" | "brief">,
+  ): Promise<{ accepted: true }> {
+    const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
+    await this.ctx.storage.put(META_KEY, meta);
+    console.log("[LiaoranTaskAgent] startChat", {
+      agentTaskId: meta.agentTaskId,
+      kind: meta.kind,
+      agentId: meta.agentId,
+    });
+    return { accepted: true };
+  }
+
+  /**
    * Mark the agent_task row done (or failed) once the turn finishes.
    * The agent_task is the durable outcome record; the Think session
    * holds the live message tree for the terminal UI.
@@ -298,6 +390,29 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
     }
 
     const summary = extractAssistantText(result.message);
+
+    // For agent-chat runs, a turn ending isn't the chat ending — the
+    // agent has replied and the conversation is in flight. Park the
+    // row in `discussion` so the badge reflects that state (instead
+    // of keeping a stale "running") and so the chat lifecycle stays
+    // clear: pending → running ↔ discussion (cycle per turn) →
+    // completed (only when user ends the chat). Don't set
+    // completed_at — findOpenChatForAgent gates on it, and the chat
+    // is still open.
+    if (meta.kind === "agent-chat") {
+      await agentTaskService.markAgentTaskDiscussing(db, meta.agentTaskId);
+      console.log("[LiaoranTaskAgent] chat turn finished", {
+        agentTaskId: meta.agentTaskId,
+        summaryLen: summary.length,
+      });
+      await broadcastToUser(this.env.UserRoom, meta.userId, {
+        type: "agent.discussion",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+      });
+      return;
+    }
+
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
       summary: summary || undefined,
     });

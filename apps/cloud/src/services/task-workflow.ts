@@ -35,6 +35,7 @@ export type WorkflowTaskStatus =
 export type WorkflowAgentTaskStatus =
   | "pending"
   | "running"
+  | "discussion"
   | "completed"
   | "failed";
 
@@ -304,6 +305,12 @@ export type QueueAgentTaskResult =
 
 export type ClarifyKind = "gtd-inbox" | "gtd-task-triage" | "gtd-review";
 
+// Direct chat sessions (kind="agent-chat") are long-lived conversations
+// that cycle pending→running→completed across many turns. They must NOT
+// count as "the agent is busy" in workflow gates — otherwise an open
+// chat would block /ask-ai and other dispatches with 409s. Filter them
+// out at the source so every caller of these helpers sees the same
+// agent-busy semantics.
 export async function listActiveTasksForTask(
   db: Db,
   taskId: string,
@@ -320,6 +327,7 @@ export async function listActiveTasksForTask(
       and(
         eq(schema.agentTasks.taskId, taskId),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
+        ne(schema.agentTasks.kind, "agent-chat"),
       ),
     );
 }
@@ -340,6 +348,7 @@ export async function listActiveTasksForAgent(
       and(
         eq(schema.agentTasks.agentId, agentId),
         inArray(schema.agentTasks.status, ACTIVE_TASK_STATUSES),
+        ne(schema.agentTasks.kind, "agent-chat"),
       ),
     );
 }

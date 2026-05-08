@@ -1,6 +1,8 @@
 import { zValidator } from "@hono/zod-validator";
 import { CreateAgentInput, UpdateAgentInput } from "@liaoran/shared";
+import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
@@ -8,7 +10,9 @@ import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 
-type AgentsEnv = RouteEnv;
+type AgentsEnv = RouteEnv & {
+  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
+};
 
 export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
 
@@ -178,15 +182,120 @@ agentsRouter.delete("/:id", (c) =>
 // rewritten in a follow-up. /tasks/:id/stop and /tasks/:id/transcript
 // remain as DB/R2-only operations.
 
+// Open a direct-chat session with this agent. If the agent already has
+// an open agent-chat (anything except status="failed", which is what
+// /tasks/:agentTaskId/stop sets when the user explicitly ends the
+// chat), reuse it — sidebar clicks should resume the live conversation,
+// not pile up new rows. Otherwise create a fresh agent_task of kind
+// "agent-chat" and prime the per-task LiaoranTaskAgent DO with the
+// agent's provider/model/system prompt. The DO's startChat skips the
+// auto-saveMessages, so turn 1 only fires once the user types into the
+// chat composer.
+agentsRouter.post("/:agentId/chats", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentId = c.req.param("agentId");
+    const agent = await agentService.getAgent(db, agentId);
+    if (!agent) return c.json({ error: "Agent not found" }, 404);
+    if (!agent.botConfig?.provider || !agent.botConfig?.model) {
+      return c.json(
+        {
+          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before starting a chat.`,
+          code: "unbound_agent",
+        },
+        400,
+      );
+    }
+
+    const existing = await agentTaskService.findOpenChatForAgent(db, agentId);
+    if (existing) {
+      return c.json(
+        {
+          agentTaskId: existing.id,
+          agentId,
+          agentName: agent.name,
+          reused: true,
+        },
+        200,
+      );
+    }
+
+    const row = await agentTaskService.createAgentTask(db, {
+      agentId,
+      taskId: null,
+      kind: "agent-chat",
+    });
+    if (!row) return c.json({ error: "Failed to create chat" }, 500);
+    // Chats start in the between-turns state (no agent activity yet,
+    // waiting for the user's first message) rather than the default
+    // "pending" — pending implies queued for execution, which a chat
+    // isn't.
+    await agentTaskService.markAgentTaskDiscussing(db, row.id);
+
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, row.id);
+    await stub.startChat({
+      userId: user.id,
+      agentId,
+      agentTaskId: row.id,
+      taskId: null,
+      kind: "agent-chat",
+      provider: agent.botConfig.provider,
+      model: agent.botConfig.model,
+      systemPrompt: agent.botConfig.systemPrompt ?? undefined,
+    });
+
+    return c.json(
+      { agentTaskId: row.id, agentId, agentName: agent.name, reused: false },
+      201,
+    );
+  }),
+);
+
+// User explicitly ends an agent-chat session. Marks the row completed
+// + completed_at=now() so findOpenChatForAgent stops returning it; the
+// next sidebar click will create a fresh chat row instead of reopening
+// this one. Limited to kind="agent-chat" — non-chat runs use /stop.
+agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const row = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!row) return c.json({ error: "Agent task not found" }, 404);
+    if (row.kind !== "agent-chat") {
+      return c.json(
+        { error: "end-chat is only valid for agent-chat runs" },
+        400,
+      );
+    }
+    if (row.completedAt) return c.json({ ok: true, alreadyClosed: true });
+
+    await agentTaskService.completeAgentTask(db, agentTaskId, {
+      summary: row.summary ?? undefined,
+    });
+    await broadcastToUser(c.env.UserRoom, user.id, {
+      type: "agent.chat-ended",
+      agentId: row.agentId,
+      agentTaskId,
+    });
+    return c.json({ ok: true });
+  }),
+);
+
 // Mark a running (or pending) agent task as failed. Pure DB; no DO call
 // since runs no longer have an in-flight loop to cancel.
+//
+// agent-chat is the exception: "stop" on a chat means "interrupt the
+// agent's current reply" — it does NOT end the conversation. Park the
+// row back in `discussion` so the user can keep typing follow-ups.
+// The chat is closed only via /tasks/:id/end-chat (the explicit "End
+// chat" button), which sets status=completed + completed_at=now.
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
 
-    if (agentTask.taskId) {
+    if (agentTask.kind === "agent-chat") {
+      await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
+    } else if (agentTask.taskId) {
       await abortActiveTasksForTask(db, {
         taskId: agentTask.taskId,
         error: "stopped by user",

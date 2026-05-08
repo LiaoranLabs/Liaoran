@@ -24,7 +24,6 @@ export function useCreateProject() {
   return useMutation({
     mutationFn: (data: {
       name: string;
-      workspacePath: string;
       description?: string | null;
       provider?: string;
       model?: string;
@@ -46,7 +45,6 @@ export function useUpdateProject() {
       description?: string | null;
       backgroundUrl?: string | null;
       pmAgentId?: string | null;
-      workspacePath?: string | null;
       archived?: boolean;
     }) => api.patch<Project>(`/projects/${projectId}`, data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),

@@ -1,12 +1,15 @@
 import {
   CheckCircle2,
   Loader2,
+  LogOut,
+  MessageCircle,
   Terminal,
   XCircle,
 } from "lucide-react";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useAgentTaskDetail } from "@/hooks/use-agents";
+import { useAgentTaskDetail, useEndAgentChat } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";
@@ -23,13 +26,20 @@ function TerminalLoading() {
   );
 }
 
-function statusBadge(status: string | undefined) {
+function statusBadge(status: string | undefined, discussionLabel: string) {
   switch (status) {
     case "running":
       return (
         <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-400">
           <Loader2 className="h-3 w-3 animate-spin" />
           {status}
+        </span>
+      );
+    case "discussion":
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-sky-500/10 px-1.5 py-0.5 text-xs text-sky-400">
+          <MessageCircle className="h-3 w-3" />
+          {discussionLabel}
         </span>
       );
     case "completed":
@@ -83,17 +93,43 @@ export function AgentTerminal() {
 function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const { t } = useI18n();
   const { data: detail } = useAgentTaskDetail(agentTaskId);
+  const endChat = useEndAgentChat();
+  const close = useUiStore((s) => s.closeAgentTerminal);
+  const isOpenChat =
+    detail?.kind === "agent-chat" && !detail?.completedAt;
+
+  function handleEndChat() {
+    if (!window.confirm(t("terminal.endChatConfirm"))) return;
+    endChat.mutate(agentTaskId, { onSuccess: () => close() });
+  }
 
   return (
     <>
-      <SheetHeader className="shrink-0 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
-        <SheetTitle className="flex min-w-0 flex-wrap items-center gap-3 pr-2 text-foreground">
-          <Terminal className="h-4 w-4 text-green-500" />
-          <span className="font-mono text-sm">
+      <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
+        <SheetTitle className="flex min-w-0 flex-1 items-center gap-3 text-foreground">
+          <Terminal className="h-4 w-4 shrink-0 text-green-500" />
+          <span className="truncate font-mono text-sm">
             {detail?.agentName ?? t("terminal.title")}
           </span>
-          {statusBadge(detail?.status)}
+          {statusBadge(detail?.status, t("terminal.discussion"))}
         </SheetTitle>
+        {isOpenChat && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 gap-1 text-xs"
+            onClick={handleEndChat}
+            disabled={endChat.isPending}
+          >
+            {endChat.isPending ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <LogOut className="h-3 w-3" />
+            )}
+            {t("terminal.endChat")}
+          </Button>
+        )}
       </SheetHeader>
 
       <Suspense key={agentTaskId} fallback={<TerminalLoading />}>
