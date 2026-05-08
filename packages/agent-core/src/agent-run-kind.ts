@@ -3,7 +3,7 @@
  * agent_task run. Adding a new kind = add a row to KIND_REGISTRY.
  *
  * Each kind defines:
- *  - metadata flags (liaoran, taskless) used by guards in the
+ *  - metadata flags (clarify, taskless) used by guards in the
  *    processor and stale-task recovery.
  *  - defaultTitle, used as the cardTitle when there's no backing
  *    user task.
@@ -17,7 +17,7 @@
  *    actively wrong.
  */
 export interface AgentRunKindDef {
-  liaoran: boolean;
+  clarify: boolean;
   taskless: boolean;
   defaultTitle: string;
   buildModeInstruction: (cardId: string) => string;
@@ -36,7 +36,7 @@ const join = (lines: string[]) => lines.join("\n");
 
 export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
   execution: {
-    liaoran: false,
+    clarify: false,
     taskless: false,
     defaultTitle: "Task execution",
     buildModeInstruction: () =>
@@ -54,7 +54,7 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   chat: {
-    liaoran: false,
+    clarify: false,
     taskless: false,
     defaultTitle: "Chat",
     buildModeInstruction: () =>
@@ -72,7 +72,7 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   "gtd-task-triage": {
-    liaoran: true,
+    clarify: true,
     taskless: false,
     defaultTitle: "Liaoran triage",
     buildModeInstruction: (cardId) =>
@@ -90,7 +90,7 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   "gtd-inbox": {
-    liaoran: true,
+    clarify: true,
     taskless: true,
     defaultTitle: "Process my inbox",
     buildModeInstruction: () =>
@@ -112,7 +112,7 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       `You are running GTD inbox clarification.\n\n**Run ID:** ${params.cardId}\n**Title:** ${params.cardTitle}\n${params.memoriesSection}\n${params.instruction}`,
   },
   "gtd-review": {
-    liaoran: true,
+    clarify: true,
     taskless: true,
     defaultTitle: "Weekly Review",
     buildModeInstruction: () =>
@@ -143,13 +143,13 @@ export function kindDef(kind: string): AgentRunKindDef {
 }
 
 // Convenience helpers (kept exported because call sites read more
-// cleanly with isClarify(kind) than kindDef(kind).liaoran).
+// cleanly with isClarify(kind) than kindDef(kind).clarify).
 export function isClarify(kind: string): boolean {
-  return kindDef(kind).liaoran;
+  return kindDef(kind).clarify;
 }
 export function isTasklessClarify(kind: string): boolean {
   const d = kindDef(kind);
-  return d.liaoran && d.taskless;
+  return d.clarify && d.taskless;
 }
 export function isChatRun(kind: string): boolean {
   return kind === "chat";
