@@ -1,18 +1,24 @@
+import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as clarifyService from "../services/clarify";
 
-export const reviewRouter = new Hono<{ Bindings: RouteEnv }>();
+type ReviewEnv = RouteEnv & {
+  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
+};
+
+export const reviewRouter = new Hono<{ Bindings: ReviewEnv }>();
 
 const NO_LIAORAN_MESSAGE =
   "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";
 
 // Mounted at /api/review.
 // apps/web hits:
-//   POST /review/run        → enqueue a gtd-review run (returns { agentTaskId, ... })
+//   POST /review/run        → enqueue + dispatch a gtd-review run
 //   GET  /review/last-clarify → latest gtd-review Clarify summary or null
 //
 // Single-flight semantics from apps/server are preserved: if a
@@ -48,12 +54,26 @@ reviewRouter.post("/run", (c) =>
       return c.json({ agentTaskId: blocking.id }, 409);
     }
 
-    // Spike: just create the agent_task row. Real run-trigger plumbing
-    // (queueClarify, sandbox spawn, etc.) lands with the run pipeline.
     const created = await agentTaskService.createAgentTask(db, {
       agentId: liaoran.id,
       kind: "gtd-review",
       taskId: null,
+    });
+    if (!created) {
+      return c.json({ error: "createAgentTask: insert returned no row" }, 500);
+    }
+
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, created.id);
+    await stub.startTask({
+      userId: user.id,
+      agentId: liaoran.id,
+      agentTaskId: created.id,
+      taskId: null,
+      kind: "gtd-review",
+      brief: "Run my weekly review now.",
+      provider: liaoran.botConfig.provider,
+      model: liaoran.botConfig.model,
+      systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
     });
 
     await broadcastToUser(c.env.UserRoom, user.id, {
