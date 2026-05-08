@@ -1,6 +1,5 @@
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
-import { adminRouter } from "./routes/admin";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
 import { artifactsRouter } from "./routes/artifacts";
@@ -55,12 +54,11 @@ app.get("/health", (c) =>
 // /agents/* Think mount and the SPA fallback at the bottom must come
 // after all named API routes.
 
-// System surfaces — auth handler, /ws, /api/me/broadcast, /artifacts,
-// /admin. Mounted at "/" because each defines its own absolute path.
+// System surfaces — auth handler, /ws, /api/me/broadcast, /artifacts.
+// Mounted at "/" because each defines its own absolute path.
 app.route("/", authRouter);
 app.route("/", meRouter);
 app.route("/", artifactsRouter);
-app.route("/", adminRouter);
 
 // REST API — every router under /api/<resource>.
 app.route("/api/ai", aiRouter);
