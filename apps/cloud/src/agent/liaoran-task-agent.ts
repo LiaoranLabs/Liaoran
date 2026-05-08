@@ -84,11 +84,15 @@ type AppendMessageFn = (
 ) => Promise<void> | void;
 
 export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
+  // `r2Prefix` defaults to `name` and `name` accepts a thunk, so folding
+  // the prefix into the thunk makes the whole workspace lazy. The class
+  // field initializer must not read `this.name` synchronously — partyserver
+  // throws if the DO is revived without idFromName()/getByName() (e.g. a
+  // stale alarm from a prior dev session).
   override workspace = new Workspace({
     sql: this.ctx.storage.sql,
     r2: this.env.liaoran_artifacts,
-    r2Prefix: `liaoran-task-agent/${this.name}`,
-    name: () => this.name,
+    name: () => `liaoran-task-agent/${this.name}`,
   });
 
   override maxSteps = 50;
