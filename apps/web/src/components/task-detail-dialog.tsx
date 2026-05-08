@@ -196,7 +196,7 @@ function TaskDetailBody({
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
             <DispatchButton task={task} />
-            <TaskAgentRunBadge task={task} />
+            {task.status === "inbox" && <TaskAgentRunBadge task={task} />}
           </div>
         </div>
       </div>

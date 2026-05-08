@@ -138,6 +138,18 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Task not found" }, 404);
+    // Clarify only makes sense on raw inbox captures — once a task has
+    // been triaged out (next/waiting/done/etc) the Clarify step is
+    // already past per GTD.
+    if (task.status !== "inbox") {
+      return c.json(
+        {
+          error: "Clarify is only available on inbox tasks.",
+          code: "not_inbox",
+        },
+        400,
+      );
+    }
 
     const NO_LIAORAN_MESSAGE =
       "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";

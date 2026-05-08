@@ -22,7 +22,7 @@ import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { TaskItem } from "@/components/task-item";
 import { useProjects } from "@/hooks/use-projects";
 import { useStartReviewRun, useLastReviewRun } from "@/hooks/use-review";
-import { useAskAI, useProcessInbox, useTasks } from "@/hooks/use-tasks";
+import { useProcessInbox, useTasks } from "@/hooks/use-tasks";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -506,36 +506,6 @@ function ReviewCompleteState({
   );
 }
 
-function AskLiaoranButton({ taskId }: { taskId: string }) {
-  const { t } = useI18n();
-  const ask = useAskAI();
-  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-
-  return (
-    <Button
-      type="button"
-      size="sm"
-      variant="ghost"
-      disabled={ask.isPending}
-      onClick={(e) => {
-        e.stopPropagation();
-        ask.mutate(taskId, {
-          onSuccess: (result) => {
-            openAgentTerminal(result.agentTaskId);
-          },
-        });
-      }}
-    >
-      {ask.isPending ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
-      ) : (
-        <Sparkles className="h-3 w-3" />
-      )}
-      {t("review.section.stuckWaiting.askLiaoran")}
-    </Button>
-  );
-}
-
 export default function ReviewPage() {
   const { t } = useI18n();
   const { data: tasks = [], isLoading: tasksLoading } = useTasks({
@@ -792,10 +762,7 @@ export default function ReviewPage() {
               count={diagnostics.stuckWaiting.length}
               severity="warn"
             >
-              <TaskRows
-                tasks={diagnostics.stuckWaiting}
-                rightSlot={(task) => <AskLiaoranButton taskId={task.id} />}
-              />
+              <TaskRows tasks={diagnostics.stuckWaiting} />
             </SectionShell>
 
             <SectionShell
