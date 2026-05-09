@@ -204,7 +204,7 @@ function AgentRow({
         onClick={handleChat}
         disabled={startChat.isPending}
         title={t("sidebar.chatWithAgent").replace("{name}", agent.name)}
-        className="rounded p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-accent/60 hover:text-foreground disabled:cursor-wait"
+        className="rounded p-1 text-muted-foreground transition hover:bg-accent/60 hover:text-foreground disabled:cursor-wait"
       >
         {startChat.isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
