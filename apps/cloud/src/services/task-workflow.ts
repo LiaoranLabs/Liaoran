@@ -172,14 +172,15 @@ interface TaskRuleInput {
 }
 
 function validateTaskRuleInput(input: TaskRuleInput): void {
-  const assigneeChanged = input.currentAssigneeId !== input.nextAssigneeId;
+  // Human actors (currentActorIsBot === false) bypass workflow rules
+  // entirely — they can move tasks freely. Bots and unknown actors must
+  // pass every check below.
   const enforceWorkflowRules = input.currentActorIsBot !== false;
+  if (!enforceWorkflowRules) return;
 
-  if (enforceWorkflowRules) {
-    assertAllowedTaskTransition(input.currentStatus, input.nextStatus);
-  }
+  assertAllowedTaskTransition(input.currentStatus, input.nextStatus);
 
-  if (enforceWorkflowRules && input.nextStatus === "in_progress") {
+  if (input.nextStatus === "in_progress") {
     if (!input.nextAssigneeId) {
       throw new Error("Task cannot enter in_progress without an assignee.");
     }
@@ -208,15 +209,11 @@ function validateTaskRuleInput(input: TaskRuleInput): void {
     }
   }
 
-  if (
-    enforceWorkflowRules &&
-    input.nextStatus === "blocked" &&
-    !input.nextBlockerReason?.trim()
-  ) {
+  if (input.nextStatus === "blocked" && !input.nextBlockerReason?.trim()) {
     throw new Error("blockerReason is required when moving a task to blocked.");
   }
 
-  if (enforceWorkflowRules && input.nextStatus === "done") {
+  if (input.nextStatus === "done") {
     const assignedBotCompletingOwnTask =
       input.nextAssigneeIsBot &&
       !!input.currentActorId &&
@@ -231,14 +228,14 @@ function validateTaskRuleInput(input: TaskRuleInput): void {
     }
   }
 
-  if (enforceWorkflowRules && assigneeChanged && input.hasActiveTasksForCard) {
+  const assigneeChanged = input.currentAssigneeId !== input.nextAssigneeId;
+  if (assigneeChanged && input.hasActiveTasksForCard) {
     throw new Error(
       "Cannot change assignee while the task has an active agent task.",
     );
   }
 
   if (
-    enforceWorkflowRules &&
     input.hasActiveTasksForCard &&
     input.nextAssigneeIsBot &&
     input.activeTaskAgentIds.some((agentId) => agentId !== input.nextAssigneeId)
