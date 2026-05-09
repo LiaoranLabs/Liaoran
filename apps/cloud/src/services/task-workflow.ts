@@ -15,8 +15,6 @@ import { parseTaskRelationIds } from "../lib/task-rules";
 
 import type { UserDb as Db } from "../lib/user-db";
 
-const sqliteNow = () => new Date().toISOString();
-
 // ── Inlined from apps/server/src/lib/task-rules.ts ────────
 // task-rules hasn't been ported yet; inlining only the helpers this
 // service touches matches the pattern used in services/agent-task.ts.
@@ -933,7 +931,3 @@ export async function syncParentTaskStatus(
   }
 }
 
-// sqliteNow is exported only for parity with other cloud services that
-// share the helper; not currently used by external callers but kept to
-// match the file-level convention.
-void sqliteNow;

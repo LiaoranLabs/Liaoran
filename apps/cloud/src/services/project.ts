@@ -20,6 +20,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
+import { parseBotConfig } from "./agent";
 
 import type { UserDb as Db } from "../lib/user-db";
 
@@ -27,19 +28,6 @@ const sqliteNow = () => new Date().toISOString();
 
 const toIntFlag = (v: boolean | null | undefined): number | null =>
   v === undefined || v === null ? null : v ? 1 : null;
-
-function parseBotConfig(raw: string | null) {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      return parsed as Record<string, unknown>;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 // ── Error Classes ────────────────────────────────────────
 

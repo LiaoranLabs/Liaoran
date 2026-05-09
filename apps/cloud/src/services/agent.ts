@@ -25,7 +25,9 @@ export interface BotConfig {
   thinkingLevel?: string;
 }
 
-function parseBotConfig(raw: string | null | undefined): BotConfig | null {
+export function parseBotConfig(
+  raw: string | null | undefined,
+): BotConfig | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);

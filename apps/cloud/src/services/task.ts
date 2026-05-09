@@ -16,11 +16,6 @@ import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
 
-// Helper kept for parity with other cloud services; unused here because
-// this port mirrors the server's `new Date().toISOString()` calls verbatim.
-const _sqliteNow = () => new Date().toISOString();
-void _sqliteNow;
-
 export interface CreateTaskParams {
   title: string;
   status?: string;
@@ -660,6 +655,50 @@ export interface UpdateTaskOptions {
   actor?: "human" | "agent";
 }
 
+async function resolveClarifyReviewedAtUpdate(
+  db: Db,
+  id: string,
+  params: UpdateTaskParams,
+  actor: "human" | "agent",
+): Promise<string | null> {
+  if (actor !== "human") return null;
+  const editedFields = Object.keys(params).filter(
+    (k) => params[k as keyof UpdateTaskParams] !== undefined,
+  );
+  if (editedFields.length === 0) return null;
+
+  const [existing] = await db
+    .select({
+      clarifyLastRunId: schema.tasks.clarifyLastRunId,
+      clarifyLastTouchedAt: schema.tasks.clarifyLastTouchedAt,
+      clarifyReviewedAt: schema.tasks.clarifyReviewedAt,
+    })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, id));
+  if (!existing?.clarifyLastRunId) return null;
+  if (
+    existing.clarifyReviewedAt != null &&
+    (existing.clarifyLastTouchedAt ?? "") <= (existing.clarifyReviewedAt ?? "")
+  ) {
+    return null;
+  }
+
+  const [run] = await db
+    .select({ clarifySummary: schema.agentTasks.clarifySummary })
+    .from(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, existing.clarifyLastRunId));
+  const summary = run?.clarifySummary
+    ? (JSON.parse(run.clarifySummary) as {
+        touchedTasks: Array<{ taskId: string; fields: string[] }>;
+      })
+    : null;
+  const touchedFields =
+    summary?.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
+  if (!editedFields.some((f) => touchedFields.includes(f))) return null;
+
+  return new Date().toISOString();
+}
+
 export async function updateTask(
   db: Db,
   id: string,
@@ -725,42 +764,13 @@ export async function updateTask(
 
   // Human edits to Liaoran-touched fields auto-clear clarifyReviewedAt so the
   // Liaoran review banner stays visible until the user explicitly dismisses it.
-  if (actor === "human") {
-    const editedFields = Object.keys(params).filter(
-      (k) => params[k as keyof UpdateTaskParams] !== undefined,
-    );
-    if (editedFields.length > 0) {
-      const [existing] = await db
-        .select({
-          clarifyLastRunId: schema.tasks.clarifyLastRunId,
-          clarifyLastTouchedAt: schema.tasks.clarifyLastTouchedAt,
-          clarifyReviewedAt: schema.tasks.clarifyReviewedAt,
-        })
-        .from(schema.tasks)
-        .where(eq(schema.tasks.id, id));
-      if (
-        existing?.clarifyLastRunId &&
-        (existing.clarifyReviewedAt == null ||
-          (existing.clarifyLastTouchedAt ?? "") >
-            (existing.clarifyReviewedAt ?? ""))
-      ) {
-        const [run] = await db
-          .select({ clarifySummary: schema.agentTasks.clarifySummary })
-          .from(schema.agentTasks)
-          .where(eq(schema.agentTasks.id, existing.clarifyLastRunId));
-        const summary = run?.clarifySummary
-          ? (JSON.parse(run.clarifySummary) as {
-              touchedTasks: Array<{ taskId: string; fields: string[] }>;
-            })
-          : null;
-        const touchedFields =
-          summary?.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
-        if (editedFields.some((f) => touchedFields.includes(f))) {
-          updates.clarifyReviewedAt = new Date().toISOString();
-        }
-      }
-    }
-  }
+  const clarifyReviewedAt = await resolveClarifyReviewedAtUpdate(
+    db,
+    id,
+    params,
+    actor,
+  );
+  if (clarifyReviewedAt) updates.clarifyReviewedAt = clarifyReviewedAt;
 
   const [row] = await db
     .update(schema.tasks)
