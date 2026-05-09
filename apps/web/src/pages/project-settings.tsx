@@ -1,5 +1,4 @@
 import {
-  Archive,
   ArrowLeft,
   FolderCog,
   FolderOpen,
@@ -23,7 +22,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useProject, useUpdateProject } from "@/hooks/use-projects";
+import {
+  useDeleteProject,
+  useProject,
+  useUpdateProject,
+} from "@/hooks/use-projects";
 import {
   useCreateWorkspace,
   useDeleteWorkspace,
@@ -186,6 +189,7 @@ export default function ProjectSettingsPage() {
   const { t } = useI18n();
   const { data: project, isLoading } = useProject(projectId ?? "");
   const updateProject = useUpdateProject();
+  const deleteProject = useDeleteProject();
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -227,11 +231,6 @@ export default function ProjectSettingsPage() {
             </div>
           </div>
         </div>
-        {project.archivedAt && (
-          <Badge variant="outline" className="text-amber-400">
-            {t("projectSettings.archived")}
-          </Badge>
-        )}
       </div>
 
       <Card>
@@ -292,59 +291,40 @@ export default function ProjectSettingsPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {project.archivedAt ? (
-            <div className="flex items-center justify-between rounded-lg border border-border p-4">
-              <div>
-                <p className="text-sm font-medium">
-                  {t("projectSettings.unarchiveProject")}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t("projectSettings.unarchiveDescription")}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  updateProject.mutate({ projectId, archived: false })
-                }
-              >
-                <Archive className="h-4 w-4" />
-                {t("projectSettings.unarchive")}
-              </Button>
+          <div className="flex items-center justify-between rounded-lg border border-border p-4">
+            <div>
+              <p className="text-sm font-medium">
+                {t("projectSettings.deleteProject")}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t("projectSettings.deleteDescription")}
+              </p>
             </div>
-          ) : (
-            <div className="flex items-center justify-between rounded-lg border border-border p-4">
-              <div>
-                <p className="text-sm font-medium">
-                  {t("projectSettings.archiveProject")}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {t("projectSettings.archiveDescription")}
-                </p>
-              </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      t("projectSettings.archiveProjectConfirm").replace(
-                        "{name}",
-                        project.name,
-                      ),
-                    )
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleteProject.isPending}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    t("projectSettings.deleteProjectConfirm").replace(
+                      "{name}",
+                      project.name,
+                    ),
                   )
-                    return;
-                  updateProject.mutate({ projectId, archived: true });
-                  navigate("/projects");
-                }}
-              >
-                <Archive className="h-4 w-4" />
-                {t("projectSettings.archiveProjectAction")}
-              </Button>
-            </div>
-          )}
+                )
+                  return;
+                deleteProject.mutate(projectId, {
+                  onSuccess: () => navigate("/projects"),
+                });
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deleteProject.isPending
+                ? t("common.deleting")
+                : t("projectSettings.deleteProjectAction")}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

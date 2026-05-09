@@ -18,6 +18,7 @@ import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { type D1ManagerEnv, getD1Manager } from "../lib/d1-manager";
+import { purgeR2Prefix } from "../lib/r2-purge";
 import { getUserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -347,6 +348,36 @@ export class LiaoranTaskAgent extends Think<LiaoranTaskAgentEnv> {
       agentId: meta.agentId,
     });
     return { accepted: true };
+  }
+
+  /**
+   * RPC. Wipe everything this DO instance owns: workspace files (sql +
+   * R2 spill), Think session messages, the meta blob — anything stored
+   * via `ctx.storage`. Called by deleteProject / deleteAgent so we
+   * don't leave orphan DO sqlite + R2 objects behind after the row is
+   * gone from D1. Named `wipe` to avoid colliding with the Agent base
+   * class's `destroy()` lifecycle hook (different return type would
+   * break Think's contract). Cloudflare doesn't expose a "destroy DO"
+   * API; the instance becomes inert once everything's wiped, eligible
+   * for platform-side garbage collection.
+   */
+  async wipe(): Promise<{ wiped: true }> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    console.log("[LiaoranTaskAgent] wipe", {
+      agentTaskId: meta?.agentTaskId ?? this.name,
+    });
+    // Wipe workspace R2 spill before nuking the DO sqlite — once
+    // ctx.storage is gone, the workspace's sql-tracked R2 keys are
+    // unrecoverable. Best-effort: ignore failures so a partial purge
+    // still lets the DO storage clear.
+    try {
+      const prefix = `liaoran-task-agent/${this.name}/`;
+      await purgeR2Prefix(this.env.liaoran_artifacts, prefix);
+    } catch (err) {
+      console.warn("[LiaoranTaskAgent] wipe R2 purge failed", err);
+    }
+    await this.ctx.storage.deleteAll();
+    return { wiped: true };
   }
 
   /**

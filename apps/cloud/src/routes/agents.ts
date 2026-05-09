@@ -8,10 +8,12 @@ import { DEFAULT_PERSONAS } from "../lib/personas";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import { purgeAgentArtifacts } from "../lib/purge-artifacts";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 
 type AgentsEnv = RouteEnv & {
   LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
+  liaoran_artifacts: R2Bucket;
 };
 
 export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
@@ -163,6 +165,12 @@ agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
 agentsRouter.delete("/:id", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const id = c.req.param("id");
+    // Purge Cloudflare artifacts (DO sqlite + per-task R2 spill for
+    // every run this agent ever did, including agent-chat sessions)
+    // before D1 cascade. Project R2 prefixes are not touched —
+    // workspaces are shared with the project, not owned by the agent.
+    await purgeAgentArtifacts(c.env, db, id);
+
     const ok = await agentService.deleteAgent(db, id);
     if (!ok) return c.json({ error: "Not found" }, 404);
 

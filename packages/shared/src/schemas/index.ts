@@ -340,7 +340,6 @@ export const UpdateProjectInput = z.object({
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),
-  archived: z.boolean().optional(),
 });
 
 export const CreateCommentInput = z.object({

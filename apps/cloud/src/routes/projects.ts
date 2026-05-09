@@ -1,11 +1,18 @@
 import { zValidator } from "@hono/zod-validator";
 import { CreateProjectInput, UpdateProjectInput } from "@liaoran/shared";
 import { Hono } from "hono";
+import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
+import { purgeProjectArtifacts } from "../lib/purge-artifacts";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
 
-export const projectsRouter = new Hono<{ Bindings: RouteEnv }>();
+type ProjectsEnv = RouteEnv & {
+  liaoran_artifacts: R2Bucket;
+  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
+};
+
+export const projectsRouter = new Hono<{ Bindings: ProjectsEnv }>();
 
 const broadcastProjectChange = async (
   env: RouteEnv,
@@ -74,17 +81,6 @@ projectsRouter.patch(
     withAuthedUserDb(c, async (user, db) => {
       const projectId = c.req.param("projectId");
       const input = c.req.valid("json");
-      if (input.archived !== undefined) {
-        if (input.archived) {
-          await projectService.archiveProject(db, projectId);
-        } else {
-          await projectService.unarchiveProject(db, projectId);
-        }
-        const project = await projectService.getProject(db, projectId);
-        if (!project) return c.json({ error: "Not found" }, 404);
-        await broadcastProjectChange(c.env, user.id, projectId);
-        return c.json(project);
-      }
       const updated = await projectService.updateProjectFields(db, projectId, {
         name: input.name,
         description: input.description,
@@ -104,6 +100,10 @@ projectsRouter.patch(
 projectsRouter.delete("/:projectId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const projectId = c.req.param("projectId");
+    // Purge Cloudflare-side artifacts before D1 cascade — once the
+    // agent_tasks + project_workspaces rows are gone we can't find
+    // the DOs and R2 prefixes to clean up.
+    await purgeProjectArtifacts(c.env, db, projectId);
     await projectService.deleteProject(db, projectId);
     await broadcastProjectChange(c.env, user.id, projectId);
     return c.json({ ok: true });
