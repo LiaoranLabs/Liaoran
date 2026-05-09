@@ -20,7 +20,7 @@ import { createWorkersAI } from "workers-ai-provider";
 import {
   readProviderSettings,
   type ProviderSettings,
-} from "../services/provider-settings";
+} from "./provider-settings";
 
 import type { UserDb as Db } from "./user-db";
 

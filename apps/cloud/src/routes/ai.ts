@@ -30,7 +30,7 @@ import {
   deleteProviderSetting,
   readMaskedProviderSettings,
   setProviderSetting,
-} from "../services/provider-settings";
+} from "../lib/provider-settings";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
 
