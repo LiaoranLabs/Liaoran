@@ -1,6 +1,10 @@
 import { drizzle } from "drizzle-orm/d1";
+import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import * as control from "../db/control/schema";
+import * as userSchema from "../db/user/schema";
+import * as agentService from "../services/agent";
 import type { D1Manager } from "./d1-manager";
+import { DEFAULT_PERSONAS } from "./personas";
 import { ensureUserDbCurrent } from "./user-migrations";
 
 export type ProvisionInput = {
@@ -53,6 +57,36 @@ export async function provisionUser(
     databaseName,
     createdAt: now,
   });
+
+  // Seed a Liaoran agent so a brand-new user has a teammate ready to
+  // chat the moment they land in the app — matches the "team of one"
+  // framing where the Clarify/triage flow assumes a Liaoran exists.
+  // Best-effort: if seeding fails the rest of provisioning still
+  // succeeds and the user can hit Settings → Agents → Add to recover.
+  try {
+    const userDb = proxyDrizzle(
+      async (sql, params, method) => {
+        const { rows } = await d1.query(databaseId, sql, params);
+        if (method === "get") return { rows: rows[0] ?? [] };
+        return { rows };
+      },
+      { schema: userSchema },
+    );
+    const liaoran = DEFAULT_PERSONAS.liaoran;
+    if (liaoran) {
+      await agentService.createAgent(userDb, {
+        name: liaoran.persona,
+        persona: "liaoran",
+        systemPrompt: liaoran.systemPrompt,
+        tools: liaoran.tools,
+      });
+    }
+  } catch (err) {
+    console.warn("[provisionUser] Liaoran agent seed failed", {
+      userId: input.userId,
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
 
   return { userId: input.userId, databaseId, databaseName };
 }
