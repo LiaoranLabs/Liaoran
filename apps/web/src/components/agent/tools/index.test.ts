@@ -9,12 +9,12 @@ import {
 
 describe("tool renderer registry", () => {
   it("folds noisy search tool results by default", () => {
-    expect(shouldFoldByDefault("glob")).toBe(true);
+    expect(shouldFoldByDefault("find")).toBe(true);
     expect(shouldFoldByDefault("grep")).toBe(true);
   });
 
   it("leaves tools without fold metadata expanded by default", () => {
-    expect(shouldFoldByDefault("ls")).toBe(false);
+    expect(shouldFoldByDefault("list")).toBe(false);
   });
 
   it("formats current GTD task tool commands", () => {
@@ -51,7 +51,6 @@ describe("tool renderer registry", () => {
 
   it("preserves formatting for current GTD tool output", () => {
     expect(getResultFormat("task_view").preserveFormatting).toBe(true);
-    expect(getResultFormat("project_view").colorizeLine).toBeTypeOf("function");
   });
 
   it("renders task_view results as human-readable task details", () => {

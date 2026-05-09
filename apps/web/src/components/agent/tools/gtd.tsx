@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { ToolRenderer } from "./types";
-import { colorizeLine } from "./kanban/colorize";
+import { colorizeLine } from "./colorize";
 
 type Tone = "neutral" | "success" | "warning" | "danger";
 
@@ -821,17 +821,6 @@ export const tasksList: ToolRenderer = {
       "limit",
     ]),
   renderResult: renderGtdResult("tasks", "Tasks"),
-};
-
-export const projectView: ToolRenderer = {
-  ...gtdOutput,
-  formatCommand: (args) => {
-    const id = shortId(args.projectId);
-    const status = text(args.status);
-    const base = id ? `View project ${id}` : "View current project";
-    return status ? `${base} · Status: ${status}` : base;
-  },
-  renderResult: renderGtdResult("project", "Project lookup"),
 };
 
 export const projectsList: ToolRenderer = {

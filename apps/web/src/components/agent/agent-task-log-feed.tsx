@@ -11,7 +11,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { isExecuteCodeFailureResult } from "@/components/agent/tools/execute-code.helpers";
 import {
   formatCommand,
   getResultFormat,
@@ -73,21 +72,13 @@ function ToolCallBlock({
 }) {
   const customView = renderCustomResult(call, result);
   const resultText = result?.result ?? "";
-  const hasExecuteCodeFailure =
-    call.toolName === "execute_code" && isExecuteCodeFailureResult(resultText);
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
   const [expanded, setExpanded] = useState(
-    shouldFoldByDefault(call.toolName)
-      ? hasExecuteCodeFailure
-      : defaultExpanded || hasExecuteCodeFailure,
+    shouldFoldByDefault(call.toolName) ? false : defaultExpanded,
   );
   const ts = formatStepTimestamp(call.timestamp);
   const hasDetails = hasResultOutput || !!customView;
   const isError = resultText.startsWith("ERROR:");
-
-  useEffect(() => {
-    if (hasExecuteCodeFailure) setExpanded(true);
-  }, [hasExecuteCodeFailure]);
 
   return (
     <div className="mt-2">
