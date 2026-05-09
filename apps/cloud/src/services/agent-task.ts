@@ -14,6 +14,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isClarify, isTasklessClarify } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
+import { parseTaskRelationIds } from "../lib/task-rules";
 import { getAgent } from "./agent";
 import * as notificationService from "./notification";
 import { syncParentTaskStatus } from "./task-workflow";
@@ -21,24 +22,6 @@ import { syncParentTaskStatus } from "./task-workflow";
 import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
-
-// Inlined from apps/server/src/lib/task-rules.ts — the cloud rebuild
-// hasn't ported task-rules yet; this is the only helper this service
-// uses from it.
-function parseTaskRelationIds(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (value): value is string =>
-            typeof value === "string" && value.trim().length > 0,
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 // ── Task lifecycle ───────────────────────────────────────
 

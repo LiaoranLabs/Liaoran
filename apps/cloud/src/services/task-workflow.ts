@@ -11,6 +11,7 @@
 
 import { and, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import * as schema from "../db/user/schema";
+import { parseTaskRelationIds } from "../lib/task-rules";
 
 import type { UserDb as Db } from "../lib/user-db";
 
@@ -137,21 +138,6 @@ const ALLOWED_TASK_TRANSITIONS: Record<
     "done",
   ],
 };
-
-function parseTaskRelationIds(raw: string | null | undefined): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (value): value is string =>
-            typeof value === "string" && value.trim().length > 0,
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 function canTransitionTaskStatus(
   current: WorkflowTaskStatus,
