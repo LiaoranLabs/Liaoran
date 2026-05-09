@@ -16,8 +16,8 @@ import { parseTaskRelationIds } from "../lib/task-rules";
 import type { UserDb as Db } from "../lib/user-db";
 
 // ── Inlined from apps/server/src/lib/task-rules.ts ────────
-// task-rules hasn't been ported yet; inlining only the helpers this
-// service touches matches the pattern used in services/agent-task.ts.
+// task-rules hasn't been fully ported yet; the type and transition
+// constants below stay inlined until the rest of the module follows.
 
 export type WorkflowTaskStatus =
   | "inbox"
