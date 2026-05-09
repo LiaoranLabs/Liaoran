@@ -283,6 +283,13 @@ export type QueueAgentTaskResult =
   | { ok: true; taskId: string }
   | { ok: false; reason: QueueAgentTaskFailureReason; message: string };
 
+function fail(
+  reason: QueueAgentTaskFailureReason,
+  message: string,
+): QueueAgentTaskResult {
+  return { ok: false, reason, message };
+}
+
 export type ClarifyKind = "gtd-inbox" | "gtd-task-triage" | "gtd-review";
 
 // Direct chat sessions (kind="agent-chat") are long-lived conversations
@@ -445,13 +452,6 @@ export async function queueAgentTaskForTask(
     resumeFromTaskId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
-  const fail = (
-    reason: QueueAgentTaskFailureReason,
-    message: string,
-  ): QueueAgentTaskResult => {
-    return { ok: false, reason, message };
-  };
-
   const [task] = await db
     .select()
     .from(schema.tasks)
@@ -534,11 +534,6 @@ export async function queueClarify(
     resumeFromTaskId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
-  const fail = (
-    reason: QueueAgentTaskFailureReason,
-    message: string,
-  ): QueueAgentTaskResult => ({ ok: false, reason, message });
-
   // Source queried `users WHERE id = ? AND isBot = 1`. Cloud uses
   // `agents` (implicit isBot).
   const [agent] = await db
@@ -618,11 +613,6 @@ export async function requeueAgentTaskForChat(
     triggerCommentId?: string | null;
   },
 ): Promise<QueueAgentTaskResult> {
-  const fail = (
-    reason: QueueAgentTaskFailureReason,
-    message: string,
-  ): QueueAgentTaskResult => ({ ok: false, reason, message });
-
   const [existingTask] = await db
     .select({
       id: schema.agentTasks.id,
@@ -726,11 +716,6 @@ export async function explainQueueAgentTaskForTask(
     agentId: string;
   },
 ): Promise<QueueAgentTaskResult> {
-  const fail = (
-    reason: QueueAgentTaskFailureReason,
-    message: string,
-  ): QueueAgentTaskResult => ({ ok: false, reason, message });
-
   const [task] = await db
     .select()
     .from(schema.tasks)

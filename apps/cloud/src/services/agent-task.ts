@@ -196,31 +196,33 @@ export async function recoverBotOwnedInProgressCards(db: Db): Promise<number> {
     .innerJoin(schema.agents, eq(schema.agents.id, schema.tasks.assigneeId))
     .where(eq(schema.tasks.status, "in_progress"));
 
-  let recovered = 0;
+  if (staleTasks.length === 0) return 0;
 
-  for (const task of staleTasks) {
-    const [runningAgentTask] = await db
-      .select({ id: schema.agentTasks.id })
-      .from(schema.agentTasks)
-      .where(
-        and(
-          eq(schema.agentTasks.taskId, task.id),
-          eq(schema.agentTasks.status, "running"),
-        ),
-      )
-      .limit(1);
+  const taskIds = staleTasks.map((t) => t.id);
+  const runningRows = await db
+    .select({ taskId: schema.agentTasks.taskId })
+    .from(schema.agentTasks)
+    .where(
+      and(
+        inArray(schema.agentTasks.taskId, taskIds),
+        eq(schema.agentTasks.status, "running"),
+      ),
+    );
+  const runningTaskIds = new Set(
+    runningRows
+      .map((r) => r.taskId)
+      .filter((id): id is string => id !== null),
+  );
 
-    if (runningAgentTask) continue;
+  const toReset = taskIds.filter((id) => !runningTaskIds.has(id));
+  if (toReset.length === 0) return 0;
 
-    await db
-      .update(schema.tasks)
-      .set({ status: "next", updatedAt: sqliteNow() })
-      .where(eq(schema.tasks.id, task.id));
+  await db
+    .update(schema.tasks)
+    .set({ status: "next", updatedAt: sqliteNow() })
+    .where(inArray(schema.tasks.id, toReset));
 
-    recovered++;
-  }
-
-  return recovered;
+  return toReset.length;
 }
 
 // ── Context loading ──────────────────────────────────────
@@ -354,51 +356,56 @@ export async function loadCompletedDependencyContext(
   if (!task?.blockedBy) return [];
 
   const ids = parseTaskRelationIds(task.blockedBy);
-  const results: Array<{
-    id: string;
-    name: string;
-    description: string | null;
-    lastComment: string | null;
-    handoffSummary: string | null;
-  }> = [];
+  if (ids.length === 0) return [];
 
-  for (const depId of ids) {
-    const [depTask] = await db
-      .select({
-        title: schema.tasks.title,
-        status: schema.tasks.status,
-        description: schema.tasks.description,
-        assigneeId: schema.tasks.assigneeId,
-      })
-      .from(schema.tasks)
-      .where(eq(schema.tasks.id, depId))
-      .limit(1);
+  const depTasks = await db
+    .select({
+      id: schema.tasks.id,
+      title: schema.tasks.title,
+      status: schema.tasks.status,
+      description: schema.tasks.description,
+      assigneeId: schema.tasks.assigneeId,
+    })
+    .from(schema.tasks)
+    .where(inArray(schema.tasks.id, ids));
 
-    if (
-      !depTask ||
-      (depTask.status !== "done" && depTask.status !== "archived")
-    )
-      continue;
+  const depTaskById = new Map(depTasks.map((t) => [t.id, t]));
+  const closedIds = ids.filter((id) => {
+    const t = depTaskById.get(id);
+    return !!t && (t.status === "done" || t.status === "archived");
+  });
+  if (closedIds.length === 0) return [];
 
-    // Source joined users for userName; cloud's per-user DB has no
-    // users table — comment authors are opaque text userIds.
-    const [lastComment] = await db
-      .select({
-        text: schema.comments.text,
-        userId: schema.comments.userId,
-      })
-      .from(schema.comments)
-      .where(eq(schema.comments.taskId, depId))
-      .orderBy(desc(schema.comments.createdAt))
-      .limit(1);
+  // Source joined users for userName; cloud's per-user DB has no
+  // users table — comment authors are opaque text userIds.
+  const commentRows = await db
+    .select({
+      taskId: schema.comments.taskId,
+      text: schema.comments.text,
+      userId: schema.comments.userId,
+    })
+    .from(schema.comments)
+    .where(inArray(schema.comments.taskId, closedIds))
+    .orderBy(desc(schema.comments.createdAt));
+  const lastCommentByTaskId = new Map<
+    string,
+    { text: string; userId: string }
+  >();
+  for (const c of commentRows) {
+    if (c.taskId && !lastCommentByTaskId.has(c.taskId)) {
+      lastCommentByTaskId.set(c.taskId, { text: c.text, userId: c.userId });
+    }
+  }
 
-    // TODO(phase-2-port-transcripts): server reads transcripts from
-    // disk via loadTranscript + getAgentTranscriptsDir and summarizes
-    // with summarizeTranscriptForHandoff. Cloud transcripts live in R2
-    // and the summarization helper hasn't been ported yet; defer.
+  // TODO(phase-2-port-transcripts): server reads transcripts from
+  // disk via loadTranscript + getAgentTranscriptsDir and summarizes
+  // with summarizeTranscriptForHandoff. Cloud transcripts live in R2
+  // and the summarization helper hasn't been ported yet; defer.
+  return closedIds.map((depId) => {
+    const depTask = depTaskById.get(depId)!;
+    const lastComment = lastCommentByTaskId.get(depId);
     const handoffSummary: string | null = null;
-
-    results.push({
+    return {
       id: depId,
       name: depTask.title,
       description: depTask.description,
@@ -406,10 +413,8 @@ export async function loadCompletedDependencyContext(
         ? `${lastComment.userId}: ${lastComment.text}`
         : null,
       handoffSummary,
-    });
-  }
-
-  return results;
+    };
+  });
 }
 
 /**
@@ -894,22 +899,19 @@ export async function listAgentTasks(
   db: Db,
   filters: ListAgentTasksFilters = {},
 ) {
-  let rows = await db.select().from(schema.agentTasks);
-  if (filters.agentId) {
-    rows = rows.filter(
-      (r: typeof schema.agentTasks.$inferSelect) =>
-        r.agentId === filters.agentId,
-    );
+  const conditions = [];
+  if (filters.agentId)
+    conditions.push(eq(schema.agentTasks.agentId, filters.agentId));
+  if (filters.taskId)
+    conditions.push(eq(schema.agentTasks.taskId, filters.taskId));
+  if (filters.status)
+    conditions.push(eq(schema.agentTasks.status, filters.status));
+
+  if (conditions.length === 0) {
+    return db.select().from(schema.agentTasks);
   }
-  if (filters.taskId) {
-    rows = rows.filter(
-      (r: typeof schema.agentTasks.$inferSelect) => r.taskId === filters.taskId,
-    );
-  }
-  if (filters.status) {
-    rows = rows.filter(
-      (r: typeof schema.agentTasks.$inferSelect) => r.status === filters.status,
-    );
-  }
-  return rows;
+  return db
+    .select()
+    .from(schema.agentTasks)
+    .where(conditions.length === 1 ? conditions[0] : and(...conditions));
 }
