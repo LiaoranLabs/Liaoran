@@ -79,12 +79,10 @@ class LocalD1Manager implements D1Manager {
   }
 }
 
-export type D1ManagerEnv = {
-  CF_ACCOUNT_ID: string;
-  CF_API_TOKEN?: string;
-  IS_DEV?: string;
-  LOCAL_D1?: DurableObjectNamespace<LocalD1Vault>;
-};
+export type D1ManagerEnv = Pick<
+  Env,
+  "CF_ACCOUNT_ID" | "CF_API_TOKEN" | "IS_DEV" | "LOCAL_D1"
+>;
 
 export function getD1Manager(env: D1ManagerEnv): D1Manager {
   if (env.IS_DEV === "1") {

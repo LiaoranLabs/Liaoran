@@ -17,16 +17,12 @@
 import { eq } from "drizzle-orm";
 import { getAgentByName } from "agents";
 import * as schema from "../db/user/schema";
-import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
+import { log } from "./log";
 import { purgeR2Prefix } from "./r2-purge";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "./user-db";
 
-export interface ArtifactsEnv {
-  liaoran_artifacts: R2Bucket;
-  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
-}
+export type ArtifactsEnv = Pick<Env, "liaoran_artifacts" | "LiaoranTaskAgent">;
 
 /**
  * Wipe one DO instance by agent_task id. Best-effort — a DO that's
@@ -42,7 +38,10 @@ async function wipeAgentTaskDO(
     const stub = await getAgentByName(env.LiaoranTaskAgent, agentTaskId);
     await stub.wipe();
   } catch (err) {
-    console.warn("[purge-artifacts] wipe failed", { agentTaskId, err });
+    log.warn("purge-artifacts", "wipe failed", {
+      agentTaskId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
@@ -86,9 +85,9 @@ export async function purgeProjectArtifacts(
       try {
         await purgeR2Prefix(env.liaoran_artifacts, `${w.path}/`);
       } catch (err) {
-        console.warn("[purge-artifacts] R2 purge failed", {
+        log.warn("purge-artifacts", "R2 purge failed", {
           path: w.path,
-          err,
+          error: err instanceof Error ? err.message : String(err),
         });
       }
     }),

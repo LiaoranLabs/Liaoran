@@ -18,8 +18,7 @@ import { getAgent } from "./agent";
 import * as notificationService from "./notification";
 import { syncParentTaskStatus } from "./task-workflow";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 

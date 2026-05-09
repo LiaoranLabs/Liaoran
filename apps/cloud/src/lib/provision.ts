@@ -4,6 +4,7 @@ import * as control from "../db/control/schema";
 import * as userSchema from "../db/user/schema";
 import * as agentService from "../services/agent";
 import type { D1Manager } from "./d1-manager";
+import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
 import { ensureUserDbCurrent } from "./user-migrations";
 
@@ -82,9 +83,9 @@ export async function provisionUser(
       });
     }
   } catch (err) {
-    console.warn("[provisionUser] Liaoran agent seed failed", {
+    log.warn("provisionUser", "Liaoran agent seed failed", {
       userId: input.userId,
-      err: err instanceof Error ? err.message : String(err),
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 

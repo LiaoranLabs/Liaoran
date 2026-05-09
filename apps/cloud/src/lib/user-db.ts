@@ -6,6 +6,17 @@ import * as userSchema from "../db/user/schema";
 import type { D1Manager } from "./d1-manager";
 import { ensureUserDbCurrent } from "./user-migrations";
 
+/**
+ * Drizzle client typed against the per-user schema. Every service /
+ * lib helper that touches a user DB takes this as its first argument.
+ * Inferred from the proxyDrizzle factory so binding it to a typed
+ * schema means consumers get autocomplete + compile-time errors when
+ * the schema changes — replaces the old `type Db = any` everywhere.
+ */
+export type UserDb = ReturnType<
+  typeof proxyDrizzle<typeof userSchema>
+>;
+
 export class UserNotProvisionedError extends Error {
   constructor(public userId: string) {
     super(`user ${userId} has no provisioned database`);
@@ -16,6 +27,16 @@ export class UserNotProvisionedError extends Error {
 // Module-level cache of user DBs known to be migration-current within
 // this worker isolate. Survives across requests; cold-start cost is one
 // schema-version check per user per isolate.
+//
+// ISOLATE-WIDE INVARIANT: this Set holds idempotent process-wide
+// knowledge ("the schema for this databaseId is at the latest version")
+// — it MUST NOT be keyed by anything request-scoped (userId, request
+// id, session). The only key is `databaseId`, and `ensureUserDbCurrent`
+// is idempotent at the SQL level (`INSERT OR IGNORE` against the
+// `_migrations` table), so a second isolate hitting the same DB just
+// re-confirms what's already there. Re-keying this off the request
+// would create the "Cannot perform I/O on behalf of a different
+// request" footgun the Workers runtime warns about.
 const migratedDbs = new Set<string>();
 
 async function ensureMigratedOnce(

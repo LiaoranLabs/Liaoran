@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "types": "wrangler types",
+    "predev": "wrangler types",
+    "prelint": "wrangler types",
+    "predeploy": "wrangler types",
     "dev": "wrangler dev",
     "build:web": "LIAORAN_SKIP_OBFUSCATION=1 pnpm --filter @liaoran/web build",
     "deploy": "pnpm run build:web && wrangler deploy",
@@ -33,7 +37,6 @@
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250101.0",
     "drizzle-kit": "^0.31.4",
     "typescript": "^5.8.0",
     "wrangler": "^4.0.0"

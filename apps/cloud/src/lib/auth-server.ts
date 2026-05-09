@@ -3,20 +3,19 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
 
-export type AuthEnv = {
-  liaoran_control: D1Database;
-  BETTER_AUTH_SECRET: string;
-  BETTER_AUTH_URL?: string;
-  GITHUB_CLIENT_ID?: string;
-  GITHUB_CLIENT_SECRET?: string;
-  /**
-   * Set to "1" by .dev.vars during `wrangler dev`. Production worker
-   * leaves it unset, which keeps `emailAndPassword` off — without this
-   * gate, anyone hitting /api/auth/sign-up/email in prod can mint an
-   * account, bypassing GitHub OAuth entirely.
-   */
-  IS_DEV?: string;
-};
+// IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
+// — without it, anyone hitting /api/auth/sign-up/email could mint an
+// account, bypassing GitHub OAuth entirely. Set to "1" by .dev.vars during
+// `wrangler dev`; production leaves it unset.
+export type AuthEnv = Pick<
+  Env,
+  | "liaoran_control"
+  | "BETTER_AUTH_SECRET"
+  | "BETTER_AUTH_URL"
+  | "GITHUB_CLIENT_ID"
+  | "GITHUB_CLIENT_SECRET"
+  | "IS_DEV"
+>;
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
 // adapter. Schema reuses the canonical user/session/account/verification

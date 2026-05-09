@@ -25,8 +25,7 @@ import type { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
 import * as schema from "../db/user/schema";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 export type ControlDb = ReturnType<typeof drizzle<typeof control>>;
 

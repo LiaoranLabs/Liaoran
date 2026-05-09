@@ -9,8 +9,7 @@ import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { ClarifySummary } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 function parseClarifySummary(raw: string | null): ClarifySummary | null {
   if (!raw) return null;

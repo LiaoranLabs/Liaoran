@@ -14,8 +14,7 @@ import type {
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 // Helper kept for parity with other cloud services; unused here because
 // this port mirrors the server's `new Date().toISOString()` calls verbatim.

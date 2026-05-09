@@ -16,6 +16,7 @@
  */
 import { generateText } from "ai";
 import { Hono } from "hono";
+import { log } from "../lib/log";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
   getProvider,
@@ -91,23 +92,29 @@ aiRouter.post("/test-model", (c) =>
       });
       const trimmed = text.trim();
       if (!trimmed) {
-        console.warn(
-          `[ai] Model test: ${body.provider}/${body.model} -> empty response (auth may have failed)`,
-        );
+        log.warn("ai", "model test empty response", {
+          provider: body.provider,
+          model: body.model,
+          hint: "auth may have failed",
+        });
         return c.json({
           ok: false,
           error: "Model returned empty response — check your API key.",
         });
       }
-      console.log(
-        `[ai] Model test: ${body.provider}/${body.model} -> "${trimmed}"`,
-      );
+      log.info("ai", "model test ok", {
+        provider: body.provider,
+        model: body.model,
+        response: trimmed,
+      });
       return c.json({ ok: true, response: trimmed });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn(
-        `[ai] Model test failed: ${body.provider}/${body.model} -> ${msg}`,
-      );
+      log.warn("ai", "model test failed", {
+        provider: body.provider,
+        model: body.model,
+        error: msg,
+      });
       return c.json({ ok: false, error: msg });
     }
   }),

@@ -22,8 +22,7 @@ import {
   type ProviderSettings,
 } from "../services/provider-settings";
 
-// biome-ignore lint/suspicious/noExplicitAny: per-user drizzle client
-type Db = any;
+import type { UserDb as Db } from "./user-db";
 
 export type ProviderAuth = "api-key" | "base-url" | "managed";
 
@@ -34,11 +33,7 @@ export type ProviderAuth = "api-key" | "base-url" | "managed";
  * inference and the Cloudflare REST API for the model catalog when an
  * account-level token is configured (no token → static fallback).
  */
-export interface ProviderEnv {
-  AI?: Ai;
-  CF_ACCOUNT_ID?: string;
-  CF_API_TOKEN?: string;
-}
+export type ProviderEnv = Pick<Env, "AI" | "CF_ACCOUNT_ID" | "CF_API_TOKEN">;
 
 export interface ProviderInfo {
   name: string;
@@ -381,6 +376,15 @@ export async function listProviders(
 // upstream model lands within minutes; cache key includes the api key
 // / base url so swapping creds switches catalogs cleanly. Cold isolate
 // pays one upstream call; everything else within the TTL is free.
+//
+// ISOLATE-WIDE INVARIANT: keys are `provider|apiKey|baseUrl` — never
+// userId, sessionId, or any request-scoped value. This is what keeps
+// the cache safe across requests in a shared isolate: two users with
+// the same credentials legitimately share a catalog; two users with
+// different credentials get different cache entries. Adding a
+// request-scoped fragment to the key would defeat the cache; routing
+// any request-scoped DATA through the cached value would leak it
+// across users. Don't.
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const modelCache = new Map<
   string,

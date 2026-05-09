@@ -1,4 +1,5 @@
 import type { Workspace } from "@cloudflare/shell";
+import type { UserDb } from "../user-db";
 
 /**
  * Per-run dependencies every cloud-side tool factory closes over.
@@ -18,8 +19,7 @@ import type { Workspace } from "@cloudflare/shell";
  *   the destructive ops the tool performs (task.updated, comment.created).
  */
 export interface ToolDeps {
-  // biome-ignore lint/suspicious/noExplicitAny: drizzle client; see services/project.ts
-  db: any;
+  db: UserDb;
   workspace: Workspace;
   userId: string;
   agentId: string;

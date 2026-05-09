@@ -42,10 +42,12 @@ notificationsRouter.get("/unread-count", (c) =>
 notificationsRouter.post("/:id/read", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     await notificationService.markRead(db, c.req.param("id"));
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "notification.read",
-      id: c.req.param("id"),
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "notification.read",
+        id: c.req.param("id"),
+      }),
+    );
     return c.json({ ok: true });
   }),
 );
@@ -53,10 +55,12 @@ notificationsRouter.post("/:id/read", (c) =>
 notificationsRouter.post("/:id/dismiss", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     await notificationService.dismiss(db, c.req.param("id"));
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "notification.dismissed",
-      id: c.req.param("id"),
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "notification.dismissed",
+        id: c.req.param("id"),
+      }),
+    );
     return c.json({ ok: true });
   }),
 );
@@ -64,10 +68,12 @@ notificationsRouter.post("/:id/dismiss", (c) =>
 notificationsRouter.post("/read-all", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const count = await notificationService.markAllRead(db);
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "notification.read-all",
-      count,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "notification.read-all",
+        count,
+      }),
+    );
     return c.json({ ok: true, count });
   }),
 );
@@ -75,10 +81,12 @@ notificationsRouter.post("/read-all", (c) =>
 notificationsRouter.post("/dismiss-all", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const count = await notificationService.dismissAll(db);
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "notification.dismissed-all",
-      count,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "notification.dismissed-all",
+        count,
+      }),
+    );
     return c.json({ ok: true, count });
   }),
 );

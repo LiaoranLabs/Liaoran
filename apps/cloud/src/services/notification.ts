@@ -15,8 +15,7 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 export type NotificationKind =
   | "clarify"

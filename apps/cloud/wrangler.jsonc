@@ -65,5 +65,13 @@
 		"binding": "ASSETS",
 		"not_found_handling": "single-page-application",
 		"run_worker_first": true
+	},
+	// Logs at 100% — sample down later if volume becomes a cost issue.
+	// Traces at 1% — invocation traces are a deeper diagnostic, not
+	// every-request signal, so a low sample rate is the prod default.
+	"observability": {
+		"enabled": true,
+		"logs": { "head_sampling_rate": 1 },
+		"traces": { "enabled": true, "head_sampling_rate": 0.01 }
 	}
 }

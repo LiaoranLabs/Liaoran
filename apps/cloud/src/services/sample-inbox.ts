@@ -21,8 +21,7 @@
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
-// biome-ignore lint/suspicious/noExplicitAny: see services/project.ts
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 /** Internal marker label. Global (projectId=null), kind="label". */
 const SAMPLE_LABEL = "sample";

@@ -2,21 +2,15 @@ import { zValidator } from "@hono/zod-validator";
 import { CreateAgentInput, UpdateAgentInput } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
-import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import { purgeAgentArtifacts } from "../lib/purge-artifacts";
 import { abortActiveTasksForTask } from "../services/task-workflow";
 
-type AgentsEnv = RouteEnv & {
-  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
-  liaoran_artifacts: R2Bucket;
-};
-
-export const agentsRouter = new Hono<{ Bindings: AgentsEnv }>();
+export const agentsRouter = new Hono<{ Bindings: Env }>();
 
 // ── Personas (Record shape, mirrors apps/server's /agents/personas) ──
 
@@ -129,10 +123,12 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
       ...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
     });
 
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.created",
-      agent,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.created",
+        agent,
+      }),
+    );
 
     return c.json(agent, 201);
   }),
@@ -153,10 +149,12 @@ agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
     const agent = await agentService.updateAgent(db, id, input);
     if (!agent) return c.json({ error: "Not found" }, 404);
 
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.updated",
-      agent,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.updated",
+        agent,
+      }),
+    );
 
     return c.json(agent);
   }),
@@ -174,10 +172,12 @@ agentsRouter.delete("/:id", (c) =>
     const ok = await agentService.deleteAgent(db, id);
     if (!ok) return c.json({ error: "Not found" }, 404);
 
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.deleted",
-      agentId: id,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.deleted",
+        agentId: id,
+      }),
+    );
 
     return c.json({ ok: true });
   }),
@@ -278,11 +278,13 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
     await agentTaskService.completeAgentTask(db, agentTaskId, {
       summary: row.summary ?? undefined,
     });
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.chat-ended",
-      agentId: row.agentId,
-      agentTaskId,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.chat-ended",
+        agentId: row.agentId,
+        agentTaskId,
+      }),
+    );
     return c.json({ ok: true });
   }),
 );

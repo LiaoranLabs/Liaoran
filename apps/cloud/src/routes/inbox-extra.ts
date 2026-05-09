@@ -1,21 +1,15 @@
 import { getAgentByName } from "agents";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import * as schema from "../db/user/schema";
 import { broadcastToUser } from "../lib/broadcast";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as clarifyService from "../services/clarify";
 import * as sampleInboxService from "../services/sample-inbox";
 
-type InboxEnv = RouteEnv & {
-  liaoran_artifacts: R2Bucket;
-  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
-};
-
-export const inboxExtraRouter = new Hono<{ Bindings: InboxEnv }>();
+export const inboxExtraRouter = new Hono<{ Bindings: Env }>();
 
 // GET /inbox/last-clarify — latest gtd-inbox Clarify summary (or null).
 inboxExtraRouter.get("/last-clarify", (c) =>
@@ -97,12 +91,14 @@ inboxExtraRouter.post("/process", (c) =>
       systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
     });
 
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.started",
-      agentId: liaoran.id,
-      agentTaskId: agentTask.id,
-      taskId: null,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.started",
+        agentId: liaoran.id,
+        agentTaskId: agentTask.id,
+        taskId: null,
+      }),
+    );
 
     return c.json(
       {

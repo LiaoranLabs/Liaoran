@@ -4,13 +4,8 @@
  * own a typed surface for.
  */
 import { Hono } from "hono";
-import type { RouteEnv } from "../lib/with-auth";
 
-type ArtifactsEnv = RouteEnv & {
-  liaoran_artifacts: R2Bucket;
-};
-
-export const artifactsRouter = new Hono<{ Bindings: ArtifactsEnv }>();
+export const artifactsRouter = new Hono<{ Bindings: Env }>();
 
 artifactsRouter.put("/artifacts/:key{.+}", async (c) => {
   const key = c.req.param("key");

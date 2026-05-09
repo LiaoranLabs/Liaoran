@@ -1,28 +1,28 @@
+import type { Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { CreateProjectInput, UpdateProjectInput } from "@liaoran/shared";
 import { Hono } from "hono";
-import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
 
-type ProjectsEnv = RouteEnv & {
-  liaoran_artifacts: R2Bucket;
-  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
-};
+export const projectsRouter = new Hono<{ Bindings: Env }>();
 
-export const projectsRouter = new Hono<{ Bindings: ProjectsEnv }>();
-
-const broadcastProjectChange = async (
-  env: RouteEnv,
+// Fire-and-forget broadcast via waitUntil so the API response doesn't
+// pay the DO RPC latency. Caller passes `c` so we have access to
+// executionCtx without re-typing the binding shape.
+const broadcastProjectChange = (
+  c: Context<{ Bindings: Env }>,
   userId: string,
   projectId: string,
 ) => {
-  await broadcastToUser(env.UserRoom, userId, {
-    type: "project.updated",
-    projectId,
-  });
+  c.executionCtx.waitUntil(
+    broadcastToUser(c.env.UserRoom, userId, {
+      type: "project.updated",
+      projectId,
+    }),
+  );
 };
 
 projectsRouter.get("/", (c) =>
@@ -52,7 +52,7 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
         isSequential: input.isSequential,
         isFocused: input.isFocused,
       });
-      await broadcastProjectChange(c.env, user.id, project.id);
+      broadcastProjectChange(c, user.id, project.id);
       return c.json(
         { ...project, pmAgentId, role: "admin" as const },
         201,
@@ -92,7 +92,7 @@ projectsRouter.patch(
         isFocused: input.isFocused,
       });
       if (!updated) return c.json({ error: "Not found" }, 404);
-      await broadcastProjectChange(c.env, user.id, projectId);
+      broadcastProjectChange(c, user.id, projectId);
       return c.json({ ...updated, role: "admin" as const });
     }),
 );
@@ -105,7 +105,7 @@ projectsRouter.delete("/:projectId", (c) =>
     // the DOs and R2 prefixes to clean up.
     await purgeProjectArtifacts(c.env, db, projectId);
     await projectService.deleteProject(db, projectId);
-    await broadcastProjectChange(c.env, user.id, projectId);
+    broadcastProjectChange(c, user.id, projectId);
     return c.json({ ok: true });
   }),
 );

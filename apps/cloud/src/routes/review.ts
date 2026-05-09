@@ -1,17 +1,12 @@
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
-import type { LiaoranTaskAgent } from "../agent/liaoran-task-agent";
 import { broadcastToUser } from "../lib/broadcast";
-import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as clarifyService from "../services/clarify";
 
-type ReviewEnv = RouteEnv & {
-  LiaoranTaskAgent: DurableObjectNamespace<LiaoranTaskAgent>;
-};
-
-export const reviewRouter = new Hono<{ Bindings: ReviewEnv }>();
+export const reviewRouter = new Hono<{ Bindings: Env }>();
 
 const NO_LIAORAN_MESSAGE =
   "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";
@@ -76,12 +71,14 @@ reviewRouter.post("/process", (c) =>
       systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
     });
 
-    await broadcastToUser(c.env.UserRoom, user.id, {
-      type: "agent.started",
-      agentId: liaoran.id,
-      agentTaskId: created.id,
-      taskId: null,
-    });
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.started",
+        agentId: liaoran.id,
+        agentTaskId: created.id,
+        taskId: null,
+      }),
+    );
 
     return c.json(
       {

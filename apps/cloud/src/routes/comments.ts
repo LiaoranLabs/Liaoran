@@ -71,10 +71,12 @@ commentsRouter.post(
         user,
       );
 
-      await broadcastToUser(c.env.UserRoom, user.id, {
-        type: "comment.created",
-        comment: commentWithAuthor,
-      });
+      c.executionCtx.waitUntil(
+        broadcastToUser(c.env.UserRoom, user.id, {
+          type: "comment.created",
+          comment: commentWithAuthor,
+        }),
+      );
 
       // hooks emission and the wake-up-assigned-bot path from
       // apps/server are intentionally deferred — they belong to the

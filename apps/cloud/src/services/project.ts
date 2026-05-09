@@ -21,12 +21,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
 
-// Loose typing — proxyDrizzle's inferred client doesn't expose the same
-// shape as drizzle-orm's d1 client. Until we plumb a sharper Db type,
-// keep service signatures permissive and let TS narrow at the call
-// site. See apps/cloud/src/lib/user-db.ts.
-// biome-ignore lint/suspicious/noExplicitAny: see comment
-type Db = any;
+import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
