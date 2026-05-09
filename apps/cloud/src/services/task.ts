@@ -607,22 +607,12 @@ export async function queryTasks(
 
   let facets: TaskQueryFacets | undefined;
   if (params.includeFacets !== false) {
-    // Facets are candidate sets for the current DB-filtered query window
-    // (scope + status + priority). Label/context rows are also seeded from
-    // the labels table so candidates stay visible with a 0 count.
-    const facetWhere =
-      resultConditions.length > 1
-        ? and(...resultConditions)
-        : resultConditions[0];
-    const facetBaseRows = await db
-      .select()
-      .from(schema.tasks)
-      .where(facetWhere)
-      .orderBy(schema.tasks.orderNum, desc(schema.tasks.createdAt));
-    const { enriched: facetRows, projectNames: facetProjectNames } =
-      await enrichTaskRows(db, facetBaseRows);
+    // Facets are seeded from the same DB-filtered window as the results
+    // (scope + status + priority), so reuse the enriched rows. Label rows
+    // are also seeded from the labels table so candidates stay visible
+    // with a 0 count.
     const labelCandidates = await loadFacetLabelCandidates(db);
-    facets = buildFacets(facetRows, facetProjectNames, labelCandidates);
+    facets = buildFacets(enriched, projectNames, labelCandidates);
   }
 
   return {
