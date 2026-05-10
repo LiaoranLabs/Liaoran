@@ -16,7 +16,10 @@ import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
-import { SwitchableWorkspace } from "./switchable-workspace";
+import {
+  createSwitchableWorkspace,
+  type SwitchableWorkspace,
+} from "./switchable-workspace";
 import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getD1Manager } from "../lib/d1-manager";
@@ -127,7 +130,7 @@ export class LiaoranTaskAgent extends Think<Env> {
   // fields the proxy doesn't carry. Think only invokes the public
   // FS surface SwitchableWorkspace mirrors, so the cast is sound at
   // runtime.
-  override workspace = new SwitchableWorkspace(
+  override workspace = createSwitchableWorkspace(
     this.fallbackWorkspace,
   ) as unknown as Workspace;
 
