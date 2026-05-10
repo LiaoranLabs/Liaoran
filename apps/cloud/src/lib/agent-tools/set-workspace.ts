@@ -25,16 +25,16 @@ const SetParameters = Type.Object({
     [
       Type.String({
         description:
-          "Project UUID to bind subsequent file ops to. Look it up via projects_list first.",
+          "Project UUID to bind subsequent file ops to. Look it up via `projects_list` if you only have a name. Files written here go into the project's shared workspace (durable, visible to the user in the project's Files tab, shared with other agents on the same project).",
       }),
       Type.Null({
         description:
-          "Pass null to unbind and return to the per-task scratch workspace.",
+          "Pass null (or an empty string) to switch back to the per-task scratch workspace — the run's private, ephemeral filesystem that gets wiped after the run finishes. Use scratch for intermediate notes or temporary files the user shouldn't see; use a project workspace for deliverables.",
       }),
     ],
     {
       description:
-        "Project UUID, or null to clear the binding and fall back to scratch.",
+        "Either a project UUID (to bind) or null (to switch back to scratch).",
     },
   ),
 });
@@ -42,8 +42,15 @@ type SetArgs = Static<typeof SetParameters>;
 
 export function createSetWorkspaceTool(deps: ToolDeps) {
   return tool({
-    description:
-      "Bind subsequent built-in file tools (read / write / edit / list) to a project's shared workspace. Takes effect immediately — the next file tool call in this same turn lands in the new workspace. Pass null to clear and return to the per-task scratch workspace.",
+    description: [
+      "Bind the built-in file tools (read / write / edit / list / find / grep / delete) to a workspace.",
+      "",
+      "Two targets:",
+      "  • Project workspace — pass a project UUID. Files are durable, shared with other agents on the same project, and visible to the user in the project's Files tab.",
+      "  • Per-task scratch — pass null (or an empty string). Files are private to this run and wiped after it ends. Use this for intermediate work, debug dumps, or anything the user shouldn't see persisted.",
+      "",
+      "Effect is immediate: the next file tool call in this same turn lands in the newly bound workspace. Look up `get_current_workspace` to confirm the active binding any time.",
+    ].join("\n"),
     inputSchema: jsonSchema<SetArgs>(SetParameters),
     execute: async (args) => {
       if (args.projectId === null || args.projectId === "") {
@@ -79,7 +86,7 @@ type GetArgs = Static<typeof GetParameters>;
 export function createGetCurrentWorkspaceTool(deps: ToolDeps) {
   return tool({
     description:
-      "Return the project the workspace is currently bound to (or null for per-task scratch). Useful when resuming a chat to confirm which project is in scope.",
+      "Return the workspace the file tools (read / write / edit / list / find / grep / delete) are currently bound to. Returns `{ bound: null }` for the per-task scratch workspace (the default) or `{ bound: { id, name } }` for a project. Use it when resuming a chat to confirm which project is in scope, or before destructive ops to make sure file ops will land where you expect.",
     inputSchema: jsonSchema<GetArgs>(GetParameters),
     execute: async () => {
       const projectId = await deps.workspaceBinding.get();

@@ -365,15 +365,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     const activeTools =
       configuredTools.length > 0 ? configuredTools : undefined;
 
-    // Append a short workspace-binding primer so the agent knows the
-    // mid-conversation switching protocol exists. Kept tight so it
-    // doesn't dilute the agent's persona prompt.
+    // Append a short workspace-binding primer so the agent knows
+    // there are two flavors of workspace and how to move between
+    // them. Kept tight so it doesn't dilute the agent's persona
+    // prompt.
     const workspacePrimer = [
       "",
       "Workspace binding:",
-      "- File tools (read / write / edit / list) operate on whichever workspace you're currently bound to.",
-      "- For project work, call `set_workspace(projectId)` first (look up the id with `projects_list` if you only have a name). The binding takes effect IMMEDIATELY — subsequent file tools in the same turn will land in the new workspace.",
-      "- `get_current_workspace` returns the active binding. `set_workspace(null)` returns to per-task scratch.",
+      "- File tools (read / write / edit / list / find / grep / delete) operate on whichever workspace you're currently bound to. Two flavors:",
+      "  • Per-task scratch — the default. Private to this run, wiped after the run ends. Good for intermediate notes, debug output, scratch files the user shouldn't see.",
+      "  • Project workspace — shared with other agents on the same project, durable, visible to the user in the project's Files tab. Use for deliverables.",
+      "- `set_workspace(projectId)` binds to a project (look up the id with `projects_list` if you only have a name). `set_workspace(null)` switches back to per-task scratch. Both take effect IMMEDIATELY — the next file tool call in this same turn lands in the new workspace.",
+      "- `get_current_workspace` returns the active binding any time.",
       "- File paths are relative to the workspace root. Use `index.html` or `src/Hello.tsx`, never absolute paths like `/Users/...` or `C:\\...`.",
     ].join("\n");
 
