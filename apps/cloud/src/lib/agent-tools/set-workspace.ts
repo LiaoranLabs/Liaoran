@@ -9,12 +9,11 @@
  * built-in file tools (`read` / `write` / `edit` / `list`) at that
  * project's workspace — no `project_*` parallel tool catalog needed.
  *
- * Same-turn caveat: the swap takes effect from the *next* turn
- * onward. Think captures `ws` into its built-in file tool closures at
- * turn start; mutating `meta` mid-turn doesn't reach into those
- * captured values. Agents should call set_workspace, confirm with the
- * user, then act on the user's follow-up. (See liaoran-task-agent.ts
- * comment block on the workspace binding pattern.)
+ * Same-turn semantics: the swap is immediate. Both the in-memory
+ * SwitchableWorkspace pointer (which Think's built-in file tools
+ * captured at turn start) AND the persisted meta blob get updated.
+ * The agent can call set_workspace and immediately follow with
+ * read / write / edit / list against the new target.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
@@ -44,7 +43,7 @@ type SetArgs = Static<typeof SetParameters>;
 export function createSetWorkspaceTool(deps: ToolDeps) {
   return tool({
     description:
-      "Bind subsequent built-in file tools (read / write / edit / list) to a project's shared workspace. Effect applies from the NEXT turn onward — call this, then act on the user's follow-up message. Pass null to clear and return to per-task scratch.",
+      "Bind subsequent built-in file tools (read / write / edit / list) to a project's shared workspace. Takes effect immediately — the next file tool call in this same turn lands in the new workspace. Pass null to clear and return to the per-task scratch workspace.",
     inputSchema: jsonSchema<SetArgs>(SetParameters),
     execute: async (args) => {
       if (args.projectId === null || args.projectId === "") {
@@ -52,7 +51,7 @@ export function createSetWorkspaceTool(deps: ToolDeps) {
         return {
           ok: true as const,
           bound: null,
-          note: "Workspace cleared. Subsequent file ops will use per-task scratch on the next turn.",
+          note: "Workspace cleared. Subsequent file ops in this turn land in the per-task scratch workspace.",
         };
       }
 
@@ -68,7 +67,7 @@ export function createSetWorkspaceTool(deps: ToolDeps) {
       return {
         ok: true as const,
         bound: { id: project.id, name: project.name },
-        note: "Subsequent file ops will land in this project's shared workspace starting next turn.",
+        note: "Subsequent file ops in this turn land in this project's shared workspace.",
       };
     },
   });

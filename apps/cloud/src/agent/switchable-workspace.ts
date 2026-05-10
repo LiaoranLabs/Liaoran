@@ -53,26 +53,35 @@ export function createSwitchableWorkspace(
         };
       }
 
-      // Non-function properties pass through verbatim. Critical for
-      // host-side semantics like `then` (must be undefined so the
-      // proxy isn't accidentally treated as a thenable),
-      // `Symbol.toPrimitive`, `Symbol.toStringTag`, etc.
-      const value = (current as unknown as Record<PropertyKey, unknown>)[
-        prop as PropertyKey
-      ];
-      if (typeof value !== "function") return value;
+      // Hard-undefine `then` so the proxy isn't mistaken for a
+      // thenable. Workers RPC stubs are Proxy objects whose `get` trap
+      // fabricates a callable for *any* property name — accidentally
+      // returning a `then` function would make the await chain treat
+      // a tool result as a Promise and re-call into RPC.
+      if (prop === "then") return undefined;
 
-      // Lazily re-resolve `current[prop]` on every invocation so
-      // pre-captured method references follow the latest target.
+      // Forward as a fresh-property-access invocation rather than via
+      // `fn.apply(current, args)`: Workers RPC stubs lose their call
+      // identity through .apply (the `this`-rebind makes the runtime
+      // try to serialize the stub itself as the receiver, surfacing
+      // as `Could not serialize object of type "DurableObject"` when
+      // the underlying call returns). Reading `current[prop]` lazily
+      // on each invocation also preserves the post-switchTo binding
+      // for any closures that captured the wrapper earlier.
       return (...args: unknown[]) => {
-        const target = current as unknown as Record<PropertyKey, unknown>;
+        const target = current as unknown as Record<
+          PropertyKey,
+          ((...a: unknown[]) => unknown) | unknown
+        >;
         const fn = target[prop as PropertyKey];
         if (typeof fn !== "function") {
           throw new TypeError(
             `SwitchableWorkspace: target has no callable '${String(prop)}'`,
           );
         }
-        return (fn as (...a: unknown[]) => unknown).apply(current, args);
+        return (
+          target[prop as PropertyKey] as (...a: unknown[]) => unknown
+        )(...args);
       };
     },
   });
