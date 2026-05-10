@@ -1,9 +1,17 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, KanbanSquare, List, Settings, X } from "lucide-react";
+import {
+  ArrowLeft,
+  FolderTree,
+  KanbanSquare,
+  List,
+  Settings,
+  X,
+} from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
+import { ProjectFilesPanel } from "@/components/projects/project-files-panel";
 import { useSections } from "@/hooks/use-sections";
 import { LabelRenamePopover } from "@/components/label-rename-popover";
 import {
@@ -22,10 +30,13 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
 
-type ProjectView = "kanban" | "list";
+type ProjectView = "kanban" | "list" | "files";
 
 function viewFromParams(searchParams: URLSearchParams): ProjectView {
-  return searchParams.get("view") === "list" ? "list" : "kanban";
+  const v = searchParams.get("view");
+  if (v === "list") return "list";
+  if (v === "files") return "files";
+  return "kanban";
 }
 
 export default function ProjectDetailPage() {
@@ -179,6 +190,20 @@ export default function ProjectDetailPage() {
             <List className="h-3.5 w-3.5" />
             {t("project.view.list")}
           </button>
+          <button
+            type="button"
+            onClick={() => setView("files")}
+            className={cn(
+              "inline-flex items-center gap-1.5 border-l border-border px-2.5 py-1 text-xs",
+              view === "files"
+                ? "bg-accent/40 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+            aria-pressed={view === "files"}
+          >
+            <FolderTree className="h-3.5 w-3.5" />
+            {t("project.view.files")}
+          </button>
         </div>
         <Button variant="ghost" size="sm" asChild>
           <Link to={`/projects/${projectId}/settings`}>
@@ -220,6 +245,8 @@ export default function ProjectDetailPage() {
       <div className="min-h-0 flex-1">
         {view === "kanban" ? (
           <KanbanBoard projectId={projectId} tasks={sectionFilteredTasks} />
+        ) : view === "files" ? (
+          <ProjectFilesPanel projectId={projectId} />
         ) : (
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">

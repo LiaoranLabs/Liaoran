@@ -6,6 +6,10 @@
  */
 import type { ToolSet } from "ai";
 import { createProjectsListTool } from "./projects-list";
+import {
+  createGetCurrentWorkspaceTool,
+  createSetWorkspaceTool,
+} from "./set-workspace";
 import { createTaskAssignTool } from "./task-assign";
 import { createTaskCommentTool } from "./task-comment";
 import { createTaskCreateTool } from "./task-create";
@@ -24,6 +28,8 @@ const ALL_BUILDERS = {
   task_assign: createTaskAssignTool,
   task_comment: createTaskCommentTool,
   projects_list: createProjectsListTool,
+  set_workspace: createSetWorkspaceTool,
+  get_current_workspace: createGetCurrentWorkspaceTool,
 } as const satisfies Record<string, (deps: ToolDeps) => unknown>;
 
 export const CLOUD_TOOL_NAMES = Object.keys(

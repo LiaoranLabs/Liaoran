@@ -1,0 +1,178 @@
+/**
+ * ProjectWorkspace — per-project shared filesystem DO. Holds one
+ * `@cloudflare/shell` Workspace whose sqlite is the project's source
+ * of truth for file metadata, with R2 spillover for bytes above the
+ * default inline threshold (1.5 MB).
+ *
+ * Addressed by `getAgentByName(env.ProjectWorkspace, projectId)`.
+ * Stays alive across runs; wiped only when the project itself is
+ * hard-deleted (see purge-artifacts.purgeProjectArtifacts).
+ *
+ * Concurrency: agent_task DOs RPC in to read/write. Each call is an
+ * async I/O hop, so multiple agents working on the same project
+ * interleave at the JS event-loop level — same model as Node.js.
+ * Sqlite serializes intra-row writes; same-file write races resolve
+ * last-writer-wins. Don't run CPU-heavy work inside this DO; offload
+ * codemode execution to one-shot executor DOs if/when that lands.
+ */
+import { Agent } from "agents";
+import { Workspace } from "@cloudflare/shell";
+
+import { log } from "../lib/log";
+import { purgeR2Prefix } from "../lib/r2-purge";
+
+export type ProjectWorkspaceEnv = Env;
+
+// R2 prefix convention. `services/project.ts` already auto-derives
+// the same string when a caller doesn't supply `workspacePath`, so
+// this matches the default storage layout for any project created
+// after the cloud rebuild.
+function projectR2Prefix(projectId: string): string {
+  return `liaoran-projects/${projectId}`;
+}
+
+export class ProjectWorkspace extends Agent<Env> {
+  // Lazy init: `this.name` is set after construction (resolves via
+  // getAgentByName), so the Workspace can't be a class-field
+  // initializer that reads name eagerly. The first method call wires
+  // it up on demand.
+  private _workspace: Workspace | null = null;
+
+  private get workspace(): Workspace {
+    if (!this._workspace) {
+      this._workspace = new Workspace({
+        sql: this.ctx.storage.sql,
+        r2: this.env.liaoran_artifacts,
+        r2Prefix: projectR2Prefix(this.name),
+        name: () => `project:${this.name}`,
+      });
+    }
+    return this._workspace;
+  }
+
+  // ── Filesystem RPCs ───────────────────────────────────────
+  // Surface mirrors @cloudflare/shell's `WorkspaceFsLike` — the
+  // documented subset that satisfies cross-DO proxies. Add methods
+  // here only when a tool actually needs them; smaller surface =
+  // less to maintain when the upstream Workspace API churns.
+
+  async readFile(path: string): Promise<string | null> {
+    return this.workspace.readFile(path);
+  }
+
+  async readFileBytes(path: string): Promise<Uint8Array | null> {
+    return this.workspace.readFileBytes(path);
+  }
+
+  async writeFile(
+    path: string,
+    content: string,
+    mimeType?: string,
+  ): Promise<void> {
+    await this.workspace.writeFile(path, content, mimeType);
+  }
+
+  async writeFileBytes(
+    path: string,
+    data: Uint8Array | ArrayBuffer,
+    mimeType?: string,
+  ): Promise<void> {
+    await this.workspace.writeFileBytes(path, data, mimeType);
+  }
+
+  async appendFile(
+    path: string,
+    content: string,
+    mimeType?: string,
+  ): Promise<void> {
+    await this.workspace.appendFile(path, content, mimeType);
+  }
+
+  async exists(path: string): Promise<boolean> {
+    return this.workspace.exists(path);
+  }
+
+  async stat(path: string) {
+    return this.workspace.stat(path);
+  }
+
+  async lstat(path: string) {
+    return this.workspace.lstat(path);
+  }
+
+  async mkdir(path: string, opts?: { recursive?: boolean }): Promise<void> {
+    await this.workspace.mkdir(path, opts);
+  }
+
+  async readDir(
+    dir?: string,
+    opts?: { limit?: number; offset?: number },
+  ) {
+    return this.workspace.readDir(dir, opts);
+  }
+
+  async rm(
+    path: string,
+    opts?: { recursive?: boolean; force?: boolean },
+  ): Promise<void> {
+    await this.workspace.rm(path, opts);
+  }
+
+  async cp(
+    src: string,
+    dest: string,
+    opts?: { recursive?: boolean },
+  ): Promise<void> {
+    await this.workspace.cp(src, dest, opts);
+  }
+
+  async mv(
+    src: string,
+    dest: string,
+    opts?: { recursive?: boolean },
+  ): Promise<void> {
+    await this.workspace.mv(src, dest, opts);
+  }
+
+  async glob(pattern: string) {
+    return this.workspace.glob(pattern);
+  }
+
+  async symlink(target: string, linkPath: string): Promise<void> {
+    await this.workspace.symlink(target, linkPath);
+  }
+
+  async readlink(path: string): Promise<string> {
+    return this.workspace.readlink(path);
+  }
+
+  async getWorkspaceInfo() {
+    return this.workspace.getWorkspaceInfo();
+  }
+
+  // ── Lifecycle ─────────────────────────────────────────────
+
+  /**
+   * Hard-tear-down. Purges the R2 prefix and clears DO sqlite.
+   * Called by purgeProjectArtifacts before the project D1 row is
+   * deleted. Best-effort R2 purge: a partial failure is logged and
+   * the storage clear still runs so the DO doesn't keep stale
+   * sqlite indices pointing at orphaned R2 keys.
+   */
+  async wipe(): Promise<{ wiped: true }> {
+    log.info("ProjectWorkspace", "wipe", { projectId: this.name });
+    try {
+      await purgeR2Prefix(
+        this.env.liaoran_artifacts,
+        `${projectR2Prefix(this.name)}/`,
+      );
+    } catch (err) {
+      log.warn("ProjectWorkspace", "R2 purge failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    await this.ctx.storage.deleteAll();
+    this._workspace = null;
+    return { wiped: true };
+  }
+}

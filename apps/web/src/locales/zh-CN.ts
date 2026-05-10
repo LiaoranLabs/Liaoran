@@ -571,5 +571,10 @@ export const zhCN: TranslationDictionary = {
 
   "project.view.kanban": "看板",
   "project.view.list": "列表",
+  "project.view.files": "文件",
+  "projectFiles.root": "/",
+  "projectFiles.empty": "还没有文件。智能体在此项目中创建的文件会出现在这里。",
+  "projectFiles.selectFile": "选择一个文件查看其内容。",
+  "projectFiles.loadError": "加载文件失败。",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 };

@@ -33,6 +33,10 @@
 			{
 				"class_name": "LiaoranTaskAgent",
 				"name": "LiaoranTaskAgent"
+			},
+		{
+				"class_name": "ProjectWorkspace",
+				"name": "ProjectWorkspace"
 			}
 		]
 	},
@@ -43,6 +47,12 @@
 				"LocalD1Vault",
 				"UserRoom",
 				"LiaoranTaskAgent"
+			]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": [
+				"ProjectWorkspace"
 			]
 		}
 	],

@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { CreateProjectInput, UpdateProjectInput } from "@liaoran/shared";
+import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
@@ -155,5 +156,51 @@ projectsRouter.delete("/:projectId/agents/:agentId", (c) =>
 
     await projectService.removeAgentFromProject(db, projectId, agentId);
     return c.json({ ok: true });
+  }),
+);
+
+// ── Project workspace files ─────────────────────────────────
+//
+// Read-only browsing of the per-project ProjectWorkspace DO. Agents
+// already write into the workspace via Think's auto-registered file
+// tools (read/write/edit/list) — these endpoints expose the same view
+// to the user. RPC into the project DO; auth is "user owns the
+// project D1 row" (per-user-D1 makes that implicit).
+//
+// Write/delete from the UI are intentionally not exposed yet — let
+// the user observe what agents do before opening a manual edit path.
+
+// List directory contents.
+projectsRouter.get("/:projectId/files", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const project = await projectService.getProject(db, projectId);
+    if (!project) return c.json({ error: "Not found" }, 404);
+
+    const dir = c.req.query("dir") ?? "/";
+    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    const entries = await stub.readDir(dir);
+    return c.json({ dir, entries });
+  }),
+);
+
+// Read a single file's contents. Path comes via query string so
+// directory separators don't tangle with route params.
+projectsRouter.get("/:projectId/file", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const project = await projectService.getProject(db, projectId);
+    if (!project) return c.json({ error: "Not found" }, 404);
+
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query required" }, 400);
+
+    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    const [stat, content] = await Promise.all([
+      stub.stat(path),
+      stub.readFile(path),
+    ]);
+    if (!stat) return c.json({ error: "Not found" }, 404);
+    return c.json({ path, content, stat });
   }),
 );

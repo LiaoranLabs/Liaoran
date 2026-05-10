@@ -576,5 +576,10 @@ export const en: TranslationDictionary = {
 
   "project.view.kanban": "Board",
   "project.view.list": "List",
+  "project.view.files": "Files",
+  "projectFiles.root": "/",
+  "projectFiles.empty": "No files yet. Agents working on this project will create them here.",
+  "projectFiles.selectFile": "Select a file to view its contents.",
+  "projectFiles.loadError": "Couldn't load this file.",
   "project.list.empty": "No tasks match these filters in this project.",
 };

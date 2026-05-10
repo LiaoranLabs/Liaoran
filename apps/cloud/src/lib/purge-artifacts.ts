@@ -22,7 +22,10 @@ import { purgeR2Prefix } from "./r2-purge";
 
 import type { UserDb as Db } from "./user-db";
 
-export type ArtifactsEnv = Pick<Env, "liaoran_artifacts" | "LiaoranTaskAgent">;
+export type ArtifactsEnv = Pick<
+  Env,
+  "liaoran_artifacts" | "LiaoranTaskAgent" | "ProjectWorkspace"
+>;
 
 // Cap concurrent DO wipes per Worker invocation. CF Workers count each
 // outbound RPC as a subrequest; on the paid plan the cap is 1000 per
@@ -99,12 +102,26 @@ export async function purgeProjectArtifacts(
     agentTaskRows.map((r) => r.id),
   );
 
-  // 2) Shared project R2 prefix(es) — every workspace row attached to
-  //    the project. `path` is opaque text but is gated to safe R2
-  //    prefix shape on write (see @liaoran/shared.R2WorkspacePrefix);
-  //    the agent's beforeTurn already silently falls back when path
-  //    looks like a legacy filesystem string, so purging unsafe
-  //    paths would never hit anything in R2 anyway.
+  // 2) Per-project ProjectWorkspace DO — owns the shared sqlite index
+  //    + R2 spill for the project. Wiping here clears its R2 prefix
+  //    (`liaoran-projects/<projectId>/`) and its DO storage in one
+  //    RPC. Best-effort: a single Promise.race-style failure is
+  //    swallowed so step (3) can still run as a safety net.
+  try {
+    const stub = await getAgentByName(env.ProjectWorkspace, projectId);
+    await stub.wipe();
+  } catch (err) {
+    log.warn("purge-artifacts", "project workspace wipe failed", {
+      projectId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 3) Legacy / defense-in-depth — projects created before
+  //    ProjectWorkspace DO landed wrote `path` into project_workspaces
+  //    and the agent bound a transient Workspace there. Step (2)
+  //    covers the modern layout; this loop catches stragglers and any
+  //    custom workspacePath the API allowed.
   const wsRows = (await db
     .select({ path: schema.projectWorkspaces.path })
     .from(schema.projectWorkspaces)

@@ -7,8 +7,12 @@ import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as taskService from "../services/task";
 import { purgeAgentArtifacts } from "../lib/purge-artifacts";
-import { abortActiveTasksForTask } from "../services/task-workflow";
+import {
+  abortActiveTasksForTask,
+  queueAgentTaskForTask,
+} from "../services/task-workflow";
 
 export const agentsRouter = new Hono<{ Bindings: Env }>();
 
@@ -185,10 +189,93 @@ agentsRouter.delete("/:id", (c) =>
 
 // ── Run controls ─────────────────────────────────────────
 //
-// Run triggers (POST /:agentId/run, POST /tasks/:id/chat-again) were
-// removed alongside the LiaoranAgent DO and run-driver. Dispatch is
-// rewritten in a follow-up. /tasks/:id/stop and /tasks/:id/transcript
-// remain as DB/R2-only operations.
+// POST /:agentId/run starts an `execution` run of the agent on a
+// specific task. The task must already be assigned to this agent and
+// in next/waiting status — see queueAgentTaskForTask for the full
+// validation set.
+//
+// Workspace binding: if the task belongs to a project, the dispatch
+// snapshots `task.projectId` into `meta.currentWorkspaceProjectId` so
+// `beforeTurn` priority 1 picks it up. This keeps `this.workspace`,
+// `meta`, and the `get_current_workspace` tool consistent from turn 1
+// — without the snapshot, beforeTurn would still swap via priority 2
+// (`task.projectId` lookup), but `get_current_workspace` would report
+// `bound: null`, confusing the agent into thinking it was unbound.
+// Snapshotting also makes the binding sticky: a task moved to a
+// different project mid-run keeps writing to the original.
+//
+// Aborts (POST /tasks/:id/stop) and chat-again were rewritten through
+// other paths — see /tasks/:agentTaskId/stop and the chat resume flow.
+
+agentsRouter.post("/:agentId/run", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentId = c.req.param("agentId");
+    const body = await c.req
+      .json<{ taskId?: string }>()
+      .catch(() => ({}) as { taskId?: string });
+    const taskId = body.taskId;
+    if (!taskId) {
+      return c.json({ error: "taskId is required" }, 400);
+    }
+
+    const agent = await agentService.getAgent(db, agentId);
+    if (!agent) return c.json({ error: "Agent not found" }, 404);
+    if (!agent.botConfig?.provider || !agent.botConfig?.model) {
+      return c.json(
+        {
+          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before dispatching.`,
+          code: "unbound_agent",
+        },
+        400,
+      );
+    }
+
+    const result = await queueAgentTaskForTask(db, { taskId, agentId });
+    if (!result.ok) {
+      const status =
+        result.reason === "task_not_found" ||
+        result.reason === "agent_not_found"
+          ? 404
+          : result.reason === "task_has_active_task" ||
+              result.reason === "agent_has_active_task"
+            ? 409
+            : 400;
+      return c.json(
+        {
+          error: result.message,
+          code: "dispatch_failed",
+          reason: result.reason,
+        },
+        status,
+      );
+    }
+
+    const agentTaskId = result.taskId;
+
+    // Snapshot the task's project so beforeTurn priority 1 catches it
+    // and `get_current_workspace` reflects the binding from turn 1.
+    // queueAgentTaskForTask already verified the task exists, so this
+    // read is safe.
+    const task = await taskService.getTask(db, taskId);
+    const projectId = task?.projectId ?? null;
+
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    await stub.startTask({
+      userId: user.id,
+      agentId,
+      agentTaskId,
+      taskId,
+      kind: "execution",
+      brief: `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria; the project workspace (if any) is already mounted as your file workspace.`,
+      provider: agent.botConfig.provider,
+      model: agent.botConfig.model,
+      systemPrompt: agent.botConfig.systemPrompt ?? undefined,
+      currentWorkspaceProjectId: projectId,
+    });
+
+    return c.json({ id: agentTaskId }, 201);
+  }),
+);
 
 // Open a direct-chat session with this agent. If the agent already has
 // an open agent-chat (anything except status="failed", which is what

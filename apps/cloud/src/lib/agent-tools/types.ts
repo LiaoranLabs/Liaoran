@@ -32,4 +32,15 @@ export interface ToolDeps {
   requireExplicitTaskId?: boolean;
   projectId?: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
+  /**
+   * Cross-turn workspace binding state. Lives in the DO's storage
+   * (`meta.currentWorkspaceProjectId`); the DO injects accessors here
+   * so tools stay agnostic to where the state is held. set_workspace
+   * mutates it; beforeTurn reads it to pick which project's
+   * ProjectWorkspace DO `this.workspace` should point at next turn.
+   */
+  workspaceBinding: {
+    get(): Promise<string | null>;
+    set(projectId: string | null): Promise<void>;
+  };
 }
