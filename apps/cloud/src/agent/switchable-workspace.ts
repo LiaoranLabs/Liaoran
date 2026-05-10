@@ -29,27 +29,7 @@
  * declares private members the Proxy doesn't carry, but Think only
  * invokes the public FS surface, so the cast is sound at runtime.
  */
-import type { Workspace } from "@cloudflare/shell";
-
-type WorkspaceFsLike = Pick<
-  Workspace,
-  | "readFile"
-  | "readFileBytes"
-  | "writeFile"
-  | "writeFileBytes"
-  | "appendFile"
-  | "exists"
-  | "stat"
-  | "lstat"
-  | "mkdir"
-  | "readDir"
-  | "rm"
-  | "cp"
-  | "mv"
-  | "symlink"
-  | "readlink"
-  | "glob"
->;
+import type { WorkspaceFsLike } from "@cloudflare/shell";
 
 export type SwitchableWorkspace = WorkspaceFsLike & {
   /**
