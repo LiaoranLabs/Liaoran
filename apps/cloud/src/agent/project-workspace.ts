@@ -16,8 +16,9 @@
  * codemode execution to one-shot executor DOs if/when that lands.
  */
 import { Agent } from "agents";
-import { Workspace } from "@cloudflare/shell";
+import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 
+import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
 
@@ -31,12 +32,24 @@ function projectR2Prefix(projectId: string): string {
   return `liaoran-projects/${projectId}`;
 }
 
+// Stored in DO storage so onChange knows which user to broadcast to.
+// Per-user-D1 means a project belongs to exactly one user; the
+// ProjectWorkspace DO itself is per-project but the WS event has to
+// land in the owner's UserRoom to invalidate their React Query cache.
+const OWNER_KEY = "owner";
+
 export class ProjectWorkspace extends Agent<Env> {
   // Lazy init: `this.name` is set after construction (resolves via
   // getAgentByName), so the Workspace can't be a class-field
   // initializer that reads name eagerly. The first method call wires
   // it up on demand.
   private _workspace: Workspace | null = null;
+
+  // Memo of the owner userId. `undefined` means "not yet read from
+  // storage", `null` means "loaded, no owner registered yet" — the
+  // distinction matters so onChange's first call hits storage once,
+  // not on every file event.
+  private _ownerUserId: string | null | undefined = undefined;
 
   private get workspace(): Workspace {
     if (!this._workspace) {
@@ -45,9 +58,54 @@ export class ProjectWorkspace extends Agent<Env> {
         r2: this.env.liaoran_artifacts,
         r2Prefix: projectR2Prefix(this.name),
         name: () => `project:${this.name}`,
+        // Fire-and-forget WS broadcast on every create / update /
+        // delete. waitUntil keeps the DO alive past the synchronous
+        // method that triggered the change so the broadcast doesn't
+        // get cut off.
+        onChange: (event) => {
+          this.ctx.waitUntil(this.broadcastChange(event));
+        },
       });
     }
     return this._workspace;
+  }
+
+  private async loadOwner(): Promise<string | null> {
+    if (this._ownerUserId !== undefined) return this._ownerUserId;
+    const stored = await this.ctx.storage.get<string>(OWNER_KEY);
+    this._ownerUserId = stored ?? null;
+    return this._ownerUserId;
+  }
+
+  private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
+    const ownerUserId = await this.loadOwner();
+    if (!ownerUserId) return;
+    try {
+      await broadcastToUser(this.env.UserRoom, ownerUserId, {
+        type: "project.files-changed",
+        projectId: this.name,
+        path: event.path,
+        changeType: event.type,
+        entryType: event.entryType,
+      });
+    } catch (err) {
+      log.warn("ProjectWorkspace", "broadcast failed", {
+        projectId: this.name,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /**
+   * RPC. Persist the project owner's userId so onChange knows whose
+   * UserRoom to broadcast file events to. Idempotent — safe for
+   * LiaoranTaskAgent.beforeTurn to call on every project-bound run.
+   */
+  async ensureOwner(userId: string): Promise<void> {
+    const current = await this.loadOwner();
+    if (current === userId) return;
+    await this.ctx.storage.put(OWNER_KEY, userId);
+    this._ownerUserId = userId;
   }
 
   // ── Filesystem RPCs ───────────────────────────────────────
@@ -173,6 +231,7 @@ export class ProjectWorkspace extends Agent<Env> {
     }
     await this.ctx.storage.deleteAll();
     this._workspace = null;
+    this._ownerUserId = undefined;
     return { wiped: true };
   }
 }

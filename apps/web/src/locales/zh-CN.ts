@@ -24,6 +24,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
   "sidebar.agents": "智能体",
+  "sidebar.files": "文件",
   "sidebar.newAgent": "新增智能体",
   "sidebar.settings": "设置",
   "sidebar.newProject": "新增项目",
@@ -571,10 +572,13 @@ export const zhCN: TranslationDictionary = {
 
   "project.view.kanban": "看板",
   "project.view.list": "列表",
-  "project.view.files": "文件",
   "projectFiles.root": "/",
   "projectFiles.empty": "还没有文件。智能体在此项目中创建的文件会出现在这里。",
+  "projectFiles.emptyDir": "(空)",
   "projectFiles.selectFile": "选择一个文件查看其内容。",
   "projectFiles.loadError": "加载文件失败。",
+  "projectFiles.refresh": "刷新",
+  "projectFiles.preview": "预览",
+  "projectFiles.source": "源码",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 };

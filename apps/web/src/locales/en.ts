@@ -24,6 +24,7 @@ export const en: TranslationDictionary = {
   "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
   "sidebar.agents": "Agents",
+  "sidebar.files": "Files",
   "sidebar.newAgent": "New agent",
   "sidebar.settings": "Settings",
   "sidebar.newProject": "New project",
@@ -576,10 +577,13 @@ export const en: TranslationDictionary = {
 
   "project.view.kanban": "Board",
   "project.view.list": "List",
-  "project.view.files": "Files",
   "projectFiles.root": "/",
   "projectFiles.empty": "No files yet. Agents working on this project will create them here.",
+  "projectFiles.emptyDir": "(empty)",
   "projectFiles.selectFile": "Select a file to view its contents.",
   "projectFiles.loadError": "Couldn't load this file.",
+  "projectFiles.refresh": "Refresh",
+  "projectFiles.preview": "Preview",
+  "projectFiles.source": "Source",
   "project.list.empty": "No tasks match these filters in this project.",
 };

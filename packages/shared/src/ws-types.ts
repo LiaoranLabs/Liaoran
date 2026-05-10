@@ -12,6 +12,13 @@ export type WsServerMessage =
   | { type: "task.moved"; taskId: string; projectId: string | null; sectionId: string | null; orderNum: number }
   | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
+  | {
+      type: "project.files-changed";
+      projectId: string;
+      path: string;
+      changeType: "create" | "update" | "delete";
+      entryType: "file" | "directory" | "symlink";
+    }
   | { type: "comment.created"; comment: Comment | CommentWithAuthor }
   | { type: "notification"; notification: Notification }
   | { type: "agent.queued"; taskId: string | null; agentId: string }

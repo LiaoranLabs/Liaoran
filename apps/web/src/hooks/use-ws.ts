@@ -93,6 +93,23 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
+  if (msg.type === "project.files-changed") {
+    // Surgical: invalidate just the project's file tree + open file
+    // queries. Without this, the prefix dispatcher below would also
+    // invalidate `["projects"]`, refetching project list metadata
+    // for every keystroke an agent makes — wasteful.
+    queryClient.invalidateQueries({
+      queryKey: ["project-files", msg.projectId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["project-file", msg.projectId],
+    });
+    handled.add("project-files");
+    handled.add("project-file");
+    handled.add("projects");
+    return handled;
+  }
+
   if (msg.type === "comment.created") {
     const comment = {
       ...msg.comment,

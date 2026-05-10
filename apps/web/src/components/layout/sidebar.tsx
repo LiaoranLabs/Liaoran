@@ -18,8 +18,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
+import { ProjectFileTree } from "@/components/projects/project-file-tree";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -92,11 +99,18 @@ function ProjectItem({
   isExpanded,
   onToggle,
   currentProjectId,
+  fileSelectedPath,
+  onSelectFile,
 }: {
   project: { id: string; name: string };
   isExpanded: boolean;
   onToggle: () => void;
   currentProjectId?: string;
+  /** Currently-open file path (for highlight). Forwarded only to the
+   *  current project's file tree; passing it for non-current projects
+   *  is harmless since their tree never mounts. */
+  fileSelectedPath: string | null;
+  onSelectFile: (projectId: string, path: string) => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -153,6 +167,18 @@ function ProjectItem({
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
           <ProjectSections projectId={project.id} />
+          {/* Workspace tree only renders for the current project —
+              there's no use case for browsing another project's files
+              from outside it, and it'd waste D1 reads on every
+              expand. */}
+          {isCurrent && (
+            <ProjectFileTree
+              projectId={project.id}
+              selectedPath={fileSelectedPath}
+              onSelectFile={(path) => onSelectFile(project.id, path)}
+              showHeader={false}
+            />
+          )}
         </div>
       )}
     </div>
@@ -228,6 +254,21 @@ export function Sidebar() {
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
+  // Selected file lives in URL `?file=<path>` so the project detail
+  // route can read it directly to render the viewer in its main
+  // area, and so back/forward + deep-links work without extra
+  // wiring.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedFilePath = projectId ? searchParams.get("file") : null;
+  function selectFile(pid: string, path: string) {
+    // Tree only mounts for the current project, so pid === projectId
+    // here. Updating the search param triggers a same-route re-render
+    // and the project page picks it up.
+    if (pid !== projectId) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("file", path);
+    setSearchParams(next);
+  }
   const { data: agents = [] } = useAgents();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
@@ -439,6 +480,10 @@ export function Sidebar() {
                     isExpanded={expandedIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}
                     currentProjectId={projectId}
+                    fileSelectedPath={
+                      project.id === projectId ? selectedFilePath : null
+                    }
+                    onSelectFile={selectFile}
                   />
                 ))
               )}

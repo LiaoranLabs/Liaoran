@@ -298,6 +298,10 @@ export class LiaoranTaskAgent extends Think<Env> {
         this.env.ProjectWorkspace,
         workspaceProjectId,
       );
+      // Tell the project DO who owns it so its onChange handler can
+      // broadcast `project.files-changed` to the right user. Cheap +
+      // idempotent (the DO no-ops when the owner is already set).
+      await stub.ensureOwner(meta.userId);
       switchable.switchTo(stub as unknown as Workspace);
     } else {
       switchable.switchTo(this.fallbackWorkspace);
