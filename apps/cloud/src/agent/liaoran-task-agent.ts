@@ -49,6 +49,11 @@ export interface TaskMeta {
 
 const META_KEY = "meta";
 
+// TTL between a run reaching a terminal state and the DO self-destructing.
+// Long enough to leave room for chat-again on a completed run; short enough
+// that finished one-shot triages don't accumulate sqlite/R2 tombstones.
+const GC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * Default model for fallback paths (recovery turns that bypass
  * `beforeTurn`). Resolved synchronously, so no per-user provider
@@ -217,6 +222,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     // run as live again. agent.started broadcast prompts the WS-driven
     // cache invalidation to refetch.
     await agentTaskService.markAgentTaskRunning(db, meta.agentTaskId);
+    // Cancel any pending GC alarm from a prior terminal turn — the run is
+    // active again and onChatResponse will reschedule on the next terminal
+    // transition. Idempotent: deleteAlarm() is a no-op when none is set.
+    await this.ctx.storage.deleteAlarm();
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserRoom, meta.userId, {
         type: "agent.started",
@@ -359,6 +368,52 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
+   * RPC. Arm the self-destruct timer. Used by external terminal-state
+   * paths that don't go through onChatResponse — currently the explicit
+   * /end-chat route, which closes an agent-chat without firing a turn.
+   * Idempotent (each call pushes the deadline forward).
+   */
+  async scheduleGc(): Promise<{ scheduled: true }> {
+    await this.scheduleGcAlarm();
+    return { scheduled: true };
+  }
+
+  private async scheduleGcAlarm() {
+    await this.ctx.storage.setAlarm(Date.now() + GC_TTL_MS);
+  }
+
+  /**
+   * Self-destruct hook. Fires GC_TTL_MS after the most recent terminal
+   * transition (completed / failed / aborted / explicit end-chat). Re-
+   * reads the agent_task row before wiping so a chat-again that flipped
+   * status back to running/discussion between alarm-set and alarm-fire
+   * doesn't lose live state — in that case bail and let the next
+   * terminal transition re-arm.
+   */
+  override async alarm() {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return;
+
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+
+    if (row && (row.status === "running" || row.status === "discussion")) {
+      log.info("LiaoranTaskAgent", "alarm GC skipped — run reactivated", {
+        agentTaskId: meta.agentTaskId,
+        status: row.status,
+      });
+      return;
+    }
+
+    log.info("LiaoranTaskAgent", "alarm GC firing", {
+      agentTaskId: meta.agentTaskId,
+      status: row?.status ?? "row-deleted",
+    });
+    await this.wipe();
+  }
+
+  /**
    * RPC. Wipe everything this DO instance owns: workspace files (sql +
    * R2 spill), Think session messages, the meta blob — anything stored
    * via `ctx.storage`. Called by deleteProject / deleteAgent so we
@@ -402,7 +457,15 @@ export class LiaoranTaskAgent extends Think<Env> {
     status: "completed" | "error" | "aborted";
     error?: string;
   }): Promise<void> {
-    if (result.status === "aborted") return;
+    // Aborted means an external path (POST /stop, /end-chat) wrote D1
+    // directly. The DO didn't see the terminal transition and the row
+    // may now be in any of failed/discussion/completed. Schedule GC so
+    // the storage doesn't linger; the alarm handler re-checks the row's
+    // current status and bails on running/discussion.
+    if (result.status === "aborted") {
+      await this.scheduleGcAlarm();
+      return;
+    }
 
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
@@ -416,6 +479,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         meta.agentTaskId,
         result.error ?? "unknown error",
       );
+      await this.scheduleGcAlarm();
       log.warn("LiaoranTaskAgent", "turn errored", {
         agentTaskId: meta.agentTaskId,
         error: result.error,
@@ -461,6 +525,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
       summary: summary || undefined,
     });
+    await this.scheduleGcAlarm();
     log.info("LiaoranTaskAgent", "turn completed", {
       agentTaskId: meta.agentTaskId,
       summaryLen: summary.length,

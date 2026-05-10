@@ -278,6 +278,12 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
     await agentTaskService.completeAgentTask(db, agentTaskId, {
       summary: row.summary ?? undefined,
     });
+    // Arm the DO's self-destruct timer — chat-ended is the chat's only
+    // terminal transition the DO doesn't observe directly. waitUntil so
+    // the route returns before the RPC settles; the alarm itself fires
+    // GC_TTL_MS later, plenty of slack for chat-again to cancel it.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    c.executionCtx.waitUntil(stub.scheduleGc());
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserRoom, user.id, {
         type: "agent.chat-ended",
