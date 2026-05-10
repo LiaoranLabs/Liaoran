@@ -381,7 +381,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       "  • Project workspace — shared with other agents on the same project, durable, visible to the user in the project's Files tab. Use for deliverables.",
       "- `set_workspace(projectId)` binds to a project (look up the id with `projects_list` if you only have a name). `set_workspace(null)` switches back to per-task scratch. Both take effect IMMEDIATELY — the next file tool call in this same turn lands in the new workspace.",
       "- `get_current_workspace` returns the active binding any time.",
-      "- File paths are relative to the workspace root. Use `index.html` or `src/Hello.tsx`, never absolute paths like `/Users/...` or `C:\\...`.",
+      "- File paths are absolute from the workspace root and MUST start with `/` — use `/index.html` or `/src/Hello.tsx`, NEVER relative forms like `index.html` or `src/Hello.tsx`. Also never OS-style host paths like `/Users/…` or `C:\\…`.",
     ].join("\n");
 
     const baseSystem =
