@@ -14,7 +14,7 @@
  * clean up.
  */
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getAgentByName } from "agents";
 import * as schema from "../db/user/schema";
 import { log } from "./log";
@@ -23,6 +23,15 @@ import { purgeR2Prefix } from "./r2-purge";
 import type { UserDb as Db } from "./user-db";
 
 export type ArtifactsEnv = Pick<Env, "liaoran_artifacts" | "LiaoranTaskAgent">;
+
+// Cap concurrent DO wipes per Worker invocation. CF Workers count each
+// outbound RPC as a subrequest; on the paid plan the cap is 1000 per
+// request, but a Promise.all over hundreds of in-flight stubs also
+// spikes CPU at resolution time. Bounded batches smooth both. The
+// total subrequest budget is unchanged — for very deep purges, the
+// agent path below also incrementally deletes D1 rows so a retry
+// resumes from where the previous request was cut off.
+const WIPE_BATCH_SIZE = 50;
 
 /**
  * Wipe one DO instance by agent_task id. Best-effort — a DO that's
@@ -46,6 +55,22 @@ async function wipeAgentTaskDO(
 }
 
 /**
+ * Wipe a list of agent_task DOs in fixed-size parallel batches. Each
+ * batch awaits before the next starts so concurrent fan-out stays
+ * bounded; total work is unchanged. wipeAgentTaskDO already swallows
+ * per-id failures, so a single stuck DO never aborts the run.
+ */
+async function wipeAgentTaskDOsInBatches(
+  env: ArtifactsEnv,
+  ids: readonly string[],
+): Promise<void> {
+  for (let i = 0; i < ids.length; i += WIPE_BATCH_SIZE) {
+    const batch = ids.slice(i, i + WIPE_BATCH_SIZE);
+    await Promise.all(batch.map((id) => wipeAgentTaskDO(env, id)));
+  }
+}
+
+/**
  * Tear down a project's Cloudflare-side artifacts before the D1 row
  * is deleted: every agent_task DO attached to a task in this project
  * gets `wipe`d, and every project_workspaces.path R2 prefix gets
@@ -65,7 +90,14 @@ export async function purgeProjectArtifacts(
     .innerJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
     .where(eq(schema.tasks.projectId, projectId))) as Array<{ id: string }>;
 
-  await Promise.all(agentTaskRows.map((r) => wipeAgentTaskDO(env, r.id)));
+  // D1 cleanup of the agent_tasks rows themselves rides the
+  // tasks → projects FK cascade fired by the caller's project delete,
+  // so chunking is purely about not flooding the Worker's subrequest
+  // budget with a single Promise.all over hundreds of stubs.
+  await wipeAgentTaskDOsInBatches(
+    env,
+    agentTaskRows.map((r) => r.id),
+  );
 
   // 2) Shared project R2 prefix(es) — every workspace row attached to
   //    the project. `path` is opaque text but is gated to safe R2
@@ -108,25 +140,34 @@ export async function purgeProjectArtifacts(
  * referencing the agent_task ids are left in place; they snapshot
  * what happened and outlive the run history.
  *
- * Order matters: SELECT → wipe DOs → DELETE rows. If the rows were
- * deleted first the wipe would have no index to fan out over; doing
- * the DELETE last means a wipe failure leaves the D1 row gone but
- * the DO's own alarm GC catches it within GC_TTL_MS (alarm() sees
- * no agent_task row and self-wipes).
+ * Loop pattern: SELECT a bounded batch → wipe its DOs → DELETE that
+ * batch's rows → repeat until empty. Each iteration commits forward
+ * progress, so a Worker request that runs out of CPU / subrequest
+ * budget mid-purge can be retried and resume on the rows that haven't
+ * been deleted yet. wipe is idempotent, so a wipe that succeeded
+ * before the DELETE landed is harmless on retry. Stragglers left by
+ * a wipe failure are caught by the DO's own alarm GC (alarm() sees
+ * no agent_task row and self-wipes within GC_TTL_MS).
  */
 export async function purgeAgentArtifacts(
   env: ArtifactsEnv,
   db: Db,
   agentId: string,
 ): Promise<void> {
-  const agentTaskRows = (await db
-    .select({ id: schema.agentTasks.id })
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.agentId, agentId))) as Array<{ id: string }>;
+  while (true) {
+    const batch = (await db
+      .select({ id: schema.agentTasks.id })
+      .from(schema.agentTasks)
+      .where(eq(schema.agentTasks.agentId, agentId))
+      .limit(WIPE_BATCH_SIZE)) as Array<{ id: string }>;
+    if (batch.length === 0) return;
 
-  await Promise.all(agentTaskRows.map((r) => wipeAgentTaskDO(env, r.id)));
+    const ids = batch.map((r) => r.id);
+    await wipeAgentTaskDOsInBatches(env, ids);
+    await db
+      .delete(schema.agentTasks)
+      .where(inArray(schema.agentTasks.id, ids));
 
-  await db
-    .delete(schema.agentTasks)
-    .where(eq(schema.agentTasks.agentId, agentId));
+    if (batch.length < WIPE_BATCH_SIZE) return;
+  }
 }
