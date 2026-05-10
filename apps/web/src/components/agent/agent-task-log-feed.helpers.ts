@@ -179,7 +179,13 @@ export function buildTimeline(
 
       if (rawPart.type === "text") {
         const text = rawPart.text ?? "";
-        if (!text) continue;
+        // Filter on the trimmed version so whitespace-only parts
+        // (Think tends to emit a `"\n"` or `"  "` between tool
+        // calls — `state: "done", text: "\n"`) don't render as
+        // empty yellow rows in the terminal. Display the original
+        // text so intentional indentation/leading whitespace in
+        // real content survives.
+        if (!text.trim()) continue;
         entries.push({
           type: "log",
           key: `log:${baseKey}:text`,
