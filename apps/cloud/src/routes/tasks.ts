@@ -37,9 +37,17 @@ tasksRouter.get("/", (c) =>
 );
 
 tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     const row = await taskService.quickCapture(db, { raw: input.raw });
+    if (row) {
+      c.executionCtx.waitUntil(
+        broadcastToUser(c.env.UserRoom, user.id, {
+          type: "task.created",
+          task: row,
+        }),
+      );
+    }
     return c.json(row, 201);
   }),
 );
@@ -74,9 +82,13 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
       assigneeId: input.assigneeId ?? null,
     });
     if (row) {
+      // `task.created` (not `task.updated`) — the WS receivers in
+      // other tabs / clients haven't seen this row yet, and the
+      // task.updated handler short-circuits the prefix invalidation
+      // when its surgical patch can't find the row in cache.
       c.executionCtx.waitUntil(
         broadcastToUser(c.env.UserRoom, user.id, {
-          type: "task.updated",
+          type: "task.created",
           task: row,
         }),
       );

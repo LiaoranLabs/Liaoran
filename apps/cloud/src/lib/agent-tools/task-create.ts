@@ -1,6 +1,10 @@
 /**
  * task_create — create a new GTD task (defaults to a subtask of the
- * current task). Broadcasts `task.updated` to refresh the apps/web UI.
+ * current task). Broadcasts `task.created` so the apps/web cache
+ * picks up the new row — `task.updated` would silently no-op the
+ * surgical client-side patch (the new row doesn't exist in any
+ * cached list yet), and the prefix-invalidation fallback is
+ * suppressed by that handler's `handled.add("tasks")`.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
@@ -52,15 +56,15 @@ export function createTaskCreateTool(deps: ToolDeps) {
         : null;
       const projectId = parent?.projectId ?? deps.projectId ?? null;
 
-      const task = (await taskService.createTask(deps.db, {
+      const task = await taskService.createTask(deps.db, {
         title: args.title,
         description: args.description ?? null,
         status: args.status ?? "inbox",
         projectId,
         parentTaskId,
-      })) as { id: string; title: string; status: string };
+      });
 
-      await deps.broadcast({ type: "task.updated", task });
+      await deps.broadcast({ type: "task.created", task });
 
       return `Created task ${task.id} ("${task.title}", status=${task.status}, parent=${parentTaskId ?? "(none)"}).`;
     },
