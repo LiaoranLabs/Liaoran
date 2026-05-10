@@ -26,6 +26,7 @@ import {
 } from "@/hooks/use-providers";
 import { openExternal } from "@/lib/desktop";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface ProviderModelSelectorProps {
   provider: string;
@@ -267,6 +268,7 @@ export function ProviderModelSelector({
             onChange={(e) => setBaseUrlInput(e.target.value)}
             onBlur={saveBaseUrl}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 saveBaseUrl();
@@ -302,6 +304,7 @@ export function ProviderModelSelector({
               onChange={(e) => setApiKeyInput(e.target.value)}
               onBlur={saveApiKey}
               onKeyDown={(e) => {
+                if (isImeComposing(e)) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   saveApiKey();
@@ -346,6 +349,7 @@ export function ProviderModelSelector({
                   value={manualCodeInput}
                   onChange={(e) => setManualCodeInput(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       handleManualCodeSubmit();

@@ -3,6 +3,7 @@ import { Separator } from "@/components/ui/separator";
 import { ChevronRight, Pencil } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface Breadcrumb {
   label: string;
@@ -76,6 +77,7 @@ export function PageHeader({
           onChange={(e) => setName(e.target.value)}
           onBlur={commitRename}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === "Enter") commitRename();
             if (e.key === "Escape") setEditing(false);
           }}

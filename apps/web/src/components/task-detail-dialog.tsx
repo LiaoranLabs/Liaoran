@@ -63,6 +63,7 @@ import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 import { parseContexts } from "@/lib/task-contexts";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
@@ -428,6 +429,7 @@ function TaskTitleField({
         onChange={(e) => setValue(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if (e.key === "Enter") {
             e.preventDefault();
             commit();
@@ -789,6 +791,7 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               submit();

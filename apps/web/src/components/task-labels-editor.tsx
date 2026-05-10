@@ -19,6 +19,7 @@ import {
   useTaskLabels,
 } from "@/hooks/use-labels";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 
 const EDITOR_COPY = {
   label: {
@@ -202,6 +203,7 @@ export function TaskLabelsEditor({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {
+                      if (isImeComposing(e)) return;
                       if (e.key === "Enter") {
                         e.preventDefault();
                         commitNew();

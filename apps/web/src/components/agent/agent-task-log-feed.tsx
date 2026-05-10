@@ -22,6 +22,7 @@ import {
   useStopAgentTask,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
   buildTimeline,
@@ -345,6 +346,7 @@ export function AgentTaskLogFeed({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (isImeComposing(e)) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSend();

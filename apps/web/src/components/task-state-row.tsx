@@ -17,6 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 import type { TranslationKey } from "@/locales/schema";
 import { Button } from "@/components/ui/button";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
@@ -345,6 +346,7 @@ export function TaskStateRow({
             value={waitingFor}
             onChange={(e) => setWaitingFor(e.target.value)}
             onKeyDown={(e) => {
+              if (isImeComposing(e)) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 saveWaiting();
@@ -493,6 +495,7 @@ export function BlockerBanner({
         onChange={(e) => setValue(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (isImeComposing(e)) return;
           if (e.key === "Enter") {
             e.preventDefault();
             commit();

@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/popover";
 import { useDeleteLabel, useRenameLabel } from "@/hooks/use-labels";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 
 export function LabelRenamePopover({
   label,
@@ -99,6 +100,7 @@ export function LabelRenamePopover({
             setError(null);
           }}
           onKeyDown={(e) => {
+            if (isImeComposing(e)) return;
             if (e.key === "Enter") {
               e.preventDefault();
               submit();

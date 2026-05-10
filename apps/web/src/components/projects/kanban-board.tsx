@@ -19,6 +19,7 @@ import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 import { KanbanColumn, type KanbanColumnData } from "./kanban-column";
 
 const UNSORTED_COLUMN_ID = "col:unsorted";
@@ -291,6 +292,7 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
                   value={sectionDraft}
                   onChange={(e) => setSectionDraft(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       commitNewSection();

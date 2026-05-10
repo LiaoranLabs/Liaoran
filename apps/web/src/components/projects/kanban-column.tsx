@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
 import { useDeleteSection, useUpdateSection } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
+import { isImeComposing } from "@/lib/keyboard";
 import { KanbanCard } from "./kanban-card";
 import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
 
@@ -244,6 +245,7 @@ export function KanbanColumn({
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                if (isImeComposing(e)) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
                   commitNewTask();
