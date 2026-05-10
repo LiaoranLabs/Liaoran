@@ -95,11 +95,24 @@ export async function purgeProjectArtifacts(
 }
 
 /**
- * Tear down an agent's Cloudflare-side artifacts before the D1 row is
- * deleted: every agent_task DO this agent ever ran (including agent-
- * chat sessions, which have no taskId) gets `wipe`d. We don't touch
- * the project R2 prefix here — that's shared across agents and stays
- * with the project.
+ * Tear down everything an agent leaves behind before the agents row is
+ * deleted:
+ *   1) every agent_task DO this agent ever ran (including agent-chat
+ *      sessions, which have no taskId) gets `wipe`d;
+ *   2) the agent_tasks rows themselves are deleted from D1 — there's
+ *      no FK from agent_tasks.agent_id to agents.id, so without this
+ *      they'd survive as orphans pointing at a vanished agent.
+ *
+ * We don't touch the project R2 prefix — that's shared across agents
+ * and stays with the project. Comments and notifications soft-
+ * referencing the agent_task ids are left in place; they snapshot
+ * what happened and outlive the run history.
+ *
+ * Order matters: SELECT → wipe DOs → DELETE rows. If the rows were
+ * deleted first the wipe would have no index to fan out over; doing
+ * the DELETE last means a wipe failure leaves the D1 row gone but
+ * the DO's own alarm GC catches it within GC_TTL_MS (alarm() sees
+ * no agent_task row and self-wipes).
  */
 export async function purgeAgentArtifacts(
   env: ArtifactsEnv,
@@ -112,4 +125,8 @@ export async function purgeAgentArtifacts(
     .where(eq(schema.agentTasks.agentId, agentId))) as Array<{ id: string }>;
 
   await Promise.all(agentTaskRows.map((r) => wipeAgentTaskDO(env, r.id)));
+
+  await db
+    .delete(schema.agentTasks)
+    .where(eq(schema.agentTasks.agentId, agentId));
 }
