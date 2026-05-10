@@ -397,6 +397,32 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
+   * RPC. Cancel any in-flight Think inference for this run.
+   *
+   * Think's `_runInferenceLoop` passes an AbortSignal (from its
+   * private `AbortRegistry`) into `streamText`. Aborting all
+   * controllers makes the model fetch throw, the loop unwinds, and
+   * `onChatResponse` fires with `status: "aborted"` (which schedules
+   * the GC alarm — the route handler is responsible for the D1
+   * status flip).
+   *
+   * Think v0.2.5 doesn't expose a public abort method — its only
+   * cancel path is a `{ type: "cancel" }` WebSocket message routed
+   * by the chat handler, which an HTTP /stop route can't reach.
+   * We tunnel through the (compile-time) private `_aborts` field.
+   * If upstream Think exposes an abort/cancel method later, swap to
+   * that and drop the cast.
+   */
+  async abort(): Promise<{ aborted: true }> {
+    const aborts = (this as unknown as {
+      _aborts?: { destroyAll(): void };
+    })._aborts;
+    aborts?.destroyAll();
+    log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
+    return { aborted: true };
+  }
+
+  /**
    * RPC entry. Called by route handlers after they create the agent_task
    * row in D1. Stores the meta blob and kicks off a Think turn with the
    * brief as the first user message. Returns immediately; the run streams

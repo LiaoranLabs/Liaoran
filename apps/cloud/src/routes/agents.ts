@@ -382,19 +382,30 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
   }),
 );
 
-// Mark a running (or pending) agent task as failed. Pure DB; no DO call
-// since runs no longer have an in-flight loop to cancel.
+// Stop a running (or pending) agent task. Two steps:
+//   1. RPC into the LiaoranTaskAgent DO and abort the in-flight
+//      Think inference. Without this, the DB flip below is cosmetic
+//      — the model fetch keeps streaming and tool calls keep firing
+//      until the natural turn end.
+//   2. Flip the D1 status so the UI badge stops lying.
 //
-// agent-chat is the exception: "stop" on a chat means "interrupt the
-// agent's current reply" — it does NOT end the conversation. Park the
-// row back in `discussion` so the user can keep typing follow-ups.
-// The chat is closed only via /tasks/:id/end-chat (the explicit "End
-// chat" button), which sets status=completed + completed_at=now.
+// agent-chat is the exception: "stop" on a chat means "interrupt
+// the agent's current reply" — it does NOT end the conversation.
+// Park the row back in `discussion` so the user can keep typing
+// follow-ups. The chat is closed only via /tasks/:id/end-chat
+// (the explicit "End chat" button), which sets status=completed +
+// completed_at=now.
 agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const agentTask = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!agentTask) return c.json({ error: "Agent task not found" }, 404);
+
+    // Abort first so a long tool chain doesn't keep firing while we
+    // race to flip D1. The DO's onChatResponse picks the abort up
+    // and schedules the GC alarm; we own the status flip below.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    await stub.abort();
 
     if (agentTask.kind === "agent-chat") {
       await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
