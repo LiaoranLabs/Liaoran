@@ -367,6 +367,7 @@ export const messageKeys = [
   "agentDetail.openTask",
   "agentDetail.deleteRun",
   "agentDetail.deleteRunConfirm",
+  "agentDetail.newChat",
   "agentDetail.confirmDelete",
   "agentDetail.memory",
   "agentDetail.skills",

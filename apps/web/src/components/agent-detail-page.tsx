@@ -262,7 +262,9 @@ export function AgentDetailPage() {
                               r.error ??
                               r.taskTitle ??
                               r.taskId?.slice(0, 12) ??
-                              r.id.slice(0, 12)}
+                              (r.kind === "agent-chat"
+                                ? t("agentDetail.newChat")
+                                : r.id.slice(0, 12))}
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">
                             {formatTime(

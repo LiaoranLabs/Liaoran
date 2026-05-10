@@ -368,6 +368,7 @@ export const zhCN: TranslationDictionary = {
   "agentDetail.deleteRun": "删除记录",
   "agentDetail.deleteRunConfirm":
     "确定删除此次运行?对话记录与工作区文件将被永久清除,无法恢复。",
+  "agentDetail.newChat": "新对话",
   "agentDetail.confirmDelete": "确定要删除这个智能体吗?该操作无法撤销。",
   "agentDetail.memory": "记忆",
   "agentDetail.skills": "技能",

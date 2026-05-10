@@ -373,6 +373,7 @@ export const en: TranslationDictionary = {
   "agentDetail.deleteRun": "Delete run",
   "agentDetail.deleteRunConfirm":
     "Delete this run? Transcript and workspace files will be removed and cannot be restored.",
+  "agentDetail.newChat": "New Chat",
   "agentDetail.confirmDelete": "Delete this agent? This cannot be undone.",
   "agentDetail.memory": "Memory",
   "agentDetail.skills": "Skills",
