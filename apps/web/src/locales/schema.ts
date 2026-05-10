@@ -365,6 +365,8 @@ export const messageKeys = [
   "agentDetail.recentRuns",
   "agentDetail.noRuns",
   "agentDetail.openTask",
+  "agentDetail.deleteRun",
+  "agentDetail.deleteRunConfirm",
   "agentDetail.confirmDelete",
   "agentDetail.memory",
   "agentDetail.skills",

@@ -150,6 +150,24 @@ export function useEndAgentChat() {
   });
 }
 
+// Hard-delete a single agent_task. Server gates on terminal state
+// (completed / failed) and wipes the per-task DO before removing the
+// D1 row. Returns 409 with code:"run_active" if the user tries to
+// delete a live run — the UI hides the button in that state, but the
+// route guards as well so a stale tab can't slip through.
+export function useDeleteAgentTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentTaskId: string) =>
+      api.delete<{ ok: boolean }>(`/agents/tasks/${agentTaskId}`),
+    onSuccess: (_data, agentTaskId) => {
+      qc.invalidateQueries({ queryKey: ["agent-task", agentTaskId] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
+      qc.invalidateQueries({ queryKey: ["agent-tasks-by-agent"] });
+    },
+  });
+}
+
 export function useStopAgentTask() {
   const qc = useQueryClient();
   return useMutation({

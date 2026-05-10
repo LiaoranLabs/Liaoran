@@ -365,6 +365,9 @@ export const zhCN: TranslationDictionary = {
   "agentDetail.recentRuns": "最近运行",
   "agentDetail.noRuns": "还没有运行记录。把这个智能体分配到一个任务上即可。",
   "agentDetail.openTask": "打开任务",
+  "agentDetail.deleteRun": "删除记录",
+  "agentDetail.deleteRunConfirm":
+    "确定删除此次运行?对话记录与工作区文件将被永久清除,无法恢复。",
   "agentDetail.confirmDelete": "确定要删除这个智能体吗?该操作无法撤销。",
   "agentDetail.memory": "记忆",
   "agentDetail.skills": "技能",

@@ -7,6 +7,7 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   useAgent,
+  useDeleteAgentTask,
   useEndAgentChat,
   useInfiniteAgentTasksByAgent,
   type AgentTaskRow,
@@ -31,6 +33,40 @@ function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "discussion") return <MessageCircle className="h-3.5 w-3.5 text-sky-400" />;
   if (status === "completed") return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
   return <XCircle className="h-3.5 w-3.5 text-destructive" />;
+}
+
+function DeleteRunButton({
+  agentTaskId,
+  onDeleted,
+}: {
+  agentTaskId: string;
+  onDeleted: () => void;
+}) {
+  const { t } = useI18n();
+  const deleteRun = useDeleteAgentTask();
+
+  function handleClick() {
+    if (!window.confirm(t("agentDetail.deleteRunConfirm"))) return;
+    deleteRun.mutate(agentTaskId, { onSuccess: onDeleted });
+  }
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-8 shrink-0 gap-1.5 text-xs text-destructive hover:text-destructive"
+      onClick={handleClick}
+      disabled={deleteRun.isPending}
+    >
+      {deleteRun.isPending ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <Trash2 className="h-3.5 w-3.5" />
+      )}
+      {t("agentDetail.deleteRun")}
+    </Button>
+  );
 }
 
 function EndChatButton({ agentTaskId }: { agentTaskId: string }) {
@@ -273,6 +309,14 @@ export function AgentDetailPage() {
               {selectedRun?.kind === "agent-chat" &&
                 !selectedRun.completedAt && (
                   <EndChatButton agentTaskId={selectedRun.id} />
+                )}
+              {selectedRun &&
+                (selectedRun.status === "completed" ||
+                  selectedRun.status === "failed") && (
+                  <DeleteRunButton
+                    agentTaskId={selectedRun.id}
+                    onDeleted={() => setSelectedRunId(null)}
+                  />
                 )}
               {selectedRun?.taskId && (
                 <Button

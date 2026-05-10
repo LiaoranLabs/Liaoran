@@ -370,6 +370,9 @@ export const en: TranslationDictionary = {
   "agentDetail.recentRuns": "Recent runs",
   "agentDetail.noRuns": "No runs yet. Assign this agent to a task to get started.",
   "agentDetail.openTask": "Open task",
+  "agentDetail.deleteRun": "Delete run",
+  "agentDetail.deleteRunConfirm":
+    "Delete this run? Transcript and workspace files will be removed and cannot be restored.",
   "agentDetail.confirmDelete": "Delete this agent? This cannot be undone.",
   "agentDetail.memory": "Memory",
   "agentDetail.skills": "Skills",

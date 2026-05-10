@@ -872,6 +872,25 @@ export async function completeAgentTask(
   });
 }
 
+/**
+ * Hard-delete an agent_task row. Caller is expected to have already
+ * wiped the per-task DO (see purge-artifacts.wipeAgentTaskDO) — this
+ * helper only touches D1. Returns false if the row was already gone,
+ * letting the route translate that into a 404.
+ *
+ * Soft references (comments.agent_task_id, notifications.entity_id for
+ * kind=clarify) are intentionally left in place: they snapshot what
+ * happened at the time and shouldn't disappear when the run history
+ * is pruned. Lookups that follow those pointers tolerate a missing row.
+ */
+export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
+  const result = await db
+    .delete(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, id))
+    .returning({ id: schema.agentTasks.id });
+  return result.length > 0;
+}
+
 export async function failAgentTask(db: Db, id: string, error: string) {
   const completedAt = sqliteNow();
   await db

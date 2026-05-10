@@ -328,6 +328,52 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
   }),
 );
 
+// Manual delete of a single agent_task. Hard-removes the D1 row and
+// wipes the per-task DO (sqlite + R2 spill). Restricted to terminal
+// states (completed / failed) to avoid yanking a DO out from under an
+// in-flight inference; for live runs the user must Stop or End chat
+// first. Soft references (comments.agent_task_id, clarify
+// notifications) are left in place — they snapshot history.
+agentsRouter.delete("/tasks/:agentTaskId", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const row = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!row) return c.json({ error: "Agent task not found" }, 404);
+
+    if (row.status !== "completed" && row.status !== "failed") {
+      return c.json(
+        {
+          error:
+            "Run is still active. Stop the run or end the chat before deleting.",
+          code: "run_active",
+          status: row.status,
+        },
+        409,
+      );
+    }
+
+    // Wipe the DO before the D1 delete so a failure here doesn't leave
+    // a tombstoned DO without an index entry. wipe is best-effort and
+    // idempotent — it's also what the alarm GC and cascade purges call.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    await stub.wipe();
+
+    const ok = await agentTaskService.deleteAgentTask(db, agentTaskId);
+    if (!ok) return c.json({ error: "Agent task not found" }, 404);
+
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "agent.task-deleted",
+        agentId: row.agentId,
+        agentTaskId,
+        taskId: row.taskId,
+      }),
+    );
+
+    return c.json({ ok: true });
+  }),
+);
+
 // /tasks/:id/transcript was removed alongside the run-driver — Think
 // persists messages in the LiaoranTaskAgent DO sqlite and apps/web's
 // useAgentTaskChat reads them directly over the WebSocket.

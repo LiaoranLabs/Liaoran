@@ -19,6 +19,7 @@ export type WsServerMessage =
   | { type: "agent.progress"; taskId: string | null; agentId: string; message: string }
   | { type: "agent.completed"; taskId: string | null; agentId: string; agentTaskId: string }
   | { type: "agent.failed"; taskId: string | null; agentId: string; error: string; agentTaskId?: string }
+  | { type: "agent.task-deleted"; taskId: string | null; agentId: string; agentTaskId: string }
   | { type: "agent.log"; agentTaskId: string; taskId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } };
 
 export type WsMessage = WsClientMessage | WsServerMessage;
