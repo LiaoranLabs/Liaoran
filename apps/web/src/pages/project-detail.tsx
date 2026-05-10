@@ -23,7 +23,7 @@ import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useProject, useProjects } from "@/hooks/use-projects";
-import { useTaskFilters } from "@/hooks/use-task-filters";
+import { DEFAULT_OPEN_STATUSES, useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -67,14 +67,26 @@ export default function ProjectDetailPage() {
   }
   // Project axis is always hidden — this page is scoped. Labels and
   // contexts are rendered as full-width chip rows below the toolbar.
-  // Status remains visible and uses the same default open-status set as Filters.
   const hiddenAxes: FilterAxis[] = ["project", "label", "context"];
+
+  // Project view shows the full lifecycle by default — `done` plus
+  // the open set. Inbox / Today stick to open-only because completed
+  // tasks just become noise there, but inside a project the user
+  // wants to see what's been finished alongside what's still in
+  // flight (kanban needs the `done` column populated, list view
+  // wants the recent-completion history visible without an extra
+  // filter chip click).
+  const projectStatuses = useMemo(
+    () => ({ statuses: [...DEFAULT_OPEN_STATUSES, "done" as const] }),
+    [],
+  );
 
   const filters = useTaskFilters({
     tasks,
     projects,
     lockedScope: projectId ? { projectId } : undefined,
     hiddenAxes,
+    defaults: projectStatuses,
   });
 
   const serverTaskQueryInput = useMemo(
