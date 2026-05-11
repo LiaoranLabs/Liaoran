@@ -88,3 +88,34 @@ describe("tasksCollection", () => {
     expect(collection.get("abc")).toEqual(expect.objectContaining({ id: "abc" }));
   });
 });
+
+describe("tasksCollection onInsert handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.post).mockReset();
+  });
+
+  it("calls api.post('/tasks', body) when insert() is called", async () => {
+    vi.mocked(api.get).mockResolvedValue([]);
+    vi.mocked(api.post).mockImplementation(async (_url, body) =>
+      task({ ...(body as Partial<Task>), id: (body as { id: string }).id }),
+    );
+
+    const qc = new QueryClient();
+    const collection = createTasksCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.insert({
+      id: "new-1",
+      title: "Buy milk",
+      status: "inbox",
+      kind: "user",
+    } as Task);
+    await tx.isPersisted.promise;
+
+    expect(api.post).toHaveBeenCalledWith(
+      "/tasks",
+      expect.objectContaining({ id: "new-1", title: "Buy milk" }),
+    );
+  });
+});

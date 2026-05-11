@@ -23,14 +23,31 @@ export function createTasksCollection(queryClient: QueryClient) {
       queryFn: () =>
         api.get<Task[]>("/tasks?kind=all&includeArchived=true"),
       getKey: (task) => task.id,
+      onInsert: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.post<Task>("/tasks", m.modified);
+        }
+        // QueryCollection holds optimistic state until handler resolves;
+        // refetch so server-derived fields (createdAt, updatedAt, defaults)
+        // replace optimistic guesses before optimistic state drops.
+        await refetchCollection(queryClient);
+      },
     }),
   );
-  // Start sync eagerly so that collection.utils.refetch() and
-  // collection.preload() both work immediately without waiting for a
-  // subscriber. In production the React provider mounts immediately;
-  // in tests this lets us call utils.refetch() after construction.
+  // Start sync eagerly so that collection.utils.refetch() works
+  // immediately without waiting for a subscriber. queryCollection's
+  // refetch util iterates hashToQueryKey, which is only populated by
+  // startSync — without this, refetch() is a no-op on dormant
+  // collections.
   collection.startSyncImmediate();
   return collection;
+}
+
+// Trigger refetch by hitting the same queryKey via the underlying
+// QueryClient — avoids a circular reference on `tasksCollection`
+// itself (the handler closes over queryClient, not the collection).
+async function refetchCollection(queryClient: QueryClient) {
+  await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
 }
 
 export const tasksCollection = createTasksCollection(sharedQueryClient);
