@@ -7,12 +7,13 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  Loader2,
   Minus,
   Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
-import { useAgents } from "@/hooks/use-agents";
+import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
@@ -194,6 +195,8 @@ export function TaskItem({
   const isArchived = status === "archived";
   const { data: projects = [] } = useProjects();
   const { data: agents = [] } = useAgents();
+  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const activeAgentTaskId = activeAgentTaskIds?.get(task.id) ?? null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
     : null;
@@ -397,6 +400,21 @@ export function TaskItem({
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
           @{assignee.name}
         </span>
+      )}
+      {activeAgentTaskId && (
+        <button
+          type="button"
+          onClick={(e) => {
+            stop(e);
+            openAgentTerminal(activeAgentTaskId);
+          }}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300 transition-colors hover:border-amber-500/50 hover:bg-amber-500/15"
+          title={t("task.list.agentRunning")}
+          aria-label={t("task.list.agentRunning")}
+        >
+          <Loader2 className="h-3 w-3 animate-spin" />
+          <span>{t("task.list.agentRunning")}</span>
+        </button>
       )}
       {task.clarifyLastRunId && (
         <button

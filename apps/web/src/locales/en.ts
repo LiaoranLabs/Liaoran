@@ -630,6 +630,7 @@ export const en: TranslationDictionary = {
   "task.detail.agentActivity.elapsed": "started {time}",
   "task.detail.agentActivity.openTerminal": "Open terminal",
   "task.detail.agentRuns.title": "Agent runs",
+  "task.list.agentRunning": "Agent running",
   "task.detail.agentRuns.empty": "No agent runs on this task yet.",
   "task.detail.liaoran.dispatchTo": "Send to {name}",
   "task.detail.liaoran.dispatchUnbound": "{name} has no model bound",

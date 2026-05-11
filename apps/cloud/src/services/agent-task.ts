@@ -878,6 +878,7 @@ export async function completeAgentTask(
       modelId: result?.modelId ?? null,
     })
     .where(eq(schema.agentTasks.id, id));
+  await stampParentTaskForReview(db, id, completedAt);
   await notificationService.updateClarifyNotification(db, id, {
     status: "completed",
     completedAt,
@@ -913,11 +914,44 @@ export async function failAgentTask(db: Db, id: string, error: string) {
       completedAt,
     })
     .where(eq(schema.agentTasks.id, id));
+  await stampParentTaskForReview(db, id, completedAt);
   await notificationService.updateClarifyNotification(db, id, {
     status: "failed",
     error,
     completedAt,
   });
+}
+
+/**
+ * On every terminal transition (complete / fail) we stamp the parent
+ * GTD task with this run as the latest clarify activity. Any
+ * unviewed run — even one that did no field edits — keeps the task
+ * in the To-review queue and lights up the row stripe in the list
+ * + kanban surfaces, until the user opens the task detail or the
+ * agent terminal (both auto-ack via `/tasks/:id/ack-review`).
+ *
+ * No-op when the agent_task has no parent task (gtd-inbox /
+ * gtd-review / agent-chat runs have taskId=null).
+ */
+async function stampParentTaskForReview(
+  db: Db,
+  agentTaskId: string,
+  touchedAt: string,
+): Promise<void> {
+  const [row] = await db
+    .select({ taskId: schema.agentTasks.taskId })
+    .from(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, agentTaskId))
+    .limit(1);
+  if (!row?.taskId) return;
+  await db
+    .update(schema.tasks)
+    .set({
+      clarifyLastRunId: agentTaskId,
+      clarifyLastTouchedAt: touchedAt,
+      updatedAt: touchedAt,
+    })
+    .where(eq(schema.tasks.id, row.taskId));
 }
 
 export interface ListAgentTasksFilters {

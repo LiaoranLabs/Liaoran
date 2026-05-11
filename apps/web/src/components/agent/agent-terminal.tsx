@@ -8,10 +8,11 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentTaskDetail, useEndAgentChat } from "@/hooks/use-agents";
+import { useAckClarifyReview } from "@/hooks/use-clarify";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -106,11 +107,26 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const { t } = useI18n();
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const endChat = useEndAgentChat();
+  const ackReview = useAckClarifyReview();
   const close = useUiStore((s) => s.closeAgentTerminal);
   const [tab, setTab] = useState<TerminalTab>("transcript");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const isOpenChat =
     detail?.kind === "agent-chat" && !detail?.completedAt;
+
+  // Opening the terminal counts as "viewed" — ack the parent task's
+  // review state so the row stops appearing in the To-review queue.
+  // ackedRef keeps it single-fire per mount (the task id only flips
+  // when the user opens a different run; same-task re-renders skip).
+  const ackedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const taskId = detail?.taskId;
+    if (!taskId) return;
+    if (ackedRef.current === taskId) return;
+    ackedRef.current = taskId;
+    ackReview.mutate(taskId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail?.taskId]);
 
   function handleEndChat() {
     if (!window.confirm(t("terminal.endChatConfirm"))) return;

@@ -317,18 +317,20 @@ export async function countTasksForAgent(
 export async function listTasksForAgentIds(
   db: Db,
   agentIds: string[],
-  status?: string,
+  status?: string | string[],
 ) {
   if (agentIds.length === 0) return [];
+  const statusFilter = Array.isArray(status)
+    ? inArray(schema.agentTasks.status, status)
+    : status
+      ? eq(schema.agentTasks.status, status)
+      : undefined;
   return db
     .select()
     .from(schema.agentTasks)
     .where(
-      status
-        ? and(
-            inArray(schema.agentTasks.agentId, agentIds),
-            eq(schema.agentTasks.status, status),
-          )
+      statusFilter
+        ? and(inArray(schema.agentTasks.agentId, agentIds), statusFilter)
         : inArray(schema.agentTasks.agentId, agentIds),
     );
 }

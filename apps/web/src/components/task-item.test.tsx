@@ -18,6 +18,7 @@ vi.mock("@/hooks/use-projects", () => ({
 
 vi.mock("@/hooks/use-agents", () => ({
   useAgents: () => ({ data: [] }),
+  useActiveAgentTaskIds: () => ({ data: new Map<string, string>() }),
 }));
 
 const ackLiaoran = vi.fn();

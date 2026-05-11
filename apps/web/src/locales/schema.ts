@@ -613,6 +613,7 @@ export const messageKeys = [
   "task.detail.agentActivity.elapsed",
   "task.detail.agentActivity.openTerminal",
   "task.detail.agentRuns.title",
+  "task.list.agentRunning",
   "task.detail.agentRuns.empty",
   "task.detail.liaoran.dispatchTo",
   "task.detail.liaoran.dispatchUnbound",

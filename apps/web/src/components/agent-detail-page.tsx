@@ -25,11 +25,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   useAgent,
+  useAgentTaskDetail,
   useDeleteAgentTask,
   useEndAgentChat,
   useInfiniteAgentTasksByAgent,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
+import { useAckClarifyReview } from "@/hooks/use-clarify";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -108,8 +110,23 @@ function EndChatButton({ agentTaskId }: { agentTaskId: string }) {
 
 function RunPanel({ agentTaskId }: { agentTaskId: string }) {
   const { t } = useI18n();
+  const { data: detail } = useAgentTaskDetail(agentTaskId);
+  const ackReview = useAckClarifyReview();
   const [tab, setTab] = useState<RunTab>("transcript");
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+
+  // Mirror AgentTerminal: opening a run on this page acks the parent
+  // task's review state. Single-fire per taskId via the ref so a
+  // streaming refetch of `detail` doesn't re-ack.
+  const ackedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const taskId = detail?.taskId;
+    if (!taskId) return;
+    if (ackedRef.current === taskId) return;
+    ackedRef.current = taskId;
+    ackReview.mutate(taskId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail?.taskId]);
 
   return (
     <>

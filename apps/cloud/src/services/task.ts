@@ -650,9 +650,16 @@ export interface UpdateTaskParams {
 
 export interface UpdateTaskOptions {
   /** "human" auto-clears clarifyReviewedAt when a touched field is edited.
-   *  "agent" never touches clarifyReviewedAt (the runner's run-end hook
-   *  handles clarifyLastTouchedAt instead). Default: "human". */
+   *  "agent" stamps `clarifyLastRunId` / `clarifyLastTouchedAt` (when
+   *  `agentTaskId` is provided) so the row lands in the To-review queue.
+   *  Default: "human". */
   actor?: "human" | "agent";
+  /**
+   * The agent_task UUID owning this write. Required when actor="agent"
+   * for the row to surface in the To-review queue — without it, the
+   * write is treated as anonymous and no review state is stamped.
+   */
+  agentTaskId?: string;
 }
 
 async function resolveClarifyReviewedAtUpdate(
@@ -771,6 +778,16 @@ export async function updateTask(
     actor,
   );
   if (clarifyReviewedAt) updates.clarifyReviewedAt = clarifyReviewedAt;
+
+  // Agent writes stamp the row into the To-review queue so the user
+  // sees what changed. Previously only gtd-* runs did this from the
+  // task_update tool wrapper; consolidating here covers every agent
+  // entry point (task_update, task_assign, and anything else that
+  // routes through this service with `actor: "agent"`).
+  if (actor === "agent" && options.agentTaskId) {
+    updates.clarifyLastRunId = options.agentTaskId;
+    updates.clarifyLastTouchedAt = updates.updatedAt;
+  }
 
   const [row] = await db
     .update(schema.tasks)

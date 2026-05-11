@@ -82,10 +82,18 @@ agentsRouter.get("/tasks", (c) =>
       db,
       user.id,
     );
+    // Virtual status: "active" expands to the in-flight statuses
+    // (pending / running / discussion). Lets the task list query
+    // just the currently-busy agent_tasks without surfacing every
+    // historical row.
+    const statusFilter =
+      status === "active"
+        ? ["pending", "running", "discussion"]
+        : status;
     const rows = await agentService.listTasksForAgentIds(
       db,
       accessibleIds,
-      status,
+      statusFilter,
     );
     return c.json(rows);
   }),

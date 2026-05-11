@@ -23,8 +23,10 @@ describe("i18n", () => {
   });
 
   it("translates the GTD-first inbox onboarding copy", () => {
-    expect(translate("en", "onboarding.flow.title")).toBe("Start by getting work out of your head");
+    expect(translate("en", "onboarding.flow.title")).toBe(
+      "Five steps that turn captures into action",
+    );
     expect(translate("en", "inbox.liaoran.cta")).toBe("Clarify inbox");
-    expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("委托");
+    expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("5. 执行");
   });
 });

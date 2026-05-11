@@ -625,6 +625,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.agentActivity.elapsed": "开始于 {time}",
   "task.detail.agentActivity.openTerminal": "打开终端",
   "task.detail.agentRuns.title": "智能体运行",
+  "task.list.agentRunning": "智能体运行中",
   "task.detail.agentRuns.empty": "暂无智能体运行。",
   "task.detail.liaoran.dispatchTo": "发送至 {name}",
   "task.detail.liaoran.dispatchUnbound": "{name} 未绑定模型",

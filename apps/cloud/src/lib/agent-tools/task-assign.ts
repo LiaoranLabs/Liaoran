@@ -47,9 +47,12 @@ export function createTaskAssignTool(deps: ToolDeps) {
       }
 
       if (task.assigneeId !== args.agentId) {
-        await taskService.updateTask(deps.db, args.taskId, {
-          assigneeId: args.agentId,
-        });
+        await taskService.updateTask(
+          deps.db,
+          args.taskId,
+          { assigneeId: args.agentId },
+          { actor: "agent", agentTaskId: deps.agentTaskId },
+        );
       }
 
       const result = await taskWorkflowService.queueAgentTaskForTask(deps.db, {

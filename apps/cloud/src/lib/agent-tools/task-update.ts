@@ -1,11 +1,11 @@
 /**
- * task_update — update GTD task fields. Stamps liaoran review-state on
- * gtd-* runs so the To-review queue picks the row up immediately.
+ * task_update — update GTD task fields. The task service stamps the
+ * review-state on every agent write (via `actor: "agent"` +
+ * `agentTaskId`), so the To-review queue picks the row up
+ * immediately regardless of run kind.
  */
-import { eq } from "drizzle-orm";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
-import * as schema from "../../db/user/schema";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
 import * as taskService from "../../services/task";
@@ -232,27 +232,12 @@ export function createTaskUpdateTool(deps: ToolDeps) {
         return "Refusing to set status='blocked' without a blockerReason. Pass blockerReason explaining what unblocks this task.";
       }
 
-      let updated = (await taskService.updateTask(deps.db, taskId, patch, {
+      const updated = (await taskService.updateTask(deps.db, taskId, patch, {
         actor: "agent",
+        agentTaskId: deps.agentTaskId,
       })) as Record<string, unknown> | null;
       if (!updated) {
         return `Task ${taskId} not found.`;
-      }
-
-      // Real-time Liaoran review-state stamping on gtd-* runs so the
-      // To-review queue picks up the row instantly.
-      if (deps.agentTaskKind?.startsWith("gtd-") && deps.agentTaskId) {
-        const now = new Date().toISOString();
-        const [stamped] = await deps.db
-          .update(schema.tasks)
-          .set({
-            clarifyLastRunId: deps.agentTaskId,
-            clarifyLastTouchedAt: now,
-            updatedAt: now,
-          })
-          .where(eq(schema.tasks.id, taskId))
-          .returning();
-        if (stamped) updated = stamped as Record<string, unknown>;
       }
 
       await deps.broadcast({ type: "task.updated", task: updated });

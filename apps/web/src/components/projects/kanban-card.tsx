@@ -4,6 +4,7 @@ import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useAgents, useAgentTasks } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
+import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { useUiStore } from "@/stores/ui";
 import { SORTABLE_PLUGINS } from "./dnd";
 
@@ -77,12 +78,20 @@ export function KanbanCard({
   const activeRun = agentTasks.find(
     (r) => r.status === "running" || r.status === "pending",
   );
+  // Same stripe contract as TaskItem in the list views: emerald
+  // left edge when the row carries unreviewed agent edits. Uses
+  // `border-l-emerald-400` so it overrides only the left side of
+  // the card's default `border-border`.
+  const awaitingReview = isAwaitingReviewTask(task);
+  const reviewStripeClass = awaitingReview
+    ? "border-l-2 border-l-emerald-400"
+    : "";
 
   return (
     <div
       ref={ref}
       onClick={() => openTaskDetail(task.id)}
-      className={`cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${
+      className={`cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${
         isDragging ? "opacity-50" : ""
       }`}
     >
