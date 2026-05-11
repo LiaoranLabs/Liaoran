@@ -94,9 +94,8 @@ function normalizeForCreate(task: Task): Task {
 
 export const tasksCollection = createTasksCollection(sharedQueryClient);
 
-// Filter-builder helper used by useTasks. Declared here (not in
-// use-tasks.ts) so any future collection-aware code can reuse the
-// same predicate semantics.
+// Co-located with the collection so any future collection-aware code
+// can reuse the same predicate semantics.
 export interface TasksFilter {
   status?: TaskStatus;
   projectId?: string;

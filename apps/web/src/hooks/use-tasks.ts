@@ -294,7 +294,7 @@ export function useProcessInbox() {
   return useMutation({
     mutationFn: () => api.post<ProcessInboxResult>("/inbox/process", {}),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.refetchQueries({ queryKey: ["tasks-collection"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
@@ -313,7 +313,7 @@ export function useSeedSampleInbox() {
   return useMutation({
     mutationFn: () => api.post<SampleInboxResult>("/inbox/sample/seed", {}),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.refetchQueries({ queryKey: ["tasks-collection"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
       qc.invalidateQueries({ queryKey: ["sample-inbox"] });
     },
@@ -325,7 +325,7 @@ export function useClearSampleInbox() {
   return useMutation({
     mutationFn: () => api.post<{ deleted: number }>("/inbox/sample/clear", {}),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.refetchQueries({ queryKey: ["tasks-collection"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
       qc.invalidateQueries({ queryKey: ["sample-inbox"] });
     },
@@ -361,9 +361,8 @@ export function useAskAI() {
     mutationFn: (taskId: string) =>
       api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {}),
     onSuccess: (_data, taskId) => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.refetchQueries({ queryKey: ["tasks-collection"] });
       qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["tasks", taskId] });
       qc.invalidateQueries({ queryKey: ["clarify-history", taskId] });
     },
   });
@@ -452,8 +451,7 @@ const deleteTaskAction = createOptimisticAction<string>({
       tasksCollection.utils.writeInsert(result.task);
     }
     // For "deleted", the optimistic remove already matches server
-    // state. The WS task.deleted broadcast (handled in Task 10)
-    // will confirm to other tabs.
+    // state. The WS task.deleted broadcast confirms to other tabs.
     await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
     queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
   },
