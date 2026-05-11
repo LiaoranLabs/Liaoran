@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -152,35 +153,43 @@ const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
 });
 
 export function useCaptureTask() {
+  // Real pending state — capture awaits POST /tasks/capture (server-side
+  // text parsing) plus a refetch; callers that gate submit buttons on
+  // isPending need it to flip to prevent double-submit.
+  const [isPending, setIsPending] = useState(false);
+
+  const send = async (raw: string): Promise<Task> => {
+    const id = randomUUID();
+    setIsPending(true);
+    try {
+      await captureTaskAction({ raw, id }).isPersisted.promise;
+      return tasksCollection.get(id) as Task;
+    } finally {
+      setIsPending(false);
+    }
+  };
+
   return {
     mutate: (
       raw: string,
       options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
     ) => {
-      const id = randomUUID();
-      const tx = captureTaskAction({ raw, id });
-      tx.isPersisted.promise
-        .then(() => {
-          const captured = tasksCollection.get(id);
-          if (captured && options?.onSuccess) options.onSuccess(captured);
-        })
+      send(raw)
+        .then((captured) => options?.onSuccess?.(captured))
         .catch((err) => {
           toast.error("Couldn't capture task.");
           options?.onError?.(err);
         });
     },
     mutateAsync: async (raw: string): Promise<Task> => {
-      const id = randomUUID();
-      const tx = captureTaskAction({ raw, id });
       try {
-        await tx.isPersisted.promise;
+        return await send(raw);
       } catch (err) {
         toast.error("Couldn't capture task.");
         throw err;
       }
-      return tasksCollection.get(id) as Task;
     },
-    isPending: false,
+    isPending,
   };
 }
 

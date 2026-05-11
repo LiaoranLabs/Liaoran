@@ -1,4 +1,3 @@
-import type { Project } from "@liaoran/shared";
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,9 +11,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 import { api } from "@/api/client";
-import { createProjectsCollection } from "./projects";
-
-type ProjectWithRole = Project & { role: string };
+import { createProjectsCollection, type ProjectWithRole } from "./projects";
 
 function project(over: Partial<ProjectWithRole> = {}): ProjectWithRole {
   const now = new Date();
@@ -29,7 +26,7 @@ function project(over: Partial<ProjectWithRole> = {}): ProjectWithRole {
     archivedAt: null,
     createdAt: now,
     updatedAt: now,
-    role: "owner",
+    role: "admin",
     ...over,
   } as ProjectWithRole;
 }

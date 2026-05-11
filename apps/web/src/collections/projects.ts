@@ -1,4 +1,4 @@
-import type { Project } from "@liaoran/shared";
+import type { Project, ProjectRole } from "@liaoran/shared";
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
@@ -10,7 +10,7 @@ import { queryClient as sharedQueryClient } from "@/query-client";
  * cache shape includes `role`. Strip it / treat as readonly if you
  * need the bare Project shape.
  */
-export type ProjectWithRole = Project & { role: string };
+export type ProjectWithRole = Project & { role: ProjectRole };
 
 /**
  * Builds the projectsCollection bound to a QueryClient instance.

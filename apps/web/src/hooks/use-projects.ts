@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Project } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
@@ -24,12 +25,12 @@ export function useProjects(includeArchived = false) {
   };
 }
 
-export function useProject(projectId: string) {
+export function useProject(projectId: string | null | undefined) {
   const live = useLiveQuery(
     (q) =>
       q
         .from({ projects: projectsCollection })
-        .where(({ projects }) => eq(projects.id, projectId || "__none__"))
+        .where(({ projects }) => eq(projects.id, projectId ?? "__none__"))
         .findOne(),
     [projectId],
   );
@@ -41,57 +42,59 @@ export function useProject(projectId: string) {
   };
 }
 
+interface CreateProjectData {
+  name: string;
+  description?: string | null;
+  provider?: string;
+  model?: string;
+  personas?: string[];
+}
+
+type CreatedProject = Project & { pmAgentId: string | null };
+
 export function useCreateProject() {
+  // Real pending state — useCreateProject does a full server round-trip
+  // (no optimistic insert because the server allocates the project id),
+  // so callers gating submit buttons on isPending need it to flip.
+  const [isPending, setIsPending] = useState(false);
+
+  const send = async (data: CreateProjectData): Promise<CreatedProject> => {
+    setIsPending(true);
+    try {
+      const result = await api.post<CreatedProject>("/projects", data);
+      // Creator is admin on the project they just created (server's GET
+      // /projects join would return the same).
+      projectsCollection.utils.writeUpsert({ ...result, role: "admin" });
+      return result;
+    } finally {
+      setIsPending(false);
+    }
+  };
+
   return {
     mutate: (
-      data: {
-        name: string;
-        description?: string | null;
-        provider?: string;
-        model?: string;
-        personas?: string[];
-      },
+      data: CreateProjectData,
       options?: {
-        onSuccess?: (project: Project & { pmAgentId: string | null }) => void;
+        onSuccess?: (project: CreatedProject) => void;
         onError?: (err: unknown) => void;
       },
     ) => {
-      api
-        .post<Project & { pmAgentId: string | null }>("/projects", data)
-        .then((result) => {
-          // Server returned the canonical row; write into the collection
-          // so the live-query views update immediately. role="owner" —
-          // the creator is always the owner (the GET /projects join
-          // would return the same on the next refetch anyway).
-          projectsCollection.utils.writeUpsert({ ...result, role: "owner" });
-          options?.onSuccess?.(result);
-        })
+      send(data)
+        .then((result) => options?.onSuccess?.(result))
         .catch((err) => {
           toast.error("Couldn't create project.");
           options?.onError?.(err);
         });
     },
-    mutateAsync: async (data: {
-      name: string;
-      description?: string | null;
-      provider?: string;
-      model?: string;
-      personas?: string[];
-    }): Promise<Project & { pmAgentId: string | null }> => {
-      let result: Project & { pmAgentId: string | null };
+    mutateAsync: async (data: CreateProjectData): Promise<CreatedProject> => {
       try {
-        result = await api.post<Project & { pmAgentId: string | null }>(
-          "/projects",
-          data,
-        );
+        return await send(data);
       } catch (err) {
         toast.error("Couldn't create project.");
         throw err;
       }
-      projectsCollection.utils.writeUpsert({ ...result, role: "owner" });
-      return result;
     },
-    isPending: false,
+    isPending,
   };
 }
 
