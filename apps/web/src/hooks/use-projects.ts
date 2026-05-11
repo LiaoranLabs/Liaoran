@@ -1,5 +1,4 @@
 import type { Project } from "@liaoran/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
 import { toast } from "sonner";
@@ -43,17 +42,57 @@ export function useProject(projectId: string) {
 }
 
 export function useCreateProject() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: {
+  return {
+    mutate: (
+      data: {
+        name: string;
+        description?: string | null;
+        provider?: string;
+        model?: string;
+        personas?: string[];
+      },
+      options?: {
+        onSuccess?: (project: Project & { pmAgentId: string | null }) => void;
+        onError?: (err: unknown) => void;
+      },
+    ) => {
+      api
+        .post<Project & { pmAgentId: string | null }>("/projects", data)
+        .then((result) => {
+          // Server returned the canonical row; write into the collection
+          // so the live-query views update immediately. role="owner" —
+          // the creator is always the owner (the GET /projects join
+          // would return the same on the next refetch anyway).
+          projectsCollection.utils.writeUpsert({ ...result, role: "owner" });
+          options?.onSuccess?.(result);
+        })
+        .catch((err) => {
+          toast.error("Couldn't create project.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (data: {
       name: string;
       description?: string | null;
       provider?: string;
       model?: string;
       personas?: string[];
-    }) => api.post<Project & { pmAgentId: string | null }>("/projects", data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
-  });
+    }): Promise<Project & { pmAgentId: string | null }> => {
+      let result: Project & { pmAgentId: string | null };
+      try {
+        result = await api.post<Project & { pmAgentId: string | null }>(
+          "/projects",
+          data,
+        );
+      } catch (err) {
+        toast.error("Couldn't create project.");
+        throw err;
+      }
+      projectsCollection.utils.writeUpsert({ ...result, role: "owner" });
+      return result;
+    },
+    isPending: false,
+  };
 }
 
 export function useUpdateProject() {
