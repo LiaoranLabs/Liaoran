@@ -205,6 +205,15 @@ export function useStopAgentTask() {
 
 export interface AgentTaskDetail extends AgentTaskRow {
   agentName: string | null;
+  /**
+   * Effective project binding for this run, computed by the server
+   * via beforeTurn's priority chain (set_workspace override →
+   * task.projectId → null). `null` = the run is using its per-task
+   * scratch workspace. Approximate when the agent flipped
+   * `set_workspace` mid-run; only the latest binding is reflected.
+   */
+  workspaceProjectId: string | null;
+  workspaceProjectName: string | null;
 }
 
 export function useAgentTaskDetail(agentTaskId: string | null | undefined) {

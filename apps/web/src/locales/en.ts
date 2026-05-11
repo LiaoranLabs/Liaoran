@@ -107,6 +107,11 @@ export const en: TranslationDictionary = {
   "terminal.discussion": "discussion",
   "terminal.transcript": "Transcript",
   "terminal.files": "Workspace",
+  "terminal.workspaceTab": "In Workspace",
+  "terminal.workspaceTabScratch": "Run scratch",
+  "terminal.workspaceTabProject": "Project",
+  "terminal.fileSavedHint": "Saved to this run's workspace — open the Workspace tab to browse.",
+  "terminal.fileSavedHintProject": "Saved to the bound project workspace — click to open the project.",
 
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",

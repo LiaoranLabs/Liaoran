@@ -11,6 +11,7 @@ import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as projectService from "../services/project";
 import * as taskService from "../services/task";
 import { purgeAgentArtifacts } from "../lib/purge-artifacts";
 import {
@@ -96,9 +97,29 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
     const agent = await agentService.getAgent(db, row.agentId);
+
+    // Effective workspace binding for the run — same priority chain
+    // `beforeTurn` uses (set_workspace override → task.projectId →
+    // per-task scratch). Bundled here so the transcript chip can
+    // label file-producing tool calls without a second fetch.
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    const { currentWorkspaceProjectId } = await stub.getWorkspaceBindingMeta();
+    let workspaceProjectId: string | null = currentWorkspaceProjectId ?? null;
+    if (!workspaceProjectId && row.taskId) {
+      const task = await taskService.getTask(db, row.taskId);
+      if (task?.projectId) workspaceProjectId = task.projectId;
+    }
+    let workspaceProjectName: string | null = null;
+    if (workspaceProjectId) {
+      const project = await projectService.getProject(db, workspaceProjectId);
+      workspaceProjectName = project?.name ?? null;
+    }
+
     return c.json({
       ...row,
       agentName: agent?.name ?? null,
+      workspaceProjectId,
+      workspaceProjectName,
     });
   }),
 );
@@ -135,6 +156,7 @@ agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
     return c.json({ path, content, stat });
   }),
 );
+
 
 // ── Agent CRUD ──
 

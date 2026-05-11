@@ -452,6 +452,23 @@ export class LiaoranTaskAgent extends Think<Env> {
     return this.workspace.readDir(dir);
   }
 
+  /**
+   * Returns the explicit project binding the agent set via
+   * `set_workspace`. Null = no override; the route layer falls back
+   * to the agent_task's `taskId` → `task.projectId` to compute the
+   * effective binding when this returns null. Doesn't reflect
+   * mid-run switches that have since been undone; just the latest
+   * stored value.
+   */
+  async getWorkspaceBindingMeta(): Promise<{
+    currentWorkspaceProjectId: string | null;
+  }> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    return {
+      currentWorkspaceProjectId: meta?.currentWorkspaceProjectId ?? null,
+    };
+  }
+
   async browseFile(path: string) {
     const [stat, content] = await Promise.all([
       this.workspace.stat(path),

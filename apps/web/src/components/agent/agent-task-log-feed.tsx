@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ChevronDown,
   ChevronRight,
+  FileText,
   Loader2,
   SendHorizonal,
   Square,
@@ -17,9 +18,11 @@ import {
   renderCustomResult,
   shouldFoldByDefault,
 } from "@/components/agent/tools";
+import { Link } from "react-router";
 import {
   useAgentTaskDetail,
   useStopAgentTask,
+  type AgentTaskDetail,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
@@ -62,15 +65,33 @@ function ToolResultBlock({
   );
 }
 
+// Tool names whose `path` arg points at a file saved into the
+// agent's current workspace. Used to render a deep-link chip on the
+// transcript line — project-bound runs jump to the project's inline
+// file viewer, scratch-bound runs surface the agent terminal's
+// Workspace tab pre-selected to that file.
+const FILE_PRODUCING_TOOLS = new Set(["write", "edit"]);
+
+function extractProducedPath(call: AgentStepLog): string | null {
+  if (!call.toolName || !FILE_PRODUCING_TOOLS.has(call.toolName)) return null;
+  const p = call.args?.path;
+  return typeof p === "string" && p.startsWith("/") ? p : null;
+}
+
 function ToolCallBlock({
   call,
   result,
   defaultExpanded,
+  detail,
+  onOpenScratchWorkspace,
 }: {
   call: AgentStepLog;
   result?: AgentStepLog;
   defaultExpanded: boolean;
+  detail?: AgentTaskDetail;
+  onOpenScratchWorkspace?: (path: string) => void;
 }) {
+  const { t } = useI18n();
   const customView = renderCustomResult(call, result);
   const resultText = result?.result ?? "";
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
@@ -80,6 +101,22 @@ function ToolCallBlock({
   const ts = formatStepTimestamp(call.timestamp);
   const hasDetails = hasResultOutput || !!customView;
   const isError = resultText.startsWith("ERROR:");
+  const producedPath = isError ? null : extractProducedPath(call);
+  const showWorkspaceHint = !!producedPath;
+
+  const projectId = detail?.workspaceProjectId ?? null;
+  const projectName =
+    detail?.workspaceProjectName ?? detail?.workspaceProjectId ?? null;
+  const chipLabel = projectId
+    ? `${t("terminal.workspaceTabProject")}: ${projectName}`
+    : detail
+      ? t("terminal.workspaceTabScratch")
+      : t("terminal.workspaceTab");
+  const chipTitle = projectId
+    ? `${t("terminal.fileSavedHintProject")} (${projectName})`
+    : t("terminal.fileSavedHint");
+  const chipClassName =
+    "inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300 hover:bg-emerald-500/10 cursor-pointer";
 
   return (
     <div className="mt-2">
@@ -98,6 +135,47 @@ function ToolCallBlock({
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">
           {formatCommand(call)}
         </span>
+        {showWorkspaceHint && producedPath &&
+          (projectId ? (
+            <Link
+              to={`/projects/${projectId}?file=${encodeURIComponent(producedPath)}`}
+              onClick={(e) => e.stopPropagation()}
+              className={chipClassName}
+              title={chipTitle}
+            >
+              <FileText className="h-3 w-3" />
+              {chipLabel}
+            </Link>
+          ) : onOpenScratchWorkspace ? (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenScratchWorkspace(producedPath);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onOpenScratchWorkspace(producedPath);
+                }
+              }}
+              className={chipClassName}
+              title={chipTitle}
+            >
+              <FileText className="h-3 w-3" />
+              {chipLabel}
+            </span>
+          ) : (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300"
+              title={chipTitle}
+            >
+              <FileText className="h-3 w-3" />
+              {chipLabel}
+            </span>
+          ))}
         {hasDetails &&
           (expanded ? (
             <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
@@ -238,6 +316,14 @@ interface AgentTaskLogFeedProps {
   className?: string;
   defaultToolExpanded?: boolean;
   showJumpToEnd?: boolean;
+  /**
+   * Click handler for the workspace-hint chip when the run is bound
+   * to per-task scratch — the parent surface knows how to surface
+   * its own Workspace tab pre-selected to the given file. Project-bound
+   * chips render as react-router links to `/projects/:id?file=:path`
+   * independent of this callback.
+   */
+  onOpenScratchWorkspace?: (path: string) => void;
 }
 
 export function AgentTaskLogFeed({
@@ -247,6 +333,7 @@ export function AgentTaskLogFeed({
   className = "",
   defaultToolExpanded = true,
   showJumpToEnd = false,
+  onOpenScratchWorkspace,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
   const { messages, isStreaming, sendMessage, stop: stopChat } =
@@ -411,6 +498,8 @@ export function AgentTaskLogFeed({
                     call={entry.call}
                     result={entry.result}
                     defaultExpanded={defaultToolExpanded}
+                    detail={detail}
+                    onOpenScratchWorkspace={onOpenScratchWorkspace}
                   />
                 );
               }

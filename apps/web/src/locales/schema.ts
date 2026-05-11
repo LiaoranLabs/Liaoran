@@ -115,6 +115,11 @@ export const messageKeys = [
   "terminal.discussion",
   "terminal.transcript",
   "terminal.files",
+  "terminal.workspaceTab",
+  "terminal.workspaceTabScratch",
+  "terminal.workspaceTabProject",
+  "terminal.fileSavedHint",
+  "terminal.fileSavedHintProject",
 
   "auth.signIn",
   "auth.signInTitle",

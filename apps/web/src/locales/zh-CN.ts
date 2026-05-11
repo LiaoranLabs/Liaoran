@@ -107,6 +107,11 @@ export const zhCN: TranslationDictionary = {
   "terminal.discussion": "讨论中",
   "terminal.transcript": "对话",
   "terminal.files": "工作区",
+  "terminal.workspaceTab": "已保存到工作区",
+  "terminal.workspaceTabScratch": "本次运行",
+  "terminal.workspaceTabProject": "项目",
+  "terminal.fileSavedHint": "已保存到本次运行的工作区 — 切到「工作区」标签页查看。",
+  "terminal.fileSavedHintProject": "已保存到所绑定的项目工作区 — 点击打开项目。",
 
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",

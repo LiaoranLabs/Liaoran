@@ -203,6 +203,10 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
               showJumpToEnd
               defaultToolExpanded
               className="min-h-0 flex-1"
+              onOpenScratchWorkspace={(path) => {
+                setSelectedPath(path);
+                setTab("files");
+              }}
             />
           </Suspense>
         </div>

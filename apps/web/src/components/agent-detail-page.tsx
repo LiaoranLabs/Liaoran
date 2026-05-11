@@ -178,6 +178,10 @@ function RunPanel({ agentTaskId }: { agentTaskId: string }) {
             showJumpToEnd
             allowChatAgain
             className="min-h-0 flex-1"
+            onOpenScratchWorkspace={(path) => {
+              setSelectedPath(path);
+              setTab("files");
+            }}
           />
         </Suspense>
       </div>

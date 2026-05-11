@@ -35,7 +35,8 @@ export const useUiStore = create<UiState>()(
       openTaskDetail: (taskId) => set({ taskDetailId: taskId }),
       closeTaskDetail: () => set({ taskDetailId: null }),
       terminalAgentTaskId: null,
-      openAgentTerminal: (agentTaskId) => set({ terminalAgentTaskId: agentTaskId }),
+      openAgentTerminal: (agentTaskId) =>
+        set({ terminalAgentTaskId: agentTaskId }),
       closeAgentTerminal: () => set({ terminalAgentTaskId: null }),
       commandOpen: false,
       openCommand: () => set({ commandOpen: true }),

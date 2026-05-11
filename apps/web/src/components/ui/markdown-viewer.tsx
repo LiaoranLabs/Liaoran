@@ -200,7 +200,11 @@ function createComponents(compact: boolean): Components {
   };
 }
 
-export function MarkdownViewer({ content, className, compact = false }: MarkdownViewerProps) {
+export function MarkdownViewer({
+  content,
+  className,
+  compact = false,
+}: MarkdownViewerProps) {
   const theme = getMarkdownTheme(compact);
 
   return (
