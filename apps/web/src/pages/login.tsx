@@ -22,6 +22,13 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // Which social provider's button the user clicked. Set the moment
+  // the OAuth redirect kicks off so we can hide the other button
+  // immediately — without this, both pills stay rendered while the
+  // browser navigates away and one looks dead-but-still-clickable.
+  const [activeSocial, setActiveSocial] = useState<
+    "github" | "google" | null
+  >(null);
   // Server-reported auth surface. The dev display-name form requires
   // emailAndPassword; the GitHub button requires "github" in
   // socialProviders. Both are gated server-side (auth-server.ts) so this
@@ -79,11 +86,13 @@ export default function LoginPage() {
   async function handleSocial(provider: "github" | "google") {
     setError("");
     setLoading(true);
+    setActiveSocial(provider);
     const callbackURL = getPostAuthDestination(location.state);
     const result = await signIn.social({ provider, callbackURL });
     if (result.error) {
       setError(result.error.message ?? t("login.failed"));
       setLoading(false);
+      setActiveSocial(null);
     }
     // On success the browser navigates to the provider — no further state.
   }
@@ -151,29 +160,35 @@ export default function LoginPage() {
           </form>
         ) : modes.socialProviders.length > 0 ? (
           <div className="flex flex-col gap-2">
-            {modes.socialProviders.includes("github") && (
-              <Button
-                type="button"
-                onClick={() => handleSocial("github")}
-                disabled={loading}
-                className="w-full gap-2"
-              >
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("login.continueWithGithub")}
-              </Button>
-            )}
-            {modes.socialProviders.includes("google") && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleSocial("google")}
-                disabled={loading}
-                className="w-full gap-2"
-              >
-                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-                {t("login.continueWithGoogle")}
-              </Button>
-            )}
+            {modes.socialProviders.includes("github") &&
+              (activeSocial === null || activeSocial === "github") && (
+                <Button
+                  type="button"
+                  onClick={() => handleSocial("github")}
+                  disabled={loading}
+                  className="w-full gap-2"
+                >
+                  {activeSocial === "github" && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  {t("login.continueWithGithub")}
+                </Button>
+              )}
+            {modes.socialProviders.includes("google") &&
+              (activeSocial === null || activeSocial === "google") && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleSocial("google")}
+                  disabled={loading}
+                  className="w-full gap-2"
+                >
+                  {activeSocial === "google" && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}
+                  {t("login.continueWithGoogle")}
+                </Button>
+              )}
           </div>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
