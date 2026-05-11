@@ -5,6 +5,7 @@ import { eq } from "@tanstack/db";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { sectionsCollection } from "@/collections/sections";
+import { makeCollectionMutation } from "@/lib/collection-mutation";
 
 export function useSections(projectId: string | null | undefined) {
   const live = useLiveQuery(
@@ -30,6 +31,8 @@ interface CreateSectionData {
 }
 
 export function useCreateSection() {
+  // useState-backed isPending: server allocates the section id so there's
+  // a real round-trip with no optimistic insert. Submit buttons gate on it.
   const [isPending, setIsPending] = useState(false);
 
   const send = async (data: CreateSectionData): Promise<Section> => {
@@ -46,10 +49,7 @@ export function useCreateSection() {
   return {
     mutate: (
       data: CreateSectionData,
-      options?: {
-        onSuccess?: (section: Section) => void;
-        onError?: (err: unknown) => void;
-      },
+      options?: { onSuccess?: (section: Section) => void; onError?: (err: unknown) => void },
     ) => {
       send(data)
         .then((result) => options?.onSuccess?.(result))
@@ -79,72 +79,23 @@ interface UpdateSectionVars {
   isCollapsed?: boolean | null;
 }
 
-export function useUpdateSection() {
-  const startUpdate = (vars: UpdateSectionVars) => {
-    const { sectionId, projectId: _projectId, ...patch } = vars;
-    return sectionsCollection.update(sectionId, (draft) => {
-      Object.assign(draft, patch);
-    });
-  };
-
-  return {
-    mutate: (
-      vars: UpdateSectionVars,
-      options?: { onSuccess?: (section: Section) => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = startUpdate(vars);
-      tx.isPersisted.promise
-        .then(() => {
-          const updated = sectionsCollection.get(vars.sectionId);
-          if (updated && options?.onSuccess) options.onSuccess(updated);
-        })
-        .catch((err) => {
-          toast.error("Couldn't update section.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: UpdateSectionVars) => {
-      const tx = startUpdate(vars);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't update section.");
-        throw err;
-      }
-      return sectionsCollection.get(vars.sectionId) as Section;
-    },
-    isPending: false,
-  };
-}
+export const useUpdateSection = () =>
+  makeCollectionMutation<UpdateSectionVars, Section>({
+    run: ({ sectionId, projectId: _projectId, ...patch }) =>
+      sectionsCollection.update(sectionId, (draft) => {
+        Object.assign(draft, patch);
+      }),
+    readBack: (vars) => sectionsCollection.get(vars.sectionId),
+    errorToast: "Couldn't update section.",
+  });
 
 interface DeleteSectionVars {
   sectionId: string;
   projectId: string;
 }
 
-export function useDeleteSection() {
-  return {
-    mutate: (
-      vars: DeleteSectionVars,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = sectionsCollection.delete(vars.sectionId);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't delete section.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: DeleteSectionVars) => {
-      const tx = sectionsCollection.delete(vars.sectionId);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't delete section.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useDeleteSection = () =>
+  makeCollectionMutation<DeleteSectionVars>({
+    run: (vars) => sectionsCollection.delete(vars.sectionId),
+    errorToast: "Couldn't delete section.",
+  });

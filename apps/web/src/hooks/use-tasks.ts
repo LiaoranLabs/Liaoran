@@ -8,6 +8,7 @@ import { tasksCollection } from "@/collections/tasks";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { randomUUID } from "@/lib/uuid";
+import { makeCollectionMutation } from "@/lib/collection-mutation";
 
 export function useTasks(filter?: {
   status?: TaskStatus;
@@ -388,42 +389,15 @@ export function useClarifyHistoryForTask(taskId: string | null | undefined) {
   });
 }
 
-export function useUpdateTask() {
-  return {
-    mutate: (
-      vars: { taskId: string } & Partial<Task>,
-      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
-    ) => {
-      const { taskId, ...patch } = vars;
-      const tx = tasksCollection.update(taskId, (draft) => {
+export const useUpdateTask = () =>
+  makeCollectionMutation<{ taskId: string } & Partial<Task>, Task>({
+    run: ({ taskId, ...patch }) =>
+      tasksCollection.update(taskId, (draft) => {
         Object.assign(draft, patch);
-      });
-      tx.isPersisted.promise
-        .then(() => {
-          const updated = tasksCollection.get(taskId);
-          if (updated && options?.onSuccess) options.onSuccess(updated);
-        })
-        .catch((err) => {
-          toast.error("Couldn't update task.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: { taskId: string } & Partial<Task>) => {
-      const { taskId, ...patch } = vars;
-      const tx = tasksCollection.update(taskId, (draft) => {
-        Object.assign(draft, patch);
-      });
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't update task.");
-        throw err;
-      }
-      return tasksCollection.get(taskId) as Task;
-    },
-    isPending: false,
-  };
-}
+      }),
+    readBack: (vars) => tasksCollection.get(vars.taskId),
+    errorToast: "Couldn't update task.",
+  });
 
 export interface DeleteTaskResult {
   ok: true;

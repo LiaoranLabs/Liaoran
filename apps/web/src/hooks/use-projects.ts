@@ -5,6 +5,7 @@ import { eq, not } from "@tanstack/db";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
+import { makeCollectionMutation } from "@/lib/collection-mutation";
 
 export function useProjects(includeArchived = false) {
   const live = useLiveQuery(
@@ -107,67 +108,18 @@ interface UpdateProjectVars {
   archived?: boolean;
 }
 
-export function useUpdateProject() {
-  const startUpdate = (vars: UpdateProjectVars) => {
-    const { projectId, ...patch } = vars;
-    return projectsCollection.update(projectId, (draft) => {
-      Object.assign(draft, patch);
-    });
-  };
+export const useUpdateProject = () =>
+  makeCollectionMutation<UpdateProjectVars, ProjectWithRole>({
+    run: ({ projectId, ...patch }) =>
+      projectsCollection.update(projectId, (draft) => {
+        Object.assign(draft, patch);
+      }),
+    readBack: (vars) => projectsCollection.get(vars.projectId),
+    errorToast: "Couldn't update project.",
+  });
 
-  return {
-    mutate: (
-      vars: UpdateProjectVars,
-      options?: { onSuccess?: (project: ProjectWithRole) => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = startUpdate(vars);
-      tx.isPersisted.promise
-        .then(() => {
-          const updated = projectsCollection.get(vars.projectId);
-          if (updated && options?.onSuccess) options.onSuccess(updated);
-        })
-        .catch((err) => {
-          toast.error("Couldn't update project.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: UpdateProjectVars) => {
-      const tx = startUpdate(vars);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't update project.");
-        throw err;
-      }
-      return projectsCollection.get(vars.projectId) as ProjectWithRole;
-    },
-    isPending: false,
-  };
-}
-
-export function useDeleteProject() {
-  return {
-    mutate: (
-      projectId: string,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = projectsCollection.delete(projectId);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't delete project.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (projectId: string) => {
-      const tx = projectsCollection.delete(projectId);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't delete project.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useDeleteProject = () =>
+  makeCollectionMutation<string>({
+    run: (projectId) => projectsCollection.delete(projectId),
+    errorToast: "Couldn't delete project.",
+  });

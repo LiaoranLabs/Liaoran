@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { api } from "@/api/client";
 import { labelsCollection } from "@/collections/labels";
 import { tasksCollection } from "@/collections/tasks";
+import { makeCollectionMutation } from "@/lib/collection-mutation";
 
 function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
   const params = new URLSearchParams();
@@ -173,32 +174,11 @@ interface DeleteLabelVars {
   projectId: string | null;
 }
 
-export function useDeleteLabel() {
-  return {
-    mutate: (
-      vars: DeleteLabelVars,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = labelsCollection.delete(vars.name);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't delete label.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: DeleteLabelVars) => {
-      const tx = labelsCollection.delete(vars.name);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't delete label.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useDeleteLabel = () =>
+  makeCollectionMutation<DeleteLabelVars>({
+    run: (vars) => labelsCollection.delete(vars.name),
+    errorToast: "Couldn't delete label.",
+  });
 
 interface RenameLabelVars {
   oldName: string;
@@ -226,32 +206,11 @@ const renameLabelAction = createOptimisticAction<RenameLabelVars>({
   },
 });
 
-export function useRenameLabel() {
-  return {
-    mutate: (
-      vars: RenameLabelVars,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = renameLabelAction(vars);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't rename label.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: RenameLabelVars) => {
-      const tx = renameLabelAction(vars);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't rename label.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useRenameLabel = () =>
+  makeCollectionMutation<RenameLabelVars>({
+    run: (vars) => renameLabelAction(vars),
+    errorToast: "Couldn't rename label.",
+  });
 
 interface AddTaskLabelVars {
   labelName: string;
@@ -287,32 +246,11 @@ const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
   },
 });
 
-export function useAddTaskLabel() {
-  return {
-    mutate: (
-      vars: AddTaskLabelVars,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = addTaskLabelAction(vars);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't add label.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: AddTaskLabelVars) => {
-      const tx = addTaskLabelAction(vars);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't add label.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useAddTaskLabel = () =>
+  makeCollectionMutation<AddTaskLabelVars>({
+    run: (vars) => addTaskLabelAction(vars),
+    errorToast: "Couldn't add label.",
+  });
 
 interface RemoveTaskLabelVars {
   labelName: string;
@@ -334,32 +272,11 @@ const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
   },
 });
 
-export function useRemoveTaskLabel() {
-  return {
-    mutate: (
-      vars: RemoveTaskLabelVars,
-      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = removeTaskLabelAction(vars);
-      tx.isPersisted.promise
-        .then(() => options?.onSuccess?.())
-        .catch((err) => {
-          toast.error("Couldn't remove label.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (vars: RemoveTaskLabelVars) => {
-      const tx = removeTaskLabelAction(vars);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't remove label.");
-        throw err;
-      }
-    },
-    isPending: false,
-  };
-}
+export const useRemoveTaskLabel = () =>
+  makeCollectionMutation<RemoveTaskLabelVars>({
+    run: (vars) => removeTaskLabelAction(vars),
+    errorToast: "Couldn't remove label.",
+  });
 
 const LABEL_COLOR_CLASSES: Record<string, string> = {
   red: "bg-red-500/15 text-red-400 border-red-500/30",
