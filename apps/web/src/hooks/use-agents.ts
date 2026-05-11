@@ -74,13 +74,18 @@ export function useAgentTasks(taskId: string | null | undefined) {
   });
 }
 
+export interface ActiveAgentTaskRef {
+  id: string;
+  status: AgentTaskRow["status"];
+}
+
 // Bulk lookup for in-flight agent_tasks (pending / running /
 // discussion) across every agent the user can see. Used by task
-// list rows to surface a "running" pill without each row firing
-// its own /agents/tasks?taskId=... fetch. Push-driven: any agent.*
-// WS event invalidates the `agent-tasks` query prefix in
-// `use-ws.ts`, so the list reacts immediately when a run flips
-// state.
+// list rows and kanban cards to surface a "running" pill without
+// each row firing its own /agents/tasks?taskId=... fetch.
+// Push-driven: any agent.* WS event invalidates the `agent-tasks`
+// query prefix in `use-ws.ts`, so the list reacts immediately when
+// a run flips state.
 export function useActiveAgentTaskIds() {
   return useQuery({
     queryKey: ["agent-tasks", "active"],
@@ -88,13 +93,13 @@ export function useActiveAgentTaskIds() {
       const rows = await api.get<AgentTaskRow[]>(
         "/agents/tasks?status=active",
       );
-      // Map task_id → first matching agent_task id. A single task
-      // can only have one active agent_task at a time (per the
+      // Map task_id → first matching agent_task. A single task can
+      // only have one active agent_task at a time (per the
       // queueAgentTaskForTask guard), so first-match is sufficient.
-      const map = new Map<string, string>();
+      const map = new Map<string, ActiveAgentTaskRef>();
       for (const r of rows) {
         if (r.taskId && !map.has(r.taskId)) {
-          map.set(r.taskId, r.id);
+          map.set(r.taskId, { id: r.id, status: r.status });
         }
       }
       return map;

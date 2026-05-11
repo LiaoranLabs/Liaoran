@@ -29,6 +29,7 @@ import { isImeComposing } from "@/lib/keyboard";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
   buildTimeline,
+  extractProducedPath,
   formatStepTimestamp,
   isNearBottom,
   type AgentStepLog,
@@ -63,19 +64,6 @@ function ToolResultBlock({
       </pre>
     </div>
   );
-}
-
-// Tool names whose `path` arg points at a file saved into the
-// agent's current workspace. Used to render a deep-link chip on the
-// transcript line — project-bound runs jump to the project's inline
-// file viewer, scratch-bound runs surface the agent terminal's
-// Workspace tab pre-selected to that file.
-const FILE_PRODUCING_TOOLS = new Set(["write", "edit"]);
-
-function extractProducedPath(call: AgentStepLog): string | null {
-  if (!call.toolName || !FILE_PRODUCING_TOOLS.has(call.toolName)) return null;
-  const p = call.args?.path;
-  return typeof p === "string" && p.startsWith("/") ? p : null;
 }
 
 function ToolCallBlock({

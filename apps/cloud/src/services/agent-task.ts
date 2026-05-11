@@ -930,20 +930,16 @@ export async function failAgentTask(db: Db, id: string, error: string) {
  * + kanban surfaces, until the user opens the task detail or the
  * agent terminal (both auto-ack via `/tasks/:id/ack-review`).
  *
- * No-op when the agent_task has no parent task (gtd-inbox /
- * gtd-review / agent-chat runs have taskId=null).
+ * Single UPDATE with a correlated subquery picks the parent task by
+ * the agent_task row's task_id — taskless runs (gtd-inbox /
+ * gtd-review / agent-chat) match nothing and the update is a no-op
+ * on its own, no extra round-trip needed.
  */
 async function stampParentTaskForReview(
   db: Db,
   agentTaskId: string,
   touchedAt: string,
 ): Promise<void> {
-  const [row] = await db
-    .select({ taskId: schema.agentTasks.taskId })
-    .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, agentTaskId))
-    .limit(1);
-  if (!row?.taskId) return;
   await db
     .update(schema.tasks)
     .set({
@@ -951,7 +947,12 @@ async function stampParentTaskForReview(
       clarifyLastTouchedAt: touchedAt,
       updatedAt: touchedAt,
     })
-    .where(eq(schema.tasks.id, row.taskId));
+    .where(
+      eq(
+        schema.tasks.id,
+        sql`(SELECT ${schema.agentTasks.taskId} FROM ${schema.agentTasks} WHERE ${schema.agentTasks.id} = ${agentTaskId})`,
+      ),
+    );
 }
 
 export interface ListAgentTasksFilters {

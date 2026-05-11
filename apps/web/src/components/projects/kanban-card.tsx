@@ -2,7 +2,7 @@ import type { Task, TaskStatus } from "@liaoran/shared";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
-import { useAgents, useAgentTasks } from "@/hooks/use-agents";
+import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { useUiStore } from "@/stores/ui";
@@ -55,7 +55,8 @@ export function KanbanCard({
 }) {
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const { data: agents = [] } = useAgents();
-  const { data: agentTasks = [] } = useAgentTasks(task.id);
+  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const activeRun = activeAgentTaskIds?.get(task.id) ?? null;
   const { data: labels = [] } = useTaskLabels(task.id);
 
   const { ref, isDragging } = useSortable({
@@ -75,9 +76,6 @@ export function KanbanCard({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  const activeRun = agentTasks.find(
-    (r) => r.status === "running" || r.status === "pending",
-  );
   // Same stripe contract as TaskItem in the list views: emerald
   // left edge when the row carries unreviewed agent edits. Uses
   // `border-l-emerald-400` so it overrides only the left side of

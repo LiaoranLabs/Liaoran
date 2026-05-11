@@ -1,5 +1,7 @@
-import type { Task } from "@liaoran/shared";
+import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
 import type { TranslationKey } from "@/locales/schema";
+
+export { isAwaitingReviewTask };
 
 export type FilterKey =
   | "high-priority"
@@ -16,15 +18,6 @@ export interface FilterDef {
 
 function isOpen(task: Pick<Task, "status">): boolean {
   return task.status !== "done" && task.status !== "archived";
-}
-
-export function isAwaitingReviewTask(
-  task: Pick<Task, "clarifyLastRunId" | "clarifyLastTouchedAt" | "clarifyReviewedAt">,
-): boolean {
-  if (!task.clarifyLastRunId) return false;
-  if (!task.clarifyReviewedAt) return true;
-  if (!task.clarifyLastTouchedAt) return false;
-  return new Date(task.clarifyLastTouchedAt) > new Date(task.clarifyReviewedAt);
 }
 
 export const FILTERS: readonly FilterDef[] = [

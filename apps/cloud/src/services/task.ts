@@ -7,10 +7,11 @@
  */
 
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import type {
-  BuiltInTaskFilterKey,
-  TaskQueryInput,
-  TaskQuerySort,
+import {
+  isAwaitingReviewTask,
+  type BuiltInTaskFilterKey,
+  type TaskQueryInput,
+  type TaskQuerySort,
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
@@ -234,15 +235,6 @@ function isOpenStatus(status: string): boolean {
   return status !== "done" && status !== "archived";
 }
 
-function isAwaitingReviewTask(task: TaskRow): boolean {
-  if (!task.clarifyLastRunId) return false;
-  if (!task.clarifyReviewedAt) return true;
-  if (!task.clarifyLastTouchedAt) return false;
-  return (
-    new Date(task.clarifyLastTouchedAt).getTime() >
-    new Date(task.clarifyReviewedAt).getTime()
-  );
-}
 
 function matchesBuiltInFilter(
   task: TaskRow,

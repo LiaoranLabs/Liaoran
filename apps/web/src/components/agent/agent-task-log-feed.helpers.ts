@@ -36,6 +36,17 @@ export function isNearBottom(element: HTMLDivElement, threshold = 50): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold;
 }
 
+// Tool names whose `path` arg points at a file saved into the
+// agent's current workspace. Used by ToolCallBlock to render a
+// deep-link chip on file-producing tool calls.
+const FILE_PRODUCING_TOOLS = new Set(["write", "edit"]);
+
+export function extractProducedPath(call: AgentStepLog): string | null {
+  if (!call.toolName || !FILE_PRODUCING_TOOLS.has(call.toolName)) return null;
+  const p = call.args?.path;
+  return typeof p === "string" && p.startsWith("/") ? p : null;
+}
+
 export function formatStepTimestamp(timestamp: string): string {
   const d = new Date(timestamp);
   return d.toLocaleTimeString("en-US", {

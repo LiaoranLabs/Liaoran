@@ -157,10 +157,27 @@ export async function ackClarifyReview(
   db: Db,
   taskId: string,
 ): Promise<typeof schema.tasks.$inferSelect | null> {
+  // Short-circuit: every terminal/task-detail mount fires this even
+  // for already-reviewed rows. Skip the write (and the WS task.updated
+  // broadcast cascade) when the row isn't actually pending review.
   // Must match the ISO format used when clarifyLastTouchedAt is stamped
   // (lib/agent-tools/task-update.ts). Mismatched formats break both the
   // SQL-side gt() comparison (text sort: space < 'T') and the client's
   // Date(...) comparison (TZ-naive string parses as local time).
+  const [existing] = await db
+    .select()
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, taskId))
+    .limit(1);
+  if (!existing) return null;
+  if (!existing.clarifyLastRunId) return existing;
+  if (
+    existing.clarifyReviewedAt &&
+    existing.clarifyLastTouchedAt &&
+    existing.clarifyReviewedAt >= existing.clarifyLastTouchedAt
+  ) {
+    return existing;
+  }
   const [row] = await db
     .update(schema.tasks)
     .set({ clarifyReviewedAt: new Date().toISOString() })

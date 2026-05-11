@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
 import type { Clarify, Notification } from "@liaoran/shared";
 
@@ -66,16 +67,36 @@ function notificationToClarify(row: Notification): Clarify | null {
 }
 
 export function useAckClarifyReview() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (taskId: string) =>
       api.post<{ ok: true }>(`/tasks/${taskId}/ack-review`, {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["liaoran"] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-    },
+    // The route broadcasts task.updated; use-ws.ts already turns
+    // that into a surgical patch on every cached list + the detail
+    // query. No need to fan out broad invalidates from here.
   });
+}
+
+/**
+ * Fires `ack-review` once when a view that "consumes" the task
+ * mounts. Single-fires per taskId change via a ref so React Query
+ * refetches (or StrictMode double-mounts in dev) don't re-ack the
+ * same row. Use from the task detail dialog, the agent terminal,
+ * the agent detail page's run panel — anywhere opening the view
+ * counts as the user having seen the agent activity.
+ *
+ * Pass `null` / `undefined` while the parent's data is still
+ * loading; the hook waits.
+ */
+export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
+  const ack = useAckClarifyReview();
+  const ackedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!taskId) return;
+    if (ackedRef.current === taskId) return;
+    ackedRef.current = taskId;
+    ack.mutate(taskId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId]);
 }
 
 export function useClarifyReviewCount() {

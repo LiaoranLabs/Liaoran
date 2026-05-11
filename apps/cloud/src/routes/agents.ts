@@ -1,5 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
-import { CreateAgentInput, UpdateAgentInput } from "@liaoran/shared";
+import {
+  ACTIVE_AGENT_TASK_STATUSES,
+  CreateAgentInput,
+  UpdateAgentInput,
+} from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
 import {
@@ -82,13 +86,13 @@ agentsRouter.get("/tasks", (c) =>
       db,
       user.id,
     );
-    // Virtual status: "active" expands to the in-flight statuses
+    // Virtual status: "active" expands to ACTIVE_AGENT_TASK_STATUSES
     // (pending / running / discussion). Lets the task list query
     // just the currently-busy agent_tasks without surfacing every
     // historical row.
     const statusFilter =
       status === "active"
-        ? ["pending", "running", "discussion"]
+        ? [...ACTIVE_AGENT_TASK_STATUSES]
         : status;
     const rows = await agentService.listTasksForAgentIds(
       db,

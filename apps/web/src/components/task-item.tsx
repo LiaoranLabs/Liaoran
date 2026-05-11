@@ -196,7 +196,7 @@ export function TaskItem({
   const { data: projects = [] } = useProjects();
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const activeAgentTaskId = activeAgentTaskIds?.get(task.id) ?? null;
+  const activeAgentTaskId = activeAgentTaskIds?.get(task.id)?.id ?? null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
     : null;
