@@ -1,7 +1,7 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { insertEntityInto, patchEntityIn, type Snapshot } from "@/lib/cache-deltas";
+import { insertEntityInto, patchEntityIn, removeEntityFrom, type Snapshot } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
 
 // Reusable builder for an optimistic Task row. The id is the same
@@ -411,52 +411,59 @@ export interface DeleteTaskResult {
   task?: Task;
 }
 
-export function useDeleteTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (taskId: string) =>
-      api.delete<DeleteTaskResult>(`/tasks/${taskId}`),
-    onSuccess: (data, taskId) => {
-      if (data.action === "deleted") {
-        qc.removeQueries({ queryKey: ["tasks", taskId], exact: true });
-        qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
-          Array.isArray(old) ? old.filter((task) => task.id !== taskId) : old,
-        );
-        qc.setQueriesData<TaskQueryResult>({ queryKey: ["tasks-query"] }, (old) =>
-          old
-            ? {
-                ...old,
-                tasks: old.tasks.filter((task) => task.id !== taskId),
-                total: Math.max(
-                  0,
-                  old.total - (old.tasks.some((task) => task.id === taskId) ? 1 : 0),
-                ),
-              }
-            : old,
-        );
-      } else if (data.task) {
-        qc.setQueryData<Task>(["tasks", taskId], data.task);
-        qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
-          Array.isArray(old)
-            ? old.map((task) => (task.id === taskId ? data.task! : task))
-            : old,
-        );
-        qc.setQueriesData<TaskQueryResult>({ queryKey: ["tasks-query"] }, (old) =>
-          old
-            ? {
-                ...old,
-                tasks: old.tasks.map((task) =>
-                  task.id === taskId ? data.task! : task,
-                ),
-              }
-            : old,
-        );
-      }
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      if (data.action !== "deleted") {
-        qc.invalidateQueries({ queryKey: ["tasks", taskId] });
-      }
-    },
-  });
-}
+export const useDeleteTask = createOptimisticMutation<
+  string,
+  DeleteTaskResult,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: (taskId) => api.delete<DeleteTaskResult>(`/tasks/${taskId}`),
+  apply: (qc, taskId) => {
+    const snapshots = removeEntityFrom<Task>(qc, {
+      predicate: (key) => key[0] === "tasks" && typeof key[1] !== "string",
+      id: taskId,
+    });
+    // tasks-query has a different shape (`{ tasks, total, facets }`) — handle inline.
+    const queried = qc.getQueriesData<TaskQueryResult>({
+      queryKey: ["tasks-query"],
+    });
+    for (const [key, value] of queried) {
+      if (!value?.tasks?.some((t) => t.id === taskId)) continue;
+      snapshots.push([key, value]);
+      qc.setQueryData(key, {
+        ...value,
+        tasks: value.tasks.filter((t) => t.id !== taskId),
+        total: Math.max(0, value.total - 1),
+      });
+    }
+    return { snapshots };
+  },
+  // The server can return `action: "archived"` instead of "deleted",
+  // meaning the task was soft-deleted and returned as `data.task`. In
+  // that case the optimistic removal was wrong — restore it and patch
+  // with the real task. On confirmed delete, also drop the detail cache.
+  confirm: (qc, data, taskId) => {
+    if (data.action === "deleted") {
+      qc.removeQueries({ queryKey: ["tasks", taskId], exact: true });
+    } else if (data.task) {
+      qc.setQueryData<Task>(["tasks", taskId], data.task);
+      qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
+        Array.isArray(old)
+          ? old.map((task) => (task.id === taskId ? data.task! : task))
+          : old,
+      );
+      qc.setQueriesData<TaskQueryResult>({ queryKey: ["tasks-query"] }, (old) =>
+        old
+          ? {
+              ...old,
+              tasks: old.tasks.map((task) =>
+                task.id === taskId ? data.task! : task,
+              ),
+            }
+          : old,
+      );
+      qc.invalidateQueries({ queryKey: ["tasks", taskId] });
+    }
+  },
+  invalidateOnSettle: [["tasks"], ["tasks-query"]],
+  errorToast: "Couldn't delete task.",
+});
