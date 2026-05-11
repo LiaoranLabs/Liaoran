@@ -2,9 +2,8 @@
   "name": "liaoran",
   "private": true,
   "scripts": {
-    "native:rebuild": "pnpm --filter @liaoran/server run native:rebuild",
     "build": "turbo build",
-    "dev": "pnpm run native:rebuild && turbo dev",
+    "dev": "turbo dev",
     "dist": "pnpm --dir apps/desktop run dist",
     "dist:mac": "pnpm --dir apps/desktop run dist:mac",
     "dist:mac:x64": "pnpm --dir apps/desktop run dist:mac:x64",

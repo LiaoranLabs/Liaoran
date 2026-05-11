@@ -16,8 +16,8 @@ Boards, projects, labels, memory, tools, and agent runs support that loop; they 
 ```text
 apps/
   web/       React + Vite frontend
-  server/    Hono API, Better Auth, SQLite/Drizzle, AI agent runtime
-  desktop/   Electron packaging and local desktop shell
+  cloud/     Cloudflare Worker — Hono API, Better Auth, per-user D1, agent runtime on Durable Objects
+  desktop/   Electron shell that points BrowserWindow at apps/cloud
 packages/
   shared/    Shared schemas and types
 ```
@@ -26,9 +26,9 @@ packages/
 
 - **Workspace:** pnpm + Turborepo
 - **Frontend:** React 19, Vite, React Router, TanStack Query, Tailwind CSS
-- **Backend:** Hono, Better Auth, Drizzle ORM, SQLite via `better-sqlite3`
-- **Agent system:** provider/model configuration, tool registry, skills, memory, transcripts, task processor, sandbox support
-- **Desktop:** Electron + electron-builder
+- **Backend:** Hono on Cloudflare Workers, Better Auth, Drizzle ORM, per-user D1, R2 spillover
+- **Agent system:** provider/model configuration, tool registry, per-task Durable Object runtime, transcripts, workspace files
+- **Desktop:** Electron + electron-builder (thin shell — no embedded backend)
 
 ## Local development
 
@@ -74,8 +74,8 @@ Package-scoped commands are also available:
 ```bash
 pnpm --dir apps/web test
 pnpm --dir apps/web lint
-pnpm --dir apps/server test
-pnpm --dir apps/server lint
+pnpm --dir apps/cloud test
+pnpm --dir apps/cloud lint
 pnpm --dir apps/desktop start
 ```
 
