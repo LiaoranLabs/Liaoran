@@ -1,22 +1,44 @@
 import type { Project } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLiveQuery } from "@tanstack/react-db";
+import { eq, not } from "@tanstack/db";
 import { api } from "@/api/client";
-
-type ProjectWithRole = Project & { role: string };
+import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
 
 export function useProjects(includeArchived = false) {
-  return useQuery({
-    queryKey: ["projects", { includeArchived }],
-    queryFn: () => api.get<ProjectWithRole[]>(`/projects${includeArchived ? "?includeArchived=true" : ""}`),
-  });
+  const live = useLiveQuery(
+    (q) => {
+      const chain = q.from({ projects: projectsCollection });
+      if (includeArchived) return chain;
+      return chain.where(({ projects }) => not(eq(projects.status, "archived")));
+    },
+    [includeArchived],
+  );
+
+  return {
+    data: live.data as ProjectWithRole[] | undefined,
+    isLoading: live.status === "loading" || live.status === "idle",
+    isError: live.status === "error",
+    isPending: live.status === "loading",
+    isSuccess: live.status === "ready",
+  };
 }
 
 export function useProject(projectId: string) {
-  return useQuery({
-    queryKey: ["projects", projectId],
-    queryFn: () => api.get<ProjectWithRole>(`/projects/${projectId}`),
-    enabled: !!projectId,
-  });
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ projects: projectsCollection })
+        .where(({ projects }) => eq(projects.id, projectId || "__none__"))
+        .findOne(),
+    [projectId],
+  );
+
+  return {
+    data: (projectId ? live.data : undefined) as ProjectWithRole | undefined,
+    isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
 export function useCreateProject() {
