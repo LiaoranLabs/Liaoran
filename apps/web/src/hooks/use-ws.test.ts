@@ -99,3 +99,77 @@ describe("applyRealtimeCacheUpdate", () => {
     ]);
   });
 });
+
+describe("task.created write-through", () => {
+  it("prepends the new task to matching cached lists", () => {
+    const qc = new QueryClient();
+    qc.setQueryData<Task[]>(["tasks", { status: "inbox" }], [task({ id: "existing" })]);
+
+    applyRealtimeCacheUpdate(
+      { type: "task.created", task: task({ id: "fresh", status: "inbox" }) },
+      qc,
+    );
+
+    expect(qc.getQueryData<Task[]>(["tasks", { status: "inbox" }])).toEqual([
+      task({ id: "fresh", status: "inbox" }),
+      task({ id: "existing" }),
+    ]);
+  });
+
+  it("is a no-op if the id is already present (de-dups against optimistic insert)", () => {
+    const qc = new QueryClient();
+    qc.setQueryData<Task[]>(["tasks", { status: "inbox" }], [
+      task({ id: "already-here" }),
+    ]);
+
+    applyRealtimeCacheUpdate(
+      { type: "task.created", task: task({ id: "already-here", title: "from server" }) },
+      qc,
+    );
+
+    expect(qc.getQueryData<Task[]>(["tasks", { status: "inbox" }])).toEqual([
+      task({ id: "already-here" }),
+    ]);
+  });
+});
+
+describe("task.deleted write-through", () => {
+  it("removes the task from every cached list", () => {
+    const qc = new QueryClient();
+    qc.setQueryData<Task[]>(["tasks", { status: "inbox" }], [
+      task({ id: "doomed" }),
+      task({ id: "kept" }),
+    ]);
+
+    applyRealtimeCacheUpdate({ type: "task.deleted", taskId: "doomed" }, qc);
+
+    expect(qc.getQueryData<Task[]>(["tasks", { status: "inbox" }])).toEqual([
+      task({ id: "kept" }),
+    ]);
+  });
+});
+
+describe("comment.deleted write-through", () => {
+  it("removes the comment from the matching list", () => {
+    const qc = new QueryClient();
+    const c1: CommentWithAuthor = {
+      id: "c1", taskId: "t1", text: "first", userId: "u1",
+      author: null, agentTaskId: null,
+      createdAt: new Date(), updatedAt: new Date(),
+    } as CommentWithAuthor;
+    const c2: CommentWithAuthor = {
+      id: "c2", taskId: "t1", text: "second", userId: "u1",
+      author: null, agentTaskId: null,
+      createdAt: new Date(), updatedAt: new Date(),
+    } as CommentWithAuthor;
+    qc.setQueryData<CommentWithAuthor[]>(["comments", { taskId: "t1" }], [c1, c2]);
+
+    applyRealtimeCacheUpdate(
+      { type: "comment.deleted", taskId: "t1", commentId: "c1" },
+      qc,
+    );
+
+    const remaining = qc.getQueryData<CommentWithAuthor[]>(["comments", { taskId: "t1" }]);
+    expect(remaining?.map((c) => c.id)).toEqual(["c2"]);
+  });
+});

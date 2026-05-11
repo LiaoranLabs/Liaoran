@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { insertEntityInto, removeEntityFrom } from "@/lib/cache-deltas";
 
 let ws: WebSocket | null = null;
 
@@ -123,6 +124,45 @@ export function applyRealtimeCacheUpdate(
     });
     handled.add("agent-task-files");
     handled.add("agent-task-file");
+    return handled;
+  }
+
+  if (msg.type === "task.created") {
+    insertEntityInto<Task>(queryClient, {
+      predicate: (key) => {
+        if (key[0] !== "tasks") return false;
+        const filter = (key[1] ?? {}) as { status?: string; projectId?: string };
+        if (filter.status && filter.status !== msg.task.status) return false;
+        if (filter.projectId && filter.projectId !== msg.task.projectId)
+          return false;
+        return true;
+      },
+      entity: msg.task,
+      position: "prepend",
+    });
+    handled.add("tasks");
+    return handled;
+  }
+
+  if (msg.type === "task.deleted") {
+    removeEntityFrom<Task>(queryClient, {
+      predicate: (key) => key[0] === "tasks",
+      id: msg.taskId,
+    });
+    handled.add("tasks");
+    return handled;
+  }
+
+  if (msg.type === "comment.deleted") {
+    removeEntityFrom<CommentWithAuthor>(queryClient, {
+      predicate: (key) =>
+        key[0] === "comments" &&
+        typeof key[1] === "object" &&
+        key[1] !== null &&
+        (key[1] as { taskId?: string }).taskId === msg.taskId,
+      id: msg.commentId,
+    });
+    handled.add("comments");
     return handled;
   }
 
