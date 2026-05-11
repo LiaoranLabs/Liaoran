@@ -58,6 +58,7 @@ commentsRouter.post(
       }
 
       const comment = await commentService.createComment(db, {
+        id: input.id,
         text: input.text,
         taskId,
         userId: user.id,
@@ -120,6 +121,15 @@ commentsRouter.delete("/:commentId", (c) =>
     if (!comment) return c.json({ error: "Not found" }, 404);
 
     await commentService.deleteComment(db, commentId);
+
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "comment.deleted",
+        taskId: comment.taskId,
+        commentId,
+      }),
+    );
+
     return c.json({ ok: true });
   }),
 );

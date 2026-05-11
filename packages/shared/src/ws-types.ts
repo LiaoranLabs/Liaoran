@@ -31,6 +31,7 @@ export type WsServerMessage =
       entryType: "file" | "directory" | "symlink";
     }
   | { type: "comment.created"; comment: Comment | CommentWithAuthor }
+  | { type: "comment.deleted"; taskId: string; commentId: string }
   | { type: "notification"; notification: Notification }
   | { type: "agent.queued"; taskId: string | null; agentId: string }
   | { type: "agent.started"; taskId: string | null; agentId: string; agentTaskId: string }

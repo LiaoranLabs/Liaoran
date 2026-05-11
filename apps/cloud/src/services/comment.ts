@@ -124,6 +124,7 @@ export async function listCommentsWithAuthors(
 }
 
 export interface CreateCommentParams {
+  id?: string;
   taskId: string;
   userId: string;
   text: string;
@@ -131,20 +132,31 @@ export interface CreateCommentParams {
 }
 
 export async function createComment(db: Db, params: CreateCommentParams) {
+  const id = params.id ?? crypto.randomUUID();
   const now = sqliteNow();
-  const [comment] = await db
-    .insert(schema.comments)
-    .values({
-      id: crypto.randomUUID(),
-      taskId: params.taskId,
-      userId: params.userId,
-      text: params.text,
-      agentTaskId: params.agentTaskId ?? null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-  return comment;
+  try {
+    const [comment] = await db
+      .insert(schema.comments)
+      .values({
+        id,
+        taskId: params.taskId,
+        userId: params.userId,
+        text: params.text,
+        agentTaskId: params.agentTaskId ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    return comment;
+  } catch (err) {
+    if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+      // Idempotent retry: same client-provided UUID arrived twice
+      // (network retry, hot reload). Return the row already on disk.
+      const existing = await getCommentByAuthor(db, id, params.userId);
+      if (existing) return existing;
+    }
+    throw err;
+  }
 }
 
 export async function logCommentAction(

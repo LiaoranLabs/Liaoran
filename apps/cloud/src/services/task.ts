@@ -18,6 +18,7 @@ import * as schema from "../db/user/schema";
 import type { UserDb as Db } from "../lib/user-db";
 
 export interface CreateTaskParams {
+  id?: string;
   title: string;
   status?: string;
   kind?: string;
@@ -71,12 +72,11 @@ function toIsoOrNull(d: Date | null | undefined): string | null {
 }
 
 export async function createTask(db: Db, params: CreateTaskParams) {
-  const id = crypto.randomUUID();
+  const id = params.id ?? crypto.randomUUID();
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
-  const [row] = await db
-    .insert(schema.tasks)
-    .values({
+  try {
+    await db.insert(schema.tasks).values({
       id,
       title: params.title,
       status,
@@ -95,10 +95,22 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       sectionId: params.sectionId ?? null,
       parentTaskId: params.parentTaskId ?? null,
       assigneeId: params.assigneeId ?? null,
-    })
-    .returning();
-  await syncContextLabels(db, id, contexts ?? []);
-  return row;
+    });
+    await syncContextLabels(db, id, contexts ?? []);
+  } catch (err) {
+    if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+      // Idempotent retry: same client-provided UUID arrived twice
+      // (network retry, hot reload). Return the row already on disk.
+      const existing = await getTask(db, id);
+      if (existing) return existing;
+    }
+    throw err;
+  }
+  // Re-read via getTask so the return shape (row + labels) matches the
+  // idempotent path above and what other reads return downstream.
+  const created = await getTask(db, id);
+  if (!created) throw new Error(`Task ${id} disappeared after insert`);
+  return created;
 }
 
 export async function getTask(db: Db, id: string) {
@@ -877,9 +889,10 @@ export function parseQuickCapture(raw: string): {
   return { title: title.trim(), contexts, labelNames };
 }
 
-export async function quickCapture(db: Db, params: { raw: string }) {
+export async function quickCapture(db: Db, params: { raw: string; id?: string }) {
   const parsed = parseQuickCapture(params.raw);
   const task = await createTask(db, {
+    id: params.id,
     title: parsed.title,
     contexts: parsed.contexts,
     status: "inbox",

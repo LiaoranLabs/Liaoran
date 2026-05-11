@@ -40,7 +40,7 @@ tasksRouter.get("/", (c) =>
 tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
-    const row = await taskService.quickCapture(db, { raw: input.raw });
+    const row = await taskService.quickCapture(db, { raw: input.raw, id: input.id });
     if (row) {
       c.executionCtx.waitUntil(
         broadcastToUser(c.env.UserRoom, user.id, {
@@ -65,6 +65,7 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     const row = await taskService.createTask(db, {
+      id: input.id,
       title: input.title,
       status: input.status,
       description: input.description ?? null,

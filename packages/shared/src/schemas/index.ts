@@ -343,6 +343,7 @@ export const UpdateProjectInput = z.object({
 });
 
 export const CreateCommentInput = z.object({
+  id: z.string().uuid().optional(),
   text: z.string().min(1),
   agentTaskId: z.string().uuid().optional(),
 });
@@ -368,6 +369,7 @@ export const UpdateSectionInput = z.object({
 });
 
 export const CreateTaskInput = z.object({
+  id: z.string().uuid().optional(),
   title: z.string().min(1),
   status: TaskStatus.default("inbox"),
   description: z.string().nullable().optional(),
@@ -412,6 +414,7 @@ export const UpdateTaskInput = z.object({
 });
 
 export const QuickCaptureInput = z.object({
+  id: z.string().uuid().optional(),
   raw: z.string().min(1).max(2000),
 });
 
