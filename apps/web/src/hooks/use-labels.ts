@@ -1,18 +1,11 @@
-import { useState } from "react";
 import type { Label, LabelKind, Task } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { eq } from "@tanstack/db";
+import { useQuery } from "@tanstack/react-query";
+import { createOptimisticAction, eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { labelsCollection } from "@/collections/labels";
 import { tasksCollection } from "@/collections/tasks";
-import {
-  addToEntityArrayField,
-  removeFromEntityArrayField,
-  type Snapshot,
-} from "@/lib/cache-deltas";
-import { createOptimisticMutation } from "@/lib/optimistic-mutation";
 
 function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
   const params = new URLSearchParams();
@@ -207,84 +200,171 @@ export function useDeleteLabel() {
   };
 }
 
-export function useRenameLabel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      oldName,
-      newName,
-    }: {
-      oldName: string;
-      newName: string;
-    }) =>
-      api.post<Label>(
-        `${labelPath(oldName)}/rename`,
-        { name: newName },
-      ),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["labels"] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["task-labels"] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-    },
-  });
+interface RenameLabelVars {
+  oldName: string;
+  newName: string;
 }
 
-export const useAddTaskLabel = createOptimisticMutation<
-  { labelName: string; taskId: string; kind?: LabelKind },
-  unknown,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ labelName, taskId }) =>
-    api.post(`${labelPath(labelName)}/tasks/${taskId}`, {}),
-  apply: (qc, { taskId, labelName }) => {
-    const snapshots = addToEntityArrayField<Task, { name: string }>(qc, {
-      listPredicate: (key) =>
-        key[0] === "tasks" && typeof key[1] !== "string",
-      detailKey: ["tasks", taskId],
-      id: taskId,
-      field: "labels",
-      item: { name: labelName },
-      matchItem: (a, b) => a.name === b.name,
-    });
-    return { snapshots };
+const renameLabelAction = createOptimisticAction<RenameLabelVars>({
+  onMutate: ({ oldName, newName }) => {
+    // Primary-key change: delete-then-insert under the new key.
+    const existing = labelsCollection.get(oldName);
+    if (!existing) return;
+    labelsCollection.delete(oldName);
+    labelsCollection.insert({ ...existing, name: newName, updatedAt: new Date() });
   },
-  invalidateOnSettle: [
-    ["task-labels"],
-    ["labels-with-counts"],
-    ["tasks"],
-    ["tasks-query"],
-  ],
-  errorToast: "Couldn't add label.",
+  mutationFn: async ({ oldName, newName }) => {
+    await api.post<Label>(`/labels/${encodeURIComponent(oldName)}/rename`, {
+      name: newName,
+    });
+    // Renamed label name propagates into Task.labels arrays — refresh
+    // tasksCollection so views show the new label name.
+    await Promise.all([
+      labelsCollection.utils.refetch(),
+      tasksCollection.utils.refetch(),
+    ]);
+  },
 });
 
-export const useRemoveTaskLabel = createOptimisticMutation<
-  { labelName: string; taskId: string; kind?: LabelKind },
-  unknown,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ labelName, taskId }) =>
-    api.delete(`${labelPath(labelName)}/tasks/${taskId}`),
-  apply: (qc, { taskId, labelName }) => {
-    const snapshots = removeFromEntityArrayField<Task, { name: string }>(qc, {
-      listPredicate: (key) =>
-        key[0] === "tasks" && typeof key[1] !== "string",
-      detailKey: ["tasks", taskId],
-      id: taskId,
-      field: "labels",
-      matchItem: (item) => item.name === labelName,
+export function useRenameLabel() {
+  return {
+    mutate: (
+      vars: RenameLabelVars,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = renameLabelAction(vars);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't rename label.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: RenameLabelVars) => {
+      const tx = renameLabelAction(vars);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't rename label.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
+}
+
+interface AddTaskLabelVars {
+  labelName: string;
+  taskId: string;
+  kind?: LabelKind;
+}
+
+const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
+  onMutate: ({ labelName, taskId }) => {
+    // Optimistically append to the task's labels array. Minimal shape
+    // — the refetch in mutationFn fills in color/orderNum/etc.
+    const task = tasksCollection.get(taskId);
+    if (!task) return;
+    const already = task.labels?.some((l) => l.name === labelName);
+    if (already) return;
+    const newLabel = labelsCollection.get(labelName);
+    const optimisticLabel: Label = newLabel ?? {
+      name: labelName,
+      projectId: null,
+      kind: "label",
+      color: null,
+      orderNum: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    tasksCollection.update(taskId, (draft) => {
+      draft.labels = [...(draft.labels ?? []), optimisticLabel];
     });
-    return { snapshots };
   },
-  invalidateOnSettle: [
-    ["task-labels"],
-    ["labels-with-counts"],
-    ["tasks"],
-    ["tasks-query"],
-  ],
-  errorToast: "Couldn't remove label.",
+  mutationFn: async ({ labelName, taskId }) => {
+    await api.post(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`, {});
+    // Server may have created the label (auto-creates contexts).
+    // Refresh both collections to pick up canonical shape.
+    await Promise.all([
+      tasksCollection.utils.refetch(),
+      labelsCollection.utils.refetch(),
+    ]);
+  },
 });
+
+export function useAddTaskLabel() {
+  return {
+    mutate: (
+      vars: AddTaskLabelVars,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = addTaskLabelAction(vars);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't add label.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: AddTaskLabelVars) => {
+      const tx = addTaskLabelAction(vars);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't add label.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
+}
+
+interface RemoveTaskLabelVars {
+  labelName: string;
+  taskId: string;
+  kind?: LabelKind;
+}
+
+const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
+  onMutate: ({ labelName, taskId }) => {
+    const task = tasksCollection.get(taskId);
+    if (!task?.labels) return;
+    tasksCollection.update(taskId, (draft) => {
+      draft.labels = (draft.labels ?? []).filter((l) => l.name !== labelName);
+    });
+  },
+  mutationFn: async ({ labelName, taskId }) => {
+    await api.delete(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`);
+    await tasksCollection.utils.refetch();
+  },
+});
+
+export function useRemoveTaskLabel() {
+  return {
+    mutate: (
+      vars: RemoveTaskLabelVars,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = removeTaskLabelAction(vars);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't remove label.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: RemoveTaskLabelVars) => {
+      const tx = removeTaskLabelAction(vars);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't remove label.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
+}
 
 const LABEL_COLOR_CLASSES: Record<string, string> = {
   red: "bg-red-500/15 text-red-400 border-red-500/30",
