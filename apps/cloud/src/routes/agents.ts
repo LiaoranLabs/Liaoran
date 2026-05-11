@@ -250,12 +250,16 @@ agentsRouter.post("/:agentId/run", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const agentId = c.req.param("agentId");
     const body = await c.req
-      .json<{ taskId?: string }>()
-      .catch(() => ({}) as { taskId?: string });
+      .json<{ taskId?: string; triggerCommentId?: string }>()
+      .catch(() => ({}) as { taskId?: string; triggerCommentId?: string });
     const taskId = body.taskId;
     if (!taskId) {
       return c.json({ error: "taskId is required" }, 400);
     }
+    const triggerCommentId =
+      typeof body.triggerCommentId === "string" && body.triggerCommentId
+        ? body.triggerCommentId
+        : null;
 
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
@@ -270,7 +274,11 @@ agentsRouter.post("/:agentId/run", (c) =>
       );
     }
 
-    const result = await queueAgentTaskForTask(db, { taskId, agentId });
+    const result = await queueAgentTaskForTask(db, {
+      taskId,
+      agentId,
+      triggerCommentId,
+    });
     if (!result.ok) {
       const status =
         result.reason === "task_not_found" ||
@@ -299,6 +307,15 @@ agentsRouter.post("/:agentId/run", (c) =>
     const task = await taskService.getTask(db, taskId);
     const projectId = task?.projectId ?? null;
 
+    // Comment-triggered dispatches get an explicit prompt nudge so
+    // the agent reads the latest comment first instead of starting
+    // from the original brief alone. task_view returns the recent
+    // comment thread, so no extra plumbing — just tell the agent
+    // where to look.
+    const brief = triggerCommentId
+      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond. The project workspace (if any) is already mounted as your file workspace.`
+      : `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria; the project workspace (if any) is already mounted as your file workspace.`;
+
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     await stub.startTask({
       userId: user.id,
@@ -306,7 +323,7 @@ agentsRouter.post("/:agentId/run", (c) =>
       agentTaskId,
       taskId,
       kind: "execution",
-      brief: `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria; the project workspace (if any) is already mounted as your file workspace.`,
+      brief,
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,

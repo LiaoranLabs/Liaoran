@@ -103,8 +103,19 @@ export function useInfiniteAgentTasksByAgent(
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ agentId, taskId }: { agentId: string; taskId: string }) =>
-      api.post<{ id: string }>(`/agents/${agentId}/run`, { taskId }),
+    mutationFn: ({
+      agentId,
+      taskId,
+      triggerCommentId,
+    }: {
+      agentId: string;
+      taskId: string;
+      triggerCommentId?: string;
+    }) =>
+      api.post<{ id: string }>(`/agents/${agentId}/run`, {
+        taskId,
+        ...(triggerCommentId ? { triggerCommentId } : {}),
+      }),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId: vars.taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });

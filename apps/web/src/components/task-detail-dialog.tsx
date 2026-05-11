@@ -3,11 +3,14 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
+  ExternalLink,
   Loader2,
+  MessageCircle,
   Pencil,
   Play,
   Plus,
   Send,
+  Terminal,
   X,
   XCircle,
 } from "lucide-react";
@@ -37,11 +40,13 @@ import {
   AvatarImage,
 } from "@/components/ui/avatar";
 import {
+  useAgentTasks,
   useAgents,
   useCreateAgent,
   useRunAgent,
   useUpdateAgent,
   type AgentSummary,
+  type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useClarify, useAckClarifyReview } from "@/hooks/use-clarify";
 import {
@@ -208,6 +213,7 @@ function TaskDetailBody({
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <main className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
+            <AgentActivityBanner task={task} />
             <TaskLiaoranBanner task={task} />
             <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
@@ -215,7 +221,8 @@ function TaskDetailBody({
               onSave={(description) => patch({ description })}
             />
             <TaskDependencies task={task} />
-            <TaskCommentsThread taskId={task.id} />
+            <AgentRunsSection task={task} />
+            <TaskCommentsThread task={task} />
           </div>
         </main>
 
@@ -708,17 +715,67 @@ function DateField({
   );
 }
 
-function TaskCommentsThread({ taskId }: { taskId: string }) {
+function TaskCommentsThread({ task }: { task: Task }) {
   const { t } = useI18n();
+  const taskId = task.id;
   const { data: comments = [] } = useComments(taskId);
+  const { data: agents = [] } = useAgents();
+  const { data: agentTasks = [] } = useAgentTasks(taskId);
   const create = useCreateComment();
   const del = useDeleteComment();
+  const runAgent = useRunAgent();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [text, setText] = useState("");
+
+  // Resolve the assigned agent so the "Post + run" affordance only
+  // appears when there's actually someone to dispatch. botConfig
+  // already carries the AI_PROVIDER fallback for unset provider/model,
+  // so this check matches what the server will accept.
+  const assignedAgent = task.assigneeId
+    ? agents.find((a) => a.id === task.assigneeId)
+    : undefined;
+  const agentBound = !!(
+    assignedAgent?.botConfig?.provider && assignedAgent?.botConfig?.model
+  );
+  const activeRun = agentTasks.find(
+    (r) =>
+      r.status === "pending" ||
+      r.status === "running" ||
+      r.status === "discussion",
+  );
+  const canTrigger = !!assignedAgent && agentBound && !activeRun;
 
   function submit() {
     const trimmed = text.trim();
-    if (!trimmed || create.isPending) return;
-    create.mutate({ taskId, text: trimmed }, { onSuccess: () => setText("") });
+    if (!trimmed || create.isPending || runAgent.isPending) return;
+    create.mutate(
+      { taskId, text: trimmed },
+      {
+        onSuccess: (comment) => {
+          setText("");
+          // Auto-dispatch the assigned agent on every human comment
+          // when the task is idle. This is the documented GTD wake-up
+          // path: leaving a note on an agent-owned task means "look
+          // at this." Agent-authored comments come through
+          // task_comment with userId=agentId and bypass this hook
+          // entirely, so there's no self-trigger loop.
+          if (canTrigger && assignedAgent) {
+            runAgent.mutate(
+              {
+                agentId: assignedAgent.id,
+                taskId,
+                triggerCommentId: comment.id,
+              },
+              {
+                onSuccess: (res) => {
+                  if (res?.id) openAgentTerminal(res.id);
+                },
+              },
+            );
+          }
+        },
+      },
+    );
   }
 
   return (
@@ -801,13 +858,32 @@ function TaskCommentsThread({ taskId }: { taskId: string }) {
           rows={2}
           className="text-sm"
         />
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {canTrigger ? (
+            <p className="text-[11px] text-muted-foreground">
+              {interp(t("task.detail.commentWakesAgent"), {
+                name: assignedAgent!.name,
+              })}
+            </p>
+          ) : (
+            <span />
+          )}
           <Button
             size="sm"
             onClick={submit}
-            disabled={!text.trim() || create.isPending}
+            disabled={!text.trim() || create.isPending || runAgent.isPending}
+            className="gap-1.5"
           >
-            {t("task.detail.post")}
+            {runAgent.isPending ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : canTrigger ? (
+              <Send className="h-3.5 w-3.5" />
+            ) : null}
+            {canTrigger
+              ? interp(t("task.detail.postAndRun"), {
+                  name: assignedAgent!.name,
+                })
+              : t("task.detail.post")}
           </Button>
         </div>
       </div>
@@ -855,10 +931,154 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
   );
 }
 
+function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
+  // "Active" = anything not in a terminal state. Discussion is a chat
+  // waiting on user input, which is still "the agent has this task
+  // open" from the human's perspective.
+  return rows.find(
+    (r) =>
+      r.status === "pending" ||
+      r.status === "running" ||
+      r.status === "discussion",
+  );
+}
+
+// Persistent banner in the task detail body. Surfaces *any* in-flight
+// agent_task on this task (execution + clarify + chat), not just the
+// Clarify-specific subset the old DispatchButton chip watched.
+// Click → opens the live terminal.
+function AgentActivityBanner({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: rows = [] } = useAgentTasks(task.id);
+  const { data: agents = [] } = useAgents();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  const active = pickActiveRun(rows);
+  if (!active) return null;
+
+  const agent = agents.find((a) => a.id === active.agentId);
+  const agentName =
+    active.agentName ?? agent?.name ?? t("task.detail.askAi.title");
+  const startedAt = active.startedAt ?? active.createdAt;
+  const startedLabel = startedAt
+    ? relativeTime(new Date(startedAt))
+    : "just now";
+
+  const tone =
+    active.status === "discussion"
+      ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+  const Icon =
+    active.status === "discussion" ? MessageCircle : Loader2;
+  const iconSpin =
+    active.status !== "discussion" ? "animate-spin" : "";
+  const headlineKey: TranslationKey =
+    active.status === "discussion"
+      ? "task.detail.agentActivity.discussion"
+      : active.status === "running"
+        ? "task.detail.agentActivity.running"
+        : "task.detail.agentActivity.pending";
+
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2 text-xs ${tone}`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Icon className={`h-3.5 w-3.5 shrink-0 ${iconSpin}`} />
+        <span className="truncate font-medium">
+          {interp(t(headlineKey), { agent: agentName })}
+        </span>
+        <span className="shrink-0 text-muted-foreground">
+          ·{" "}
+          {interp(t("task.detail.agentActivity.elapsed"), {
+            time: startedLabel,
+          })}
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={() => openAgentTerminal(active.id)}
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-current/30 px-2 py-0.5 text-[11px] hover:bg-current/10"
+      >
+        <Terminal className="h-3 w-3" />
+        {t("task.detail.agentActivity.openTerminal")}
+      </button>
+    </div>
+  );
+}
+
+function AgentRunStatusIcon({ status }: { status: AgentTaskRow["status"] }) {
+  if (status === "running")
+    return <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />;
+  if (status === "pending")
+    return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
+  if (status === "discussion")
+    return <MessageCircle className="h-3.5 w-3.5 text-sky-400" />;
+  if (status === "completed")
+    return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
+  return <XCircle className="h-3.5 w-3.5 text-destructive" />;
+}
+
+// Sidebar section listing every agent_task that has run against this
+// task. Click a row to jump into the live terminal (works for past
+// runs too — the DO sqlite retains the transcript until GC).
+function AgentRunsSection({ task }: { task: Task }) {
+  const { t } = useI18n();
+  const { data: rows = [] } = useAgentTasks(task.id);
+  const { data: agents = [] } = useAgents();
+  const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+
+  if (rows.length === 0) return null;
+
+  // Newest first — `createdAt` is the most reliable monotonic field
+  // (started_at is null until the DO actually picks the row up).
+  const sorted = [...rows].sort((a, b) => {
+    if (a.createdAt < b.createdAt) return 1;
+    if (a.createdAt > b.createdAt) return -1;
+    return 0;
+  });
+
+  return (
+    <SidebarSection title={t("task.detail.agentRuns.title")}>
+      <ul className="flex flex-col gap-1">
+        {sorted.map((row) => {
+          const agent = agents.find((a) => a.id === row.agentId);
+          const name = row.agentName ?? agent?.name ?? row.kind;
+          const when = row.startedAt ?? row.createdAt;
+          return (
+            <li key={row.id}>
+              <button
+                type="button"
+                onClick={() => openAgentTerminal(row.id)}
+                className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-xs transition hover:border-border hover:bg-accent/40"
+              >
+                <AgentRunStatusIcon status={row.status} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">
+                    {name}
+                  </span>
+                  <span className="block truncate text-[11px] text-muted-foreground">
+                    {row.kind} · {relativeTime(new Date(when))}
+                  </span>
+                </span>
+                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </SidebarSection>
+  );
+}
+
 function DispatchButton({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: clarifyHistory = [] } = useClarifyHistoryForTask(task.id);
+  // Watch ALL agent_tasks for this task — not just the Clarify-kind
+  // subset. The old code read `useClarifyHistoryForTask` here, which
+  // missed execution runs created by Send-to-{agent}, so the button
+  // never flipped to "view run" once an execution dispatch was live.
+  const { data: agentTasks = [] } = useAgentTasks(task.id);
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
@@ -868,9 +1088,7 @@ function DispatchButton({ task }: { task: Task }) {
 
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = clarifyHistory.find(
-    (r) => r.status === "pending" || r.status === "running",
-  );
+  const activeRun = pickActiveRun(agentTasks);
 
   // While a run is in flight, swap the dispatch CTA for a shortcut into
   // the live agent terminal — a disabled "Send to Liaoran" is a dead end

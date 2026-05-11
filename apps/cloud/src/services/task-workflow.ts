@@ -485,10 +485,16 @@ export async function queueAgentTaskForTask(
   });
   if (!evaluation.ok) return evaluation;
 
-  // Chain to the most recent completed agent-task on this task by this agent
-  // so the runner replays its transcript as prior context. Same task + same
-  // agent only — cross-task context is handled via dependency handoff.
-  const [priorTask] = await db
+  // Reuse policy: if this (task, agent) pair has run before, recycle
+  // the existing agent_task row instead of inserting a fresh one. The
+  // per-agent_task DO (sqlite + R2 spill, keyed by row id) is preserved
+  // — the next turn picks up with the prior transcript already in
+  // memory, no `resumeFromTaskId` replay needed.
+  //
+  // Active rows can't reach here: `explainQueueAgentTaskForTask` above
+  // would have failed with `task_has_active_task`. So any existing row
+  // is in a terminal state (completed / failed) and safe to reset.
+  const [existing] = await db
     .select({ id: schema.agentTasks.id })
     .from(schema.agentTasks)
     .where(
@@ -496,11 +502,29 @@ export async function queueAgentTaskForTask(
         eq(schema.agentTasks.taskId, params.taskId),
         eq(schema.agentTasks.agentId, params.agentId),
         eq(schema.agentTasks.kind, "execution"),
-        eq(schema.agentTasks.status, "completed"),
       ),
     )
-    .orderBy(desc(schema.agentTasks.completedAt))
+    .orderBy(desc(schema.agentTasks.createdAt))
     .limit(1);
+
+  const now = new Date().toISOString();
+  if (existing) {
+    await db
+      .update(schema.agentTasks)
+      .set({
+        status: "pending",
+        triggerCommentId: params.triggerCommentId ?? null,
+        // resumeFromTaskId was for cross-row transcript replay — same
+        // row reuse makes it dead weight. Clear it so a future
+        // run-driver doesn't double-replay.
+        resumeFromTaskId: null,
+        startedAt: now,
+        completedAt: null,
+        error: null,
+      })
+      .where(eq(schema.agentTasks.id, existing.id));
+    return { ok: true, taskId: existing.id };
+  }
 
   const [agentTask] = await db
     .insert(schema.agentTasks)
@@ -510,8 +534,8 @@ export async function queueAgentTaskForTask(
       taskId: params.taskId,
       status: "pending",
       triggerCommentId: params.triggerCommentId ?? null,
-      resumeFromTaskId: params.resumeFromTaskId ?? priorTask?.id ?? null,
-      createdAt: new Date().toISOString(),
+      resumeFromTaskId: params.resumeFromTaskId ?? null,
+      createdAt: now,
     })
     .returning({ id: schema.agentTasks.id });
 
