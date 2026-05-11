@@ -89,6 +89,14 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
+  if (msg.type === "project.updated") {
+    // Event payload only carries `projectId`. Trigger a collection
+    // refetch so projectsCollection picks up the new row data.
+    queryClient.refetchQueries({ queryKey: ["projects-collection"] });
+    handled.add("projects");
+    return handled;
+  }
+
   if (msg.type === "project.files-changed") {
     // Surgical: invalidate just the project's file tree + open file
     // queries. Without this, the prefix dispatcher below would also

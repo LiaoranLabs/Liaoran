@@ -201,3 +201,27 @@ describe("comment.deleted write-through", () => {
     expect(remaining?.map((c) => c.id)).toEqual(["c2"]);
   });
 });
+
+import { projectsCollection } from "@/collections/projects";
+
+describe("project.updated WS branch", () => {
+  beforeEach(() => {
+    for (const p of projectsCollection.toArray) {
+      projectsCollection.utils.writeDelete(p.id);
+    }
+  });
+
+  it("refetches the projects collection when the event arrives", async () => {
+    const qc = new QueryClient();
+    const refetchSpy = vi.spyOn(qc, "refetchQueries");
+
+    applyRealtimeCacheUpdate(
+      { type: "project.updated", projectId: "p1" },
+      qc,
+    );
+
+    expect(refetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ["projects-collection"] }),
+    );
+  });
+});
