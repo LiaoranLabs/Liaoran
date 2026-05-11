@@ -871,11 +871,27 @@ function DispatchButton({ task }: { task: Task }) {
   const activeRun = clarifyHistory.find(
     (r) => r.status === "pending" || r.status === "running",
   );
+
+  // While a run is in flight, swap the dispatch CTA for a shortcut into
+  // the live agent terminal — a disabled "Send to Liaoran" is a dead end
+  // (the run is already going), so click takes the user to the log.
+  if (activeRun) {
+    return (
+      <button
+        type="button"
+        onClick={() => openAgentTerminal(activeRun.id)}
+        title={t("task.detail.liaoran.viewRun")}
+        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15"
+      >
+        <Loader2 className="h-3 w-3 animate-spin" />
+        <span>{t("task.detail.liaoran.viewRun")}</span>
+      </button>
+    );
+  }
+
   const blockedReason = !isBound
     ? interp(t("task.detail.liaoran.dispatchUnbound"), { name: agent.name })
-    : activeRun
-      ? t("task.detail.liaoran.dispatchActive")
-      : null;
+    : null;
 
   function handleClick() {
     run.mutate(

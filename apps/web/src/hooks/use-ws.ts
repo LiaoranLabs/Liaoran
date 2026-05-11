@@ -110,6 +110,22 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
+  if (msg.type === "agent-task.files-changed") {
+    // Per-agent-task scratch workspace events for the terminal's file
+    // tree. Project-bound runs share the project workspace and get
+    // `project.files-changed` instead, so this event only fires for
+    // scratch — no need to also invalidate project caches.
+    queryClient.invalidateQueries({
+      queryKey: ["agent-task-files", msg.agentTaskId],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["agent-task-file", msg.agentTaskId],
+    });
+    handled.add("agent-task-files");
+    handled.add("agent-task-file");
+    return handled;
+  }
+
   if (msg.type === "comment.created") {
     const comment = {
       ...msg.comment,

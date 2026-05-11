@@ -3,15 +3,21 @@ import {
   Bot,
   CheckCircle2,
   ExternalLink,
+  FolderOpen,
   Loader2,
   LogOut,
   MessageCircle,
   Pencil,
+  ScrollText,
   Trash2,
   XCircle,
 } from "lucide-react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
+import {
+  AgentTaskFileTree,
+  AgentTaskFileViewer,
+} from "@/components/agent/agent-task-file-tree";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
@@ -25,7 +31,10 @@ import {
   type AgentTaskRow,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
+
+type RunTab = "transcript" | "files";
 
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
@@ -94,6 +103,108 @@ function EndChatButton({ agentTaskId }: { agentTaskId: string }) {
       )}
       {t("terminal.endChat")}
     </Button>
+  );
+}
+
+function RunPanel({ agentTaskId }: { agentTaskId: string }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<RunTab>("transcript");
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
+        <div
+          role="tablist"
+          aria-label={t("terminal.title")}
+          className="inline-flex rounded-md border border-border bg-background"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "transcript"}
+            onClick={() => setTab("transcript")}
+            className={cn(
+              "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs",
+              tab === "transcript"
+                ? "bg-accent/40 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <ScrollText className="h-3.5 w-3.5" />
+            {t("terminal.transcript")}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "files"}
+            onClick={() => setTab("files")}
+            className={cn(
+              "inline-flex items-center gap-1.5 border-l border-border px-2.5 py-1 text-xs",
+              tab === "files"
+                ? "bg-accent/40 text-foreground"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            {t("terminal.files")}
+          </button>
+        </div>
+      </div>
+
+      {/*
+        Keep the transcript mounted while the Files tab is open so
+        the live stream isn't reset every time the user peeks at the
+        file tree. Hidden via class, not unmount.
+      */}
+      <div
+        className={cn(
+          "min-h-0 flex-1 flex-col",
+          tab === "transcript" ? "flex" : "hidden",
+        )}
+      >
+        <Suspense
+          key={agentTaskId}
+          fallback={
+            <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-500">
+              <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              Loading transcript…
+            </div>
+          }
+        >
+          <AgentTaskLogFeed
+            agentTaskId={agentTaskId}
+            defaultToolExpanded={false}
+            showJumpToEnd
+            allowChatAgain
+            className="min-h-0 flex-1"
+          />
+        </Suspense>
+      </div>
+      <div
+        className={cn(
+          "min-h-0 flex-1 flex-col",
+          tab === "files" ? "flex" : "hidden",
+        )}
+      >
+        {selectedPath ? (
+          <AgentTaskFileViewer
+            agentTaskId={agentTaskId}
+            path={selectedPath}
+            onClose={() => setSelectedPath(null)}
+          />
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto py-2">
+            <AgentTaskFileTree
+              agentTaskId={agentTaskId}
+              selectedPath={selectedPath}
+              onSelectFile={setSelectedPath}
+              showHeader={false}
+            />
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -287,8 +398,8 @@ export function AgentDetailPage() {
           </section>
         </aside>
 
-        <main className="min-h-0 overflow-y-auto px-5 py-4">
-          <section className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-sm">
+        <main className="flex min-h-0 flex-col overflow-hidden px-5 py-4">
+          <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-sm">
             <div className="flex items-center gap-3 border-b border-border px-4 py-3">
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 {selectedRun && <StatusIcon status={selectedRun.status} />}
@@ -334,26 +445,9 @@ export function AgentDetailPage() {
               )}
             </div>
             {selectedRunId ? (
-              // Local Suspense so swapping runs only reloads the feed,
-              // not the whole route. Keyed by run id so the boundary
-              // resets cleanly per swap.
-              <Suspense
-                key={selectedRunId}
-                fallback={
-                  <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-500">
-                    <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-                    Loading transcript…
-                  </div>
-                }
-              >
-                <AgentTaskLogFeed
-                  agentTaskId={selectedRunId}
-                  defaultToolExpanded={false}
-                  showJumpToEnd
-                  allowChatAgain
-                  className="min-h-0 flex-1"
-                />
-              </Suspense>
+              // Key by run id so tab + selected-file state resets
+              // cleanly when the user picks a different run.
+              <RunPanel key={selectedRunId} agentTaskId={selectedRunId} />
             ) : (
               <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">
                 {t("agentDetail.noRuns")}

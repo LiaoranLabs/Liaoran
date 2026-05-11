@@ -1,7 +1,10 @@
 import { Code2, Eye, Loader2, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import { useProjectFile } from "@/hooks/use-project-files";
+import type { ProjectFileEntry } from "@/hooks/use-project-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
@@ -10,39 +13,48 @@ import {
 } from "@/components/projects/project-file-tree";
 
 type ViewerMode = "preview" | "source";
+type PreviewKind = "html" | "markdown" | "none";
 
-function isHtmlPath(path: string): boolean {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return ext === "html" || ext === "htm";
+interface FileResponse {
+  path: string;
+  content: string | null;
+  stat: ProjectFileEntry;
 }
 
-// Inline file viewer rendered inside the project detail's main area
-// when the URL carries `?file=<path>`. HTML files default to a
-// rendered iframe preview with a Source toggle; everything else just
-// renders the raw text.
-export function ProjectFileViewer({
-  projectId,
+function previewKind(path: string): PreviewKind {
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "html" || ext === "htm") return "html";
+  if (ext === "md" || ext === "mdx" || ext === "markdown") return "markdown";
+  return "none";
+}
+
+// Inline file viewer. HTML files default to a rendered iframe preview
+// with a Source toggle; everything else just renders the raw text.
+// Generic over the data source — pass any React Query result that
+// resolves to FileResponse (see `useProjectFile`, `useAgentTaskFile`).
+export function FileViewer({
   path,
+  query,
   onClose,
 }: {
-  projectId: string;
   path: string;
+  query: UseQueryResult<FileResponse, unknown>;
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const fileQuery = useProjectFile(projectId, path);
   const Icon = iconForFile(path.split("/").pop() ?? "");
 
-  const isHtml = isHtmlPath(path);
-  const [mode, setMode] = useState<ViewerMode>(isHtml ? "preview" : "source");
+  const kind = previewKind(path);
+  const hasPreview = kind !== "none";
+  const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
   // Reset mode when switching files so opening an HTML after a .ts
   // doesn't leave us stuck in source view (and vice versa).
   useEffect(() => {
-    setMode(isHtmlPath(path) ? "preview" : "source");
+    setMode(previewKind(path) !== "none" ? "preview" : "source");
   }, [path]);
 
-  const content = fileQuery.data?.content ?? "";
-  const showPreview = isHtml && mode === "preview";
+  const content = query.data?.content ?? "";
+  const showPreview = hasPreview && mode === "preview";
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -51,7 +63,7 @@ export function ProjectFileViewer({
         <span className="min-w-0 flex-1 truncate font-mono text-foreground">
           {path}
         </span>
-        {isHtml && (
+        {hasPreview && (
           <div className="inline-flex shrink-0 overflow-hidden rounded border border-border">
             <button
               type="button"
@@ -84,7 +96,7 @@ export function ProjectFileViewer({
           </div>
         )}
         <span className="shrink-0 text-muted-foreground">
-          {formatSize(fileQuery.data?.stat.size ?? 0)}
+          {formatSize(query.data?.stat.size ?? 0)}
         </span>
         <Button
           type="button"
@@ -96,16 +108,16 @@ export function ProjectFileViewer({
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
-      {fileQuery.isLoading ? (
+      {query.isLoading ? (
         <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
           <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
           {t("common.loading")}
         </div>
-      ) : fileQuery.isError ? (
+      ) : query.isError ? (
         <div className="flex flex-1 items-center justify-center text-sm text-destructive">
           {t("projectFiles.loadError")}
         </div>
-      ) : showPreview ? (
+      ) : showPreview && kind === "html" ? (
         // `srcDoc` inlines the HTML so we don't need a network round-
         // trip. `sandbox="allow-scripts"` lets the page run JS but
         // intentionally omits `allow-same-origin` — agent-authored HTML
@@ -118,6 +130,10 @@ export function ProjectFileViewer({
           sandbox="allow-scripts allow-popups"
           className="min-h-0 flex-1 border-0 bg-white"
         />
+      ) : showPreview && kind === "markdown" ? (
+        <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
+          <MarkdownViewer content={content} />
+        </div>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed">
           {content}
@@ -125,4 +141,18 @@ export function ProjectFileViewer({
       )}
     </div>
   );
+}
+
+// Project-scoped convenience wrapper — preserves existing callers.
+export function ProjectFileViewer({
+  projectId,
+  path,
+  onClose,
+}: {
+  projectId: string;
+  path: string;
+  onClose: () => void;
+}) {
+  const query = useProjectFile(projectId, path);
+  return <FileViewer path={path} query={query} onClose={onClose} />;
 }

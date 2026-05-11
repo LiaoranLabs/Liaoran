@@ -9,7 +9,7 @@
  * model / system prompt) is captured per-run in the `meta` blob —
  * subsequent turns (recovery, chat-again, etc.) re-resolve from that.
  */
-import { Workspace } from "@cloudflare/shell";
+import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 import { Think } from "@cloudflare/think";
 import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
@@ -104,17 +104,30 @@ export class LiaoranTaskAgent extends Think<Env> {
   // this DO's own sqlite + R2 spill prefix. Used as the default
   // target when no project binding is active.
   //
-  // `r2Prefix` defaults to `name` and `name` accepts a thunk, so
-  // folding the prefix into the thunk makes the whole workspace
-  // lazy. The class field initializer must not read `this.name`
-  // synchronously — partyserver throws if the DO is revived without
-  // idFromName()/getByName() (e.g. a stale alarm from a prior dev
-  // session).
-  private fallbackWorkspace = new Workspace({
-    sql: this.ctx.storage.sql,
-    r2: this.env.liaoran_artifacts,
-    name: () => `liaoran-task-agent/${this.name}`,
-  });
+  // Lazy getter so the workspace can wire an `onChange` broadcast
+  // without forcing `this.name` / `meta` reads at construction time
+  // (partyserver throws if the DO is revived without
+  // idFromName()/getByName() — e.g. a stale alarm from a prior dev
+  // session). First file op materializes the workspace.
+  private _fallbackWorkspace: Workspace | null = null;
+  private get fallbackWorkspace(): Workspace {
+    if (!this._fallbackWorkspace) {
+      this._fallbackWorkspace = new Workspace({
+        sql: this.ctx.storage.sql,
+        r2: this.env.liaoran_artifacts,
+        name: () => `liaoran-task-agent/${this.name}`,
+        // Fire-and-forget WS broadcast for the agent terminal's file
+        // tree. Project-bound runs share the ProjectWorkspace DO and
+        // get `project.files-changed` instead — this event only fires
+        // for the per-task scratch, which is exactly the case the
+        // project-bound stream wouldn't cover.
+        onChange: (event) => {
+          this.ctx.waitUntil(this.broadcastScratchChange(event));
+        },
+      });
+    }
+    return this._fallbackWorkspace;
+  }
 
   // The slot Think captures into its built-in file tools' closures.
   // Crucial: Think captures this reference BEFORE beforeTurn fires
@@ -394,6 +407,57 @@ export class LiaoranTaskAgent extends Think<Env> {
       tools: buildToolSet(deps),
       ...(activeTools ? { activeTools } : {}),
     };
+  }
+
+  /**
+   * Broadcast a scratch-workspace change to the run's owner. No-op
+   * before meta is persisted (e.g. a Workspace `onChange` racing
+   * startup). Mirrors ProjectWorkspace.broadcastChange.
+   */
+  private async broadcastScratchChange(
+    event: WorkspaceChangeEvent,
+  ): Promise<void> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta?.userId) return;
+    try {
+      await broadcastToUser(this.env.UserRoom, meta.userId, {
+        type: "agent-task.files-changed",
+        agentTaskId: meta.agentTaskId,
+        path: event.path,
+        changeType: event.type,
+        entryType: event.entryType,
+      });
+    } catch (err) {
+      log.warn("LiaoranTaskAgent", "scratch broadcast failed", {
+        agentTaskId: meta.agentTaskId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  // ── Workspace browse RPCs ─────────────────────────────────
+  //
+  // Read-only view for the agent terminal's file tree. Routes through
+  // `this.workspace` (the SwitchableWorkspace proxy), so it follows
+  // whichever target the DO is currently bound to:
+  //   - Project-bound run → ProjectWorkspace DO (same view the project
+  //     tab shows).
+  //   - Unbound / between turns → per-task scratch.
+  //
+  // The binding is set by `beforeTurn`, which runs at the start of
+  // each turn. Calling these RPCs between turns reflects the last
+  // turn's binding — that's the intended UX for the terminal panel.
+
+  async browseDir(dir: string) {
+    return this.workspace.readDir(dir);
+  }
+
+  async browseFile(path: string) {
+    const [stat, content] = await Promise.all([
+      this.workspace.stat(path),
+      this.workspace.readFile(path),
+    ]);
+    return { stat, content };
   }
 
   /**

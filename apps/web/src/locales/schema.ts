@@ -113,6 +113,8 @@ export const messageKeys = [
   "terminal.endChat",
   "terminal.endChatConfirm",
   "terminal.discussion",
+  "terminal.transcript",
+  "terminal.files",
 
   "auth.signIn",
   "auth.signInTitle",
@@ -556,7 +558,6 @@ export const messageKeys = [
   "task.detail.liaoran.viewRun",
   "task.detail.liaoran.dispatchTo",
   "task.detail.liaoran.dispatchUnbound",
-  "task.detail.liaoran.dispatchActive",
   "task.detail.liaoran.dispatchNotBot",
 
   "liaoran.bell.title",

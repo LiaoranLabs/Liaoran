@@ -103,6 +103,39 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
   }),
 );
 
+// ── Agent-task workspace browse ──────────────────────────────
+//
+// Read-only file tree + file content for the agent terminal panel.
+// RPCs into the LiaoranTaskAgent DO, which routes through its
+// SwitchableWorkspace — so a project-bound run reflects the project
+// workspace, an unbound run reflects the per-task scratch.
+
+agentsRouter.get("/tasks/:agentTaskId/workspace/files", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const row = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!row) return c.json({ error: "Not found" }, 404);
+    const dir = c.req.query("dir") ?? "/";
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    const entries = await stub.browseDir(dir);
+    return c.json({ dir, entries });
+  }),
+);
+
+agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const row = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!row) return c.json({ error: "Not found" }, 404);
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query required" }, 400);
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    const { stat, content } = await stub.browseFile(path);
+    if (!stat) return c.json({ error: "Not found" }, 404);
+    return c.json({ path, content, stat });
+  }),
+);
+
 // ── Agent CRUD ──
 
 agentsRouter.get("/", (c) =>

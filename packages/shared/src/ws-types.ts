@@ -19,6 +19,17 @@ export type WsServerMessage =
       changeType: "create" | "update" | "delete";
       entryType: "file" | "directory" | "symlink";
     }
+  | {
+      // Per-task scratch workspace events for the agent terminal's
+      // file tree. Project-bound runs share the project workspace and
+      // already get live refresh via `project.files-changed`; this
+      // event only fires for the agent_task's own fallback scratch.
+      type: "agent-task.files-changed";
+      agentTaskId: string;
+      path: string;
+      changeType: "create" | "update" | "delete";
+      entryType: "file" | "directory" | "symlink";
+    }
   | { type: "comment.created"; comment: Comment | CommentWithAuthor }
   | { type: "notification"; notification: Notification }
   | { type: "agent.queued"; taskId: string | null; agentId: string }

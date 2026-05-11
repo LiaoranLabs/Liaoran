@@ -12,6 +12,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,28 +22,47 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-// Lazy-loading file tree for the per-project ProjectWorkspace DO.
-// Each directory is fetched on demand the first time the user expands
-// it; React Query caches subsequent visits. Designed to live inside
-// the global app sidebar — selecting a file emits onSelectFile, the
-// caller decides where to render the contents (we use a Dialog).
+// Lazy-loading file tree for a workspace-shaped backend. Each
+// directory is fetched on demand the first time the user expands it;
+// React Query caches subsequent visits. Designed to live inside any
+// sidebar/panel — selecting a file emits onSelectFile, the caller
+// decides where to render the contents.
 
-interface ProjectFileTreeProps {
-  projectId: string;
+interface ListResponse {
+  dir: string;
+  entries: ProjectFileEntry[];
+}
+
+interface FileTreeProps {
+  // Hook factory: same shape as `useProjectFiles` / `useAgentTaskFiles`.
+  // Called once per (mounted) directory in the tree — rules of hooks
+  // are satisfied because each `FileTreeChildren` instance corresponds
+  // to one stable directory and the prop reference is stable across
+  // renders of the same component.
+  useFiles: (dir: string) => UseQueryResult<ListResponse, unknown>;
+  // Bumps the React Query keys this tree depends on. Wired to the
+  // header refresh button.
+  onRefresh: () => void;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
   /** Show the "Files" header bar with refresh button. */
   showHeader?: boolean;
+  /** Label shown next to the folder icon when `showHeader` is true. */
+  headerLabel?: string;
+  /** Shown when the root directory is empty. */
+  rootEmpty?: string;
 }
 
-export function ProjectFileTree({
-  projectId,
+export function FileTree({
+  useFiles,
+  onRefresh,
   selectedPath,
   onSelectFile,
   showHeader = true,
-}: ProjectFileTreeProps) {
+  headerLabel,
+  rootEmpty,
+}: FileTreeProps) {
   const { t } = useI18n();
-  const qc = useQueryClient();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["/"]));
 
   function toggleExpanded(path: string) {
@@ -54,24 +74,19 @@ export function ProjectFileTree({
     });
   }
 
-  function refresh() {
-    qc.invalidateQueries({ queryKey: ["project-files", projectId] });
-    qc.invalidateQueries({ queryKey: ["project-file", projectId] });
-  }
-
   return (
     <div className="flex flex-col">
       {showHeader && (
         <div className="flex items-center gap-1 px-2">
           <span className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
             <FolderOpen className="mr-1 inline h-3 w-3 align-[-2px] text-amber-500" />
-            {t("sidebar.files")}
+            {headerLabel ?? t("sidebar.files")}
           </span>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            onClick={refresh}
+            onClick={onRefresh}
             title={t("projectFiles.refresh")}
             aria-label={t("projectFiles.refresh")}
           >
@@ -80,21 +95,50 @@ export function ProjectFileTree({
         </div>
       )}
       <FileTreeChildren
-        projectId={projectId}
+        useFiles={useFiles}
         dir="/"
         depth={0}
         expanded={expanded}
         toggleExpanded={toggleExpanded}
         selectedPath={selectedPath}
         onSelectFile={onSelectFile}
-        rootEmpty={t("projectFiles.empty")}
+        rootEmpty={rootEmpty ?? t("projectFiles.empty")}
       />
     </div>
   );
 }
 
-interface ChildrenProps {
+// Project-scoped convenience wrapper — preserves existing callers'
+// API. AgentTaskFileTree provides the same surface for the agent
+// terminal panel.
+export function ProjectFileTree({
+  projectId,
+  selectedPath,
+  onSelectFile,
+  showHeader = true,
+}: {
   projectId: string;
+  selectedPath: string | null;
+  onSelectFile: (path: string) => void;
+  showHeader?: boolean;
+}) {
+  const qc = useQueryClient();
+  return (
+    <FileTree
+      useFiles={(dir) => useProjectFiles(projectId, dir)}
+      onRefresh={() => {
+        qc.invalidateQueries({ queryKey: ["project-files", projectId] });
+        qc.invalidateQueries({ queryKey: ["project-file", projectId] });
+      }}
+      selectedPath={selectedPath}
+      onSelectFile={onSelectFile}
+      showHeader={showHeader}
+    />
+  );
+}
+
+interface ChildrenProps {
+  useFiles: FileTreeProps["useFiles"];
   dir: string;
   depth: number;
   expanded: Set<string>;
@@ -107,7 +151,7 @@ interface ChildrenProps {
 
 function FileTreeChildren(props: ChildrenProps) {
   const { t } = useI18n();
-  const filesQuery = useProjectFiles(props.projectId, props.dir);
+  const filesQuery = props.useFiles(props.dir);
   const indent = Math.max(props.depth * 12 + 8, 8);
 
   if (filesQuery.isLoading) {
@@ -157,7 +201,7 @@ function FileTreeChildren(props: ChildrenProps) {
         <FileTreeNode
           key={entry.path}
           entry={entry}
-          projectId={props.projectId}
+          useFiles={props.useFiles}
           depth={props.depth}
           expanded={props.expanded}
           toggleExpanded={props.toggleExpanded}
@@ -171,7 +215,7 @@ function FileTreeChildren(props: ChildrenProps) {
 
 interface NodeProps {
   entry: ProjectFileEntry;
-  projectId: string;
+  useFiles: FileTreeProps["useFiles"];
   depth: number;
   expanded: Set<string>;
   toggleExpanded: (path: string) => void;
@@ -234,7 +278,7 @@ function FileTreeNode(props: NodeProps) {
       </button>
       {isOpen && (
         <FileTreeChildren
-          projectId={props.projectId}
+          useFiles={props.useFiles}
           dir={entry.path}
           depth={depth + 1}
           expanded={props.expanded}
@@ -247,7 +291,7 @@ function FileTreeNode(props: NodeProps) {
   );
 }
 
-// ── Helpers (also used by ProjectFileDialog) ──────────────
+// ── Helpers (also used by ProjectFileViewer + AgentTaskFileViewer) ──
 
 export function iconForFile(name: string): LucideIcon {
   const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";

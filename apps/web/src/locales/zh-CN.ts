@@ -105,6 +105,8 @@ export const zhCN: TranslationDictionary = {
   "terminal.endChat": "结束对话",
   "terminal.endChatConfirm": "结束当前对话？随时可以开启新的对话。",
   "terminal.discussion": "讨论中",
+  "terminal.transcript": "对话",
+  "terminal.files": "工作区",
 
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",
@@ -553,7 +555,6 @@ export const zhCN: TranslationDictionary = {
   "task.detail.liaoran.viewRun": "查看运行",
   "task.detail.liaoran.dispatchTo": "发送至 {name}",
   "task.detail.liaoran.dispatchUnbound": "{name} 未绑定模型",
-  "task.detail.liaoran.dispatchActive": "已有运行进行中",
   "task.detail.liaoran.dispatchNotBot": "受让人不是智能体",
 
   "liaoran.bell.title": "Liaoran 活动",

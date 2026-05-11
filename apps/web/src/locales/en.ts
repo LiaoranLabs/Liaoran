@@ -105,6 +105,8 @@ export const en: TranslationDictionary = {
   "terminal.endChat": "End chat",
   "terminal.endChatConfirm": "End this chat? You can start a new one anytime.",
   "terminal.discussion": "discussion",
+  "terminal.transcript": "Transcript",
+  "terminal.files": "Workspace",
 
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",
@@ -558,7 +560,6 @@ export const en: TranslationDictionary = {
   "task.detail.liaoran.viewRun": "view run",
   "task.detail.liaoran.dispatchTo": "Send to {name}",
   "task.detail.liaoran.dispatchUnbound": "{name} has no model bound",
-  "task.detail.liaoran.dispatchActive": "Run already in progress",
   "task.detail.liaoran.dispatchNotBot": "Assignee is not an agent",
 
   "liaoran.bell.title": "Liaoran activity",
