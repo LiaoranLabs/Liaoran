@@ -32,7 +32,10 @@ export function createLabelsCollection(queryClient: QueryClient) {
       getKey: (label) => label.name,
       onInsert: async ({ transaction }) => {
         for (const m of transaction.mutations) {
-          const serverRow = await api.post<Label>("/labels", m.modified);
+          const serverRow = await api.post<Label>(
+            "/labels",
+            normalizeForCreate(m.modified),
+          );
           collection.utils.writeUpsert(serverRow);
         }
         queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
@@ -52,6 +55,23 @@ export function createLabelsCollection(queryClient: QueryClient) {
   );
   collection.startSyncImmediate();
   return collection;
+}
+
+// The optimistic Label we insert into the collection carries `null` for
+// fields the user didn't fill in (matches the Label row shape the queryFn
+// loads). The server's CreateLabelInput rejects null for `color` and
+// `orderNum` (both `z.X().optional()` without `.nullable()`). Strip them
+// before POSTing so Zod accepts the body. `projectId` is `.nullable()` —
+// passes through unchanged.
+const NULL_FIELDS_TO_STRIP = ["color", "orderNum"] as const;
+function normalizeForCreate(label: Label): Label {
+  const body = { ...label };
+  for (const key of NULL_FIELDS_TO_STRIP) {
+    if (body[key] === null) {
+      delete (body as Record<string, unknown>)[key];
+    }
+  }
+  return body;
 }
 
 export const labelsCollection = createLabelsCollection(sharedQueryClient);
