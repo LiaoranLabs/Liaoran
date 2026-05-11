@@ -31,6 +31,11 @@ export function createTasksCollection(queryClient: QueryClient) {
         // refetch so server-derived fields (createdAt, updatedAt, defaults)
         // replace optimistic guesses before optimistic state drops.
         await refetchCollection(queryClient);
+        // Fire-and-forget: any legacy ["tasks-query"] readers (server-side
+        // filtered/paginated views) need to re-pull. The WS broadcast
+        // also covers this for other tabs; this closes the originating-tab
+        // staleness window.
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onUpdate: async ({ transaction }) => {
         for (const m of transaction.mutations) {
@@ -45,6 +50,14 @@ export function createTasksCollection(queryClient: QueryClient) {
           }
         }
         await refetchCollection(queryClient);
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+      },
+      onDelete: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.delete(`/tasks/${m.original.id}`);
+        }
+        await refetchCollection(queryClient);
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),
   );

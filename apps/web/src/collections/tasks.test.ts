@@ -149,3 +149,25 @@ describe("tasksCollection onUpdate handler", () => {
     );
   });
 });
+
+describe("tasksCollection onDelete handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.delete).mockReset();
+  });
+
+  it("calls api.delete('/tasks/:id') when delete() is called", async () => {
+    const initial = task({ id: "t1" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.delete).mockResolvedValue({ ok: true, action: "deleted" });
+
+    const qc = new QueryClient();
+    const collection = createTasksCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.delete("t1");
+    await tx.isPersisted.promise;
+
+    expect(api.delete).toHaveBeenCalledWith("/tasks/t1");
+  });
+});

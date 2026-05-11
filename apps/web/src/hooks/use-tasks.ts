@@ -2,8 +2,9 @@ import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useLiveQuery } from "@tanstack/react-db";
-import { eq, not } from "@tanstack/db";
+import { createOptimisticAction, eq, not } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
+import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { insertEntityInto, patchEntityIn, removeEntityFrom, type Snapshot } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
@@ -440,59 +441,65 @@ export interface DeleteTaskResult {
   task?: Task;
 }
 
-export const useDeleteTask = createOptimisticMutation<
-  string,
-  DeleteTaskResult,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: (taskId) => api.delete<DeleteTaskResult>(`/tasks/${taskId}`),
-  apply: (qc, taskId) => {
-    const snapshots = removeEntityFrom<Task>(qc, {
-      predicate: (key) => key[0] === "tasks" && typeof key[1] !== "string",
-      id: taskId,
-    });
-    // tasks-query has a different shape (`{ tasks, total, facets }`) — handle inline.
-    const queried = qc.getQueriesData<TaskQueryResult>({
-      queryKey: ["tasks-query"],
-    });
-    for (const [key, value] of queried) {
-      if (!value?.tasks?.some((t) => t.id === taskId)) continue;
-      snapshots.push([key, value]);
-      qc.setQueryData(key, {
-        ...value,
-        tasks: value.tasks.filter((t) => t.id !== taskId),
-        total: Math.max(0, value.total - 1),
-      });
-    }
-    return { snapshots };
+const deleteTaskAction = createOptimisticAction<string>({
+  onMutate: (taskId) => {
+    // Optimistically remove. If the server says "archived", we'll
+    // re-insert it inside mutationFn from the returned task.
+    tasksCollection.delete(taskId);
   },
-  // The server can return `action: "archived"` instead of "deleted",
-  // meaning the task was soft-deleted and returned as `data.task`. In
-  // that case the optimistic removal was wrong — restore it and patch
-  // with the real task. On confirmed delete, also drop the detail cache.
-  confirm: (qc, data, taskId) => {
-    if (data.action === "deleted") {
-      qc.removeQueries({ queryKey: ["tasks", taskId], exact: true });
-    } else if (data.task) {
-      qc.setQueryData<Task>(["tasks", taskId], data.task);
-      qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) =>
-        Array.isArray(old)
-          ? old.map((task) => (task.id === taskId ? data.task! : task))
-          : old,
-      );
-      qc.setQueriesData<TaskQueryResult>({ queryKey: ["tasks-query"] }, (old) =>
-        old
-          ? {
-              ...old,
-              tasks: old.tasks.map((task) =>
-                task.id === taskId ? data.task! : task,
-              ),
-            }
-          : old,
-      );
-      qc.invalidateQueries({ queryKey: ["tasks", taskId] });
+  mutationFn: async (taskId) => {
+    const result = await api.delete<DeleteTaskResult>(`/tasks/${taskId}`);
+    if (result.action === "archived" && result.task) {
+      // Server soft-deleted — write the archived row back into the
+      // collection so the user sees the archived version. Use the
+      // utils.writeInsert direct-write API (bypasses the onInsert
+      // handler — we don't want to re-POST).
+      tasksCollection.utils.writeInsert(result.task);
     }
+    // For "deleted", the optimistic remove already matches server
+    // state. The WS task.deleted broadcast (handled in Task 10)
+    // will confirm to other tabs.
+    await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+    queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
   },
-  invalidateOnSettle: [["tasks"], ["tasks-query"]],
-  errorToast: "Couldn't delete task.",
 });
+
+export function useDeleteTask() {
+  return {
+    mutate: (
+      taskId: string,
+      options?: { onSuccess?: (data: DeleteTaskResult) => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = deleteTaskAction(taskId);
+      tx.isPersisted.promise
+        .then(() => {
+          const stillPresent = tasksCollection.get(taskId);
+          options?.onSuccess?.({
+            ok: true,
+            action: stillPresent ? "archived" : "deleted",
+            task: stillPresent ?? undefined,
+          });
+        })
+        .catch((err) => {
+          toast.error("Couldn't delete task.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (taskId: string): Promise<DeleteTaskResult> => {
+      const tx = deleteTaskAction(taskId);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't delete task.");
+        throw err;
+      }
+      const stillPresent = tasksCollection.get(taskId);
+      return {
+        ok: true,
+        action: stillPresent ? "archived" : "deleted",
+        task: stillPresent ?? undefined,
+      };
+    },
+    isPending: false,
+  };
+}
