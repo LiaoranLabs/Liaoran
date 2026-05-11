@@ -2,7 +2,6 @@ import type { Label, LabelKind, Task } from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
 import { createOptimisticAction, eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
-import { toast } from "sonner";
 import { api } from "@/api/client";
 import { labelsCollection } from "@/collections/labels";
 import { tasksCollection } from "@/collections/tasks";
@@ -216,6 +215,11 @@ const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
     // Server may auto-create the label (contexts on first use); refresh
     // labelsCollection so the canonical row replaces our optimistic stub.
     await labelsCollection.utils.refetch();
+    // Promote the task's optimistic labels array to canonical. Without
+    // this, the optimistic state drops when the action resolves and the
+    // task's labels revert to whatever queryFn last loaded.
+    const task = tasksCollection.get(taskId);
+    if (task) tasksCollection.utils.writeUpsert(task);
   },
 });
 
@@ -241,7 +245,11 @@ const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
   },
   mutationFn: async ({ labelName, taskId }) => {
     await api.delete(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`);
-    // The optimistic remove already matches server state — no refetch.
+    // Promote the optimistic labels-array filter to canonical. Without
+    // this the optimistic state drops on action resolution and the
+    // label re-appears (queryFn-synced task still has it).
+    const task = tasksCollection.get(taskId);
+    if (task) tasksCollection.utils.writeUpsert(task);
   },
 });
 

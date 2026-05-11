@@ -45,10 +45,15 @@ export function createProjectsCollection(queryClient: QueryClient) {
         }
       },
       onDelete: async ({ transaction }) => {
-        // Optimistic delete already removed the row; the server call
-        // confirms persistence. No write-through needed.
         for (const m of transaction.mutations) {
           await api.delete(`/projects/${m.original.id}`);
+          // Sync canonical — optimistic state drops when the handler
+          // resolves, and the queryFn-synced data still has the row.
+          try {
+            collection.utils.writeDelete(m.original.id);
+          } catch {
+            /* already gone — fine */
+          }
         }
       },
     }),

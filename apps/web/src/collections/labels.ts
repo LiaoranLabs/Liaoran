@@ -52,10 +52,15 @@ export function createLabelsCollection(queryClient: QueryClient) {
       onDelete: async ({ transaction }) => {
         for (const m of transaction.mutations) {
           await api.delete(`/labels/${encodeURIComponent(m.original.name)}`);
+          // Sync canonical so the optimistic delete sticks after handler resolves.
+          try {
+            collection.utils.writeDelete(m.original.name);
+          } catch {
+            /* already gone — fine */
+          }
         }
-        // Server cascades the label off affected tasks. The task.updated
-        // WS broadcast for each will arrive and write-through to
-        // tasksCollection — no client refetch needed.
+        // Server cascades the label off affected tasks; their task.updated
+        // WS events write through to tasksCollection.
         queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

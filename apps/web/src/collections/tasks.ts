@@ -63,11 +63,16 @@ export function createTasksCollection(queryClient: QueryClient) {
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onDelete: async ({ transaction }) => {
-        // Optimistic delete already removed the row; the server call
-        // confirms persistence. No write-through needed — server returns
-        // no row, and the cache is already correct.
         for (const m of transaction.mutations) {
           await api.delete(`/tasks/${m.original.id}`);
+          // Promote the optimistic delete to canonical; otherwise the
+          // optimistic state drops on handler resolution and the row
+          // reappears (queryFn data still has it).
+          try {
+            collection.utils.writeDelete(m.original.id);
+          } catch {
+            /* already gone — fine */
+          }
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

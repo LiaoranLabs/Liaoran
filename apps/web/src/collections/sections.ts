@@ -35,9 +35,15 @@ export function createSectionsCollection(queryClient: QueryClient) {
       onDelete: async ({ transaction }) => {
         for (const m of transaction.mutations) {
           await api.delete(`/sections/${m.original.id}`);
+          // Sync canonical so the optimistic delete sticks after handler resolves.
+          try {
+            collection.utils.writeDelete(m.original.id);
+          } catch {
+            /* already gone — fine */
+          }
         }
-        // Server nulls the sectionId on orphaned tasks; their task.updated
-        // WS events arrive and write-through to tasksCollection.
+        // Orphaned tasks get sectionId=null server-side; task.updated WS
+        // events write through to tasksCollection.
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),

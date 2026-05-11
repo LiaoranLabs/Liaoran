@@ -359,11 +359,19 @@ const deleteTaskAction = createOptimisticAction<string>({
     const result = await api.delete<DeleteTaskResult>(`/tasks/${taskId}`);
     if (result.action === "archived" && result.task) {
       // Server soft-deleted — write the archived row back. writeInsert
-      // bypasses onInsert so we don't re-POST.
+      // bypasses onInsert so we don't re-POST. This also promotes the
+      // archived state to canonical so it survives action resolution.
       tasksCollection.utils.writeInsert(result.task);
+    } else {
+      // Hard delete — promote the optimistic delete to canonical;
+      // otherwise the task reappears when the action's optimistic
+      // state drops on resolution.
+      try {
+        tasksCollection.utils.writeDelete(taskId);
+      } catch {
+        /* already gone — fine */
+      }
     }
-    // For "deleted", the optimistic remove already matches server state.
-    // The WS task.deleted broadcast confirms to other tabs.
     queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
   },
 });
