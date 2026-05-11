@@ -1,8 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
+import { queryClient } from "./query-client";
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
 import { I18nProvider } from "./lib/i18n";
@@ -35,15 +36,6 @@ function RouteFallback() {
     </div>
   );
 }
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60,
-      retry: 1,
-    },
-  },
-});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
