@@ -828,7 +828,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                   </div>
                   <button
                     type="button"
-                    onClick={() => del.mutate(c.id)}
+                    onClick={() => del.mutate({ commentId: c.id, taskId })}
                     className="opacity-0 transition group-hover:opacity-100 hover:text-destructive"
                     aria-label={t("task.delete")}
                   >
