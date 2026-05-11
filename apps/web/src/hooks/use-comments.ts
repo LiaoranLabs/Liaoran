@@ -8,6 +8,7 @@ import {
   type Snapshot,
 } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
+import { randomUUID } from "@/lib/uuid";
 import { useCurrentUser } from "@/hooks/use-users";
 
 export function useComments(taskId: string | null | undefined) {
@@ -96,7 +97,7 @@ export function useCreateComment() {
       inner.mutate(
         {
           ...vars,
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           userId: me?.id ?? "self",
         },
         options,
@@ -108,7 +109,7 @@ export function useCreateComment() {
       inner.mutateAsync(
         {
           ...vars,
-          id: crypto.randomUUID(),
+          id: randomUUID(),
           userId: me?.id ?? "self",
         },
         options,

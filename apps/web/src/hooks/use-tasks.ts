@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { insertEntityInto, patchEntityIn, removeEntityFrom, type Snapshot } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
+import { randomUUID } from "@/lib/uuid";
 
 // Reusable builder for an optimistic Task row. The id is the same
 // UUID the mutationFn will send to the server, so the optimistic
@@ -182,9 +183,9 @@ export function useCaptureTask() {
   return {
     ...inner,
     mutate: (raw: string, options?: Parameters<typeof inner.mutate>[1]) =>
-      inner.mutate({ raw, id: crypto.randomUUID() }, options),
+      inner.mutate({ raw, id: randomUUID() }, options),
     mutateAsync: (raw: string, options?: Parameters<typeof inner.mutateAsync>[1]) =>
-      inner.mutateAsync({ raw, id: crypto.randomUUID() }, options),
+      inner.mutateAsync({ raw, id: randomUUID() }, options),
   };
 }
 
@@ -241,9 +242,9 @@ export function useCreateTask() {
   return {
     ...inner,
     mutate: (body: CreateTaskBody, options?: Parameters<typeof inner.mutate>[1]) =>
-      inner.mutate({ ...body, id: crypto.randomUUID() }, options),
+      inner.mutate({ ...body, id: randomUUID() }, options),
     mutateAsync: (body: CreateTaskBody, options?: Parameters<typeof inner.mutateAsync>[1]) =>
-      inner.mutateAsync({ ...body, id: crypto.randomUUID() }, options),
+      inner.mutateAsync({ ...body, id: randomUUID() }, options),
   };
 }
 
