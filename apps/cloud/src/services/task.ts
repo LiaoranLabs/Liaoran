@@ -44,13 +44,28 @@ function toJsonString(value: unknown): string | null {
 }
 
 function normalizeContextsForStorage(
-  contexts: string[] | null | undefined,
+  contexts: string[] | string | null | undefined,
 ): string[] | null | undefined {
   if (contexts === undefined || contexts === null) return contexts;
+  // Some agent-tool runtimes (LLM JSON encoders) deliver arrays as
+  // JSON-stringified strings instead of real arrays. Parse defensively
+  // so a callable like `task_update({ contexts: '["@computer"]' })`
+  // doesn't blow up with "contexts.map is not a function".
+  let asArray: string[];
+  if (typeof contexts === "string") {
+    try {
+      const parsed = JSON.parse(contexts);
+      asArray = Array.isArray(parsed) ? (parsed as string[]) : [contexts];
+    } catch {
+      asArray = [contexts];
+    }
+  } else {
+    asArray = contexts;
+  }
   return Array.from(
     new Set(
-      contexts
-        .map((context) => context.trim().replace(/^@+/, ""))
+      asArray
+        .map((context) => String(context).trim().replace(/^@+/, ""))
         .filter(Boolean)
         .map((context) => `@${context}`),
     ),
