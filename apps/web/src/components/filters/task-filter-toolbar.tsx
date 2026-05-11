@@ -49,6 +49,14 @@ export interface TaskFilterToolbarProps {
   labelOptions?: Array<{ name: string }>;
   /** Available context options for the multi-check. Empty = control hidden. */
   contextOptions?: Array<{ name: string }>;
+  /**
+   * Statuses considered the page's "Default" set — used both for the
+   * summary label (shows "Default" when user.statuses matches this) and
+   * as the target the "Default" action button restores to. Pages with
+   * a non-standard default (e.g. project view includes "done") pass
+   * their own set; everything else uses the open-only default.
+   */
+  defaultStatuses?: TaskStatus[];
   className?: string;
 }
 
@@ -66,12 +74,13 @@ export function TaskFilterToolbar({
   projects,
   labelOptions,
   contextOptions,
+  defaultStatuses = DEFAULT_OPEN_STATUSES,
   className,
 }: TaskFilterToolbarProps) {
   const { t } = useI18n();
   const hidden = new Set(hiddenAxes ?? []);
 
-  const isDefaultStatusFilter = hasSameItems(user.statuses, DEFAULT_OPEN_STATUSES);
+  const isDefaultStatusFilter = hasSameItems(user.statuses, defaultStatuses);
   const isAnyStatusFilter = user.statuses.length === 0;
   const statusSummary = useMemo(() => {
     if (isDefaultStatusFilter) return t("filters.statusDefault");
@@ -180,7 +189,7 @@ export function TaskFilterToolbar({
                 ? t("filters.statusDefault")
                 : t("filters.statusAll"),
               onClick: () =>
-                setStatuses(isAnyStatusFilter ? DEFAULT_OPEN_STATUSES : []),
+                setStatuses(isAnyStatusFilter ? defaultStatuses : []),
             },
           ]}
           options={statusOptions}

@@ -228,6 +228,7 @@ export default function ProjectDetailPage() {
             hiddenAxes={hiddenAxes}
             projects={projects}
             chipRows={chipRows}
+            defaultStatuses={projectStatuses.statuses}
           />
           {sectionFilter && (
             <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
