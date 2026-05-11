@@ -3,7 +3,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { insertEntityInto, removeEntityFrom } from "@/lib/cache-deltas";
+import { removeEntityFrom } from "@/lib/cache-deltas";
+import { tasksCollection } from "@/collections/tasks";
 
 let ws: WebSocket | null = null;
 
@@ -80,16 +81,10 @@ export function applyRealtimeCacheUpdate(
   const handled = new Set<string>();
 
   if (msg.type === "task.updated") {
-    const patch = msg.task;
-    queryClient.setQueryData<Task>(["tasks", patch.id], (old) =>
-      old ? { ...old, ...patch } : old,
-    );
-    queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) => {
-      if (!Array.isArray(old)) return old;
-      return old.map((task) =>
-        task.id === patch.id ? { ...task, ...patch } : task,
-      );
-    });
+    // writeUpdate throws if the task isn't yet in the collection (e.g.,
+    // collection hasn't loaded). Silently ignore — the subsequent
+    // invalidateByType will trigger a refetch that picks up the change.
+    try { tasksCollection.utils.writeUpdate(msg.task); } catch { /* ignore */ }
     handled.add("tasks");
     return handled;
   }
@@ -128,27 +123,17 @@ export function applyRealtimeCacheUpdate(
   }
 
   if (msg.type === "task.created") {
-    insertEntityInto<Task>(queryClient, {
-      predicate: (key) => {
-        if (key[0] !== "tasks") return false;
-        const filter = (key[1] ?? {}) as { status?: string; projectId?: string };
-        if (filter.status && filter.status !== msg.task.status) return false;
-        if (filter.projectId && filter.projectId !== msg.task.projectId)
-          return false;
-        return true;
-      },
-      entity: msg.task,
-      position: "prepend",
-    });
+    // writeUpsert: handles the race where an optimistic insert already
+    // landed the row before the WS confirmation arrives.
+    tasksCollection.utils.writeUpsert(msg.task);
     handled.add("tasks");
     return handled;
   }
 
   if (msg.type === "task.deleted") {
-    removeEntityFrom<Task>(queryClient, {
-      predicate: (key) => key[0] === "tasks",
-      id: msg.taskId,
-    });
+    // writeDelete throws if the task isn't in the collection yet. Silently
+    // ignore — the follow-up invalidation still triggers a refetch.
+    try { tasksCollection.utils.writeDelete(msg.taskId); } catch { /* ignore */ }
     handled.add("tasks");
     return handled;
   }
