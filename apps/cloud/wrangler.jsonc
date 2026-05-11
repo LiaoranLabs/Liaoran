@@ -14,6 +14,13 @@
 			]
 		}
 	],
+	// Without this, `wrangler deploy` does a destructive sync of the
+	// bindings namespace each release — anything not listed in this
+	// config (including secrets set via `wrangler secret put`) is
+	// wiped. `true` keeps out-of-config bindings, so prod secrets
+	// like `AI_PROVIDER`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`,
+	// `BETTER_AUTH_SECRET`, etc. survive deploys.
+	"keep_vars": true,
 	"vars": {
 		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
 		// `AI_PROVIDER` is intentionally NOT listed here. It's the
