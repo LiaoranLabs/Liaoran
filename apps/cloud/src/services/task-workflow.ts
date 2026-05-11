@@ -272,7 +272,6 @@ export type QueueAgentTaskFailureReason =
   | "agent_not_found"
   | "agent_not_bot"
   | "assignee_mismatch"
-  | "task_terminal"
   | "task_not_discussable"
   | "task_has_active_task"
   | "agent_has_active_task"
@@ -764,19 +763,15 @@ export async function explainQueueAgentTaskForTask(
     );
   }
 
-  // Dispatch is allowed on any non-terminal status. Previously this
-  // was gated on `next`/`waiting` only, which forced users to triage
-  // inbox tasks before they could hand them off — friction that
-  // doesn't match the rest of the no-setup direction. We also drop
-  // the blockedBy-deps gate: if the user explicitly clicks dispatch
-  // on a task with open dependencies, that's their call (the deps
-  // are visible in the task detail).
-  if (task.status === "done" || task.status === "archived") {
-    return fail(
-      "task_terminal",
-      "Done or archived tasks cannot queue agent tasks.",
-    );
-  }
+  // No status gate. Earlier iterations rejected non-`next/waiting`
+  // tasks, then non-terminal-only — both forced friction (triage
+  // inbox first; re-open done first). The user-facing reality is
+  // "if I comment on this, the agent should look at it," so done
+  // and archived tasks dispatch too. The agent inspects the task
+  // via task_view (which surfaces status) and decides whether
+  // there's anything to do. We also drop the blockedBy-deps gate:
+  // an explicit dispatch on a task with open dependencies is the
+  // user's call (the deps are visible in the task detail).
 
   const activeTasksForTask = await listActiveTasksForTask(db, params.taskId);
   if (activeTasksForTask.length > 0) {
