@@ -25,7 +25,7 @@ export function createTasksCollection(queryClient: QueryClient) {
       getKey: (task) => task.id,
       onInsert: async ({ transaction }) => {
         for (const m of transaction.mutations) {
-          await api.post<Task>("/tasks", m.modified);
+          await api.post<Task>("/tasks", normalizeForCreate(m.modified));
         }
         // QueryCollection holds optimistic state until handler resolves;
         // refetch so server-derived fields (createdAt, updatedAt, defaults)
@@ -75,6 +75,23 @@ export function createTasksCollection(queryClient: QueryClient) {
 // itself (the handler closes over queryClient, not the collection).
 async function refetchCollection(queryClient: QueryClient) {
   await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+}
+
+// The optimistic Task we insert into the collection carries `null` for
+// array-typed fields the user didn't fill in (matches the DB-row shape
+// the queryFn loads). The server's CreateTaskInput schema rejects null
+// for these — strip them before POSTing so Zod accepts the body. Other
+// null fields (description, dueDate, etc.) are accepted by the schema
+// and pass through unchanged.
+const NULL_ARRAY_FIELDS_TO_STRIP = ["contexts", "attachments", "checklist"] as const;
+function normalizeForCreate(task: Task): Task {
+  const body = { ...task };
+  for (const key of NULL_ARRAY_FIELDS_TO_STRIP) {
+    if (body[key] === null) {
+      delete (body as Record<string, unknown>)[key];
+    }
+  }
+  return body;
 }
 
 export const tasksCollection = createTasksCollection(sharedQueryClient);
