@@ -2,6 +2,7 @@ import type { Project } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
+import { toast } from "sonner";
 import { api } from "@/api/client";
 import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
 
@@ -56,21 +57,54 @@ export function useCreateProject() {
 }
 
 export function useUpdateProject() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      projectId,
-      ...data
-    }: {
+  return {
+    mutate: (
+      vars: {
+        projectId: string;
+        name?: string;
+        description?: string | null;
+        backgroundUrl?: string | null;
+        pmAgentId?: string | null;
+        archived?: boolean;
+      },
+      options?: { onSuccess?: (project: ProjectWithRole) => void; onError?: (err: unknown) => void },
+    ) => {
+      const { projectId, ...patch } = vars;
+      const tx = projectsCollection.update(projectId, (draft) => {
+        Object.assign(draft, patch);
+      });
+      tx.isPersisted.promise
+        .then(() => {
+          const updated = projectsCollection.get(projectId);
+          if (updated && options?.onSuccess) options.onSuccess(updated);
+        })
+        .catch((err) => {
+          toast.error("Couldn't update project.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: {
       projectId: string;
       name?: string;
       description?: string | null;
       backgroundUrl?: string | null;
       pmAgentId?: string | null;
       archived?: boolean;
-    }) => api.patch<Project>(`/projects/${projectId}`, data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
-  });
+    }) => {
+      const { projectId, ...patch } = vars;
+      const tx = projectsCollection.update(projectId, (draft) => {
+        Object.assign(draft, patch);
+      });
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't update project.");
+        throw err;
+      }
+      return projectsCollection.get(projectId) as ProjectWithRole;
+    },
+    isPending: false,
+  };
 }
 
 export function useDeleteProject() {

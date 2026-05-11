@@ -66,3 +66,33 @@ describe("projectsCollection", () => {
     expect(collection.get("abc")).toEqual(expect.objectContaining({ id: "abc" }));
   });
 });
+
+describe("projectsCollection onUpdate handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.patch).mockReset();
+  });
+
+  it("calls api.patch('/projects/:id', changes) when update() is called", async () => {
+    const initial = project({ id: "p1", name: "old" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.patch).mockImplementation(async (_url, body) => ({
+      ...initial,
+      ...(body as Partial<ProjectWithRole>),
+    }));
+
+    const qc = new QueryClient();
+    const collection = createProjectsCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.update("p1", (draft) => {
+      draft.name = "new";
+    });
+    await tx.isPersisted.promise;
+
+    expect(api.patch).toHaveBeenCalledWith(
+      "/projects/p1",
+      expect.objectContaining({ name: "new" }),
+    );
+  });
+});

@@ -29,6 +29,12 @@ export function createProjectsCollection(queryClient: QueryClient) {
       queryFn: () =>
         api.get<ProjectWithRole[]>("/projects?includeArchived=true"),
       getKey: (project) => project.id,
+      onUpdate: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.patch<Project>(`/projects/${m.original.id}`, m.changes);
+        }
+        await refetchCollection(queryClient);
+      },
     }),
   );
   // Same pattern as tasksCollection — eager sync at construction so
@@ -41,7 +47,6 @@ export function createProjectsCollection(queryClient: QueryClient) {
 // Trigger refetch by hitting the same queryKey via the underlying
 // QueryClient — avoids a circular reference on `projectsCollection`
 // (handlers close over queryClient, not the collection).
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function refetchCollection(queryClient: QueryClient) {
   await queryClient.refetchQueries({ queryKey: ["projects-collection"] });
 }
