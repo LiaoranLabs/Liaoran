@@ -1,5 +1,5 @@
+import { useState } from "react";
 import type { Section } from "@liaoran/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq } from "@tanstack/db";
 import { toast } from "sonner";
@@ -22,18 +22,52 @@ export function useSections(projectId: string | null | undefined) {
   };
 }
 
+interface CreateSectionData {
+  projectId: string;
+  title: string;
+  description?: string | null;
+  orderNum?: number;
+}
+
 export function useCreateSection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: {
-      projectId: string;
-      title: string;
-      description?: string | null;
-      orderNum?: number;
-    }) => api.post<Section>("/sections", body),
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: ["sections", { projectId: vars.projectId }] }),
-  });
+  const [isPending, setIsPending] = useState(false);
+
+  const send = async (data: CreateSectionData): Promise<Section> => {
+    setIsPending(true);
+    try {
+      const result = await api.post<Section>("/sections", data);
+      sectionsCollection.utils.writeUpsert(result);
+      return result;
+    } finally {
+      setIsPending(false);
+    }
+  };
+
+  return {
+    mutate: (
+      data: CreateSectionData,
+      options?: {
+        onSuccess?: (section: Section) => void;
+        onError?: (err: unknown) => void;
+      },
+    ) => {
+      send(data)
+        .then((result) => options?.onSuccess?.(result))
+        .catch((err) => {
+          toast.error("Couldn't create section.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (data: CreateSectionData): Promise<Section> => {
+      try {
+        return await send(data);
+      } catch (err) {
+        toast.error("Couldn't create section.");
+        throw err;
+      }
+    },
+    isPending,
+  };
 }
 
 interface UpdateSectionVars {
