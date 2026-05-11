@@ -6,7 +6,7 @@
  * route layer takes care of broadcasts.
  */
 
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type {
   BuiltInTaskFilterKey,
   TaskQueryInput,
@@ -455,6 +455,13 @@ function matchesTaskQueryFilters(
   params: TaskQueryInput,
   projectNames: Map<string, string>,
 ): boolean {
+  // Awaiting-review override: any row carrying unviewed agent
+  // activity surfaces regardless of the user's filter criteria
+  // (statuses, priorities, labels, contexts, search, built-in
+  // filter). Scope (project, kind, deleted/archived) is enforced
+  // earlier in the SQL where-clause and still applies.
+  if (isAwaitingReviewTask(row)) return true;
+
   const labels = params.labels ?? [];
   const contexts = normalizeContextFilter(params.contexts);
   const contextName = params.contextName
@@ -571,11 +578,36 @@ export async function queryTasks(
     scopedConditions.push(isNull(schema.tasks.projectId));
   }
 
-  const resultConditions = [...scopedConditions];
+  // SQL-level awaiting-review predicate mirrors `isAwaitingReviewTask`:
+  // a row carrying unviewed agent activity (clarify run id set AND
+  // (never reviewed OR last touched after the last review)).
+  const awaitingReviewSql = and(
+    sql`${schema.tasks.clarifyLastRunId} IS NOT NULL`,
+    or(
+      isNull(schema.tasks.clarifyReviewedAt),
+      gt(schema.tasks.clarifyLastTouchedAt, schema.tasks.clarifyReviewedAt),
+    ),
+  );
+
+  // Status + priority filters are bypassable: a task that's awaiting
+  // review always surfaces, even if its status / priority don't
+  // match. Bundle them into a single OR clause so the SQL select
+  // returns the union. Scope predicates (project, kind, deleted /
+  // archived) remain hard constraints earlier in scopedConditions.
+  const filterClauses = [];
   if (statuses.length > 0)
-    resultConditions.push(inArray(schema.tasks.status, statuses));
+    filterClauses.push(inArray(schema.tasks.status, statuses));
   if (priorities.length > 0)
-    resultConditions.push(inArray(schema.tasks.priority, priorities));
+    filterClauses.push(inArray(schema.tasks.priority, priorities));
+
+  const resultConditions = [...scopedConditions];
+  if (filterClauses.length > 0) {
+    const matchesFilters =
+      filterClauses.length === 1
+        ? filterClauses[0]
+        : and(...filterClauses);
+    resultConditions.push(or(matchesFilters, awaitingReviewSql)!);
+  }
 
   const resultWhere =
     resultConditions.length > 1 ? and(...resultConditions) : resultConditions[0];

@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import {
   FILTERS_BY_KEY,
+  isAwaitingReviewTask,
   isKnownFilterKey,
   type FilterKey,
 } from "@/lib/task-filter-defs";
@@ -168,10 +169,15 @@ export function applyFilters(
   now: Date,
   options: ApplyFiltersOptions = {},
 ): Task[] {
-  return tasks.filter(
-    (task) =>
-      matchesLockedScope(task, scope, now) && matchesUserFilters(task, user, options),
-  );
+  return tasks.filter((task) => {
+    // Scope is structural (project membership, locked label/context,
+    // due-before cutoff) and must always apply. Filters are
+    // user-driven and are bypassed for awaiting-review rows so an
+    // unviewed agent update never gets hidden by the chip rows.
+    if (!matchesLockedScope(task, scope, now)) return false;
+    if (isAwaitingReviewTask(task)) return true;
+    return matchesUserFilters(task, user, options);
+  });
 }
 
 export interface OverdueVsTodayBuckets {
