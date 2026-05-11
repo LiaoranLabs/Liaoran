@@ -1,6 +1,71 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { insertEntityInto, type Snapshot } from "@/lib/cache-deltas";
+import { createOptimisticMutation } from "@/lib/optimistic-mutation";
+
+// Reusable builder for an optimistic Task row. The id is the same
+// UUID the mutationFn will send to the server, so the optimistic
+// row is interactive (no temp prefix → 404 race).
+function makeOptimisticTask(input: {
+  id: string;
+  title: string;
+  status?: TaskStatus;
+  description?: string | null;
+  priority?: "low" | "medium" | "high" | "urgent" | null;
+  dueDate?: string | null;
+  projectId?: string | null;
+  contexts?: string[];
+}): Task {
+  const now = new Date();
+  return {
+    id: input.id,
+    title: input.title,
+    status: input.status ?? "inbox",
+    kind: "user",
+    description: input.description ?? null,
+    priority: input.priority ?? null,
+    energyLevel: null,
+    isFocusedToday: false,
+    dueDate: input.dueDate ? new Date(input.dueDate) : null,
+    startDate: null,
+    reviewAt: null,
+    completedAt: null,
+    contexts: input.contexts ?? null,
+    recurrence: null,
+    attachments: null,
+    checklist: null,
+    projectId: input.projectId ?? null,
+    sectionId: null,
+    parentTaskId: null,
+    assigneeId: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
+    blockerReason: null,
+    blockedBy: null,
+    blocks: null,
+    orderNum: 0,
+    createdAt: now,
+    updatedAt: now,
+    labels: [],
+  };
+}
+
+function taskCachePredicate(task: Task) {
+  return (key: readonly unknown[]) => {
+    if (key[0] !== "tasks") return false;
+    const filter = (key[1] ?? {}) as {
+      status?: string;
+      projectId?: string;
+      kind?: "user" | "all";
+    };
+    if (filter.status && filter.status !== task.status) return false;
+    if (filter.projectId && filter.projectId !== task.projectId) return false;
+    if ((filter.kind ?? "user") === "user" && task.kind !== "user") return false;
+    return true;
+  };
+}
 
 
 export function useTasks(filter?: {
@@ -91,15 +156,36 @@ export function useTask(taskId: string | null | undefined) {
   });
 }
 
+const useCaptureTaskInner = createOptimisticMutation<
+  { raw: string; id: string },
+  Task,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: ({ raw, id }) => api.post<Task>("/tasks/capture", { id, raw }),
+  apply: (qc, { raw, id }) => {
+    const optimistic = makeOptimisticTask({ id, title: raw, status: "inbox" });
+    const snapshots = insertEntityInto<Task>(qc, {
+      predicate: taskCachePredicate(optimistic),
+      entity: optimistic,
+      position: "prepend",
+    });
+    return { snapshots };
+  },
+  invalidateOnSettle: [["tasks"], ["tasks-query"]],
+  errorToast: "Couldn't capture task.",
+});
+
 export function useCaptureTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (raw: string) => api.post<Task>("/tasks/capture", { raw }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-    },
-  });
+  const inner = useCaptureTaskInner();
+  // Wrap so callers keep passing a string; we allocate the id and
+  // pass it into both the apply phase and the network call.
+  return {
+    ...inner,
+    mutate: (raw: string, options?: Parameters<typeof inner.mutate>[1]) =>
+      inner.mutate({ raw, id: crypto.randomUUID() }, options),
+    mutateAsync: (raw: string, options?: Parameters<typeof inner.mutateAsync>[1]) =>
+      inner.mutateAsync({ raw, id: crypto.randomUUID() }, options),
+  };
 }
 
 // Subset of the server's `CreateTaskInput` that the quick-add dialog
@@ -122,15 +208,43 @@ export interface CreateTaskBody {
   contexts?: string[];
 }
 
+const useCreateTaskInner = createOptimisticMutation<
+  CreateTaskBody & { id: string },
+  Task,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: (body) => api.post<Task>("/tasks", body),
+  apply: (qc, body) => {
+    const optimistic = makeOptimisticTask({
+      id: body.id,
+      title: body.title,
+      status: body.status ?? "inbox",
+      description: body.description,
+      priority: body.priority,
+      dueDate: body.dueDate,
+      projectId: body.projectId,
+      contexts: body.contexts,
+    });
+    const snapshots = insertEntityInto<Task>(qc, {
+      predicate: taskCachePredicate(optimistic),
+      entity: optimistic,
+      position: "prepend",
+    });
+    return { snapshots };
+  },
+  invalidateOnSettle: [["tasks"], ["tasks-query"]],
+  errorToast: "Couldn't create task.",
+});
+
 export function useCreateTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: CreateTaskBody) => api.post<Task>("/tasks", body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-    },
-  });
+  const inner = useCreateTaskInner();
+  return {
+    ...inner,
+    mutate: (body: CreateTaskBody, options?: Parameters<typeof inner.mutate>[1]) =>
+      inner.mutate({ ...body, id: crypto.randomUUID() }, options),
+    mutateAsync: (body: CreateTaskBody, options?: Parameters<typeof inner.mutateAsync>[1]) =>
+      inner.mutateAsync({ ...body, id: crypto.randomUUID() }, options),
+  };
 }
 
 export interface ProcessInboxResult {
