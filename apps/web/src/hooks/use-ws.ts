@@ -1,4 +1,4 @@
-import type { CommentWithAuthor, Task, WsServerMessage } from "@liaoran/shared";
+import type { CommentWithAuthor, WsServerMessage } from "@liaoran/shared";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";

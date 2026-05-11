@@ -6,73 +6,7 @@ import { createOptimisticAction, eq, not } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
-import { insertEntityInto, patchEntityIn, removeEntityFrom, type Snapshot } from "@/lib/cache-deltas";
-import { createOptimisticMutation } from "@/lib/optimistic-mutation";
 import { randomUUID } from "@/lib/uuid";
-
-// Reusable builder for an optimistic Task row. The id is the same
-// UUID the mutationFn will send to the server, so the optimistic
-// row is interactive (no temp prefix → 404 race).
-function makeOptimisticTask(input: {
-  id: string;
-  title: string;
-  status?: TaskStatus;
-  description?: string | null;
-  priority?: "low" | "medium" | "high" | "urgent" | null;
-  dueDate?: string | null;
-  projectId?: string | null;
-  contexts?: string[];
-}): Task {
-  const now = new Date();
-  return {
-    id: input.id,
-    title: input.title,
-    status: input.status ?? "inbox",
-    kind: "user",
-    description: input.description ?? null,
-    priority: input.priority ?? null,
-    energyLevel: null,
-    isFocusedToday: false,
-    dueDate: input.dueDate ? new Date(input.dueDate) : null,
-    startDate: null,
-    reviewAt: null,
-    completedAt: null,
-    contexts: input.contexts ?? null,
-    recurrence: null,
-    attachments: null,
-    checklist: null,
-    projectId: input.projectId ?? null,
-    sectionId: null,
-    parentTaskId: null,
-    assigneeId: null,
-    clarifyLastRunId: null,
-    clarifyLastTouchedAt: null,
-    clarifyReviewedAt: null,
-    blockerReason: null,
-    blockedBy: null,
-    blocks: null,
-    orderNum: 0,
-    createdAt: now,
-    updatedAt: now,
-    labels: [],
-  };
-}
-
-function taskCachePredicate(task: Task) {
-  return (key: readonly unknown[]) => {
-    if (key[0] !== "tasks") return false;
-    const filter = (key[1] ?? {}) as {
-      status?: string;
-      projectId?: string;
-      kind?: "user" | "all";
-    };
-    if (filter.status && filter.status !== task.status) return false;
-    if (filter.projectId && filter.projectId !== task.projectId) return false;
-    if ((filter.kind ?? "user") === "user" && task.kind !== "user") return false;
-    return true;
-  };
-}
-
 
 export function useTasks(filter?: {
   status?: TaskStatus;
