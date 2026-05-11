@@ -543,7 +543,6 @@ export const en: TranslationDictionary = {
   "quickAdd.projectNone": "Inbox (no project)",
   "quickAdd.contexts": "Contexts",
   "quickAdd.contextsPlaceholder": "Type a context (e.g. phone) and press Enter…",
-  "quickAdd.contextsHint": "Where or with what you can act — @phone, @home, @computer.",
   "quickAdd.labels": "Labels",
   "quickAdd.labelsEmpty": "No labels yet — create one from any task's detail view.",
   "quickAdd.submit": "Add task",
@@ -660,5 +659,7 @@ export const en: TranslationDictionary = {
   "projectFiles.refresh": "Refresh",
   "projectFiles.preview": "Preview",
   "projectFiles.source": "Source",
+  "projectFiles.delete": "Delete file",
+  "projectFiles.deleteConfirm": "Delete this file? This can't be undone.",
   "project.list.empty": "No tasks match these filters in this project.",
 };

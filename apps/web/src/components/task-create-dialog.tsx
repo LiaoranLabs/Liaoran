@@ -374,9 +374,6 @@ export function TaskCreateDialog() {
                 className="h-7 w-48 border-0 bg-transparent px-1 text-xs shadow-none focus-visible:ring-0"
               />
             </div>
-            <p className="text-[11px] text-muted-foreground/70">
-              {t("quickAdd.contextsHint")}
-            </p>
           </div>
 
           {/* Labels */}

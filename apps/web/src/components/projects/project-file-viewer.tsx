@@ -1,9 +1,12 @@
-import { Code2, Eye, Loader2, X } from "lucide-react";
+import { Code2, Eye, Loader2, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
-import { useProjectFile } from "@/hooks/use-project-files";
+import {
+  useDeleteProjectFile,
+  useProjectFile,
+} from "@/hooks/use-project-files";
 import type { ProjectFileEntry } from "@/hooks/use-project-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -36,10 +39,17 @@ export function FileViewer({
   path,
   query,
   onClose,
+  onDelete,
 }: {
   path: string;
   query: UseQueryResult<FileResponse, unknown>;
   onClose: () => void;
+  /**
+   * Called when the user confirms the delete affordance. Parent
+   * (wrapper) owns the mutation + cache invalidation. Omit to hide
+   * the delete button entirely.
+   */
+  onDelete?: () => void;
 }) {
   const { t } = useI18n();
   const Icon = iconForFile(path.split("/").pop() ?? "");
@@ -98,6 +108,19 @@ export function FileViewer({
         <span className="shrink-0 text-muted-foreground">
           {formatSize(query.data?.stat.size ?? 0)}
         </span>
+        {onDelete && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={onDelete}
+            aria-label={t("projectFiles.delete")}
+            title={t("projectFiles.delete")}
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -153,6 +176,20 @@ export function ProjectFileViewer({
   path: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const query = useProjectFile(projectId, path);
-  return <FileViewer path={path} query={query} onClose={onClose} />;
+  const del = useDeleteProjectFile();
+  function handleDelete() {
+    if (del.isPending) return;
+    if (!window.confirm(t("projectFiles.deleteConfirm"))) return;
+    del.mutate({ projectId, path }, { onSuccess: onClose });
+  }
+  return (
+    <FileViewer
+      path={path}
+      query={query}
+      onClose={onClose}
+      onDelete={handleDelete}
+    />
+  );
 }

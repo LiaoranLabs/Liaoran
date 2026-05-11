@@ -204,3 +204,21 @@ projectsRouter.get("/:projectId/file", (c) =>
     return c.json({ path, content, stat });
   }),
 );
+
+// Manual file deletion. ProjectWorkspace.rm fires the workspace's
+// onChange listener, which broadcasts `project.files-changed` so the
+// frontend file tree invalidates automatically.
+projectsRouter.delete("/:projectId/file", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const project = await projectService.getProject(db, projectId);
+    if (!project) return c.json({ error: "Not found" }, 404);
+
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query required" }, 400);
+
+    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    await stub.rm(path);
+    return c.json({ ok: true });
+  }),
+);

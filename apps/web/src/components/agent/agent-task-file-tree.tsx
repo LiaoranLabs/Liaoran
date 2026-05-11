@@ -3,8 +3,10 @@ import { FileTree } from "@/components/projects/project-file-tree";
 import {
   useAgentTaskFile,
   useAgentTaskFiles,
+  useDeleteAgentTaskFile,
 } from "@/hooks/use-agent-task-files";
 import { FileViewer } from "@/components/projects/project-file-viewer";
+import { useI18n } from "@/lib/i18n";
 
 // Agent-task-scoped wrappers around the generic FileTree / FileViewer.
 // The backend routes `/agents/tasks/:id/workspace/...` RPC through the
@@ -50,6 +52,20 @@ export function AgentTaskFileViewer({
   path: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const query = useAgentTaskFile(agentTaskId, path);
-  return <FileViewer path={path} query={query} onClose={onClose} />;
+  const del = useDeleteAgentTaskFile();
+  function handleDelete() {
+    if (del.isPending) return;
+    if (!window.confirm(t("projectFiles.deleteConfirm"))) return;
+    del.mutate({ agentTaskId, path }, { onSuccess: onClose });
+  }
+  return (
+    <FileViewer
+      path={path}
+      query={query}
+      onClose={onClose}
+      onDelete={handleDelete}
+    />
+  );
 }

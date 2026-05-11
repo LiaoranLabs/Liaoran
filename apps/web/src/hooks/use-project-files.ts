@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 export interface ProjectFileEntry {
@@ -50,5 +50,25 @@ export function useProjectFile(
         `/projects/${projectId}/file?path=${encodeURIComponent(path ?? "")}`,
       ),
     enabled: !!projectId && !!path,
+  });
+}
+
+export function useDeleteProjectFile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ projectId, path }: { projectId: string; path: string }) =>
+      api.delete<{ ok: true }>(
+        `/projects/${projectId}/file?path=${encodeURIComponent(path)}`,
+      ),
+    // The server WS broadcasts `project.files-changed` via the
+    // workspace's onChange hook, which `use-ws.ts` already turns
+    // into invalidations on `["project-files", projectId]` and
+    // `["project-file", projectId]`. The local invalidate here is
+    // belt-and-suspenders for cases where the WS broadcast races
+    // the mutation's settled callback.
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["project-files", vars.projectId] });
+      qc.invalidateQueries({ queryKey: ["project-file", vars.projectId] });
+    },
   });
 }

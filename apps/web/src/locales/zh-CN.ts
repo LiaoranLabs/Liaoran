@@ -538,7 +538,6 @@ export const zhCN: TranslationDictionary = {
   "quickAdd.projectNone": "收件箱（无项目）",
   "quickAdd.contexts": "上下文",
   "quickAdd.contextsPlaceholder": "输入上下文（例如 phone），按 Enter…",
-  "quickAdd.contextsHint": "你能在哪里、用什么去做 — @phone、@home、@computer。",
   "quickAdd.labels": "标签",
   "quickAdd.labelsEmpty": "暂无标签 — 在任意任务详情里创建。",
   "quickAdd.submit": "新建任务",
@@ -655,5 +654,7 @@ export const zhCN: TranslationDictionary = {
   "projectFiles.refresh": "刷新",
   "projectFiles.preview": "预览",
   "projectFiles.source": "源码",
+  "projectFiles.delete": "删除文件",
+  "projectFiles.deleteConfirm": "确定删除这个文件？此操作不可撤销。",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 };

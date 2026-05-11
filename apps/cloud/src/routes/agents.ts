@@ -157,6 +157,22 @@ agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
   }),
 );
 
+// Manual file deletion. Routes through the DO so the workspace's
+// onChange listener fires and the file-tree query invalidates
+// automatically over WS.
+agentsRouter.delete("/tasks/:agentTaskId/workspace/file", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const agentTaskId = c.req.param("agentTaskId");
+    const row = await agentTaskService.getAgentTask(db, agentTaskId);
+    if (!row) return c.json({ error: "Not found" }, 404);
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query required" }, 400);
+    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
+    await stub.deleteWorkspaceFile(path);
+    return c.json({ ok: true });
+  }),
+);
+
 
 // ── Agent CRUD ──
 

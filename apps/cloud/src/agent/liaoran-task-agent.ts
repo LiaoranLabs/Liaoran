@@ -478,6 +478,18 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
+   * RPC. Hard-delete a file in whichever workspace the proxy is
+   * currently bound to (project DO for project-bound runs, the
+   * per-task scratch otherwise). Cascades a `onChange` event from
+   * the underlying Workspace, so the WS file-tree invalidation
+   * triggers automatically.
+   */
+  async deleteWorkspaceFile(path: string): Promise<{ ok: true }> {
+    await this.workspace.rm(path);
+    return { ok: true };
+  }
+
+  /**
    * RPC. Cancel any in-flight Think inference for this run.
    *
    * Think's `_runInferenceLoop` passes an AbortSignal (from its
