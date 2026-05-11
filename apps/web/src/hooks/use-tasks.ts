@@ -424,35 +424,14 @@ const deleteTaskAction = createOptimisticAction<string>({
   },
 });
 
-export function useDeleteTask() {
-  return {
-    mutate: (
-      taskId: string,
-      options?: { onSuccess?: (data: DeleteTaskResult) => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = deleteTaskAction(taskId);
-      tx.isPersisted.promise
-        .then(() => {
-          const stillPresent = tasksCollection.get(taskId);
-          options?.onSuccess?.({
-            ok: true,
-            action: stillPresent ? "archived" : "deleted",
-            task: stillPresent ?? undefined,
-          });
-        })
-        .catch((err) => {
-          toast.error("Couldn't delete task.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (taskId: string): Promise<DeleteTaskResult> => {
-      const tx = deleteTaskAction(taskId);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't delete task.");
-        throw err;
-      }
+export const useDeleteTask = () =>
+  makeCollectionMutation<string, DeleteTaskResult>({
+    run: (taskId) => deleteTaskAction(taskId),
+    // After the action settles, the row is either gone (hard delete) or
+    // back in the collection as an archived task (soft delete — the
+    // action re-inserted it via writeInsert). Use its presence to
+    // distinguish the two outcomes for the caller.
+    readBack: (taskId) => {
       const stillPresent = tasksCollection.get(taskId);
       return {
         ok: true,
@@ -460,6 +439,5 @@ export function useDeleteTask() {
         task: stillPresent ?? undefined,
       };
     },
-    isPending: false,
-  };
-}
+    errorToast: "Couldn't delete task.",
+  });
