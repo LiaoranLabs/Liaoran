@@ -37,8 +37,24 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
 | `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
+| `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
 
 In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`). In prod, set each via `wrangler secret put`.
+
+### `AI_PROVIDER` — deploy-time fallback
+
+A JSON string the worker reads to fill in `provider` + `model` for any agent whose `botConfig` doesn't bind them. When set, freshly-created agents look "bound" in the UI immediately — no per-user trip through Settings → Providers. Shape:
+
+```json
+{ "provider": "claude", "model": "claude-3-5-sonnet-latest", "apiKey": "sk-ant-...", "baseUrl": "" }
+```
+
+- `provider` + `model` are required. They're the only fields the worker ever surfaces — they ride along on the agent payloads the frontend already renders.
+- `apiKey` / `baseUrl` are optional and stay server-side. They're injected only into `resolveModel` when the user's `provider_settings` row for this provider lacks them, so a deploy admin can ship one API key for everyone without each user pasting it in Settings. They never appear in API responses, WS broadcasts, or DO storage.
+- Fallback semantics: an agent that has bound its own `provider` + `model` always wins. The env value kicks in only when both are missing — same tuple, never mixing the agent's `provider` with the env's `model`.
+- Empty (default) → agents must bind their own provider in Settings, same as before.
+
+Set in prod via `wrangler secret put AI_PROVIDER` so the API key doesn't land in `wrangler.jsonc` / git.
 
 ## Deploying to Cloudflare
 

@@ -2,6 +2,10 @@ import { zValidator } from "@hono/zod-validator";
 import { CreateAgentInput, UpdateAgentInput } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import {
+  applyProviderFallback,
+  resolveDispatchBinding,
+} from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -104,7 +108,7 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
 agentsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const rows = await agentService.listAgents(db);
-    return c.json(rows);
+    return c.json(rows.map((row) => applyProviderFallback(c.env, row)));
   }),
 );
 
@@ -116,7 +120,7 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
     // Persona resolver returns []; honor whatever the caller passed.
     const tools = input.tools ?? persona?.tools ?? [];
 
-    const agent = await agentService.createAgent(db, {
+    const created = await agentService.createAgent(db, {
       name: input.name,
       persona: input.persona,
       systemPrompt,
@@ -126,6 +130,7 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
       ...(input.ollamaBaseUrl ? { ollamaBaseUrl: input.ollamaBaseUrl } : {}),
       ...(input.thinkingLevel ? { thinkingLevel: input.thinkingLevel } : {}),
     });
+    const agent = applyProviderFallback(c.env, created);
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserRoom, user.id, {
@@ -142,7 +147,7 @@ agentsRouter.get("/:id", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const agent = await agentService.getAgent(db, c.req.param("id"));
     if (!agent) return c.json({ error: "Not found" }, 404);
-    return c.json(agent);
+    return c.json(applyProviderFallback(c.env, agent));
   }),
 );
 
@@ -150,8 +155,9 @@ agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const id = c.req.param("id");
     const input = c.req.valid("json");
-    const agent = await agentService.updateAgent(db, id, input);
-    if (!agent) return c.json({ error: "Not found" }, 404);
+    const updated = await agentService.updateAgent(db, id, input);
+    if (!updated) return c.json({ error: "Not found" }, 404);
+    const agent = applyProviderFallback(c.env, updated);
 
     c.executionCtx.waitUntil(
       broadcastToUser(c.env.UserRoom, user.id, {
@@ -220,7 +226,8 @@ agentsRouter.post("/:agentId/run", (c) =>
 
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
-    if (!agent.botConfig?.provider || !agent.botConfig?.model) {
+    const binding = resolveDispatchBinding(c.env, agent.botConfig);
+    if (!binding) {
       return c.json(
         {
           error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before dispatching.`,
@@ -267,9 +274,9 @@ agentsRouter.post("/:agentId/run", (c) =>
       taskId,
       kind: "execution",
       brief: `Work on task ${taskId}. Look it up with task_view to see the title, description, and acceptance criteria; the project workspace (if any) is already mounted as your file workspace.`,
-      provider: agent.botConfig.provider,
-      model: agent.botConfig.model,
-      systemPrompt: agent.botConfig.systemPrompt ?? undefined,
+      provider: binding.provider,
+      model: binding.model,
+      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
       currentWorkspaceProjectId: projectId,
     });
 
@@ -291,7 +298,8 @@ agentsRouter.post("/:agentId/chats", (c) =>
     const agentId = c.req.param("agentId");
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
-    if (!agent.botConfig?.provider || !agent.botConfig?.model) {
+    const binding = resolveDispatchBinding(c.env, agent.botConfig);
+    if (!binding) {
       return c.json(
         {
           error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before starting a chat.`,
@@ -333,9 +341,9 @@ agentsRouter.post("/:agentId/chats", (c) =>
       agentTaskId: row.id,
       taskId: null,
       kind: "agent-chat",
-      provider: agent.botConfig.provider,
-      model: agent.botConfig.model,
-      systemPrompt: agent.botConfig.systemPrompt ?? undefined,
+      provider: binding.provider,
+      model: binding.model,
+      systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
     });
 
     return c.json(

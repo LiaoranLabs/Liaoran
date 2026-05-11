@@ -434,6 +434,115 @@ export async function listModels(
   return models;
 }
 
+/**
+ * Deploy-time default for agents that didn't bind a provider/model
+ * themselves. Set via the `AI_PROVIDER` env (typically a
+ * `wrangler secret put AI_PROVIDER` carrying a JSON string).
+ *
+ * Only `provider` and `model` are ever surfaced beyond this module
+ * — `apiKey` and `baseUrl` stay private to `resolveModel` and never
+ * land in agent payloads, DO storage, or WS broadcasts.
+ */
+interface AiProviderEnvDefault {
+  provider: string;
+  model: string;
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+function readAiProviderEnv(env: unknown): AiProviderEnvDefault | null {
+  const raw = (env as Record<string, unknown> | null | undefined)?.AI_PROVIDER;
+  if (typeof raw !== "string" || raw.trim().length === 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    typeof (parsed as { provider?: unknown }).provider !== "string" ||
+    typeof (parsed as { model?: unknown }).model !== "string"
+  ) {
+    return null;
+  }
+  const obj = parsed as Record<string, unknown>;
+  const provider = (obj.provider as string).trim();
+  const model = (obj.model as string).trim();
+  if (!provider || !model) return null;
+  return {
+    provider,
+    model,
+    apiKey:
+      typeof obj.apiKey === "string" && obj.apiKey.length > 0
+        ? obj.apiKey
+        : undefined,
+    baseUrl:
+      typeof obj.baseUrl === "string" && obj.baseUrl.length > 0
+        ? obj.baseUrl
+        : undefined,
+  };
+}
+
+/**
+ * Public, frontend-safe view of `AI_PROVIDER` — only provider+model,
+ * never the credentials.
+ */
+export function readAiProviderDefault(
+  env: unknown,
+): { provider: string; model: string } | null {
+  const parsed = readAiProviderEnv(env);
+  if (!parsed) return null;
+  return { provider: parsed.provider, model: parsed.model };
+}
+
+/**
+ * Fill an agent's `botConfig.provider` + `botConfig.model` from the
+ * `AI_PROVIDER` env default when the agent hasn't bound them. Tuple
+ * semantics: if either field is missing on the agent, both come
+ * from the env. `apiKey` / `baseUrl` are NEVER copied into the
+ * returned object — those stay server-side. Returns the original
+ * reference when no fill-in is needed (no env value, or agent
+ * already bound).
+ */
+export function applyProviderFallback<
+  T extends {
+    botConfig: { provider?: string; model?: string } | null;
+  } | null | undefined,
+>(env: unknown, agent: T): T {
+  if (!agent || !agent.botConfig) return agent;
+  const cfg = agent.botConfig;
+  if (cfg.provider && cfg.model) return agent;
+  const def = readAiProviderDefault(env);
+  if (!def) return agent;
+  return {
+    ...agent,
+    botConfig: {
+      ...cfg,
+      provider: def.provider,
+      model: def.model,
+    },
+  } as T;
+}
+
+/**
+ * Same fallback for the dispatch path — returns the provider/model
+ * the run should be queued with, or null when neither the agent nor
+ * the env supplies a complete pair.
+ */
+export function resolveDispatchBinding(
+  env: unknown,
+  botConfig: { provider?: string; model?: string } | null | undefined,
+): { provider: string; model: string } | null {
+  if (botConfig?.provider && botConfig?.model) {
+    return { provider: botConfig.provider, model: botConfig.model };
+  }
+  const def = readAiProviderDefault(env);
+  if (!def) return null;
+  return { provider: def.provider, model: def.model };
+}
+
 export async function resolveModel(
   providerName: string,
   modelId: string,
@@ -442,6 +551,32 @@ export async function resolveModel(
 ): Promise<LanguageModel> {
   const provider = providerMap.get(providerName);
   if (!provider) throw new Error(`Unknown provider: ${providerName}`);
+
   const settings = await readProviderSettings(db);
-  return provider.resolveModel(modelId, settings, env);
+
+  // If the deploy carries an `AI_PROVIDER` for this same provider
+  // and the user hasn't configured their own apiKey/baseUrl in D1,
+  // use the env's credentials. This is what lets a deploy admin
+  // ship one Anthropic key for everyone without each user pasting
+  // it in Settings. We never write these values to D1 or to any
+  // response.
+  const envDefault = readAiProviderEnv(env);
+  let effectiveSettings = settings;
+  if (envDefault && envDefault.provider === providerName) {
+    const existing = settings[providerName];
+    const needsApiKey = !existing?.apiKey && !!envDefault.apiKey;
+    const needsBaseUrl = !existing?.baseUrl && !!envDefault.baseUrl;
+    if (needsApiKey || needsBaseUrl) {
+      effectiveSettings = {
+        ...settings,
+        [providerName]: {
+          ...existing,
+          ...(needsApiKey ? { apiKey: envDefault.apiKey } : {}),
+          ...(needsBaseUrl ? { baseUrl: envDefault.baseUrl } : {}),
+        },
+      };
+    }
+  }
+
+  return provider.resolveModel(modelId, effectiveSettings, env);
 }

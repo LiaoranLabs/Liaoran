@@ -15,7 +15,22 @@
 		}
 	],
 	"vars": {
-		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264"
+		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
+		// Deploy-time default for agents that haven't bound a
+		// provider / model of their own. JSON string with the shape:
+		//   {"provider":"…","model":"…","apiKey":"…","baseUrl":"…"}
+		// `provider` + `model` are required; `apiKey` / `baseUrl` are
+		// optional and depend on the provider's auth. Only the
+		// `provider` and `model` fields are ever exposed to the
+		// frontend; `apiKey` / `baseUrl` stay server-side and are
+		// only used to build the LanguageModel.
+		//
+		// Empty (default) → agents must bind their own provider in
+		// Settings, same as before. For prod, set as a Secret via
+		// `wrangler secret put AI_PROVIDER` so the API key isn't in
+		// source. The empty default below exists only so
+		// `wrangler types` emits the binding.
+		"AI_PROVIDER": ""
 	},
 	"ai": {
 		"binding": "AI"

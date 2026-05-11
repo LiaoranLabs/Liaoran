@@ -7,6 +7,7 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
+import { resolveDispatchBinding } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -173,7 +174,8 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
     if (!liaoran) {
       return c.json({ error: NO_LIAORAN_MESSAGE, code: "no_liaoran" }, 404);
     }
-    if (!liaoran.botConfig?.provider || !liaoran.botConfig?.model) {
+    const binding = resolveDispatchBinding(c.env, liaoran.botConfig);
+    if (!binding) {
       return c.json(
         {
           error: `Your Liaoran agent (${liaoran.name}) has no provider/model bound. Open it in Settings to configure.`,
@@ -215,9 +217,9 @@ tasksRouter.post("/:taskId/ask-ai", (c) =>
       taskId,
       kind: "gtd-task-triage",
       brief: `Triage task ${taskId}.`,
-      provider: liaoran.botConfig.provider,
-      model: liaoran.botConfig.model,
-      systemPrompt: liaoran.botConfig.systemPrompt ?? undefined,
+      provider: binding.provider,
+      model: binding.model,
+      systemPrompt: liaoran.botConfig?.systemPrompt ?? undefined,
     });
 
     return c.json(
