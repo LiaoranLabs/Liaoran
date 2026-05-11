@@ -14,7 +14,7 @@ const Parameters = Type.Object({
   }),
   agentId: Type.String({
     description:
-      "Public agent (bot user) UUID to assign and dispatch. Use project_view to see candidate agents.",
+      "Public agent (bot user) UUID to assign and dispatch. There's no tool to enumerate agents — if you don't already know the candidate, ask the user via task_comment.",
   }),
   triggerComment: Type.Optional(
     Type.String({
@@ -43,7 +43,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
 
       const agent = await agentService.getAgentUser(deps.db, args.agentId);
       if (!agent) {
-        return `Refusing to dispatch: ${args.agentId} is not a public agent. Use project_view to see candidate agents, or create one in Settings → Agents.`;
+        return `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one in Settings → Agents.`;
       }
 
       if (task.assigneeId !== args.agentId) {

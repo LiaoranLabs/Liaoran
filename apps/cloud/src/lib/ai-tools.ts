@@ -65,6 +65,19 @@ const TOOLS: ToolInfo[] = [
     isReadOnly: true,
     category: "files",
   },
+  {
+    name: "set_workspace",
+    description:
+      "Bind subsequent file ops to a specific project's shared workspace (or null to return to per-task scratch).",
+    isReadOnly: false,
+    category: "files",
+  },
+  {
+    name: "get_current_workspace",
+    description: "Report which workspace file ops are currently bound to.",
+    isReadOnly: true,
+    category: "files",
+  },
   // --- GTD ---
   {
     name: "tasks_list",
