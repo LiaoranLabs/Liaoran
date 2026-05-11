@@ -1,0 +1,90 @@
+import type { Task } from "@liaoran/shared";
+import { QueryClient } from "@tanstack/react-query";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/api/client", () => ({
+  api: {
+    // Default to [] so the module-level tasksCollection singleton's
+    // eager startSyncImmediate() fetch (which fires at import time)
+    // doesn't trip TanStack Query's "data cannot be undefined" guard.
+    // Per-test mockResolvedValue calls override this default.
+    get: vi.fn().mockResolvedValue([]),
+    post: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
+}));
+
+import { api } from "@/api/client";
+import { createTasksCollection } from "./tasks";
+
+function task(over: Partial<Task> = {}): Task {
+  const now = new Date();
+  return {
+    id: "t1",
+    title: "x",
+    status: "inbox",
+    kind: "user",
+    description: null,
+    priority: null,
+    energyLevel: null,
+    isFocusedToday: false,
+    dueDate: null,
+    startDate: null,
+    reviewAt: null,
+    completedAt: null,
+    contexts: null,
+    recurrence: null,
+    attachments: null,
+    checklist: null,
+    projectId: null,
+    sectionId: null,
+    parentTaskId: null,
+    assigneeId: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
+    blockerReason: null,
+    blockedBy: null,
+    blocks: null,
+    orderNum: 0,
+    createdAt: now,
+    updatedAt: now,
+    labels: [],
+    ...over,
+  } as Task;
+}
+
+describe("tasksCollection", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+  });
+
+  it("loads all user-visible tasks via GET /tasks on first read", async () => {
+    const mockTasks = [task({ id: "a" }), task({ id: "b", status: "next" })];
+    vi.mocked(api.get).mockResolvedValue(mockTasks);
+
+    const qc = new QueryClient();
+    const collection = createTasksCollection(qc);
+    await collection.utils.refetch();
+
+    expect(api.get).toHaveBeenCalledWith(
+      expect.stringContaining("/tasks"),
+    );
+    const url = vi.mocked(api.get).mock.calls[0][0] as string;
+    expect(url).toContain("kind=all");
+    expect(url).toContain("includeArchived=true");
+
+    expect(collection.toArray).toHaveLength(2);
+    expect(collection.toArray.map((t) => t.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("uses task.id as the collection key", async () => {
+    vi.mocked(api.get).mockResolvedValue([task({ id: "abc" })]);
+    const qc = new QueryClient();
+    const collection = createTasksCollection(qc);
+    await collection.utils.refetch();
+
+    expect(collection.get("abc")).toEqual(expect.objectContaining({ id: "abc" }));
+  });
+});
