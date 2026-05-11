@@ -1,6 +1,12 @@
+import { useState } from "react";
 import type { Label, LabelKind, Task } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createOptimisticAction, eq } from "@tanstack/db";
+import { useLiveQuery } from "@tanstack/react-db";
+import { toast } from "sonner";
 import { api } from "@/api/client";
+import { labelsCollection } from "@/collections/labels";
+import { tasksCollection } from "@/collections/tasks";
 import {
   addToEntityArrayField,
   removeFromEntityArrayField,
@@ -20,14 +26,36 @@ export function useLabels(
   projectId: string | null | undefined,
   kind: LabelKind = "label",
 ) {
-  return useQuery({
-    queryKey: ["labels", { projectId, kind }],
-    queryFn: () => api.get<Label[]>(labelsPath("/labels", projectId, kind)),
-  });
+  const live = useLiveQuery(
+    (q) => {
+      let chain = q
+        .from({ labels: labelsCollection })
+        .where(({ labels }) => eq(labels.kind, kind));
+      // projectId === null → caller wants ONLY global labels
+      // projectId === undefined → caller wants all labels regardless of project
+      // projectId === "<id>" → caller wants labels for that project
+      if (projectId === null) {
+        chain = chain.where(({ labels }) => eq(labels.projectId, null));
+      } else if (projectId !== undefined) {
+        chain = chain.where(({ labels }) => eq(labels.projectId, projectId));
+      }
+      return chain;
+    },
+    [projectId, kind],
+  );
+
+  return {
+    data: live.data as Label[] | undefined,
+    isLoading: live.status === "loading" || live.status === "idle",
+    isError: live.status === "error",
+    isPending: live.status === "loading",
+    isSuccess: live.status === "ready",
+  };
 }
 
 export type LabelWithCount = Label & { taskCount: number };
 
+// Stays on TanStack Query — server-side aggregation (task counts per label).
 export function useLabelsWithCounts(
   projectId: string | null | undefined,
   kind: LabelKind = "label",
@@ -46,13 +74,23 @@ function labelPath(name: string): string {
 }
 
 export function useLabel(labelName: string | null | undefined) {
-  return useQuery({
-    queryKey: ["labels", labelName],
-    queryFn: () => api.get<Label>(labelPath(labelName as string)),
-    enabled: !!labelName,
-  });
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ labels: labelsCollection })
+        .where(({ labels }) => eq(labels.name, labelName ?? "__none__"))
+        .findOne(),
+    [labelName],
+  );
+
+  return {
+    data: (labelName ? live.data : undefined) as Label | undefined,
+    isLoading: !!labelName && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
+// Stays on TanStack Query — server-side join (tasks with this label).
 export function useLabelTasks(labelName: string | null | undefined) {
   return useQuery({
     queryKey: ["labels", labelName, "tasks"],
@@ -65,11 +103,24 @@ export function useTaskLabels(
   taskId: string | null | undefined,
   kind: LabelKind = "label",
 ) {
-  return useQuery({
-    queryKey: ["task-labels", taskId, kind],
-    queryFn: () => api.get<Label[]>(`/labels/for-task/${taskId}?kind=${kind}`),
-    enabled: !!taskId,
-  });
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ tasks: tasksCollection })
+        .where(({ tasks }) => eq(tasks.id, taskId ?? "__none__"))
+        .findOne(),
+    [taskId],
+  );
+
+  // Derive the filtered labels array from the task row.
+  const task = taskId ? live.data : undefined;
+  const labels = task?.labels?.filter((l) => l.kind === kind) ?? [];
+
+  return {
+    data: taskId ? (labels as Label[]) : undefined,
+    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
 export function useCreateLabel() {
