@@ -1,6 +1,5 @@
-import { useState } from "react";
 import type { Section } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq } from "@tanstack/db";
 import { toast } from "sonner";
@@ -37,23 +36,51 @@ export function useCreateSection() {
   });
 }
 
+interface UpdateSectionVars {
+  sectionId: string;
+  projectId: string;
+  title?: string;
+  description?: string | null;
+  orderNum?: number | null;
+  isCollapsed?: boolean | null;
+}
+
 export function useUpdateSection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      sectionId,
-      ...body
-    }: {
-      sectionId: string;
-      projectId: string;
-      title?: string;
-      description?: string | null;
-      orderNum?: number | null;
-      isCollapsed?: boolean | null;
-    }) => api.patch<Section>(`/sections/${sectionId}`, body),
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: ["sections", { projectId: vars.projectId }] }),
-  });
+  const startUpdate = (vars: UpdateSectionVars) => {
+    const { sectionId, projectId: _projectId, ...patch } = vars;
+    return sectionsCollection.update(sectionId, (draft) => {
+      Object.assign(draft, patch);
+    });
+  };
+
+  return {
+    mutate: (
+      vars: UpdateSectionVars,
+      options?: { onSuccess?: (section: Section) => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = startUpdate(vars);
+      tx.isPersisted.promise
+        .then(() => {
+          const updated = sectionsCollection.get(vars.sectionId);
+          if (updated && options?.onSuccess) options.onSuccess(updated);
+        })
+        .catch((err) => {
+          toast.error("Couldn't update section.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: UpdateSectionVars) => {
+      const tx = startUpdate(vars);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't update section.");
+        throw err;
+      }
+      return sectionsCollection.get(vars.sectionId) as Section;
+    },
+    isPending: false,
+  };
 }
 
 export function useDeleteSection() {

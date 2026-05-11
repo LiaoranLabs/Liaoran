@@ -23,6 +23,15 @@ export function createSectionsCollection(queryClient: QueryClient) {
       queryKey: ["sections-collection"],
       queryFn: () => api.get<Section[]>("/sections"),
       getKey: (section) => section.id,
+      onUpdate: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          const serverRow = await api.patch<Section>(
+            `/sections/${m.original.id}`,
+            m.changes,
+          );
+          collection.utils.writeUpsert(serverRow);
+        }
+      },
     }),
   );
   collection.startSyncImmediate();
