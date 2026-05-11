@@ -96,3 +96,25 @@ describe("projectsCollection onUpdate handler", () => {
     );
   });
 });
+
+describe("projectsCollection onDelete handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.delete).mockReset();
+  });
+
+  it("calls api.delete('/projects/:id') when delete() is called", async () => {
+    const initial = project({ id: "p1" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.delete).mockResolvedValue(undefined);
+
+    const qc = new QueryClient();
+    const collection = createProjectsCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.delete("p1");
+    await tx.isPersisted.promise;
+
+    expect(api.delete).toHaveBeenCalledWith("/projects/p1");
+  });
+});

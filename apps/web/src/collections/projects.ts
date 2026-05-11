@@ -35,6 +35,12 @@ export function createProjectsCollection(queryClient: QueryClient) {
         }
         await refetchCollection(queryClient);
       },
+      onDelete: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.delete(`/projects/${m.original.id}`);
+        }
+        await refetchCollection(queryClient);
+      },
     }),
   );
   // Same pattern as tasksCollection — eager sync at construction so

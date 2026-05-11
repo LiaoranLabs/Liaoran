@@ -108,9 +108,28 @@ export function useUpdateProject() {
 }
 
 export function useDeleteProject() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (projectId: string) => api.delete(`/projects/${projectId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
-  });
+  return {
+    mutate: (
+      projectId: string,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = projectsCollection.delete(projectId);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't delete project.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (projectId: string) => {
+      const tx = projectsCollection.delete(projectId);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't delete project.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
 }
