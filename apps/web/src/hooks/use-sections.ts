@@ -83,14 +83,34 @@ export function useUpdateSection() {
   };
 }
 
+interface DeleteSectionVars {
+  sectionId: string;
+  projectId: string;
+}
+
 export function useDeleteSection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ sectionId }: { sectionId: string; projectId: string }) =>
-      api.delete(`/sections/${sectionId}`),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["sections", { projectId: vars.projectId }] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
+  return {
+    mutate: (
+      vars: DeleteSectionVars,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = sectionsCollection.delete(vars.sectionId);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't delete section.");
+          options?.onError?.(err);
+        });
     },
-  });
+    mutateAsync: async (vars: DeleteSectionVars) => {
+      const tx = sectionsCollection.delete(vars.sectionId);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't delete section.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
 }

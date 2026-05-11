@@ -89,3 +89,25 @@ describe("sectionsCollection onUpdate handler", () => {
     );
   });
 });
+
+describe("sectionsCollection onDelete handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.delete).mockReset();
+  });
+
+  it("calls api.delete('/sections/:id') when delete() is called", async () => {
+    const initial = section({ id: "s1" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.delete).mockResolvedValue(undefined);
+
+    const qc = new QueryClient();
+    const collection = createSectionsCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.delete("s1");
+    await tx.isPersisted.promise;
+
+    expect(api.delete).toHaveBeenCalledWith("/sections/s1");
+  });
+});

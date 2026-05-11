@@ -32,6 +32,15 @@ export function createSectionsCollection(queryClient: QueryClient) {
           collection.utils.writeUpsert(serverRow);
         }
       },
+      onDelete: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.delete(`/sections/${m.original.id}`);
+        }
+        // Deleting a section can affect tasks (sectionId becomes orphaned);
+        // refresh the tasks-collection so views reflect the change.
+        queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+      },
     }),
   );
   collection.startSyncImmediate();
