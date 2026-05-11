@@ -63,3 +63,31 @@ describe("labelsCollection", () => {
     );
   });
 });
+
+describe("labelsCollection onInsert handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.post).mockReset();
+  });
+
+  it("calls api.post('/labels', body) when insert() is called", async () => {
+    vi.mocked(api.get).mockResolvedValue([]);
+    vi.mocked(api.post).mockImplementation(async (_url, body) =>
+      label({ ...(body as Partial<Label>) }),
+    );
+
+    const qc = new QueryClient();
+    const collection = createLabelsCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.insert(
+      label({ name: "new-label", color: "blue", projectId: null, kind: "label" }),
+    );
+    await tx.isPersisted.promise;
+
+    expect(api.post).toHaveBeenCalledWith(
+      "/labels",
+      expect.objectContaining({ name: "new-label", color: "blue" }),
+    );
+  });
+});

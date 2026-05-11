@@ -30,6 +30,14 @@ export function createLabelsCollection(queryClient: QueryClient) {
         return [...labels, ...contexts];
       },
       getKey: (label) => label.name,
+      onInsert: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          const serverRow = await api.post<Label>("/labels", m.modified);
+          collection.utils.writeUpsert(serverRow);
+        }
+        queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+      },
     }),
   );
   collection.startSyncImmediate();

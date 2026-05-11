@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Label, LabelKind, Task } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createOptimisticAction, eq } from "@tanstack/db";
+import { eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { toast } from "sonner";
 import { api } from "@/api/client";
@@ -123,21 +123,56 @@ export function useTaskLabels(
   };
 }
 
+interface CreateLabelData {
+  projectId: string | null;
+  kind?: LabelKind;
+  name: string;
+  color?: string;
+}
+
 export function useCreateLabel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: {
-      projectId: string | null;
-      kind?: LabelKind;
-      name: string;
-      color?: string;
-    }) => api.post<Label>("/labels", body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["labels"] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
+  const insert = (data: CreateLabelData) => {
+    const now = new Date();
+    const optimistic: Label = {
+      name: data.name,
+      projectId: data.projectId,
+      kind: data.kind ?? "label",
+      color: data.color ?? null,
+      orderNum: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    return labelsCollection.insert(optimistic);
+  };
+
+  return {
+    mutate: (
+      data: CreateLabelData,
+      options?: { onSuccess?: (label: Label) => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = insert(data);
+      tx.isPersisted.promise
+        .then(() => {
+          const created = labelsCollection.get(data.name);
+          if (created && options?.onSuccess) options.onSuccess(created);
+        })
+        .catch((err) => {
+          toast.error("Couldn't create label.");
+          options?.onError?.(err);
+        });
     },
-  });
+    mutateAsync: async (data: CreateLabelData): Promise<Label> => {
+      const tx = insert(data);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't create label.");
+        throw err;
+      }
+      return labelsCollection.get(data.name) as Label;
+    },
+    isPending: false,
+  };
 }
 
 export function useDeleteLabel() {
