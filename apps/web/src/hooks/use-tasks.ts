@@ -1,5 +1,6 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
@@ -216,42 +217,72 @@ export interface CreateTaskBody {
   contexts?: string[];
 }
 
-const useCreateTaskInner = createOptimisticMutation<
-  CreateTaskBody & { id: string },
-  Task,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: (body) => api.post<Task>("/tasks", body),
-  apply: (qc, body) => {
-    const optimistic = makeOptimisticTask({
-      id: body.id,
+export function useCreateTask() {
+  const insert = (body: CreateTaskBody) => {
+    const now = new Date();
+    const id = randomUUID();
+    const optimistic: Task = {
+      id,
       title: body.title,
       status: body.status ?? "inbox",
-      description: body.description,
-      priority: body.priority,
-      dueDate: body.dueDate,
-      projectId: body.projectId,
-      contexts: body.contexts,
-    });
-    const snapshots = insertEntityInto<Task>(qc, {
-      predicate: taskCachePredicate(optimistic),
-      entity: optimistic,
-      position: "prepend",
-    });
-    return { snapshots };
-  },
-  invalidateOnSettle: [["tasks"], ["tasks-query"]],
-  errorToast: "Couldn't create task.",
-});
+      kind: "user",
+      description: body.description ?? null,
+      priority: body.priority ?? null,
+      energyLevel: null,
+      isFocusedToday: false,
+      dueDate: body.dueDate ? new Date(body.dueDate) : null,
+      startDate: body.startDate ? new Date(body.startDate) : null,
+      reviewAt: null,
+      completedAt: null,
+      contexts: body.contexts ?? null,
+      recurrence: null,
+      attachments: null,
+      checklist: null,
+      projectId: body.projectId ?? null,
+      sectionId: null,
+      parentTaskId: null,
+      assigneeId: null,
+      clarifyLastRunId: null,
+      clarifyLastTouchedAt: null,
+      clarifyReviewedAt: null,
+      blockerReason: null,
+      blockedBy: null,
+      blocks: null,
+      orderNum: 0,
+      createdAt: now,
+      updatedAt: now,
+      labels: [],
+    };
+    return tasksCollection.insert(optimistic);
+  };
 
-export function useCreateTask() {
-  const inner = useCreateTaskInner();
   return {
-    ...inner,
-    mutate: (body: CreateTaskBody, options?: Parameters<typeof inner.mutate>[1]) =>
-      inner.mutate({ ...body, id: randomUUID() }, options),
-    mutateAsync: (body: CreateTaskBody, options?: Parameters<typeof inner.mutateAsync>[1]) =>
-      inner.mutateAsync({ ...body, id: randomUUID() }, options),
+    mutate: (
+      body: CreateTaskBody,
+      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = insert(body);
+      tx.isPersisted.promise
+        .then(() => {
+          const created = tasksCollection.get(tx.mutations[0].key as string);
+          if (created && options?.onSuccess) options.onSuccess(created);
+        })
+        .catch((err) => {
+          toast.error("Couldn't create task.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (body: CreateTaskBody) => {
+      const tx = insert(body);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't create task.");
+        throw err;
+      }
+      return tasksCollection.get(tx.mutations[0].key as string) as Task;
+    },
+    isPending: false,
   };
 }
 
