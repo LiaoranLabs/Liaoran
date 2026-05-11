@@ -98,26 +98,32 @@ export function useCreateProject() {
   };
 }
 
+interface UpdateProjectVars {
+  projectId: string;
+  name?: string;
+  description?: string | null;
+  backgroundUrl?: string | null;
+  pmAgentId?: string | null;
+  archived?: boolean;
+}
+
 export function useUpdateProject() {
+  const startUpdate = (vars: UpdateProjectVars) => {
+    const { projectId, ...patch } = vars;
+    return projectsCollection.update(projectId, (draft) => {
+      Object.assign(draft, patch);
+    });
+  };
+
   return {
     mutate: (
-      vars: {
-        projectId: string;
-        name?: string;
-        description?: string | null;
-        backgroundUrl?: string | null;
-        pmAgentId?: string | null;
-        archived?: boolean;
-      },
+      vars: UpdateProjectVars,
       options?: { onSuccess?: (project: ProjectWithRole) => void; onError?: (err: unknown) => void },
     ) => {
-      const { projectId, ...patch } = vars;
-      const tx = projectsCollection.update(projectId, (draft) => {
-        Object.assign(draft, patch);
-      });
+      const tx = startUpdate(vars);
       tx.isPersisted.promise
         .then(() => {
-          const updated = projectsCollection.get(projectId);
+          const updated = projectsCollection.get(vars.projectId);
           if (updated && options?.onSuccess) options.onSuccess(updated);
         })
         .catch((err) => {
@@ -125,25 +131,15 @@ export function useUpdateProject() {
           options?.onError?.(err);
         });
     },
-    mutateAsync: async (vars: {
-      projectId: string;
-      name?: string;
-      description?: string | null;
-      backgroundUrl?: string | null;
-      pmAgentId?: string | null;
-      archived?: boolean;
-    }) => {
-      const { projectId, ...patch } = vars;
-      const tx = projectsCollection.update(projectId, (draft) => {
-        Object.assign(draft, patch);
-      });
+    mutateAsync: async (vars: UpdateProjectVars) => {
+      const tx = startUpdate(vars);
       try {
         await tx.isPersisted.promise;
       } catch (err) {
         toast.error("Couldn't update project.");
         throw err;
       }
-      return projectsCollection.get(projectId) as ProjectWithRole;
+      return projectsCollection.get(vars.projectId) as ProjectWithRole;
     },
     isPending: false,
   };

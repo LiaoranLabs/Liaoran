@@ -101,6 +101,57 @@ export function useTask(taskId: string | null | undefined) {
   };
 }
 
+// Build a fully-shaped Task for optimistic insert. Server-derived fields
+// (createdAt/updatedAt timestamps, server-side defaults) are replaced by
+// the canonical row when the handler's writeUpsert fires.
+function buildOptimisticTask(
+  id: string,
+  overrides: {
+    title: string;
+    status?: TaskStatus;
+    description?: string | null;
+    priority?: Task["priority"];
+    dueDate?: Date | null;
+    startDate?: Date | null;
+    contexts?: string[] | null;
+    projectId?: string | null;
+  },
+): Task {
+  const now = new Date();
+  return {
+    id,
+    title: overrides.title,
+    status: overrides.status ?? "inbox",
+    kind: "user",
+    description: overrides.description ?? null,
+    priority: overrides.priority ?? null,
+    energyLevel: null,
+    isFocusedToday: false,
+    dueDate: overrides.dueDate ?? null,
+    startDate: overrides.startDate ?? null,
+    reviewAt: null,
+    completedAt: null,
+    contexts: overrides.contexts ?? null,
+    recurrence: null,
+    attachments: null,
+    checklist: null,
+    projectId: overrides.projectId ?? null,
+    sectionId: null,
+    parentTaskId: null,
+    assigneeId: null,
+    clarifyLastRunId: null,
+    clarifyLastTouchedAt: null,
+    clarifyReviewedAt: null,
+    blockerReason: null,
+    blockedBy: null,
+    blocks: null,
+    orderNum: 0,
+    createdAt: now,
+    updatedAt: now,
+    labels: [],
+  };
+}
+
 interface CaptureTaskInput {
   raw: string;
   id: string;
@@ -108,40 +159,7 @@ interface CaptureTaskInput {
 
 const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
   onMutate: ({ raw, id }) => {
-    const now = new Date();
-    const optimistic: Task = {
-      id,
-      title: raw,
-      status: "inbox",
-      kind: "user",
-      description: null,
-      priority: null,
-      energyLevel: null,
-      isFocusedToday: false,
-      dueDate: null,
-      startDate: null,
-      reviewAt: null,
-      completedAt: null,
-      contexts: null,
-      recurrence: null,
-      attachments: null,
-      checklist: null,
-      projectId: null,
-      sectionId: null,
-      parentTaskId: null,
-      assigneeId: null,
-      clarifyLastRunId: null,
-      clarifyLastTouchedAt: null,
-      clarifyReviewedAt: null,
-      blockerReason: null,
-      blockedBy: null,
-      blocks: null,
-      orderNum: 0,
-      createdAt: now,
-      updatedAt: now,
-      labels: [],
-    };
-    tasksCollection.insert(optimistic);
+    tasksCollection.insert(buildOptimisticTask(id, { title: raw }));
   },
   mutationFn: async ({ raw, id }) => {
     await api.post<Task>("/tasks/capture", { id, raw });
@@ -215,41 +233,19 @@ export interface CreateTaskBody {
 
 export function useCreateTask() {
   const insert = (body: CreateTaskBody) => {
-    const now = new Date();
     const id = randomUUID();
-    const optimistic: Task = {
-      id,
-      title: body.title,
-      status: body.status ?? "inbox",
-      kind: "user",
-      description: body.description ?? null,
-      priority: body.priority ?? null,
-      energyLevel: null,
-      isFocusedToday: false,
-      dueDate: body.dueDate ? new Date(body.dueDate) : null,
-      startDate: body.startDate ? new Date(body.startDate) : null,
-      reviewAt: null,
-      completedAt: null,
-      contexts: body.contexts ?? null,
-      recurrence: null,
-      attachments: null,
-      checklist: null,
-      projectId: body.projectId ?? null,
-      sectionId: null,
-      parentTaskId: null,
-      assigneeId: null,
-      clarifyLastRunId: null,
-      clarifyLastTouchedAt: null,
-      clarifyReviewedAt: null,
-      blockerReason: null,
-      blockedBy: null,
-      blocks: null,
-      orderNum: 0,
-      createdAt: now,
-      updatedAt: now,
-      labels: [],
-    };
-    return tasksCollection.insert(optimistic);
+    return tasksCollection.insert(
+      buildOptimisticTask(id, {
+        title: body.title,
+        status: body.status,
+        description: body.description,
+        priority: body.priority,
+        dueDate: body.dueDate ? new Date(body.dueDate) : null,
+        startDate: body.startDate ? new Date(body.startDate) : null,
+        contexts: body.contexts,
+        projectId: body.projectId,
+      }),
+    );
   };
 
   return {
