@@ -146,6 +146,23 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
+  if (msg.type === "task.moved") {
+    // Payload carries the position fields directly — patch them in
+    // without a full refetch. The kanban agent reorders rapidly; a
+    // refetch per move would be ~200KB × N events.
+    const existing = tasksCollection.get(msg.taskId);
+    if (existing) {
+      tasksCollection.utils.writeUpdate({
+        ...existing,
+        projectId: msg.projectId,
+        sectionId: msg.sectionId,
+        orderNum: msg.orderNum,
+      });
+    }
+    handled.add("tasks");
+    return handled;
+  }
+
   if (msg.type === "comment.deleted") {
     removeEntityFrom<CommentWithAuthor>(queryClient, {
       predicate: (key) =>

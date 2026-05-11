@@ -260,18 +260,16 @@ interface AddTaskLabelVars {
 }
 
 const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
-  onMutate: ({ labelName, taskId }) => {
-    // Optimistically append to the task's labels array. Minimal shape
-    // — the refetch in mutationFn fills in color/orderNum/etc.
+  onMutate: ({ labelName, taskId, kind }) => {
     const task = tasksCollection.get(taskId);
     if (!task) return;
     const already = task.labels?.some((l) => l.name === labelName);
     if (already) return;
-    const newLabel = labelsCollection.get(labelName);
-    const optimisticLabel: Label = newLabel ?? {
+    const existingLabel = labelsCollection.get(labelName);
+    const optimisticLabel: Label = existingLabel ?? {
       name: labelName,
       projectId: null,
-      kind: "label",
+      kind: kind ?? "label",
       color: null,
       orderNum: null,
       createdAt: new Date(),
@@ -283,12 +281,9 @@ const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
   },
   mutationFn: async ({ labelName, taskId }) => {
     await api.post(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`, {});
-    // Server may have created the label (auto-creates contexts).
-    // Refresh both collections to pick up canonical shape.
-    await Promise.all([
-      tasksCollection.utils.refetch(),
-      labelsCollection.utils.refetch(),
-    ]);
+    // Server may auto-create the label (contexts on first use); refresh
+    // labelsCollection so the canonical row replaces our optimistic stub.
+    await labelsCollection.utils.refetch();
   },
 });
 
@@ -335,7 +330,7 @@ const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
   },
   mutationFn: async ({ labelName, taskId }) => {
     await api.delete(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`);
-    await tasksCollection.utils.refetch();
+    // The optimistic remove already matches server state — no refetch.
   },
 });
 

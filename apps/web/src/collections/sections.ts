@@ -36,13 +36,13 @@ export function createSectionsCollection(queryClient: QueryClient) {
         for (const m of transaction.mutations) {
           await api.delete(`/sections/${m.original.id}`);
         }
-        // Deleting a section can affect tasks (sectionId becomes orphaned);
-        // refresh the tasks-collection so views reflect the change.
-        queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+        // Server nulls the sectionId on orphaned tasks; their task.updated
+        // WS events arrive and write-through to tasksCollection.
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),
   );
+  // Eager sync (see tasks.ts for why — refetch() is a no-op on dormant collections).
   collection.startSyncImmediate();
   return collection;
 }

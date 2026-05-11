@@ -440,15 +440,12 @@ const deleteTaskAction = createOptimisticAction<string>({
   mutationFn: async (taskId) => {
     const result = await api.delete<DeleteTaskResult>(`/tasks/${taskId}`);
     if (result.action === "archived" && result.task) {
-      // Server soft-deleted — write the archived row back into the
-      // collection so the user sees the archived version. Use the
-      // utils.writeInsert direct-write API (bypasses the onInsert
-      // handler — we don't want to re-POST).
+      // Server soft-deleted — write the archived row back. writeInsert
+      // bypasses onInsert so we don't re-POST.
       tasksCollection.utils.writeInsert(result.task);
     }
-    // For "deleted", the optimistic remove already matches server
-    // state. The WS task.deleted broadcast confirms to other tabs.
-    await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+    // For "deleted", the optimistic remove already matches server state.
+    // The WS task.deleted broadcast confirms to other tabs.
     queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
   },
 });

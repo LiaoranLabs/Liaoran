@@ -4,6 +4,15 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { queryClient as sharedQueryClient } from "@/query-client";
+import { stripNullFields } from "@/lib/utils";
+
+// CreateTaskInput rejects null for these array-typed fields (the DB-row
+// shape allows null, the wire shape does not). Strip before POSTing.
+const TASK_CREATE_NULL_FIELDS = [
+  "contexts",
+  "attachments",
+  "checklist",
+] as const satisfies readonly (keyof Task)[];
 
 /**
  * Builds the tasksCollection bound to a QueryClient instance.
@@ -30,12 +39,12 @@ export function createTasksCollection(queryClient: QueryClient) {
         for (const m of transaction.mutations) {
           const serverRow = await api.post<Task>(
             "/tasks",
-            normalizeForCreate(m.modified),
+            stripNullFields(m.modified, TASK_CREATE_NULL_FIELDS),
           );
           collection.utils.writeUpsert(serverRow);
         }
-        // Legacy ["tasks-query"] readers (server-side filtered/paginated
-        // views) still live on TanStack Query — invalidate so they refetch.
+        // useTaskQuery (server-side faceting) is a parallel read path;
+        // keep its cache fresh.
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onUpdate: async ({ transaction }) => {
@@ -45,12 +54,10 @@ export function createTasksCollection(queryClient: QueryClient) {
             m.changes,
           );
           collection.utils.writeUpsert(serverRow);
-          // When `contexts` changed, the label join table is affected —
-          // invalidate the label caches so any open label-aware view refetches.
+          // contexts change touches the label join table.
           if ("contexts" in m.changes) {
             queryClient.invalidateQueries({ queryKey: ["labels"] });
             queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
-            queryClient.invalidateQueries({ queryKey: ["task-labels", m.original.id] });
           }
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
@@ -73,23 +80,6 @@ export function createTasksCollection(queryClient: QueryClient) {
   // collections.
   collection.startSyncImmediate();
   return collection;
-}
-
-// The optimistic Task we insert into the collection carries `null` for
-// array-typed fields the user didn't fill in (matches the DB-row shape
-// the queryFn loads). The server's CreateTaskInput schema rejects null
-// for these — strip them before POSTing so Zod accepts the body. Other
-// null fields (description, dueDate, etc.) are accepted by the schema
-// and pass through unchanged.
-const NULL_ARRAY_FIELDS_TO_STRIP = ["contexts", "attachments", "checklist"] as const;
-function normalizeForCreate(task: Task): Task {
-  const body = { ...task };
-  for (const key of NULL_ARRAY_FIELDS_TO_STRIP) {
-    if (body[key] === null) {
-      delete (body as Record<string, unknown>)[key];
-    }
-  }
-  return body;
 }
 
 export const tasksCollection = createTasksCollection(sharedQueryClient);

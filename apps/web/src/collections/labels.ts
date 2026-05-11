@@ -4,6 +4,14 @@ import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { queryClient as sharedQueryClient } from "@/query-client";
+import { stripNullFields } from "@/lib/utils";
+
+// CreateLabelInput rejects null for these (the DB-row shape allows null,
+// the wire shape does not — both are `z.X().optional()` without `.nullable()`).
+const LABEL_CREATE_NULL_FIELDS = [
+  "color",
+  "orderNum",
+] as const satisfies readonly (keyof Label)[];
 
 /**
  * Builds the labelsCollection bound to a QueryClient instance.
@@ -34,7 +42,7 @@ export function createLabelsCollection(queryClient: QueryClient) {
         for (const m of transaction.mutations) {
           const serverRow = await api.post<Label>(
             "/labels",
-            normalizeForCreate(m.modified),
+            stripNullFields(m.modified, LABEL_CREATE_NULL_FIELDS),
           );
           collection.utils.writeUpsert(serverRow);
         }
@@ -45,33 +53,17 @@ export function createLabelsCollection(queryClient: QueryClient) {
         for (const m of transaction.mutations) {
           await api.delete(`/labels/${encodeURIComponent(m.original.name)}`);
         }
-        // Deleting a label removes it from any tasks tagged with it.
-        // Refresh tasks-collection so views update.
-        queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+        // Server cascades the label off affected tasks. The task.updated
+        // WS broadcast for each will arrive and write-through to
+        // tasksCollection — no client refetch needed.
         queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),
   );
+  // Eager sync (see tasks.ts for why — refetch() is a no-op on dormant collections).
   collection.startSyncImmediate();
   return collection;
-}
-
-// The optimistic Label we insert into the collection carries `null` for
-// fields the user didn't fill in (matches the Label row shape the queryFn
-// loads). The server's CreateLabelInput rejects null for `color` and
-// `orderNum` (both `z.X().optional()` without `.nullable()`). Strip them
-// before POSTing so Zod accepts the body. `projectId` is `.nullable()` —
-// passes through unchanged.
-const NULL_FIELDS_TO_STRIP = ["color", "orderNum"] as const;
-function normalizeForCreate(label: Label): Label {
-  const body = { ...label };
-  for (const key of NULL_FIELDS_TO_STRIP) {
-    if (body[key] === null) {
-      delete (body as Record<string, unknown>)[key];
-    }
-  }
-  return body;
 }
 
 export const labelsCollection = createLabelsCollection(sharedQueryClient);
