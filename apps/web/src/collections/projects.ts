@@ -30,16 +30,26 @@ export function createProjectsCollection(queryClient: QueryClient) {
         api.get<ProjectWithRole[]>("/projects?includeArchived=true"),
       getKey: (project) => project.id,
       onUpdate: async ({ transaction }) => {
+        // PATCH /projects returns the bare Project (no `role` join),
+        // so preserve the cached role on the upsert.
         for (const m of transaction.mutations) {
-          await api.patch<Project>(`/projects/${m.original.id}`, m.changes);
+          const serverRow = await api.patch<Project>(
+            `/projects/${m.original.id}`,
+            m.changes,
+          );
+          const cached = collection.get(m.original.id);
+          collection.utils.writeUpsert({
+            ...serverRow,
+            role: cached?.role ?? "admin",
+          });
         }
-        await refetchCollection(queryClient);
       },
       onDelete: async ({ transaction }) => {
+        // Optimistic delete already removed the row; the server call
+        // confirms persistence. No write-through needed.
         for (const m of transaction.mutations) {
           await api.delete(`/projects/${m.original.id}`);
         }
-        await refetchCollection(queryClient);
       },
     }),
   );
@@ -48,13 +58,6 @@ export function createProjectsCollection(queryClient: QueryClient) {
   // production has data ready before the first view mounts.
   collection.startSyncImmediate();
   return collection;
-}
-
-// Trigger refetch by hitting the same queryKey via the underlying
-// QueryClient — avoids a circular reference on `projectsCollection`
-// (handlers close over queryClient, not the collection).
-async function refetchCollection(queryClient: QueryClient) {
-  await queryClient.refetchQueries({ queryKey: ["projects-collection"] });
 }
 
 export const projectsCollection = createProjectsCollection(sharedQueryClient);

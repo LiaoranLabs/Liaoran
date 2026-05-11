@@ -24,39 +24,44 @@ export function createTasksCollection(queryClient: QueryClient) {
         api.get<Task[]>("/tasks?kind=all&includeArchived=true"),
       getKey: (task) => task.id,
       onInsert: async ({ transaction }) => {
+        // Write the server response directly into the collection so
+        // server-derived fields (createdAt, updatedAt, defaults) replace
+        // the optimistic guess. Cheaper than a full-list refetch.
         for (const m of transaction.mutations) {
-          await api.post<Task>("/tasks", normalizeForCreate(m.modified));
+          const serverRow = await api.post<Task>(
+            "/tasks",
+            normalizeForCreate(m.modified),
+          );
+          collection.utils.writeUpsert(serverRow);
         }
-        // QueryCollection holds optimistic state until handler resolves;
-        // refetch so server-derived fields (createdAt, updatedAt, defaults)
-        // replace optimistic guesses before optimistic state drops.
-        await refetchCollection(queryClient);
-        // Fire-and-forget: any legacy ["tasks-query"] readers (server-side
-        // filtered/paginated views) need to re-pull. The WS broadcast
-        // also covers this for other tabs; this closes the originating-tab
-        // staleness window.
+        // Legacy ["tasks-query"] readers (server-side filtered/paginated
+        // views) still live on TanStack Query — invalidate so they refetch.
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onUpdate: async ({ transaction }) => {
         for (const m of transaction.mutations) {
-          await api.patch<Task>(`/tasks/${m.original.id}`, m.changes);
+          const serverRow = await api.patch<Task>(
+            `/tasks/${m.original.id}`,
+            m.changes,
+          );
+          collection.utils.writeUpsert(serverRow);
           // When `contexts` changed, the label join table is affected —
-          // invalidate the label caches so any open label-aware view
-          // refetches. Mirrors the legacy useUpdateTask.confirm logic.
+          // invalidate the label caches so any open label-aware view refetches.
           if ("contexts" in m.changes) {
             queryClient.invalidateQueries({ queryKey: ["labels"] });
             queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
             queryClient.invalidateQueries({ queryKey: ["task-labels", m.original.id] });
           }
         }
-        await refetchCollection(queryClient);
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onDelete: async ({ transaction }) => {
+        // Optimistic delete already removed the row; the server call
+        // confirms persistence. No write-through needed — server returns
+        // no row, and the cache is already correct.
         for (const m of transaction.mutations) {
           await api.delete(`/tasks/${m.original.id}`);
         }
-        await refetchCollection(queryClient);
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),
@@ -68,13 +73,6 @@ export function createTasksCollection(queryClient: QueryClient) {
   // collections.
   collection.startSyncImmediate();
   return collection;
-}
-
-// Trigger refetch by hitting the same queryKey via the underlying
-// QueryClient — avoids a circular reference on `tasksCollection`
-// itself (the handler closes over queryClient, not the collection).
-async function refetchCollection(queryClient: QueryClient) {
-  await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
 }
 
 // The optimistic Task we insert into the collection carries `null` for
