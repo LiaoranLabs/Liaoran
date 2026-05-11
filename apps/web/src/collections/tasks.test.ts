@@ -119,3 +119,33 @@ describe("tasksCollection onInsert handler", () => {
     );
   });
 });
+
+describe("tasksCollection onUpdate handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.patch).mockReset();
+  });
+
+  it("calls api.patch('/tasks/:id', changes) when update() is called", async () => {
+    const initial = task({ id: "t1", title: "old" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.patch).mockImplementation(async (_url, body) => ({
+      ...initial,
+      ...(body as Partial<Task>),
+    }));
+
+    const qc = new QueryClient();
+    const collection = createTasksCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.update("t1", (draft) => {
+      draft.title = "new";
+    });
+    await tx.isPersisted.promise;
+
+    expect(api.patch).toHaveBeenCalledWith(
+      "/tasks/t1",
+      expect.objectContaining({ title: "new" }),
+    );
+  });
+});

@@ -32,6 +32,20 @@ export function createTasksCollection(queryClient: QueryClient) {
         // replace optimistic guesses before optimistic state drops.
         await refetchCollection(queryClient);
       },
+      onUpdate: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.patch<Task>(`/tasks/${m.original.id}`, m.changes);
+          // When `contexts` changed, the label join table is affected —
+          // invalidate the label caches so any open label-aware view
+          // refetches. Mirrors the legacy useUpdateTask.confirm logic.
+          if ("contexts" in m.changes) {
+            queryClient.invalidateQueries({ queryKey: ["labels"] });
+            queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
+            queryClient.invalidateQueries({ queryKey: ["task-labels", m.original.id] });
+          }
+        }
+        await refetchCollection(queryClient);
+      },
     }),
   );
   // Start sync eagerly so that collection.utils.refetch() works

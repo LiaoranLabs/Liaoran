@@ -397,52 +397,42 @@ export function useClarifyHistoryForTask(taskId: string | null | undefined) {
   });
 }
 
-export const useUpdateTask = createOptimisticMutation<
-  { taskId: string } & Partial<Task>,
-  Task,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ taskId, ...body }) =>
-    api.patch<Task>(`/tasks/${taskId}`, body),
-  apply: (qc, { taskId, ...patch }) => {
-    const snapshots = patchEntityIn<Task>(qc, {
-      listPredicate: (key) =>
-        key[0] === "tasks" && typeof key[1] !== "string",
-      detailKey: ["tasks", taskId],
-      id: taskId,
-      patch: patch as Partial<Task>,
-    });
-    // tasks-query has a different shape (`{ tasks, total, facets }`)
-    // — patch each cached query inline. Snapshot the whole result for
-    // cheap restore.
-    const queried = qc.getQueriesData<TaskQueryResult>({
-      queryKey: ["tasks-query"],
-    });
-    for (const [key, value] of queried) {
-      if (!value?.tasks?.some((t) => t.id === taskId)) continue;
-      snapshots.push([key, value]);
-      qc.setQueryData(key, {
-        ...value,
-        tasks: value.tasks.map((t) =>
-          t.id === taskId ? { ...t, ...patch } : t,
-        ),
+export function useUpdateTask() {
+  return {
+    mutate: (
+      vars: { taskId: string } & Partial<Task>,
+      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
+    ) => {
+      const { taskId, ...patch } = vars;
+      const tx = tasksCollection.update(taskId, (draft) => {
+        Object.assign(draft, patch);
       });
-    }
-    return { snapshots };
-  },
-  // When the patch includes `contexts`, labels are affected — invalidate
-  // the relevant label caches on success (same effect as the bespoke
-  // onSettled guard, but runs only on the success path where we have input).
-  confirm: (qc, _output, { taskId, ...patch }) => {
-    if ("contexts" in patch) {
-      qc.invalidateQueries({ queryKey: ["labels"] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["task-labels", taskId] });
-    }
-  },
-  invalidateOnSettle: [["tasks"], ["tasks-query"]],
-  errorToast: "Couldn't update task.",
-});
+      tx.isPersisted.promise
+        .then(() => {
+          const updated = tasksCollection.get(taskId);
+          if (updated && options?.onSuccess) options.onSuccess(updated);
+        })
+        .catch((err) => {
+          toast.error("Couldn't update task.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (vars: { taskId: string } & Partial<Task>) => {
+      const { taskId, ...patch } = vars;
+      const tx = tasksCollection.update(taskId, (draft) => {
+        Object.assign(draft, patch);
+      });
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't update task.");
+        throw err;
+      }
+      return tasksCollection.get(taskId) as Task;
+    },
+    isPending: false,
+  };
+}
 
 export interface DeleteTaskResult {
   ok: true;
