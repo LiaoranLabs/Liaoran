@@ -124,50 +124,23 @@ interface CreateLabelData {
   color?: string;
 }
 
-export function useCreateLabel() {
-  const insert = (data: CreateLabelData) => {
-    const now = new Date();
-    const optimistic: Label = {
-      name: data.name,
-      projectId: data.projectId,
-      kind: data.kind ?? "label",
-      color: data.color ?? null,
-      orderNum: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    return labelsCollection.insert(optimistic);
-  };
-
-  return {
-    mutate: (
-      data: CreateLabelData,
-      options?: { onSuccess?: (label: Label) => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = insert(data);
-      tx.isPersisted.promise
-        .then(() => {
-          const created = labelsCollection.get(data.name);
-          if (created && options?.onSuccess) options.onSuccess(created);
-        })
-        .catch((err) => {
-          toast.error("Couldn't create label.");
-          options?.onError?.(err);
-        });
+export const useCreateLabel = () =>
+  makeCollectionMutation<CreateLabelData, Label>({
+    run: (data) => {
+      const now = new Date();
+      return labelsCollection.insert({
+        name: data.name,
+        projectId: data.projectId,
+        kind: data.kind ?? "label",
+        color: data.color ?? null,
+        orderNum: null,
+        createdAt: now,
+        updatedAt: now,
+      });
     },
-    mutateAsync: async (data: CreateLabelData): Promise<Label> => {
-      const tx = insert(data);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't create label.");
-        throw err;
-      }
-      return labelsCollection.get(data.name) as Label;
-    },
-    isPending: false,
-  };
-}
+    readBack: (data) => labelsCollection.get(data.name),
+    errorToast: "Couldn't create label.",
+  });
 
 interface DeleteLabelVars {
   name: string;

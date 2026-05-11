@@ -1,11 +1,9 @@
-import { useState } from "react";
 import type { Project } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
-import { toast } from "sonner";
 import { api } from "@/api/client";
 import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
-import { makeCollectionMutation } from "@/lib/collection-mutation";
+import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
 
 export function useProjects(includeArchived = false) {
   const live = useLiveQuery(
@@ -53,51 +51,18 @@ interface CreateProjectData {
 
 type CreatedProject = Project & { pmAgentId: string | null };
 
-export function useCreateProject() {
-  // Real pending state — useCreateProject does a full server round-trip
-  // (no optimistic insert because the server allocates the project id),
-  // so callers gating submit buttons on isPending need it to flip.
-  const [isPending, setIsPending] = useState(false);
-
-  const send = async (data: CreateProjectData): Promise<CreatedProject> => {
-    setIsPending(true);
-    try {
+// Real `isPending` state — server allocates the project id, so no optimistic
+// insert. Callers gate submit buttons on it.
+export const useCreateProject = () =>
+  useAsyncMutation<CreateProjectData, CreatedProject>({
+    send: async (data) => {
       const result = await api.post<CreatedProject>("/projects", data);
-      // Creator is admin on the project they just created (server's GET
-      // /projects join would return the same).
+      // Creator is admin (server's GET /projects join returns the same).
       projectsCollection.utils.writeUpsert({ ...result, role: "admin" });
       return result;
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  return {
-    mutate: (
-      data: CreateProjectData,
-      options?: {
-        onSuccess?: (project: CreatedProject) => void;
-        onError?: (err: unknown) => void;
-      },
-    ) => {
-      send(data)
-        .then((result) => options?.onSuccess?.(result))
-        .catch((err) => {
-          toast.error("Couldn't create project.");
-          options?.onError?.(err);
-        });
     },
-    mutateAsync: async (data: CreateProjectData): Promise<CreatedProject> => {
-      try {
-        return await send(data);
-      } catch (err) {
-        toast.error("Couldn't create project.");
-        throw err;
-      }
-    },
-    isPending,
-  };
-}
+    errorToast: "Couldn't create project.",
+  });
 
 interface UpdateProjectVars {
   projectId: string;

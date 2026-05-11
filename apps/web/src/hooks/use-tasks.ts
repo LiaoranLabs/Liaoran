@@ -1,14 +1,12 @@
-import { useState } from "react";
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
 import { useLiveQuery } from "@tanstack/react-db";
 import { createOptimisticAction, eq, not } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { randomUUID } from "@/lib/uuid";
-import { makeCollectionMutation } from "@/lib/collection-mutation";
+import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
 
 export function useTasks(filter?: {
   status?: TaskStatus;
@@ -171,46 +169,18 @@ const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
   },
 });
 
-export function useCaptureTask() {
-  // Real pending state — capture awaits POST /tasks/capture (server-side
-  // text parsing) plus a refetch; callers that gate submit buttons on
-  // isPending need it to flip to prevent double-submit.
-  const [isPending, setIsPending] = useState(false);
-
-  const send = async (raw: string): Promise<Task> => {
-    const id = randomUUID();
-    setIsPending(true);
-    try {
+// Real `isPending` state — capture awaits POST /tasks/capture (server-side
+// text parsing) plus a refetch. Callers gate submit buttons on it to
+// prevent double-submit.
+export const useCaptureTask = () =>
+  useAsyncMutation<string, Task>({
+    send: async (raw) => {
+      const id = randomUUID();
       await captureTaskAction({ raw, id }).isPersisted.promise;
       return tasksCollection.get(id) as Task;
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  return {
-    mutate: (
-      raw: string,
-      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
-    ) => {
-      send(raw)
-        .then((captured) => options?.onSuccess?.(captured))
-        .catch((err) => {
-          toast.error("Couldn't capture task.");
-          options?.onError?.(err);
-        });
     },
-    mutateAsync: async (raw: string): Promise<Task> => {
-      try {
-        return await send(raw);
-      } catch (err) {
-        toast.error("Couldn't capture task.");
-        throw err;
-      }
-    },
-    isPending,
-  };
-}
+    errorToast: "Couldn't capture task.",
+  });
 
 // Subset of the server's `CreateTaskInput` that the quick-add dialog
 // actually wires up. Keep this in lockstep with
@@ -232,52 +202,26 @@ export interface CreateTaskBody {
   contexts?: string[];
 }
 
-export function useCreateTask() {
-  const insert = (body: CreateTaskBody) => {
-    const id = randomUUID();
-    return tasksCollection.insert(
-      buildOptimisticTask(id, {
-        title: body.title,
-        status: body.status,
-        description: body.description,
-        priority: body.priority,
-        dueDate: body.dueDate ? new Date(body.dueDate) : null,
-        startDate: body.startDate ? new Date(body.startDate) : null,
-        contexts: body.contexts,
-        projectId: body.projectId,
-      }),
-    );
-  };
-
-  return {
-    mutate: (
-      body: CreateTaskBody,
-      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
-    ) => {
-      const tx = insert(body);
-      tx.isPersisted.promise
-        .then(() => {
-          const created = tasksCollection.get(tx.mutations[0].key as string);
-          if (created && options?.onSuccess) options.onSuccess(created);
-        })
-        .catch((err) => {
-          toast.error("Couldn't create task.");
-          options?.onError?.(err);
-        });
-    },
-    mutateAsync: async (body: CreateTaskBody) => {
-      const tx = insert(body);
-      try {
-        await tx.isPersisted.promise;
-      } catch (err) {
-        toast.error("Couldn't create task.");
-        throw err;
-      }
-      return tasksCollection.get(tx.mutations[0].key as string) as Task;
-    },
-    isPending: false,
-  };
-}
+export const useCreateTask = () =>
+  makeCollectionMutation<CreateTaskBody, Task>({
+    run: (body) =>
+      tasksCollection.insert(
+        buildOptimisticTask(randomUUID(), {
+          title: body.title,
+          status: body.status,
+          description: body.description,
+          priority: body.priority,
+          dueDate: body.dueDate ? new Date(body.dueDate) : null,
+          startDate: body.startDate ? new Date(body.startDate) : null,
+          contexts: body.contexts,
+          projectId: body.projectId,
+        }),
+      ),
+    // id was generated inside `run` — read it back via the transaction.
+    readBack: (_body, tx) =>
+      tasksCollection.get(tx.mutations[0].key as string),
+    errorToast: "Couldn't create task.",
+  });
 
 export interface ProcessInboxResult {
   agentTaskId: string;

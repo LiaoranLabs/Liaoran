@@ -1,11 +1,9 @@
-import { useState } from "react";
 import type { Section } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq } from "@tanstack/db";
-import { toast } from "sonner";
 import { api } from "@/api/client";
 import { sectionsCollection } from "@/collections/sections";
-import { makeCollectionMutation } from "@/lib/collection-mutation";
+import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
 
 export function useSections(projectId: string | null | undefined) {
   const live = useLiveQuery(
@@ -30,45 +28,17 @@ interface CreateSectionData {
   orderNum?: number;
 }
 
-export function useCreateSection() {
-  // useState-backed isPending: server allocates the section id so there's
-  // a real round-trip with no optimistic insert. Submit buttons gate on it.
-  const [isPending, setIsPending] = useState(false);
-
-  const send = async (data: CreateSectionData): Promise<Section> => {
-    setIsPending(true);
-    try {
+// Real `isPending` state — server allocates the section id. Submit buttons
+// gate on it.
+export const useCreateSection = () =>
+  useAsyncMutation<CreateSectionData, Section>({
+    send: async (data) => {
       const result = await api.post<Section>("/sections", data);
       sectionsCollection.utils.writeUpsert(result);
       return result;
-    } finally {
-      setIsPending(false);
-    }
-  };
-
-  return {
-    mutate: (
-      data: CreateSectionData,
-      options?: { onSuccess?: (section: Section) => void; onError?: (err: unknown) => void },
-    ) => {
-      send(data)
-        .then((result) => options?.onSuccess?.(result))
-        .catch((err) => {
-          toast.error("Couldn't create section.");
-          options?.onError?.(err);
-        });
     },
-    mutateAsync: async (data: CreateSectionData): Promise<Section> => {
-      try {
-        return await send(data);
-      } catch (err) {
-        toast.error("Couldn't create section.");
-        throw err;
-      }
-    },
-    isPending,
-  };
-}
+    errorToast: "Couldn't create section.",
+  });
 
 interface UpdateSectionVars {
   sectionId: string;
