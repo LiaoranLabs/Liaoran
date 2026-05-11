@@ -1,5 +1,8 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveQuery } from "@tanstack/react-db";
+import { eq, not } from "@tanstack/db";
+import { tasksCollection } from "@/collections/tasks";
 import { api } from "@/api/client";
 import { insertEntityInto, patchEntityIn, removeEntityFrom, type Snapshot } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
@@ -75,16 +78,32 @@ export function useTasks(filter?: {
   includeArchived?: boolean;
   kind?: "user" | "all";
 }) {
-  const params = new URLSearchParams();
-  if (filter?.status) params.set("status", filter.status);
-  if (filter?.projectId) params.set("projectId", filter.projectId);
-  if (filter?.includeArchived) params.set("includeArchived", "true");
-  if (filter?.kind) params.set("kind", filter.kind);
-  const qs = params.toString();
-  return useQuery({
-    queryKey: ["tasks", filter ?? {}],
-    queryFn: () => api.get<Task[]>(`/tasks${qs ? `?${qs}` : ""}`),
-  });
+  const live = useLiveQuery((q) => {
+    let chain = q.from({ tasks: tasksCollection });
+    if (filter?.status) {
+      const status = filter.status;
+      chain = chain.where(({ tasks }) => eq(tasks.status, status));
+    }
+    if (filter?.projectId) {
+      const projectId = filter.projectId;
+      chain = chain.where(({ tasks }) => eq(tasks.projectId, projectId));
+    }
+    if ((filter?.kind ?? "user") === "user") {
+      chain = chain.where(({ tasks }) => eq(tasks.kind, "user"));
+    }
+    if (!filter?.includeArchived) {
+      chain = chain.where(({ tasks }) => not(eq(tasks.status, "archived")));
+    }
+    return chain;
+  }, [filter?.status, filter?.projectId, filter?.kind, filter?.includeArchived]);
+
+  return {
+    data: live.data as Task[] | undefined,
+    isLoading: live.status === "loading" || live.status === "idle",
+    isError: live.status === "error",
+    isPending: live.status === "loading",
+    isSuccess: live.status === "ready",
+  };
 }
 
 
@@ -129,32 +148,20 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
 }
 
 export function useTask(taskId: string | null | undefined) {
-  // Push-driven: use-ws invalidates ["tasks"] on every task.* and agent.* event.
-  const qc = useQueryClient();
-  return useQuery({
-    queryKey: ["tasks", taskId],
-    queryFn: () => api.get<Task>(`/tasks/${taskId}`),
-    enabled: !!taskId,
-    // Seed from any cached list so the dialog renders instantly while a fresh
-    // fetch goes out — avoids a spinner flash for tasks the user is looking at.
-    placeholderData: () => {
-      if (!taskId) return undefined;
-      const lists = qc.getQueriesData<Task[]>({ queryKey: ["tasks"] });
-      for (const [, data] of lists) {
-        if (!Array.isArray(data)) continue;
-        const found = data.find((t) => t?.id === taskId);
-        if (found) return found;
-      }
-      const queriedLists = qc.getQueriesData<TaskQueryResult>({
-        queryKey: ["tasks-query"],
-      });
-      for (const [, data] of queriedLists) {
-        const found = data?.tasks?.find((t) => t?.id === taskId);
-        if (found) return found;
-      }
-      return undefined;
-    },
-  });
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ tasks: tasksCollection })
+        .where(({ tasks }) => eq(tasks.id, taskId ?? "__none__"))
+        .findOne(),
+    [taskId],
+  );
+
+  return {
+    data: (taskId ? live.data : undefined) as Task | undefined,
+    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
 const useCaptureTaskInner = createOptimisticMutation<
