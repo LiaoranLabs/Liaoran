@@ -76,16 +76,16 @@ export default function LoginPage() {
     navigate(getPostAuthDestination(location.state), { replace: true });
   }
 
-  async function handleGithub() {
+  async function handleSocial(provider: "github" | "google") {
     setError("");
     setLoading(true);
     const callbackURL = getPostAuthDestination(location.state);
-    const result = await signIn.social({ provider: "github", callbackURL });
+    const result = await signIn.social({ provider, callbackURL });
     if (result.error) {
       setError(result.error.message ?? t("login.failed"));
       setLoading(false);
     }
-    // On success the browser navigates to GitHub — no further state.
+    // On success the browser navigates to the provider — no further state.
   }
 
   return (
@@ -149,16 +149,32 @@ export default function LoginPage() {
               {t("login.devModeHint")}
             </p>
           </form>
-        ) : modes.socialProviders.includes("github") ? (
-          <Button
-            type="button"
-            onClick={handleGithub}
-            disabled={loading}
-            className="w-full gap-2"
-          >
-            {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t("login.continueWithGithub")}
-          </Button>
+        ) : modes.socialProviders.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            {modes.socialProviders.includes("github") && (
+              <Button
+                type="button"
+                onClick={() => handleSocial("github")}
+                disabled={loading}
+                className="w-full gap-2"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("login.continueWithGithub")}
+              </Button>
+            )}
+            {modes.socialProviders.includes("google") && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleSocial("google")}
+                disabled={loading}
+                className="w-full gap-2"
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("login.continueWithGoogle")}
+              </Button>
+            )}
+          </div>
         ) : (
           <p className="text-center text-sm text-muted-foreground">
             {t("login.failed")}

@@ -34,6 +34,8 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
 | `GITHUB_CLIENT_ID`     | for GitHub signin | secret                      | OAuth app client id.                                                                             |
 | `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
+| `GOOGLE_CLIENT_ID`     | for Google signin | secret                      | OAuth 2.0 client id from Google Cloud Console.                                                   |
+| `GOOGLE_CLIENT_SECRET` | for Google signin | secret                      | OAuth 2.0 client secret. Pair with `GOOGLE_CLIENT_ID`; either both or neither.                   |
 | `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
 | `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
@@ -80,6 +82,9 @@ pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
+# Optional — only needed for Google signin.
+pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
+pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 pnpm --dir apps/cloud exec wrangler secret put CF_ACCOUNT_ID
 
@@ -95,7 +100,8 @@ After the first deploy:
 
 1. Set `BETTER_AUTH_URL` to your deployed origin, e.g. `https://liaoran.example.com`. No trailing slash.
 2. In the GitHub OAuth app settings, register the production callback: `${BETTER_AUTH_URL}/api/auth/callback/github`.
-3. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
+3. If Google signin is on, add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client and publish the consent screen (or keep yourself on the test-user list while unverified).
+4. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
 
 ### Pitfalls
 

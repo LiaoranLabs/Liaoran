@@ -129,6 +129,7 @@ export const zhCN: TranslationDictionary = {
   "login.signingIn": "进入中…",
   "login.failed": "无法启动本地会话。",
   "login.continueWithGithub": "使用 GitHub 继续",
+  "login.continueWithGoogle": "使用 Google 继续",
   "login.devModeHint": "邮箱 + 密码注册仅在开发环境启用。生产环境使用 GitHub OAuth。",
 
   "onboarding.kicker": "开始使用",

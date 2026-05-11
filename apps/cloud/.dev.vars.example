@@ -24,6 +24,15 @@ BETTER_AUTH_URL=http://localhost:8787
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 
+# --- Google OAuth (optional in dev, required for Google signin) ---
+# Create an OAuth 2.0 client at
+# https://console.cloud.google.com/apis/credentials with redirect URI
+# http://localhost:8787/api/auth/callback/google (plus your prod URL).
+# Set the OAuth consent screen to "External" + add yourself as a test
+# user while the app is unverified.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
 # --- Cloudflare API (only required when IS_DEV is unset, i.e. prod) ---
 # Dev mode (IS_DEV=1, set in wrangler.jsonc dev.vars) routes through
 # LocalD1Vault DOs and never touches the CF API, so this is unused

@@ -20,13 +20,25 @@ export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 // Must come BEFORE the /api/auth/* catch-all that hands the request
 // off to Better-Auth, otherwise BA returns 404 for anything it doesn't
 // own.
-authRouter.get("/api/auth-modes", (c) =>
-  c.json({
+authRouter.get("/api/auth-modes", (c) => {
+  // `env.GOOGLE_*` may not be in the wrangler-generated `Env` (it's
+  // discovered from `.dev.vars`), so read through an `unknown` cast to
+  // keep this typechecking on fresh clones.
+  const env = c.env as unknown as Record<string, unknown>;
+  const hasGoogle =
+    typeof env.GOOGLE_CLIENT_ID === "string" &&
+    !!env.GOOGLE_CLIENT_ID &&
+    typeof env.GOOGLE_CLIENT_SECRET === "string" &&
+    !!env.GOOGLE_CLIENT_SECRET;
+  const socialProviders: string[] = [];
+  if (c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET)
+    socialProviders.push("github");
+  if (hasGoogle) socialProviders.push("google");
+  return c.json({
     emailAndPassword: c.env.IS_DEV === "1",
-    socialProviders:
-      c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET ? ["github"] : [],
-  }),
-);
+    socialProviders,
+  });
+});
 
 authRouter.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),

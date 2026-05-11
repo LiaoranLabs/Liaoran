@@ -5,8 +5,14 @@ import * as schema from "../db/control/schema";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
 // — without it, anyone hitting /api/auth/sign-up/email could mint an
-// account, bypassing GitHub OAuth entirely. Set to "1" by .dev.vars during
+// account, bypassing OAuth entirely. Set to "1" by .dev.vars during
 // `wrangler dev`; production leaves it unset.
+//
+// Google credentials are declared as optional rather than `Pick`ed from
+// `Env` so the file typechecks on fresh clones whose `.dev.vars` (and
+// therefore the wrangler-generated `Env`) don't include the keys yet.
+// Once they land in `.dev.vars` / prod secrets, `env.GOOGLE_CLIENT_ID`
+// resolves to a real string at runtime.
 export type AuthEnv = Pick<
   Env,
   | "liaoran_control"
@@ -15,7 +21,10 @@ export type AuthEnv = Pick<
   | "GITHUB_CLIENT_ID"
   | "GITHUB_CLIENT_SECRET"
   | "IS_DEV"
->;
+> & {
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+};
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
 // adapter. Schema reuses the canonical user/session/account/verification
@@ -65,17 +74,26 @@ export function createAuth(env: AuthEnv) {
     },
     // Dev-only: the local sign-in screen short-circuits via
     // signIn.email({ email: "<slug>@local.liaoran.com", password: "..." }).
-    // In prod we lock this off so GitHub OAuth is the only sign-up path.
+    // In prod we lock this off so OAuth is the only sign-up path.
     emailAndPassword: { enabled: env.IS_DEV === "1" },
-    socialProviders:
-      env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+    socialProviders: {
+      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
         ? {
             github: {
               clientId: env.GITHUB_CLIENT_ID,
               clientSecret: env.GITHUB_CLIENT_SECRET,
             },
           }
-        : {},
+        : {}),
+      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+    },
   });
 }
 

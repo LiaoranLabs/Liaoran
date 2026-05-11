@@ -228,6 +228,7 @@ export const messageKeys = [
   "review.section.wins.empty",
 
   "login.continueWithGithub",
+  "login.continueWithGoogle",
   "login.devModeHint",
 
   "settings.title",
