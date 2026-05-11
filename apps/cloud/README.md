@@ -52,9 +52,9 @@ A JSON string the worker reads to fill in `provider` + `model` for any agent who
 - `provider` + `model` are required. They're the only fields the worker ever surfaces — they ride along on the agent payloads the frontend already renders.
 - `apiKey` / `baseUrl` are optional and stay server-side. They're injected only into `resolveModel` when the user's `provider_settings` row for this provider lacks them, so a deploy admin can ship one API key for everyone without each user pasting it in Settings. They never appear in API responses, WS broadcasts, or DO storage.
 - Fallback semantics: an agent that has bound its own `provider` + `model` always wins. The env value kicks in only when both are missing — same tuple, never mixing the agent's `provider` with the env's `model`.
-- Empty (default) → agents must bind their own provider in Settings, same as before.
+- Unset → agents must bind their own provider in Settings, same as before.
 
-Set in prod via `wrangler secret put AI_PROVIDER` so the API key doesn't land in `wrangler.jsonc` / git.
+Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
 ## Deploying to Cloudflare
 
