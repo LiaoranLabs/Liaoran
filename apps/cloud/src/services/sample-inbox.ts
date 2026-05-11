@@ -1,21 +1,20 @@
 /**
- * Sample inbox seeder for the W2 onboarding walkthrough.
+ * Sample inbox seeder for the onboarding walkthrough.
  *
- * The 5 sample items double as a literal onboarding checklist: each is a
- * task the new user actually needs to do to get Liaoran working. Reading
- * order walks them through the core loop:
- *   1. Set up an AI provider (so Liaoran can run at all)
- *   2. Learn the keyboard shortcuts (Ctrl+I inbox, Ctrl+S search)
- *   3. Clarify (Process inbox button)
- *   4. Review (the to-review filter)
- *   5. Delegate (specialist agents)
+ * The 5 sample items double as a literal onboarding checklist: each is
+ * a concrete action the new user can take to learn the core loop.
+ * Order walks them through it:
+ *   1. Clarify — Liaoran is auto-bound to the deploy's AI_PROVIDER, so
+ *      the first interesting action is hitting Clarify.
+ *   2. Review — accept Liaoran's proposals in the To-review queue.
+ *   3. Terminal — open the agent terminal to watch transcript +
+ *      workspace files (the new Workspace tab).
+ *   4. Shortcuts — Ctrl+I inbox / Ctrl+S search.
+ *   5. Specialists (optional) — add a Full-Stack / QA agent when the
+ *      user wants to dispatch real work.
  *
- * Tagged with a global "sample" label so the user can clear them in one
- * click after the walkthrough.
- *
- * Cloud rebuild port of apps/server/src/services/sample-inbox.ts.
- * Differences: per-user-D1 takes `db` as a function arg; randomUUID
- * comes from the global crypto namespace.
+ * Tagged with a global "sample" label so the user can clear them in
+ * one click after the walkthrough.
  */
 
 import { eq, inArray } from "drizzle-orm";
@@ -36,29 +35,31 @@ interface SampleItem {
 // tab via target=_blank.
 const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
   {
-    title: "Set up your AI provider in [Settings → Agents](/settings)",
+    title: "Click **Clarify inbox** above — Liaoran is already wired up",
     description:
-      "Liaoran needs a provider (OpenRouter, OpenAI, Anthropic, Ollama, etc) and a model bound to it before it can run. Open [Settings](/settings), find the Agents section, click your Liaoran agent, and connect a provider + model.",
+      "Your Liaoran agent is bound to this deploy's default AI provider, so you don't have to configure anything first. Hit **Clarify inbox** and Liaoran will read each item in this inbox and propose a status, project, context, and due date. You stay in control — you accept or edit each proposal in the next step.",
   },
   {
-    title: "Get fluent with Ctrl+I (inbox) and Ctrl+S (search)",
+    title:
+      "Open [To review](/filters?filter=to-review) to accept Liaoran's proposals",
+    description:
+      "After Liaoran finishes, every touched task lands in the [To review](/filters?filter=to-review) queue. Press **Enter** on a row to accept Liaoran's classification, **E** to open and edit, or click **Open agent terminal** to see what Liaoran did.",
+  },
+  {
+    title: "Open the agent terminal and check the **Workspace** tab",
+    description:
+      "On any task with an agent run, click **Open agent terminal**. The **Transcript** tab streams Liaoran's reasoning live. The **Workspace** tab shows the files the agent is reading/writing — either the project workspace it's bound to, or its own per-task scratch.",
+  },
+  {
+    title: "Get fluent with **Ctrl+I** (inbox) and **Ctrl+S** (search)",
     description:
       "Two shortcuts move you around without the mouse: **Ctrl+I** (Cmd+I on macOS) jumps straight to your inbox from anywhere, and **Ctrl+S** opens search across tasks, projects, and pages. Try both now.",
   },
   {
-    title: "Click Clarify above to watch Liaoran classify these items",
+    title:
+      "Optional: add a specialist agent in [Settings → Agents](/settings) (Full-Stack Developer, QA Engineer)",
     description:
-      "This is the wedge: Liaoran reads each inbox item and proposes a status, project, context, and due date. You stay in control — you review and accept (or edit) what Liaoran suggests.",
-  },
-  {
-    title: "Open [To review](/filters?filter=to-review) to accept Liaoran's proposals",
-    description:
-      "After Liaoran finishes, every touched task lands in the [To review](/filters?filter=to-review) queue. Press Enter on a row to accept Liaoran's classification, E to open the task and edit, or click Open agent terminal to see what it did.",
-  },
-  {
-    title: "Assign one task to a specialist agent (Full-Stack Developer, QA Engineer)",
-    description:
-      "Liaoran clarifies and routes. The actual work is done by specialist agents you can also configure: Full-Stack Developer for code, QA Engineer for review, Project Manager for planning. Open any task → Assign to → pick a specialist.",
+      "Liaoran handles triage and routing. For real coding/QA/planning work, add a specialist agent: open [Settings → Agents](/settings), click **Add agent**, pick a persona (Full-Stack Developer, QA Engineer, Project Manager, …), and assign tasks to it. Skip this until you actually have work to delegate.",
   },
 ];
 

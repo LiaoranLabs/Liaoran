@@ -133,26 +133,67 @@ export const zhCN: TranslationDictionary = {
   "login.devModeHint": "邮箱 + 密码注册仅在开发环境启用。生产环境使用 GitHub OAuth。",
 
   "onboarding.kicker": "开始使用",
-  "onboarding.title": "建立可信的工作循环",
+  "onboarding.title": "先把它「捕获」下来",
   "onboarding.subtitle":
-    "Liaoran 从一个安静的 GTD 系统开始：捕获一切，澄清下一步行动，用可信列表聚焦，再把范围清楚的工作交给智能体。",
-  "onboarding.primaryCta": "从收件箱开始",
-  "onboarding.secondaryCta": "查看筛选器",
-  "onboarding.next.title": "第一个有用动作",
-  "onboarding.next.description":
-    "进入收件箱，捕获一件真实占据你注意力的事情；准备好之后，再用 Liaoran澄清它。你随时可以从侧边栏跳过或回到此页。",
-  "onboarding.flow.kicker": "GTD 入口",
-  "onboarding.flow.title": "先把工作从大脑里拿出来",
+    "Liaoran 是一个 GTD 系统。先把脑子里的所有事情都倒进收件箱——之后的循环（澄清、整理、回顾、执行）会替你决定怎么处理它们。",
+  "onboarding.primaryCta": "完成 — 去收件箱",
+  "onboarding.skip": "稍后再说",
+
+  "onboarding.capture.kicker": "第一步 · 入口",
+  "onboarding.capture.title": "把它从脑子里拿出来",
+  "onboarding.capture.body":
+    "开放的念头、还没成型的想法、临时事项、犹豫——任何占用脑内资源的东西。不要过滤、不要打磨。捕获是唯一一个可能「做错」的步骤（错就是没捕获）。",
+  "onboarding.capture.placeholder": "输入一条想法，按 Enter…",
+  "onboarding.capture.submit": "捕获",
+  "onboarding.capture.tip":
+    "提示：Ctrl+I（macOS 上 Cmd+I）可以在任何地方打开收件箱。想到就记。",
+  "onboarding.capture.success": "已捕获，进入收件箱。",
+
+  "onboarding.liaoran.kicker": "第二步 · 你的 GTD 教练",
+  "onboarding.liaoran.title": "Liaoran 替你做澄清",
+  "onboarding.liaoran.body":
+    "Liaoran 已经接好了部署的 AI provider — 不用再配置。点收件箱里的「澄清」，Liaoran 会为每一项提议状态、项目、上下文和截止日期。决定权在你：在「待审核」队列里接受、修改或拒绝。",
+
+  "onboarding.flow.kicker": "GTD 循环",
+  "onboarding.flow.title": "五步把捕获变成行动",
   "onboarding.flow.description":
-    "收件箱刻意保持低摩擦：先收集一切，再用Liaoran和筛选器把原始捕获变成可信的行动系统。",
-  "onboarding.loop.capture.title": "捕获",
-  "onboarding.loop.capture.body": "快速放下想法，避免它们变成脑内负担。",
-  "onboarding.loop.clarify.title": "澄清",
-  "onboarding.loop.clarify.body": "判断每一项是下一步行动、项目、参考资料，还是将来再说。",
-  "onboarding.loop.focus.title": "聚焦",
-  "onboarding.loop.focus.body": "通过今天、标签和筛选器，在正确时间看到正确承诺。",
-  "onboarding.loop.delegate.title": "委托",
-  "onboarding.loop.delegate.body": "当目标和上下文足够清晰后，把合适的工作交给智能体。",
+    "点任何一步直接跳过去。顺序不是死的——只有「捕获」永远在最前面，其余四步随着工作流持续循环。",
+  "onboarding.loop.capture.title": "1. 捕获",
+  "onboarding.loop.capture.body":
+    "把脑子腾空到收件箱。任何占用你注意力的事——先记下来，别先想怎么处理。",
+  "onboarding.loop.clarify.title": "2. 澄清",
+  "onboarding.loop.clarify.body":
+    "判断每一项到底是什么：下一步行动、项目、参考资料、将来再说，还是直接丢掉。Liaoran 可以替你过一遍。",
+  "onboarding.loop.organize.title": "3. 整理",
+  "onboarding.loop.organize.body":
+    "把澄清后的每一项放进对的桶：按上下文分类的下一步行动、项目、等待中、将来再说、参考资料。筛选器和标签就是这些桶。",
+  "onboarding.loop.focus.title": "4. 回顾",
+  "onboarding.loop.focus.body":
+    "信任来自定期复盘。每周：清空收件箱、扫每个列表、把变陈旧的项捞出来。Liaoran 可以陪你跑这一轮。",
+  "onboarding.loop.delegate.title": "5. 执行",
+  "onboarding.loop.delegate.body":
+    "挑下一件该做的事——按上下文、时间、精力、优先级。要么做掉，要么派给专家智能体。整个系统的意义就是让这一步没有摩擦。",
+
+  "onboarding.concepts.kicker": "GTD 词汇",
+  "onboarding.concepts.title": "弄懂这六个词，剩下的自然就通",
+  "onboarding.concepts.nextAction.title": "下一步行动 Next action",
+  "onboarding.concepts.nextAction.body":
+    "迈向结果的下一个具体、可见的物理动作。不是「规划旅行」——是「打开浏览器访问 flights.example.com」。",
+  "onboarding.concepts.project.title": "项目 Project",
+  "onboarding.concepts.project.body":
+    "任何需要超过一个动作才能完成的结果。「办护照续签」就是一个项目——里面藏着许多下一步行动。",
+  "onboarding.concepts.context.title": "上下文 Context",
+  "onboarding.concepts.context.body":
+    "你能在哪里、用什么去做：@电话、@家、@外出、@电脑。下一步行动只在它的上下文可用时才有用。",
+  "onboarding.concepts.someday.title": "将来再说 Someday / Maybe",
+  "onboarding.concepts.someday.body":
+    "也许会做但没承诺的事。从脑子里清出来，但不丢；定期回顾时看看哪些变真了。",
+  "onboarding.concepts.reference.title": "参考资料 Reference",
+  "onboarding.concepts.reference.body":
+    "需要保存但不需要行动的信息。笔记、决策、链接。归档好，别和行动列表混在一起。",
+  "onboarding.concepts.waiting.title": "等待中 Waiting for",
+  "onboarding.concepts.waiting.body":
+    "派给别人了、卡在对方回应上。记下来，免得遗忘，也方便适时提醒。",
 
   "review.title": "回顾",
   "review.subtitle":
