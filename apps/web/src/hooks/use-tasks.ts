@@ -166,35 +166,87 @@ export function useTask(taskId: string | null | undefined) {
   };
 }
 
-const useCaptureTaskInner = createOptimisticMutation<
-  { raw: string; id: string },
-  Task,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ raw, id }) => api.post<Task>("/tasks/capture", { id, raw }),
-  apply: (qc, { raw, id }) => {
-    const optimistic = makeOptimisticTask({ id, title: raw, status: "inbox" });
-    const snapshots = insertEntityInto<Task>(qc, {
-      predicate: taskCachePredicate(optimistic),
-      entity: optimistic,
-      position: "prepend",
-    });
-    return { snapshots };
+interface CaptureTaskInput {
+  raw: string;
+  id: string;
+}
+
+const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
+  onMutate: ({ raw, id }) => {
+    const now = new Date();
+    const optimistic: Task = {
+      id,
+      title: raw,
+      status: "inbox",
+      kind: "user",
+      description: null,
+      priority: null,
+      energyLevel: null,
+      isFocusedToday: false,
+      dueDate: null,
+      startDate: null,
+      reviewAt: null,
+      completedAt: null,
+      contexts: null,
+      recurrence: null,
+      attachments: null,
+      checklist: null,
+      projectId: null,
+      sectionId: null,
+      parentTaskId: null,
+      assigneeId: null,
+      clarifyLastRunId: null,
+      clarifyLastTouchedAt: null,
+      clarifyReviewedAt: null,
+      blockerReason: null,
+      blockedBy: null,
+      blocks: null,
+      orderNum: 0,
+      createdAt: now,
+      updatedAt: now,
+      labels: [],
+    };
+    tasksCollection.insert(optimistic);
   },
-  invalidateOnSettle: [["tasks"], ["tasks-query"]],
-  errorToast: "Couldn't capture task.",
+  mutationFn: async ({ raw, id }) => {
+    await api.post<Task>("/tasks/capture", { id, raw });
+    // Server may have parsed extra fields out of `raw` — refetch so
+    // the optimistic guess is replaced with the canonical row.
+    await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+    queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+  },
 });
 
 export function useCaptureTask() {
-  const inner = useCaptureTaskInner();
-  // Wrap so callers keep passing a string; we allocate the id and
-  // pass it into both the apply phase and the network call.
   return {
-    ...inner,
-    mutate: (raw: string, options?: Parameters<typeof inner.mutate>[1]) =>
-      inner.mutate({ raw, id: randomUUID() }, options),
-    mutateAsync: (raw: string, options?: Parameters<typeof inner.mutateAsync>[1]) =>
-      inner.mutateAsync({ raw, id: randomUUID() }, options),
+    mutate: (
+      raw: string,
+      options?: { onSuccess?: (task: Task) => void; onError?: (err: unknown) => void },
+    ) => {
+      const id = randomUUID();
+      const tx = captureTaskAction({ raw, id });
+      tx.isPersisted.promise
+        .then(() => {
+          const captured = tasksCollection.get(id);
+          if (captured && options?.onSuccess) options.onSuccess(captured);
+        })
+        .catch((err) => {
+          toast.error("Couldn't capture task.");
+          options?.onError?.(err);
+        });
+    },
+    mutateAsync: async (raw: string): Promise<Task> => {
+      const id = randomUUID();
+      const tx = captureTaskAction({ raw, id });
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't capture task.");
+        throw err;
+      }
+      return tasksCollection.get(id) as Task;
+    },
+    isPending: false,
   };
 }
 
