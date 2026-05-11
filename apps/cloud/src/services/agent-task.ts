@@ -550,18 +550,30 @@ export async function addAgentAsCardMember(
     .onConflictDoNothing();
 }
 
-/** Mark a task as in_progress if it's currently next/waiting. */
+/**
+ * Mark a task as in_progress when an agent picks it up. Skip if the
+ * task is already in_progress (no-op), reference (info-only — no
+ * action implied), or terminal (done / archived — already over).
+ * Every other status flips so the badge truthfully reflects "an
+ * agent is on this right now."
+ */
 export async function markCardInProgress(
   db: Db,
   taskId: string,
   currentStatus: string,
 ): Promise<void> {
-  if (currentStatus === "next" || currentStatus === "waiting") {
-    await db
-      .update(schema.tasks)
-      .set({ status: "in_progress", updatedAt: sqliteNow() })
-      .where(eq(schema.tasks.id, taskId));
+  if (
+    currentStatus === "in_progress" ||
+    currentStatus === "reference" ||
+    currentStatus === "done" ||
+    currentStatus === "archived"
+  ) {
+    return;
   }
+  await db
+    .update(schema.tasks)
+    .set({ status: "in_progress", updatedAt: sqliteNow() })
+    .where(eq(schema.tasks.id, taskId));
 }
 
 /**

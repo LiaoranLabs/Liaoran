@@ -272,9 +272,8 @@ export type QueueAgentTaskFailureReason =
   | "agent_not_found"
   | "agent_not_bot"
   | "assignee_mismatch"
-  | "task_not_ready"
+  | "task_terminal"
   | "task_not_discussable"
-  | "task_blocked"
   | "task_has_active_task"
   | "agent_has_active_task"
   | "work_task_has_execution_children";
@@ -741,20 +740,17 @@ export async function explainQueueAgentTaskForTask(
     );
   }
 
-  if (task.status !== "next" && task.status !== "waiting") {
+  // Dispatch is allowed on any non-terminal status. Previously this
+  // was gated on `next`/`waiting` only, which forced users to triage
+  // inbox tasks before they could hand them off — friction that
+  // doesn't match the rest of the no-setup direction. We also drop
+  // the blockedBy-deps gate: if the user explicitly clicks dispatch
+  // on a task with open dependencies, that's their call (the deps
+  // are visible in the task detail).
+  if (task.status === "done" || task.status === "archived") {
     return fail(
-      task.status === "blocked" ? "task_blocked" : "task_not_ready",
-      "Only next or waiting tasks can queue agent tasks.",
-    );
-  }
-
-  if (
-    task.status !== "waiting" &&
-    parseTaskRelationIds(task.blockedBy).length > 0
-  ) {
-    return fail(
-      "task_blocked",
-      "Tasks with blockedBy dependencies cannot queue agent tasks until dependencies clear.",
+      "task_terminal",
+      "Done or archived tasks cannot queue agent tasks.",
     );
   }
 

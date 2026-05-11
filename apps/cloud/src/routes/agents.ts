@@ -230,8 +230,8 @@ agentsRouter.delete("/:id", (c) =>
 //
 // POST /:agentId/run starts an `execution` run of the agent on a
 // specific task. The task must already be assigned to this agent and
-// in next/waiting status — see queueAgentTaskForTask for the full
-// validation set.
+// in any non-terminal status (anything but done/archived) — see
+// queueAgentTaskForTask for the full validation set.
 //
 // Workspace binding: if the task belongs to a project, the dispatch
 // snapshots `task.projectId` into `meta.currentWorkspaceProjectId` so
