@@ -91,3 +91,25 @@ describe("labelsCollection onInsert handler", () => {
     );
   });
 });
+
+describe("labelsCollection onDelete handler", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset();
+    vi.mocked(api.delete).mockReset();
+  });
+
+  it("calls api.delete('/labels/:name') when delete() is called", async () => {
+    const initial = label({ name: "doomed" });
+    vi.mocked(api.get).mockResolvedValue([initial]);
+    vi.mocked(api.delete).mockResolvedValue(undefined);
+
+    const qc = new QueryClient();
+    const collection = createLabelsCollection(qc);
+    await collection.utils.refetch();
+
+    const tx = collection.delete("doomed");
+    await tx.isPersisted.promise;
+
+    expect(api.delete).toHaveBeenCalledWith("/labels/doomed");
+  });
+});

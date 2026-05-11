@@ -38,6 +38,16 @@ export function createLabelsCollection(queryClient: QueryClient) {
         queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
+      onDelete: async ({ transaction }) => {
+        for (const m of transaction.mutations) {
+          await api.delete(`/labels/${encodeURIComponent(m.original.name)}`);
+        }
+        // Deleting a label removes it from any tasks tagged with it.
+        // Refresh tasks-collection so views update.
+        queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+        queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
+        queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+      },
     }),
   );
   collection.startSyncImmediate();

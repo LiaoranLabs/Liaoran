@@ -175,19 +175,36 @@ export function useCreateLabel() {
   };
 }
 
+interface DeleteLabelVars {
+  name: string;
+  projectId: string | null;
+}
+
 export function useDeleteLabel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ name }: { name: string; projectId: string | null }) =>
-      api.delete(labelPath(name)),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["labels"] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["task-labels"] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
+  return {
+    mutate: (
+      vars: DeleteLabelVars,
+      options?: { onSuccess?: () => void; onError?: (err: unknown) => void },
+    ) => {
+      const tx = labelsCollection.delete(vars.name);
+      tx.isPersisted.promise
+        .then(() => options?.onSuccess?.())
+        .catch((err) => {
+          toast.error("Couldn't delete label.");
+          options?.onError?.(err);
+        });
     },
-  });
+    mutateAsync: async (vars: DeleteLabelVars) => {
+      const tx = labelsCollection.delete(vars.name);
+      try {
+        await tx.isPersisted.promise;
+      } catch (err) {
+        toast.error("Couldn't delete label.");
+        throw err;
+      }
+    },
+    isPending: false,
+  };
 }
 
 export function useRenameLabel() {
