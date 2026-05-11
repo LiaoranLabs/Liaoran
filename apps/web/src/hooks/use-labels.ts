@@ -1,6 +1,12 @@
 import type { Label, LabelKind, Task } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import {
+  addToEntityArrayField,
+  removeFromEntityArrayField,
+  type Snapshot,
+} from "@/lib/cache-deltas";
+import { createOptimisticMutation } from "@/lib/optimistic-mutation";
 
 function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
   const params = new URLSearchParams();
@@ -122,50 +128,60 @@ export function useRenameLabel() {
   });
 }
 
-export function useAddTaskLabel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      labelName,
-      taskId,
-    }: {
-      labelName: string;
-      taskId: string;
-      kind?: LabelKind;
-    }) =>
-      api.post(`${labelPath(labelName)}/tasks/${taskId}`, {}),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      // Both label and context kinds change fields embedded in the task
-      // row (task.labels for "label", task.contexts for "context"), so
-      // the main task list must refresh either way.
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-    },
-  });
-}
+export const useAddTaskLabel = createOptimisticMutation<
+  { labelName: string; taskId: string; kind?: LabelKind },
+  unknown,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: ({ labelName, taskId }) =>
+    api.post(`${labelPath(labelName)}/tasks/${taskId}`, {}),
+  apply: (qc, { taskId, labelName }) => {
+    const snapshots = addToEntityArrayField<Task, { name: string }>(qc, {
+      listPredicate: (key) =>
+        key[0] === "tasks" && typeof key[1] !== "string",
+      detailKey: ["tasks", taskId],
+      id: taskId,
+      field: "labels",
+      item: { name: labelName },
+      matchItem: (a, b) => a.name === b.name,
+    });
+    return { snapshots };
+  },
+  invalidateOnSettle: [
+    ["task-labels"],
+    ["labels-with-counts"],
+    ["tasks"],
+    ["tasks-query"],
+  ],
+  errorToast: "Couldn't add label.",
+});
 
-export function useRemoveTaskLabel() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      labelName,
-      taskId,
-    }: {
-      labelName: string;
-      taskId: string;
-      kind?: LabelKind;
-    }) =>
-      api.delete(`${labelPath(labelName)}/tasks/${taskId}`),
-    onSuccess: (_data, vars) => {
-      qc.invalidateQueries({ queryKey: ["task-labels", vars.taskId] });
-      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-    },
-  });
-}
+export const useRemoveTaskLabel = createOptimisticMutation<
+  { labelName: string; taskId: string; kind?: LabelKind },
+  unknown,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: ({ labelName, taskId }) =>
+    api.delete(`${labelPath(labelName)}/tasks/${taskId}`),
+  apply: (qc, { taskId, labelName }) => {
+    const snapshots = removeFromEntityArrayField<Task, { name: string }>(qc, {
+      listPredicate: (key) =>
+        key[0] === "tasks" && typeof key[1] !== "string",
+      detailKey: ["tasks", taskId],
+      id: taskId,
+      field: "labels",
+      matchItem: (item) => item.name === labelName,
+    });
+    return { snapshots };
+  },
+  invalidateOnSettle: [
+    ["task-labels"],
+    ["labels-with-counts"],
+    ["tasks"],
+    ["tasks-query"],
+  ],
+  errorToast: "Couldn't remove label.",
+});
 
 const LABEL_COLOR_CLASSES: Record<string, string> = {
   red: "bg-red-500/15 text-red-400 border-red-500/30",
