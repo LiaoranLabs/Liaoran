@@ -1,13 +1,26 @@
+import { useState } from "react";
 import type { Section } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveQuery } from "@tanstack/react-db";
+import { eq } from "@tanstack/db";
+import { toast } from "sonner";
 import { api } from "@/api/client";
+import { sectionsCollection } from "@/collections/sections";
 
 export function useSections(projectId: string | null | undefined) {
-  return useQuery({
-    queryKey: ["sections", { projectId }],
-    queryFn: () => api.get<Section[]>(`/sections?projectId=${projectId}`),
-    enabled: !!projectId,
-  });
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ sections: sectionsCollection })
+        .where(({ sections }) => eq(sections.projectId, projectId ?? "__none__")),
+    [projectId],
+  );
+
+  return {
+    data: (projectId ? live.data : undefined) as Section[] | undefined,
+    isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
 export function useCreateSection() {
