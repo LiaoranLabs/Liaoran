@@ -1,7 +1,7 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
-import { insertEntityInto, type Snapshot } from "@/lib/cache-deltas";
+import { insertEntityInto, patchEntityIn, type Snapshot } from "@/lib/cache-deltas";
 import { createOptimisticMutation } from "@/lib/optimistic-mutation";
 
 // Reusable builder for an optimistic Task row. The id is the same
@@ -358,68 +358,52 @@ export function useClarifyHistoryForTask(taskId: string | null | undefined) {
   });
 }
 
-export function useUpdateTask() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ taskId, ...body }: { taskId: string } & Partial<Task>) =>
-      api.patch<Task>(`/tasks/${taskId}`, body),
-    // Optimistically patch every cached copy of this task — both the
-    // ["tasks", taskId] detail query and any list queries — so the UI
-    // (status pill, detail dialog) reflects the change instantly instead
-    // of waiting on the round trip + invalidation.
-    //
-    // The cache writes run BEFORE awaiting cancelQueries: callers commonly
-    // open the detail dialog right after mutate() returns, so React renders
-    // the dialog before any awaited microtask resumes — patching first keeps
-    // the dialog from flashing stale data.
-    onMutate: async (variables) => {
-      const { taskId, ...patch } = variables;
-      const prevDetail = qc.getQueryData<Task>(["tasks", taskId]);
-      const prevLists = qc.getQueriesData<Task[]>({ queryKey: ["tasks"] });
-      const prevTaskQueries = qc.getQueriesData<TaskQueryResult>({
-        queryKey: ["tasks-query"],
+export const useUpdateTask = createOptimisticMutation<
+  { taskId: string } & Partial<Task>,
+  Task,
+  { snapshots: Snapshot[] }
+>({
+  mutationFn: ({ taskId, ...body }) =>
+    api.patch<Task>(`/tasks/${taskId}`, body),
+  apply: (qc, { taskId, ...patch }) => {
+    const snapshots = patchEntityIn<Task>(qc, {
+      listPredicate: (key) =>
+        key[0] === "tasks" && typeof key[1] !== "string",
+      detailKey: ["tasks", taskId],
+      id: taskId,
+      patch: patch as Partial<Task>,
+    });
+    // tasks-query has a different shape (`{ tasks, total, facets }`)
+    // — patch each cached query inline. Snapshot the whole result for
+    // cheap restore.
+    const queried = qc.getQueriesData<TaskQueryResult>({
+      queryKey: ["tasks-query"],
+    });
+    for (const [key, value] of queried) {
+      if (!value?.tasks?.some((t) => t.id === taskId)) continue;
+      snapshots.push([key, value]);
+      qc.setQueryData(key, {
+        ...value,
+        tasks: value.tasks.map((t) =>
+          t.id === taskId ? { ...t, ...patch } : t,
+        ),
       });
-      if (prevDetail) {
-        qc.setQueryData<Task>(["tasks", taskId], { ...prevDetail, ...patch });
-      }
-      qc.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (old) => {
-        if (!Array.isArray(old)) return old;
-        return old.map((t) => (t?.id === taskId ? { ...t, ...patch } : t));
-      });
-      qc.setQueriesData<TaskQueryResult>({ queryKey: ["tasks-query"] }, (old) => {
-        if (!old) return old;
-        return {
-          ...old,
-          tasks: old.tasks.map((t) => (t?.id === taskId ? { ...t, ...patch } : t)),
-        };
-      });
-      await qc.cancelQueries({ queryKey: ["tasks"] });
-      await qc.cancelQueries({ queryKey: ["tasks-query"] });
-      return { prevDetail, prevLists, prevTaskQueries };
-    },
-    onError: (_err, variables, ctx) => {
-      if (!ctx) return;
-      if (ctx.prevDetail) {
-        qc.setQueryData(["tasks", variables.taskId], ctx.prevDetail);
-      }
-      for (const [key, data] of ctx.prevLists) {
-        qc.setQueryData(key, data);
-      }
-      for (const [key, data] of ctx.prevTaskQueries) {
-        qc.setQueryData(key, data);
-      }
-    },
-    onSettled: (_data, _err, variables) => {
-      qc.invalidateQueries({ queryKey: ["tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      if ("contexts" in variables) {
-        qc.invalidateQueries({ queryKey: ["labels"] });
-        qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
-        qc.invalidateQueries({ queryKey: ["task-labels", variables.taskId] });
-      }
-    },
-  });
-}
+    }
+    return { snapshots };
+  },
+  // When the patch includes `contexts`, labels are affected — invalidate
+  // the relevant label caches on success (same effect as the bespoke
+  // onSettled guard, but runs only on the success path where we have input).
+  confirm: (qc, _output, { taskId, ...patch }) => {
+    if ("contexts" in patch) {
+      qc.invalidateQueries({ queryKey: ["labels"] });
+      qc.invalidateQueries({ queryKey: ["labels-with-counts"] });
+      qc.invalidateQueries({ queryKey: ["task-labels", taskId] });
+    }
+  },
+  invalidateOnSettle: [["tasks"], ["tasks-query"]],
+  errorToast: "Couldn't update task.",
+});
 
 export interface DeleteTaskResult {
   ok: true;
