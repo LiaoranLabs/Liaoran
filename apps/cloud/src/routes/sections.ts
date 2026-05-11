@@ -9,8 +9,9 @@ export const sectionsRouter = new Hono<{ Bindings: RouteEnv }>();
 sectionsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const projectId = c.req.query("projectId");
-    if (!projectId) return c.json({ error: "projectId required" }, 400);
-    const rows = await sectionService.listSectionsForProject(db, projectId);
+    const rows = projectId
+      ? await sectionService.listSectionsForProject(db, projectId)
+      : await sectionService.listAllSectionsForUser(db);
     return c.json(rows);
   }),
 );

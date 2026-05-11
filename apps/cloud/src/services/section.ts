@@ -53,6 +53,14 @@ export async function listSectionsForProject(db: Db, projectId: string) {
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
 }
 
+export async function listAllSectionsForUser(db: Db) {
+  return db
+    .select()
+    .from(schema.sections)
+    .where(isNull(schema.sections.deletedAt))
+    .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
+}
+
 export async function getSection(db: Db, id: string) {
   const [row] = await db
     .select()
