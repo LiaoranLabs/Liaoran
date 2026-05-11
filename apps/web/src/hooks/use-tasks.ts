@@ -102,6 +102,37 @@ export function useCaptureTask() {
   });
 }
 
+// Subset of the server's `CreateTaskInput` that the quick-add dialog
+// actually wires up. Keep this in lockstep with
+// packages/shared/src/schemas/index.ts → CreateTaskInput.
+export interface CreateTaskBody {
+  title: string;
+  status?: TaskStatus;
+  description?: string | null;
+  priority?: "low" | "medium" | "high" | "urgent" | null;
+  dueDate?: string | null;
+  startDate?: string | null;
+  projectId?: string | null;
+  /**
+   * GTD contexts (`@phone`, `@home`, …). The server normalizes —
+   * stripping/re-adding the leading `@` — so callers may pass either
+   * form. Persisted both as JSON on the task row and as `kind="context"`
+   * label rows in the join table.
+   */
+  contexts?: string[];
+}
+
+export function useCreateTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateTaskBody) => api.post<Task>("/tasks", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["tasks-query"] });
+    },
+  });
+}
+
 export interface ProcessInboxResult {
   agentTaskId: string;
   liaoranId: string;

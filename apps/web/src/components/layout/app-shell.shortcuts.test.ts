@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldTriggerInboxShortcut } from "./app-shell.shortcuts";
+import {
+  shouldTriggerInboxShortcut,
+  shouldTriggerQuickAddShortcut,
+} from "./app-shell.shortcuts";
 
 function keydown(init: KeyboardEventInit, target?: HTMLElement) {
   const event = new KeyboardEvent("keydown", {
@@ -37,5 +40,44 @@ describe("shouldTriggerInboxShortcut", () => {
     expect(shouldTriggerInboxShortcut(keydown({}, input))).toBe(false);
     expect(shouldTriggerInboxShortcut(keydown({}, textarea))).toBe(false);
     expect(shouldTriggerInboxShortcut(keydown({}, editor))).toBe(false);
+  });
+});
+
+describe("shouldTriggerQuickAddShortcut", () => {
+  it("accepts Ctrl+G and Cmd+G without extra modifiers", () => {
+    expect(
+      shouldTriggerQuickAddShortcut(keydown({ key: "g", ctrlKey: true })),
+    ).toBe(true);
+    expect(
+      shouldTriggerQuickAddShortcut(
+        keydown({ key: "g", ctrlKey: false, metaKey: true }),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores other keys and modified shortcuts", () => {
+    expect(
+      shouldTriggerQuickAddShortcut(keydown({ key: "i", ctrlKey: true })),
+    ).toBe(false);
+    expect(
+      shouldTriggerQuickAddShortcut(
+        keydown({ key: "g", ctrlKey: true, altKey: true }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldTriggerQuickAddShortcut(
+        keydown({ key: "g", ctrlKey: true, shiftKey: true }),
+      ),
+    ).toBe(false);
+  });
+
+  it("ignores shortcuts from text entry targets", () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    expect(
+      shouldTriggerQuickAddShortcut(
+        keydown({ key: "g", ctrlKey: true }, input),
+      ),
+    ).toBe(false);
   });
 });

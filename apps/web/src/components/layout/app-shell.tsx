@@ -6,12 +6,17 @@ import { Toaster } from "@/components/ui/sonner";
 import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useUiStore } from "@/stores/ui";
 import { Header } from "./header";
-import { shouldTriggerInboxShortcut } from "./app-shell.shortcuts";
+import {
+  shouldTriggerInboxShortcut,
+  shouldTriggerQuickAddShortcut,
+} from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
 
 export function AppShell() {
   const navigate = useNavigate();
+  const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   useWsConnection();
 
   useI18n();
@@ -21,6 +26,12 @@ export function AppShell() {
       if (shouldTriggerInboxShortcut(event)) {
         event.preventDefault();
         navigate("/inbox");
+        return;
+      }
+      if (shouldTriggerQuickAddShortcut(event)) {
+        event.preventDefault();
+        openQuickAdd();
+        return;
       }
     }
 
@@ -34,7 +45,7 @@ export function AppShell() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("liaoran:open-settings", openSettings);
     };
-  }, [navigate]);
+  }, [navigate, openQuickAdd]);
 
   return (
     <TooltipProvider>

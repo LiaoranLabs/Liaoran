@@ -175,16 +175,24 @@ function CaptureHero() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
+      <form
+        onSubmit={handleSubmit}
+        className="mt-4 flex w-full items-center gap-2 rounded-xl border border-primary/40 bg-background p-2 shadow-sm focus-within:border-primary/70"
+      >
         <Input
           autoFocus
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("onboarding.capture.placeholder")}
           disabled={capture.isPending}
-          className="flex-1"
+          className="h-12 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
         />
-        <Button type="submit" disabled={capture.isPending || !text.trim()}>
+        <Button
+          type="submit"
+          size="lg"
+          className="h-12 gap-2 px-6"
+          disabled={capture.isPending || !text.trim()}
+        >
           {capture.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (

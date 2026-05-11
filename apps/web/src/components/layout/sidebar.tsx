@@ -28,6 +28,7 @@ import {
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { ProjectFileTree } from "@/components/projects/project-file-tree";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
+import { TaskCreateDialog } from "@/components/task-create-dialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -248,6 +249,7 @@ export function Sidebar() {
   const { t } = useI18n();
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
+  const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const { data: projects = [] } = useProjects();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
@@ -381,6 +383,17 @@ export function Sidebar() {
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-2">
           <nav className="mb-3">
+            <button
+              type="button"
+              onClick={openQuickAdd}
+              className="mb-2 flex w-full items-center gap-2 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm font-medium text-primary shadow-sm transition-colors hover:border-primary/50 hover:bg-primary/15"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="flex-1 text-left">{t("quickAdd.button")}</span>
+              <kbd className="rounded border border-primary/30 px-1.5 py-0.5 text-xs text-primary/80">
+                ctrl+g
+              </kbd>
+            </button>
             <button
               type="button"
               onClick={openCommand}
@@ -558,6 +571,7 @@ export function Sidebar() {
         onOpenChange={setCreateAgentOpen}
         mode="create"
       />
+      <TaskCreateDialog />
     </aside>
   );
 }

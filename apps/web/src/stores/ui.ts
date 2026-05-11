@@ -14,6 +14,9 @@ type UiState = {
   commandOpen: boolean;
   openCommand: () => void;
   closeCommand: () => void;
+  quickAddOpen: boolean;
+  openQuickAdd: () => void;
+  closeQuickAdd: () => void;
   locale: Locale;
   setLocale: (locale: Locale) => void;
 };
@@ -37,6 +40,9 @@ export const useUiStore = create<UiState>()(
       commandOpen: false,
       openCommand: () => set({ commandOpen: true }),
       closeCommand: () => set({ commandOpen: false }),
+      quickAddOpen: false,
+      openQuickAdd: () => set({ quickAddOpen: true }),
+      closeQuickAdd: () => set({ quickAddOpen: false }),
       locale: getInitialLocale(),
       setLocale: (locale) => set({ locale }),
     }),
