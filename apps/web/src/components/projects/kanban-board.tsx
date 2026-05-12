@@ -12,7 +12,6 @@ import {
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
@@ -44,7 +43,6 @@ export interface KanbanBoardProps {
 
 export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
   const { t } = useI18n();
-  const queryClient = useQueryClient();
   const { data: sections = [] } = useSections(projectId);
   const updateTask = useUpdateTask();
   const updateSection = useUpdateSection();
@@ -53,26 +51,28 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
-  // Cache key must match the parent's useTasks() call. ProjectDetailPage
-  // fetches with { projectId, includeArchived: true } so the toolbar's Status
-  // filter can opt archived tasks in client-side. DnD optimistic updates
-  // write to this same key.
-  const taskQueryKey = ["tasks", { projectId, includeArchived: true }];
-  const sectionQueryKey = ["sections", { projectId }];
+  // Local drag preview state — overrides the live tasks/sections arrays
+  // during a drag so unmoved items shift visually as the user drags
+  // over different positions. Cleared on dragEnd / cancel. Used to live
+  // in the TanStack Query cache before the TanStack DB migration; the
+  // live-query cache isn't safe to mutate from the outside, so we keep
+  // a per-component override instead.
+  const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
+  const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
+
+  const effectiveTasks = taskPreview ?? tasks;
+  const effectiveSections = sectionPreview ?? sections;
 
   const columns = useMemo<KanbanColumnData[]>(() => {
-    // Server returns sections ordered by orderNum, then createdAt. Trust
-    // that order so dragOver's arrayMove drives the optimistic visual.
-    const sortedSections = sections;
+    // effectiveSections is in the user's intended visual order during
+    // drag (sectionPreview), otherwise the live-query-sorted order.
+    const sortedSections = effectiveSections;
     const tasksBySection = new Map<string | null, Task[]>();
-    for (const task of tasks) {
+    for (const task of effectiveTasks) {
       const key = task.sectionId ?? null;
       if (!tasksBySection.has(key)) tasksBySection.set(key, []);
       tasksBySection.get(key)!.push(task);
     }
-    // No client-side sort: server returns tasks ordered by orderNum, and
-    // dragOver mutates the cache array order to drive the optimistic
-    // visual reorder. Sorting again would override that.
     return [
       {
         id: UNSORTED_COLUMN_ID,
@@ -87,7 +87,7 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
         tasks: tasksBySection.get(section.id) ?? [],
       })),
     ];
-  }, [sections, tasks, t]);
+  }, [effectiveSections, effectiveTasks, t]);
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
@@ -125,60 +125,51 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
       | { type: string; section?: Section | null }
       | undefined;
 
-    // Section reorder — arrayMove on the cache array. Don't re-stripe
-    // orderNum here; dragEnd computes a single getPositionBetween value
-    // for the moved section so server orderNums stay collision-free.
+    // Section reorder — arrayMove on the preview array. dragEnd reads
+    // the resulting order to compute a single getPositionBetween value
+    // for the moved section.
     if (sd?.type === "section" && sd.section) {
       if (td?.type !== "section" || !td.section) return;
       if (sd.section.id === td.section.id) return;
-      queryClient.setQueryData<Section[]>(sectionQueryKey, (old) => {
-        if (!old) return old;
-        const sourceIdx = old.findIndex((s) => s.id === sd.section!.id);
-        const targetIdx = old.findIndex((s) => s.id === td.section!.id);
-        if (sourceIdx === -1 || targetIdx === -1) return old;
-        return arrayMove(old, sourceIdx, targetIdx);
-      });
+      const base = sectionPreview ?? sections;
+      const sourceIdx = base.findIndex((s) => s.id === sd.section!.id);
+      const targetIdx = base.findIndex((s) => s.id === td.section!.id);
+      if (sourceIdx === -1 || targetIdx === -1) return;
+      setSectionPreview(arrayMove(base, sourceIdx, targetIdx));
       return;
     }
 
-    // Task move — build per-column groups (preserving cache array order),
-    // run move() from @dnd-kit/helpers, flatten back. Don't touch orderNum
-    // — dragEnd computes a single getPositionBetween value for the moved
-    // task so unmoved tasks keep their server orderNum and we don't get
-    // ties.
+    // Task move — build per-column groups, run move() from @dnd-kit/helpers,
+    // flatten back. Don't touch orderNum — dragEnd computes a single
+    // getPositionBetween value for the moved task.
     if (sd?.type !== "task" || !sd.task) return;
     const sourceTaskId = sd.task.id;
+    const base = taskPreview ?? tasks;
 
-    queryClient.setQueryData<Task[]>(taskQueryKey, (old) => {
-      if (!old) return old;
-      const groups: Record<string, Task[]> = {};
-      for (const col of columns) groups[col.id] = [];
-      for (const task of old) {
-        const colId = columnIdForSection(task.sectionId ?? null);
-        if (!groups[colId]) groups[colId] = [];
-        groups[colId].push(task);
-      }
-      // No per-column sort: cache array order reflects server orderNum
-      // order (server orders by orderNum, then createdAt).
-      const after = move(groups, event) as Record<string, Task[]>;
+    const groups: Record<string, Task[]> = {};
+    for (const col of columns) groups[col.id] = [];
+    for (const task of base) {
+      const colId = columnIdForSection(task.sectionId ?? null);
+      if (!groups[colId]) groups[colId] = [];
+      groups[colId].push(task);
+    }
+    const after = move(groups, event) as Record<string, Task[]>;
 
-      const flat: Task[] = [];
-      for (const col of columns) {
-        const sectionId = col.section?.id ?? null;
-        const arr = after[col.id] ?? [];
-        for (const task of arr) {
-          // Only patch sectionId on the moved task; leave orderNum alone.
-          flat.push(
-            task.id === sourceTaskId ? { ...task, sectionId } : task,
-          );
-        }
+    const flat: Task[] = [];
+    for (const col of columns) {
+      const sectionId = col.section?.id ?? null;
+      const arr = after[col.id] ?? [];
+      for (const task of arr) {
+        flat.push(
+          task.id === sourceTaskId ? { ...task, sectionId } : task,
+        );
       }
-      const visible = new Set(flat.map((t) => t.id));
-      for (const task of old) {
-        if (!visible.has(task.id)) flat.push(task);
-      }
-      return flat;
-    });
+    }
+    const visible = new Set(flat.map((t) => t.id));
+    for (const task of base) {
+      if (!visible.has(task.id)) flat.push(task);
+    }
+    setTaskPreview(flat);
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -186,41 +177,38 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
     dragOriginRef.current = null;
 
     if (event.canceled || !origin) {
-      // Roll back any optimistic state by refetching.
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["sections", { projectId }] });
+      // Discard the preview; live data takes over again.
+      setTaskPreview(null);
+      setSectionPreview(null);
       return;
     }
 
     if (origin.type === "task") {
-      const cached = queryClient.getQueryData<Task[]>(taskQueryKey);
-      const next = cached?.find((x) => x.id === origin.taskId);
-      if (!next) return;
+      const preview = taskPreview ?? tasks;
+      const next = preview.find((x) => x.id === origin.taskId);
+      if (!next) {
+        setTaskPreview(null);
+        return;
+      }
       const newSectionId = next.sectionId ?? null;
       const newColId = columnIdForSection(newSectionId);
-      // Cache array preserves the dragOver-mutated order; find the source's
-      // index in its destination column and compute getPositionBetween
-      // against its actual neighbors (server orderNums, untouched).
-      const colTasks = (cached ?? []).filter(
+      const colTasks = preview.filter(
         (t) => columnIdForSection(t.sectionId ?? null) === newColId,
       );
       const newIndex = colTasks.findIndex((t) => t.id === origin.taskId);
-      if (newIndex === -1) return;
       const sameSection = newSectionId === origin.sectionId;
       const sameIndex = newIndex === origin.index;
-      if (sameSection && sameIndex) return;
+      if (newIndex === -1 || (sameSection && sameIndex)) {
+        setTaskPreview(null);
+        return;
+      }
       const before = colTasks[newIndex - 1]?.orderNum ?? null;
       const after = colTasks[newIndex + 1]?.orderNum ?? null;
       const newOrderNum = getPositionBetween(before, after);
-      // Persist the resolved order to the cache so the visible position
-      // survives the post-mutation refetch.
-      queryClient.setQueryData<Task[]>(taskQueryKey, (old) =>
-        old?.map((t) =>
-          t.id === origin.taskId
-            ? { ...t, sectionId: newSectionId, orderNum: newOrderNum }
-            : t,
-        ),
-      );
+      // Clear the preview — useUpdateTask's collection.update applies the
+      // change optimistically to tasksCollection, so the live query
+      // re-renders the moved task in its new position immediately.
+      setTaskPreview(null);
       updateTask.mutate({
         taskId: origin.taskId,
         sectionId: newSectionId,
@@ -230,19 +218,16 @@ export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
     }
 
     if (origin.type === "section") {
-      const cached = queryClient.getQueryData<Section[]>(sectionQueryKey);
-      if (!cached) return;
-      // dragOver mutated the cache array; trust the array order.
-      const idx = cached.findIndex((s) => s.id === origin.sectionId);
-      if (idx === -1 || idx === origin.index) return;
-      const before = cached[idx - 1]?.orderNum ?? null;
-      const after = cached[idx + 1]?.orderNum ?? null;
+      const preview = sectionPreview ?? sections;
+      const idx = preview.findIndex((s) => s.id === origin.sectionId);
+      if (idx === -1 || idx === origin.index) {
+        setSectionPreview(null);
+        return;
+      }
+      const before = preview[idx - 1]?.orderNum ?? null;
+      const after = preview[idx + 1]?.orderNum ?? null;
       const newOrder = getPositionBetween(before, after);
-      queryClient.setQueryData<Section[]>(sectionQueryKey, (old) =>
-        old?.map((s) =>
-          s.id === origin.sectionId ? { ...s, orderNum: newOrder } : s,
-        ),
-      );
+      setSectionPreview(null);
       updateSection.mutate({
         sectionId: origin.sectionId,
         projectId,
