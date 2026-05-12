@@ -120,6 +120,7 @@ function buildOptimisticTask(
     startDate?: Date | null;
     contexts?: string[] | null;
     projectId?: string | null;
+    sectionId?: string | null;
   },
 ): Task {
   const now = new Date();
@@ -141,7 +142,7 @@ function buildOptimisticTask(
     attachments: null,
     checklist: null,
     projectId: overrides.projectId ?? null,
-    sectionId: null,
+    sectionId: overrides.sectionId ?? null,
     parentTaskId: null,
     assigneeId: null,
     clarifyLastRunId: null,
@@ -199,6 +200,7 @@ export interface CreateTaskBody {
   dueDate?: string | null;
   startDate?: string | null;
   projectId?: string | null;
+  sectionId?: string | null;
   /**
    * GTD contexts (`@phone`, `@home`, …). The server normalizes —
    * stripping/re-adding the leading `@` — so callers may pass either
@@ -221,6 +223,7 @@ export const useCreateTask = () =>
           startDate: body.startDate ? new Date(body.startDate) : null,
           contexts: body.contexts,
           projectId: body.projectId,
+          sectionId: body.sectionId,
         }),
       ),
     // id was generated inside `run` — read it back via the transaction.

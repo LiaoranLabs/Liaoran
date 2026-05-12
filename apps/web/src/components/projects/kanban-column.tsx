@@ -6,7 +6,7 @@ import { ArchiveRestore, GripVertical, Pencil, Plus, Trash2 } from "lucide-react
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
+import { useCreateTask } from "@/hooks/use-tasks";
 import {
   useArchiveSection,
   useUnarchiveSection,
@@ -66,8 +66,7 @@ export function KanbanColumn({
     data: { type: "column", column },
   });
 
-  const capture = useCaptureTask();
-  const updateTask = useUpdateTask();
+  const createTask = useCreateTask();
   const archiveSection = useArchiveSection();
   const unarchiveSection = useUnarchiveSection();
   const isArchived = !!column.section?.archivedAt;
@@ -79,12 +78,15 @@ export function KanbanColumn({
       setAdding(false);
       return;
     }
-    const task = await capture.mutateAsync(trimmed);
-    await updateTask.mutateAsync({
-      taskId: task.id,
+    // Single optimistic insert: lands directly in this section as
+    // status="next" with no intermediate "inbox" flash. Was previously
+    // a capture+update chain that briefly showed the task in inbox
+    // before the second mutation moved it.
+    await createTask.mutateAsync({
+      title: trimmed,
+      status: "next",
       projectId,
       sectionId: column.section?.id ?? null,
-      status: "next",
     });
     setDraft("");
     setAdding(false);
@@ -298,7 +300,7 @@ export function KanbanColumn({
               <Button
                 size="sm"
                 onClick={commitNewTask}
-                disabled={!draft.trim() || capture.isPending}
+                disabled={!draft.trim() || createTask.isPending}
               >
                 {t("kanban.addTask")}
               </Button>

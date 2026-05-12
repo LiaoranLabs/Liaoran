@@ -28,8 +28,7 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useCaptureTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateTask: () => ({ mutateAsync: vi.fn(), mutate: vi.fn() }),
+  useCreateTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
