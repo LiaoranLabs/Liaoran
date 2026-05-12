@@ -202,6 +202,19 @@ export async function getProjectPmAgent(db: Db, projectId: string) {
   return pmAgentId ? { pmAgentId } : null;
 }
 
+export async function getComment(db: Db, commentId: string) {
+  const [comment] = await db
+    .select()
+    .from(schema.comments)
+    .where(eq(schema.comments.id, commentId));
+  return comment ?? null;
+}
+
+// Author-scoped lookup. Only used by createComment's idempotent-retry
+// path, where the userId in the request is the trusted author of the
+// original insert. Route handlers should use getComment — every row in
+// the per-user DB belongs to this user (themselves or one of their
+// agents), so an id-only lookup is sufficient for authorization.
 export async function getCommentByAuthor(
   db: Db,
   commentId: string,

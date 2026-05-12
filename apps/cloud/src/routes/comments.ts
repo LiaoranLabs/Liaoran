@@ -87,20 +87,19 @@ commentsRouter.post(
     }),
 );
 
-// Update comment (author only).
+// Update / delete: per-user DB scoping is the authorization. Any
+// comment in this DB belongs to this user (themselves or one of
+// their agents), so an id-only lookup is sufficient — author-id
+// scoping would 404 on agent-authored comments.
 commentsRouter.patch(
   "/:commentId",
   zValidator("json", UpdateCommentInput),
   (c) =>
-    withAuthedUserDb(c, async (user, db) => {
+    withAuthedUserDb(c, async (_user, db) => {
       const commentId = c.req.param("commentId");
       const input = c.req.valid("json");
 
-      const comment = await commentService.getCommentByAuthor(
-        db,
-        commentId,
-        user.id,
-      );
+      const comment = await commentService.getComment(db, commentId);
       if (!comment) return c.json({ error: "Not found" }, 404);
 
       const updated = await commentService.updateComment(db, commentId, input);
@@ -108,16 +107,11 @@ commentsRouter.patch(
     }),
 );
 
-// Delete comment (author only).
 commentsRouter.delete("/:commentId", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const commentId = c.req.param("commentId");
 
-    const comment = await commentService.getCommentByAuthor(
-      db,
-      commentId,
-      user.id,
-    );
+    const comment = await commentService.getComment(db, commentId);
     if (!comment) return c.json({ error: "Not found" }, 404);
 
     await commentService.deleteComment(db, commentId);
