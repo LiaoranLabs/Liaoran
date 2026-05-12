@@ -55,7 +55,12 @@ export default function ProjectDetailPage() {
   // so the viewer below can render it inline (and so back / forward
   // and deep-links work). null when no file is open.
   const filePath = searchParams.get("file");
-  const { data: sectionDefs = [] } = useSections(projectId ?? null);
+  // Include archived sections in the local lookup so the section chip
+  // can still resolve a title when the user deep-links to one (and so
+  // the kanban can render them when the Archived status filter is on).
+  const { data: sectionDefs = [] } = useSections(projectId ?? null, {
+    includeArchived: true,
+  });
   const sectionTitle =
     sectionFilter === "unsorted"
       ? t("kanban.unsorted")
@@ -265,7 +270,11 @@ export default function ProjectDetailPage() {
             }}
           />
         ) : view === "kanban" ? (
-          <KanbanBoard projectId={projectId} tasks={sectionFilteredTasks} />
+          <KanbanBoard
+            projectId={projectId}
+            tasks={sectionFilteredTasks}
+            includeArchivedSections={filters.user.statuses.includes("archived")}
+          />
         ) : (
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">

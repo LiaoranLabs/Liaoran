@@ -93,13 +93,13 @@ describe("sectionsCollection onUpdate handler", () => {
 describe("sectionsCollection onDelete handler", () => {
   beforeEach(() => {
     vi.mocked(api.get).mockReset();
-    vi.mocked(api.delete).mockReset();
+    vi.mocked(api.post).mockReset();
   });
 
-  it("calls api.delete('/sections/:id') when delete() is called", async () => {
+  it("posts to /sections/:id/archive when delete() is called", async () => {
     const initial = section({ id: "s1" });
     vi.mocked(api.get).mockResolvedValue([initial]);
-    vi.mocked(api.delete).mockResolvedValue(undefined);
+    vi.mocked(api.post).mockResolvedValue(undefined);
 
     const qc = new QueryClient();
     const collection = createSectionsCollection(qc);
@@ -108,6 +108,6 @@ describe("sectionsCollection onDelete handler", () => {
     const tx = collection.delete("s1");
     await tx.isPersisted.promise;
 
-    expect(api.delete).toHaveBeenCalledWith("/sections/s1");
+    expect(api.post).toHaveBeenCalledWith("/sections/s1/archive");
   });
 });

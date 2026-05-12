@@ -39,11 +39,22 @@ type DragOrigin =
 export interface KanbanBoardProps {
   projectId: string;
   tasks: Task[];
+  // Surface archived sections as columns too. Wired up from the
+  // project page when the user toggles the Archived status filter,
+  // otherwise archived tasks (which keep their sectionId) would be
+  // orphaned with no column to land in.
+  includeArchivedSections?: boolean;
 }
 
-export function KanbanBoard({ projectId, tasks }: KanbanBoardProps) {
+export function KanbanBoard({
+  projectId,
+  tasks,
+  includeArchivedSections = false,
+}: KanbanBoardProps) {
   const { t } = useI18n();
-  const { data: sections = [] } = useSections(projectId);
+  const { data: sections = [] } = useSections(projectId, {
+    includeArchived: includeArchivedSections,
+  });
   const updateTask = useUpdateTask();
   const updateSection = useUpdateSection();
   const createSection = useCreateSection();

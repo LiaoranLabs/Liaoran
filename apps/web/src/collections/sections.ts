@@ -33,20 +33,19 @@ export function createSectionsCollection(queryClient: QueryClient) {
         }
       },
       onDelete: async ({ transaction }) => {
+        // The collection-level "delete" is actually an archive on the
+        // server: the section row is soft-deleted (deletedAt set) and
+        // every task in it is marked status="archived". Tasks keep
+        // their sectionId so the relationship survives. The route is
+        // POST /sections/:id/archive — see apps/cloud/src/services/section.ts.
         for (const m of transaction.mutations) {
-          await api.delete(`/sections/${m.original.id}`);
-          // Sync canonical so the optimistic delete sticks after handler resolves.
+          await api.post(`/sections/${m.original.id}/archive`);
           try {
             collection.utils.writeDelete(m.original.id);
           } catch {
             /* already gone — fine */
           }
         }
-        // Section delete archives every task that was in the section
-        // (sectionId=null, status=archived, archivedAt=now — see
-        // apps/cloud/src/services/section.ts deleteSection). Refetch
-        // tasksCollection so the archived tasks drop out of the
-        // active board.
         queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

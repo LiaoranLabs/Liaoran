@@ -19,6 +19,12 @@ const toIntFlag = (v: boolean | null | undefined): number | null => {
   return v ? 1 : 0;
 };
 
+// Wire format renames the internal soft-delete column to its user-facing
+// concept: archive. The DB still uses deleted_at; future migration can
+// rename the column to align if we want.
+type SectionRow = typeof schema.sections.$inferSelect;
+const toWire = (row: SectionRow) => ({ ...row, archivedAt: row.deletedAt });
+
 export interface CreateSectionParams {
   projectId: string;
   title: string;
@@ -37,11 +43,11 @@ export async function createSection(db: Db, params: CreateSectionParams) {
       orderNum: params.orderNum ?? null,
     })
     .returning();
-  return row;
+  return toWire(row);
 }
 
 export async function listSectionsForProject(db: Db, projectId: string) {
-  return db
+  const rows = await db
     .select()
     .from(schema.sections)
     .where(
@@ -51,14 +57,19 @@ export async function listSectionsForProject(db: Db, projectId: string) {
       ),
     )
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
+  return rows.map(toWire);
 }
 
+// Returns active AND archived sections — the client filters by archive
+// state in useLiveQuery. Archived sections need to be on the client so
+// the kanban can render them when the user toggles the Archived status
+// filter (their archived tasks would otherwise be orphaned).
 export async function listAllSectionsForUser(db: Db) {
-  return db
+  const rows = await db
     .select()
     .from(schema.sections)
-    .where(isNull(schema.sections.deletedAt))
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
+  return rows.map(toWire);
 }
 
 export async function getSection(db: Db, id: string) {
@@ -69,7 +80,7 @@ export async function getSection(db: Db, id: string) {
       and(eq(schema.sections.id, id), isNull(schema.sections.deletedAt)),
     )
     .limit(1);
-  return row ?? null;
+  return row ? toWire(row) : null;
 }
 
 export interface UpdateSectionParams {
@@ -95,29 +106,39 @@ export async function updateSection(
     .set(updates)
     .where(eq(schema.sections.id, id))
     .returning();
-  return row ?? null;
+  return row ? toWire(row) : null;
 }
 
-export async function deleteSection(db: Db, id: string) {
+// Archive a section and every task inside it. Tasks keep their
+// sectionId so the relationship is preserved (an un-archive flow
+// can restore them later); they just drop out of the active board
+// via status="archived" + archivedAt. The section row stays in the
+// DB with deletedAt set as the archive marker — listSectionsForProject
+// filters those out.
+export async function archiveSection(db: Db, id: string) {
   const now = sqliteNow();
-  // Archive every task that lived in this section. Clearing sectionId
-  // alone would dump them into Unsorted on the kanban — the user
-  // explicitly deleted the section, they don't want its tasks
-  // resurfacing as un-organized work. Set status="archived" +
-  // archivedAt so they drop out of the active board entirely;
-  // the user can still find them via Filters → Archived.
   await db
     .update(schema.tasks)
-    .set({
-      sectionId: null,
-      status: "archived",
-      archivedAt: now,
-      updatedAt: now,
-    })
+    .set({ status: "archived", archivedAt: now, updatedAt: now })
     .where(eq(schema.tasks.sectionId, id));
 
   await db
     .update(schema.sections)
     .set({ deletedAt: now, updatedAt: now })
     .where(eq(schema.sections.id, id));
+}
+
+// Un-archive a section. Tasks inside it stay archived — we can't
+// reliably reconstruct their pre-archive status (the original status
+// is overwritten on archive), and some may have been archived
+// independently. The user un-archives individual tasks themselves
+// from the archived task view.
+export async function unarchiveSection(db: Db, id: string) {
+  const now = sqliteNow();
+  const [row] = await db
+    .update(schema.sections)
+    .set({ deletedAt: null, updatedAt: now })
+    .where(eq(schema.sections.id, id))
+    .returning();
+  return row ? toWire(row) : null;
 }

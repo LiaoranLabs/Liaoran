@@ -2,12 +2,16 @@ import type { Section, Task } from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArchiveRestore, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCaptureTask, useUpdateTask } from "@/hooks/use-tasks";
-import { useDeleteSection, useUpdateSection } from "@/hooks/use-sections";
+import {
+  useArchiveSection,
+  useUnarchiveSection,
+  useUpdateSection,
+} from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import { KanbanCard } from "./kanban-card";
@@ -64,7 +68,9 @@ export function KanbanColumn({
 
   const capture = useCaptureTask();
   const updateTask = useUpdateTask();
-  const deleteSection = useDeleteSection();
+  const archiveSection = useArchiveSection();
+  const unarchiveSection = useUnarchiveSection();
+  const isArchived = !!column.section?.archivedAt;
   const updateSection = useUpdateSection();
 
   async function commitNewTask() {
@@ -118,10 +124,15 @@ export function KanbanColumn({
     setRenaming(false);
   }
 
-  function handleDeleteSection() {
+  function handleArchiveSection() {
     if (!column.section) return;
-    if (!window.confirm(t("kanban.deleteSectionConfirm").replace("{title}", column.title))) return;
-    deleteSection.mutate({ sectionId: column.section.id, projectId });
+    if (!window.confirm(t("kanban.archiveSectionConfirm").replace("{title}", column.title))) return;
+    archiveSection.mutate({ sectionId: column.section.id, projectId });
+  }
+
+  function handleUnarchiveSection() {
+    if (!column.section) return;
+    unarchiveSection.mutate({ sectionId: column.section.id, projectId });
   }
 
   return (
@@ -191,30 +202,55 @@ export function KanbanColumn({
               {column.section && (
                 <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               )}
-              <span className="truncate text-sm font-medium">{column.title}</span>
+              <span
+                className={`truncate text-sm font-medium ${
+                  isArchived ? "text-muted-foreground line-through" : ""
+                }`}
+              >
+                {column.title}
+              </span>
+              {isArchived && (
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {t("kanban.archivedBadge")}
+                </span>
+              )}
               <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
                 {column.tasks.length}
               </span>
             </div>
             {column.section && (
               <div className="flex shrink-0 gap-2 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-                <button
-                  type="button"
-                  onClick={beginRename}
-                  className="hover:text-foreground"
-                  title={t("kanban.renameSection")}
-                >
-                  <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteSection}
-                  disabled={deleteSection.isPending}
-                  className="hover:text-destructive disabled:opacity-50"
-                  title={t("kanban.deleteSection")}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
-                </button>
+                {!isArchived && (
+                  <button
+                    type="button"
+                    onClick={beginRename}
+                    className="hover:text-foreground"
+                    title={t("kanban.renameSection")}
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                )}
+                {isArchived ? (
+                  <button
+                    type="button"
+                    onClick={handleUnarchiveSection}
+                    disabled={unarchiveSection.isPending}
+                    className="hover:text-foreground disabled:opacity-50"
+                    title={t("kanban.unarchiveSection")}
+                  >
+                    <ArchiveRestore className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleArchiveSection}
+                    disabled={archiveSection.isPending}
+                    className="hover:text-destructive disabled:opacity-50"
+                    title={t("kanban.archiveSection")}
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                  </button>
+                )}
               </div>
             )}
           </div>

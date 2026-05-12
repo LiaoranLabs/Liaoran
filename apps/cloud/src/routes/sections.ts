@@ -50,9 +50,17 @@ sectionsRouter.patch("/:id", zValidator("json", UpdateSectionInput), (c) =>
   }),
 );
 
-sectionsRouter.delete("/:id", (c) =>
+sectionsRouter.post("/:id/archive", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    await sectionService.deleteSection(db, c.req.param("id"));
+    await sectionService.archiveSection(db, c.req.param("id"));
     return c.json({ ok: true });
+  }),
+);
+
+sectionsRouter.post("/:id/unarchive", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const row = await sectionService.unarchiveSection(db, c.req.param("id"));
+    if (!row) return c.json({ error: "Not found" }, 404);
+    return c.json(row);
   }),
 );

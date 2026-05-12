@@ -33,7 +33,8 @@ vi.mock("@/hooks/use-tasks", () => ({
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
-  useDeleteSection: () => ({ mutate: vi.fn(), isPending: false }),
+  useArchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
+  useUnarchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateSection: () => ({ mutateAsync: mutateSection, isPending: false }),
 }));
 

@@ -67,6 +67,10 @@ export const SectionSchema = z.object({
   description: z.string().nullable().optional(),
   orderNum: z.number().nullable().optional(),
   isCollapsed: z.boolean().nullable().optional(),
+  // Soft-archived sections set this; the row stays in the DB so an
+  // un-archive flow can restore them. The kanban hides archived
+  // sections unless the user toggles the Archived status filter.
+  archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
