@@ -19,12 +19,6 @@ const toIntFlag = (v: boolean | null | undefined): number | null => {
   return v ? 1 : 0;
 };
 
-// Wire format renames the internal soft-delete column to its user-facing
-// concept: archive. The DB still uses deleted_at; future migration can
-// rename the column to align if we want.
-type SectionRow = typeof schema.sections.$inferSelect;
-const toWire = (row: SectionRow) => ({ ...row, archivedAt: row.deletedAt });
-
 export interface CreateSectionParams {
   projectId: string;
   title: string;
@@ -43,21 +37,20 @@ export async function createSection(db: Db, params: CreateSectionParams) {
       orderNum: params.orderNum ?? null,
     })
     .returning();
-  return toWire(row);
+  return row;
 }
 
 export async function listSectionsForProject(db: Db, projectId: string) {
-  const rows = await db
+  return db
     .select()
     .from(schema.sections)
     .where(
       and(
         eq(schema.sections.projectId, projectId),
-        isNull(schema.sections.deletedAt),
+        isNull(schema.sections.archivedAt),
       ),
     )
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
-  return rows.map(toWire);
 }
 
 // Returns active AND archived sections — the client filters by archive
@@ -65,11 +58,10 @@ export async function listSectionsForProject(db: Db, projectId: string) {
 // the kanban can render them when the user toggles the Archived status
 // filter (their archived tasks would otherwise be orphaned).
 export async function listAllSectionsForUser(db: Db) {
-  const rows = await db
+  return db
     .select()
     .from(schema.sections)
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
-  return rows.map(toWire);
 }
 
 export async function getSection(db: Db, id: string) {
@@ -77,10 +69,10 @@ export async function getSection(db: Db, id: string) {
     .select()
     .from(schema.sections)
     .where(
-      and(eq(schema.sections.id, id), isNull(schema.sections.deletedAt)),
+      and(eq(schema.sections.id, id), isNull(schema.sections.archivedAt)),
     )
     .limit(1);
-  return row ? toWire(row) : null;
+  return row ?? null;
 }
 
 export interface UpdateSectionParams {
@@ -106,15 +98,16 @@ export async function updateSection(
     .set(updates)
     .where(eq(schema.sections.id, id))
     .returning();
-  return row ? toWire(row) : null;
+  return row ?? null;
 }
 
 // Archive a section and every task inside it. Tasks keep their
 // sectionId so the relationship is preserved (an un-archive flow
 // can restore them later); they just drop out of the active board
-// via status="archived" + archivedAt. The section row stays in the
-// DB with deletedAt set as the archive marker — listSectionsForProject
-// filters those out.
+// via status="archived" + archivedAt. listSectionsForProject filters
+// archived sections out; the full sectionsCollection on the client
+// includes them so the kanban can render them when the user toggles
+// the Archived status filter.
 export async function archiveSection(db: Db, id: string) {
   const now = sqliteNow();
   await db
@@ -124,7 +117,7 @@ export async function archiveSection(db: Db, id: string) {
 
   await db
     .update(schema.sections)
-    .set({ deletedAt: now, updatedAt: now })
+    .set({ archivedAt: now, updatedAt: now })
     .where(eq(schema.sections.id, id));
 }
 
@@ -137,8 +130,8 @@ export async function unarchiveSection(db: Db, id: string) {
   const now = sqliteNow();
   const [row] = await db
     .update(schema.sections)
-    .set({ deletedAt: null, updatedAt: now })
+    .set({ archivedAt: null, updatedAt: now })
     .where(eq(schema.sections.id, id))
     .returning();
-  return row ? toWire(row) : null;
+  return row ?? null;
 }

@@ -43,6 +43,13 @@
       "when": 1778322866956,
       "tag": "0005_rename_liaoran_to_clarify",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1778409266956,
+      "tag": "0006_rename_sections_deleted_at_to_archived_at",
+      "breakpoints": true
     }
   ]
 }

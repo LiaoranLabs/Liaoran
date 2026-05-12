@@ -117,7 +117,7 @@ export const sections = sqliteTable("sections", {
   isCollapsed: integer("is_collapsed"),
   rev: integer("rev"),
   revBy: text("rev_by"),
-  deletedAt: timestamp("deleted_at"),
+  archivedAt: timestamp("archived_at"),
   purgedAt: timestamp("purged_at"),
   createdAt: timestamp("created_at").notNull().default(isoNow),
   updatedAt: timestamp("updated_at").notNull().default(isoNow),
