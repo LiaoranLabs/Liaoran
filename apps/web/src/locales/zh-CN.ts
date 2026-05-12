@@ -247,6 +247,11 @@ export const zhCN: TranslationDictionary = {
   "calendar.reschedule.toast": "已改期至 {date}",
   "calendar.reschedule.error": "改期失败，请重试。",
   "calendar.dropHint": "拖入此处以改期",
+  "calendar.weekStrip.prev": "上一周",
+  "calendar.weekStrip.next": "下一周",
+  "calendar.quickAdd.placeholder": "要做什么？",
+  "calendar.quickAdd.add": "添加任务",
+  "calendar.monthLabel": "{year}年{month}",
 
   "review.section.staleCaptures.title": "陈旧的捕获",
   "review.section.staleCaptures.body":

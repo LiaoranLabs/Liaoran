@@ -1,6 +1,28 @@
 import type { Task } from "@liaoran/shared";
 
 type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate">;
+type ManualOrderFields = TaskOrderFields & Pick<Task, "orderNum">;
+
+/**
+ * Sort task-list rows by the user-controlled orderNum first (nulls last so
+ * never-dragged tasks fall through), then by due/created date as a stable
+ * tiebreaker. This is what makes drag-to-reorder stick across reloads: the
+ * dragged task's new orderNum places it ahead of its siblings on every
+ * subsequent render.
+ */
+export function sortTasksByManualOrder<T extends ManualOrderFields>(
+  tasks: readonly T[],
+): T[] {
+  const byDate = sortTasksByDueOrCreatedDesc(tasks);
+  return byDate.sort((a, b) => {
+    const ao = a.orderNum;
+    const bo = b.orderNum;
+    if (ao == null && bo == null) return 0;
+    if (ao == null) return 1;
+    if (bo == null) return -1;
+    return ao - bo;
+  });
+}
 
 function timeValue(value: Date | string | null | undefined): number | null {
   if (!value) return null;

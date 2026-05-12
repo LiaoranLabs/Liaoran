@@ -1,12 +1,10 @@
 import type { TaskStatus } from "@liaoran/shared";
-import { useMemo } from "react";
 import type { TranslationKey } from "@/locales/schema";
-import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
+import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { QuickAddBar } from "./quick-add-bar";
 import { TaskDetailDialog } from "./task-detail-dialog";
-import { TaskItem } from "./task-item";
 
 interface TaskListPageProps {
   status: TaskStatus;
@@ -34,7 +32,6 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
-  const sortedTasks = useMemo(() => sortTasksByDueOrCreatedDesc(tasks), [tasks]);
 
   return (
     <div className="flex h-full flex-col">
@@ -54,20 +51,14 @@ export function TaskListPage({
           </div>
         )}
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
-        {isLoading ? (
-          <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
-        ) : sortedTasks.length === 0 ? (
-          emptyState ?? (
-            <div className="rounded-md border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-              {t(emptyKey)}
-            </div>
-          )
+        {tasks.length === 0 && !isLoading && emptyState ? (
+          emptyState
         ) : (
-          <div className="flex flex-col gap-2">
-            {sortedTasks.map((task) => (
-              <TaskItem key={task.id} task={task} />
-            ))}
-          </div>
+          <FilteredTaskListBody
+            filtered={tasks}
+            isLoading={isLoading}
+            emptyMessage={t(emptyKey)}
+          />
         )}
       </div>
       <TaskDetailDialog />

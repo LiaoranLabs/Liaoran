@@ -136,13 +136,6 @@ export default function ProjectDetailPage() {
     return filters.filtered.filter((t) => t.sectionId === sectionFilter);
   }, [filters.filtered, sectionFilter]);
 
-  const sectionFilteredServerTasks = useMemo(() => {
-    const rows = serverTaskQuery.data?.tasks ?? [];
-    if (!sectionFilter) return rows;
-    if (sectionFilter === "unsorted") return rows.filter((t) => !t.sectionId);
-    return rows.filter((t) => t.sectionId === sectionFilter);
-  }, [serverTaskQuery.data?.tasks, sectionFilter]);
-
   const [renameTarget, setRenameTarget] = useState<FilterChipEditTarget | null>(null);
   const chipRows = useTaskFilterChipRows({
     tasks,
@@ -279,13 +272,10 @@ export default function ProjectDetailPage() {
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t("filters.section.tasks")}
-              <Badge variant="secondary">
-                {sectionFilter ? sectionFilteredServerTasks.length : serverTaskQuery.data?.total ?? 0}
-              </Badge>
+              <Badge variant="secondary">{sectionFilteredTasks.length}</Badge>
             </div>
             <FilteredTaskListBody
-              filtered={sectionFilteredServerTasks}
-              isLoading={serverTaskQuery.isLoading}
+              filtered={sectionFilteredTasks}
               emptyMessage={t("project.list.empty")}
             />
           </div>

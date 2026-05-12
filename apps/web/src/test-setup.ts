@@ -1,5 +1,16 @@
 import "@testing-library/jest-dom";
 
+// @dnd-kit/dom touches ResizeObserver at module-load time; jsdom doesn't
+// ship one. A no-op stub lets the import succeed without pulling in a
+// real polyfill (tests that drive actual drag would need a real one).
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+
 // TanStack DB's internal debugLog reads `localStorage.getItem("DEBUG")`
 // inside the change-tracking proxy used by `collection.update(...)`. jsdom
 // normally provides a working localStorage, but some run orders / worker

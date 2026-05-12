@@ -249,6 +249,11 @@ export const en: TranslationDictionary = {
   "calendar.reschedule.toast": "Rescheduled to {date}",
   "calendar.reschedule.error": "Couldn't reschedule. Try again.",
   "calendar.dropHint": "Drop to reschedule",
+  "calendar.weekStrip.prev": "Previous week",
+  "calendar.weekStrip.next": "Next week",
+  "calendar.quickAdd.placeholder": "What needs to happen?",
+  "calendar.quickAdd.add": "Add task",
+  "calendar.monthLabel": "{month} {year}",
 
   "review.section.staleCaptures.title": "Stale captures",
   "review.section.staleCaptures.body":

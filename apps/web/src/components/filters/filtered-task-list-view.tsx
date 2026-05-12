@@ -1,9 +1,17 @@
-import type { Task } from "@liaoran/shared";
+import { getPositionBetween, type Task } from "@liaoran/shared";
+import {
+  DragDropProvider,
+  type DragEndEvent,
+  type DragOverEvent,
+} from "@dnd-kit/react";
+import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
+import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
-import { TaskItem } from "@/components/task-item";
+import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import {
   type FilterAxis,
@@ -15,7 +23,7 @@ import {
   type UseTaskFiltersResult,
   useTaskFilters,
 } from "@/hooks/use-task-filters";
-import { sortTasksByDueOrCreatedDesc } from "@/lib/task-order";
+import { sortTasksByManualOrder } from "@/lib/task-order";
 import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
@@ -31,6 +39,41 @@ export interface FilteredTaskListBodyProps {
   taskSurface?: TaskItemSurface;
 }
 
+function useTaskDragHandlers(initial: Task[]) {
+  const updateTask = useUpdateTask();
+  const [preview, setPreview] = useState<Task[] | null>(null);
+  const effective = preview ?? initial;
+
+  function handleDragOver(event: DragOverEvent) {
+    const sd = event.operation.source?.data as
+      | { type?: string; task?: Task; group?: string }
+      | undefined;
+    if (sd?.type !== "task" || !sd.task) return;
+    // move() rewrites the array based on the current drag pointer; we
+    // mirror the order locally so unmoved siblings shift visually.
+    const next = move(effective, event) as Task[];
+    setPreview(next);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const sd = event.operation.source?.data as
+      | { type?: string; task?: Task; group?: string }
+      | undefined;
+    const source = sd?.task;
+    setPreview(null);
+    if (event.canceled || !source) return;
+    const idx = effective.findIndex((t) => t.id === source.id);
+    if (idx === -1) return;
+    const before = effective[idx - 1]?.orderNum ?? null;
+    const after = effective[idx + 1]?.orderNum ?? null;
+    const orderNum = getPositionBetween(before, after);
+    if (orderNum === source.orderNum) return;
+    updateTask.mutate({ taskId: source.id, orderNum });
+  }
+
+  return { effective, handleDragOver, handleDragEnd };
+}
+
 export function FilteredTaskListBody({
   filtered,
   isLoading,
@@ -39,6 +82,24 @@ export function FilteredTaskListBody({
   taskSurface,
 }: FilteredTaskListBodyProps) {
   const { t } = useI18n();
+
+  const sortedFlat = useMemo(
+    () => (groupBy ? [] : sortTasksByManualOrder(filtered)),
+    [filtered, groupBy],
+  );
+  const flatDnd = useTaskDragHandlers(sortedFlat);
+
+  const grouped = useMemo(() => {
+    if (groupBy !== "overdueVsToday") return null;
+    const { overdue, today } = groupOverdueVsToday(filtered, new Date());
+    return {
+      overdue: sortTasksByManualOrder(overdue),
+      today: sortTasksByManualOrder(today),
+    };
+  }, [filtered, groupBy]);
+  const overdueDnd = useTaskDragHandlers(grouped?.overdue ?? []);
+  const todayDnd = useTaskDragHandlers(grouped?.today ?? []);
+
   if (isLoading) {
     return <div className="text-sm text-muted-foreground">{t("common.loading")}</div>;
   }
@@ -49,10 +110,9 @@ export function FilteredTaskListBody({
       </div>
     );
   }
-  if (groupBy === "overdueVsToday") {
-    const { overdue, today } = groupOverdueVsToday(filtered, new Date());
-    const overdueSorted = sortTasksByDueOrCreatedDesc(overdue);
-    const todaySorted = sortTasksByDueOrCreatedDesc(today);
+  if (grouped) {
+    const overdueSorted = overdueDnd.effective;
+    const todaySorted = todayDnd.effective;
     return (
       <div className="flex flex-col gap-6">
         {overdueSorted.length > 0 && (
@@ -63,11 +123,22 @@ export function FilteredTaskListBody({
                 ({overdueSorted.length})
               </span>
             </h2>
-            <div className="flex flex-col gap-2">
-              {overdueSorted.map((task) => (
-                <TaskItem key={task.id} task={task} surface={taskSurface} />
-              ))}
-            </div>
+            <DragDropProvider
+              onDragOver={overdueDnd.handleDragOver}
+              onDragEnd={overdueDnd.handleDragEnd}
+            >
+              <div className="flex flex-col gap-2">
+                {overdueSorted.map((task, i) => (
+                  <SortableTaskItem
+                    key={task.id}
+                    task={task}
+                    index={i}
+                    group="list-overdue"
+                    surface={taskSurface}
+                  />
+                ))}
+              </div>
+            </DragDropProvider>
           </section>
         )}
         <section className="flex flex-col gap-2">
@@ -77,22 +148,44 @@ export function FilteredTaskListBody({
               ({todaySorted.length})
             </span>
           </h2>
-          <div className="flex flex-col gap-2">
-            {todaySorted.map((task) => (
-              <TaskItem key={task.id} task={task} surface={taskSurface} />
-            ))}
-          </div>
+          <DragDropProvider
+            onDragOver={todayDnd.handleDragOver}
+            onDragEnd={todayDnd.handleDragEnd}
+          >
+            <div className="flex flex-col gap-2">
+              {todaySorted.map((task, i) => (
+                <SortableTaskItem
+                  key={task.id}
+                  task={task}
+                  index={i}
+                  group="list-today"
+                  surface={taskSurface}
+                />
+              ))}
+            </div>
+          </DragDropProvider>
         </section>
       </div>
     );
   }
-  const sorted = sortTasksByDueOrCreatedDesc(filtered);
+  const sorted = flatDnd.effective;
   return (
-    <div className="flex flex-col gap-2">
-      {sorted.map((task) => (
-        <TaskItem key={task.id} task={task} surface={taskSurface} />
-      ))}
-    </div>
+    <DragDropProvider
+      onDragOver={flatDnd.handleDragOver}
+      onDragEnd={flatDnd.handleDragEnd}
+    >
+      <div className="flex flex-col gap-2">
+        {sorted.map((task, i) => (
+          <SortableTaskItem
+            key={task.id}
+            task={task}
+            index={i}
+            group="list-flat"
+            surface={taskSurface}
+          />
+        ))}
+      </div>
+    </DragDropProvider>
   );
 }
 

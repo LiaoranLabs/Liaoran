@@ -230,6 +230,11 @@ export const messageKeys = [
   "calendar.reschedule.toast",
   "calendar.reschedule.error",
   "calendar.dropHint",
+  "calendar.weekStrip.prev",
+  "calendar.weekStrip.next",
+  "calendar.quickAdd.placeholder",
+  "calendar.quickAdd.add",
+  "calendar.monthLabel",
 
   "review.section.staleCaptures.title",
   "review.section.staleCaptures.body",
