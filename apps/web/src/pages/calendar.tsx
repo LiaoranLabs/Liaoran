@@ -1,4 +1,4 @@
-import type { Task } from "@liaoran/shared";
+import { POSITION_GAP, getPositionBetween, type Task } from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import {
   DragDropProvider,
@@ -6,12 +6,24 @@ import {
   type DragOverEvent,
   useDroppable,
 } from "@dnd-kit/react";
-import { CalendarOff, ChevronLeft, ChevronRight } from "lucide-react";
+import { move } from "@dnd-kit/helpers";
+import {
+  CalendarOff,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
+import { InlineCalendar } from "@/components/ui/inline-calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -91,6 +103,52 @@ interface DayBucket {
   tasks: Task[];
 }
 
+const priorityRank = (p: Task["priority"]): number => {
+  switch (p) {
+    case "urgent":
+      return 0;
+    case "high":
+      return 1;
+    case "medium":
+      return 2;
+    case "low":
+      return 3;
+    default:
+      return 4;
+  }
+};
+
+// Within-day sort: priority+title baseline, then orderNum overrides.
+// Mirrors the synthetic-key approach in lib/task-order so dragged
+// tasks land at their absolute position without snapping to the top.
+function baselineSortDayTasks(tasks: Task[]): Task[] {
+  return tasks.slice().sort((a, b) => {
+    const dp = priorityRank(a.priority) - priorityRank(b.priority);
+    if (dp !== 0) return dp;
+    return a.title.localeCompare(b.title);
+  });
+}
+
+function sortDayTasksByManualOrder(tasks: Task[]): Task[] {
+  const baseline = baselineSortDayTasks(tasks);
+  const keyed = baseline.map((task, idx) => ({
+    task,
+    key: task.orderNum ?? (idx + 1) * POSITION_GAP,
+  }));
+  return keyed.sort((a, b) => a.key - b.key).map((k) => k.task);
+}
+
+// Stable per-task sort key (real orderNum or baseline-derived synthetic).
+// Used at drag-end to compute the new orderNum from visible neighbors.
+function keyDayTasks(tasks: Task[]): Map<string, number> {
+  const baseline = baselineSortDayTasks(tasks);
+  const keyById = new Map<string, number>();
+  baseline.forEach((task, idx) => {
+    keyById.set(task.id, task.orderNum ?? (idx + 1) * POSITION_GAP);
+  });
+  return keyById;
+}
+
 interface AgendaModel {
   overdue: Task[];
   days: DayBucket[];
@@ -127,21 +185,6 @@ function buildAgenda(tasks: Task[], now: Date): AgendaModel {
     (a, b) => +new Date(a.dueDate ?? 0) - +new Date(b.dueDate ?? 0),
   );
 
-  const priorityRank = (p: Task["priority"]): number => {
-    switch (p) {
-      case "urgent":
-        return 0;
-      case "high":
-        return 1;
-      case "medium":
-        return 2;
-      case "low":
-        return 3;
-      default:
-        return 4;
-    }
-  };
-
   // Emit a bucket for EVERY day in the window so users can plan into
   // empty days (Todoist-style "Upcoming"). The empty-section render
   // still gets a quick-add footer + acts as a drop target.
@@ -153,11 +196,7 @@ function buildAgenda(tasks: Task[], now: Date): AgendaModel {
     days.push({
       iso,
       date: d,
-      tasks: taskList.slice().sort((a, b) => {
-        const dp = priorityRank(a.priority) - priorityRank(b.priority);
-        if (dp !== 0) return dp;
-        return a.title.localeCompare(b.title);
-      }),
+      tasks: sortDayTasksByManualOrder(taskList),
     });
   }
 
@@ -474,11 +513,22 @@ export default function CalendarPage() {
   const todayIso = isoForDate(today);
   const tomorrowIso = isoForDate(new Date(today.getTime() + DAY_MS));
 
-  // Collect day-section refs so the "Today" button can scroll us back.
+  // Collect day-section refs so the "Today" button can scroll us back
+  // and the IntersectionObserver below can sync the week strip to the
+  // current scroll position.
   const dayRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const observerRef = useRef<IntersectionObserver | null>(null);
   const registerDayRef = useCallback((iso: string, el: HTMLElement | null) => {
-    if (el) dayRefs.current.set(iso, el);
-    else dayRefs.current.delete(iso);
+    const prev = dayRefs.current.get(iso);
+    if (prev && observerRef.current) observerRef.current.unobserve(prev);
+    if (el) {
+      el.dataset.iso = iso;
+      dayRefs.current.set(iso, el);
+      observerRef.current?.observe(el);
+    } else {
+      dayRefs.current.delete(iso);
+    }
   }, []);
   // Smooth-scroll a day's section into view. Falls forward to the next day
   // with tasks if the requested day is empty (empty days aren't rendered).
@@ -523,10 +573,75 @@ export default function CalendarPage() {
   const handleSelectDay = useCallback(
     (iso: string) => {
       setSelectedIso(iso);
+      // Slide the week strip to the picked day's week so the strip
+      // visibly contains the highlighted cell. Otherwise picking a day
+      // outside the visible week from the month popover leaves the
+      // selected day off-strip.
+      const [y, m, d] = iso
+        .split("-")
+        .map((p) => Number.parseInt(p, 10));
+      const picked = new Date(y, m - 1, d);
+      setWeekStart((prev) => {
+        const next = startOfWeek(picked, localeFirstDay);
+        return isoForDate(prev) === isoForDate(next) ? prev : next;
+      });
       scrollToDay(iso);
     },
-    [scrollToDay],
+    [localeFirstDay, scrollToDay],
   );
+
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+
+  // Sync week strip + selected day to whatever is scrolled into view.
+  // We observe each day section against the scroll container and pick
+  // the topmost intersecting one — its iso becomes the new "current"
+  // day, and the strip slides to that week if it's not already there.
+  useEffect(() => {
+    const root = scrollContainerRef.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .map((e) => ({
+            iso: (e.target as HTMLElement).dataset.iso ?? "",
+            top: e.boundingClientRect.top,
+          }))
+          .filter((v) => v.iso);
+        if (visible.length === 0) return;
+        visible.sort((a, b) => a.top - b.top);
+        const topmost = visible[0].iso;
+        setSelectedIso(topmost);
+        setWeekStart((prev) => {
+          const next = startOfWeek(
+            new Date(
+              ...(topmost.split("-").map((p, i) => (i === 1 ? +p - 1 : +p)) as [
+                number,
+                number,
+                number,
+              ]),
+            ),
+            localeFirstDay,
+          );
+          return isoForDate(prev) === isoForDate(next) ? prev : next;
+        });
+      },
+      {
+        root,
+        // Bias to the top of the scroll viewport — fire while the
+        // section header is within the top ~30% so the strip syncs
+        // to "whatever you're currently looking at the top of".
+        rootMargin: "0px 0px -70% 0px",
+        threshold: 0,
+      },
+    );
+    observerRef.current = observer;
+    for (const el of dayRefs.current.values()) observer.observe(el);
+    return () => {
+      observer.disconnect();
+      observerRef.current = null;
+    };
+  }, [localeFirstDay]);
 
   // dragOver fires repeatedly during a drag; track the day under the
   // pointer so the corresponding section can show the hover highlight.
@@ -534,6 +649,16 @@ export default function CalendarPage() {
   // closest target; if the pointer is over a task inside it, the task
   // wins the collision and the section would otherwise look idle.)
   const [hoveredIso, setHoveredIso] = useState<string | null>(null);
+
+  // Within-day reorder preview. Holds the dragged-into order for the
+  // day under the pointer; cleared on drop or cancel. Cross-day drops
+  // bypass this — the dragged task just animates into the new day.
+  const [dayPreview, setDayPreview] = useState<
+    { iso: string; tasks: Task[] } | null
+  >(null);
+  const pendingReorderRef = useRef<{ taskId: string; orderNum: number } | null>(
+    null,
+  );
 
   const resolveTargetIso = useCallback(
     (target: DragOverEvent["operation"]["target"]): string | null => {
@@ -557,39 +682,103 @@ export default function CalendarPage() {
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
       const iso = resolveTargetIso(event.operation.target);
-      // Don't highlight the synthetic "overdue" bucket — it's drop-disabled.
       setHoveredIso(iso && iso !== "overdue" ? iso : null);
+
+      const sd = event.operation.source?.data as
+        | { type?: string; task?: Task }
+        | undefined;
+      const source = sd?.task;
+      if (!source || !iso || iso === "overdue") {
+        setDayPreview(null);
+        return;
+      }
+      const sourceIso = source.dueDate
+        ? isoForDate(asDate(source.dueDate)!)
+        : null;
+      // Only preview when reordering inside the source's own day.
+      // Cross-day drag uses the existing animate-into-new-day flow.
+      if (sourceIso !== iso) {
+        setDayPreview(null);
+        return;
+      }
+      const bucket = agenda.days.find((d) => d.iso === iso);
+      if (!bucket) {
+        setDayPreview(null);
+        return;
+      }
+      const base =
+        dayPreview?.iso === iso ? dayPreview.tasks : bucket.tasks;
+      const next = move(base, event) as Task[];
+      setDayPreview({ iso, tasks: next });
     },
-    [resolveTargetIso],
+    [resolveTargetIso, agenda.days, dayPreview],
   );
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
       setHoveredIso(null);
-      if (event.canceled) return;
+      if (event.canceled) {
+        setDayPreview(null);
+        return;
+      }
       const sourceData = event.operation.source?.data as
         | { type: string; task?: Task }
         | undefined;
-      if (sourceData?.type !== "task" || !sourceData.task) return;
+      if (sourceData?.type !== "task" || !sourceData.task) {
+        setDayPreview(null);
+        return;
+      }
 
       const targetIso = resolveTargetIso(event.operation.target);
-      if (!targetIso) return;
+      if (!targetIso) {
+        setDayPreview(null);
+        return;
+      }
 
       const task = sourceData.task;
-      // Defensive: the Overdue bucket has dropDisabled=true so dnd-kit
-      // shouldn't fire a drop with iso === "overdue", but guard anyway —
-      // "overdue" is not a real date and would parse to NaN below.
-      if (targetIso === "overdue") return;
+      if (targetIso === "overdue") {
+        setDayPreview(null);
+        return;
+      }
       const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
-      if (currentIso === targetIso) return;
 
-      // Build a Date at noon local time on the target day. Noon avoids any
-      // DST edge that could push the date to the previous day in some zones.
+      // Same-day → reorder by orderNum. Compute the new orderNum from
+      // the preview neighbors' stable keys (the synthetic-key trick so
+      // null-orderNum siblings don't snap the dragged task to the top).
+      if (currentIso === targetIso) {
+        const preview =
+          dayPreview?.iso === currentIso ? dayPreview.tasks : null;
+        if (!preview) {
+          setDayPreview(null);
+          return;
+        }
+        const idx = preview.findIndex((p) => p.id === task.id);
+        if (idx === -1) {
+          setDayPreview(null);
+          return;
+        }
+        const keyById = keyDayTasks(preview);
+        const before = preview[idx - 1];
+        const after = preview[idx + 1];
+        const beforeKey = before ? keyById.get(before.id) ?? null : null;
+        const afterKey = after ? keyById.get(after.id) ?? null : null;
+        const orderNum = getPositionBetween(beforeKey, afterKey);
+        if (orderNum === task.orderNum) {
+          setDayPreview(null);
+          return;
+        }
+        // Hold the preview until the live data reflects the new orderNum
+        // — the useEffect below clears it. Same anti-flicker pattern as
+        // the filter list view.
+        pendingReorderRef.current = { taskId: task.id, orderNum };
+        updateTask.mutate({ taskId: task.id, orderNum });
+        return;
+      }
+
+      // Cross-day → reschedule (changes dueDate).
+      setDayPreview(null);
       const [y, m, d] = targetIso.split("-").map((p) => Number.parseInt(p, 10));
       const newDue = new Date(y, m - 1, d, 12, 0, 0, 0);
-
-      // useUpdateTask handles optimistic cache patching across all ["tasks"]
-      // and ["tasks-query"] entries; we just dispatch + toast.
       updateTask.mutate(
         { taskId: task.id, dueDate: newDue },
         {
@@ -609,8 +798,21 @@ export default function CalendarPage() {
         },
       );
     },
-    [updateTask, t, locale],
+    [resolveTargetIso, dayPreview, updateTask, t, locale],
   );
+
+  // Drop the day preview once the optimistic orderNum lands in `tasks`.
+  // Without this hold, clearing preview on drop renders the pre-mutation
+  // order for one frame before the live query catches up.
+  useEffect(() => {
+    const pending = pendingReorderRef.current;
+    if (!pending) return;
+    const task = tasks.find((tt) => tt.id === pending.taskId);
+    if (task && task.orderNum === pending.orderNum) {
+      pendingReorderRef.current = null;
+      setDayPreview(null);
+    }
+  }, [tasks]);
 
   // "Nothing scheduled" placeholder fires only when there are no tasks
   // in the window — every day is rendered, so we can't gate on day count.
@@ -640,7 +842,29 @@ export default function CalendarPage() {
       <div className="flex flex-col gap-3 border-b border-border px-6 py-4">
         <h1 className="text-xl font-semibold">{t("calendar.title")}</h1>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium">{monthLabel}</span>
+          <Popover open={monthPickerOpen} onOpenChange={setMonthPickerOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
+              >
+                {monthLabel}
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-72">
+              <InlineCalendar
+                value={selectedIso}
+                onChange={(iso) => {
+                  if (!iso) return;
+                  handleSelectDay(iso);
+                  setMonthPickerOpen(false);
+                }}
+                todayLabel={t("calendar.todayButton")}
+                clearLabel={t("common.cancel")}
+              />
+            </PopoverContent>
+          </Popover>
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -677,7 +901,7 @@ export default function CalendarPage() {
         />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto px-6 py-4">
         {isLoading ? (
           <div className="text-sm text-muted-foreground">{t("common.loading")}</div>
         ) : !hasAnything ? (
@@ -742,19 +966,23 @@ export default function CalendarPage() {
                     : distance > 0
                     ? `+${distance}d`
                     : undefined;
+                const dayTasks =
+                  dayPreview?.iso === bucket.iso
+                    ? dayPreview.tasks
+                    : bucket.tasks;
                 return (
                   <DayDropZone
                     key={bucket.iso}
                     iso={bucket.iso}
                     group={group}
-                    count={bucket.tasks.length}
+                    count={dayTasks.length}
                     heading={heading}
                     subHeading={subHeading}
                     isToday={isToday}
                     isHovered={hoveredIso === bucket.iso}
                     registerRef={registerDayRef}
                   >
-                    {bucket.tasks.map((task, i) => (
+                    {dayTasks.map((task, i) => (
                       <SortableTaskItem
                         key={task.id}
                         task={task}
