@@ -4,7 +4,7 @@ CREATE TABLE `actions` (
 	`user_id` text NOT NULL,
 	`type` text NOT NULL,
 	`data` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
@@ -16,7 +16,7 @@ CREATE TABLE `agent_tasks` (
 	`trigger_comment_id` text,
 	`status` text DEFAULT 'pending' NOT NULL,
 	`summary` text,
-	`liaoran_summary` text,
+	`clarify_summary` text,
 	`error` text,
 	`logs` text,
 	`started_at` text,
@@ -29,8 +29,18 @@ CREATE TABLE `agent_tasks` (
 	`model_id` text,
 	`context_window` integer,
 	`resume_from_task_id` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE TABLE `agents` (
+	`id` text PRIMARY KEY NOT NULL,
+	`name` text NOT NULL,
+	`email` text,
+	`avatar_url` text,
+	`bot_config` text,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `areas` (
@@ -43,8 +53,8 @@ CREATE TABLE `areas` (
 	`rev_by` text,
 	`deleted_at` text,
 	`purged_at` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `comments` (
@@ -53,8 +63,8 @@ CREATE TABLE `comments` (
 	`user_id` text NOT NULL,
 	`agent_task_id` text,
 	`text` text NOT NULL,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
@@ -68,34 +78,31 @@ CREATE TABLE `labels` (
 	`rev_by` text,
 	`deleted_at` text,
 	`purged_at` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade
-);
---> statement-breakpoint
-CREATE TABLE `liaoran_run_dismissals` (
-	`user_id` text NOT NULL,
-	`run_id` text NOT NULL,
-	`dismissed_at` text DEFAULT (datetime('now')) NOT NULL,
-	PRIMARY KEY(`user_id`, `run_id`),
-	FOREIGN KEY (`run_id`) REFERENCES `agent_tasks`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
 CREATE TABLE `notifications` (
 	`id` text PRIMARY KEY NOT NULL,
-	`user_id` text NOT NULL,
+	`kind` text NOT NULL,
 	`task_id` text,
-	`action_type` text NOT NULL,
-	`is_read` integer DEFAULT false NOT NULL,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`entity_id` text,
+	`actor_id` text,
+	`payload` text,
+	`read_at` text,
+	`dismissed_at` text,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`task_id`) REFERENCES `tasks`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE INDEX `notifications_inbox_idx` ON `notifications` (`dismissed_at`,`created_at`);--> statement-breakpoint
+CREATE INDEX `notifications_entity_idx` ON `notifications` (`kind`,`entity_id`);--> statement-breakpoint
 CREATE TABLE `project_agents` (
 	`id` text PRIMARY KEY NOT NULL,
 	`project_id` text NOT NULL,
 	`agent_id` text NOT NULL,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
@@ -106,7 +113,7 @@ CREATE TABLE `project_workspaces` (
 	`name` text NOT NULL,
 	`path` text NOT NULL,
 	`is_default` integer DEFAULT 0 NOT NULL,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
@@ -126,8 +133,8 @@ CREATE TABLE `projects` (
 	`rev_by` text,
 	`deleted_at` text,
 	`purged_at` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`area_id`) REFERENCES `areas`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
@@ -140,10 +147,10 @@ CREATE TABLE `sections` (
 	`is_collapsed` integer,
 	`rev` integer,
 	`rev_by` text,
-	`deleted_at` text,
+	`archived_at` text,
 	`purged_at` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
@@ -189,17 +196,23 @@ CREATE TABLE `tasks` (
 	`blocked_by` text,
 	`blocks` text,
 	`order_num` integer,
-	`liaoran_last_run_id` text,
-	`liaoran_last_touched_at` text,
-	`liaoran_reviewed_at` text,
+	`clarify_last_run_id` text,
+	`clarify_last_touched_at` text,
+	`clarify_reviewed_at` text,
 	`rev` integer,
 	`rev_by` text,
 	`archived_at` text,
 	`deleted_at` text,
 	`purged_at` text,
-	`created_at` text DEFAULT (datetime('now')) NOT NULL,
-	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE set null,
 	FOREIGN KEY (`section_id`) REFERENCES `sections`(`id`) ON UPDATE no action ON DELETE set null,
 	FOREIGN KEY (`area_id`) REFERENCES `areas`(`id`) ON UPDATE no action ON DELETE set null
+);
+--> statement-breakpoint
+CREATE TABLE `user_preferences` (
+	`key` text PRIMARY KEY NOT NULL,
+	`value` text,
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
