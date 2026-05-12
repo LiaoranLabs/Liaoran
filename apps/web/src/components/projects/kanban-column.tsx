@@ -4,6 +4,7 @@ import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { ArchiveRestore, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateTask } from "@/hooks/use-tasks";
@@ -72,24 +73,30 @@ export function KanbanColumn({
   const isArchived = !!column.section?.archivedAt;
   const updateSection = useUpdateSection();
 
-  async function commitNewTask() {
+  function commitNewTask() {
     const trimmed = draft.trim();
     if (!trimmed) {
       setAdding(false);
       return;
     }
-    // Single optimistic insert: lands directly in this section as
-    // status="next" with no intermediate "inbox" flash. Was previously
-    // a capture+update chain that briefly showed the task in inbox
-    // before the second mutation moved it.
-    await createTask.mutateAsync({
+    // flushSync forces React to render the input-close BEFORE
+    // createTask.mutate fires. Without it, React 19's concurrent
+    // renderer can batch the setState calls behind the collection's
+    // change emission, which keeps the input mounted until the
+    // network round-trip lands. useCreateTask's optimistic insert
+    // adds the task to tasksCollection on this same tick — by the
+    // time mutate runs the input is already gone and the new card
+    // takes its place.
+    flushSync(() => {
+      setDraft("");
+      setAdding(false);
+    });
+    createTask.mutate({
       title: trimmed,
       status: "next",
       projectId,
       sectionId: column.section?.id ?? null,
     });
-    setDraft("");
-    setAdding(false);
   }
 
   function beginRename() {
