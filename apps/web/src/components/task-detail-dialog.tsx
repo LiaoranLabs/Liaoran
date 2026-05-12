@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { toast } from "sonner";
 import {
   Bot,
   CheckCircle2,
@@ -187,7 +188,27 @@ function TaskDetailBody({
   }
 
   function patch(body: Partial<Task>) {
-    update.mutate({ taskId: task!.id, ...body });
+    // GTD auto-promotion mirrors the server's updateTask: assigning a
+    // project to an inbox task means it's been clarified. We apply the
+    // status flip in the same patch so the optimistic UI shows the new
+    // status immediately (otherwise we'd render "inbox" until the
+    // server's response writes back), and show a toast so the user
+    // sees what happened.
+    let effective = body;
+    let promotedFromInbox = false;
+    if (
+      body.projectId !== undefined &&
+      body.projectId !== null &&
+      body.status === undefined &&
+      task!.status === "inbox"
+    ) {
+      effective = { ...body, status: "next" as TaskStatus };
+      promotedFromInbox = true;
+    }
+    update.mutate({ taskId: task!.id, ...effective });
+    if (promotedFromInbox) {
+      toast.success(t("task.detail.inboxPromoted"));
+    }
   }
 
   return (
@@ -215,7 +236,6 @@ function TaskDetailBody({
           <div className="mx-auto flex max-w-5xl flex-col gap-5">
             <AgentActivityBanner task={task} />
             <TaskLiaoranBanner task={task} />
-            <TaskGtdClarityPanel task={task} />
             <TaskDescriptionField
               task={task}
               onSave={(description) => patch({ description })}
@@ -250,126 +270,6 @@ function TaskDetailBody({
         </aside>
       </div>
     </div>
-  );
-}
-
-function TaskGtdClarityPanel({ task }: { task: Task }) {
-  const { t } = useI18n();
-  const [expanded, setExpanded] = useState(false);
-  const { data: projects = [] } = useProjects();
-  const { data: agents = [] } = useAgents();
-  const contexts = useMemo(() => parseContexts(task.contexts), [task.contexts]);
-  const projectName = projects.find((p) => p.id === task.projectId)?.name;
-  const assigneeName = agents.find((a) => a.id === task.assigneeId)?.name;
-  const hasOutcome = !!task.description?.trim();
-  const hasContext = contexts.length > 0;
-  const needsClarify = task.status === "inbox" || !hasOutcome || !hasContext;
-
-  const items = [
-    {
-      key: "outcome",
-      label: t("task.detail.clarity.outcome"),
-      value: hasOutcome
-        ? t("task.detail.clarity.outcomeReady")
-        : t("task.detail.clarity.outcomeMissing"),
-      isReady: hasOutcome,
-    },
-    {
-      key: "context",
-      label: t("task.detail.clarity.context"),
-      value: hasContext
-        ? contexts.join(", ")
-        : t("task.detail.clarity.contextMissing"),
-      isReady: hasContext,
-    },
-    {
-      key: "project",
-      label: t("task.detail.clarity.project"),
-      value: projectName ?? t("task.detail.clarity.projectMissing"),
-      isReady: !!projectName,
-    },
-    {
-      key: "owner",
-      label: t("task.detail.clarity.owner"),
-      value: assigneeName ?? t("task.detail.clarity.ownerMissing"),
-      isReady: !!assigneeName,
-    },
-  ];
-  const readyCount = items.filter((item) => item.isReady).length;
-  const missingItems = items.filter((item) => !item.isReady);
-  const summaryText =
-    missingItems.length > 0
-      ? `${t("task.detail.clarity.needsPrefix")} ${missingItems
-          .map((item) => item.label)
-          .join(" · ")}`
-      : t("task.detail.clarity.ready");
-
-  return (
-    <section
-      className={`rounded-xl border ${
-        needsClarify
-          ? "border-amber-500/25 bg-amber-500/5"
-          : "border-emerald-500/25 bg-emerald-500/5"
-      }`}
-    >
-      <button
-        type="button"
-        onClick={() => setExpanded((value) => !value)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
-        aria-expanded={expanded}
-        aria-label={`${t("task.detail.clarity.title")} ${readyCount}/${items.length}`}
-      >
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${
-            expanded ? "rotate-0" : "-rotate-90"
-          }`}
-        />
-        <span
-          className={`h-2 w-2 shrink-0 rounded-full ${
-            needsClarify ? "bg-amber-400" : "bg-emerald-400"
-          }`}
-        />
-        <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          GTD
-        </span>
-        <span className="shrink-0 rounded-full border border-border/70 px-1.5 py-0.5 text-xs font-medium leading-none text-muted-foreground">
-          {readyCount}/{items.length}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-foreground/90">
-          {summaryText}
-        </span>
-      </button>
-
-      {expanded && (
-        <div className="border-t border-border/60 px-4 pb-4 pt-3">
-          <p className="mb-3 text-xs leading-5 text-muted-foreground">
-            {t("task.detail.clarity.help")}
-          </p>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {(missingItems.length > 0 ? missingItems : items).map((item) => (
-              <div
-                key={item.key}
-                className={`min-w-0 rounded-lg border border-border/70 bg-background/40 px-3 py-2.5 ${
-                  item.key === "context" ? "md:col-span-2" : ""
-                }`}
-              >
-                <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {item.isReady ? (
-                    <CheckCircle2 className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <XCircle className="h-3 w-3 text-amber-400" />
-                  )}
-                  {item.label}
-                </div>
-                <div className="break-words text-sm leading-5 text-foreground">
-                  {item.value}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
   );
 }
 

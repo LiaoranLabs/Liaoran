@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Folder,
   Inbox,
   Moon,
   MoreHorizontal,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/popover";
 import { useDeleteTask } from "@/hooks/use-tasks";
 import { useAgents } from "@/hooks/use-agents";
+import { useProjects } from "@/hooks/use-projects";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -233,6 +235,22 @@ export function TaskStateRow({
     setAssigneeFilter("");
   }
 
+  const { data: projects = [] } = useProjects();
+  const [projectOpen, setProjectOpen] = useState(false);
+  const [projectFilter, setProjectFilter] = useState("");
+  const currentProject = projects.find((p) => p.id === task.projectId);
+  const filteredProjects = projects.filter((p) =>
+    p.name.toLowerCase().includes(projectFilter.trim().toLowerCase()),
+  );
+
+  function setProject(id: string | null) {
+    // Mirror the task-detail-dialog meta picker: changing project
+    // clears the section (sections belong to a specific project).
+    patch({ projectId: id, sectionId: null });
+    setProjectOpen(false);
+    setProjectFilter("");
+  }
+
   function handleArchive() {
     patch({ status: "archived" });
     onClose();
@@ -253,6 +271,45 @@ export function TaskStateRow({
         {suffix}
       </span>
       <span className="text-xs text-muted-foreground">→</span>
+      <Popover open={projectOpen} onOpenChange={setProjectOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+          >
+            <Folder className="h-3.5 w-3.5" />
+            {currentProject ? currentProject.name : t("task.detail.noProject")}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-2">
+          <Input
+            autoFocus
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            placeholder={t("task.detail.project")}
+            className="mb-2 h-8 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => setProject(null)}
+            className="w-full rounded px-2 py-1.5 text-left text-sm text-muted-foreground hover:bg-accent/40"
+          >
+            {t("task.detail.noProject")}
+          </button>
+          {filteredProjects.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setProject(p.id)}
+              className={`w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent/40 ${
+                p.id === task.projectId ? "text-primary" : "text-foreground"
+              }`}
+            >
+              {p.name}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
       <Popover open={scheduleOpen} onOpenChange={setScheduleOpen}>
         <PopoverTrigger asChild>
           <button

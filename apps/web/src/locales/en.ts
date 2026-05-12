@@ -580,6 +580,8 @@ export const en: TranslationDictionary = {
   "task.detail.energy": "Energy",
   "task.detail.dueDate": "Due",
   "task.detail.project": "Project",
+  "task.detail.inboxPromoted": "Task moved out of inbox — status set to Next.",
+  "task.detail.noProject": "No project",
   "task.detail.section": "Section",
   "task.detail.assignee": "Assignee",
   "task.detail.moreActions": "More actions",

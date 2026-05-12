@@ -575,6 +575,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.energy": "精力",
   "task.detail.dueDate": "截止",
   "task.detail.project": "项目",
+  "task.detail.inboxPromoted": "任务从收件箱移动到项目 — 状态已设为「下一步」。",
+  "task.detail.noProject": "无项目",
   "task.detail.section": "区块",
   "task.detail.assignee": "负责人",
   "task.detail.moreActions": "更多操作",

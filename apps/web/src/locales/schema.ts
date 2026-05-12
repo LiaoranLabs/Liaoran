@@ -546,6 +546,8 @@ export const messageKeys = [
   "task.detail.energy",
   "task.detail.dueDate",
   "task.detail.project",
+  "task.detail.inboxPromoted",
+  "task.detail.noProject",
   "task.detail.section",
   "task.detail.assignee",
   "task.detail.moreActions",
