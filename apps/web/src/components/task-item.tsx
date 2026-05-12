@@ -21,6 +21,7 @@ import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
 import { buildMarkDonePatch } from "@/lib/recurring-task";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
+import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -167,6 +168,21 @@ export function TaskItem({
   const { t } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
+  // Optimistic-override stamps. See stores/task-overrides.ts. We
+  // patch BEFORE the mutation so the list re-renders instantly even
+  // if TanStack DB's own optimistic propagation feels network-bound.
+  const setPatch = useTaskOverridesStore((s) => s.setPatch);
+  const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
+  const clearOverride = useTaskOverridesStore((s) => s.clear);
+  // Merge the override into the visible task so the row itself
+  // (checkbox, status pill, etc.) reads the patched state.
+  const ownOverride = useTaskOverridesStore((s) => s.overrides.get(task.id));
+  const effectiveTask = ownOverride?.patch
+    ? ({ ...task, ...ownOverride.patch } as Task)
+    : task;
+  // Past this point, use `effectiveTask` instead of `task` for any
+  // status-derived flag the row reads (isDone / isArchived etc).
+  task = effectiveTask;
   const ackLiaoran = useAckClarifyReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
@@ -266,7 +282,15 @@ export function TaskItem({
           const patch = isDone
             ? { status: "inbox" as const }
             : buildMarkDonePatch(task);
-          update.mutate({ taskId: task.id, ...patch });
+          // Stamp the override BEFORE firing the mutation so any
+          // filter list re-renders instantly with the patched state.
+          // Cleared on success/error so the live data takes over.
+          setPatch(task.id, patch);
+          const settle = () => clearOverride(task.id);
+          update.mutate(
+            { taskId: task.id, ...patch },
+            { onSuccess: settle, onError: settle },
+          );
         }}
         className={cn(
           "group flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
@@ -438,10 +462,17 @@ export function TaskItem({
       <button
         onClick={(e) => {
           stop(e);
+          const settle = () => clearOverride(task.id);
           if (isArchived) {
-            del.mutate(task.id);
+            // Tombstone the row so it leaves every list instantly.
+            setDeleted(task.id);
+            del.mutate(task.id, { onSuccess: settle, onError: settle });
           } else {
-            update.mutate({ taskId: task.id, status: "archived" });
+            setPatch(task.id, { status: "archived" });
+            update.mutate(
+              { taskId: task.id, status: "archived" },
+              { onSuccess: settle, onError: settle },
+            );
           }
         }}
         className={cn(

@@ -12,6 +12,10 @@ import {
   parseFilters,
   serializeFilters,
 } from "@/lib/task-filters";
+import {
+  mergeTaskOverrides,
+  useTaskOverridesStore,
+} from "@/stores/task-overrides";
 
 export const DEFAULT_OPEN_STATUSES: TaskStatus[] = [
   "inbox",
@@ -180,9 +184,20 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     commitNow(defaults);
   }
 
+  // Optimistic overrides take priority over the live data — click
+  // handlers stamp a patch into the store before firing the mutation,
+  // so the visual response is decoupled from the network round-trip.
+  const overrides = useTaskOverridesStore((s) => s.overrides);
+  const effectiveTasks = useMemo(
+    () => mergeTaskOverrides(tasks, overrides),
+    [tasks, overrides],
+  );
   const filtered = useMemo(
-    () => applyFilters(tasks, lockedScope ?? {}, state, new Date(), { projectsById }),
-    [tasks, lockedScope, state, projectsById],
+    () =>
+      applyFilters(effectiveTasks, lockedScope ?? {}, state, new Date(), {
+        projectsById,
+      }),
+    [effectiveTasks, lockedScope, state, projectsById],
   );
 
   const isFiltered = useMemo(
