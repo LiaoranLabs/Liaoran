@@ -100,6 +100,22 @@ export async function updateSection(
 
 export async function deleteSection(db: Db, id: string) {
   const now = sqliteNow();
+  // Archive every task that lived in this section. Clearing sectionId
+  // alone would dump them into Unsorted on the kanban — the user
+  // explicitly deleted the section, they don't want its tasks
+  // resurfacing as un-organized work. Set status="archived" +
+  // archivedAt so they drop out of the active board entirely;
+  // the user can still find them via Filters → Archived.
+  await db
+    .update(schema.tasks)
+    .set({
+      sectionId: null,
+      status: "archived",
+      archivedAt: now,
+      updatedAt: now,
+    })
+    .where(eq(schema.tasks.sectionId, id));
+
   await db
     .update(schema.sections)
     .set({ deletedAt: now, updatedAt: now })

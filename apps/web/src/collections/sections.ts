@@ -42,8 +42,12 @@ export function createSectionsCollection(queryClient: QueryClient) {
             /* already gone — fine */
           }
         }
-        // Orphaned tasks get sectionId=null server-side; task.updated WS
-        // events write through to tasksCollection.
+        // Section delete archives every task that was in the section
+        // (sectionId=null, status=archived, archivedAt=now — see
+        // apps/cloud/src/services/section.ts deleteSection). Refetch
+        // tasksCollection so the archived tasks drop out of the
+        // active board.
+        queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),
