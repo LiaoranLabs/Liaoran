@@ -80,15 +80,6 @@ function ProjectSections({ projectId }: { projectId: string }) {
 
   return (
     <div>
-      <div className="flex items-center gap-1 px-2">
-        <span className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          <Columns3 className="mr-1 inline h-3 w-3 align-[-2px] text-sky-500" />
-          {t("filters.section.tasks")}
-        </span>
-        <span className="rounded-full bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-          {sections.length + 1}
-        </span>
-      </div>
       <Link
         to={`/projects/${projectId}?view=list&section=unsorted`}
         className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
