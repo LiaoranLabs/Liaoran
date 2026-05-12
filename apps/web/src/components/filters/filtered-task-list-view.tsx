@@ -6,7 +6,7 @@ import {
 } from "@dnd-kit/react";
 import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { SortableTaskItem } from "@/components/sortable-task-item";
@@ -23,7 +23,7 @@ import {
   type UseTaskFiltersResult,
   useTaskFilters,
 } from "@/hooks/use-task-filters";
-import { sortTasksByManualOrder } from "@/lib/task-order";
+import { keyedTasksByManualOrder, sortTasksByManualOrder } from "@/lib/task-order";
 import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
@@ -42,7 +42,23 @@ export interface FilteredTaskListBodyProps {
 function useTaskDragHandlers(initial: Task[]) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Task[] | null>(null);
+  // Pending optimistic write — we keep `preview` visible until the
+  // dragged task's orderNum in `initial` matches what we just wrote.
+  // This avoids the flicker where clearing the preview on drop renders
+  // the pre-mutation order for one frame before the optimistic state
+  // lands via the live query.
+  const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
   const effective = preview ?? initial;
+
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const task = initial.find((t) => t.id === pending.taskId);
+    if (task && task.orderNum === pending.orderNum) {
+      pendingRef.current = null;
+      setPreview(null);
+    }
+  }, [initial]);
 
   function handleDragOver(event: DragOverEvent) {
     const sd = event.operation.source?.data as
@@ -60,14 +76,35 @@ function useTaskDragHandlers(initial: Task[]) {
       | { type?: string; task?: Task; group?: string }
       | undefined;
     const source = sd?.task;
-    setPreview(null);
-    if (event.canceled || !source) return;
+    if (event.canceled || !source) {
+      setPreview(null);
+      return;
+    }
     const idx = effective.findIndex((t) => t.id === source.id);
-    if (idx === -1) return;
-    const before = effective[idx - 1]?.orderNum ?? null;
-    const after = effective[idx + 1]?.orderNum ?? null;
-    const orderNum = getPositionBetween(before, after);
-    if (orderNum === source.orderNum) return;
+    if (idx === -1) {
+      setPreview(null);
+      return;
+    }
+    // Compute neighbor SYNTHETIC keys (real orderNum, or date-derived
+    // synthetic for null-orderNum tasks) so the new orderNum lands the
+    // task at the right absolute position in the sorted list. Using raw
+    // orderNum here would snap the task to the top of any list where
+    // its neighbors don't have explicit orderNums yet.
+    const keyed = keyedTasksByManualOrder(effective);
+    const keyById = new Map<string, number>();
+    for (const k of keyed) keyById.set(k.task.id, k.key);
+    const before = effective[idx - 1];
+    const after = effective[idx + 1];
+    const beforeKey = before ? keyById.get(before.id) ?? null : null;
+    const afterKey = after ? keyById.get(after.id) ?? null : null;
+    const orderNum = getPositionBetween(beforeKey, afterKey);
+    if (orderNum === source.orderNum) {
+      setPreview(null);
+      return;
+    }
+    // Keep the preview visible — the effect above clears it once the
+    // optimistic state lands in `initial`.
+    pendingRef.current = { taskId: source.id, orderNum };
     updateTask.mutate({ taskId: source.id, orderNum });
   }
 
