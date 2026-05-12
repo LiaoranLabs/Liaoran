@@ -75,12 +75,18 @@ interface NavItem {
 }
 
 function ProjectSections({ projectId }: { projectId: string }) {
+  const { t } = useI18n();
   const { data: sections = [] } = useSections(projectId);
-
-  if (sections.length === 0) return null;
 
   return (
     <div>
+      <Link
+        to={`/projects/${projectId}?view=list&section=unsorted`}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+      >
+        <Columns3 className="h-3.5 w-3.5" />
+        <span className="flex-1 truncate italic">{t("kanban.unsorted")}</span>
+      </Link>
       {sections.map((section) => (
         <Link
           key={section.id}
