@@ -10,7 +10,12 @@ export function useSections(projectId: string | null | undefined) {
     (q) =>
       q
         .from({ sections: sectionsCollection })
-        .where(({ sections }) => eq(sections.projectId, projectId ?? "__none__")),
+        .where(({ sections }) => eq(sections.projectId, projectId ?? "__none__"))
+        // Match the kanban-board's expected column order: orderNum
+        // primary, createdAt as tiebreaker for legacy sections without
+        // an orderNum assigned.
+        .orderBy(({ sections }) => sections.orderNum)
+        .orderBy(({ sections }) => sections.createdAt),
     [projectId],
   );
 

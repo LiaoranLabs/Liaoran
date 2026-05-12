@@ -30,7 +30,13 @@ export function useTasks(filter?: {
     if (!filter?.includeArchived) {
       chain = chain.where(({ tasks }) => not(eq(tasks.status, "archived")));
     }
-    return chain;
+    // Sort by orderNum (kanban / section ordering), createdAt as tiebreaker
+    // for tasks with no orderNum (e.g. inbox). The server's queryFn returns
+    // rows in this order too, but live queries re-emit by entity key, so
+    // we need to re-establish the order explicitly.
+    return chain
+      .orderBy(({ tasks }) => tasks.orderNum)
+      .orderBy(({ tasks }) => tasks.createdAt);
   }, [filter?.status, filter?.projectId, filter?.kind, filter?.includeArchived]);
 
   return {
