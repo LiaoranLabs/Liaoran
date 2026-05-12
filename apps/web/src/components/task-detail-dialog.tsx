@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import {
   Bot,
   CheckCircle2,
-  ChevronDown,
   ExternalLink,
   Loader2,
   MessageCircle,
@@ -15,7 +14,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
@@ -70,7 +69,6 @@ import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
-import { parseContexts } from "@/lib/task-contexts";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
@@ -471,7 +469,7 @@ function TaskMetaGrid({
   const { data: sections = [] } = useSections(task.projectId ?? null);
 
   return (
-    <div className="grid grid-cols-1 gap-3">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-3">
       <MetaSelect
         labelKey="task.detail.priority"
         value={task.priority ?? null}
@@ -500,6 +498,25 @@ function TaskMetaGrid({
         labelKey="task.detail.dueDate"
         value={task.dueDate ?? null}
         onChange={(d) => patch({ dueDate: d })}
+      />
+      <MetaSelect
+        labelKey="task.detail.recurrence"
+        value={task.recurrence?.rule ?? null}
+        onChange={(v) =>
+          patch({
+            recurrence:
+              v === null
+                ? null
+                : { rule: v as "daily" | "weekly" | "monthly" | "yearly", strategy: "fluid" },
+          })
+        }
+        options={[
+          { value: "daily", labelKey: "task.detail.recurrence.daily" as TranslationKey },
+          { value: "weekly", labelKey: "task.detail.recurrence.weekly" as TranslationKey },
+          { value: "monthly", labelKey: "task.detail.recurrence.monthly" as TranslationKey },
+          { value: "yearly", labelKey: "task.detail.recurrence.yearly" as TranslationKey },
+        ]}
+        nullable
       />
       <MetaSelect
         labelKey="task.detail.project"

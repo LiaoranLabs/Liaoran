@@ -59,6 +59,7 @@ export const TaskRecurrenceSchema = z.object({
   count: z.number().optional(),
   until: z.string().optional(),
 });
+export type TaskRecurrence = z.infer<typeof TaskRecurrenceSchema>;
 
 export const SectionSchema = z.object({
   id: z.string(),

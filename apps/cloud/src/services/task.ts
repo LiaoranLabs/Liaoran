@@ -9,9 +9,12 @@
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   isAwaitingReviewTask,
+  nextDueFromRecurrence,
+  TaskRecurrenceSchema,
   type BuiltInTaskFilterKey,
   type TaskQueryInput,
   type TaskQuerySort,
+  type TaskRecurrence,
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
@@ -36,6 +39,32 @@ export interface CreateTaskParams {
   sectionId?: string | null;
   parentTaskId?: string | null;
   assigneeId?: string | null;
+}
+
+// JSON-string columns are stored opaquely in SQLite but the wire schema
+// (TaskSchema) declares them as parsed shapes. Without this server-side
+// parse the client gets `recurrence: '{"rule":"daily",…}'` (a string)
+// and `task.recurrence?.rule` reads back as undefined — the UI picker
+// shows None, calendar projection no-ops. Apply on every read site.
+type WireTaskRow<R> = Omit<R, "recurrence"> & {
+  recurrence: TaskRecurrence | null;
+};
+function parseRecurrenceForWire(
+  raw: unknown,
+): TaskRecurrence | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return TaskRecurrenceSchema.parse(parsed);
+  } catch {
+    return null;
+  }
+}
+function toWireTask<R extends { recurrence?: unknown }>(row: R): WireTaskRow<R> {
+  return {
+    ...row,
+    recurrence: parseRecurrenceForWire(row.recurrence),
+  } as WireTaskRow<R>;
 }
 
 function toJsonString(value: unknown): string | null {
@@ -136,7 +165,7 @@ export async function getTask(db: Db, id: string) {
   if (!row) return null;
   const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(db, [id]);
-  return { ...row, labels: labelsByTaskId.get(id) ?? [] };
+  return { ...toWireTask(row), labels: labelsByTaskId.get(id) ?? [] };
 }
 
 export interface ListTasksParams {
@@ -180,7 +209,7 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
     rows.map((r: typeof schema.tasks.$inferSelect) => r.id),
   );
   return rows.map((row: typeof schema.tasks.$inferSelect) => ({
-    ...row,
+    ...toWireTask(row),
     labels: labelsByTaskId.get(row.id) ?? [],
   }));
 }
@@ -212,7 +241,9 @@ export interface TaskQueryFacets {
 }
 
 export interface TaskQueryResult {
-  tasks: Array<typeof schema.tasks.$inferSelect & { labels: LabelRow[] }>;
+  tasks: Array<
+    WireTaskRow<typeof schema.tasks.$inferSelect & { labels: LabelRow[] }>
+  >;
   total: number;
   limit: number;
   offset: number;
@@ -664,7 +695,7 @@ export async function queryTasks(
   return {
     tasks: page.map(
       ({ contextLabels: _contextLabels, contextNames: _contextNames, ...row }) =>
-        row,
+        toWireTask(row),
     ),
     total,
     limit: limit ?? Math.max(0, total - offset),
@@ -836,6 +867,47 @@ export async function updateTask(
       }
     }
   }
+
+  // Recurring-task bump. If the caller is marking a task done and the
+  // task carries a `recurrence` rule (and the caller isn't explicitly
+  // setting a new dueDate / recurrence), override the completion: keep
+  // the same row but reset status to "next", advance the due date, and
+  // clear completedAt. The done state would otherwise terminate the
+  // recurrence — users expect "complete daily task" to bring it back
+  // tomorrow.
+  if (
+    params.status === "done" &&
+    params.dueDate === undefined &&
+    params.recurrence === undefined
+  ) {
+    const [current] = await db
+      .select({
+        recurrence: schema.tasks.recurrence,
+        dueDate: schema.tasks.dueDate,
+      })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, id))
+      .limit(1);
+    if (current?.recurrence) {
+      try {
+        const parsed = TaskRecurrenceSchema.parse(JSON.parse(current.recurrence));
+        const previousDue = current.dueDate
+          ? new Date(current.dueDate)
+          : null;
+        const nextDue = nextDueFromRecurrence(parsed, previousDue, new Date());
+        if (nextDue) {
+          updates.status = "next";
+          updates.dueDate = nextDue.toISOString();
+          updates.completedAt = null;
+          updates.archivedAt = null;
+        }
+        // nextDue === null → `until` reached; fall through to normal done.
+      } catch {
+        // Recurrence row is corrupt — let the normal done write stand
+        // rather than fail the completion.
+      }
+    }
+  }
   if (params.completedAt !== undefined)
     updates.completedAt = toIsoOrNull(params.completedAt);
   if (params.archivedAt !== undefined)
@@ -869,7 +941,7 @@ export async function updateTask(
   if (row && params.contexts !== undefined) {
     await syncContextLabels(db, id, normalizedContexts);
   }
-  return row ?? null;
+  return row ? toWireTask(row) : null;
 }
 
 export async function deleteTask(db: Db, id: string) {
@@ -891,7 +963,9 @@ export async function deleteTask(db: Db, id: string) {
       })
       .where(eq(schema.tasks.id, id))
       .returning();
-    return row ? { action: "archived" as const, task: row } : null;
+    return row
+      ? { action: "archived" as const, task: toWireTask(row) }
+      : null;
   }
 
   const [row] = await db
@@ -899,7 +973,9 @@ export async function deleteTask(db: Db, id: string) {
     .set({ deletedAt: now, updatedAt: now })
     .where(eq(schema.tasks.id, id))
     .returning();
-  return row ? { action: "deleted" as const, task: row } : null;
+  return row
+    ? { action: "deleted" as const, task: toWireTask(row) }
+    : null;
 }
 
 // Quick-capture parser: extracts @contexts and #label-names, leaves the rest as title

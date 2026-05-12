@@ -1,4 +1,9 @@
-import { POSITION_GAP, getPositionBetween, type Task } from "@liaoran/shared";
+import {
+  POSITION_GAP,
+  expandRecurrenceInRange,
+  getPositionBetween,
+  type Task,
+} from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import {
   DragDropProvider,
@@ -162,18 +167,38 @@ function buildAgenda(tasks: Task[], now: Date): AgendaModel {
   const overdue: Task[] = [];
   const byIso = new Map<string, Task[]>();
 
+  const horizon = new Date(horizonMs);
   for (const task of tasks) {
     if (!isOpen(task)) continue;
     const due = asDate(task.dueDate);
     if (!due) continue;
-    const dueDay = startOfDay(due).getTime();
-    if (dueDay < todayMs) {
-      overdue.push(task);
-    } else if (dueDay <= horizonMs) {
-      const iso = isoForDate(due);
+
+    // Recurring tasks project across the visible window: a daily task
+    // due May 15 appears on May 15, 16, 17, … Each projection wears the
+    // master task's id (same row) but a synthesized dueDate so the
+    // kanban-card / drag flows treat them as that day's instance.
+    // Only the master's actual dueDate ever lands in `overdue` —
+    // projecting past instances back into overdue would flood the
+    // bucket with synthetic stale rows the user can't act on.
+    const occurrences = task.recurrence
+      ? expandRecurrenceInRange(task.recurrence, due, horizon)
+      : [due];
+
+    for (const occurrence of occurrences) {
+      const dueDay = startOfDay(occurrence).getTime();
+      const isMaster = occurrence.getTime() === due.getTime();
+      if (dueDay < todayMs) {
+        if (isMaster) overdue.push(task);
+        continue;
+      }
+      if (dueDay > horizonMs) continue;
+      const iso = isoForDate(occurrence);
+      const instance: Task = isMaster
+        ? task
+        : { ...task, dueDate: occurrence };
       const bucket = byIso.get(iso);
-      if (bucket) bucket.push(task);
-      else byIso.set(iso, [task]);
+      if (bucket) bucket.push(instance);
+      else byIso.set(iso, [instance]);
     }
     // tasks beyond horizon: silently dropped from v1; review's "Coming up"
     // already covers the next 7 days, so the calendar's value is in the
