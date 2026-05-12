@@ -7,13 +7,24 @@ import { describe, expect, it } from "vitest";
 const now = new Date("2026-05-15T12:00:00Z");
 
 describe("nextDueFromRecurrence", () => {
-  it("daily fluid anchors to now regardless of previousDue", () => {
+  it("daily fluid catches up from now when previousDue is past", () => {
     const next = nextDueFromRecurrence(
       { rule: "daily", strategy: "fluid" },
-      new Date("2026-01-01T00:00:00Z"),
+      new Date("2026-01-01T00:00:00Z"), // very stale
       now,
     );
     expect(next?.toISOString()).toBe("2026-05-16T12:00:00.000Z");
+  });
+
+  it("daily fluid preserves cadence when previousDue is in the future", () => {
+    // User completes early. Next due should be previousDue + 1 day,
+    // not now + 1 day — otherwise the cadence would lurch backwards.
+    const next = nextDueFromRecurrence(
+      { rule: "daily", strategy: "fluid" },
+      new Date("2026-05-20T08:00:00Z"),
+      now,
+    );
+    expect(next?.toISOString()).toBe("2026-05-21T08:00:00.000Z");
   });
 
   it("daily strict anchors to previousDue", () => {

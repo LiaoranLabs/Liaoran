@@ -3,16 +3,17 @@ import type { TaskRecurrence } from "./schemas/index.js";
 /**
  * Compute the next due date for a recurring task.
  *
- * - **Fluid strategy (default)** — next due is anchored to `now`. Common
- *   "every N days from when I last finished" cadence. A daily task
- *   completed today is due tomorrow regardless of the previous due date.
- * - **Strict strategy** — next due is anchored to `previousDue`. Calendar-
- *   locked cadence (e.g. "every Monday's status report") that should not
- *   slip when the user completes late.
+ * - **Fluid strategy (default)** — anchor is `max(now, previousDue)`.
+ *   Late completion catches up from now (don't keep stacking up missed
+ *   instances); early completion preserves cadence (a daily task due
+ *   Friday, completed Wednesday, next becomes Saturday — not Thursday).
+ * - **Strict strategy** — anchor is `previousDue` (falls back to now if
+ *   missing). Calendar-locked cadence (e.g. "every Monday's status
+ *   report") that should not shift even when the user completes early.
  *
  * Returns `null` when `recurrence.until` is set and the next due would
- * fall beyond it — callers should treat that as "stop recurring" and
- * let the completion stand.
+ * fall beyond it — callers treat that as "stop recurring" and let the
+ * completion stand.
  *
  * Out of scope for v1: `byDay` (specific weekdays) and `count` (max
  * occurrences). Those just fall through to the simple rule-based bump.
@@ -23,8 +24,17 @@ export function nextDueFromRecurrence(
   now: Date,
 ): Date | null {
   const strategy = recurrence.strategy ?? "fluid";
-  const anchor =
-    strategy === "strict" && previousDue ? new Date(previousDue) : new Date(now);
+  let anchor: Date;
+  if (strategy === "strict") {
+    anchor = previousDue ? new Date(previousDue) : new Date(now);
+  } else {
+    // Fluid: max(now, previousDue). Early completion preserves the
+    // schedule; late completion catches up from now.
+    anchor =
+      previousDue && previousDue.getTime() > now.getTime()
+        ? new Date(previousDue)
+        : new Date(now);
+  }
 
   const next = new Date(anchor);
   switch (recurrence.rule) {

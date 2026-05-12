@@ -19,6 +19,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
+import { buildMarkDonePatch } from "@/lib/recurring-task";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
@@ -259,10 +260,13 @@ export function TaskItem({
       <button
         onClick={(e) => {
           stop(e);
-          update.mutate({
-            taskId: task.id,
-            status: isDone ? "inbox" : "done",
-          });
+          // Recurring tasks bump on done — mirror the server so the
+          // optimistic UI doesn't flash `done` first. Toggling a
+          // completed task back works as before (inbox).
+          const patch = isDone
+            ? { status: "inbox" as const }
+            : buildMarkDonePatch(task);
+          update.mutate({ taskId: task.id, ...patch });
         }}
         className={cn(
           "group flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",

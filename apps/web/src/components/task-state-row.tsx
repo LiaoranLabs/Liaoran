@@ -38,6 +38,7 @@ import {
 import { useDeleteTask } from "@/hooks/use-tasks";
 import { useAgents } from "@/hooks/use-agents";
 import { useProjects } from "@/hooks/use-projects";
+import { buildMarkDonePatch } from "@/lib/recurring-task";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -135,7 +136,10 @@ export function TaskStateRow({
     if (isDone) {
       patch({ status: "next", completedAt: null });
     } else {
-      patch({ status: "done" });
+      // Recurring tasks bump to the next occurrence instead of
+      // actually completing — same shape the server will return, so
+      // the optimistic UI doesn't flash through `done` first.
+      patch(buildMarkDonePatch(task));
     }
   }
 
