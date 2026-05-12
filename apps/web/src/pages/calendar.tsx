@@ -289,46 +289,51 @@ function DayDropZone({
       : interp(t("calendar.dayCount.many"), { count });
 
   const highlighted = (isDropTarget || isHovered) && !dropDisabled;
+  const hasTasks = count > 0;
+  // No card chrome — flat date header + tasks. Hover/drag-target
+  // surfaces with a subtle tinted background rectangle around the
+  // body so the drop region is still legible, but nothing rendered
+  // here looks like a 60-cell grid.
   return (
     <section
       ref={captureRefs}
       className={cn(
-        "rounded-xl border bg-card/30 transition-colors",
-        highlighted
-          ? "border-primary/60 bg-primary/5"
-          : isToday
-          ? "border-primary/30"
-          : dropDisabled
-          ? "border-amber-500/30"
-          : "border-border",
+        "rounded-md transition-colors",
+        highlighted && "bg-primary/5 ring-1 ring-primary/30",
       )}
     >
-      <header className="flex items-center justify-between gap-3 px-4 py-2.5">
+      <header className="flex items-center justify-between gap-3 px-1 py-1.5">
         <div className="flex items-baseline gap-2 min-w-0">
           <h2
             className={cn(
-              "text-sm font-semibold",
-              isToday && "text-primary",
-              dropDisabled && "text-amber-300",
+              "text-xs font-semibold uppercase tracking-wide",
+              isToday
+                ? "text-primary"
+                : dropDisabled
+                ? "text-amber-300"
+                : "text-muted-foreground",
             )}
           >
             {heading}
           </h2>
-          <span className="text-xs text-muted-foreground">{countLabel}</span>
+          {hasTasks && (
+            <span className="text-xs text-muted-foreground/70">
+              {countLabel}
+            </span>
+          )}
         </div>
         {subHeading && (
-          <span className="shrink-0 text-xs text-muted-foreground">
+          <span className="shrink-0 text-xs text-muted-foreground/70">
             {subHeading}
           </span>
         )}
       </header>
       <div
         className={cn(
-          // Min-height so empty/sparse day sections still expose a
-          // generous drop target. Without it the body collapses to
-          // just the quick-add row and there's almost nowhere to drop.
-          "border-t border-border/60 px-3 py-2",
-          !dropDisabled && "min-h-20",
+          "px-1",
+          // Reserve a thin drop target on empty days; with-tasks days
+          // grow naturally from their content.
+          !dropDisabled && !hasTasks && "min-h-10",
         )}
       >
         <div className="flex flex-col gap-2">{children}</div>
