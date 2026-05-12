@@ -40,6 +40,7 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
 | `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
+| `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
 
 In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`). In prod, set each via `wrangler secret put`.
 
@@ -59,6 +60,19 @@ A JSON string the worker reads to fill in `provider` + `model` for any agent who
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
 `wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, and `CF_API_TOKEN`.
+
+### `BRAVE_SEARCH_API_KEY` — agent web search + fetch
+
+The agent ships two paired read-only tools: `web_search` (Brave) and `web_fetch` (plain `fetch()` against any http/https URL). The fetch tool needs no secret. The search tool needs a Brave subscription token:
+
+1. Sign up at <https://api.search.brave.com/app/dashboard> and create a subscription (the free tier covers 2k queries/month — plenty for personal use).
+2. Copy the **Subscription Token**.
+3. Dev: add `BRAVE_SEARCH_API_KEY=<token>` to `apps/cloud/.dev.vars`. Prod: `pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY` and paste the token.
+4. Enable the tools on the agents that should use them: open Settings → Agents → the agent → Tools, check `web_search` and/or `web_fetch`, save. Tools are per-agent — an unchecked agent can't call the tool even with the key configured.
+
+Until the secret is set, `web_search` answers `web_search is not configured.` instead of throwing — the rest of the agent run keeps making progress. The API key never leaves the worker.
+
+`web_fetch` follows redirects, strips script/style noise out of HTML, decodes common entities, and caps the body at ~15k chars so a single fetch can't blow out the inference context. JS-rendered SPAs and paywalled pages come back as mostly-empty shells; if those become important in practice, upgrade to the Cloudflare Browser Rendering binding for headless Chromium rendering.
 
 ## Deploying to Cloudflare
 
@@ -89,6 +103,8 @@ pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 pnpm --dir apps/cloud exec wrangler secret put CF_ACCOUNT_ID
+# Optional — only needed for the agent's web_search tool.
+pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
 
 # apply remote control-plane migrations (user/session/account tables for Better-Auth)
 pnpm --dir apps/cloud db:migrate:control

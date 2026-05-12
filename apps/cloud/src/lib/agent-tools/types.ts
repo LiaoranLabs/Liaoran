@@ -43,4 +43,11 @@ export interface ToolDeps {
     get(): Promise<string | null>;
     set(projectId: string | null): Promise<void>;
   };
+  /**
+   * Brave Search API subscription token, read from the
+   * `BRAVE_SEARCH_API_KEY` server secret. Null when the secret is
+   * unset — the `web_search` tool reports a clear error in that case
+   * instead of crashing the run.
+   */
+  braveSearchApiKey: string | null;
 }

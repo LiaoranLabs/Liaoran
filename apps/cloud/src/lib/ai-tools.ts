@@ -12,7 +12,7 @@
  * picking them in the agent dialog did nothing. Removed.
  */
 
-export type ToolCategory = "files" | "gtd";
+export type ToolCategory = "files" | "gtd" | "search";
 
 export interface ToolInfo {
   name: string;
@@ -122,6 +122,21 @@ const TOOLS: ToolInfo[] = [
     description: "List the user's projects.",
     isReadOnly: true,
     category: "gtd",
+  },
+  // --- Search ---
+  {
+    name: "web_search",
+    description:
+      "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
+    isReadOnly: true,
+    category: "search",
+  },
+  {
+    name: "web_fetch",
+    description:
+      "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
+    isReadOnly: true,
+    category: "search",
   },
 ];
 

@@ -337,6 +337,12 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
       broadcast: (event) => broadcastToUser(this.env.UserRoom, meta.userId, event),
+      // Brave Search API key for the web_search tool. Null when the
+      // BRAVE_SEARCH_API_KEY secret isn't set — the tool reports a
+      // clear error in that case.
+      braveSearchApiKey:
+        (this.env as { BRAVE_SEARCH_API_KEY?: string })
+          .BRAVE_SEARCH_API_KEY ?? null,
       // set_workspace mutates BOTH `meta.currentWorkspaceProjectId`
       // (so it survives the turn) AND the SwitchableWorkspace's
       // pointer (so the rest of *this* turn's file ops land on the

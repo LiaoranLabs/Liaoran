@@ -38,3 +38,10 @@ GOOGLE_CLIENT_SECRET=
 # LocalD1Vault DOs and never touches the CF API, so this is unused
 # locally. Kept here for parity if you ever flip dev to talk to remote.
 # CF_API_TOKEN=
+
+# --- Brave Search (optional, enables the agent's `web_search` tool) ---
+# Get a token at https://api.search.brave.com/app/dashboard
+# (the free tier covers 2k queries/month). Without this key the
+# web_search tool returns a "not configured" message instead of
+# searching — the rest of the agent run is unaffected.
+# BRAVE_SEARCH_API_KEY=
