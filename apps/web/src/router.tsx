@@ -2,7 +2,6 @@ import { useSession } from "@/lib/auth";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCurrentUser } from "@/hooks/use-users";
 import { useEffect } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
@@ -20,11 +19,6 @@ function LoadingScreen() {
 function ProtectedRoute() {
   const { data: session, isPending } = useSession();
   const location = useLocation();
-  const {
-    data: me,
-    isPending: meLoading,
-    isError: meError,
-  } = useCurrentUser();
 
   useEffect(() => {
     if (session?.user) {
@@ -43,23 +37,6 @@ function ProtectedRoute() {
         state={{ redirectTo: getRequestedPath(location.pathname, location.search, location.hash) }}
       />
     );
-  }
-
-  // Onboarding gate. First-time users land at /onboarding regardless
-  // of where they were heading — the post-login default already
-  // points there for fresh logins, but deep-links (e.g. /inbox →
-  // /login → back to /inbox) skip it. The gate covers that case.
-  //
-  // Loading: wait for `/users/me` so we don't flash the destination
-  // before bouncing. Error: fall through; a broken /me endpoint
-  // shouldn't lock the user out of the whole app.
-  if (meLoading && !meError) return <LoadingScreen />;
-  if (
-    me &&
-    !me.onboardingCompletedAt &&
-    location.pathname !== "/onboarding"
-  ) {
-    return <Navigate to="/onboarding" replace />;
   }
 
   return <Outlet />;
