@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { and, eq, isNull } from "@tanstack/db";
 import { api } from "@/api/client";
 import { sectionsCollection } from "@/collections/sections";
-import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
+import { useCollectionMutation } from "@/lib/collection-mutation";
 
 export interface UseSectionsOptions {
   // When true, archived sections are included in the result. The kanban
@@ -38,7 +38,7 @@ export function useSections(
   );
 
   return {
-    data: (projectId ? live.data : undefined) as Section[] | undefined,
+    data: projectId ? live.data : undefined,
     isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
     isError: live.status === "error",
   };
@@ -54,8 +54,8 @@ interface CreateSectionData {
 // Real `isPending` state — server allocates the section id. Submit buttons
 // gate on it.
 export const useCreateSection = () =>
-  useAsyncMutation<CreateSectionData, Section>({
-    send: async (data) => {
+  useCollectionMutation<CreateSectionData, Section>({
+    run: async (data) => {
       const result = await api.post<Section>("/sections", data);
       sectionsCollection.utils.writeUpsert(result);
       return result;
@@ -73,12 +73,13 @@ interface UpdateSectionVars {
 }
 
 export const useUpdateSection = () =>
-  makeCollectionMutation<UpdateSectionVars, Section>({
-    run: ({ sectionId, projectId: _projectId, ...patch }) =>
-      sectionsCollection.update(sectionId, (draft) => {
+  useCollectionMutation<UpdateSectionVars, Section>({
+    run: async ({ sectionId, projectId: _projectId, ...patch }) => {
+      await sectionsCollection.update(sectionId, (draft) => {
         Object.assign(draft, patch);
-      }),
-    readBack: (vars) => sectionsCollection.get(vars.sectionId),
+      }).isPersisted.promise;
+      return sectionsCollection.get(sectionId)!;
+    },
     errorToast: "Couldn't update section.",
   });
 
@@ -92,8 +93,10 @@ interface ArchiveSectionVars {
 // sectionId. The collection's onDelete handler posts to
 // /sections/:id/archive — see collections/sections.ts.
 export const useArchiveSection = () =>
-  makeCollectionMutation<ArchiveSectionVars>({
-    run: (vars) => sectionsCollection.delete(vars.sectionId),
+  useCollectionMutation<ArchiveSectionVars>({
+    run: async (vars) => {
+      await sectionsCollection.delete(vars.sectionId).isPersisted.promise;
+    },
     errorToast: "Couldn't archive section.",
   });
 
@@ -107,8 +110,8 @@ interface UnarchiveSectionVars {
 // their pre-archive status. The user un-archives individual tasks
 // from the archived task view if needed.
 export const useUnarchiveSection = () =>
-  useAsyncMutation<UnarchiveSectionVars, Section>({
-    send: async ({ sectionId }) => {
+  useCollectionMutation<UnarchiveSectionVars, Section>({
+    run: async ({ sectionId }) => {
       const result = await api.post<Section>(`/sections/${sectionId}/unarchive`);
       sectionsCollection.utils.writeUpsert(result);
       return result;

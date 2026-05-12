@@ -16,10 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
 import { useUpdateTask } from "@/hooks/use-tasks";
-import {
-  mergeTaskOverrides,
-  useTaskOverridesStore,
-} from "@/stores/task-overrides";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
@@ -66,32 +62,14 @@ export function KanbanBoard({
   const dragOriginRef = useRef<DragOrigin | null>(null);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
-  // Local drag preview state — overrides the live tasks/sections arrays
-  // during a drag so unmoved items shift visually as the user drags
-  // over different positions. Cleared on dragEnd / cancel. Used to live
-  // in the TanStack Query cache before the TanStack DB migration; the
-  // live-query cache isn't safe to mutate from the outside, so we keep
-  // a per-component override instead.
+  // Drag-time preview — drives the visual reorder while the user is
+  // dragging. Cleared on dragEnd / cancel; post-drop the canonical
+  // position arrives via tasksCollection's optimistic update from
+  // updateTask.mutate, so no separate "settle" override is needed.
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
 
-  // Cross-render optimistic patches set by drag-end (and any future
-  // kanban-side mutation). Lives in the same store the filter lists
-  // use so the override survives unmount/remount during a project
-  // re-render. Cleared on mutation settle. See stores/task-overrides.ts.
-  const overrides = useTaskOverridesStore((s) => s.overrides);
-  const setOverridePatch = useTaskOverridesStore((s) => s.setPatch);
-  const clearOverride = useTaskOverridesStore((s) => s.clear);
-
-  // During drag, taskPreview wins (it carries the full per-position
-  // reorder). Otherwise we apply overrides on top of the live tasks
-  // so the dropped card holds its new section/orderNum without
-  // waiting for the live query to catch up.
-  const overriddenTasks = useMemo(
-    () => mergeTaskOverrides(tasks, overrides),
-    [tasks, overrides],
-  );
-  const effectiveTasks = taskPreview ?? overriddenTasks;
+  const effectiveTasks = taskPreview ?? tasks;
   const effectiveSections = sectionPreview ?? sections;
 
   const columns = useMemo<KanbanColumnData[]>(() => {
@@ -236,24 +214,16 @@ export function KanbanBoard({
       const before = colTasks[newIndex - 1]?.orderNum ?? null;
       const after = colTasks[newIndex + 1]?.orderNum ?? null;
       const newOrderNum = getPositionBetween(before, after);
-      // Hand off from the drag-time preview to the per-task override
-      // store: the override keeps the card in its new section/position
-      // across the live-query catch-up window. Cleared on mutation
-      // settle so the canonical state takes over.
-      setOverridePatch(origin.taskId, {
+      // Hand off from the drag-time preview to the collection's
+      // optimistic state — updateTask.mutate calls tasksCollection.update
+      // synchronously, which holds the card at its new position until
+      // the canonical row arrives from refetch.
+      setTaskPreview(null);
+      updateTask.mutate({
+        taskId: origin.taskId,
         sectionId: newSectionId,
         orderNum: newOrderNum,
       });
-      setTaskPreview(null);
-      const settle = () => clearOverride(origin.taskId);
-      updateTask.mutate(
-        {
-          taskId: origin.taskId,
-          sectionId: newSectionId,
-          orderNum: newOrderNum,
-        },
-        { onSuccess: settle, onError: settle },
-      );
       return;
     }
 

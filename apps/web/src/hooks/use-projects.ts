@@ -3,7 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
 import { api } from "@/api/client";
 import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
-import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
+import { useCollectionMutation } from "@/lib/collection-mutation";
 
 export function useProjects(includeArchived = false) {
   const live = useLiveQuery(
@@ -16,11 +16,9 @@ export function useProjects(includeArchived = false) {
   );
 
   return {
-    data: live.data as ProjectWithRole[] | undefined,
+    data: live.data,
     isLoading: live.status === "loading" || live.status === "idle",
     isError: live.status === "error",
-    isPending: live.status === "loading",
-    isSuccess: live.status === "ready",
   };
 }
 
@@ -35,7 +33,7 @@ export function useProject(projectId: string | null | undefined) {
   );
 
   return {
-    data: (projectId ? live.data : undefined) as ProjectWithRole | undefined,
+    data: projectId ? live.data : undefined,
     isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
     isError: live.status === "error",
   };
@@ -54,8 +52,8 @@ type CreatedProject = Project & { pmAgentId: string | null };
 // Real `isPending` state — server allocates the project id, so no optimistic
 // insert. Callers gate submit buttons on it.
 export const useCreateProject = () =>
-  useAsyncMutation<CreateProjectData, CreatedProject>({
-    send: async (data) => {
+  useCollectionMutation<CreateProjectData, CreatedProject>({
+    run: async (data) => {
       const result = await api.post<CreatedProject>("/projects", data);
       // Creator is admin (server's GET /projects join returns the same).
       projectsCollection.utils.writeUpsert({ ...result, role: "admin" });
@@ -74,17 +72,20 @@ interface UpdateProjectVars {
 }
 
 export const useUpdateProject = () =>
-  makeCollectionMutation<UpdateProjectVars, ProjectWithRole>({
-    run: ({ projectId, ...patch }) =>
-      projectsCollection.update(projectId, (draft) => {
+  useCollectionMutation<UpdateProjectVars, ProjectWithRole>({
+    run: async ({ projectId, ...patch }) => {
+      await projectsCollection.update(projectId, (draft) => {
         Object.assign(draft, patch);
-      }),
-    readBack: (vars) => projectsCollection.get(vars.projectId),
+      }).isPersisted.promise;
+      return projectsCollection.get(projectId)!;
+    },
     errorToast: "Couldn't update project.",
   });
 
 export const useDeleteProject = () =>
-  makeCollectionMutation<string>({
-    run: (projectId) => projectsCollection.delete(projectId),
+  useCollectionMutation<string>({
+    run: async (projectId) => {
+      await projectsCollection.delete(projectId).isPersisted.promise;
+    },
     errorToast: "Couldn't delete project.",
   });

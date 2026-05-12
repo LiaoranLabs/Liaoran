@@ -25,11 +25,7 @@ export function createSectionsCollection(queryClient: QueryClient) {
       getKey: (section) => section.id,
       onUpdate: async ({ transaction }) => {
         for (const m of transaction.mutations) {
-          const serverRow = await api.patch<Section>(
-            `/sections/${m.original.id}`,
-            m.changes,
-          );
-          collection.utils.writeUpsert(serverRow);
+          await api.patch<Section>(`/sections/${m.original.id}`, m.changes);
         }
       },
       onDelete: async ({ transaction }) => {
@@ -40,12 +36,8 @@ export function createSectionsCollection(queryClient: QueryClient) {
         // POST /sections/:id/archive — see apps/cloud/src/services/section.ts.
         for (const m of transaction.mutations) {
           await api.post(`/sections/${m.original.id}/archive`);
-          try {
-            collection.utils.writeDelete(m.original.id);
-          } catch {
-            /* already gone — fine */
-          }
         }
+        // Archive cascades to tasks — refresh that collection too.
         queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

@@ -30,30 +30,13 @@ export function createProjectsCollection(queryClient: QueryClient) {
         api.get<ProjectWithRole[]>("/projects?includeArchived=true"),
       getKey: (project) => project.id,
       onUpdate: async ({ transaction }) => {
-        // PATCH /projects returns the bare Project (no `role` join),
-        // so preserve the cached role on the upsert.
         for (const m of transaction.mutations) {
-          const serverRow = await api.patch<Project>(
-            `/projects/${m.original.id}`,
-            m.changes,
-          );
-          const cached = collection.get(m.original.id);
-          collection.utils.writeUpsert({
-            ...serverRow,
-            role: cached?.role ?? "admin",
-          });
+          await api.patch<Project>(`/projects/${m.original.id}`, m.changes);
         }
       },
       onDelete: async ({ transaction }) => {
         for (const m of transaction.mutations) {
           await api.delete(`/projects/${m.original.id}`);
-          // Sync canonical — optimistic state drops when the handler
-          // resolves, and the queryFn-synced data still has the row.
-          try {
-            collection.utils.writeDelete(m.original.id);
-          } catch {
-            /* already gone — fine */
-          }
         }
       },
     }),

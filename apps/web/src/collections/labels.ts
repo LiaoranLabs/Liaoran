@@ -40,11 +40,10 @@ export function createLabelsCollection(queryClient: QueryClient) {
       getKey: (label) => label.name,
       onInsert: async ({ transaction }) => {
         for (const m of transaction.mutations) {
-          const serverRow = await api.post<Label>(
+          await api.post<Label>(
             "/labels",
             stripNullFields(m.modified, LABEL_CREATE_NULL_FIELDS),
           );
-          collection.utils.writeUpsert(serverRow);
         }
         queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
@@ -52,12 +51,6 @@ export function createLabelsCollection(queryClient: QueryClient) {
       onDelete: async ({ transaction }) => {
         for (const m of transaction.mutations) {
           await api.delete(`/labels/${encodeURIComponent(m.original.name)}`);
-          // Sync canonical so the optimistic delete sticks after handler resolves.
-          try {
-            collection.utils.writeDelete(m.original.name);
-          } catch {
-            /* already gone — fine */
-          }
         }
         // Server cascades the label off affected tasks; their task.updated
         // WS events write through to tasksCollection.

@@ -33,46 +33,31 @@ export function createTasksCollection(queryClient: QueryClient) {
         api.get<Task[]>("/tasks?kind=all&includeArchived=true"),
       getKey: (task) => task.id,
       onInsert: async ({ transaction }) => {
-        // Write the server response directly into the collection so
-        // server-derived fields (createdAt, updatedAt, defaults) replace
-        // the optimistic guess. Cheaper than a full-list refetch.
         for (const m of transaction.mutations) {
-          const serverRow = await api.post<Task>(
+          await api.post<Task>(
             "/tasks",
             stripNullFields(m.modified, TASK_CREATE_NULL_FIELDS),
           );
-          collection.utils.writeUpsert(serverRow);
         }
         // useTaskQuery (server-side faceting) is a parallel read path;
         // keep its cache fresh.
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onUpdate: async ({ transaction }) => {
+        let labelsTouched = false;
         for (const m of transaction.mutations) {
-          const serverRow = await api.patch<Task>(
-            `/tasks/${m.original.id}`,
-            m.changes,
-          );
-          collection.utils.writeUpsert(serverRow);
-          // contexts change touches the label join table.
-          if ("contexts" in m.changes) {
-            queryClient.invalidateQueries({ queryKey: ["labels"] });
-            queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
-          }
+          await api.patch<Task>(`/tasks/${m.original.id}`, m.changes);
+          if ("contexts" in m.changes) labelsTouched = true;
+        }
+        if (labelsTouched) {
+          queryClient.invalidateQueries({ queryKey: ["labels"] });
+          queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onDelete: async ({ transaction }) => {
         for (const m of transaction.mutations) {
           await api.delete(`/tasks/${m.original.id}`);
-          // Promote the optimistic delete to canonical; otherwise the
-          // optimistic state drops on handler resolution and the row
-          // reappears (queryFn data still has it).
-          try {
-            collection.utils.writeDelete(m.original.id);
-          } catch {
-            /* already gone — fine */
-          }
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

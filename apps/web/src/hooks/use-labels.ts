@@ -5,7 +5,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { api } from "@/api/client";
 import { labelsCollection } from "@/collections/labels";
 import { tasksCollection } from "@/collections/tasks";
-import { makeCollectionMutation } from "@/lib/collection-mutation";
+import { useCollectionMutation } from "@/lib/collection-mutation";
 
 function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
   const params = new URLSearchParams();
@@ -38,11 +38,9 @@ export function useLabels(
   );
 
   return {
-    data: live.data as Label[] | undefined,
+    data: live.data,
     isLoading: live.status === "loading" || live.status === "idle",
     isError: live.status === "error",
-    isPending: live.status === "loading",
-    isSuccess: live.status === "ready",
   };
 }
 
@@ -77,7 +75,7 @@ export function useLabel(labelName: string | null | undefined) {
   );
 
   return {
-    data: (labelName ? live.data : undefined) as Label | undefined,
+    data: labelName ? live.data : undefined,
     isLoading: !!labelName && (live.status === "loading" || live.status === "idle"),
     isError: live.status === "error",
   };
@@ -124,10 +122,10 @@ interface CreateLabelData {
 }
 
 export const useCreateLabel = () =>
-  makeCollectionMutation<CreateLabelData, Label>({
-    run: (data) => {
+  useCollectionMutation<CreateLabelData, Label>({
+    run: async (data) => {
       const now = new Date();
-      return labelsCollection.insert({
+      await labelsCollection.insert({
         name: data.name,
         projectId: data.projectId,
         kind: data.kind ?? "label",
@@ -135,9 +133,9 @@ export const useCreateLabel = () =>
         orderNum: null,
         createdAt: now,
         updatedAt: now,
-      });
+      }).isPersisted.promise;
+      return labelsCollection.get(data.name)!;
     },
-    readBack: (data) => labelsCollection.get(data.name),
     errorToast: "Couldn't create label.",
   });
 
@@ -147,8 +145,10 @@ interface DeleteLabelVars {
 }
 
 export const useDeleteLabel = () =>
-  makeCollectionMutation<DeleteLabelVars>({
-    run: (vars) => labelsCollection.delete(vars.name),
+  useCollectionMutation<DeleteLabelVars>({
+    run: async (vars) => {
+      await labelsCollection.delete(vars.name).isPersisted.promise;
+    },
     errorToast: "Couldn't delete label.",
   });
 
@@ -179,8 +179,10 @@ const renameLabelAction = createOptimisticAction<RenameLabelVars>({
 });
 
 export const useRenameLabel = () =>
-  makeCollectionMutation<RenameLabelVars>({
-    run: (vars) => renameLabelAction(vars),
+  useCollectionMutation<RenameLabelVars>({
+    run: async (vars) => {
+      await renameLabelAction(vars).isPersisted.promise;
+    },
     errorToast: "Couldn't rename label.",
   });
 
@@ -224,8 +226,10 @@ const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
 });
 
 export const useAddTaskLabel = () =>
-  makeCollectionMutation<AddTaskLabelVars>({
-    run: (vars) => addTaskLabelAction(vars),
+  useCollectionMutation<AddTaskLabelVars>({
+    run: async (vars) => {
+      await addTaskLabelAction(vars).isPersisted.promise;
+    },
     errorToast: "Couldn't add label.",
   });
 
@@ -254,8 +258,10 @@ const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
 });
 
 export const useRemoveTaskLabel = () =>
-  makeCollectionMutation<RemoveTaskLabelVars>({
-    run: (vars) => removeTaskLabelAction(vars),
+  useCollectionMutation<RemoveTaskLabelVars>({
+    run: async (vars) => {
+      await removeTaskLabelAction(vars).isPersisted.promise;
+    },
     errorToast: "Couldn't remove label.",
   });
 

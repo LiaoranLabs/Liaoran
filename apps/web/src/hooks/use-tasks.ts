@@ -1,12 +1,30 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  type QueryKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useLiveQuery } from "@tanstack/react-db";
 import { createOptimisticAction, eq, not } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { randomUUID } from "@/lib/uuid";
-import { makeCollectionMutation, useAsyncMutation } from "@/lib/collection-mutation";
+import { useCollectionMutation } from "@/lib/collection-mutation";
+
+/**
+ * Refresh task-related caches after a server-side mutation that bypasses
+ * tasksCollection's CRUD wire (e.g. /inbox/process, /tasks/capture). The
+ * collection refetches its list; ["tasks-query"] (server-side facets) and
+ * any per-call extras are also invalidated.
+ */
+function refreshTaskCaches(qc: QueryClient, ...extras: QueryKey[]) {
+  qc.refetchQueries({ queryKey: ["tasks-collection"] });
+  qc.invalidateQueries({ queryKey: ["tasks-query"] });
+  for (const key of extras) qc.invalidateQueries({ queryKey: key });
+}
 
 export function useTasks(filter?: {
   status?: TaskStatus;
@@ -40,11 +58,9 @@ export function useTasks(filter?: {
   }, [filter?.status, filter?.projectId, filter?.kind, filter?.includeArchived]);
 
   return {
-    data: live.data as Task[] | undefined,
+    data: live.data,
     isLoading: live.status === "loading" || live.status === "idle",
     isError: live.status === "error",
-    isPending: live.status === "loading",
-    isSuccess: live.status === "ready",
   };
 }
 
@@ -100,7 +116,7 @@ export function useTask(taskId: string | null | undefined) {
   );
 
   return {
-    data: (taskId ? live.data : undefined) as Task | undefined,
+    data: taskId ? live.data : undefined,
     isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
     isError: live.status === "error",
   };
@@ -108,7 +124,8 @@ export function useTask(taskId: string | null | undefined) {
 
 // Build a fully-shaped Task for optimistic insert. Server-derived fields
 // (createdAt/updatedAt timestamps, server-side defaults) are replaced by
-// the canonical row when the handler's writeUpsert fires.
+// the canonical row when the collection's auto-refetch lands after the
+// POST handler resolves.
 function buildOptimisticTask(
   id: string,
   overrides: {
@@ -171,8 +188,7 @@ const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
     await api.post<Task>("/tasks/capture", { id, raw });
     // Server may have parsed extra fields out of `raw` — refetch so
     // the optimistic guess is replaced with the canonical row.
-    await queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
-    queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+    refreshTaskCaches(queryClient);
   },
 });
 
@@ -180,8 +196,8 @@ const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
 // text parsing) plus a refetch. Callers gate submit buttons on it to
 // prevent double-submit.
 export const useCaptureTask = () =>
-  useAsyncMutation<string, Task>({
-    send: async (raw) => {
+  useCollectionMutation<string, Task>({
+    run: async (raw) => {
       const id = randomUUID();
       await captureTaskAction({ raw, id }).isPersisted.promise;
       return tasksCollection.get(id) as Task;
@@ -211,9 +227,9 @@ export interface CreateTaskBody {
 }
 
 export const useCreateTask = () =>
-  makeCollectionMutation<CreateTaskBody, Task>({
-    run: (body) =>
-      tasksCollection.insert(
+  useCollectionMutation<CreateTaskBody, Task>({
+    run: async (body) => {
+      const tx = tasksCollection.insert(
         buildOptimisticTask(randomUUID(), {
           title: body.title,
           status: body.status,
@@ -225,10 +241,11 @@ export const useCreateTask = () =>
           projectId: body.projectId,
           sectionId: body.sectionId,
         }),
-      ),
-    // id was generated inside `run` — read it back via the transaction.
-    readBack: (_body, tx) =>
-      tasksCollection.get(tx.mutations[0].key as string),
+      );
+      await tx.isPersisted.promise;
+      // id was generated inside the insert — read it back via the transaction.
+      return tasksCollection.get(tx.mutations[0].key as string)!;
+    },
     errorToast: "Couldn't create task.",
   });
 
@@ -243,11 +260,7 @@ export function useProcessInbox() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<ProcessInboxResult>("/inbox/process", {}),
-    onSuccess: () => {
-      qc.refetchQueries({ queryKey: ["tasks-collection"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-    },
+    onSuccess: () => refreshTaskCaches(qc, ["agent-tasks"]),
   });
 }
 
@@ -262,11 +275,7 @@ export function useSeedSampleInbox() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<SampleInboxResult>("/inbox/sample/seed", {}),
-    onSuccess: () => {
-      qc.refetchQueries({ queryKey: ["tasks-collection"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["sample-inbox"] });
-    },
+    onSuccess: () => refreshTaskCaches(qc, ["sample-inbox"]),
   });
 }
 
@@ -274,11 +283,7 @@ export function useClearSampleInbox() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => api.post<{ deleted: number }>("/inbox/sample/clear", {}),
-    onSuccess: () => {
-      qc.refetchQueries({ queryKey: ["tasks-collection"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["sample-inbox"] });
-    },
+    onSuccess: () => refreshTaskCaches(qc, ["sample-inbox"]),
   });
 }
 
@@ -310,11 +315,8 @@ export function useAskAI() {
   return useMutation({
     mutationFn: (taskId: string) =>
       api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {}),
-    onSuccess: (_data, taskId) => {
-      qc.refetchQueries({ queryKey: ["tasks-collection"] });
-      qc.invalidateQueries({ queryKey: ["tasks-query"] });
-      qc.invalidateQueries({ queryKey: ["clarify-history", taskId] });
-    },
+    onSuccess: (_data, taskId) =>
+      refreshTaskCaches(qc, ["clarify-history", taskId]),
   });
 }
 
@@ -343,12 +345,13 @@ export function useClarifyHistoryForTask(taskId: string | null | undefined) {
 }
 
 export const useUpdateTask = () =>
-  makeCollectionMutation<{ taskId: string } & Partial<Task>, Task>({
-    run: ({ taskId, ...patch }) =>
-      tasksCollection.update(taskId, (draft) => {
+  useCollectionMutation<{ taskId: string } & Partial<Task>, Task>({
+    run: async ({ taskId, ...patch }) => {
+      await tasksCollection.update(taskId, (draft) => {
         Object.assign(draft, patch);
-      }),
-    readBack: (vars) => tasksCollection.get(vars.taskId),
+      }).isPersisted.promise;
+      return tasksCollection.get(taskId)!;
+    },
     errorToast: "Couldn't update task.",
   });
 
@@ -386,13 +389,13 @@ const deleteTaskAction = createOptimisticAction<string>({
 });
 
 export const useDeleteTask = () =>
-  makeCollectionMutation<string, DeleteTaskResult>({
-    run: (taskId) => deleteTaskAction(taskId),
-    // After the action settles, the row is either gone (hard delete) or
-    // back in the collection as an archived task (soft delete — the
-    // action re-inserted it via writeInsert). Use its presence to
-    // distinguish the two outcomes for the caller.
-    readBack: (taskId) => {
+  useCollectionMutation<string, DeleteTaskResult>({
+    run: async (taskId) => {
+      await deleteTaskAction(taskId).isPersisted.promise;
+      // After the action settles, the row is either gone (hard delete) or
+      // back in the collection as an archived task (soft delete — the
+      // action re-inserted it via writeInsert). Use its presence to
+      // distinguish the two outcomes for the caller.
       const stillPresent = tasksCollection.get(taskId);
       return {
         ok: true,
