@@ -22,6 +22,21 @@ export function useProviders() {
   });
 }
 
+export interface AiProviderDefault {
+  provider: string;
+  model: string;
+}
+
+// Public view of the deploy's AI_PROVIDER env. null when unset — the
+// agent form falls back to surfacing the per-agent picker in that case.
+export function useAiProviderDefault() {
+  return useQuery({
+    queryKey: ["ai-provider-default"],
+    queryFn: () =>
+      api.get<AiProviderDefault | null>("/ai/provider-default"),
+  });
+}
+
 export function useProviderModels(provider: string | null | undefined) {
   return useQuery({
     queryKey: ["ai-providers", provider, "models"],

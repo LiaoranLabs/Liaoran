@@ -23,6 +23,7 @@ import {
   invalidateModelCache,
   listModels,
   listProviders,
+  readAiProviderDefault,
   resolveModel,
 } from "../lib/ai-providers";
 import { getAllToolDefs } from "../lib/ai-tools";
@@ -39,6 +40,17 @@ export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
 aiRouter.get("/providers", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     return c.json(await listProviders(db, c.env));
+  }),
+);
+
+// Public, frontend-safe view of the AI_PROVIDER env default — only
+// provider + model, never credentials. Used by the agent edit form to
+// cover the provider/model picker when the deploy already supplies a
+// default (the user only needs to expose the picker when they want to
+// override it for a specific agent).
+aiRouter.get("/provider-default", (c) =>
+  withAuthedUserDb(c, async (_user, _db) => {
+    return c.json(readAiProviderDefault(c.env));
   }),
 );
 

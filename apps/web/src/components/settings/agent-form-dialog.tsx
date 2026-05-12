@@ -21,6 +21,7 @@ import {
   type AgentSummary,
 } from "@/hooks/use-agents";
 import { usePersonas, type Persona } from "@/hooks/use-personas";
+import { useAiProviderDefault } from "@/hooks/use-providers";
 import { useI18n } from "@/lib/i18n";
 
 type Mode = "create" | "edit";
@@ -48,6 +49,7 @@ export function AgentFormDialog({
   const update = useUpdateAgent();
   const isPending = mode === "create" ? create.isPending : update.isPending;
 
+  const { data: aiDefault } = useAiProviderDefault();
   const [presetKey, setPresetKey] = useState<string>("");
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
@@ -55,6 +57,12 @@ export function AgentFormDialog({
   const [selectedTools, setSelectedTools] = useState<string[]>([]);
   const [provider, setProvider] = useState<string>("");
   const [model, setModel] = useState("");
+  // Hide the provider/model picker when the deploy ships an AI_PROVIDER
+  // default AND the agent isn't overriding it. The server-side
+  // applyProviderFallback fills the same default into agent.botConfig
+  // when no override is set, so "agent's value matches env default" is
+  // treated as "using default" — clicking Customize reveals the picker.
+  const [customizeProvider, setCustomizeProvider] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,8 +75,20 @@ export function AgentFormDialog({
     setSelectedTools(cfg?.tools ?? []);
     setProvider(cfg?.provider ?? "");
     setModel(cfg?.model ?? "");
+    // Decide initial customize-mode from the agent's current binding.
+    // Without an env default, always show the picker. With one, show
+    // the picker only when the agent diverges from it.
+    if (!aiDefault) {
+      setCustomizeProvider(true);
+    } else if (!cfg?.provider && !cfg?.model) {
+      setCustomizeProvider(false);
+    } else {
+      const matchesDefault =
+        cfg.provider === aiDefault.provider && cfg.model === aiDefault.model;
+      setCustomizeProvider(!matchesDefault);
+    }
     setError(null);
-  }, [open, agent?.id]);
+  }, [open, agent?.id, aiDefault?.provider, aiDefault?.model]);
 
   function applyPreset(preset: Persona) {
     setPresetKey(preset.key);
@@ -86,6 +106,16 @@ export function AgentFormDialog({
     const onError = (err: unknown) =>
       setError(err instanceof Error ? err.message : String(err));
 
+    // When the user is on "use server default" mode, clear out
+    // provider/model so the server's applyProviderFallback drives
+    // the binding. Saving the env-default values explicitly would
+    // freeze them — the user would silently miss future AI_PROVIDER
+    // changes.
+    const providerOut = customizeProvider
+      ? (provider || undefined)
+      : undefined;
+    const modelOut = customizeProvider ? (model || undefined) : undefined;
+
     if (mode === "create") {
       create.mutate(
         {
@@ -93,8 +123,8 @@ export function AgentFormDialog({
           persona: persona.trim(),
           systemPrompt,
           tools: selectedTools,
-          provider: (provider || undefined) as BotConfig["provider"],
-          model: model || undefined,
+          provider: providerOut as BotConfig["provider"],
+          model: modelOut,
         },
         {
           onSuccess: (created) => {
@@ -113,12 +143,21 @@ export function AgentFormDialog({
           persona: persona.trim(),
           systemPrompt,
           tools: selectedTools,
-          provider: (provider || undefined) as BotConfig["provider"],
-          model: model || undefined,
+          provider: providerOut as BotConfig["provider"],
+          model: modelOut,
         },
         { onSuccess, onError },
       );
     }
+  }
+
+  function interp(
+    template: string,
+    vars: Record<string, string | number>,
+  ): string {
+    return template.replace(/\{(\w+)\}/g, (_, k) =>
+      k in vars ? String(vars[k]) : `{${k}}`,
+    );
   }
 
   return (
@@ -168,15 +207,59 @@ export function AgentFormDialog({
             />
           </div>
 
-          <ProviderModelSelector
-            provider={provider}
-            onProviderChange={(p) => {
-              setProvider(p);
-              setModel("");
-            }}
-            model={model}
-            onModelChange={setModel}
-          />
+          {aiDefault && !customizeProvider ? (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="truncate text-foreground">
+                  {interp(t("settings.agent.usingServerDefault"), {
+                    provider: aiDefault.provider,
+                    model: aiDefault.model,
+                  })}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  // Seed with the env default so the picker opens
+                  // pre-filled; the user can change either field.
+                  setProvider(aiDefault.provider);
+                  setModel(aiDefault.model);
+                  setCustomizeProvider(true);
+                }}
+              >
+                {t("settings.agent.customizeProvider")}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <ProviderModelSelector
+                provider={provider}
+                onProviderChange={(p) => {
+                  setProvider(p);
+                  setModel("");
+                }}
+                model={model}
+                onModelChange={setModel}
+              />
+              {aiDefault && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="self-start text-xs"
+                  onClick={() => {
+                    setProvider("");
+                    setModel("");
+                    setCustomizeProvider(false);
+                  }}
+                >
+                  {t("settings.agent.useServerDefault")}
+                </Button>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="agent-system-prompt">{t("settings.agent.systemPrompt")}</Label>
