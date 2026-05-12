@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json.schemastore.org/wrangler.json",
-	"name": "liaoran-cloud",
+	"name": "liaoran",
 	"main": "src/worker.ts",
 	"compatibility_date": "2026-05-01",
 	"compatibility_flags": [
@@ -52,7 +52,7 @@
 				"class_name": "LiaoranTaskAgent",
 				"name": "LiaoranTaskAgent"
 			},
-		{
+			{
 				"class_name": "ProjectWorkspace",
 				"name": "ProjectWorkspace"
 			}
@@ -64,12 +64,7 @@
 			"new_sqlite_classes": [
 				"LocalD1Vault",
 				"UserRoom",
-				"LiaoranTaskAgent"
-			]
-		},
-		{
-			"tag": "v2",
-			"new_sqlite_classes": [
+				"LiaoranTaskAgent",
 				"ProjectWorkspace"
 			]
 		}
@@ -78,7 +73,7 @@
 		{
 			"binding": "liaoran_control",
 			"database_name": "liaoran-control",
-			"database_id": "ae8b5822-4b99-49b2-8d07-5d278e725475",
+			"database_id": "8111a39a-6d79-4b43-bcc9-f4f67a3ee18f",
 			"migrations_dir": "./migrations/control"
 		}
 	],
@@ -99,7 +94,12 @@
 	// every-request signal, so a low sample rate is the prod default.
 	"observability": {
 		"enabled": true,
-		"logs": { "head_sampling_rate": 1 },
-		"traces": { "enabled": true, "head_sampling_rate": 0.01 }
+		"logs": {
+			"head_sampling_rate": 1
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 0.01
+		}
 	}
 }
