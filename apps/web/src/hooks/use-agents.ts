@@ -12,7 +12,6 @@ const AGENT_HISTORY_PAGE_SIZE = 20;
 export interface AgentSummary {
   id: string;
   name: string;
-  email: string;
   botConfig: BotConfig | null;
 }
 

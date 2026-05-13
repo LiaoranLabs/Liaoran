@@ -42,7 +42,6 @@ function rowToAgent(row: typeof schema.agents.$inferSelect) {
   return {
     id: row.id,
     name: row.name,
-    email: row.email,
     avatarUrl: row.avatarUrl,
     botConfig: parseBotConfig(row.botConfig),
     createdAt: row.createdAt,
@@ -85,14 +84,12 @@ export async function listAgentsByIds(db: Db, agentIds: string[]) {
     .select({
       id: schema.agents.id,
       name: schema.agents.name,
-      email: schema.agents.email,
       botConfig: schema.agents.botConfig,
     })
     .from(schema.agents)
     .where(inArray(schema.agents.id, agentIds))) as Array<{
     id: string;
     name: string;
-    email: string | null;
     botConfig: string | null;
   }>;
 
@@ -130,12 +127,7 @@ export interface CreateAgentParams {
 }
 
 export async function createAgent(db: Db, params: CreateAgentParams) {
-  const nameSlug = params.name
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-]/g, "");
   const id = crypto.randomUUID();
-  const email = `${nameSlug}-${id.slice(0, 8)}@bot.liaoran.local`;
 
   const botConfig = JSON.stringify({
     persona: params.persona,
@@ -152,7 +144,6 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     .values({
       id,
       name: params.name,
-      email,
       avatarUrl: null,
       botConfig,
     })

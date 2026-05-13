@@ -326,7 +326,6 @@ export const userPreferences = sqliteTable("user_preferences", {
 export const agents = sqliteTable("agents", {
   id: uuid("id").primaryKey(),
   name: text("name").notNull(),
-  email: text("email"),
   avatarUrl: text("avatar_url"),
   botConfig: text("bot_config"),
   createdAt: timestamp("created_at").notNull().default(isoNow),

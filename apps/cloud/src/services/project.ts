@@ -133,11 +133,6 @@ export async function createProject(
     if (!preset) continue;
     const tools = preset.tools ?? [];
     const id = crypto.randomUUID();
-    const nameSlug = preset.persona
-      .toLowerCase()
-      .replace(/\s+/g, "-")
-      .replace(/[^a-z0-9-]/g, "");
-    const email = `${nameSlug}-${id.slice(0, 8)}@bot.liaoran.local`;
     const botConfig = JSON.stringify({
       provider,
       model,
@@ -149,7 +144,6 @@ export async function createProject(
     await db.insert(schema.agents).values({
       id,
       name: preset.persona,
-      email,
       botConfig,
     });
     createdAgents.push({ id, persona: key });
@@ -285,7 +279,6 @@ export async function listProjectAgents(db: Db, projectId: string) {
       agent: {
         id: schema.agents.id,
         name: schema.agents.name,
-        email: schema.agents.email,
         avatarUrl: schema.agents.avatarUrl,
         botConfig: schema.agents.botConfig,
       },
@@ -296,7 +289,6 @@ export async function listProjectAgents(db: Db, projectId: string) {
     agent: {
       id: string;
       name: string;
-      email: string | null;
       avatarUrl: string | null;
       botConfig: string | null;
     };
