@@ -203,6 +203,23 @@ function TaskDetailBody({
       effective = { ...body, status: "next" as TaskStatus };
       promotedFromInbox = true;
     }
+    // someday ↔ dueDate are mutually exclusive. Apply the same rule
+    // the server enforces so the optimistic UI doesn't briefly show
+    // both fields set. Recurrence rides along with dueDate (a repeat
+    // rule with no anchor is meaningless) so we clear it together.
+    if (effective.status === "someday" && effective.dueDate === undefined) {
+      effective = { ...effective, dueDate: null };
+      if (effective.recurrence === undefined) {
+        effective = { ...effective, recurrence: null };
+      }
+    } else if (
+      effective.dueDate !== undefined &&
+      effective.dueDate !== null &&
+      effective.status === undefined &&
+      task!.status === "someday"
+    ) {
+      effective = { ...effective, status: "next" as TaskStatus };
+    }
     update.mutate({ taskId: task!.id, ...effective });
     if (promotedFromInbox) {
       toast.success(t("task.detail.inboxPromoted"));

@@ -240,6 +240,8 @@ export const zhCN: TranslationDictionary = {
   "calendar.empty.body": "有到期日的任务会出现在这里。给任务设个日期就能在日历上看到它。",
   "calendar.section.overdue": "已逾期",
   "calendar.section.overdue.body": "已经过期。向前拖动改期，或者打开并完成。",
+  "calendar.section.someday": "以后",
+  "calendar.section.someday.body": "暂未安排日期。打开任务设定截止日即可提交计划。",
   "calendar.section.today": "今天",
   "calendar.section.tomorrow": "明天",
   "calendar.dayCount.one": "1 项",

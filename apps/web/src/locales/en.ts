@@ -242,6 +242,8 @@ export const en: TranslationDictionary = {
     "Tasks with a due date show up here. Add a date to a task to put it on the calendar.",
   "calendar.section.overdue": "Overdue",
   "calendar.section.overdue.body": "Past due. Drag forward to reschedule, or open and finish.",
+  "calendar.section.someday": "Someday",
+  "calendar.section.someday.body": "Parked without a date. Open and pick a due date to commit.",
   "calendar.section.today": "Today",
   "calendar.section.tomorrow": "Tomorrow",
   "calendar.dayCount.one": "1 task",

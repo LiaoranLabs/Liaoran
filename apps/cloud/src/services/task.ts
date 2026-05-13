@@ -119,6 +119,13 @@ export async function createTask(db: Db, params: CreateTaskParams) {
   const id = params.id ?? crypto.randomUUID();
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
+  // someday ↔ dueDate are mutually exclusive (see updateTask). On
+  // create, if both are supplied, someday wins — it's the rarer
+  // explicit signal ("park this") so we clear the date and the
+  // recurrence rule that rides with it.
+  const isSomeday = status === "someday";
+  const dueDate = isSomeday ? null : params.dueDate;
+  const recurrence = isSomeday ? null : params.recurrence;
   try {
     await db.insert(schema.tasks).values({
       id,
@@ -128,11 +135,11 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       description: params.description ?? null,
       priority: params.priority ?? null,
       energyLevel: params.energyLevel ?? null,
-      dueDate: toIsoOrNull(params.dueDate),
+      dueDate: toIsoOrNull(dueDate),
       startDate: toIsoOrNull(params.startDate),
       reviewAt: toIsoOrNull(params.reviewAt),
       contexts: toJsonString(contexts ?? null),
-      recurrence: toJsonString(params.recurrence),
+      recurrence: toJsonString(recurrence),
       attachments: toJsonString(params.attachments),
       checklist: toJsonString(params.checklist),
       projectId: params.projectId ?? null,
@@ -837,6 +844,32 @@ export async function updateTask(
       .where(eq(schema.tasks.id, id))
       .limit(1);
     if (current?.status === "inbox") {
+      updates.status = "next";
+    }
+  }
+
+  // someday ↔ dueDate are mutually exclusive: someday is the parking
+  // lot for things we haven't committed to a date, dueDate is the
+  // commitment. Setting either cancels the other so the calendar /
+  // today views don't show contradictory state. Recurrence also rides
+  // along with dueDate (a repeat rule with no anchor date is
+  // meaningless) so we clear it whenever dueDate goes.
+  if (params.status === "someday" && params.dueDate === undefined) {
+    updates.dueDate = null;
+    if (params.recurrence === undefined) {
+      updates.recurrence = null;
+    }
+  } else if (
+    params.dueDate !== undefined &&
+    params.dueDate !== null &&
+    params.status === undefined
+  ) {
+    const [current] = await db
+      .select({ status: schema.tasks.status })
+      .from(schema.tasks)
+      .where(eq(schema.tasks.id, id))
+      .limit(1);
+    if (current?.status === "someday") {
       updates.status = "next";
     }
   }

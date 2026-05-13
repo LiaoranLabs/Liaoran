@@ -223,6 +223,8 @@ export const messageKeys = [
   "calendar.empty.body",
   "calendar.section.overdue",
   "calendar.section.overdue.body",
+  "calendar.section.someday",
+  "calendar.section.someday.body",
   "calendar.section.today",
   "calendar.section.tomorrow",
   "calendar.dayCount.one",
