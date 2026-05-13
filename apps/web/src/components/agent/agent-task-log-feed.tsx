@@ -108,13 +108,28 @@ function ToolCallBlock({
 
   return (
     <div className="mt-2">
-      <button
-        type="button"
-        className={`flex w-full items-start gap-2 border-l-2 border-transparent pl-3 text-left ${
+      <div
+        role={hasDetails ? "button" : undefined}
+        tabIndex={hasDetails ? 0 : undefined}
+        className={`flex w-full select-text items-start gap-2 border-l-2 border-transparent pl-3 text-left ${
           hasDetails ? "cursor-pointer" : "cursor-default"
         }`}
         onClick={() => {
-          if (hasDetails) setExpanded((v) => !v);
+          // Don't fire the toggle when the user is just selecting text:
+          // a mousedown-drag-mouseup that crosses cells produces a click
+          // with a non-collapsed selection. Letting it through would
+          // collapse the panel mid-copy.
+          if (!hasDetails) return;
+          const sel = window.getSelection();
+          if (sel && sel.toString().length > 0) return;
+          setExpanded((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          if (!hasDetails) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setExpanded((v) => !v);
+          }
         }}
       >
         <span className="select-none text-zinc-600">{ts}</span>
@@ -170,7 +185,7 @@ function ToolCallBlock({
           ) : (
             <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
           ))}
-      </button>
+      </div>
       {expanded && customView && (
         <div className="mt-2 pl-18">{customView}</div>
       )}

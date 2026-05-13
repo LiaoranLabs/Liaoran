@@ -94,7 +94,14 @@ export function createTaskViewTool(deps: ToolDeps) {
           const who = await commentService
             .getUserNameAndBotStatus(deps.db, c.userId)
             .catch(() => null);
-          const author = who?.name ?? c.userId;
+          // getUserNameAndBotStatus only resolves agents (per-user DB
+          // has no users table). For the workspace owner's userId,
+          // fall back to the pre-resolved deps.userName; only if both
+          // miss do we leak the bare UUID.
+          const author =
+            who?.name ??
+            (c.userId === deps.userId ? deps.userName : null) ??
+            c.userId;
           const ts = new Date(c.createdAt)
             .toISOString()
             .replace("T", " ")

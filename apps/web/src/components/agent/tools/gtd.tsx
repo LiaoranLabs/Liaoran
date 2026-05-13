@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import type { ToolRenderer } from "./types";
 import { colorizeLine } from "./colorize";
+import {
+  getAgentName,
+  getProjectName,
+  getTaskTitle,
+  resolveCommentAuthor,
+} from "./resolve-names";
 
 type Tone = "neutral" | "success" | "warning" | "danger";
 
@@ -88,13 +94,28 @@ function humanLabel(key: string): string {
   return labels[normalized] ?? normalized.replace(/Id$/, " ID");
 }
 
+function resolveIdValue(key: string, value: string): string {
+  if (key === "taskId" || key === "parentTaskId") {
+    return getTaskTitle(value) ?? shortId(value) ?? value;
+  }
+  if (key === "projectId") {
+    return getProjectName(value) ?? shortId(value) ?? value;
+  }
+  if (key === "assigneeId") {
+    return getAgentName(value) ?? shortId(value) ?? value;
+  }
+  return value;
+}
+
 function withFilters(base: string, args: Record<string, unknown>, keys: string[]): string {
   const filters = keys
     .map((key) => {
       const value = args[key];
       if (value === undefined || value === null || value === "") return "";
       if (Array.isArray(value)) return `${humanLabel(key)}: ${value.join(", ")}`;
-      return `${humanLabel(key)}: ${String(value)}`;
+      const displayed =
+        typeof value === "string" ? resolveIdValue(key, value) : String(value);
+      return `${humanLabel(key)}: ${displayed}`;
     })
     .filter(Boolean);
 
@@ -146,7 +167,20 @@ function getMeta(meta: MetaItem[], key: string): MetaItem | undefined {
 }
 
 function compactMetaValue(item: MetaItem): string {
-  if (item.key.toLowerCase().endsWith("id") || item.key === "id") {
+  const k = item.key.toLowerCase();
+  // task-view emits lowercase keys (project, assignee) for human reads;
+  // the action result parsers emit the field names (projectId, assigneeId).
+  // Resolve both forms.
+  if (k === "project" || k === "projectid") {
+    return getProjectName(item.value) ?? shortId(item.value) ?? item.value;
+  }
+  if (k === "assignee" || k === "assigneeid") {
+    return getAgentName(item.value) ?? shortId(item.value) ?? item.value;
+  }
+  if (k === "taskid" || k === "parenttaskid" || k === "parent") {
+    return getTaskTitle(item.value) ?? shortId(item.value) ?? item.value;
+  }
+  if (k.endsWith("id") || k === "id") {
     return shortId(item.value) || item.value;
   }
   return item.value;
@@ -340,7 +374,14 @@ function parseComments(lines: string[]): Array<{ time: string; author: string; t
   return lines
     .map((line) => line.match(/^\s*-\s+\[([^\]]+)]\s+([^:]+):\s*(.*)$/))
     .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => ({ time: match[1], author: match[2], text: match[3] }));
+    .map((match) => ({
+      time: match[1],
+      // Last-chance resolution for transcripts authored before the
+      // server-side getUserNameAndBotStatus fallback landed — see
+      // resolveCommentAuthor for the lookup chain.
+      author: resolveCommentAuthor(match[2]),
+      text: match[3],
+    }));
 }
 
 function Comments({ lines }: { lines: string[] }) {
@@ -758,6 +799,8 @@ const gtdOutput: Pick<ToolRenderer, "colorizeLine" | "preserveFormatting"> = {
 export const taskView: ToolRenderer = {
   ...gtdOutput,
   formatCommand: (args) => {
+    const title = getTaskTitle(args.taskId as string | undefined);
+    if (title) return `View task "${title}"`;
     const id = shortId(args.taskId);
     return id ? `View task ${id}` : "View current task";
   },
@@ -783,6 +826,8 @@ export const taskUpdate: ToolRenderer = {
 export const taskComment: ToolRenderer = {
   ...gtdOutput,
   formatCommand: (args) => {
+    const title = getTaskTitle(args.taskId as string | undefined);
+    if (title) return `Comment on task "${title}"`;
     const id = shortId(args.taskId);
     return id ? `Comment on task ${id}` : "Comment on current task";
   },

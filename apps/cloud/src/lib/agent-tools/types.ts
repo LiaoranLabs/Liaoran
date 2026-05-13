@@ -22,6 +22,11 @@ export interface ToolDeps {
   db: UserDb;
   workspace: Workspace;
   userId: string;
+  /** Display name of the workspace owner (the human user). Resolved
+   *  once from the control DB at run start so tools that surface
+   *  comment authors can show a human name instead of the bare UUID.
+   *  Null only if the control DB lookup failed. */
+  userName: string | null;
   agentId: string;
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
