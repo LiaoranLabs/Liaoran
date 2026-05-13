@@ -10,7 +10,7 @@
  * subsequent turns (recovery, chat-again, etc.) re-resolve from that.
  */
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
-import { Think } from "@cloudflare/think";
+import { Think, type StepContext } from "@cloudflare/think";
 import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
@@ -25,7 +25,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { getD1Manager } from "../lib/d1-manager";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
-import { getUserDb } from "../lib/user-db";
+import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as taskService from "../services/task";
@@ -671,6 +671,68 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
+   * Stamp the agent_task as either `discussion` (open chat — the user
+   * may follow up next turn) or `completed` (everything else), then
+   * broadcast the matching event. Shared between onStepFinish's
+   * stuck-run fallback and onChatResponse's normal terminal path.
+   */
+  private async settleTurn(
+    meta: TaskMeta,
+    db: UserDb,
+    summary: string,
+  ): Promise<void> {
+    if (meta.kind === "agent-chat") {
+      // Don't set completed_at — findOpenChatForAgent gates on it and
+      // the chat is still open: pending → running ↔ discussion (per
+      // turn) → completed (only when the user ends the chat).
+      await agentTaskService.markAgentTaskDiscussing(db, meta.agentTaskId);
+      this.ctx.waitUntil(
+        broadcastToUser(this.env.UserRoom, meta.userId, {
+          type: "agent.discussion",
+          agentId: meta.agentId,
+          agentTaskId: meta.agentTaskId,
+        }),
+      );
+      return;
+    }
+    await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
+      summary: summary || undefined,
+    });
+    await this.scheduleGcAlarm();
+    this.ctx.waitUntil(
+      broadcastToUser(this.env.UserRoom, meta.userId, {
+        type: "agent.completed",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+        taskId: meta.taskId,
+      }),
+    );
+  }
+
+  /**
+   * Belt-and-suspender for @cloudflare/think v0.2.5: when the assistant
+   * emits zero content parts (only a `finish: stop` chunk), its
+   * _streamResult skips _fireResponseHook and onChatResponse never
+   * fires, leaving the agent_task stuck in "running" forever. The
+   * `row.status === "running"` guard makes this a no-op in the happy
+   * path where onChatResponse already settled the row.
+   */
+  override async onStepFinish(ctx: StepContext): Promise<void> {
+    if (ctx.finishReason === "tool-calls") return;
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return;
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (!row || row.status !== "running") return;
+    log.warn("LiaoranTaskAgent", "completing stuck run from onStepFinish", {
+      agentTaskId: meta.agentTaskId,
+      finishReason: ctx.finishReason,
+    });
+    await this.settleTurn(meta, db, ctx.text);
+  }
+
+  /**
    * Mark the agent_task row done (or failed) once the turn finishes.
    * The agent_task is the durable outcome record; the Think session
    * holds the live message tree for the terminal UI.
@@ -722,46 +784,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
 
     const summary = extractAssistantText(result.message);
-
-    // For agent-chat runs, a turn ending isn't the chat ending — the
-    // agent has replied and the conversation is in flight. Park the
-    // row in `discussion` so the badge reflects that state (instead
-    // of keeping a stale "running") and so the chat lifecycle stays
-    // clear: pending → running ↔ discussion (cycle per turn) →
-    // completed (only when user ends the chat). Don't set
-    // completed_at — findOpenChatForAgent gates on it, and the chat
-    // is still open.
-    if (meta.kind === "agent-chat") {
-      await agentTaskService.markAgentTaskDiscussing(db, meta.agentTaskId);
-      log.info("LiaoranTaskAgent", "chat turn finished", {
-        agentTaskId: meta.agentTaskId,
-        summaryLen: summary.length,
-      });
-      this.ctx.waitUntil(
-        broadcastToUser(this.env.UserRoom, meta.userId, {
-          type: "agent.discussion",
-          agentId: meta.agentId,
-          agentTaskId: meta.agentTaskId,
-        }),
-      );
-      return;
-    }
-
-    await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
-      summary: summary || undefined,
-    });
-    await this.scheduleGcAlarm();
-    log.info("LiaoranTaskAgent", "turn completed", {
-      agentTaskId: meta.agentTaskId,
-      summaryLen: summary.length,
-    });
-    this.ctx.waitUntil(
-      broadcastToUser(this.env.UserRoom, meta.userId, {
-        type: "agent.completed",
-        agentId: meta.agentId,
-        agentTaskId: meta.agentTaskId,
-        taskId: meta.taskId,
-      }),
+    log.info(
+      "LiaoranTaskAgent",
+      meta.kind === "agent-chat" ? "chat turn finished" : "turn completed",
+      { agentTaskId: meta.agentTaskId, summaryLen: summary.length },
     );
+    await this.settleTurn(meta, db, summary);
   }
 }
