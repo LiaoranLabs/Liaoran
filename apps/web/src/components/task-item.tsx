@@ -9,6 +9,7 @@ import {
   ChevronsUp,
   Loader2,
   Minus,
+  RotateCw,
   Terminal,
   Trash2,
   Zap,
@@ -222,6 +223,10 @@ export function TaskItem({
     : null;
   const dueLabel = formatDueDate(task.dueDate);
   const dueTone = dueDateTone(task.dueDate);
+  const recurrence = task.recurrence;
+  const recurrenceLabelKey = recurrence
+    ? (`task.detail.recurrence.${recurrence.rule}` as TranslationKey)
+    : null;
   const hasSubLine =
     contexts.length > 0 ||
     priority !== null ||
@@ -417,6 +422,12 @@ export function TaskItem({
         >
           <Calendar className="h-3 w-3" />
           {dueLabel}
+        </span>
+      )}
+      {recurrence && recurrenceLabelKey && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
+          <RotateCw className="h-3 w-3" />
+          {t(recurrenceLabelKey)}
         </span>
       )}
       {project && (

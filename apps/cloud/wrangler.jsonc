@@ -6,14 +6,6 @@
 	"compatibility_flags": [
 		"nodejs_compat"
 	],
-	"rules": [
-		{
-			"type": "Text",
-			"globs": [
-				"**/*.sql"
-			]
-		}
-	],
 	// Without this, `wrangler deploy` does a destructive sync of the
 	// bindings namespace each release — anything not listed in this
 	// config (including secrets set via `wrangler secret put`) is
