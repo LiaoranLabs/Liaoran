@@ -222,7 +222,10 @@ export function TaskItem({
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
   const dueLabel = formatDueDate(task.dueDate);
-  const dueTone = dueDateTone(task.dueDate);
+  // Once a task is closed there's nothing to be late for — drop the
+  // red/amber tone so finished rows don't keep screaming at the user.
+  const dueTone =
+    isDone || isArchived ? "text-muted-foreground" : dueDateTone(task.dueDate);
   const recurrence = task.recurrence;
   const recurrenceLabelKey = recurrence
     ? (`task.detail.recurrence.${recurrence.rule}` as TranslationKey)

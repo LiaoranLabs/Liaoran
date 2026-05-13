@@ -71,7 +71,10 @@ export function KanbanCard({
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
   const due = task.dueDate ?? null;
-  const overdue = isOverdue(due);
+  // Closed tasks aren't "late" — finished/archived rows skip the red
+  // overdue pill even if the due date is in the past.
+  const closed = task.status === "done" || task.status === "archived";
+  const overdue = !closed && isOverdue(due);
   const recurrence = task.recurrence;
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
