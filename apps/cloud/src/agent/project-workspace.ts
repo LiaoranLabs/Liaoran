@@ -19,10 +19,21 @@ import { Agent } from "agents";
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 
 import { broadcastToUser } from "../lib/broadcast";
+import { getD1Manager } from "../lib/d1-manager";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
+import { getUserDb } from "../lib/user-db";
+import * as projectService from "../services/project";
 
 export type ProjectWorkspaceEnv = Env;
+
+// Safety-net GC: if purgeProjectArtifacts.wipe() ever fails (network
+// blip, transient DO error) the project's D1 row still goes away while
+// our sqlite + R2 spill linger. The alarm re-checks the projects row
+// and self-wipes when it's gone. Re-armed on every ensureOwner call —
+// each agent run pushes the deadline forward, so an active project
+// never trips it.
+const GC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // R2 prefix convention. `services/project.ts` already auto-derives
 // the same string when a caller doesn't supply `workspacePath`, so
@@ -126,8 +137,14 @@ export class ProjectWorkspace extends Agent<Env> {
    * RPC. Persist the project owner's userId so onChange knows whose
    * UserRoom to broadcast file events to. Idempotent — safe for
    * LiaoranTaskAgent.beforeTurn to call on every project-bound run.
+   *
+   * Also re-arms the self-wipe alarm: every project-bound run pushes
+   * the GC deadline forward, so an active project never trips it; a
+   * project that goes quiet for GC_TTL_MS gets checked against D1 and
+   * wiped if the row is gone.
    */
   async ensureOwner(userId: string): Promise<void> {
+    await this.ctx.storage.setAlarm(Date.now() + GC_TTL_MS);
     const current = await this.loadOwner();
     if (current === userId) return;
     await this.ctx.storage.put(OWNER_KEY, userId);
@@ -239,6 +256,47 @@ export class ProjectWorkspace extends Agent<Env> {
   }
 
   // ── Lifecycle ─────────────────────────────────────────────
+
+  /**
+   * Self-destruct safety net. If purgeProjectArtifacts.wipe() ever
+   * fails the D1 row is gone but our sqlite + R2 spill survive — this
+   * fires GC_TTL_MS after the last ensureOwner and self-wipes when the
+   * project is no longer in D1. If the project is still there the
+   * alarm re-arms so an idle-but-live project never gets eaten.
+   *
+   * Direct override (no super.alarm()) — mirrors LiaoranTaskAgent.
+   * ProjectWorkspace doesn't use the Agent scheduler, so the base
+   * class's schedule-table dispatch isn't load-bearing.
+   */
+  override async alarm() {
+    const ownerUserId = await this.loadOwner();
+    if (!ownerUserId) {
+      log.info("ProjectWorkspace", "alarm GC firing", {
+        projectId: this.name,
+        reason: "no-owner",
+      });
+      await this.wipe();
+      return;
+    }
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(ownerUserId, this.env.liaoran_control, d1);
+    const project = await projectService.getProject(db, this.name);
+    // Delete is the only "definitely gone" signal — paired
+    // deletedAt + status="delete". getProject already filters
+    // deletedAt, so null project rows are caught here too. Archived
+    // projects are explicitly NOT wiped: archive is a soft park and
+    // the user may want their workspace files back on unarchive.
+    const deleted = !project || project.status === "delete";
+    if (!deleted) {
+      await this.ctx.storage.setAlarm(Date.now() + GC_TTL_MS);
+      return;
+    }
+    log.info("ProjectWorkspace", "alarm GC firing", {
+      projectId: this.name,
+      reason: project ? "status-delete" : "row-soft-deleted",
+    });
+    await this.wipe();
+  }
 
   /**
    * Hard-tear-down. Purges the R2 prefix and clears DO sqlite.

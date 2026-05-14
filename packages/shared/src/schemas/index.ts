@@ -18,7 +18,16 @@ export type ActionType = z.infer<typeof ActionType>;
 
 // === GTD core schemas ===
 
-export const ProjectStatus = z.enum(["active", "someday", "waiting", "archived"]);
+export const ProjectStatus = z.enum([
+  "active",
+  "someday",
+  "waiting",
+  "archived",
+  // Soft-delete sentinel. Paired with the projects.deletedAt
+  // timestamp; either signal alone is enough for read paths to treat
+  // the row as gone, the pair makes the intent unambiguous in audits.
+  "delete",
+]);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
 
 export const TaskStatus = z.enum([

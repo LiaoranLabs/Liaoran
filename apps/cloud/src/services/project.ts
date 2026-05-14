@@ -61,7 +61,7 @@ export async function getProjectById(db: Db, projectId: string) {
   const [project] = (await db
     .select()
     .from(schema.projects)
-    .where(eq(schema.projects.id, projectId))
+    .where(and(eq(schema.projects.id, projectId), isNull(schema.projects.deletedAt)))
     .limit(1)) as Array<typeof schema.projects.$inferSelect>;
   return project ?? null;
 }
@@ -212,10 +212,19 @@ export async function updateProjectFields(
 }
 
 export async function deleteProject(db: Db, projectId: string): Promise<void> {
-  // Hard delete here mirrors apps/server's deleteProject — soft-delete
-  // semantics via deletedAt are reserved for tasks. Per-user model means
-  // the user always owns the project, so no membership cleanup needed.
-  await db.delete(schema.projects).where(eq(schema.projects.id, projectId));
+  // Soft delete — set both deletedAt and status="delete" so either
+  // signal alone identifies the row, and the pair makes intent
+  // unambiguous (archive sets archivedAt + status="archived"; delete
+  // sets deletedAt + status="delete" — the two never overlap).
+  // Related DOs (ProjectWorkspace + per-task LiaoranTaskAgent) are
+  // still hard-wiped by purgeProjectArtifacts at the route layer to
+  // free storage; child rows (tasks, sections, project_workspaces)
+  // stay in D1 because FK cascade only fires on a hard delete.
+  const now = new Date().toISOString();
+  await db
+    .update(schema.projects)
+    .set({ deletedAt: now, status: "delete", updatedAt: now })
+    .where(eq(schema.projects.id, projectId));
 }
 
 export async function getProjectPmAgentId(
