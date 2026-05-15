@@ -17,6 +17,17 @@ export interface AgentStepLog {
 }
 
 /**
+ * Workspace binding at a point in the timeline — captured for each
+ * `tool` entry so file-producing chips (write/edit) deep-link to the
+ * workspace the tool actually wrote to, even when the agent flipped
+ * `set_workspace` mid-turn.
+ */
+export interface WorkspaceBinding {
+  projectId: string | null;
+  projectName: string | null;
+}
+
+/**
  * One row in the terminal timeline. Order is the order produced by
  * `/get-messages` — we never re-sort by timestamp.
  */
@@ -29,7 +40,13 @@ export type TimelineEntry =
       timestamp: string;
       authorName: string;
     }
-  | { type: "tool"; key: string; call: AgentStepLog; result?: AgentStepLog }
+  | {
+      type: "tool";
+      key: string;
+      call: AgentStepLog;
+      result?: AgentStepLog;
+      workspaceBinding: WorkspaceBinding;
+    }
   | { type: "log"; key: string; entry: AgentStepLog };
 
 export function isNearBottom(element: HTMLDivElement, threshold = 50): boolean {
@@ -132,6 +149,50 @@ interface BuildTimelineOpts {
    * are dropped; calls with no `taskId` arg are included.
    */
   taskId: string | null;
+  /**
+   * Workspace binding to seed the walk with — used as the binding for
+   * any tool entries that appear *before* the first `set_workspace`
+   * tool result in the message history. Typically the run's currently
+   * effective binding from the server (post all mutations); fine as a
+   * seed because the walk overwrites it as soon as it sees a
+   * set_workspace result.
+   */
+  initialWorkspaceBinding: WorkspaceBinding;
+}
+
+/**
+ * Parse a `set_workspace` tool result string into the next binding.
+ * The tool returns one of:
+ *   - `{ ok: true, bound: null, ... }` — cleared to scratch
+ *   - `{ ok: true, bound: { id, name }, ... }` — bound to a project
+ *   - `{ ok: false, error: ... }` — no-op
+ * Returns `null` when the result didn't change the binding (error,
+ * unparseable, or still streaming).
+ */
+function parseSetWorkspaceResult(resultText: string): WorkspaceBinding | null {
+  if (!resultText || resultText.startsWith("ERROR:")) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(resultText);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const obj = parsed as { ok?: unknown; bound?: unknown };
+  if (obj.ok !== true) return null;
+  if (obj.bound === null) {
+    return { projectId: null, projectName: null };
+  }
+  if (obj.bound && typeof obj.bound === "object") {
+    const bound = obj.bound as { id?: unknown; name?: unknown };
+    if (typeof bound.id === "string") {
+      return {
+        projectId: bound.id,
+        projectName: typeof bound.name === "string" ? bound.name : null,
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -157,6 +218,12 @@ export function buildTimeline(
 ): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   let step = 0;
+  // Walk forward, mutating on each `set_workspace` result. Each `tool`
+  // entry snapshots the binding *at the time the tool ran*, so a write
+  // that follows `set_workspace(null)` mid-turn renders a scratch chip
+  // even though the run's overall binding (detail.workspaceProjectId)
+  // may have since reverted via the task.projectId fallback.
+  let currentBinding: WorkspaceBinding = opts.initialWorkspaceBinding;
 
   for (const message of messages) {
     // Once the message lands in the Session's sqlite history, its
@@ -265,8 +332,24 @@ export function buildTimeline(
         };
       }
 
-      entries.push({ type: "tool", key: `tool:${baseKey}`, call, result });
+      entries.push({
+        type: "tool",
+        key: `tool:${baseKey}`,
+        call,
+        result,
+        workspaceBinding: currentBinding,
+      });
       step += 1;
+
+      // Mutate the running binding *after* the entry is pushed, so a
+      // set_workspace call is rendered with the binding it ran under
+      // (the pre-call one), but subsequent tool entries see the new
+      // binding the call established. Skip when the result hasn't
+      // streamed yet or the tool errored — neither changes the bind.
+      if (toolName === "set_workspace" && result?.result) {
+        const next = parseSetWorkspaceResult(result.result);
+        if (next) currentBinding = next;
+      }
     }
   }
 

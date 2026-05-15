@@ -33,6 +33,7 @@ import {
   formatStepTimestamp,
   isNearBottom,
   type AgentStepLog,
+  type WorkspaceBinding,
 } from "./agent-task-log-feed.helpers";
 
 function ToolResultBlock({
@@ -71,12 +72,14 @@ function ToolCallBlock({
   result,
   defaultExpanded,
   detail,
+  workspaceBinding,
   onOpenScratchWorkspace,
 }: {
   call: AgentStepLog;
   result?: AgentStepLog;
   defaultExpanded: boolean;
   detail?: AgentTaskDetail;
+  workspaceBinding: WorkspaceBinding;
   onOpenScratchWorkspace?: (path: string) => void;
 }) {
   const { t } = useI18n();
@@ -92,9 +95,11 @@ function ToolCallBlock({
   const producedPath = isError ? null : extractProducedPath(call);
   const showWorkspaceHint = !!producedPath;
 
-  const projectId = detail?.workspaceProjectId ?? null;
-  const projectName =
-    detail?.workspaceProjectName ?? detail?.workspaceProjectId ?? null;
+  // Per-tool-call binding, not the run-level one — so a write that
+  // followed `set_workspace(null)` mid-turn shows a scratch chip even
+  // if the overall run reports a project binding.
+  const projectId = workspaceBinding.projectId;
+  const projectName = workspaceBinding.projectName ?? projectId;
   const chipLabel = projectId
     ? `${t("terminal.workspaceTabProject")}: ${projectName}`
     : detail
@@ -392,8 +397,25 @@ export function AgentTaskLogFeed({
       buildTimeline(messages, stamp, {
         agentName: detail?.agentName ?? "agent",
         taskId,
+        // Seed with the run's currently effective binding. The walk
+        // overwrites this the moment it hits a `set_workspace` result,
+        // so the seed only matters for tool entries that appear before
+        // any set_workspace call in the visible history (typical when
+        // no set_workspace has fired — detail.workspaceProjectId
+        // matches the task.projectId fallback exactly).
+        initialWorkspaceBinding: {
+          projectId: detail?.workspaceProjectId ?? null,
+          projectName: detail?.workspaceProjectName ?? null,
+        },
       }),
-    [detail?.agentName, messages, stamp, taskId],
+    [
+      detail?.agentName,
+      detail?.workspaceProjectId,
+      detail?.workspaceProjectName,
+      messages,
+      stamp,
+      taskId,
+    ],
   );
   const totalCount = timelineEntries.length;
 
@@ -502,6 +524,7 @@ export function AgentTaskLogFeed({
                     result={entry.result}
                     defaultExpanded={defaultToolExpanded}
                     detail={detail}
+                    workspaceBinding={entry.workspaceBinding}
                     onOpenScratchWorkspace={onOpenScratchWorkspace}
                   />
                 );
