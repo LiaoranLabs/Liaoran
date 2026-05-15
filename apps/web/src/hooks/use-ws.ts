@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { removeEntityFrom } from "@/lib/cache-deltas";
+import { commentsCollection } from "@/collections/comments";
 import { tasksCollection } from "@/collections/tasks";
 
 let ws: WebSocket | null = null;
@@ -164,14 +164,14 @@ export function applyRealtimeCacheUpdate(
   }
 
   if (msg.type === "comment.deleted") {
-    removeEntityFrom<CommentWithAuthor>(queryClient, {
-      predicate: (key) =>
-        key[0] === "comments" &&
-        typeof key[1] === "object" &&
-        key[1] !== null &&
-        (key[1] as { taskId?: string }).taskId === msg.taskId,
-      id: msg.commentId,
-    });
+    // writeDelete throws if the row isn't in the collection (never
+    // hydrated, or already removed by the optimistic delete that
+    // triggered this broadcast). Swallow either way.
+    try {
+      commentsCollection.utils.writeDelete(msg.commentId);
+    } catch {
+      /* not in collection — fine */
+    }
     handled.add("comments");
     return handled;
   }
@@ -181,17 +181,9 @@ export function applyRealtimeCacheUpdate(
       ...msg.comment,
       author: "author" in msg.comment ? msg.comment.author : null,
     } as CommentWithAuthor;
-    // Server returns comments ascending by createdAt — append to match.
-    queryClient.setQueryData<CommentWithAuthor[]>(
-      ["comments", { taskId: comment.taskId }],
-      (old) => {
-        if (!Array.isArray(old)) return [comment];
-        const exists = old.some((item) => item.id === comment.id);
-        return exists
-          ? old.map((item) => (item.id === comment.id ? comment : item))
-          : [...old, comment];
-      },
-    );
+    // writeUpsert: handles the race where the optimistic insert
+    // already landed the row before this confirmation arrived.
+    commentsCollection.utils.writeUpsert(comment);
     handled.add("comments");
   }
 

@@ -14,6 +14,7 @@ vi.mock("@/api/client", () => ({
 }));
 
 import { applyRealtimeCacheUpdate } from "./use-ws";
+import { commentsCollection } from "@/collections/comments";
 import { tasksCollection } from "@/collections/tasks";
 
 function task(overrides: Partial<Task>): Task {
@@ -83,9 +84,8 @@ describe("applyRealtimeCacheUpdate", () => {
     });
   });
 
-  it("inserts new comments into the open task comments cache", () => {
+  it("inserts new comments into the comments collection", () => {
     const qc = new QueryClient();
-    qc.setQueryData<CommentWithAuthor[]>(["comments", { taskId: "task-1" }], []);
 
     applyRealtimeCacheUpdate(
       {
@@ -108,13 +108,13 @@ describe("applyRealtimeCacheUpdate", () => {
       qc,
     );
 
-    expect(qc.getQueryData<CommentWithAuthor[]>(["comments", { taskId: "task-1" }])).toEqual([
+    expect(commentsCollection.get("comment-1")).toEqual(
       expect.objectContaining({
         id: "comment-1",
         text: "Please clarify the project.",
         author: expect.objectContaining({ name: "Liaoran", isBot: true }),
       }),
-    ]);
+    );
   });
 });
 
@@ -178,7 +178,7 @@ describe("task.deleted write-through (collection)", () => {
 });
 
 describe("comment.deleted write-through", () => {
-  it("removes the comment from the matching list", () => {
+  it("removes the comment from the collection", () => {
     const qc = new QueryClient();
     const c1: CommentWithAuthor = {
       id: "c1", taskId: "t1", text: "first", userId: "u1",
@@ -190,15 +190,16 @@ describe("comment.deleted write-through", () => {
       author: null, agentTaskId: null,
       createdAt: new Date(), updatedAt: new Date(),
     } as CommentWithAuthor;
-    qc.setQueryData<CommentWithAuthor[]>(["comments", { taskId: "t1" }], [c1, c2]);
+    commentsCollection.utils.writeInsert(c1);
+    commentsCollection.utils.writeInsert(c2);
 
     applyRealtimeCacheUpdate(
       { type: "comment.deleted", taskId: "t1", commentId: "c1" },
       qc,
     );
 
-    const remaining = qc.getQueryData<CommentWithAuthor[]>(["comments", { taskId: "t1" }]);
-    expect(remaining?.map((c) => c.id)).toEqual(["c2"]);
+    expect(commentsCollection.get("c1")).toBeUndefined();
+    expect(commentsCollection.get("c2")?.text).toBe("second");
   });
 });
 

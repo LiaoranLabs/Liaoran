@@ -1,28 +1,43 @@
 import type { Comment, CommentWithAuthor } from "@liaoran/shared";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { eq } from "@tanstack/db";
+import { useLiveQuery } from "@tanstack/react-db";
+import { useEffect } from "react";
 import {
-  insertEntityInto,
-  patchEntityIn,
-  removeEntityFrom,
-  type Snapshot,
-} from "@/lib/cache-deltas";
-import { createOptimisticMutation } from "@/lib/optimistic-mutation";
+  commentsCollection,
+  loadCommentsForTask,
+} from "@/collections/comments";
+import { useCollectionMutation } from "@/lib/collection-mutation";
 import { randomUUID } from "@/lib/uuid";
 import { useCurrentUser } from "@/hooks/use-users";
 
 export function useComments(taskId: string | null | undefined) {
-  // Push-driven: use-ws invalidates ["comments"] on every comment.* event.
-  // Cross-client comment edits/deletes don't broadcast yet — those clients
-  // catch up on window-focus refetch (RQ default).
-  return useQuery({
-    queryKey: ["comments", { taskId }],
-    queryFn: () => api.get<CommentWithAuthor[]>(`/comments?taskId=${taskId}`),
-    enabled: !!taskId,
-  });
+  // Lazy hydration: pull this task's comments into the collection
+  // when the hook mounts. Idempotent — repeated mounts on the same
+  // taskId just overwrite with the latest server rows.
+  useEffect(() => {
+    if (!taskId) return;
+    loadCommentsForTask(taskId).catch(() => {
+      /* silenced — the comment thread surfaces its own empty state */
+    });
+  }, [taskId]);
+
+  const live = useLiveQuery(
+    (q) =>
+      q
+        .from({ comments: commentsCollection })
+        .where(({ comments }) => eq(comments.taskId, taskId ?? "__none__"))
+        .orderBy(({ comments }) => comments.createdAt),
+    [taskId],
+  );
+
+  return {
+    data: taskId ? live.data : undefined,
+    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
+    isError: live.status === "error",
+  };
 }
 
-function makeOptimisticComment(input: {
+function buildOptimisticComment(input: {
   id: string;
   taskId: string;
   text: string;
@@ -42,117 +57,40 @@ function makeOptimisticComment(input: {
   };
 }
 
-const commentCachePredicate = (taskId: string) => (key: readonly unknown[]) =>
-  key[0] === "comments" &&
-  typeof key[1] === "object" &&
-  key[1] !== null &&
-  (key[1] as { taskId?: string }).taskId === taskId;
-
-// ─── useCreateComment ────────────────────────────────────────────────────────
-
-const useCreateCommentInner = createOptimisticMutation<
-  {
-    taskId: string;
-    text: string;
-    agentTaskId?: string | null;
-    id: string;
-    userId: string;
-  },
-  Comment,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ taskId, text, agentTaskId, id }) =>
-    api.post<Comment>(`/comments/on/${taskId}`, {
-      id,
-      text,
-      ...(agentTaskId ? { agentTaskId } : {}),
-    }),
-  apply: (qc, { taskId, text, agentTaskId, id, userId }) => {
-    const optimistic = makeOptimisticComment({
-      id,
-      taskId,
-      text,
-      userId,
-      agentTaskId,
-    });
-    const snapshots = insertEntityInto<CommentWithAuthor>(qc, {
-      predicate: commentCachePredicate(taskId),
-      entity: optimistic,
-      position: "append",
-    });
-    return { snapshots };
-  },
-  errorToast: "Couldn't post comment.",
-});
-
 export function useCreateComment() {
-  const inner = useCreateCommentInner();
   const { data: me } = useCurrentUser();
-  return {
-    ...inner,
-    mutate: (
-      vars: { taskId: string; text: string; agentTaskId?: string | null },
-      options?: Parameters<typeof inner.mutate>[1],
-    ) =>
-      inner.mutate(
-        {
-          ...vars,
-          id: randomUUID(),
-          userId: me?.id ?? "self",
-        },
-        options,
-      ),
-    mutateAsync: (
-      vars: { taskId: string; text: string; agentTaskId?: string | null },
-      options?: Parameters<typeof inner.mutateAsync>[1],
-    ) =>
-      inner.mutateAsync(
-        {
-          ...vars,
-          id: randomUUID(),
-          userId: me?.id ?? "self",
-        },
-        options,
-      ),
-  };
+  const userId = me?.id ?? "self";
+  return useCollectionMutation<
+    { taskId: string; text: string; agentTaskId?: string | null },
+    Comment
+  >({
+    run: async (vars) => {
+      const id = randomUUID();
+      await commentsCollection.insert(
+        buildOptimisticComment({ id, userId, ...vars }),
+      ).isPersisted.promise;
+      return commentsCollection.get(id) as Comment;
+    },
+    errorToast: "Couldn't post comment.",
+  });
 }
 
-// ─── useUpdateComment ─────────────────────────────────────────────────────────
+export const useUpdateComment = () =>
+  useCollectionMutation<{ commentId: string; text: string }, Comment>({
+    run: async ({ commentId, text }) => {
+      await commentsCollection.update(commentId, (draft) => {
+        draft.text = text;
+        draft.updatedAt = new Date();
+      }).isPersisted.promise;
+      return commentsCollection.get(commentId) as Comment;
+    },
+    errorToast: "Couldn't update comment.",
+  });
 
-export const useUpdateComment = createOptimisticMutation<
-  { commentId: string; text: string; taskId: string },
-  Comment,
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ commentId, text }) =>
-    api.patch<Comment>(`/comments/${commentId}`, { text }),
-  apply: (qc, { commentId, text, taskId }) => {
-    const snapshots = patchEntityIn<CommentWithAuthor>(qc, {
-      listPredicate: commentCachePredicate(taskId),
-      detailKey: ["comments", commentId],
-      id: commentId,
-      patch: { text, updatedAt: new Date() },
-    });
-    return { snapshots };
-  },
-  errorToast: "Couldn't update comment.",
-});
-
-// ─── useDeleteComment ─────────────────────────────────────────────────────────
-
-export const useDeleteComment = createOptimisticMutation<
-  { commentId: string; taskId: string },
-  { ok: boolean },
-  { snapshots: Snapshot[] }
->({
-  mutationFn: ({ commentId }) =>
-    api.delete<{ ok: boolean }>(`/comments/${commentId}`),
-  apply: (qc, { commentId, taskId }) => {
-    const snapshots = removeEntityFrom<CommentWithAuthor>(qc, {
-      predicate: commentCachePredicate(taskId),
-      id: commentId,
-    });
-    return { snapshots };
-  },
-  errorToast: "Couldn't delete comment.",
-});
+export const useDeleteComment = () =>
+  useCollectionMutation<{ commentId: string }>({
+    run: async ({ commentId }) => {
+      await commentsCollection.delete(commentId).isPersisted.promise;
+    },
+    errorToast: "Couldn't delete comment.",
+  });
