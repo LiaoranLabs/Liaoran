@@ -1,6 +1,10 @@
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
+import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
+import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
+import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
+import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
 import { artifactsRouter } from "./routes/artifacts";
@@ -77,7 +81,39 @@ app.route("/api/to-review", toReviewRouter);
 // Think DOs (LiaoranTaskAgent, etc.) at /agents/<binding-kebab>/<name>.
 // routeAgentRequest forwards the WS upgrade to the right DO; returns
 // null for any path it doesn't claim.
+//
+// We gate liaoran-task-agent on the agent_task row existing in D1.
+// Without this, a stale terminal tab pointing at a wiped run would
+// re-hydrate an empty DO; Think's onConnect immediately reads from
+// the agents-SDK `assistant_messages` table that was wiped along
+// with the rest of storage, and the read throws SQLITE_ERROR ("no
+// such table"). 404'ing upstream lets the client fall back to its
+// own task-not-found UI.
+const TASK_AGENT_PATH = /^\/agents\/liaoran-task-agent\/([^/]+)/;
 app.all("/agents/*", async (c) => {
+  const match = TASK_AGENT_PATH.exec(new URL(c.req.url).pathname);
+  if (match) {
+    const agentTaskId = match[1];
+    let exists = false;
+    try {
+      const user = await getAuthedUser(c.env, c.req.raw.headers);
+      const db = await getUserDb(
+        user.id,
+        c.env.liaoran_control,
+        getD1Manager(c.env),
+      );
+      exists = !!(await agentTaskService.getAgentTask(db, agentTaskId));
+    } catch (e) {
+      if (e instanceof UnauthenticatedError) {
+        return c.json({ error: e.message }, 401);
+      }
+      // UserNotProvisionedError or any other lookup failure → treat
+      // as "row doesn't exist". A brand-new user can't own an
+      // agent_task yet; falling through would just 500.
+      if (!(e instanceof UserNotProvisionedError)) throw e;
+    }
+    if (!exists) return c.text("agent_task not found", 404);
+  }
   const res = await routeAgentRequest(c.req.raw, c.env);
   return res ?? c.text("Not found", 404);
 });
