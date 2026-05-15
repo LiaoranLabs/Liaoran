@@ -205,9 +205,15 @@ projectsRouter.get("/:projectId/file", (c) =>
   }),
 );
 
-// Manual file deletion. ProjectWorkspace.rm fires the workspace's
+// Manual file/dir deletion. ProjectWorkspace.rm fires the workspace's
 // onChange listener, which broadcasts `project.files-changed` so the
 // frontend file tree invalidates automatically.
+//
+// `?recursive=true` is required to drop a directory — without it the
+// underlying workspace rm refuses to walk into children, mirroring
+// POSIX `rm` vs. `rm -r`. `force=true` swallows ENOENT so a
+// best-effort delete from the UI doesn't 500 on a row that vanished
+// during a race.
 projectsRouter.delete("/:projectId/file", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const projectId = c.req.param("projectId");
@@ -217,8 +223,18 @@ projectsRouter.delete("/:projectId/file", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
 
+    const recursive = c.req.query("recursive") === "true";
+
     const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
-    await stub.rm(path);
+    try {
+      await stub.rm(path, { recursive, force: true });
+    } catch (err) {
+      // Surface the workspace's error verbatim so the UI can warn
+      // "this is a non-empty directory, pass recursive=true". The DO
+      // throws plain Errors for things like EISDIR / ENOTEMPTY.
+      const message = err instanceof Error ? err.message : String(err);
+      return c.json({ error: message }, 400);
+    }
     return c.json({ ok: true });
   }),
 );

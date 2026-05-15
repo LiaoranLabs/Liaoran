@@ -339,12 +339,18 @@ export class LiaoranTaskAgent extends Think<Env> {
       .getCurrentUser(ctrlDb, meta.userId)
       .catch(() => null);
 
+    // Resolve the agent row once — used both for the provenance stamp
+    // tools close over (`deps.agentName`) and for the activeTools gate
+    // a few lines below. One D1 read per turn, no caching.
+    const agent = await agentService.getAgent(db, meta.agentId);
+
     const deps: ToolDeps = {
       db,
       workspace: this.workspace,
       userId: meta.userId,
       userName: userRow?.name ?? null,
       agentId: meta.agentId,
+      agentName: agent?.name ?? null,
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId ?? undefined,
       agentTaskKind: meta.kind,
@@ -396,7 +402,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     // names are callable this turn (tools outside the list are still
     // *defined* via Think's auto-merge so the model knows they exist,
     // but `activeTools` keeps them un-callable).
-    const agent = await agentService.getAgent(db, meta.agentId);
     const configuredTools = agent?.botConfig?.tools ?? [];
     const activeTools =
       configuredTools.length > 0 ? configuredTools : undefined;
@@ -414,6 +419,12 @@ export class LiaoranTaskAgent extends Think<Env> {
       "- `set_workspace(projectId)` binds to a project (look up the id with `projects_list` if you only have a name). `set_workspace(null)` switches back to per-task scratch. Both take effect IMMEDIATELY — the next file tool call in this same turn lands in the new workspace.",
       "- `get_current_workspace` returns the active binding any time.",
       "- File paths are absolute from the workspace root and MUST start with `/` — use `/index.html` or `/src/Hello.tsx`, NEVER relative forms like `index.html` or `src/Hello.tsx`. Also never OS-style host paths like `/Users/…` or `C:\\…`.",
+      "",
+      "Attach deliverables to the task — DO THIS UNPROMPTED:",
+      "- Whenever you write/edit a file in a project workspace that the user should be able to find from the task (a report, plan, doc, design, code artifact, screenshot, anything you'd describe in a comment as \"the deliverable\"), call `attach_to_task(path)` right after the write. The file then appears under the task's Attachments section so the user doesn't have to dig through the project's Files tab.",
+      "- Re-attaching is cheap — if you edit a file you previously attached, call `attach_to_task` again to bump its timestamp.",
+      "- DON'T attach: scratch notes, intermediate drafts, debug dumps, temp files, anything the user wouldn't want surfaced. When in doubt about whether it's a deliverable, ask yourself: \"would I mention this file in a `task_comment` summarizing what I did?\" If yes, attach it.",
+      "- attach_to_task requires a project-workspace binding (scratch files get wiped at run end and can't be attached). If `get_current_workspace` returns null, switch with `set_workspace(projectId)` before the write.",
     ].join("\n");
 
     const baseSystem =

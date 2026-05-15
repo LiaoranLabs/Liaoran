@@ -56,9 +56,21 @@ export function useProjectFile(
 export function useDeleteProjectFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ projectId, path }: { projectId: string; path: string }) =>
+    mutationFn: ({
+      projectId,
+      path,
+      recursive,
+    }: {
+      projectId: string;
+      path: string;
+      /** Required when `path` is a directory. The server returns 400
+       *  for a non-recursive delete of a non-empty dir. */
+      recursive?: boolean;
+    }) =>
       api.delete<{ ok: true }>(
-        `/projects/${projectId}/file?path=${encodeURIComponent(path)}`,
+        `/projects/${projectId}/file?path=${encodeURIComponent(path)}${
+          recursive ? "&recursive=true" : ""
+        }`,
       ),
     // The server WS broadcasts `project.files-changed` via the
     // workspace's onChange hook, which `use-ws.ts` already turns

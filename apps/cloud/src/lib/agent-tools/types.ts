@@ -28,6 +28,11 @@ export interface ToolDeps {
    *  Null only if the control DB lookup failed. */
   userName: string | null;
   agentId: string;
+  /** Display name of the agent (its `agent.name`), resolved once at
+   *  run start. Used by tools that stamp provenance (e.g.
+   *  `attach_to_task`) so the snapshot survives a later rename. Null
+   *  only when the lookup failed. */
+  agentName: string | null;
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
   taskId?: string;

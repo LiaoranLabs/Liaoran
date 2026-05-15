@@ -59,7 +59,24 @@ export const TaskAttachmentSchema = z.object({
   uri: z.string(),
   mimeType: z.string().optional(),
   size: z.number().optional(),
+  // Workspace deep-link coordinates for kind="file" attachments living
+  // in a ProjectWorkspace. Stored alongside the canonical `uri` so the
+  // UI can render the chip and route a click without re-parsing the URI.
+  projectId: z.string().optional(),
+  path: z.string().optional(),
+  // Provenance. Agent-generated attachments stamp these at attach time;
+  // future manual uploads will leave them undefined / use
+  // source="manual_upload".
+  source: z.enum(["agent_write", "manual_upload"]).optional(),
+  agentId: z.string().optional(),
+  agentTaskId: z.string().optional(),
+  // Snapshot of the agent's display name at attach time — survives a
+  // later rename so the UI doesn't need to re-resolve every render.
+  agentName: z.string().optional(),
+  createdAt: z.string().optional(),
+  updatedAt: z.string().optional(),
 });
+export type TaskAttachment = z.infer<typeof TaskAttachmentSchema>;
 
 export const TaskRecurrenceSchema = z.object({
   rule: z.enum(["daily", "weekly", "monthly", "yearly"]),

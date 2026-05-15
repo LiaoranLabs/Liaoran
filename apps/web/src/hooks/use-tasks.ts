@@ -388,6 +388,42 @@ const deleteTaskAction = createOptimisticAction<string>({
   },
 });
 
+/**
+ * Upload one or more files as task attachments. The server writes each
+ * file into the task's project workspace under `/uploads/<taskId>/…`
+ * and appends a `manual_upload` row to `task.attachments`; the WS
+ * `task.updated` broadcast write-throughs the new attachments[] into
+ * `tasksCollection` automatically, so no manual cache poke is needed
+ * here. Requires the task to have a `projectId` — the route returns
+ * 400 otherwise (the UI hides the button in that case).
+ */
+export function useUploadTaskAttachments() {
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      files,
+    }: {
+      taskId: string;
+      files: File[];
+    }): Promise<Task> => {
+      const form = new FormData();
+      for (const file of files) form.append("files", file, file.name);
+      const res = await fetch(`/api/tasks/${taskId}/attachments`, {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(body.error ?? `HTTP ${res.status}`);
+      }
+      return res.json() as Promise<Task>;
+    },
+  });
+}
+
 export const useDeleteTask = () =>
   useCollectionMutation<string, DeleteTaskResult>({
     run: async (taskId) => {

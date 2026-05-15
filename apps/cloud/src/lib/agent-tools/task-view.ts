@@ -1,10 +1,12 @@
 /**
- * task_view — read a single GTD task with its recent comments.
+ * task_view — read a single GTD task with its recent comments and
+ * attachments.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as commentService from "../../services/comment";
 import * as taskService from "../../services/task";
+import { formatAttachmentsBlock, readAttachments } from "./attachments";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -30,6 +32,7 @@ interface TaskRow {
   blockedBy?: string | null;
   blocks?: string | null;
   description?: string | null;
+  attachments?: unknown;
 }
 
 function formatTask(task: TaskRow | null): string {
@@ -59,7 +62,7 @@ function formatTask(task: TaskRow | null): string {
 export function createTaskViewTool(deps: ToolDeps) {
   return tool({
     description:
-      "Read a GTD task by id. Returns title, status, priority, dates, description, and recent comments. Defaults to the task you were assigned.",
+      "Read a GTD task by id. Returns title, status, priority, dates, description, attachments (files attached to this task, with their workspace paths), and recent comments. Defaults to the task you were assigned.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
       if (!args.taskId && deps.requireExplicitTaskId) {
@@ -110,7 +113,10 @@ export function createTaskViewTool(deps: ToolDeps) {
         }
       }
 
-      return `${formatTask(task)}${commentLines.join("\n")}`;
+      const attachments = readAttachments(task.attachments);
+      const attachmentsBlock = formatAttachmentsBlock(attachments);
+
+      return `${formatTask(task)}${attachmentsBlock}${commentLines.join("\n")}`;
     },
   });
 }

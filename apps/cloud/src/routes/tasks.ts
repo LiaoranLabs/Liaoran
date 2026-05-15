@@ -122,6 +122,117 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
   }),
 );
 
+// Manual upload — user picks files in the task detail dialog, server
+// writes them to the task's project workspace and appends a
+// "manual_upload" attachment row per file. Multipart body with the
+// field name `files` (one or many).
+//
+// Requires the task to be bound to a project — uploads live in a
+// project's shared workspace, and a project-less task has nowhere
+// durable to put them. The web UI hides the upload button in that
+// case; this is the server-side guard.
+tasksRouter.post("/:taskId/attachments", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    const task = await taskService.getTask(db, taskId);
+    if (!task) return c.json({ error: "Not found" }, 404);
+    if (!task.projectId) {
+      return c.json(
+        {
+          error:
+            "Cannot upload to a task without a project. Assign a project first.",
+        },
+        400,
+      );
+    }
+
+    // Hono's parseBody returns either a single value or an array per
+    // field. `all: true` widens both cases to arrays so we don't have
+    // to branch on shape.
+    const body = await c.req.parseBody({ all: true });
+    const raw = body.files;
+    const candidates = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const files = candidates.filter((v): v is File => v instanceof File);
+    if (files.length === 0) {
+      return c.json({ error: "No files in upload (expected field `files`)." }, 400);
+    }
+
+    const projectId = task.projectId;
+    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    // Reassures the DO's onChange broadcaster — onwed by the human, not
+    // a previous agent run. Idempotent if owner is already set.
+    await stub.ensureOwner(user.id);
+
+    const now = new Date().toISOString();
+    const existing = Array.isArray(task.attachments)
+      ? [...(task.attachments as Array<Record<string, unknown>>)]
+      : [];
+
+    // Whitelist filename chars — anything that could escape the
+    // `/uploads/<taskId>/` prefix or break sqlite path indexing gets
+    // replaced with `_`. Leading dots are stripped so a user can't
+    // accidentally upload `.htaccess` (or similar) into the workspace.
+    function sanitize(name: string): string {
+      const base = name.replace(/^.*[\\/]/, "");
+      const stripped = base.replace(/^\.+/, "");
+      const safe = stripped.replace(/[^a-zA-Z0-9._-]/g, "_");
+      return safe.length > 0 ? safe : "upload";
+    }
+
+    for (const file of files) {
+      // Path stays a-z0-9._- so it round-trips through sqlite indices
+      // and url-encoding; `title` keeps the user's original (e.g.,
+      // unicode filenames) so the chip reads naturally in the UI.
+      const safeName = sanitize(file.name);
+      const path = `/uploads/${taskId}/${safeName}`;
+      const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      await stub.writeFileBytes(path, bytes, file.type || undefined);
+
+      const dupIdx = existing.findIndex(
+        (a) => a.projectId === projectId && a.path === path,
+      );
+      const next = {
+        id: (dupIdx >= 0 && typeof existing[dupIdx].id === "string"
+          ? (existing[dupIdx].id as string)
+          : crypto.randomUUID()),
+        kind: "file" as const,
+        title: displayTitle,
+        uri: `/projects/${projectId}?file=${encodeURIComponent(path)}`,
+        mimeType: file.type || undefined,
+        size: file.size,
+        projectId,
+        path,
+        source: "manual_upload" as const,
+        // Provenance — no agent involved.
+        agentId: undefined,
+        agentTaskId: undefined,
+        agentName: undefined,
+        createdAt:
+          dupIdx >= 0 && typeof existing[dupIdx].createdAt === "string"
+            ? (existing[dupIdx].createdAt as string)
+            : now,
+        updatedAt: now,
+      };
+      if (dupIdx >= 0) existing[dupIdx] = next;
+      else existing.push(next);
+    }
+
+    const updated = await taskService.updateTask(db, taskId, {
+      attachments: existing,
+    });
+    if (!updated) return c.json({ error: "Not found" }, 404);
+
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "task.updated",
+        task: updated,
+      }),
+    );
+    return c.json(updated);
+  }),
+);
+
 // Mark a task's Liaoran activity as reviewed. Updates the row's
 // clarifyReviewedAt and broadcasts so the inbox + dialog refresh.
 tasksRouter.post("/:taskId/ack-review", (c) =>

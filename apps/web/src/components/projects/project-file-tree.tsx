@@ -10,12 +10,15 @@ import {
   Image as ImageIcon,
   Loader2,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  useDeleteProjectFile,
   useProjectFiles,
   type ProjectFileEntry,
 } from "@/hooks/use-project-files";
@@ -51,6 +54,10 @@ interface FileTreeProps {
   headerLabel?: string;
   /** Shown when the root directory is empty. */
   rootEmpty?: string;
+  /** When provided, every non-root node shows a per-row trash button
+   *  that calls this handler. Project-scoped trees opt in; the agent
+   *  terminal's read-only mirror omits it. */
+  onDelete?: (entry: ProjectFileEntry) => void;
 }
 
 export function FileTree({
@@ -61,6 +68,7 @@ export function FileTree({
   showHeader = true,
   headerLabel,
   rootEmpty,
+  onDelete,
 }: FileTreeProps) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["/"]));
@@ -102,6 +110,7 @@ export function FileTree({
         toggleExpanded={toggleExpanded}
         selectedPath={selectedPath}
         onSelectFile={onSelectFile}
+        onDelete={onDelete}
         rootEmpty={rootEmpty ?? t("projectFiles.empty")}
       />
     </div>
@@ -115,14 +124,21 @@ export function ProjectFileTree({
   projectId,
   selectedPath,
   onSelectFile,
+  onDeleted,
   showHeader = true,
 }: {
   projectId: string;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
+  /** Notified after a successful delete with the deleted path, so the
+   *  parent can clear viewer state if the currently open file/dir is
+   *  what got removed. */
+  onDeleted?: (path: string) => void;
   showHeader?: boolean;
 }) {
+  const { t } = useI18n();
   const qc = useQueryClient();
+  const del = useDeleteProjectFile();
   return (
     <FileTree
       useFiles={(dir) => useProjectFiles(projectId, dir)}
@@ -133,6 +149,33 @@ export function ProjectFileTree({
       selectedPath={selectedPath}
       onSelectFile={onSelectFile}
       showHeader={showHeader}
+      onDelete={(entry) => {
+        if (del.isPending) return;
+        const isDir = entry.type === "directory";
+        const confirmMsg = isDir
+          ? t("projectFiles.deleteDirConfirm").replace("{name}", entry.name)
+          : t("projectFiles.deleteConfirm");
+        if (!window.confirm(confirmMsg)) return;
+        del.mutate(
+          {
+            projectId,
+            path: entry.path,
+            // `rm` refuses to walk a non-empty dir without this; files
+            // ignore the flag.
+            recursive: isDir,
+          },
+          {
+            onSuccess: () => onDeleted?.(entry.path),
+            onError: (e) =>
+              toast.error(
+                t("projectFiles.deleteFailed").replace(
+                  "{error}",
+                  e instanceof Error ? e.message : String(e),
+                ),
+              ),
+          },
+        );
+      }}
     />
   );
 }
@@ -145,6 +188,7 @@ interface ChildrenProps {
   toggleExpanded: (path: string) => void;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
+  onDelete?: (entry: ProjectFileEntry) => void;
   /** Shown when the directory is the tree root and is empty. */
   rootEmpty?: string;
 }
@@ -207,6 +251,7 @@ function FileTreeChildren(props: ChildrenProps) {
           toggleExpanded={props.toggleExpanded}
           selectedPath={props.selectedPath}
           onSelectFile={props.onSelectFile}
+          onDelete={props.onDelete}
         />
       ))}
     </ul>
@@ -221,10 +266,12 @@ interface NodeProps {
   toggleExpanded: (path: string) => void;
   selectedPath: string | null;
   onSelectFile: (path: string) => void;
+  onDelete?: (entry: ProjectFileEntry) => void;
 }
 
 function FileTreeNode(props: NodeProps) {
-  const { entry, depth } = props;
+  const { t } = useI18n();
+  const { entry, depth, onDelete } = props;
   const isDir = entry.type === "directory";
   const isOpen = isDir && props.expanded.has(entry.path);
   const isSelected = entry.path === props.selectedPath;
@@ -238,44 +285,67 @@ function FileTreeNode(props: NodeProps) {
 
   return (
     <li>
-      <button
-        type="button"
-        onClick={() =>
-          isDir
-            ? props.toggleExpanded(entry.path)
-            : props.onSelectFile(entry.path)
-        }
+      <div
         className={cn(
-          "flex w-full items-center gap-1.5 py-1 pr-2 text-left text-sm transition-colors",
+          "group flex items-center transition-colors",
           isSelected
             ? "bg-primary/10 text-foreground"
             : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
         )}
-        style={{ paddingLeft: indent }}
       >
-        {isDir ? (
-          <ChevronRight
+        <button
+          type="button"
+          onClick={() =>
+            isDir
+              ? props.toggleExpanded(entry.path)
+              : props.onSelectFile(entry.path)
+          }
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 text-left text-sm"
+          style={{ paddingLeft: indent }}
+        >
+          {isDir ? (
+            <ChevronRight
+              className={cn(
+                "h-3 w-3 shrink-0 text-muted-foreground transition-transform",
+                isOpen && "rotate-90",
+              )}
+            />
+          ) : (
+            <span className="w-3 shrink-0" aria-hidden="true" />
+          )}
+          <Icon
             className={cn(
-              "h-3 w-3 shrink-0 text-muted-foreground transition-transform",
-              isOpen && "rotate-90",
+              "h-3.5 w-3.5 shrink-0",
+              isDir ? "text-amber-500" : "text-muted-foreground",
             )}
           />
-        ) : (
-          <span className="w-3 shrink-0" aria-hidden="true" />
-        )}
-        <Icon
-          className={cn(
-            "h-3.5 w-3.5 shrink-0",
-            isDir ? "text-amber-500" : "text-muted-foreground",
+          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+          {!isDir && (
+            <span className="shrink-0 text-xs text-muted-foreground/70">
+              {formatSize(entry.size)}
+            </span>
           )}
-        />
-        <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-        {!isDir && (
-          <span className="shrink-0 text-xs text-muted-foreground/70">
-            {formatSize(entry.size)}
-          </span>
+        </button>
+        {onDelete && (
+          <button
+            type="button"
+            // Sibling of the main row button so we don't nest <button>
+            // elements (invalid HTML, broken a11y). Hidden until hover
+            // / focus to keep the tree visually quiet; keyboard tab
+            // still reaches it because focus-within bumps opacity.
+            onClick={() => onDelete(entry)}
+            title={
+              isDir ? t("projectFiles.deleteDir") : t("projectFiles.delete")
+            }
+            aria-label={
+              isDir ? t("projectFiles.deleteDir") : t("projectFiles.delete")
+            }
+            className="mr-1 shrink-0 rounded p-1 opacity-0 transition hover:bg-destructive/10 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
         )}
-      </button>
+      </div>
       {isOpen && (
         <FileTreeChildren
           useFiles={props.useFiles}
@@ -285,6 +355,7 @@ function FileTreeNode(props: NodeProps) {
           toggleExpanded={props.toggleExpanded}
           selectedPath={props.selectedPath}
           onSelectFile={props.onSelectFile}
+          onDelete={props.onDelete}
         />
       )}
     </li>

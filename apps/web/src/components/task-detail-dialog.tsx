@@ -11,10 +11,13 @@ import {
   Plus,
   Send,
   Terminal,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
+import { FileText } from "lucide-react";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
@@ -63,6 +66,7 @@ import {
   useClarifyHistoryForTask,
   useTask,
   useUpdateTask,
+  useUploadTaskAttachments,
 } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
@@ -257,6 +261,7 @@ function TaskDetailBody({
             />
             <TaskDependencies task={task} />
             <AgentRunsSection task={task} />
+            <TaskAttachmentsSection task={task} onClose={onClose} />
             <TaskCommentsThread task={task} />
           </div>
         </main>
@@ -1002,6 +1007,218 @@ function AgentRunsSection({ task }: { task: Task }) {
         })}
       </ul>
     </SidebarSection>
+  );
+}
+
+function basename(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx >= 0 ? path.slice(idx + 1) : path;
+}
+
+// Tolerant attachments accessor. The server now parses the JSON-string
+// column into a real array via `toWireTask`, but defensive parse here
+// covers the older wire shape (string blob) so a stale tab / mid-deploy
+// race doesn't drop the section silently. Returns [] for any
+// unrecognized shape.
+function readAttachments(raw: Task["attachments"] | unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.length > 0) {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+interface AttachmentRow {
+  id?: string;
+  title?: string;
+  uri?: string;
+  path?: string;
+  source?: "agent_write" | "manual_upload";
+  agentName?: string;
+  createdAt?: string;
+}
+
+function TaskAttachmentsSection({
+  task,
+  onClose,
+}: {
+  task: Task;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  // Hooks must run unconditionally — the empty-state early return
+  // happens AFTER all hooks are read so React's hook order stays
+  // stable across renders.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const upload = useUploadTaskAttachments();
+  const items = readAttachments(task.attachments) as AttachmentRow[];
+  const hasProject = !!task.projectId;
+  // Nothing to render at all: no existing files, and no project to
+  // upload into. Don't expose an upload UI that can't go anywhere.
+  if (items.length === 0 && !hasProject) return null;
+
+  function startUpload(files: FileList | File[]) {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    upload.mutate(
+      { taskId: task.id, files: arr },
+      {
+        onError: (e) =>
+          toast.error(
+            interp(t("task.detail.attachments.uploadError"), {
+              error: e instanceof Error ? e.message : String(e),
+            }),
+          ),
+      },
+    );
+  }
+
+  // Newest first, but only if both sides actually have a timestamp —
+  // older attachments (pre-provenance) lack `createdAt` and should
+  // preserve insertion order.
+  const sorted = [...items].sort((a, b) => {
+    const ta = a.createdAt ?? "";
+    const tb = b.createdAt ?? "";
+    if (ta < tb) return 1;
+    if (ta > tb) return -1;
+    return 0;
+  });
+
+  // Drag handlers wired only when a project is bound. preventDefault
+  // on dragOver is what enables a drop. dragLeave needs the
+  // relatedTarget check or it flickers off whenever the pointer
+  // crosses a child element (lucide icons, spans).
+  const dragProps = hasProject
+    ? {
+        onDragOver: (e: React.DragEvent<HTMLElement>) => {
+          if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+          e.preventDefault();
+          if (!isDragOver) setIsDragOver(true);
+        },
+        onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsDragOver(false);
+          }
+        },
+        onDrop: (e: React.DragEvent<HTMLElement>) => {
+          e.preventDefault();
+          setIsDragOver(false);
+          if (e.dataTransfer.files.length > 0) startUpload(e.dataTransfer.files);
+        },
+      }
+    : {};
+
+  return (
+    <section
+      {...dragProps}
+      className={`rounded-xl border p-4 transition ${
+        isDragOver
+          ? "border-primary/60 bg-primary/5"
+          : "border-border bg-card/30"
+      }`}
+    >
+      <SectionHeader title={t("task.detail.attachments.title")}>
+        {hasProject ? (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files) startUpload(e.target.files);
+                // Reset so picking the same file twice still fires.
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              disabled={upload.isPending}
+              onClick={() => fileInputRef.current?.click()}
+              title={t("task.detail.attachments.upload")}
+              className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground transition hover:bg-accent/40 disabled:opacity-50"
+            >
+              {upload.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Upload className="h-3 w-3" />
+              )}
+              <span>
+                {upload.isPending
+                  ? t("task.detail.attachments.uploading")
+                  : t("task.detail.attachments.upload")}
+              </span>
+            </button>
+          </>
+        ) : (
+          <span className="text-[11px] text-muted-foreground">
+            {t("task.detail.attachments.needsProject")}
+          </span>
+        )}
+      </SectionHeader>
+
+      {isDragOver && (
+        <div className="mb-2 rounded-md border border-dashed border-primary/50 bg-primary/5 px-3 py-2 text-center text-xs text-primary">
+          {t("task.detail.attachments.dropHere")}
+        </div>
+      )}
+
+      {sorted.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {t("task.detail.attachments.dropHere")}
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {sorted.map((att) => {
+            if (!att.uri) return null;
+            const fallbackTitle =
+              att.path ? basename(att.path) : att.title || att.uri;
+            const displayTitle = att.title || fallbackTitle;
+            const byline =
+              att.source === "manual_upload"
+                ? t("task.detail.attachments.byUser")
+                : att.agentName
+                  ? interp(t("task.detail.attachments.by"), {
+                      name: att.agentName,
+                    })
+                  : t("task.detail.attachments.byUnknown");
+            return (
+              <li key={att.id ?? att.uri}>
+                <Link
+                  to={att.uri}
+                  title={t("task.detail.attachments.open")}
+                  // Close the task dialog before navigating so the
+                  // project file viewer (which takes over the page on
+                  // ?file=…) isn't hidden behind the modal.
+                  onClick={() => onClose()}
+                  className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-xs transition hover:border-border hover:bg-accent/40"
+                >
+                  <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-foreground">
+                      {displayTitle}
+                    </span>
+                    <span className="block truncate text-[11px] text-muted-foreground">
+                      {byline}
+                      {att.createdAt
+                        ? ` · ${relativeTime(new Date(att.createdAt))}`
+                        : ""}
+                    </span>
+                  </span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

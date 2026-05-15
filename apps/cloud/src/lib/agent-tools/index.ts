@@ -5,6 +5,8 @@
  * registered by Think off `this.workspace`, so they're not listed here.
  */
 import type { ToolSet } from "ai";
+import { createAttachToTaskTool } from "./attach-to-task";
+import { createProjectViewTool } from "./project-view";
 import { createProjectsListTool } from "./projects-list";
 import {
   createGetCurrentWorkspaceTool,
@@ -29,7 +31,9 @@ const ALL_BUILDERS = {
   task_update: createTaskUpdateTool,
   task_assign: createTaskAssignTool,
   task_comment: createTaskCommentTool,
+  attach_to_task: createAttachToTaskTool,
   projects_list: createProjectsListTool,
+  project_view: createProjectViewTool,
   set_workspace: createSetWorkspaceTool,
   get_current_workspace: createGetCurrentWorkspaceTool,
   web_search: createWebSearchTool,

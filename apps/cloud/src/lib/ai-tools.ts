@@ -88,7 +88,8 @@ const TOOLS: ToolInfo[] = [
   },
   {
     name: "task_view",
-    description: "Read a single task's full state.",
+    description:
+      "Read a single task's full state, including attachments (files attached to the task with their workspace paths).",
     isReadOnly: true,
     category: "gtd",
   },
@@ -118,8 +119,22 @@ const TOOLS: ToolInfo[] = [
     category: "gtd",
   },
   {
+    name: "attach_to_task",
+    description:
+      "Pin a file written to the bound project workspace onto a task's attachments list, so the user finds it from the task itself.",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  {
     name: "projects_list",
     description: "List the user's projects.",
+    isReadOnly: true,
+    category: "gtd",
+  },
+  {
+    name: "project_view",
+    description:
+      "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
     isReadOnly: true,
     category: "gtd",
   },

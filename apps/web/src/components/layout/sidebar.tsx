@@ -108,6 +108,7 @@ function ProjectItem({
   currentProjectId,
   fileSelectedPath,
   onSelectFile,
+  onFileDeleted,
 }: {
   project: { id: string; name: string };
   isExpanded: boolean;
@@ -118,6 +119,9 @@ function ProjectItem({
    *  is harmless since their tree never mounts. */
   fileSelectedPath: string | null;
   onSelectFile: (projectId: string, path: string) => void;
+  /** Called after a successful delete so the parent can clear the
+   *  `?file=` query when the open file/dir was the one removed. */
+  onFileDeleted: (projectId: string, deletedPath: string) => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -183,6 +187,7 @@ function ProjectItem({
               projectId={project.id}
               selectedPath={fileSelectedPath}
               onSelectFile={(path) => onSelectFile(project.id, path)}
+              onDeleted={(path) => onFileDeleted(project.id, path)}
               showHeader
             />
           )}
@@ -276,6 +281,21 @@ export function Sidebar() {
     const next = new URLSearchParams(searchParams);
     next.set("file", path);
     setSearchParams(next);
+  }
+  function fileDeleted(pid: string, deletedPath: string) {
+    if (pid !== projectId) return;
+    if (!selectedFilePath) return;
+    // Clear ?file= if the open file IS the deleted path, OR if the
+    // open file lives under a deleted directory (the dir's `path`
+    // doesn't carry a trailing slash, hence the explicit "/" check
+    // to avoid matching `/foo` against `/foobar/baz`).
+    const hit =
+      selectedFilePath === deletedPath ||
+      selectedFilePath.startsWith(`${deletedPath}/`);
+    if (!hit) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("file");
+    setSearchParams(next, { replace: true });
   }
   const { data: agents = [] } = useAgents();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
@@ -503,6 +523,7 @@ export function Sidebar() {
                       project.id === projectId ? selectedFilePath : null
                     }
                     onSelectFile={selectFile}
+                    onFileDeleted={fileDeleted}
                   />
                 ))
               )}
