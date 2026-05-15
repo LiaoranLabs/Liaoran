@@ -47,7 +47,6 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
       const { project, pmAgentId } = await projectService.createProject(db, {
         name: input.name,
         description: input.description,
-        workspacePath: input.workspacePath,
         status: input.status,
         supportNotes: input.supportNotes,
         isSequential: input.isSequential,

@@ -1,15 +1,6 @@
-import {
-  ArrowLeft,
-  FolderCog,
-  FolderOpen,
-  Plus,
-  Save,
-  Star,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, FolderCog, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -27,12 +18,6 @@ import {
   useProject,
   useUpdateProject,
 } from "@/hooks/use-projects";
-import {
-  useCreateWorkspace,
-  useDeleteWorkspace,
-  useProjectWorkspaces,
-  useUpdateWorkspace,
-} from "@/hooks/use-workspaces";
 import { useI18n } from "@/lib/i18n";
 
 function SettingsLoading() {
@@ -42,145 +27,6 @@ function SettingsLoading() {
       <Skeleton className="h-40 w-full" />
       <Skeleton className="h-64 w-full" />
     </div>
-  );
-}
-
-function WorkspacesSection({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
-  const { data: workspaces = [] } = useProjectWorkspaces(projectId);
-  const createWorkspace = useCreateWorkspace(projectId);
-  const updateWorkspace = useUpdateWorkspace(projectId);
-  const deleteWorkspace = useDeleteWorkspace(projectId);
-  const [newName, setNewName] = useState("");
-  const [newPath, setNewPath] = useState("");
-
-  async function handleAdd() {
-    if (!newName.trim() || !newPath.trim()) return;
-    await createWorkspace.mutateAsync({
-      name: newName.trim(),
-      path: newPath.trim(),
-      isDefault: workspaces.length === 0,
-    });
-    setNewName("");
-    setNewPath("");
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <FolderOpen className="h-5 w-5" />
-          {t("projectSettings.workspaces")}
-        </CardTitle>
-        <CardDescription>
-          {t("projectSettings.workspacesDescription")}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {workspaces.map((ws) => (
-          <div
-            key={ws.id}
-            className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
-          >
-            <FolderOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{ws.name}</span>
-                {ws.isDefault === 1 && (
-                  <Badge variant="secondary" className="gap-1 text-xs">
-                    <Star className="h-2.5 w-2.5" />
-                    {t("projectSettings.default")}
-                  </Badge>
-                )}
-              </div>
-              <p className="truncate font-mono text-xs text-muted-foreground">
-                {ws.path}
-              </p>
-            </div>
-            <div className="flex items-center gap-1">
-              {ws.isDefault !== 1 && (
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  title={t("projectSettings.setAsDefault")}
-                  onClick={() =>
-                    updateWorkspace.mutate({
-                      workspaceId: ws.id,
-                      isDefault: true,
-                    })
-                  }
-                >
-                  <Star className="h-3 w-3" />
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="text-destructive hover:text-destructive"
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      t("projectSettings.removeWorkspaceConfirm").replace(
-                        "{name}",
-                        ws.name,
-                      ),
-                    )
-                  )
-                    return;
-                  deleteWorkspace.mutate(ws.id);
-                }}
-              >
-                <Trash2 className="h-3 w-3" />
-              </Button>
-            </div>
-          </div>
-        ))}
-
-        {workspaces.length === 0 && (
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            {t("projectSettings.noWorkspaces")}
-          </p>
-        )}
-
-        <div className="rounded-lg border border-dashed border-border p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Plus className="h-4 w-4 text-muted-foreground" />
-            <h4 className="text-sm font-medium">
-              {t("projectSettings.addWorkspace")}
-            </h4>
-          </div>
-          <div className="grid gap-3 md:grid-cols-[1fr_2fr_auto]">
-            <Input
-              placeholder={t("projectSettings.workspaceNamePlaceholder")}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              className="h-9"
-            />
-            <Input
-              placeholder={t("projectSettings.workspacePathPlaceholder")}
-              value={newPath}
-              onChange={(e) => setNewPath(e.target.value)}
-              className="h-9 font-mono text-sm"
-            />
-            <Button
-              type="button"
-              className="h-9"
-              disabled={
-                !newName.trim() ||
-                !newPath.trim() ||
-                createWorkspace.isPending
-              }
-              onClick={handleAdd}
-            >
-              {t("projectSettings.add")}
-            </Button>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t("projectSettings.workspacePathHint")}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -281,8 +127,6 @@ export default function ProjectSettingsPage() {
           </div>
         </CardContent>
       </Card>
-
-      <WorkspacesSection projectId={projectId} />
 
       <Card className="border-destructive/30">
         <CardHeader>
