@@ -145,6 +145,11 @@ function ProjectItem({
         </button>
         <Link
           to={`/projects/${project.id}`}
+          // Clicking the row toggles expansion in addition to navigating —
+          // so a single click expands the project's subtree, a second
+          // click on the same row collapses it. Settings + the inner
+          // tree buttons stopPropagation, so they're unaffected.
+          onClick={() => onToggle()}
           className={cn(
             "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground",
             isCurrent && "bg-accent/40 text-foreground",
