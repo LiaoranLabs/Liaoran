@@ -35,7 +35,8 @@ import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FORWARD_WINDOW_DAYS = 60; // how far forward we render empty-or-not
+const INITIAL_WINDOW_DAYS = 60;
+const WINDOW_STEP_DAYS = 60; // how many days each "load more" sentinel hit appends
 
 const OVERDUE_GROUP = "calendar:overdue";
 const SOMEDAY_GROUP = "calendar:someday";
@@ -165,10 +166,10 @@ interface AgendaModel {
   someday: Task[];
 }
 
-function buildAgenda(tasks: Task[], now: Date): AgendaModel {
+function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel {
   const today = startOfDay(now);
   const todayMs = today.getTime();
-  const horizonMs = todayMs + FORWARD_WINDOW_DAYS * DAY_MS;
+  const horizonMs = todayMs + windowDays * DAY_MS;
 
   const overdue: Task[] = [];
   const byIso = new Map<string, Task[]>();
@@ -238,9 +239,9 @@ function buildAgenda(tasks: Task[], now: Date): AgendaModel {
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
     }
-    // tasks beyond horizon: silently dropped from v1; review's "Coming up"
-    // already covers the next 7 days, so the calendar's value is in the
-    // 0–60d window where week-over-week planning happens.
+    // Tasks beyond the current horizon are not bucketed — they'll be
+    // picked up when infinite scroll extends `windowDays` and
+    // buildAgenda re-runs with a larger horizon.
   }
 
   // Sort overdue oldest-first so the most-rotten items rise to the top.
@@ -252,7 +253,7 @@ function buildAgenda(tasks: Task[], now: Date): AgendaModel {
   // empty days (Todoist-style "Upcoming"). The empty-section render
   // still gets a quick-add footer + acts as a drop target.
   const days: DayBucket[] = [];
-  for (let i = 0; i < FORWARD_WINDOW_DAYS; i++) {
+  for (let i = 0; i < windowDays; i++) {
     const d = new Date(todayMs + i * DAY_MS);
     const iso = isoForDate(d);
     const taskList = byIso.get(iso) ?? [];
@@ -582,7 +583,17 @@ export default function CalendarPage() {
     return () => window.clearInterval(id);
   }, []);
 
-  const agenda = useMemo(() => buildAgenda(tasks, now), [tasks, now]);
+  // Forward horizon extends on demand: the sentinel at the bottom of
+  // the day list fires an IntersectionObserver that bumps this by
+  // WINDOW_STEP_DAYS, buildAgenda re-runs, and React appends the new
+  // day buckets. Existing buckets keep their refs because they're
+  // keyed by iso.
+  const [windowDays, setWindowDays] = useState(INITIAL_WINDOW_DAYS);
+  const agenda = useMemo(
+    () => buildAgenda(tasks, now, windowDays),
+    [tasks, now, windowDays],
+  );
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const today = startOfDay(now);
   const todayIso = isoForDate(today);
@@ -717,6 +728,31 @@ export default function CalendarPage() {
       observerRef.current = null;
     };
   }, [localeFirstDay]);
+
+  // Infinite-scroll forward: a sentinel sits below the last day bucket
+  // and triggers a horizon extension whenever it crosses into the
+  // viewport. The 200px rootMargin pre-loads the next slab before the
+  // sentinel is fully on-screen so scrolling stays smooth.
+  useEffect(() => {
+    const root = scrollContainerRef.current;
+    const sentinel = loadMoreRef.current;
+    if (!root || !sentinel) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        // Single-shot per horizon extension. The effect re-runs when
+        // windowDays changes, so a fresh observer attaches to the
+        // newly-pushed-down sentinel; without disconnecting here, the
+        // observer can fire several times before React commits the
+        // state and we'd over-extend by 2-3 slabs at once.
+        io.disconnect();
+        setWindowDays((n) => n + WINDOW_STEP_DAYS);
+      },
+      { root, rootMargin: "0px 0px 200px 0px", threshold: 0 },
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [windowDays]);
 
   // dragOver fires repeatedly during a drag; track the day under the
   // pointer so the corresponding section can show the hover highlight.
@@ -1100,6 +1136,11 @@ export default function CalendarPage() {
                   </DayDropZone>
                 );
               })}
+              <div
+                ref={loadMoreRef}
+                aria-hidden="true"
+                className="h-1 w-full"
+              />
             </div>
           </DragDropProvider>
         )}
