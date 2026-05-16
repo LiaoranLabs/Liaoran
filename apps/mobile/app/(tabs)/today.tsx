@@ -1,7 +1,7 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { CalendarCheck } from "lucide-react-native";
 import { useMemo } from "react";
-import { FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { TaskRow } from "../../src/components/task-row";
@@ -22,7 +22,7 @@ export default function Today() {
   );
 
   const tasks = useMemo(() => {
-    if (!allTasks) return [];
+    if (!allTasks) return null;
     const cutoff = endOfToday().getTime();
     return allTasks.filter((t) => {
       if (t.status === "done" || t.status === "archived") return false;
@@ -37,7 +37,11 @@ export default function Today() {
         <Text className="text-foreground text-2xl font-semibold">Today</Text>
       </View>
 
-      {tasks.length === 0 ? (
+      {tasks === null ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color="#5e6ad2" />
+        </View>
+      ) : tasks.length === 0 ? (
         <View className="px-4 pt-4">
           <EmptyState
             icon={CalendarCheck}

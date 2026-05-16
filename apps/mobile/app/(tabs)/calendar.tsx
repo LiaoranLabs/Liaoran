@@ -1,7 +1,7 @@
 import type { Task } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo, useState } from "react";
-import { SectionList, Text, View } from "react-native";
+import { ActivityIndicator, SectionList, Text, View } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { TaskRow } from "../../src/components/task-row";
 import {
@@ -70,6 +70,14 @@ export default function Calendar() {
     };
     return [overdueSection, ...daySections];
   }, [allTasks, today, windowDays]);
+
+  if (allTasks === undefined) {
+    return (
+      <View className="flex-1 bg-background items-center justify-center">
+        <ActivityIndicator color="#5e6ad2" />
+      </View>
+    );
+  }
 
   return (
     <SectionList

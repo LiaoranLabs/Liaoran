@@ -1,7 +1,7 @@
 import { eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { Inbox as InboxIcon } from "lucide-react-native";
-import { FlatList, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
 import { EmptyState } from "../../src/components/empty-state";
 import { TaskRow } from "../../src/components/task-row";
 import { tasksCollection } from "../../src/collections/tasks";
@@ -15,7 +15,15 @@ export default function Inbox() {
       .where(({ task }) => eq(task.status, "inbox")),
   );
 
-  if (!tasks || tasks.length === 0) {
+  if (tasks === undefined) {
+    return (
+      <View className="flex-1 bg-background items-center justify-center">
+        <ActivityIndicator color="#5e6ad2" />
+      </View>
+    );
+  }
+
+  if (tasks.length === 0) {
     return (
       <View className="flex-1 bg-background px-4 pt-6">
         <EmptyState
