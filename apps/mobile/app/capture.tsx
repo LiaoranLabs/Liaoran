@@ -17,6 +17,7 @@ import { tasksCollection } from "../src/collections/tasks";
 export default function Capture() {
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
   // Autofocus on mount; the modal animation completes after ~250ms so
@@ -32,17 +33,20 @@ export default function Capture() {
     const title = text.trim();
     if (!title) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const id = Crypto.randomUUID();
       const tx = tasksCollection.insert(
         buildOptimisticTask(id, { title, status: "inbox" }),
       );
-      // Wait for the canonical row before dismissing — surface server errors
-      // (e.g. validation) as an Alert so the user can edit and retry.
+      // Wait for the canonical row before dismissing. On rejection the
+      // optimistic insert rolls back automatically; we keep the modal
+      // open with the draft and surface the error inline so the user can
+      // edit and retry without losing what they typed.
       await tx.isPersisted.promise;
       router.back();
     } catch (e) {
-      Alert.alert("Couldn't save", (e as Error).message);
+      setSaveError((e as Error).message || "Couldn't save. Try again.");
       setSaving(false);
     }
   }
@@ -84,6 +88,11 @@ export default function Capture() {
       </View>
 
       <View className="flex-1 px-4 py-3">
+        {saveError && (
+          <View className="bg-destructive/10 border border-destructive/40 rounded-md px-3 py-2 mb-3">
+            <Text className="text-destructive text-sm">{saveError}</Text>
+          </View>
+        )}
         <TextInput
           ref={inputRef}
           value={text}
