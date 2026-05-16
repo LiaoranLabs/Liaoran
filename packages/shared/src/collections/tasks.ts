@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "../schemas/index";
+import { TaskSchema, type Task, type TaskStatus } from "../schemas/index";
 import type { HttpClient } from "../http/types";
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
@@ -34,8 +34,15 @@ export function createTasksCollection({
     queryCollectionOptions({
       queryClient,
       queryKey: ["tasks-collection"],
-      queryFn: () =>
-        api.get<Task[]>("/tasks?kind=all&includeArchived=true"),
+      // Parse through Zod so `z.coerce.date()` actually fires — without
+      // this, dueDate/createdAt/etc. arrive as ISO strings and any consumer
+      // calling Date methods on them crashes at runtime.
+      queryFn: async () => {
+        const raw = await api.get<unknown[]>(
+          "/tasks?kind=all&includeArchived=true",
+        );
+        return TaskSchema.array().parse(raw);
+      },
       getKey: (task) => task.id,
       onInsert: async ({ transaction }) => {
         for (const m of transaction.mutations) {
