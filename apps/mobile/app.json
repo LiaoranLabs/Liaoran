@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Liaoran",
+    "slug": "liaoran",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "com.liaoran.app",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.liaoran.app"
+    },
+    "plugins": ["expo-router"],
+    "scheme": "liaoran"
+  }
+}
