@@ -1,5 +1,4 @@
-import { api } from "../api/client";
-import { tokens } from "./tokens";
+import { api, applySession } from "../api/client";
 
 // Mirrors apps/web/src/pages/login.tsx's dev flow: derive a local email
 // from the display name, try sign-in, fall back to sign-up. Gated on
@@ -43,5 +42,5 @@ export async function signInDev(displayName: string): Promise<void> {
     });
   }
 
-  await tokens.setBearer(result.token);
+  await applySession(result.token);
 }

@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
+import { applySession } from "../api/client";
 import { CLOUD_URL } from "../lib/env";
-import { tokens } from "./tokens";
 
 // Custom-scheme deep link the cloud's OAuth callback redirects to.
 // Matches "scheme": "liaoran" in app.json.
@@ -33,6 +33,6 @@ export async function startOAuthFlow(
   if (result.type !== "success" || !result.url) return null;
   const data = parseCallback(result.url);
   if (!data) return null;
-  await tokens.setBearer(data.token);
+  await applySession(data.token);
   return data;
 }
