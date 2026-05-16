@@ -1,7 +1,13 @@
 import type { Task } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
-import { useMemo, useState } from "react";
-import { ActivityIndicator, SectionList, Text, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  RefreshControl,
+  SectionList,
+  Text,
+  View,
+} from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { TaskRow } from "../../src/components/task-row";
 import {
@@ -21,6 +27,16 @@ function isOpen(t: Task): boolean {
 export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await tasksCollection.utils.refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   // DB-level: pull every task, JS-filter into overdue + forward window.
   // TanStack DB's comparison ops don't accept nullable Date without an
@@ -85,6 +101,13 @@ export default function Calendar() {
       sections={sections}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void onRefresh()}
+          tintColor="#5e6ad2"
+        />
+      }
       renderSectionHeader={({ section }) => (
         <View className="bg-background px-4 py-2 border-b border-border">
           <Text className="text-muted-foreground text-xs uppercase tracking-wide">
