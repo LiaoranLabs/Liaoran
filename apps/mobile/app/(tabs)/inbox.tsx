@@ -40,6 +40,14 @@ export default function Inbox() {
               draft.status = "done";
             });
           }}
+          onSwipeComplete={() => {
+            tasksCollection.update(item.id, (draft) => {
+              draft.status = "done";
+            });
+          }}
+          onSwipeDelete={() => {
+            tasksCollection.delete(item.id);
+          }}
         />
       )}
       ItemSeparatorComponent={() => (
