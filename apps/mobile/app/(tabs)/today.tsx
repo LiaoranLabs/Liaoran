@@ -1,4 +1,3 @@
-import { eq, or } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { CalendarCheck } from "lucide-react-native";
 import { useMemo } from "react";
@@ -14,24 +13,23 @@ function endOfToday(): Date {
 }
 
 export default function Today() {
-  // DB-level filter: status only. Date filter happens in JS below — TanStack
-  // DB's comparison operators don't accept nullable Date fields without an
-  // isNotNull guard, and filtering 50-200 in-memory rows in JS is microseconds.
-  const { data: openTasks } = useLiveQuery((q) =>
-    q
-      .from({ task: tasksCollection })
-      .where(({ task }) =>
-        or(eq(task.status, "next"), eq(task.status, "in_progress")),
-      ),
+  // Mirror web's today-page filter: any open task (not done, not archived)
+  // with a dueDate ≤ end of today. Inbox tasks count too — web doesn't
+  // gate Today on status ∈ {next, in_progress}. Date filter happens in JS
+  // because TanStack DB's comparison ops don't accept nullable Date fields.
+  const { data: allTasks } = useLiveQuery((q) =>
+    q.from({ task: tasksCollection }),
   );
 
   const tasks = useMemo(() => {
-    if (!openTasks) return [];
+    if (!allTasks) return [];
     const cutoff = endOfToday().getTime();
-    return openTasks.filter(
-      (t) => t.dueDate != null && t.dueDate.getTime() <= cutoff,
-    );
-  }, [openTasks]);
+    return allTasks.filter((t) => {
+      if (t.status === "done" || t.status === "archived") return false;
+      if (t.dueDate == null) return false;
+      return t.dueDate.getTime() <= cutoff;
+    });
+  }, [allTasks]);
 
   return (
     <View className="flex-1 bg-background">
