@@ -4,6 +4,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@tanstack/query-core': ^5.100.10
+  '@tanstack/react-query': ^5.100.10
+
 importers:
 
   .:
@@ -218,8 +222,8 @@ importers:
         specifier: ^0.1.83
         version: 0.1.83(react@19.2.4)(typescript@5.9.3)
       '@tanstack/react-query':
-        specifier: ^5.75.0
-        version: 5.96.1(react@19.2.4)
+        specifier: ^5.100.10
+        version: 5.100.10(react@19.2.4)
       agents:
         specifier: ^0.11.2
         version: 0.11.2(@ai-sdk/react@3.0.177(react@19.2.4)(zod@4.4.3))(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/ai-chat@0.4.4)(@cloudflare/codemode@0.3.6(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(ai@6.0.175(zod@4.4.3))(zod@4.4.3))(@cloudflare/workers-types@4.20260506.1)(ai@6.0.175(zod@4.4.3))(react@19.2.4)(rolldown@1.0.1)(vite@6.4.1(@types/node@25.8.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))(zod@4.4.3)
@@ -321,7 +325,7 @@ importers:
         specifier: ^0.1.83
         version: 0.1.83(react@19.2.4)(typescript@5.9.3)
       '@tanstack/react-query':
-        specifier: ^5.75.0
+        specifier: ^5.100.10
         version: 5.100.10(react@19.2.4)
       zod:
         specifier: ^3.24.0
@@ -3232,13 +3236,10 @@ packages:
   '@tanstack/query-core@5.100.10':
     resolution: {integrity: sha512-8UR0yJR+GiQ40m3lPhUr0xbfAupe6GSQiksSBSa9SM2NjezFyxXCIA69/lz8cSoNKZLrw1/PktIyQBJcVeMi3w==}
 
-  '@tanstack/query-core@5.96.1':
-    resolution: {integrity: sha512-u1yBgtavSy+N8wgtW3PiER6UpxcplMje65yXnnVgiHTqiMwLlxiw4WvQDrXyn+UD6lnn8kHaxmerJUzQcV/MMg==}
-
   '@tanstack/query-db-collection@1.0.36':
     resolution: {integrity: sha512-WOHSZeqFOflWpMxp7ndu8x3M8GyLieWyUsS1fReG8wv6I/1MGOz1j3+XNlGoeoWolYF2hV4l324/dB9BxjAwxw==}
     peerDependencies:
-      '@tanstack/query-core': ^5.0.0
+      '@tanstack/query-core': ^5.100.10
       typescript: '>=4.7'
 
   '@tanstack/react-db@0.1.83':
@@ -3248,11 +3249,6 @@ packages:
 
   '@tanstack/react-query@5.100.10':
     resolution: {integrity: sha512-FLaZf2RCrA/Zgp4aiu5tG3TyasTRO7aZ99skxQpr3Hg/zXOhu6yq5FZCYQ/tRaJtM9ylnoK8tFK7PolXQadv6Q==}
-    peerDependencies:
-      react: ^18 || ^19
-
-  '@tanstack/react-query@5.96.1':
-    resolution: {integrity: sha512-2X7KYK5KKWUKGeWCVcqxXAkYefJtrKB7tSKWgeG++b0H6BRHxQaLSSi8AxcgjmUnnosHuh9WsFZqvE16P1WCzA==}
     peerDependencies:
       react: ^18 || ^19
 
@@ -11243,8 +11239,6 @@ snapshots:
 
   '@tanstack/query-core@5.100.10': {}
 
-  '@tanstack/query-core@5.96.1': {}
-
   '@tanstack/query-db-collection@1.0.36(@tanstack/query-core@5.100.10)(typescript@5.9.3)':
     dependencies:
       '@standard-schema/spec': 1.1.0
@@ -11268,11 +11262,6 @@ snapshots:
   '@tanstack/react-query@5.100.10(react@19.2.4)':
     dependencies:
       '@tanstack/query-core': 5.100.10
-      react: 19.2.4
-
-  '@tanstack/react-query@5.96.1(react@19.2.4)':
-    dependencies:
-      '@tanstack/query-core': 5.96.1
       react: 19.2.4
 
   '@testing-library/dom@10.4.1':
