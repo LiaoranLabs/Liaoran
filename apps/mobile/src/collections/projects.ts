@@ -1,3 +1,5 @@
+import "../lib/crypto-polyfill";
+
 import { createProjectsCollection } from "@liaoran/shared/collections/projects";
 import { api } from "../api/client";
 import { queryClient } from "../query-client";
