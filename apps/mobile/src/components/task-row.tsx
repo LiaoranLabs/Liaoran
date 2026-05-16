@@ -95,10 +95,7 @@ export function TaskRow({
       onPress();
       return;
     }
-    // Detail screen lands in Phase E. Until then this is a no-op so
-    // the row remains tappable (Swipeable still works around it).
-    // Phase E will change this to: router.push(`/tasks/${task.id}`)
-    void router;
+    router.push(`/tasks/${task.id}`);
   }
 
   return (
