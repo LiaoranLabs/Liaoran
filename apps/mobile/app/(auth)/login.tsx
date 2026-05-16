@@ -20,7 +20,7 @@ interface AuthModes {
 export default function Login() {
   const modes = useQuery({
     queryKey: ["auth-modes"],
-    queryFn: () => api.get<AuthModes>("/api/auth-modes"),
+    queryFn: () => api.get<AuthModes>("/auth-modes"),
     retry: false,
     staleTime: 5 * 60 * 1000,
   });

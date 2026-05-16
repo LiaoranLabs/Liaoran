@@ -14,13 +14,13 @@ export default function Today() {
   const qc = useQueryClient();
   const me = useQuery({
     queryKey: ["me"],
-    queryFn: () => api.get<Me>("/api/users/me"),
+    queryFn: () => api.get<Me>("/users/me"),
     retry: false,
   });
 
   async function handleSignOut() {
     try {
-      await api.post("/api/auth/sign-out");
+      await api.post("/auth/sign-out");
     } catch {
       /* ignore — clearing locally anyway */
     }

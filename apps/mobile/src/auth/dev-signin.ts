@@ -30,13 +30,13 @@ export async function signInDev(displayName: string): Promise<void> {
 
   let result: SignInResponse;
   try {
-    result = await api.post<SignInResponse>("/api/auth/sign-in/email", {
+    result = await api.post<SignInResponse>("/auth/sign-in/email", {
       email,
       password: LOCAL_PASSWORD,
     });
   } catch {
     // User doesn't exist — sign up (Better Auth auto-issues a session).
-    result = await api.post<SignInResponse>("/api/auth/sign-up/email", {
+    result = await api.post<SignInResponse>("/auth/sign-up/email", {
       name,
       email,
       password: LOCAL_PASSWORD,
