@@ -581,5 +581,5 @@ export {
   AgentMemoryIndexEntry,
   CreateMemoryInput,
   UpdateMemoryInput,
-} from "./memory.js";
-export type { MemoryType, AgentMemory } from "./memory.js";
+} from "./memory";
+export type { MemoryType, AgentMemory } from "./memory";

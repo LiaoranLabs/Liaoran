@@ -1,4 +1,4 @@
-import type { Comment, CommentWithAuthor, Notification, Task } from "./schemas/index.js";
+import type { Comment, CommentWithAuthor, Notification, Task } from "./schemas/index";
 
 // Client → Server
 export type WsClientMessage =

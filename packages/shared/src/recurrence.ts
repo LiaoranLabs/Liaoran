@@ -1,4 +1,4 @@
-import type { TaskRecurrence } from "./schemas/index.js";
+import type { TaskRecurrence } from "./schemas/index";
 
 /**
  * Compute the next due date for a recurring task.
