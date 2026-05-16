@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import { tasksCollection } from "../src/collections/tasks";
 
@@ -58,10 +59,11 @@ export default function Capture() {
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      className="flex-1 bg-background"
-    >
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1"
+      >
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={handleCancel} hitSlop={8}>
           <Text className="text-muted-foreground text-base">Cancel</Text>
@@ -94,6 +96,7 @@ export default function Capture() {
           style={{ minHeight: 120, textAlignVertical: "top" }}
         />
       </View>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

@@ -1,11 +1,12 @@
 import { Tabs } from "expo-router";
 import { Calendar, CalendarCheck, Inbox, Settings as SettingsIcon } from "lucide-react-native";
-import { View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
 
 export default function TabsLayout() {
   return (
-    <View className="flex-1">
+    // Top inset only — Tabs handles the bottom tab-bar height itself.
+    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <Tabs
         screenOptions={{
           headerShown: false,
@@ -53,6 +54,6 @@ export default function TabsLayout() {
         />
       </Tabs>
       <Fab />
-    </View>
+    </SafeAreaView>
   );
 }

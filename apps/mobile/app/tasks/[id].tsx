@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { labelsCollection } from "../../src/collections/labels";
 import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
@@ -94,7 +95,7 @@ export default function TaskDetail() {
   const taskLabelNames = task.labels?.map((l) => l.name) ?? [];
 
   return (
-    <View className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <X color="#8a8f98" size={22} />
@@ -208,6 +209,6 @@ export default function TaskDetail() {
         }}
         onClose={() => setLabelSheetOpen(false)}
       />
-    </View>
+    </SafeAreaView>
   );
 }
