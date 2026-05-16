@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Calendar, CalendarCheck, Inbox } from "lucide-react-native";
+import { Calendar, CalendarCheck, Inbox, Settings as SettingsIcon } from "lucide-react-native";
 import { View } from "react-native";
 import { Fab } from "../../src/components/fab";
 
@@ -39,6 +39,15 @@ export default function TabsLayout() {
             title: "Calendar",
             tabBarIcon: ({ color, size }) => (
               <Calendar color={color} size={size} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="settings"
+          options={{
+            title: "Settings",
+            tabBarIcon: ({ color, size }) => (
+              <SettingsIcon color={color} size={size} />
             ),
           }}
         />
