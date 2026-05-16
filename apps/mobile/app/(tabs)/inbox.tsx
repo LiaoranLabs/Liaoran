@@ -1,12 +1,51 @@
-import { Text, View } from "react-native";
+import { eq } from "@tanstack/db";
+import { useLiveQuery } from "@tanstack/react-db";
+import { Inbox as InboxIcon } from "lucide-react-native";
+import { FlatList, View } from "react-native";
+import { EmptyState } from "../../src/components/empty-state";
+import { TaskRow } from "../../src/components/task-row";
+import { tasksCollection } from "../../src/collections/tasks";
 
 export default function Inbox() {
+  // Live query — re-evaluates locally when the collection mutates,
+  // so a Capture insert appears instantly.
+  const { data: tasks } = useLiveQuery((q) =>
+    q
+      .from({ task: tasksCollection })
+      .where(({ task }) => eq(task.status, "inbox")),
+  );
+
+  if (!tasks || tasks.length === 0) {
+    return (
+      <View className="flex-1 bg-background px-4 pt-6">
+        <EmptyState
+          icon={InboxIcon}
+          title="Inbox is clean"
+          description="Capture something with the + button. New items land here for clarification."
+        />
+      </View>
+    );
+  }
+
   return (
-    <View className="flex-1 items-center justify-center bg-background px-6">
-      <Text className="text-foreground text-2xl font-semibold">Inbox</Text>
-      <Text className="text-muted-foreground text-sm mt-2">
-        Capture surface lands here.
-      </Text>
-    </View>
+    <FlatList
+      className="flex-1 bg-background"
+      data={tasks}
+      keyExtractor={(t) => t.id}
+      renderItem={({ item }) => (
+        <TaskRow
+          task={item}
+          onToggleComplete={() => {
+            tasksCollection.update(item.id, (draft) => {
+              draft.status = "done";
+            });
+          }}
+        />
+      )}
+      ItemSeparatorComponent={() => (
+        <View className="h-px bg-border mx-4" />
+      )}
+      contentContainerClassName="py-2"
+    />
   );
 }
