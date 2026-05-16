@@ -11,6 +11,8 @@ import {
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { TaskRow } from "../../src/components/task-row";
+import { UndoToast } from "../../src/components/undo-toast";
+import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 
 function endOfToday(): Date {
   const d = new Date();
@@ -38,15 +40,18 @@ export default function Today() {
     q.from({ task: tasksCollection }),
   );
 
+  const { pendingId, queue, undo } = useUndoableDelete();
+
   const tasks = useMemo(() => {
     if (!allTasks) return null;
     const cutoff = endOfToday().getTime();
     return allTasks.filter((t) => {
+      if (t.id === pendingId) return false;
       if (t.status === "done" || t.status === "archived") return false;
       if (t.dueDate == null) return false;
       return t.dueDate.getTime() <= cutoff;
     });
-  }, [allTasks]);
+  }, [allTasks, pendingId]);
 
   return (
     <View className="flex-1 bg-background">
@@ -94,7 +99,7 @@ export default function Today() {
               });
             }}
             onSwipeDelete={() => {
-              tasksCollection.delete(item.id);
+              queue(item.id, () => tasksCollection.delete(item.id));
             }}
           />
         )}
@@ -103,6 +108,7 @@ export default function Today() {
         )}
         contentContainerClassName="py-2 flex-grow"
       />
+      {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
     </View>
   );
 }

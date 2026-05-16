@@ -1,7 +1,7 @@
 import { eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { Inbox as InboxIcon } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -10,7 +10,9 @@ import {
 } from "react-native";
 import { EmptyState } from "../../src/components/empty-state";
 import { TaskRow } from "../../src/components/task-row";
+import { UndoToast } from "../../src/components/undo-toast";
 import { tasksCollection } from "../../src/collections/tasks";
+import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 
 export default function Inbox() {
   const [refreshing, setRefreshing] = useState(false);
@@ -32,10 +34,17 @@ export default function Inbox() {
       .where(({ task }) => eq(task.status, "inbox")),
   );
 
+  const { pendingId, queue, undo } = useUndoableDelete();
+  const visibleTasks = useMemo(
+    () => (tasks ?? []).filter((t) => t.id !== pendingId),
+    [tasks, pendingId],
+  );
+
   return (
+    <View className="flex-1 bg-background">
     <FlatList
-      className="flex-1 bg-background"
-      data={tasks ?? []}
+      className="flex-1"
+      data={visibleTasks}
       keyExtractor={(t) => t.id}
       refreshControl={
         <RefreshControl
@@ -73,12 +82,14 @@ export default function Inbox() {
             });
           }}
           onSwipeDelete={() => {
-            tasksCollection.delete(item.id);
+            queue(item.id, () => tasksCollection.delete(item.id));
           }}
         />
       )}
       ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
       contentContainerClassName="py-2 flex-grow"
     />
+      {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
+    </View>
   );
 }

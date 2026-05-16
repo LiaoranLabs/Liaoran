@@ -10,12 +10,14 @@ import {
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { TaskRow } from "../../src/components/task-row";
+import { UndoToast } from "../../src/components/undo-toast";
 import {
   addDays,
   groupTasksByDay,
   startOfDay,
   type DaySection,
 } from "../../src/lib/agenda";
+import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 
 const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
@@ -38,6 +40,8 @@ export default function Calendar() {
     }
   }, []);
 
+  const { pendingId, queue, undo } = useUndoableDelete();
+
   // DB-level: pull every task, JS-filter into overdue + forward window.
   // TanStack DB's comparison ops don't accept nullable Date without an
   // isNotNull guard, and a forward agenda over ~50-500 rows is microseconds.
@@ -53,6 +57,7 @@ export default function Calendar() {
     const overdue: Task[] = [];
     const inRange: Task[] = [];
     for (const t of allTasks) {
+      if (t.id === pendingId) continue;
       if (!t.dueDate) continue;
       const due = t.dueDate.getTime();
       if (due < todayMs) {
@@ -85,7 +90,7 @@ export default function Calendar() {
       data: overdue,
     };
     return [overdueSection, ...daySections];
-  }, [allTasks, today, windowDays]);
+  }, [allTasks, today, windowDays, pendingId]);
 
   if (allTasks === undefined) {
     return (
@@ -96,8 +101,9 @@ export default function Calendar() {
   }
 
   return (
+    <View className="flex-1 bg-background">
     <SectionList
-      className="flex-1 bg-background"
+      className="flex-1"
       sections={sections}
       keyExtractor={(item) => item.id}
       stickySectionHeadersEnabled
@@ -129,7 +135,7 @@ export default function Calendar() {
             });
           }}
           onSwipeDelete={() => {
-            tasksCollection.delete(item.id);
+            queue(item.id, () => tasksCollection.delete(item.id));
           }}
         />
       )}
@@ -149,5 +155,7 @@ export default function Calendar() {
       onEndReachedThreshold={0.5}
       contentContainerClassName="pb-8"
     />
+      {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
+    </View>
   );
 }
