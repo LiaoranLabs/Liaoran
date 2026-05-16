@@ -1,4 +1,5 @@
-import { api, applySession } from "../api/client";
+import { api } from "../api/client";
+import { applySession } from "./session";
 
 // Mirrors apps/web/src/pages/login.tsx's dev flow: derive a local email
 // from the display name, try sign-in, fall back to sign-up. Gated on

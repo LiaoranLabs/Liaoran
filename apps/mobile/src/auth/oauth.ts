@@ -1,6 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
-import { applySession } from "../api/client";
 import { CLOUD_URL } from "../lib/env";
+import { applySession } from "./session";
 
 // Custom-scheme deep link the cloud's OAuth callback redirects to.
 // Matches "scheme": "liaoran" in app.json.

@@ -1,7 +1,6 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
-import { queryClient } from "../query-client";
 
 // Paths whose response is a collection (Array<T>). Pre-login GETs to
 // these short-circuit to [] so the TanStack DB collections that fire
@@ -46,13 +45,3 @@ export const api: HttpClient = {
   delete: <T>(path: string) => rawApi.delete<T>(path),
 };
 
-// Set the session bearer and wake any collections that already
-// constructed (and emptily-fetched) during the pre-login window.
-// Call after every successful sign-in / sign-up.
-export async function applySession(token: string): Promise<void> {
-  await tokens.setBearer(token);
-  queryClient.invalidateQueries({ queryKey: ["tasks-collection"] });
-  queryClient.invalidateQueries({ queryKey: ["projects-collection"] });
-  queryClient.invalidateQueries({ queryKey: ["labels-collection"] });
-  queryClient.invalidateQueries({ queryKey: ["sections-collection"] });
-}
