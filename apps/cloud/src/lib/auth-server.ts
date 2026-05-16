@@ -1,5 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { createAuthMiddleware } from "better-auth/api";
+import { bearer } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
 
@@ -47,14 +49,21 @@ export function createAuth(env: AuthEnv) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
+    // Bearer lets the mobile client send the session token via the
+    // Authorization header (no cookie). Cookie sessions stay unchanged.
+    plugins: [bearer()],
     // Auto-trust the host the worker is actually being hit at. Better-Auth's
     // CSRF check compares the browser's Origin header against trustedOrigins;
     // a forged third-party request still has the attacker's origin in that
     // header, so this stays safe — but it removes the deploy footgun where
     // BETTER_AUTH_URL is unset / stale and every auth call rejects with
     // "Invalid origin".
+    //
+    // `liaoran://` is the mobile deep-link scheme; the OAuth callback
+    // redirects there after sign-in. Custom-scheme origins cannot be
+    // spoofed by a browser, so trusting it unconditionally is safe.
     trustedOrigins: (request) => {
-      const origins = new Set<string>();
+      const origins = new Set<string>(["liaoran://"]);
       if (request) {
         try {
           origins.add(new URL(request.url).origin);
@@ -63,6 +72,27 @@ export function createAuth(env: AuthEnv) {
         }
       }
       return [...origins];
+    },
+    // When the OAuth callback would redirect to a liaoran:// URL, the
+    // mobile client can't read the session cookie — instead it picks up
+    // the session token from the URL. Inject ?token=…&userId=… here so
+    // the deep-link handler in apps/mobile can store it.
+    hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        const headers = ctx.context?.responseHeaders;
+        if (!headers) return;
+        const location = headers.get("Location");
+        if (!location || !location.startsWith("liaoran://")) return;
+        const newSession = ctx.context?.newSession;
+        const token = newSession?.session?.token;
+        const userId = newSession?.user?.id;
+        if (!token || !userId) return;
+        const sep = location.includes("?") ? "&" : "?";
+        headers.set(
+          "Location",
+          `${location}${sep}token=${encodeURIComponent(token)}&userId=${encodeURIComponent(userId)}`,
+        );
+      }),
     },
     advanced: {
       // Cloudflare puts the real client IP in cf-connecting-ip, not the
