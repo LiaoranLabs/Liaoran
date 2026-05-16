@@ -1,4 +1,5 @@
 import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
+import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
   type QueryClient,
   type QueryKey,
@@ -122,58 +123,6 @@ export function useTask(taskId: string | null | undefined) {
   };
 }
 
-// Build a fully-shaped Task for optimistic insert. Server-derived fields
-// (createdAt/updatedAt timestamps, server-side defaults) are replaced by
-// the canonical row when the collection's auto-refetch lands after the
-// POST handler resolves.
-function buildOptimisticTask(
-  id: string,
-  overrides: {
-    title: string;
-    status?: TaskStatus;
-    description?: string | null;
-    priority?: Task["priority"];
-    dueDate?: Date | null;
-    startDate?: Date | null;
-    contexts?: string[] | null;
-    projectId?: string | null;
-    sectionId?: string | null;
-  },
-): Task {
-  const now = new Date();
-  return {
-    id,
-    title: overrides.title,
-    status: overrides.status ?? "inbox",
-    kind: "user",
-    description: overrides.description ?? null,
-    priority: overrides.priority ?? null,
-    energyLevel: null,
-    isFocusedToday: false,
-    dueDate: overrides.dueDate ?? null,
-    startDate: overrides.startDate ?? null,
-    reviewAt: null,
-    completedAt: null,
-    contexts: overrides.contexts ?? null,
-    recurrence: null,
-    attachments: null,
-    checklist: null,
-    projectId: overrides.projectId ?? null,
-    sectionId: overrides.sectionId ?? null,
-    parentTaskId: null,
-    assigneeId: null,
-    clarifyLastRunId: null,
-    clarifyLastTouchedAt: null,
-    clarifyReviewedAt: null,
-    blockerReason: null,
-    blockedBy: null,
-    blocks: null,
-    orderNum: 0,
-    createdAt: now,
-    updatedAt: now,
-    labels: [],
-  };
-}
 
 interface CaptureTaskInput {
   raw: string;
