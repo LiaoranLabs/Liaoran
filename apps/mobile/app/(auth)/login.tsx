@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
 import { signInDev } from "../../src/auth/dev-signin";
 import { startOAuthFlow } from "../../src/auth/oauth";
@@ -56,7 +57,10 @@ export default function Login() {
   }
 
   return (
-    <View className="flex-1 items-center justify-center bg-background px-6 gap-4">
+    <SafeAreaView
+      className="flex-1 items-center justify-center bg-background px-6 gap-4"
+      edges={["top", "bottom"]}
+    >
       <Text className="text-foreground text-2xl font-semibold">Liaoran</Text>
       <Text className="text-muted-foreground text-sm text-center">
         Capture and glance. Sign in to your workbench.
@@ -112,6 +116,6 @@ export default function Login() {
             </Text>
           </Pressable>
         ))}
-    </View>
+    </SafeAreaView>
   );
 }
