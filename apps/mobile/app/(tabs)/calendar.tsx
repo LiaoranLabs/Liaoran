@@ -1,9 +1,7 @@
 import { useLiveQuery } from "@tanstack/react-db";
-import { CalendarOff } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { SectionList, Text, View } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
-import { EmptyState } from "../../src/components/empty-state";
 import { TaskRow } from "../../src/components/task-row";
 import { addDays, groupTasksByDay, startOfDay } from "../../src/lib/agenda";
 
@@ -36,20 +34,6 @@ export default function Calendar() {
     });
     return groupTasksByDay(inRange, { from: today, windowDays });
   }, [allTasks, today, windowDays]);
-
-  const hasAnyTask = sections.some((s) => s.data.length > 0);
-
-  if (!hasAnyTask) {
-    return (
-      <View className="flex-1 bg-background px-4 pt-6">
-        <EmptyState
-          icon={CalendarOff}
-          title="Agenda is empty"
-          description="Tasks with a due date in the next 30 days show up here. Set one from Task Detail."
-        />
-      </View>
-    );
-  }
 
   return (
     <SectionList
