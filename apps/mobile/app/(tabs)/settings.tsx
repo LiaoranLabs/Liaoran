@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Mail, Server, User } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
+import { ApiError } from "@liaoran/shared/http";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
 
@@ -51,6 +52,16 @@ export default function Settings() {
     queryFn: () => api.get<Me>("/users/me"),
     retry: false,
   });
+
+  // If /users/me 401s, the bearer is gone (api's on401 already cleared it).
+  // Bounce back to the login screen so the user can re-auth instead of
+  // staring at a Settings page that's permanently dashes.
+  useEffect(() => {
+    if (me.error instanceof ApiError && me.error.status === 401) {
+      qc.clear();
+      router.replace("/(auth)/login");
+    }
+  }, [me.error, qc]);
 
   async function handleSignOut() {
     try {
