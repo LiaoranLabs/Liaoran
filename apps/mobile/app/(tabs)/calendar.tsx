@@ -1,38 +1,74 @@
+import type { Task } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo, useState } from "react";
 import { SectionList, Text, View } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { TaskRow } from "../../src/components/task-row";
-import { addDays, groupTasksByDay, startOfDay } from "../../src/lib/agenda";
+import {
+  addDays,
+  groupTasksByDay,
+  startOfDay,
+  type DaySection,
+} from "../../src/lib/agenda";
 
 const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
+
+function isOpen(t: Task): boolean {
+  return t.status !== "done" && t.status !== "archived";
+}
 
 export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
 
-  // DB-level: pull every task, JS-filter to "has dueDate in window".
+  // DB-level: pull every task, JS-filter into overdue + forward window.
   // TanStack DB's comparison ops don't accept nullable Date without an
   // isNotNull guard, and a forward agenda over ~50-500 rows is microseconds.
   const { data: allTasks } = useLiveQuery((q) =>
     q.from({ task: tasksCollection }),
   );
 
-  const sections = useMemo(() => {
+  const sections = useMemo<DaySection[]>(() => {
     if (!allTasks) return [];
+    const todayMs = today.getTime();
     const windowEnd = addDays(today, windowDays).getTime();
-    const inRange = allTasks.filter((t) => {
-      if (!t.dueDate) return false;
+
+    const overdue: Task[] = [];
+    const inRange: Task[] = [];
+    for (const t of allTasks) {
+      if (!t.dueDate) continue;
       const due = t.dueDate.getTime();
-      return due >= today.getTime() && due < windowEnd;
+      if (due < todayMs) {
+        if (isOpen(t)) overdue.push(t);
+      } else if (due < windowEnd) {
+        inRange.push(t);
+      }
+    }
+
+    overdue.sort((a, b) => {
+      const ad = a.dueDate?.getTime() ?? 0;
+      const bd = b.dueDate?.getTime() ?? 0;
+      return ad - bd;
     });
     inRange.sort((a, b) => {
       const ad = a.dueDate?.getTime() ?? 0;
       const bd = b.dueDate?.getTime() ?? 0;
       return ad - bd;
     });
-    return groupTasksByDay(inRange, { from: today, windowDays });
+
+    const daySections = groupTasksByDay(inRange, { from: today, windowDays });
+    if (overdue.length === 0) return daySections;
+
+    // Synthesize an "Overdue" section at the top. iso/date fields are
+    // placeholders — only title + data drive rendering for this row.
+    const overdueSection: DaySection = {
+      iso: "__overdue__",
+      date: today,
+      title: `Overdue · ${overdue.length}`,
+      data: overdue,
+    };
+    return [overdueSection, ...daySections];
   }, [allTasks, today, windowDays]);
 
   return (
