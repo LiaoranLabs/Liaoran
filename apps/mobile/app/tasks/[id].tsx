@@ -5,6 +5,8 @@ import { Folder, Tag, Trash2, X } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -96,6 +98,10 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1"
+      >
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <X color="#8a8f98" size={22} />
@@ -105,7 +111,7 @@ export default function TaskDetail() {
         </Pressable>
       </View>
 
-      <ScrollView className="flex-1">
+      <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
         <View className="px-4 py-3">
           <TextInput
             value={displayTitle}
@@ -209,6 +215,7 @@ export default function TaskDetail() {
         }}
         onClose={() => setLabelSheetOpen(false)}
       />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
