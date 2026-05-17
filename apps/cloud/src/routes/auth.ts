@@ -44,6 +44,26 @@ authRouter.on(["GET", "POST"], "/api/auth/*", (c) =>
   createAuth(c.env).handler(c.req.raw),
 );
 
+// Mobile in-app browsers can't reach the JSON POST /sign-in/social
+// endpoint, but they can follow a 302. This launcher does the POST
+// server-side, copies the Set-Cookie (state cookie) onto a 302 to the
+// provider's authorize URL — same response, same cookie jar, so the
+// GitHub callback later finds the state.
+authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
+  const provider = c.req.param("provider");
+  const callbackURL = c.req.query("callbackURL");
+  if (!callbackURL) return c.text("callbackURL required", 400);
+  const auth = createAuth(c.env);
+  const { response, headers } = await auth.api.signInSocial({
+    body: { provider: provider as "github" | "google", callbackURL },
+    returnHeaders: true,
+  });
+  if (!response?.url) return c.text("sign-in init failed", 502);
+  const out = new Headers(headers);
+  out.set("Location", response.url);
+  return new Response(null, { status: 302, headers: out });
+});
+
 // Browser-side launcher for OAuth flows. The state cookie BA sets during
 // sign-in/social must live in the same browser that gets redirected
 // back from GitHub, so the POST has to happen client-side. Spike-only

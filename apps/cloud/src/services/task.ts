@@ -46,9 +46,10 @@ export interface CreateTaskParams {
 // parse the client gets `recurrence: '{"rule":"daily",…}'` (a string)
 // and `task.recurrence?.rule` reads back as undefined — the UI picker
 // shows None, calendar projection no-ops. Apply on every read site.
-type WireTaskRow<R> = Omit<R, "recurrence" | "attachments"> & {
+type WireTaskRow<R> = Omit<R, "recurrence" | "attachments" | "contexts"> & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
+  contexts: string[] | null;
 };
 function parseRecurrenceForWire(
   raw: unknown,
@@ -76,13 +77,32 @@ function parseAttachmentsForWire(raw: unknown): unknown[] | null {
     return null;
   }
 }
-function toWireTask<R extends { recurrence?: unknown; attachments?: unknown }>(
-  row: R,
-): WireTaskRow<R> {
+// Contexts ride the same TEXT(JSON) pattern as recurrence/attachments.
+// Without this parse the wire payload is a raw string and the client's
+// TaskSchema (z.array(z.string())) rejects the whole list.
+function parseContextsForWire(raw: unknown): string[] | null {
+  if (raw == null) return null;
+  if (Array.isArray(raw))
+    return raw.filter((v): v is string => typeof v === "string");
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === "string")
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function toWireTask<
+  R extends { recurrence?: unknown; attachments?: unknown; contexts?: unknown },
+>(row: R): WireTaskRow<R> {
   return {
     ...row,
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
+    contexts: parseContextsForWire(row.contexts),
   } as WireTaskRow<R>;
 }
 

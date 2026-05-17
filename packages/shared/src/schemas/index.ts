@@ -146,7 +146,22 @@ export const TaskSchema = z.object({
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
-  contexts: z.array(z.string()).nullable().optional(),
+  // Defensive parse: contexts is stored as TEXT (JSON-stringified) in
+  // D1; an older cloud build (or a future serialization regression)
+  // sends the raw string instead of an array. Don't poison the whole
+  // task list — unwrap the string before validating.
+  contexts: z
+    .preprocess((v) => {
+      if (typeof v !== "string") return v;
+      try {
+        const parsed = JSON.parse(v);
+        return Array.isArray(parsed) ? parsed : v;
+      } catch {
+        return v;
+      }
+    }, z.array(z.string()))
+    .nullable()
+    .optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).nullable().optional(),
   checklist: z.array(ChecklistItemSchema).nullable().optional(),
