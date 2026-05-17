@@ -1,9 +1,3 @@
-import { getPositionBetween } from "@liaoran/shared";
-import {
-  DragDropProvider,
-  type DragEndEvent,
-} from "@dnd-kit/react";
-import { useSortable } from "@dnd-kit/react/sortable";
 import {
   Bot,
   Calendar,
@@ -13,7 +7,6 @@ import {
   Filter,
   Folder,
   FolderKanban,
-  GripVertical,
   Inbox,
   Loader2,
   Map,
@@ -24,8 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { SORTABLE_PLUGINS } from "@/components/projects/dnd";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   useLocation,
@@ -46,7 +38,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
-import { useProjects, useUpdateProject } from "@/hooks/use-projects";
+import { useProjects } from "@/hooks/use-projects";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
@@ -109,11 +101,8 @@ function ProjectSections({ projectId }: { projectId: string }) {
   );
 }
 
-const PROJECT_DND_GROUP = "sidebar-projects";
-
 function ProjectItem({
   project,
-  index,
   isExpanded,
   onToggle,
   currentProjectId,
@@ -122,7 +111,6 @@ function ProjectItem({
   onFileDeleted,
 }: {
   project: { id: string; name: string };
-  index: number;
   isExpanded: boolean;
   onToggle: () => void;
   currentProjectId?: string;
@@ -138,28 +126,10 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-  const { ref, isDragging } = useSortable({
-    id: project.id,
-    index,
-    type: "project",
-    accept: "project",
-    group: PROJECT_DND_GROUP,
-    data: { type: "project", project },
-    plugins: SORTABLE_PLUGINS,
-  });
 
   return (
-    <div ref={ref} className={cn(isDragging && "opacity-60")}>
-      <div className="group relative flex items-center pl-4">
-        {/* Drag handle in the left gutter; hidden until hover/focus so
-            it doesn't clutter the resting sidebar. */}
-        <button
-          type="button"
-          aria-label="Drag to reorder"
-          className="absolute left-0 top-1/2 flex h-5 w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-        >
-          <GripVertical className="h-3 w-3 text-muted-foreground" />
-        </button>
+    <div>
+      <div className="group flex items-center">
         <button
           type="button"
           onClick={onToggle}
@@ -297,42 +267,6 @@ export function Sidebar() {
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const { data: projects = [] } = useProjects();
-  const updateProject = useUpdateProject();
-  // Sort by the explicit user-chosen orderNum, fall back to createdAt
-  // for any row that doesn't yet have one (legacy data before the
-  // migration's backfill ran). Web is the canonical reorder surface
-  // alongside mobile's "Manage projects" screen.
-  const sortedProjects = useMemo(() => {
-    return [...projects].sort((a, b) => {
-      const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-      const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-      if (ao !== bo) return ao - bo;
-      const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return aCreated - bCreated;
-    });
-  }, [projects]);
-
-  function handleProjectDragEnd(event: DragEndEvent) {
-    const sourceData = event.operation.source?.data as
-      | { type?: string; project?: { id: string } }
-      | undefined;
-    const project = sourceData?.project;
-    if (event.canceled || !project) return;
-    // dnd-kit reports the destination's index in `target.sortable.index`.
-    // Look up the neighbors at that position in the visual order and
-    // place the dropped project between them.
-    const targetIdx = (event.operation.target?.data as
-      | { sortable?: { index?: number } }
-      | undefined)?.sortable?.index;
-    if (typeof targetIdx !== "number") return;
-    const without = sortedProjects.filter((p) => p.id !== project.id);
-    const before = without[targetIdx - 1]?.orderNum ?? null;
-    const after = without[targetIdx]?.orderNum ?? null;
-    const newOrderNum = getPositionBetween(before, after);
-    updateProject.mutate({ projectId: project.id, orderNum: newOrderNum });
-  }
-
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
   );
@@ -578,28 +512,25 @@ export function Sidebar() {
               </Tooltip>
             </div>
             <div className="space-y-0.5">
-              {sortedProjects.length === 0 ? (
+              {projects.length === 0 ? (
                 <p className="px-2 py-1 text-xs text-muted-foreground">
                   {t("projects.empty")}
                 </p>
               ) : (
-                <DragDropProvider onDragEnd={handleProjectDragEnd}>
-                  {sortedProjects.map((project, index) => (
-                    <ProjectItem
-                      key={project.id}
-                      project={project}
-                      index={index}
-                      isExpanded={expandedIds.has(project.id)}
-                      onToggle={() => toggleProject(project.id)}
-                      currentProjectId={projectId}
-                      fileSelectedPath={
-                        project.id === projectId ? selectedFilePath : null
-                      }
-                      onSelectFile={selectFile}
-                      onFileDeleted={fileDeleted}
-                    />
-                  ))}
-                </DragDropProvider>
+                projects.map((project) => (
+                  <ProjectItem
+                    key={project.id}
+                    project={project}
+                    isExpanded={expandedIds.has(project.id)}
+                    onToggle={() => toggleProject(project.id)}
+                    currentProjectId={projectId}
+                    fileSelectedPath={
+                      project.id === projectId ? selectedFilePath : null
+                    }
+                    onSelectFile={selectFile}
+                    onFileDeleted={fileDeleted}
+                  />
+                ))
               )}
             </div>
           </div>
