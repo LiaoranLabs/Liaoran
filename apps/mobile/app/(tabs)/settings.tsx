@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Mail, Server, User } from "lucide-react-native";
+import { ChevronRight, Folder, Mail, Server, User } from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
@@ -87,6 +87,17 @@ export default function Settings() {
 
       <Section title="App">
         <Row icon={Server} label="Cloud" value={CLOUD_URL} />
+        <Pressable
+          onPress={() => router.push("/manage-projects")}
+          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+        >
+          <Folder color="#8a8f98" size={18} />
+          <Text className="text-muted-foreground text-sm ml-3 w-20">
+            Projects
+          </Text>
+          <Text className="text-foreground text-base flex-1">Manage</Text>
+          <ChevronRight color="#8a8f98" size={18} />
+        </Pressable>
       </Section>
 
       <View className="px-4 mt-8 mb-12">
