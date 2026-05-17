@@ -24,6 +24,16 @@ const rawApi = createHttpClient({
     return {
       ...init,
       headers: {
+        // Better-Auth's CSRF middleware on /sign-in/email and
+        // /sign-up/email validates Origin against trustedOrigins as
+        // soon as the request carries a cookie. RN's NSURLSession
+        // shares its cookie jar across runs, so a stale auth cookie
+        // from a prior session is enough to force-validate, and the
+        // request would otherwise arrive with no Origin → 403.
+        // `liaoran://` is whitelisted in trustedOrigins (added for
+        // the OAuth deep-link), so claiming it here satisfies the
+        // check without weakening web's protections.
+        Origin: "liaoran://",
         ...init.headers,
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       },
