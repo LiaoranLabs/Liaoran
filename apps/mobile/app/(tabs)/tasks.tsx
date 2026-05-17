@@ -28,7 +28,6 @@ import {
 } from "../../src/lib/task-filters";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
-import { useStableArray } from "../../src/lib/use-stable-array";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -55,18 +54,12 @@ export default function Tasks() {
 
   const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
 
-  const { data: rawTasks } = useLiveQuery((q) =>
+  const { data: allTasks } = useLiveQuery((q) =>
     q.from({ task: tasksCollection }),
   );
-  const { data: rawProjects } = useLiveQuery((q) =>
+  const { data: projects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
-  // Reuse the previous array refs when content is unchanged — keeps
-  // downstream memoization, the ProjectPager, and the per-page filter
-  // pipeline from re-running on every collection emit. See
-  // src/lib/use-stable-array.ts.
-  const allTasks = useStableArray(rawTasks);
-  const projects = useStableArray(rawProjects);
 
   const cycleProjectFilter = useProjectCycle(FILTER_KEY);
 
