@@ -3,11 +3,23 @@ import {
   DEFAULT_TASK_FILTERS,
   type TaskFilters,
 } from "../lib/task-filters";
+import {
+  getGlobalProject,
+  setGlobalProject,
+  subscribeGlobalProject,
+} from "./project-store";
 
-// Each tab (tasks / today / calendar) keeps its own filter slice so a
-// status preset selected in one tab doesn't bleed into another. The
-// filter route writes by key; the tab subscribes by key.
-const state = new Map<string, TaskFilters>();
+// Per-tab slice — everything except `project`, which lives globally
+// in project-store.ts so it's shared across Tasks / Today / Calendar.
+type TabFilters = Omit<TaskFilters, "project">;
+
+const DEFAULT_TAB_FILTERS: TabFilters = {
+  statuses: DEFAULT_TASK_FILTERS.statuses,
+  priorities: DEFAULT_TASK_FILTERS.priorities,
+  search: DEFAULT_TASK_FILTERS.search,
+};
+
+const state = new Map<string, TabFilters>();
 const listeners = new Map<string, Set<() => void>>();
 
 function notify(key: string) {
@@ -23,17 +35,25 @@ function ensureBucket(key: string): Set<() => void> {
   return set;
 }
 
+// Reads merge the per-tab slice with the global project so callers see
+// a normal TaskFilters shape and don't need to know the field is
+// stored separately.
 export function getFilters(key: string): TaskFilters {
-  return state.get(key) ?? DEFAULT_TASK_FILTERS;
+  const tab = state.get(key) ?? DEFAULT_TAB_FILTERS;
+  return { ...tab, project: getGlobalProject() };
 }
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
 
 export function setFilters(key: string, next: FiltersUpdater): void {
-  const resolved =
-    typeof next === "function" ? next(getFilters(key)) : next;
-  state.set(key, resolved);
+  const prev = getFilters(key);
+  const resolved = typeof next === "function" ? next(prev) : next;
+  const { project, ...tabPart } = resolved;
+  state.set(key, tabPart);
   notify(key);
+  // Writes to project flow into the global store; subscribers on
+  // every tab pick it up via `subscribeGlobalProject` below.
+  setGlobalProject(project);
 }
 
 /**
@@ -41,6 +61,9 @@ export function setFilters(key: string, next: FiltersUpdater): void {
  * the caller whenever any writer (including a sheet route) updates it.
  * Setter accepts either a TaskFilters value or an updater function —
  * functional updaters always see the latest store value.
+ *
+ * Also re-renders on global project changes so picking a project on
+ * Tasks immediately reflects on Today/Calendar's headers and lists.
  */
 export function useFilters(
   key: string,
@@ -52,8 +75,10 @@ export function useFilters(
     const bucket = ensureBucket(key);
     const listener = () => setLocal(getFilters(key));
     bucket.add(listener);
+    const unsubProject = subscribeGlobalProject(listener);
     return () => {
       bucket.delete(listener);
+      unsubProject();
     };
   }, [key]);
 

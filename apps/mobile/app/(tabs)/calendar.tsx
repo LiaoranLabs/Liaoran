@@ -14,6 +14,7 @@ import {
 import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
+import { ProjectPager } from "../../src/components/project-pager";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -22,7 +23,14 @@ import {
   startOfDay,
   type DaySection,
 } from "../../src/lib/agenda";
-import { matchesAllFilters } from "../../src/lib/task-filters";
+import {
+  matchesPriority,
+  matchesProject,
+  matchesSearch,
+  matchesStatus,
+  type ProjectFilterValue,
+} from "../../src/lib/task-filters";
+import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
@@ -70,77 +78,112 @@ export default function Calendar() {
     q.from({ project: projectsCollection }),
   );
 
-  const sections = useMemo<DaySection[]>(() => {
-    if (!allTasks) return [];
-    const todayMs = today.getTime();
-    const windowEnd = addDays(today, windowDays).getTime();
+  const cycleProjectFilter = useProjectCycle(FILTER_KEY);
 
-    const overdue: Task[] = [];
-    const inRange: Task[] = [];
-    for (const t of allTasks) {
-      if (t.id === pendingId) continue;
-      if (!matchesAllFilters(t, filters)) continue;
-      // Someday tasks have no dueDate by design — reviewAt is the
-      // "look at this again" date that plays the same role for the
-      // calendar. Mirror it onto dueDate on a rendered instance so the
-      // existing TaskRow / overdue split logic works unchanged; the
-      // underlying row stays status=someday with reviewAt set.
-      // Matches apps/web/src/pages/calendar.tsx's buildAgenda branch.
-      let slotMs: number;
-      let instance: Task;
-      if (t.status === "someday") {
-        if (!t.reviewAt) continue;
-        slotMs = t.reviewAt.getTime();
-        instance = { ...t, dueDate: t.reviewAt };
-      } else {
-        if (!t.dueDate) continue;
-        slotMs = t.dueDate.getTime();
-        instance = t;
+  const buildSections = useCallback(
+    (pageProject: ProjectFilterValue): DaySection[] => {
+      if (!allTasks) return [];
+      const todayMs = today.getTime();
+      const windowEnd = addDays(today, windowDays).getTime();
+
+      const overdue: Task[] = [];
+      const inRange: Task[] = [];
+      for (const t of allTasks) {
+        if (t.id === pendingId) continue;
+        if (!matchesProject(t, pageProject)) continue;
+        if (!matchesStatus(t, filters.statuses)) continue;
+        if (!matchesPriority(t, filters.priorities)) continue;
+        if (!matchesSearch(t, filters.search)) continue;
+        // Someday tasks have no dueDate by design — reviewAt is the
+        // "look at this again" date that plays the same role for the
+        // calendar. Mirror it onto dueDate on a rendered instance so
+        // the existing TaskRow / overdue split logic works unchanged;
+        // matches apps/web/src/pages/calendar.tsx's buildAgenda branch.
+        let slotMs: number;
+        let instance: Task;
+        if (t.status === "someday") {
+          if (!t.reviewAt) continue;
+          slotMs = t.reviewAt.getTime();
+          instance = { ...t, dueDate: t.reviewAt };
+        } else {
+          if (!t.dueDate) continue;
+          slotMs = t.dueDate.getTime();
+          instance = t;
+        }
+        if (slotMs < todayMs) {
+          overdue.push(instance);
+        } else if (slotMs < windowEnd) {
+          inRange.push(instance);
+        }
       }
-      if (slotMs < todayMs) {
-        overdue.push(instance);
-      } else if (slotMs < windowEnd) {
-        inRange.push(instance);
-      }
-    }
 
-    overdue.sort((a, b) => {
-      const ad = a.dueDate?.getTime() ?? 0;
-      const bd = b.dueDate?.getTime() ?? 0;
-      return ad - bd;
-    });
-    inRange.sort((a, b) => {
-      const ad = a.dueDate?.getTime() ?? 0;
-      const bd = b.dueDate?.getTime() ?? 0;
-      return ad - bd;
-    });
+      overdue.sort(
+        (a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0),
+      );
+      inRange.sort(
+        (a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0),
+      );
 
-    const daySections = groupTasksByDay(inRange, { from: today, windowDays });
-    if (overdue.length === 0) return daySections;
+      const daySections = groupTasksByDay(inRange, { from: today, windowDays });
+      if (overdue.length === 0) return daySections;
 
-    const overdueSection: DaySection = {
-      iso: OVERDUE_ISO,
-      date: today,
-      title: `Overdue · ${overdue.length}`,
-      data: overdue,
-    };
-    return [overdueSection, ...daySections];
-  }, [allTasks, today, windowDays, pendingId, filters]);
+      const overdueSection: DaySection = {
+        iso: OVERDUE_ISO,
+        date: today,
+        title: `Overdue · ${overdue.length}`,
+        data: overdue,
+      };
+      return [overdueSection, ...daySections];
+    },
+    [
+      allTasks,
+      today,
+      windowDays,
+      pendingId,
+      filters.statuses,
+      filters.priorities,
+      filters.search,
+    ],
+  );
 
-  return (
-    <View className="flex-1 bg-background">
-      <FilterableListHeader
-        title="Calendar"
-        filters={filters}
-        onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
-        projects={projects}
+  const renderRow = useCallback(
+    (item: Task) => (
+      <TaskRow
+        task={item}
+        onComplete={() => {
+          tasksCollection.update(item.id, (draft) => {
+            draft.status = "done";
+          });
+        }}
+        onUncomplete={() => {
+          tasksCollection.update(item.id, (draft) => {
+            draft.status = "inbox";
+          });
+        }}
+        onArchive={() => {
+          tasksCollection.update(item.id, (draft) => {
+            draft.status = "archived";
+          });
+        }}
+        onDelete={() => {
+          queue(item.id, () => tasksCollection.delete(item.id));
+        }}
       />
+    ),
+    [queue],
+  );
 
-      {allTasks === undefined ? (
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#5e6ad2" />
-        </View>
-      ) : (
+  const renderPage = useCallback(
+    (pageProject: ProjectFilterValue) => {
+      if (allTasks === undefined) {
+        return (
+          <View className="flex-1 items-center justify-center">
+            <ActivityIndicator color="#5e6ad2" />
+          </View>
+        );
+      }
+      const sections = buildSections(pageProject);
+      return (
         <SectionList
           className="flex-1"
           sections={sections}
@@ -178,29 +221,7 @@ export default function Calendar() {
               </View>
             );
           }}
-          renderItem={({ item }) => (
-            <TaskRow
-              task={item}
-              onComplete={() => {
-                tasksCollection.update(item.id, (draft) => {
-                  draft.status = "done";
-                });
-              }}
-              onUncomplete={() => {
-                tasksCollection.update(item.id, (draft) => {
-                  draft.status = "inbox";
-                });
-              }}
-              onArchive={() => {
-                tasksCollection.update(item.id, (draft) => {
-                  draft.status = "archived";
-                });
-              }}
-              onDelete={() => {
-                queue(item.id, () => tasksCollection.delete(item.id));
-              }}
-            />
-          )}
+          renderItem={({ item }) => renderRow(item)}
           ItemSeparatorComponent={() => (
             <View className="h-px bg-border mx-4" />
           )}
@@ -208,7 +229,26 @@ export default function Calendar() {
           onEndReachedThreshold={0.5}
           contentContainerClassName="pb-8"
         />
-      )}
+      );
+    },
+    [allTasks, buildSections, pullProps, refreshing, onRefresh, renderRow],
+  );
+
+  return (
+    <View className="flex-1 bg-background">
+      <FilterableListHeader
+        title="Calendar"
+        filters={filters}
+        onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
+        projects={projects}
+      />
+
+      <ProjectPager
+        projects={projects}
+        currentProject={filters.project}
+        onSelectProject={cycleProjectFilter}
+        renderPage={renderPage}
+      />
 
       {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
     </View>

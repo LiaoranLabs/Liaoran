@@ -14,9 +14,9 @@ interface FilterableListHeaderProps {
 }
 
 /**
- * Shared header for Tasks / Today / Calendar: large title + Filter
- * button that opens the sheet, plus a one-line summary of the active
- * filters (also tappable to open the sheet).
+ * Static top bar for Tasks / Today / Calendar: small tab title +
+ * Filter button + one-line filter summary. The big per-project page
+ * header lives inside ProjectPager so it animates with the swipe.
  */
 export function FilterableListHeader({
   title,
@@ -27,9 +27,11 @@ export function FilterableListHeader({
   const filtered = !isDefaultFilters(filters);
   const summary = summarizeFilters(filters, projects);
   return (
-    <>
-      <View className="px-4 pt-4 pb-2 flex-row items-center justify-between">
-        <Text className="text-foreground text-2xl font-semibold">{title}</Text>
+    <View>
+      <View className="px-4 pt-3 pb-1 flex-row items-center justify-between">
+        <Text className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
+          {title}
+        </Text>
         <Pressable
           onPress={onOpenFilter}
           hitSlop={8}
@@ -64,6 +66,6 @@ export function FilterableListHeader({
           {summary}
         </Text>
       </Pressable>
-    </>
+    </View>
   );
 }
