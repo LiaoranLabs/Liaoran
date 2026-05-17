@@ -1,9 +1,9 @@
-// Resolved at `expo start` / `expo prebuild` time, so process.env is
-// available freely. Override the cloud URL per-run:
+// Resolved at `expo start` / `expo prebuild` / `eas build` time, so
+// process.env is available. EAS profiles in eas.json wire the prod
+// cloudUrl; local dev overrides per-run:
 //
 //   LIAORAN_CLOUD_URL=http://10.0.2.2:8787 pnpm --dir apps/mobile start   # Android emulator
 //   LIAORAN_CLOUD_URL=http://192.168.1.29:8787 pnpm --dir apps/mobile start # real device on LAN
-//   LIAORAN_CLOUD_URL=https://staging.liaoran.com pnpm --dir apps/mobile start # staging
 //
 // Defaults to `http://localhost:8787` which the iOS Simulator reaches
 // directly.
@@ -17,14 +17,31 @@ module.exports = {
     ios: {
       bundleIdentifier: "com.liaoran.app",
       supportsTablet: false,
+      // App Store requires explicit purpose strings even when unused
+      // since iOS will reject submissions otherwise.
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false,
+      },
     },
     android: {
       package: "com.liaoran.app",
+      // versionCode auto-increments via eas.json's production profile
+      // (autoIncrement: true) — no manual bumps needed before submit.
     },
-    plugins: ["expo-router"],
+    plugins: ["expo-router", "expo-secure-store"],
     scheme: "liaoran",
     extra: {
       cloudUrl: process.env.LIAORAN_CLOUD_URL ?? "http://localhost:8787",
+      // EAS injects projectId at build time once `eas init` has run.
+      eas: {
+        projectId: process.env.EAS_PROJECT_ID,
+      },
+    },
+    runtimeVersion: { policy: "appVersion" },
+    updates: {
+      // OTA updates land here once you run `eas update --branch production`.
+      // Until you run `eas init`, leave the URL placeholder — eas init
+      // rewrites this block in place.
     },
   },
 };
