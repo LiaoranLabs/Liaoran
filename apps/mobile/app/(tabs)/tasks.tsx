@@ -123,21 +123,25 @@ export default function Tasks() {
       const tasks = (allTasks ?? []).filter((t) =>
         filterForPage(pageProject, t),
       );
-      if (tasks.length === 0) {
-        return (
-          <View className="px-4 pt-6">
-            <EmptyState
-              icon={ListTodo}
-              title={filtered ? "No matches" : "No tasks"}
-              description={
-                filtered
-                  ? "Tap Filter to widen the criteria or Clear to reset."
-                  : "Capture something with the + button. New items land here for triage."
-              }
-            />
-          </View>
-        );
-      }
+
+      // Empty state must live INSIDE the list (as ListEmptyComponent
+      // with flex-grow) — returning a plain View kills the
+      // pull-to-filter gesture on empty pages. flex-grow + py-2 makes
+      // the empty list fill the screen so the user has somewhere to
+      // pull from.
+      const emptyComponent = (
+        <View className="px-4 pt-6">
+          <EmptyState
+            icon={ListTodo}
+            title={filtered ? "No matches" : "No tasks"}
+            description={
+              filtered
+                ? "Tap Filter to widen the criteria or Clear to reset."
+                : "Capture something with the + button. New items land here for triage."
+            }
+          />
+        </View>
+      );
 
       // The "All" page keeps the project grouping so users can still
       // get a bird's-eye view across projects. Per-project pages are
@@ -175,6 +179,7 @@ export default function Tasks() {
                 tintColor="#5e6ad2"
               />
             }
+            ListEmptyComponent={emptyComponent}
             renderSectionHeader={({ section }) => {
               const project = (section as unknown as ProjectSection).project;
               const Icon = project ? Folder : Inbox;
@@ -194,7 +199,7 @@ export default function Tasks() {
             ItemSeparatorComponent={() => (
               <View className="h-px bg-border mx-4" />
             )}
-            contentContainerClassName="pb-8"
+            contentContainerClassName="pb-8 flex-grow"
           />
         );
       }
@@ -212,11 +217,12 @@ export default function Tasks() {
               tintColor="#5e6ad2"
             />
           }
+          ListEmptyComponent={emptyComponent}
           renderItem={({ item }) => renderRow(item)}
           ItemSeparatorComponent={() => (
             <View className="h-px bg-border mx-4" />
           )}
-          contentContainerClassName="pb-8"
+          contentContainerClassName="pb-8 flex-grow"
         />
       );
     },
