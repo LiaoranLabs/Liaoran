@@ -43,6 +43,30 @@ export const TaskStatus = z.enum([
 ]);
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
+/** Statuses that count as "open" — i.e. still on someone's plate.
+ *  Used as the default chip selection in every list view across
+ *  cloud/web/mobile. */
+export const OPEN_TASK_STATUSES: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+];
+
+/** Statuses that count as "closed" — done or archived. */
+export const TERMINAL_TASK_STATUSES: TaskStatus[] = ["done", "archived"];
+
+export function isOpenStatus(status: TaskStatus): boolean {
+  return !TERMINAL_TASK_STATUSES.includes(status);
+}
+
+export function isTerminalStatus(status: TaskStatus): boolean {
+  return TERMINAL_TASK_STATUSES.includes(status);
+}
+
 export const TaskPriority = z.enum(["low", "medium", "high", "urgent"]);
 export type TaskPriority = z.infer<typeof TaskPriority>;
 export const TaskEnergyLevel = z.enum(["low", "medium", "high"]);

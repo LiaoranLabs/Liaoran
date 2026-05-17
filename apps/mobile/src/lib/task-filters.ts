@@ -1,4 +1,9 @@
-import type { Task, TaskPriority, TaskStatus } from "@liaoran/shared";
+import {
+  OPEN_TASK_STATUSES,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
+} from "@liaoran/shared";
 
 // Tri-state project filter:
 //   undefined → all projects (no filter)
@@ -13,19 +18,11 @@ export interface TaskFilters {
   search: string;
 }
 
-// Mirrors web's DEFAULT_OPEN_STATUSES (apps/web/src/hooks/use-task-filters.ts).
-// Default filter explicitly lists the "open" statuses; an empty array
-// means "no status filter at all" (matches everything including Done
-// and Archived). Same semantics on both platforms.
-export const DEFAULT_OPEN_STATUSES: TaskStatus[] = [
-  "inbox",
-  "next",
-  "in_progress",
-  "waiting",
-  "blocked",
-  "someday",
-  "reference",
-];
+// Default filter explicitly lists the "open" statuses; an empty
+// array means "no status filter at all" (matches everything including
+// Done/Archived). Canonical list lives in @liaoran/shared so web and
+// mobile can't drift.
+export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 export const DEFAULT_TASK_FILTERS: TaskFilters = {
   statuses: DEFAULT_OPEN_STATUSES,

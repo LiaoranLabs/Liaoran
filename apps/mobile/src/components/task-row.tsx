@@ -4,7 +4,11 @@ import type {
   TaskPriority,
   TaskStatus,
 } from "@liaoran/shared";
-import { resolveChipHex } from "@liaoran/shared/util/chip-color";
+import {
+  formatDueDate,
+  getDueDateTier,
+  resolveChipHex,
+} from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
 import {
@@ -122,29 +126,18 @@ const ENERGY_DISPLAY: Record<
   low: { Icon: Battery, color: "#94a3b8", label: "Low" },
 };
 
-function formatDueDate(d: Date): string {
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfDue = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const dayMs = 24 * 60 * 60 * 1000;
-  const diff = Math.round(
-    (startOfDue.getTime() - startOfToday.getTime()) / dayMs,
-  );
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff === -1) return "Yesterday";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 function dueDateColor(d: Date, closed: boolean): string {
   if (closed) return "#8a8f98";
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diffDays = (d.getTime() - startOfToday.getTime()) / 86_400_000;
-  if (diffDays < 0) return "#f87171"; // overdue → red
-  if (diffDays < 1) return "#fbbf24"; // today → amber
-  if (diffDays < 7) return "#f7f8f8"; // this week → foreground
-  return "#8a8f98"; // farther out → muted
+  switch (getDueDateTier(d)) {
+    case "overdue":
+      return "#f87171";
+    case "today":
+      return "#fbbf24";
+    case "this-week":
+      return "#f7f8f8";
+    default:
+      return "#8a8f98";
+  }
 }
 
 function CompleteAction() {
@@ -436,5 +429,3 @@ function ENERGY_DISPLAY_Icon({
   const { Icon, color } = ENERGY_DISPLAY[energy];
   return <Icon color={color} size={12} />;
 }
-
-export { resolveChipHex };

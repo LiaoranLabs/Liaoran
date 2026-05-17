@@ -1,7 +1,10 @@
 import {
+  DAY_MS,
   POSITION_GAP,
+  daysBetween,
   expandRecurrenceInRange,
   getPositionBetween,
+  startOfDay,
   type Task,
 } from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
@@ -34,7 +37,6 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const INITIAL_WINDOW_DAYS = 60;
 const WINDOW_STEP_DAYS = 60; // how many days each "load more" sentinel hit appends
 
@@ -74,15 +76,8 @@ function isoForDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function startOfDay(d: Date): Date {
-  const out = new Date(d);
-  out.setHours(0, 0, 0, 0);
-  return out;
-}
-
 function dayDiff(a: Date, b: Date): number {
-  const ms = startOfDay(a).getTime() - startOfDay(b).getTime();
-  return Math.round(ms / DAY_MS);
+  return daysBetween(b, a);
 }
 
 function dayGroupId(iso: string): string {

@@ -13,10 +13,7 @@ import {
   useNotifications,
 } from "@/hooks/use-notifications";
 import { useUiStore } from "@/stores/ui";
-import type { Notification } from "@liaoran/shared";
-
-const ONE_HOUR_MS = 60 * 60 * 1000;
-const ONE_DAY_MS = 24 * ONE_HOUR_MS;
+import { DAY_MS, type Notification } from "@liaoran/shared";
 
 function groupNotifications(rows: Notification[]): Record<"now" | "today" | "earlier", Notification[]> {
   const now: Notification[] = [];
@@ -29,7 +26,7 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
       continue;
     }
     const ts = new Date(r.createdAt).getTime();
-    if (t - ts < ONE_DAY_MS) today.push(r);
+    if (t - ts < DAY_MS) today.push(r);
     else earlier.push(r);
   }
   return { now, today, earlier };

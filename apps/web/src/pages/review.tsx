@@ -1,4 +1,4 @@
-import type { Project, Task } from "@liaoran/shared";
+import { DAY_MS, isOpenStatus, type Project, type Task } from "@liaoran/shared";
 import {
   AlertTriangle,
   ArrowRight,
@@ -34,7 +34,6 @@ const STUCK_WAITING_DAYS = 14;
 const UPCOMING_DAYS = 7;
 const WIN_LOOKBACK_DAYS = 7;
 const ROW_PREVIEW_LIMIT = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const REVIEW_OVERDUE_THRESHOLD_MS = 7 * DAY_MS;
 
 type Severity = "danger" | "warn" | "neutral" | "good";
@@ -71,7 +70,7 @@ function fmtRelative(date: Date): string {
 }
 
 function isOpen(task: Pick<Task, "status">): boolean {
-  return task.status !== "done" && task.status !== "archived";
+  return isOpenStatus(task.status);
 }
 
 interface DiagnosticResult {

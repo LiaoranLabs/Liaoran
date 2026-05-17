@@ -1,22 +1,14 @@
-import type { Task } from "@liaoran/shared";
+import { addDays, daysBetween, startOfDay, type Task } from "@liaoran/shared";
+
+// Re-export so existing callers keep working without rewriting every
+// import site for the shared package's surface.
+export { addDays, startOfDay };
 
 export interface DaySection {
   iso: string;
   date: Date;
   title: string;
   data: Task[];
-}
-
-export function startOfDay(d: Date): Date {
-  const out = new Date(d);
-  out.setHours(0, 0, 0, 0);
-  return out;
-}
-
-export function addDays(d: Date, n: number): Date {
-  const out = new Date(d);
-  out.setDate(out.getDate() + n);
-  return out;
 }
 
 function isoForDate(d: Date): string {
@@ -26,10 +18,7 @@ function isoForDate(d: Date): string {
 
 export function formatDayHeader(date: Date, today: Date): string {
   const d = startOfDay(date);
-  const t = startOfDay(today);
-  const dayMs = 24 * 60 * 60 * 1000;
-  const diff = Math.round((d.getTime() - t.getTime()) / dayMs);
-
+  const diff = daysBetween(today, d);
   if (diff === 0) {
     return `Today · ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
   }

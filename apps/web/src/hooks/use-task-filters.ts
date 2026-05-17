@@ -1,4 +1,8 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
+import {
+  OPEN_TASK_STATUSES,
+  type Task,
+  type TaskStatus,
+} from "@liaoran/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { FilterKey } from "@/lib/task-filter-defs";
@@ -17,15 +21,10 @@ import {
   useTaskOverridesStore,
 } from "@/stores/task-overrides";
 
-export const DEFAULT_OPEN_STATUSES: TaskStatus[] = [
-  "inbox",
-  "next",
-  "in_progress",
-  "waiting",
-  "blocked",
-  "someday",
-  "reference",
-];
+// Re-exported under the legacy name so the rest of the web app
+// doesn't need to migrate; the canonical name now lives in
+// @liaoran/shared next to the TaskStatus enum.
+export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 const SEARCH_DEBOUNCE_MS = 250;
 

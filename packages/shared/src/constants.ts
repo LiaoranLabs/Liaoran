@@ -6,3 +6,5 @@ export function getPositionBetween(before: number | null, after: number | null):
   const a = after ?? b + POSITION_GAP;
   return (b + a) / 2;
 }
+
+export const DAY_MS = 86_400_000;
