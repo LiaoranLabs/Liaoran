@@ -1,51 +1,153 @@
-import type { Task } from "@liaoran/shared";
+import type {
+  Project,
+  Task,
+  TaskPriority,
+  TaskStatus,
+} from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
+import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
-import { Check, Trash2 } from "lucide-react-native";
-import { useRef } from "react";
+import {
+  Archive,
+  Battery,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUp,
+  Folder,
+  Inbox,
+  Minus,
+  RotateCw,
+  Trash2,
+  Zap,
+  type LucideIcon,
+} from "lucide-react-native";
+import { useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
+import { projectsCollection } from "../collections/projects";
 
 interface TaskRowProps {
   task: Task;
   onPress?: () => void;
-  /** Swipe-left (right-action) handler — typically delete. */
-  onSwipeDelete?: () => void;
-  /** Swipe-right (left-action) handler — typically mark done. */
-  onSwipeComplete?: () => void;
+  /** Swipe-right on a NON-done task — mark done. */
+  onComplete?: () => void;
+  /** Swipe-right on an ALREADY-done task — move back to inbox. */
+  onUncomplete?: () => void;
+  /** Swipe-left on an OPEN task — archive (status -> "archived"). */
+  onArchive?: () => void;
+  /** Swipe-left on an ALREADY-archived task — delete permanently. */
+  onDelete?: () => void;
 }
 
-function formatDueChip(
-  dueDate: Date | null | undefined,
-): { label: string; overdue: boolean } | null {
-  if (!dueDate) return null;
+// Status pill palette — mirrors web's STATUS_TONE so the same task
+// reads the same on mobile and desktop.
+const STATUS_STYLE: Record<
+  TaskStatus,
+  { bg: string; border: string; text: string; label: string }
+> = {
+  inbox: {
+    bg: "rgba(148,163,184,0.10)",
+    border: "rgba(148,163,184,0.35)",
+    text: "#cbd5e1",
+    label: "Inbox",
+  },
+  next: {
+    bg: "rgba(59,130,246,0.12)",
+    border: "rgba(59,130,246,0.35)",
+    text: "#93c5fd",
+    label: "Next",
+  },
+  in_progress: {
+    bg: "rgba(245,158,11,0.12)",
+    border: "rgba(245,158,11,0.35)",
+    text: "#fcd34d",
+    label: "In progress",
+  },
+  waiting: {
+    bg: "rgba(139,92,246,0.12)",
+    border: "rgba(139,92,246,0.35)",
+    text: "#c4b5fd",
+    label: "Waiting",
+  },
+  blocked: {
+    bg: "rgba(239,68,68,0.12)",
+    border: "rgba(239,68,68,0.35)",
+    text: "#fca5a5",
+    label: "Blocked",
+  },
+  someday: {
+    bg: "rgba(113,113,122,0.12)",
+    border: "rgba(113,113,122,0.35)",
+    text: "#d4d4d8",
+    label: "Someday",
+  },
+  reference: {
+    bg: "rgba(100,116,139,0.12)",
+    border: "rgba(100,116,139,0.35)",
+    text: "#cbd5e1",
+    label: "Reference",
+  },
+  done: {
+    bg: "rgba(16,185,129,0.12)",
+    border: "rgba(16,185,129,0.35)",
+    text: "#6ee7b7",
+    label: "Done",
+  },
+  archived: {
+    bg: "rgba(63,63,70,0.40)",
+    border: "rgba(63,63,70,0.50)",
+    text: "#a1a1aa",
+    label: "Archived",
+  },
+};
+
+const PRIORITY_DISPLAY: Record<
+  TaskPriority,
+  { Icon: LucideIcon; color: string; label: string }
+> = {
+  urgent: { Icon: ChevronsUp, color: "#f87171", label: "Urgent" },
+  high: { Icon: ChevronUp, color: "#fbbf24", label: "High" },
+  medium: { Icon: Minus, color: "#8a8f98", label: "Medium" },
+  low: { Icon: ChevronDown, color: "#94a3b8", label: "Low" },
+};
+
+const ENERGY_DISPLAY: Record<
+  NonNullable<Task["energyLevel"]>,
+  { Icon: LucideIcon; color: string; label: string }
+> = {
+  high: { Icon: Zap, color: "#fbbf24", label: "High" },
+  medium: { Icon: Minus, color: "#8a8f98", label: "Medium" },
+  low: { Icon: Battery, color: "#94a3b8", label: "Low" },
+};
+
+function formatDueDate(d: Date): string {
   const now = new Date();
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  );
-  const startOfDue = new Date(
-    dueDate.getFullYear(),
-    dueDate.getMonth(),
-    dueDate.getDate(),
-  );
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDue = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const dayMs = 24 * 60 * 60 * 1000;
   const diff = Math.round(
     (startOfDue.getTime() - startOfToday.getTime()) / dayMs,
   );
-  const overdue = diff < 0;
-  if (diff === 0) return { label: "Today", overdue: false };
-  if (diff === 1) return { label: "Tomorrow", overdue: false };
-  if (diff === -1) return { label: "Yesterday", overdue: true };
-  const label = dueDate.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-  return { label, overdue };
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Tomorrow";
+  if (diff === -1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function LeftAction() {
+function dueDateColor(d: Date, closed: boolean): string {
+  if (closed) return "#8a8f98";
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = (d.getTime() - startOfToday.getTime()) / 86_400_000;
+  if (diffDays < 0) return "#f87171"; // overdue → red
+  if (diffDays < 1) return "#fbbf24"; // today → amber
+  if (diffDays < 7) return "#f7f8f8"; // this week → foreground
+  return "#8a8f98"; // farther out → muted
+}
+
+function CompleteAction() {
   return (
     <RectButton
       style={{
@@ -61,7 +163,39 @@ function LeftAction() {
   );
 }
 
-function RightAction() {
+function UncompleteAction() {
+  return (
+    <RectButton
+      style={{
+        backgroundColor: "#3b82f6",
+        justifyContent: "center",
+        alignItems: "flex-start",
+        paddingLeft: 24,
+        flex: 1,
+      }}
+    >
+      <Inbox color="#ffffff" size={22} />
+    </RectButton>
+  );
+}
+
+function ArchiveAction() {
+  return (
+    <RectButton
+      style={{
+        backgroundColor: "#f59e0b",
+        justifyContent: "center",
+        alignItems: "flex-end",
+        paddingRight: 24,
+        flex: 1,
+      }}
+    >
+      <Archive color="#ffffff" size={22} />
+    </RectButton>
+  );
+}
+
+function DeleteAction() {
   return (
     <RectButton
       style={{
@@ -80,13 +214,53 @@ function RightAction() {
 export function TaskRow({
   task,
   onPress,
-  onSwipeDelete,
-  onSwipeComplete,
+  onComplete,
+  onUncomplete,
+  onArchive,
+  onDelete,
 }: TaskRowProps) {
   const swipeRef = useRef<Swipeable | null>(null);
-  const due = formatDueChip(task.dueDate);
+  // Two-stage destructive (left swipe): open → archive (amber);
+  // archived → delete (red).
+  const swipeLeftHandler = task.status === "archived" ? onDelete : onArchive;
+  const renderSwipeLeft =
+    task.status === "archived" ? DeleteAction : ArchiveAction;
+  // Two-stage complete (right swipe): non-done → done (green);
+  // done → back to inbox (blue).
+  const swipeRightHandler =
+    task.status === "done" ? onUncomplete : onComplete;
+  const renderSwipeRight =
+    task.status === "done" ? UncompleteAction : CompleteAction;
+  const { data: projects } = useLiveQuery((q) =>
+    q.from({ project: projectsCollection }),
+  );
+
+  const status = task.status as TaskStatus;
+  const isClosed = status === "done" || status === "archived";
+  const statusStyle = STATUS_STYLE[status];
+  const priority = task.priority ?? null;
+  const energy = task.energyLevel ?? null;
   const labels = task.labels ?? [];
-  const hasLabels = labels.length > 0;
+  const contexts = task.contexts ?? [];
+  const project = useMemo<Project | undefined>(
+    () =>
+      task.projectId
+        ? projects?.find((p) => p.id === task.projectId)
+        : undefined,
+    [task.projectId, projects],
+  );
+  const recurrenceLabel = task.recurrence
+    ? task.recurrence.rule.charAt(0).toUpperCase() +
+      task.recurrence.rule.slice(1)
+    : null;
+
+  const hasMeta =
+    priority !== null ||
+    energy !== null ||
+    labels.length > 0 ||
+    contexts.length > 0 ||
+    !!recurrenceLabel ||
+    !!project;
 
   function handleRowPress() {
     if (onPress) {
@@ -102,48 +276,165 @@ export function TaskRow({
       friction={2}
       leftThreshold={80}
       rightThreshold={80}
-      renderLeftActions={onSwipeComplete ? () => <LeftAction /> : undefined}
-      renderRightActions={onSwipeDelete ? () => <RightAction /> : undefined}
+      renderLeftActions={
+        swipeRightHandler ? () => renderSwipeRight() : undefined
+      }
+      renderRightActions={
+        swipeLeftHandler ? () => renderSwipeLeft() : undefined
+      }
       onSwipeableOpen={(direction) => {
-        // Close immediately so the row snaps back, then commit the mutation.
         swipeRef.current?.close();
-        if (direction === "left" && onSwipeComplete) onSwipeComplete();
-        if (direction === "right" && onSwipeDelete) onSwipeDelete();
+        if (direction === "left" && swipeRightHandler) swipeRightHandler();
+        if (direction === "right" && swipeLeftHandler) swipeLeftHandler();
       }}
     >
       <Pressable
         onPress={handleRowPress}
-        className="flex-row items-start px-4 py-3 bg-background active:bg-muted/20"
+        className="px-4 py-3 bg-background active:bg-muted/20"
       >
-        <View className="flex-1">
-          <Text className="text-foreground text-base" numberOfLines={1}>
+        {/* Top line: status pill · title (truncated) · due chip */}
+        <View className="flex-row items-center gap-2">
+          <View
+            style={{
+              backgroundColor: statusStyle.bg,
+              borderColor: statusStyle.border,
+              borderWidth: 1,
+              borderRadius: 999,
+              paddingHorizontal: 8,
+              paddingVertical: 2,
+            }}
+          >
+            <Text
+              className="text-xs font-medium"
+              style={{ color: statusStyle.text }}
+            >
+              {statusStyle.label}
+            </Text>
+          </View>
+          <Text
+            className={
+              isClosed
+                ? "flex-1 text-muted-foreground text-base line-through"
+                : "flex-1 text-foreground text-base"
+            }
+            numberOfLines={1}
+          >
             {task.title}
           </Text>
-          {(due || hasLabels) && (
-            <View className="flex-row items-center gap-2 mt-1">
-              {due && (
-                <Text
-                  className={
-                    due.overdue
-                      ? "text-destructive text-xs"
-                      : "text-muted-foreground text-xs"
-                  }
-                >
-                  {due.label}
-                </Text>
-              )}
-              {hasLabels && (
-                <Text className="text-muted-foreground text-xs">
-                  · {labels.length} label
-                  {labels.length === 1 ? "" : "s"}
-                </Text>
-              )}
+          {task.dueDate && (
+            <View className="flex-row items-center gap-1">
+              <Calendar
+                size={12}
+                color={dueDateColor(task.dueDate, isClosed)}
+              />
+              <Text
+                className="text-xs"
+                style={{ color: dueDateColor(task.dueDate, isClosed) }}
+              >
+                {formatDueDate(task.dueDate)}
+              </Text>
             </View>
           )}
         </View>
+
+        {hasMeta && (
+          <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+            {priority && (
+              <View className="flex-row items-center gap-0.5">
+                <PRIORITY_DISPLAY_Icon priority={priority} />
+                <Text
+                  className="text-xs"
+                  style={{ color: PRIORITY_DISPLAY[priority].color }}
+                >
+                  {PRIORITY_DISPLAY[priority].label}
+                </Text>
+              </View>
+            )}
+            {energy && (
+              <View className="flex-row items-center gap-0.5">
+                <ENERGY_DISPLAY_Icon energy={energy} />
+                <Text
+                  className="text-xs"
+                  style={{ color: ENERGY_DISPLAY[energy].color }}
+                >
+                  {ENERGY_DISPLAY[energy].label}
+                </Text>
+              </View>
+            )}
+            {labels.map((label) => {
+              const hex = resolveChipHex(label.color);
+              return (
+                <View
+                  key={label.name}
+                  className="rounded px-1.5 py-0.5"
+                  style={
+                    hex
+                      ? { backgroundColor: `${hex}4d` }
+                      : undefined
+                  }
+                >
+                  <Text
+                    className={
+                      hex ? "text-xs text-foreground" : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {label.name}
+                  </Text>
+                </View>
+              );
+            })}
+            {contexts.map((c) => (
+              <View
+                key={c}
+                className="rounded px-1.5 py-0.5"
+                style={{ backgroundColor: "rgba(59,130,246,0.3)" }}
+              >
+                <Text className="text-xs text-foreground">{c}</Text>
+              </View>
+            ))}
+            {recurrenceLabel && (
+              <View
+                className="flex-row items-center gap-0.5 rounded px-1.5 py-0.5"
+                style={{ backgroundColor: "rgba(16,185,129,0.12)" }}
+              >
+                <RotateCw color="#34d399" size={11} />
+                <Text className="text-xs" style={{ color: "#34d399" }}>
+                  {recurrenceLabel}
+                </Text>
+              </View>
+            )}
+            {project && (
+              <View className="flex-row items-center gap-0.5 ml-auto">
+                <Folder color="#8a8f98" size={11} />
+                <Text
+                  className="text-xs text-muted-foreground"
+                  numberOfLines={1}
+                >
+                  {project.name}
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
       </Pressable>
     </Swipeable>
   );
+}
+
+// Tiny helpers to keep the JSX above readable — these just look up the
+// styled icon for the current priority/energy enum.
+function PRIORITY_DISPLAY_Icon({ priority }: { priority: TaskPriority }) {
+  const { Icon, color } = PRIORITY_DISPLAY[priority];
+  return <Icon color={color} size={12} />;
+}
+
+function ENERGY_DISPLAY_Icon({
+  energy,
+}: {
+  energy: NonNullable<Task["energyLevel"]>;
+}) {
+  const { Icon, color } = ENERGY_DISPLAY[energy];
+  return <Icon color={color} size={12} />;
 }
 
 export { resolveChipHex };

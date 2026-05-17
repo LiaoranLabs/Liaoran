@@ -99,12 +99,22 @@ export default function Tasks() {
         renderItem={({ item }) => (
           <TaskRow
             task={item}
-            onSwipeComplete={() => {
+            onComplete={() => {
               tasksCollection.update(item.id, (draft) => {
                 draft.status = "done";
               });
             }}
-            onSwipeDelete={() => {
+            onUncomplete={() => {
+              tasksCollection.update(item.id, (draft) => {
+                draft.status = "inbox";
+              });
+            }}
+            onArchive={() => {
+              tasksCollection.update(item.id, (draft) => {
+                draft.status = "archived";
+              });
+            }}
+            onDelete={() => {
               queue(item.id, () => tasksCollection.delete(item.id));
             }}
           />
