@@ -1,26 +1,15 @@
-import { type ReactNode, useEffect, useMemo, useRef } from "react";
-import { View, useWindowDimensions } from "react-native";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { Text, View } from "react-native";
 import PagerView, {
-  type PagerViewOnPageScrollEvent,
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view";
-import Animated, {
-  Extrapolation,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  type SharedValue,
-} from "react-native-reanimated";
 import type { ProjectFilterValue } from "../lib/task-filters";
-
-// Each title's column width is screenW / 2. The geometry then puts a
-// neighbor column's center exactly on the viewport edge when the
-// focused column is centered — so whatever text is centered inside
-// that column shows up half-visible on the peek side, regardless of
-// how long the title is. Long titles ellipsize to fit the column.
-function columnWidth(screenW: number): number {
-  return Math.floor(screenW / 2);
-}
 
 interface ProjectPagerProps {
   projects: { id: string; name: string }[] | undefined;
@@ -39,56 +28,17 @@ function projectLabel(
 }
 
 /**
- * One title in the peek carousel. Fades + scales relative to the
- * pager's continuous `progress` (current page index + offset) so the
- * focused title stays prominent during the swipe.
- */
-function TitleItem({
-  label,
-  index,
-  itemW,
-  progress,
-}: {
-  label: string;
-  index: number;
-  itemW: number;
-  progress: SharedValue<number>;
-}) {
-  const style = useAnimatedStyle(() => {
-    const distance = Math.abs(progress.value - index);
-    const opacity = interpolate(distance, [0, 1], [1, 0.35], Extrapolation.CLAMP);
-    const scale = interpolate(distance, [0, 1], [1, 0.88], Extrapolation.CLAMP);
-    return { opacity, transform: [{ scale }] };
-  });
-
-  return (
-    <View
-      style={{ width: itemW }}
-      className="items-center justify-center py-1"
-    >
-      <Animated.Text
-        className="text-foreground text-3xl font-semibold"
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={style}
-      >
-        {label}
-      </Animated.Text>
-    </View>
-  );
-}
-
-/**
- * Native horizontal pager — one page per project (plus an "All" page
- * up front). The whole list animates across when the user swipes.
+ * Native horizontal pager — one page per project (plus a "No Project"
+ * and an "All Tasks" page up front). Title is rendered inside each
+ * page so title and list scroll as a single unit, driven entirely by
+ * the pager's native swipe.
  *
- * Above the pager, a title carousel shows the next/previous project
- * peeking ~56px from each side. Its translate is driven by the
- * PagerView's `onPageScroll` (`position + offset` → continuous
- * progress 0..N-1) so the hint stays in sync with the page drag.
- *
- * `filters.project === null` ("No project" via the filter sheet) isn't
- * in the cycle by design — the pager anchors to All in that case.
+ * Cycle is circular: swiping right past the last project wraps to
+ * "No Project"; swiping left from "No Project" wraps to the last
+ * project. The wrap is built by rendering sentinel duplicates at each
+ * end of the page list (`[lastReal, ...real, firstReal]`); landing
+ * on a sentinel triggers a `setPageWithoutAnimation` to the matching
+ * real page — invisible because both pages show the same content.
  */
 export function ProjectPager({
   projects,
@@ -96,92 +46,93 @@ export function ProjectPager({
   onSelectProject,
   renderPage,
 }: ProjectPagerProps) {
-  const { width: screenW } = useWindowDimensions();
-  const itemW = columnWidth(screenW);
-  // Side padding centers the focused column in the viewport. With
-  // itemW = screenW/2, sidePad = screenW/4 — the next column then
-  // starts at viewport center + itemW/2 and extends past the right
-  // edge, so its centered text peeks exactly halfway.
-  const sidePad = Math.max(0, (screenW - itemW) / 2);
-
-  // Same alphabetical order the Tasks tab uses for grouping so swipe
-  // order matches the mental model the user already sees there.
   const sortedProjects = useMemo(
     () =>
       [...(projects ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     [projects],
   );
 
-  const cycle = useMemo<ProjectFilterValue[]>(
-    () => [undefined, ...sortedProjects.map((p) => p.id)],
+  // "No Project" lives to the left of "All Tasks" so users get to it
+  // by swiping right-to-left from All — and via the circular wrap
+  // when swiping past the last project on the right.
+  const realCycle = useMemo<ProjectFilterValue[]>(
+    () => [null, undefined, ...sortedProjects.map((p) => p.id)],
     [sortedProjects],
   );
+  const realN = realCycle.length;
 
-  const currentIdx = useMemo(() => {
-    const idx = cycle.findIndex((v) => v === currentProject);
-    return idx >= 0 ? idx : 0;
-  }, [cycle, currentProject]);
+  // Paged cycle adds sentinel duplicates for circular wrap. Skipped
+  // when there's nothing to wrap (a single-item cycle has nowhere to
+  // go and the sentinels would render the same content infinitely).
+  const pagedCycle = useMemo<ProjectFilterValue[]>(() => {
+    if (realN <= 1) return realCycle;
+    return [realCycle[realN - 1], ...realCycle, realCycle[0]];
+  }, [realCycle, realN]);
+
+  const pagedIdxFromReal = useCallback(
+    (realIdx: number) => (realN <= 1 ? realIdx : realIdx + 1),
+    [realN],
+  );
+
+  const realIdxFromPaged = useCallback(
+    (pagedIdx: number): number => {
+      if (realN <= 1) return pagedIdx;
+      if (pagedIdx === 0) return realN - 1;
+      if (pagedIdx === realN + 1) return 0;
+      return pagedIdx - 1;
+    },
+    [realN],
+  );
+
+  const currentRealIdx = useMemo(() => {
+    const idx = realCycle.findIndex((v) => v === currentProject);
+    // Default to All (index 1) so the pager anchors somewhere sensible
+    // when filters.project holds a value not in the cycle.
+    return idx >= 0 ? idx : 1;
+  }, [realCycle, currentProject]);
 
   const pagerRef = useRef<PagerView>(null);
-  const progress = useSharedValue(currentIdx);
-
   // Keep the pager in sync when the project changes from outside the
-  // pager (filter sheet, external links). setPage emits onPageScroll
-  // natively, which drags the carousel along for free.
+  // pager (filter sheet, external links).
   useEffect(() => {
-    pagerRef.current?.setPage(currentIdx);
-  }, [currentIdx]);
-
-  const handlePageScroll = (e: PagerViewOnPageScrollEvent) => {
-    progress.value = e.nativeEvent.position + e.nativeEvent.offset;
-  };
+    pagerRef.current?.setPage(pagedIdxFromReal(currentRealIdx));
+  }, [currentRealIdx, pagedIdxFromReal]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
-    const next = cycle[e.nativeEvent.position];
+    const pagedIdx = e.nativeEvent.position;
+    const realIdx = realIdxFromPaged(pagedIdx);
+    const next = realCycle[realIdx];
     if (next !== currentProject) onSelectProject(next);
+
+    // Snap from sentinel to matching real page. Both pages render the
+    // same content, so the instant jump is invisible to the user.
+    if (realN > 1 && (pagedIdx === 0 || pagedIdx === realN + 1)) {
+      pagerRef.current?.setPageWithoutAnimation(pagedIdxFromReal(realIdx));
+    }
   };
 
-  const titleRowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: -progress.value * itemW }],
-  }));
-
   return (
-    <View style={{ flex: 1 }}>
-      <View style={{ overflow: "hidden" }}>
-        <Animated.View
-          style={[
-            { flexDirection: "row", paddingHorizontal: sidePad },
-            titleRowStyle,
-          ]}
-        >
-          {cycle.map((value, i) => (
-            <TitleItem
-              key={String(value ?? "__all__")}
-              label={projectLabel(value, sortedProjects)}
-              index={i}
-              itemW={itemW}
-              progress={progress}
-            />
-          ))}
-        </Animated.View>
-      </View>
-
-      <PagerView
-        ref={pagerRef}
-        style={{ flex: 1 }}
-        initialPage={currentIdx}
-        onPageScroll={handlePageScroll}
-        onPageSelected={handlePageSelected}
-        // Keep just the active page mounted — adjacent pages render
-        // lazily on first scroll so we don't pay N×list cost up front.
-        offscreenPageLimit={1}
-      >
-        {cycle.map((value) => (
-          <View key={String(value ?? "__all__")} style={{ flex: 1 }}>
-            {renderPage(value)}
+    <PagerView
+      ref={pagerRef}
+      style={{ flex: 1 }}
+      initialPage={pagedIdxFromReal(currentRealIdx)}
+      onPageSelected={handlePageSelected}
+      offscreenPageLimit={1}
+    >
+      {pagedCycle.map((value, pagedI) => (
+        <View key={pagedI} style={{ flex: 1 }}>
+          <View className="px-4 pt-2 pb-3">
+            <Text
+              className="text-foreground text-3xl font-semibold"
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {projectLabel(value, sortedProjects)}
+            </Text>
           </View>
-        ))}
-      </PagerView>
-    </View>
+          <View style={{ flex: 1 }}>{renderPage(value)}</View>
+        </View>
+      ))}
+    </PagerView>
   );
 }
