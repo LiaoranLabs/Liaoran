@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import {
   type ReactNode,
   useCallback,
@@ -12,8 +13,13 @@ import PagerView, {
 import type { Project } from "@liaoran/shared";
 import { sortProjectsByOrder } from "@liaoran/shared";
 import type { ProjectFilterValue } from "../lib/task-filters";
+import { consumeLastSetter } from "../stores/project-store";
 
 interface ProjectPagerProps {
+  /** Filter-store tab key the pager belongs to. Used to claim project
+   *  changes the matching tab itself initiated (e.g. via the filter
+   *  sheet) so they sync immediately even while the tab is unfocused. */
+  filterKey: string;
   projects: Project[] | undefined;
   currentProject: ProjectFilterValue;
   onSelectProject: (value: ProjectFilterValue) => void;
@@ -43,6 +49,7 @@ function projectLabel(
  * real page — invisible because both pages show the same content.
  */
 export function ProjectPager({
+  filterKey,
   projects,
   currentProject,
   onSelectProject,
@@ -103,25 +110,36 @@ export function ProjectPager({
   // setPage with a target the pager is already heading to.
   const internalChange = useRef(false);
 
-  // Sync the pager whenever currentProject changes from outside —
-  // including from the filter sheet, which presents as a formSheet
-  // over this tab and so leaves the tab unfocused while the user
-  // edits. `internalChange` short-circuits the synthetic
-  // onPageSelected our own swipe would otherwise produce, and the
-  // sentinel-skip in handlePageSelected stops any re-entry through
-  // the wrap pages — so dropping the focus gate is safe even though
-  // every tab's hidden pager will also see this effect fire. A
-  // hidden setPage just animates an invisible PagerView; its
-  // onPageSelected lands on a real page whose `next === currentProject`
-  // check no-ops.
+  // Two sync paths, both deliberately narrow so hidden tabs' pagers
+  // stay quiet (the cross-pager cascade that produced the original
+  // auto-cycling bug):
+  //
+  //  1. useFocusEffect — runs when this tab becomes focused (or when
+  //     targetPagedIdx changes while it's focused). Picks up the
+  //     latest project regardless of who wrote it.
+  //  2. useEffect on targetPagedIdx — runs on every change, but only
+  //     drives setPage when `consumeLastSetter(filterKey)` returns
+  //     true, i.e. the project change was written by THIS tab. That's
+  //     the filter-sheet path: the sheet is a formSheet over the tab,
+  //     so the tab is unfocused while the user picks; the source-
+  //     match lets us sync anyway. Other tabs' writes don't match,
+  //     so their hidden pagers don't fire setPage.
+  useFocusEffect(
+    useCallback(() => {
+      if (internalChange.current) {
+        internalChange.current = false;
+        return;
+      }
+      if (targetPagedIdx === null) return;
+      pagerRef.current?.setPage(targetPagedIdx);
+    }, [targetPagedIdx]),
+  );
+
   useEffect(() => {
-    if (internalChange.current) {
-      internalChange.current = false;
-      return;
-    }
     if (targetPagedIdx === null) return;
+    if (!consumeLastSetter(filterKey)) return;
     pagerRef.current?.setPage(targetPagedIdx);
-  }, [targetPagedIdx]);
+  }, [targetPagedIdx, filterKey]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;

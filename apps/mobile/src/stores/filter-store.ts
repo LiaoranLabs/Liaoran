@@ -51,9 +51,11 @@ export function setFilters(key: string, next: FiltersUpdater): void {
   const { project, ...tabPart } = resolved;
   state.set(key, tabPart);
   notify(key);
-  // Writes to project flow into the global store; subscribers on
-  // every tab pick it up via `subscribeGlobalProject` below.
-  setGlobalProject(project);
+  // Writes to project flow into the global store, tagged with the
+  // calling tab key so the matching ProjectPager can sync its pager
+  // even when its tab isn't focused (filter sheet is the typical
+  // example — formSheet leaves the underlying tab unfocused).
+  setGlobalProject(project, key);
 }
 
 /**

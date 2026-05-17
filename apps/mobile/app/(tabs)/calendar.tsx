@@ -244,6 +244,7 @@ export default function Calendar() {
       />
 
       <ProjectPager
+        filterKey={FILTER_KEY}
         projects={projects}
         currentProject={filters.project}
         onSelectProject={cycleProjectFilter}

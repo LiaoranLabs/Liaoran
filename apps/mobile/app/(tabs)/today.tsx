@@ -173,6 +173,7 @@ export default function Today() {
       />
 
       <ProjectPager
+        filterKey={FILTER_KEY}
         projects={projects}
         currentProject={filters.project}
         onSelectProject={cycleProjectFilter}

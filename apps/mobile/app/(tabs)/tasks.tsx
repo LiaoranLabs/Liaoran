@@ -243,6 +243,7 @@ export default function Tasks() {
       />
 
       <ProjectPager
+        filterKey={FILTER_KEY}
         projects={projects}
         currentProject={filters.project}
         onSelectProject={cycleProjectFilter}
