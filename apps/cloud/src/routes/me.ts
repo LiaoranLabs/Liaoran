@@ -16,9 +16,21 @@ meRouter.get("/ws", async (c) => {
   if (c.req.header("upgrade") !== "websocket") {
     return c.text("Expected WebSocket upgrade", 426);
   }
+  // Header auth first (cookie / Authorization). Fall back to ?token=
+  // for RN clients that can't attach custom headers to the WebSocket
+  // constructor — the token still rides over TLS but does appear in
+  // request logs, so prefer headers when the runtime allows.
+  let headers = c.req.raw.headers;
+  if (!headers.get("authorization")) {
+    const token = c.req.query("token");
+    if (token) {
+      headers = new Headers(headers);
+      headers.set("authorization", `Bearer ${token}`);
+    }
+  }
   let user: Awaited<ReturnType<typeof getAuthedUser>>;
   try {
-    user = await getAuthedUser(c.env, c.req.raw.headers);
+    user = await getAuthedUser(c.env, headers);
   } catch {
     return c.text("auth required", 401);
   }

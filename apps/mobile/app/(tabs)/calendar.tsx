@@ -49,7 +49,6 @@ export default function Calendar() {
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
-  const pullProps = usePullToFilter(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -59,6 +58,8 @@ export default function Calendar() {
       setRefreshing(false);
     }
   }, []);
+
+  const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
 
   const { pendingId, queue, undo } = useUndoableDelete();
 

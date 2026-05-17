@@ -33,7 +33,6 @@ function endOfToday(): Date {
 export default function Today() {
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
-  const pullProps = usePullToFilter(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -43,6 +42,8 @@ export default function Today() {
       setRefreshing(false);
     }
   }, []);
+
+  const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
 
   const { data: allTasks } = useLiveQuery((q) =>
     q.from({ task: tasksCollection }),

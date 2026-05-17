@@ -10,8 +10,17 @@ import * as WebBrowser from "expo-web-browser";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { queryClient } from "../src/query-client";
+import { useWsConnection } from "../src/lib/use-ws";
 
 WebBrowser.maybeCompleteAuthSession();
+
+// Lives inside QueryClientProvider so any future query-cache touches
+// from realtime events stay scoped. Returns null — it only owns the
+// WebSocket lifecycle.
+function RealtimeBridge() {
+  useWsConnection();
+  return null;
+}
 
 export default function RootLayout() {
   return (
@@ -19,6 +28,7 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
+          <RealtimeBridge />
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen
               name="tasks/[id]"

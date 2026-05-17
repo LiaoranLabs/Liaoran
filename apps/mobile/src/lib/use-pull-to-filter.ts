@@ -5,11 +5,19 @@ import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 const PULL_TRIGGER = -100;
 
 /**
- * Spread the returned props onto a FlatList/SectionList. Pulling past
- * PULL_TRIGGER and releasing pushes /filter?tab=… ; RefreshControl
- * stays as-is so a deep pull also refreshes.
+ * Pull-down on a tab list does two things at once:
+ *  - explicitly fires the caller's onRefresh (so refetch happens even
+ *    if RefreshControl's native gesture gets sidetracked by the
+ *    upcoming navigation)
+ *  - pushes /filter?tab=…  so the user lands in the filter sheet
+ *    with refreshed data underneath
+ *
+ * Spread the returned props onto a FlatList/SectionList.
  */
-export function usePullToFilter(tabKey: string) {
+export function usePullToFilter(
+  tabKey: string,
+  opts?: { onRefresh?: () => void | Promise<void> },
+) {
   const peak = useRef(0);
   return {
     scrollEventThrottle: 16,
@@ -23,7 +31,10 @@ export function usePullToFilter(tabKey: string) {
     onScrollEndDrag: () => {
       const p = peak.current;
       peak.current = 0;
-      if (p <= PULL_TRIGGER) router.push(`/filter?tab=${tabKey}`);
+      if (p <= PULL_TRIGGER) {
+        void opts?.onRefresh?.();
+        router.push(`/filter?tab=${tabKey}`);
+      }
     },
   };
 }
