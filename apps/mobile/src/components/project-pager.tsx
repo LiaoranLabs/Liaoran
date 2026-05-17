@@ -2,10 +2,8 @@ import { useFocusEffect } from "expo-router";
 import {
   type ReactNode,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { Text, View } from "react-native";
 import PagerView, {
@@ -103,37 +101,29 @@ export function ProjectPager({
   // below so it doesn't race the user's in-flight gesture by calling
   // setPage with a target the pager is already heading to.
   const internalChange = useRef(false);
-  // Only the focused tab's pager drives setPage. Tabs are kept mounted
-  // by React Navigation, so without this guard every tab's pager
-  // would re-render on a global project change and call setPage on
-  // its hidden native pager — those background animations fire their
-  // own onPageSelected events with stale closures, which is the
-  // source of the runaway oscillation under rapid input + tab swaps.
+
+  // Sync the pager to currentProject ONLY while the tab is focused
+  // (useFocusEffect runs the callback on focus, re-runs when deps
+  // change while focused, and skips entirely while unfocused). Hidden
+  // tabs' pagers stay quiet — no background animations, no stale-
+  // closure events. Critically, this avoids the useState/useEffect
+  // pair that would re-render ProjectPager on every focus toggle and
+  // force renderPage to run on every mounted page (which on Calendar
+  // means re-grouping all tasks by day per page).
   // (We can't use `useIsFocused` directly: @react-navigation/native
   // isn't a direct dep of apps/mobile, so it resolves to a different
   // React copy in pnpm and the context lookup errors out. expo-router
   // re-exports useFocusEffect, which is bundled with the app's React.)
-  const [isFocused, setIsFocused] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setIsFocused(true);
-      return () => setIsFocused(false);
-    }, []),
+      if (internalChange.current) {
+        internalChange.current = false;
+        return;
+      }
+      if (targetPagedIdx === null) return;
+      pagerRef.current?.setPage(targetPagedIdx);
+    }, [targetPagedIdx]),
   );
-
-  // Keep the pager in sync when the project changes from outside the
-  // pager (filter sheet, external links). Skips when targetPagedIdx
-  // is null so transient "id not in cycle" states don't yank the
-  // pager to a fallback page.
-  useEffect(() => {
-    if (!isFocused) return;
-    if (internalChange.current) {
-      internalChange.current = false;
-      return;
-    }
-    if (targetPagedIdx === null) return;
-    pagerRef.current?.setPage(targetPagedIdx);
-  }, [targetPagedIdx, isFocused]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;
