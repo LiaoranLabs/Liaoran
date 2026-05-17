@@ -1,7 +1,7 @@
-import { useFocusEffect } from "expo-router";
 import {
   type ReactNode,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
 } from "react";
@@ -103,28 +103,25 @@ export function ProjectPager({
   // setPage with a target the pager is already heading to.
   const internalChange = useRef(false);
 
-  // Sync the pager to currentProject ONLY while the tab is focused
-  // (useFocusEffect runs the callback on focus, re-runs when deps
-  // change while focused, and skips entirely while unfocused). Hidden
-  // tabs' pagers stay quiet — no background animations, no stale-
-  // closure events. Critically, this avoids the useState/useEffect
-  // pair that would re-render ProjectPager on every focus toggle and
-  // force renderPage to run on every mounted page (which on Calendar
-  // means re-grouping all tasks by day per page).
-  // (We can't use `useIsFocused` directly: @react-navigation/native
-  // isn't a direct dep of apps/mobile, so it resolves to a different
-  // React copy in pnpm and the context lookup errors out. expo-router
-  // re-exports useFocusEffect, which is bundled with the app's React.)
-  useFocusEffect(
-    useCallback(() => {
-      if (internalChange.current) {
-        internalChange.current = false;
-        return;
-      }
-      if (targetPagedIdx === null) return;
-      pagerRef.current?.setPage(targetPagedIdx);
-    }, [targetPagedIdx]),
-  );
+  // Sync the pager whenever currentProject changes from outside —
+  // including from the filter sheet, which presents as a formSheet
+  // over this tab and so leaves the tab unfocused while the user
+  // edits. `internalChange` short-circuits the synthetic
+  // onPageSelected our own swipe would otherwise produce, and the
+  // sentinel-skip in handlePageSelected stops any re-entry through
+  // the wrap pages — so dropping the focus gate is safe even though
+  // every tab's hidden pager will also see this effect fire. A
+  // hidden setPage just animates an invisible PagerView; its
+  // onPageSelected lands on a real page whose `next === currentProject`
+  // check no-ops.
+  useEffect(() => {
+    if (internalChange.current) {
+      internalChange.current = false;
+      return;
+    }
+    if (targetPagedIdx === null) return;
+    pagerRef.current?.setPage(targetPagedIdx);
+  }, [targetPagedIdx]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;
