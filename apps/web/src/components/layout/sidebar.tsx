@@ -17,7 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
   useLocation,
@@ -267,6 +267,20 @@ export function Sidebar() {
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const { data: projects = [] } = useProjects();
+  // Mirror the /projects page's sort so reordering there is reflected
+  // in the sidebar immediately. The live query re-fires on every
+  // orderNum write, and this useMemo recomputes the order with
+  // createdAt as the tiebreaker.
+  const sortedProjects = useMemo(() => {
+    return [...projects].sort((a, b) => {
+      const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
+      const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
+      if (ao !== bo) return ao - bo;
+      const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return aCreated - bCreated;
+    });
+  }, [projects]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
   );
@@ -512,12 +526,12 @@ export function Sidebar() {
               </Tooltip>
             </div>
             <div className="space-y-0.5">
-              {projects.length === 0 ? (
+              {sortedProjects.length === 0 ? (
                 <p className="px-2 py-1 text-xs text-muted-foreground">
                   {t("projects.empty")}
                 </p>
               ) : (
-                projects.map((project) => (
+                sortedProjects.map((project) => (
                   <ProjectItem
                     key={project.id}
                     project={project}
