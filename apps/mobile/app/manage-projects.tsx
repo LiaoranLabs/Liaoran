@@ -5,10 +5,18 @@ import {
 } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
-import { ArrowLeft, Folder, GripVertical, Plus, X } from "lucide-react-native";
+import {
+  ArrowLeft,
+  Folder,
+  GripVertical,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -36,6 +44,7 @@ interface DraggableRowProps {
   dragStartIndex: SharedValue<number>;
   pointerIndex: SharedValue<number>;
   onCommit: (movedId: string, fromIndex: number, toIndex: number) => void;
+  onDelete: (project: Project) => void;
 }
 
 /**
@@ -60,6 +69,7 @@ function DraggableRow({
   dragStartIndex,
   pointerIndex,
   onCommit,
+  onDelete,
 }: DraggableRowProps) {
   const translationY = useSharedValue(0);
 
@@ -138,6 +148,14 @@ function DraggableRow({
           >
             {project.name}
           </Text>
+          <Pressable
+            onPress={() => onDelete(project)}
+            hitSlop={8}
+            accessibilityLabel={`Delete ${project.name}`}
+            className="p-2 rounded active:bg-destructive/15"
+          >
+            <Trash2 color="#8a8f98" size={18} />
+          </Pressable>
         </View>
       </Animated.View>
     </GestureDetector>
@@ -214,6 +232,25 @@ export default function ManageProjects() {
     } finally {
       setCreating(false);
     }
+  }
+
+  function handleDelete(project: Project) {
+    Alert.alert(
+      `Delete "${project.name}"?`,
+      "This soft-deletes the project. Tasks stay in the database but no longer show under it.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            // projectsCollection.delete → onDelete handler fires
+            // api.delete(/projects/:id) which soft-deletes server-side.
+            projectsCollection.delete(project.id);
+          },
+        },
+      ],
+    );
   }
 
   function handleCommit(movedId: string, fromIndex: number, toIndex: number) {
@@ -355,6 +392,7 @@ export default function ManageProjects() {
                 dragStartIndex={dragStartIndex}
                 pointerIndex={pointerIndex}
                 onCommit={handleCommit}
+                onDelete={handleDelete}
               />
             ))}
           </View>
