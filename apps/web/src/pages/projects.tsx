@@ -2,10 +2,12 @@ import { getPositionBetween, type Project } from "@liaoran/shared";
 import {
   DragDropProvider,
   type DragEndEvent,
+  type DragOverEvent,
 } from "@dnd-kit/react";
+import { move } from "@dnd-kit/helpers";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Folder, GripVertical, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { SORTABLE_PLUGINS } from "@/components/projects/dnd";
@@ -14,6 +16,88 @@ import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
 
 const PROJECT_DND_GROUP = "projects-page";
+
+function sortByOrderNum(a: Project, b: Project): number {
+  const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
+  const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
+  if (ao !== bo) return ao - bo;
+  const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+  const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+  return aCreated - bCreated;
+}
+
+/**
+ * dnd-kit handlers for the project list — mirrors useTaskDragHandlers
+ * in filtered-task-list-view.tsx.
+ *
+ *  - `onDragOver` calls `move()` to re-derive the visible array as the
+ *    user drags; this makes the unmoved siblings visually shift, which
+ *    is the affordance that drag-to-reorder is actually working.
+ *  - `preview` holds that in-flight order; `effective = preview ?? initial`
+ *    is what we render, so the dragged row doesn't snap back when
+ *    released before the optimistic mutation lands in `initial`.
+ *  - `pendingRef` keeps the preview alive across that one-frame gap.
+ *    Once `initial` reflects the new orderNum we wrote, we clear it.
+ *  - Neighbors are read from `effective` so the new orderNum lands the
+ *    project where the user actually saw it, not where the un-moved
+ *    server list says it is.
+ */
+function useProjectDragHandlers(initial: Project[]) {
+  const updateProject = useUpdateProject();
+  const [preview, setPreview] = useState<Project[] | null>(null);
+  const pendingRef = useRef<{ projectId: string; orderNum: number } | null>(
+    null,
+  );
+  const effective = preview ?? initial;
+
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const p = initial.find((x) => x.id === pending.projectId);
+    if (p && p.orderNum === pending.orderNum) {
+      pendingRef.current = null;
+      setPreview(null);
+    }
+  }, [initial]);
+
+  function handleDragOver(event: DragOverEvent) {
+    const sd = event.operation.source?.data as
+      | { type?: string; project?: Project }
+      | undefined;
+    if (sd?.type !== "project" || !sd.project) return;
+    const next = move(effective, event) as Project[];
+    setPreview(next);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const sd = event.operation.source?.data as
+      | { type?: string; project?: Project }
+      | undefined;
+    const source = sd?.project;
+    if (event.canceled || !source) {
+      setPreview(null);
+      return;
+    }
+    const idx = effective.findIndex((p) => p.id === source.id);
+    if (idx === -1) {
+      setPreview(null);
+      return;
+    }
+    const before = effective[idx - 1];
+    const after = effective[idx + 1];
+    const beforeOrder = before?.orderNum ?? null;
+    const afterOrder = after?.orderNum ?? null;
+    const newOrderNum = getPositionBetween(beforeOrder, afterOrder);
+    if (newOrderNum === source.orderNum) {
+      setPreview(null);
+      return;
+    }
+    pendingRef.current = { projectId: source.id, orderNum: newOrderNum };
+    updateProject.mutate({ projectId: source.id, orderNum: newOrderNum });
+  }
+
+  return { effective, handleDragOver, handleDragEnd };
+}
 
 function ProjectRow({
   project,
@@ -35,30 +119,18 @@ function ProjectRow({
   return (
     <div
       ref={ref}
-      className={`group relative flex items-start gap-3 rounded-md border border-border bg-background px-4 py-3 transition hover:bg-accent/30 ${
-        isDragging ? "opacity-60" : ""
-      }`}
+      className={`group relative ${isDragging ? "opacity-60" : ""}`}
     >
-      {/* Drag handle in the left gutter; hover-revealed so the resting
-          row is uncluttered. */}
       <button
         type="button"
         aria-label="Drag to reorder"
-        className="absolute left-1 top-1/2 flex h-6 w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+        className="absolute left-1 top-1/2 z-10 flex h-6 w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
       >
         <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
       <Link
         to={`/projects/${project.id}`}
-        // Wrap the row body in a Link so click-anywhere navigates;
-        // drag is on the gutter handle only so a starting drag won't
-        // misfire as a click.
-        onClick={(e) => {
-          // useSortable suppresses synthetic clicks during drag, but
-          // double-check for the rare case it leaks through.
-          if (isDragging) e.preventDefault();
-        }}
-        className="flex flex-1 items-start gap-3 pl-3"
+        className="flex items-start gap-3 rounded-md border border-border bg-background px-4 py-3 pl-7 transition hover:bg-accent/30"
       >
         <Folder className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
@@ -80,39 +152,14 @@ function ProjectRow({
 export default function ProjectsPage() {
   const { t } = useI18n();
   const { data: projects = [], isLoading } = useProjects();
-  const updateProject = useUpdateProject();
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Sort by user-chosen orderNum (set via drag-and-drop below). null
-  // sorts last with createdAt as the tiebreaker — matches the cloud's
-  // server-side ordering and the mobile Manage projects screen.
-  const sortedProjects = useMemo(() => {
-    return [...projects].sort((a, b) => {
-      const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-      const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-      if (ao !== bo) return ao - bo;
-      const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return aCreated - bCreated;
-    });
-  }, [projects]);
+  const sortedProjects = useMemo(
+    () => [...projects].sort(sortByOrderNum),
+    [projects],
+  );
 
-  function handleDragEnd(event: DragEndEvent) {
-    const sourceData = event.operation.source?.data as
-      | { type?: string; project?: Project }
-      | undefined;
-    const project = sourceData?.project;
-    if (event.canceled || !project) return;
-    const targetIdx = (event.operation.target?.data as
-      | { sortable?: { index?: number } }
-      | undefined)?.sortable?.index;
-    if (typeof targetIdx !== "number") return;
-    const without = sortedProjects.filter((p) => p.id !== project.id);
-    const before = without[targetIdx - 1]?.orderNum ?? null;
-    const after = without[targetIdx]?.orderNum ?? null;
-    const newOrderNum = getPositionBetween(before, after);
-    updateProject.mutate({ projectId: project.id, orderNum: newOrderNum });
-  }
+  const dnd = useProjectDragHandlers(sortedProjects);
 
   return (
     <div className="flex h-full flex-col">
@@ -128,14 +175,17 @@ export default function ProjectsPage() {
           <div className="text-sm text-muted-foreground">
             {t("common.loading")}
           </div>
-        ) : sortedProjects.length === 0 ? (
+        ) : dnd.effective.length === 0 ? (
           <div className="rounded-md border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
             {t("projects.empty")}
           </div>
         ) : (
-          <DragDropProvider onDragEnd={handleDragEnd}>
+          <DragDropProvider
+            onDragOver={dnd.handleDragOver}
+            onDragEnd={dnd.handleDragEnd}
+          >
             <div className="flex flex-col gap-2">
-              {sortedProjects.map((project, index) => (
+              {dnd.effective.map((project, index) => (
                 <ProjectRow
                   key={project.id}
                   project={project}
