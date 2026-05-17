@@ -79,13 +79,28 @@ export default function Calendar() {
     const inRange: Task[] = [];
     for (const t of allTasks) {
       if (t.id === pendingId) continue;
-      if (!t.dueDate) continue;
       if (!matchesAllFilters(t, filters)) continue;
-      const due = t.dueDate.getTime();
-      if (due < todayMs) {
-        overdue.push(t);
-      } else if (due < windowEnd) {
-        inRange.push(t);
+      // Someday tasks have no dueDate by design — reviewAt is the
+      // "look at this again" date that plays the same role for the
+      // calendar. Mirror it onto dueDate on a rendered instance so the
+      // existing TaskRow / overdue split logic works unchanged; the
+      // underlying row stays status=someday with reviewAt set.
+      // Matches apps/web/src/pages/calendar.tsx's buildAgenda branch.
+      let slotMs: number;
+      let instance: Task;
+      if (t.status === "someday") {
+        if (!t.reviewAt) continue;
+        slotMs = t.reviewAt.getTime();
+        instance = { ...t, dueDate: t.reviewAt };
+      } else {
+        if (!t.dueDate) continue;
+        slotMs = t.dueDate.getTime();
+        instance = t;
+      }
+      if (slotMs < todayMs) {
+        overdue.push(instance);
+      } else if (slotMs < windowEnd) {
+        inRange.push(instance);
       }
     }
 
