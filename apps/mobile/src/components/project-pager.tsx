@@ -1,9 +1,11 @@
+import { useFocusEffect } from "expo-router";
 import {
   type ReactNode,
   useCallback,
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { Text, View } from "react-native";
 import PagerView, {
@@ -101,47 +103,57 @@ export function ProjectPager({
   // below so it doesn't race the user's in-flight gesture by calling
   // setPage with a target the pager is already heading to.
   const internalChange = useRef(false);
-  // Records the paged index we just programmatically jumped to via
-  // setPageWithoutAnimation (the sentinel→real wrap). The pager fires
-  // a synthetic onPageSelected for that jump on some platforms; we
-  // swallow it so it doesn't re-enter the wrap logic.
-  const swallowTarget = useRef<number | null>(null);
+  // Only the focused tab's pager drives setPage. Tabs are kept mounted
+  // by React Navigation, so without this guard every tab's pager
+  // would re-render on a global project change and call setPage on
+  // its hidden native pager — those background animations fire their
+  // own onPageSelected events with stale closures, which is the
+  // source of the runaway oscillation under rapid input + tab swaps.
+  // (We can't use `useIsFocused` directly: @react-navigation/native
+  // isn't a direct dep of apps/mobile, so it resolves to a different
+  // React copy in pnpm and the context lookup errors out. expo-router
+  // re-exports useFocusEffect, which is bundled with the app's React.)
+  const [isFocused, setIsFocused] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, []),
+  );
 
   // Keep the pager in sync when the project changes from outside the
   // pager (filter sheet, external links). Skips when targetPagedIdx
-  // is null so transient "id not in cycle" states from network sync
-  // don't yank the pager to a fallback page.
+  // is null so transient "id not in cycle" states don't yank the
+  // pager to a fallback page.
   useEffect(() => {
+    if (!isFocused) return;
     if (internalChange.current) {
       internalChange.current = false;
       return;
     }
     if (targetPagedIdx === null) return;
     pagerRef.current?.setPage(targetPagedIdx);
-  }, [targetPagedIdx]);
+  }, [targetPagedIdx, isFocused]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;
 
-    if (swallowTarget.current === pagedIdx) {
-      swallowTarget.current = null;
+    // Sentinel page → wrap to the matching real page WITHOUT touching
+    // the store. The setPageWithoutAnimation call fires its own
+    // onPageSelected for the real page, and that event is what
+    // updates the store. This avoids the double-fire that was racing
+    // under rapid input — we no longer track / swallow a target.
+    if (realN > 1 && (pagedIdx === 0 || pagedIdx === realN + 1)) {
+      const realIdx = realIdxFromPaged(pagedIdx);
+      pagerRef.current?.setPageWithoutAnimation(pagedIdxFromReal(realIdx));
       return;
     }
-    swallowTarget.current = null;
 
     const realIdx = realIdxFromPaged(pagedIdx);
     const next = realCycle[realIdx];
     if (next !== currentProject) {
       internalChange.current = true;
       onSelectProject(next);
-    }
-
-    // Snap from sentinel to matching real page. Both pages render the
-    // same content, so the instant jump is invisible to the user.
-    if (realN > 1 && (pagedIdx === 0 || pagedIdx === realN + 1)) {
-      const target = pagedIdxFromReal(realIdx);
-      swallowTarget.current = target;
-      pagerRef.current?.setPageWithoutAnimation(target);
     }
   };
 
