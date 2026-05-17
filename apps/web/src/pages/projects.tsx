@@ -8,7 +8,7 @@ import { move } from "@dnd-kit/helpers";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Folder, GripVertical, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { useNavigate } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import { SORTABLE_PLUGINS } from "@/components/projects/dnd";
 import { Button } from "@/components/ui/button";
@@ -106,6 +106,7 @@ function ProjectRow({
   project: Project;
   index: number;
 }) {
+  const navigate = useNavigate();
   const { ref, isDragging } = useSortable({
     id: project.id,
     index,
@@ -116,35 +117,48 @@ function ProjectRow({
     plugins: SORTABLE_PLUGINS,
   });
 
+  // Row shape mirrors SortableTaskItem / KanbanCard: a div with
+  // ref={ref} + role="button" + onClick that navigates programmatically.
+  // No <Link> — anchors capture pointer events for native drag-image
+  // before dnd-kit's PointerSensor can activate, which is why the
+  // earlier "wrap in <Link>" attempt couldn't drag at all.
   return (
     <div
       ref={ref}
-      className={`group relative ${isDragging ? "opacity-60" : ""}`}
+      role="button"
+      tabIndex={0}
+      onClick={() => navigate(`/projects/${project.id}`)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate(`/projects/${project.id}`);
+        }
+      }}
+      className={`group relative flex cursor-pointer items-start gap-3 rounded-md border border-border bg-background px-4 py-3 pl-7 transition hover:bg-accent/30 ${
+        isDragging ? "opacity-60" : ""
+      }`}
     >
       <button
         type="button"
         aria-label="Drag to reorder"
+        // stopPropagation so clicking the handle doesn't navigate.
+        onClick={(e) => e.stopPropagation()}
         className="absolute left-1 top-1/2 z-10 flex h-6 w-4 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
       >
         <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
       </button>
-      <Link
-        to={`/projects/${project.id}`}
-        className="flex items-start gap-3 rounded-md border border-border bg-background px-4 py-3 pl-7 transition hover:bg-accent/30"
-      >
-        <Folder className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium">{project.name}</div>
-          {project.description && (
-            <div className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
-              {project.description}
-            </div>
-          )}
-        </div>
-        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-          {project.status}
-        </span>
-      </Link>
+      <Folder className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium">{project.name}</div>
+        {project.description && (
+          <div className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
+            {project.description}
+          </div>
+        )}
+      </div>
+      <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+        {project.status}
+      </span>
     </div>
   );
 }
