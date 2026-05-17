@@ -281,16 +281,29 @@ export default function FilterRoute() {
             <Text className="text-muted-foreground text-xs uppercase tracking-wide">
               Search
             </Text>
-            <View className="flex-row items-center bg-secondary rounded-md px-3 py-2">
+            <View className="flex-row items-center bg-secondary rounded-md px-3 py-2.5">
               <Search color="#8a8f98" size={16} />
               <TextInput
                 value={draft.search}
                 onChangeText={(s) => setDraft((d) => ({ ...d, search: s }))}
                 placeholder="Title or description"
                 placeholderTextColor="#8a8f98"
-                className="flex-1 text-foreground text-base ml-2"
+                className="flex-1 text-foreground ml-2"
                 returnKeyType="done"
                 onSubmitEditing={() => router.back()}
+                // RN's TextInput has font-derived padding on both
+                // platforms; explicit fontSize+lineHeight + zeroed
+                // padding/margin gives the bounding box a single,
+                // predictable 20pt vertical extent. items-center on
+                // the row then aligns it precisely with the 16pt icon.
+                style={{
+                  fontSize: 16,
+                  lineHeight: 20,
+                  padding: 0,
+                  margin: 0,
+                  textAlignVertical: "center",
+                  includeFontPadding: false,
+                }}
               />
               {draft.search.length > 0 && (
                 <Pressable
