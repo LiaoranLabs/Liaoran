@@ -1,7 +1,7 @@
 import type { Task } from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
 import { router } from "expo-router";
-import { Check, Circle, Trash2 } from "lucide-react-native";
+import { Check, Trash2 } from "lucide-react-native";
 import { useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
@@ -9,7 +9,6 @@ import { RectButton, Swipeable } from "react-native-gesture-handler";
 interface TaskRowProps {
   task: Task;
   onPress?: () => void;
-  onToggleComplete?: () => void;
   /** Swipe-left (right-action) handler — typically delete. */
   onSwipeDelete?: () => void;
   /** Swipe-right (left-action) handler — typically mark done. */
@@ -81,7 +80,6 @@ function RightAction() {
 export function TaskRow({
   task,
   onPress,
-  onToggleComplete,
   onSwipeDelete,
   onSwipeComplete,
 }: TaskRowProps) {
@@ -117,16 +115,6 @@ export function TaskRow({
         onPress={handleRowPress}
         className="flex-row items-start px-4 py-3 bg-background active:bg-muted/20"
       >
-        <Pressable
-          onPress={onToggleComplete}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Toggle complete"
-          className="pt-0.5 pr-3"
-        >
-          <Circle color="#8a8f98" size={20} />
-        </Pressable>
-
         <View className="flex-1">
           <Text className="text-foreground text-base" numberOfLines={1}>
             {task.title}

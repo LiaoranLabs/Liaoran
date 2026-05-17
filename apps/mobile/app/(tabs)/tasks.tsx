@@ -99,11 +99,6 @@ export default function Tasks() {
         renderItem={({ item }) => (
           <TaskRow
             task={item}
-            onToggleComplete={() => {
-              tasksCollection.update(item.id, (draft) => {
-                draft.status = "done";
-              });
-            }}
             onSwipeComplete={() => {
               tasksCollection.update(item.id, (draft) => {
                 draft.status = "done";
