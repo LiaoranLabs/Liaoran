@@ -31,6 +31,7 @@ import {
   PRIORITY_OPTIONS,
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
+import { useStableArray } from "../src/lib/use-stable-array";
 import { useFilters } from "../src/stores/filter-store";
 
 // Ordered roughly by GTD workflow so users scan left-to-right from
@@ -100,12 +101,14 @@ export default function FilterRoute() {
     setMode("main");
   }, [tabKey]);
 
-  const { data: projects } = useLiveQuery((q) =>
+  const { data: rawProjects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
-  const { data: allTasks } = useLiveQuery((q) =>
+  const { data: rawTasks } = useLiveQuery((q) =>
     q.from({ task: tasksCollection }),
   );
+  const projects = useStableArray(rawProjects);
+  const allTasks = useStableArray(rawTasks);
 
   // Per-status counts across the whole task collection. Filter route
   // counts globally (no tab-scoping) — gives a "where the volume is"

@@ -27,6 +27,7 @@ import { projectsCollection } from "../src/collections/projects";
 import { tasksCollection } from "../src/collections/tasks";
 import { Chip } from "../src/components/chip";
 import { PRIORITY_OPTIONS } from "../src/lib/task-filters";
+import { useStableArray } from "../src/lib/use-stable-array";
 
 function parseDueDate(value: string | string[] | undefined): Date | null {
   if (typeof value !== "string") return null;
@@ -88,9 +89,10 @@ export default function CaptureRoute() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
-  const { data: projects } = useLiveQuery((q) =>
+  const { data: rawProjects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  const projects = useStableArray(rawProjects);
 
   const projectName = useMemo(() => {
     if (projectId == null) return "Inbox";

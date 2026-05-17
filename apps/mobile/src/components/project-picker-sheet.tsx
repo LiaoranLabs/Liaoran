@@ -3,6 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { Check, Folder, Inbox, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { projectsCollection } from "../collections/projects";
+import { useStableArray } from "../lib/use-stable-array";
 import { BottomSheet } from "./bottom-sheet";
 
 interface ProjectPickerSheetProps {
@@ -18,9 +19,10 @@ export function ProjectPickerSheet({
   onSelect,
   onClose,
 }: ProjectPickerSheetProps) {
-  const { data: projects } = useLiveQuery((q) =>
+  const { data: rawProjects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  const projects = useStableArray(rawProjects);
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>

@@ -22,6 +22,7 @@ import { DatePickerRow } from "../../src/components/date-picker-row";
 import { LabelPickerSheet } from "../../src/components/label-picker-sheet";
 import { ProjectPickerSheet } from "../../src/components/project-picker-sheet";
 import { StatusPillRow } from "../../src/components/status-pill-row";
+import { useStableArray } from "../../src/lib/use-stable-array";
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,17 +32,19 @@ export default function TaskDetail() {
   );
   const task = matches?.[0];
 
-  const { data: projects } = useLiveQuery((q) =>
+  const { data: rawProjects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  const projects = useStableArray(rawProjects);
   const projectName = useMemo(() => {
     if (!task?.projectId) return null;
     return projects?.find((p) => p.id === task.projectId)?.name ?? "…";
   }, [projects, task?.projectId]);
 
-  const { data: allLabels } = useLiveQuery((q) =>
+  const { data: rawLabels } = useLiveQuery((q) =>
     q.from({ label: labelsCollection }),
   );
+  const allLabels = useStableArray(rawLabels);
 
   const [projectSheetOpen, setProjectSheetOpen] = useState(false);
   const [labelSheetOpen, setLabelSheetOpen] = useState(false);
