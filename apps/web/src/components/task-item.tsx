@@ -21,6 +21,7 @@ import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
 import { buildMarkDonePatch } from "@/lib/recurring-task";
+import { dueDateTone, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { cn } from "@/lib/utils";
@@ -103,30 +104,6 @@ function parseJsonArray(value: unknown): string[] {
   } catch {
     return [];
   }
-}
-
-function formatDueDate(value: Task["dueDate"]): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
-
-function dueDateTone(value: Task["dueDate"]): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const diffMs = d.getTime() - startOfToday.getTime();
-  const diffDays = diffMs / 86_400_000;
-  if (diffDays < 0) return "text-red-400";
-  if (diffDays < 1) return "text-amber-400";
-  if (diffDays < 7) return "text-foreground";
-  return "text-muted-foreground";
 }
 
 /**

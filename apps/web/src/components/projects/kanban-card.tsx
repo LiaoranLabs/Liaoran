@@ -4,6 +4,7 @@ import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
+import { dueDateChipClasses, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { useUiStore } from "@/stores/ui";
 import { SORTABLE_PLUGINS } from "./dnd";
@@ -30,19 +31,6 @@ const STATUS_DOT: Partial<Record<TaskStatus, string>> = {
   done: "bg-emerald-500",
   archived: "bg-zinc-700",
 };
-
-function isOverdue(due: Date | null | undefined): boolean {
-  if (!due) return false;
-  const d = due instanceof Date ? due : new Date(due);
-  return d.getTime() < Date.now();
-}
-
-function formatShortDate(value: Task["dueDate"]): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
 
 export function KanbanCard({
   task,
@@ -71,10 +59,12 @@ export function KanbanCard({
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
   const due = task.dueDate ?? null;
-  // Closed tasks aren't "late" — finished/archived rows skip the red
-  // overdue pill even if the due date is in the past.
+  // Closed tasks aren't "late" — finished/archived rows skip the
+  // tiered tone (red/amber/etc.) and read as muted.
   const closed = task.status === "done" || task.status === "archived";
-  const overdue = !closed && isOverdue(due);
+  const dueChipClasses = closed
+    ? "bg-muted text-muted-foreground"
+    : dueDateChipClasses(due);
   const recurrence = task.recurrence;
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
@@ -131,14 +121,10 @@ export function KanbanCard({
           ))}
           {due && (
             <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
-                overdue
-                  ? "bg-red-500/10 text-red-400"
-                  : "bg-muted text-muted-foreground"
-              }`}
+              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${dueChipClasses}`}
             >
               <Calendar className="h-3 w-3" />
-              {formatShortDate(due)}
+              {formatDueDate(due)}
             </span>
           )}
           {recurrence && (
