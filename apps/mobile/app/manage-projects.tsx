@@ -1,44 +1,197 @@
-import { getPositionBetween, sortProjectsByOrder } from "@liaoran/shared";
+import {
+  getPositionBetween,
+  sortProjectsByOrder,
+  type Project,
+} from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
-import { ArrowLeft, ChevronDown, ChevronUp, Folder } from "lucide-react-native";
-import { useMemo } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { ArrowLeft, Folder, GripVertical } from "lucide-react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../src/collections/projects";
 
+const ROW_H = 56;
+
+interface DraggableRowProps {
+  project: Project;
+  index: number;
+  draggingId: SharedValue<string | null>;
+  dragStartIndex: SharedValue<number>;
+  pointerIndex: SharedValue<number>;
+  onCommit: (movedId: string, fromIndex: number, toIndex: number) => void;
+}
+
 /**
- * Reorder screen for projects. Each row has up/down chevrons that
- * compute a fresh orderNum via getPositionBetween and write it through
- * the projects collection (which PATCHes the backend and broadcasts
- * the change to other clients via the WS bridge).
+ * One row in the reorderable list.
  *
- * Web has drag-to-reorder in the sidebar; mobile lives here under
- * Settings → Manage projects until we ship a draggable list component.
+ * The row's vertical position is the sum of two pieces:
+ *   1. `visualIndex * ROW_H` — slot the row occupies in the preview
+ *      order. For the dragged row, this stays at its original slot;
+ *      for siblings, it's the slot they slide into as the dragged row
+ *      passes over them.
+ *   2. `translationY.value` — only non-zero on the dragged row; tracks
+ *      the finger after the long-press activates the pan.
+ *
+ * pointerIndex (a shared value driven by the dragged row's pan) tells
+ * each non-dragging row whether it should slide up, down, or stay put
+ * based on whether the pointer is currently above/below its own slot.
+ */
+function DraggableRow({
+  project,
+  index,
+  draggingId,
+  dragStartIndex,
+  pointerIndex,
+  onCommit,
+}: DraggableRowProps) {
+  const translationY = useSharedValue(0);
+
+  const pan = Gesture.Pan()
+    .activateAfterLongPress(200)
+    .onStart(() => {
+      draggingId.value = project.id;
+      dragStartIndex.value = index;
+      pointerIndex.value = index;
+    })
+    .onUpdate((e) => {
+      translationY.value = e.translationY;
+      pointerIndex.value = Math.max(
+        0,
+        index + Math.round(e.translationY / ROW_H),
+      );
+    })
+    .onEnd(() => {
+      const from = dragStartIndex.value;
+      const to = pointerIndex.value;
+      translationY.value = withSpring(0);
+      draggingId.value = null;
+      dragStartIndex.value = -1;
+      pointerIndex.value = -1;
+      if (from !== to) scheduleOnRN(onCommit, project.id, from, to);
+    });
+
+  const style = useAnimatedStyle(() => {
+    const isDragging = draggingId.value === project.id;
+    // Sibling rows slide into the slot the dragged row vacates as
+    // the finger crosses over them. Two cases:
+    //   - dragged moved DOWN past us → we shift up by one slot.
+    //   - dragged moved UP past us → we shift down by one slot.
+    let slotShift = 0;
+    if (draggingId.value && !isDragging) {
+      const source = dragStartIndex.value;
+      const pointer = pointerIndex.value;
+      if (source < pointer && index > source && index <= pointer)
+        slotShift = -ROW_H;
+      else if (source > pointer && index < source && index >= pointer)
+        slotShift = ROW_H;
+    }
+    return {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: index * ROW_H,
+      zIndex: isDragging ? 10 : 0,
+      transform: [
+        { translateY: isDragging ? translationY.value : slotShift },
+        { scale: isDragging ? 1.02 : 1 },
+      ],
+      opacity: isDragging ? 0.95 : 1,
+      shadowOpacity: isDragging ? 0.2 : 0,
+      shadowRadius: isDragging ? 8 : 0,
+      shadowOffset: { width: 0, height: isDragging ? 4 : 0 },
+      elevation: isDragging ? 6 : 0,
+    };
+  });
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        style={[
+          { height: ROW_H, backgroundColor: "#0f1011" },
+          style,
+        ]}
+        className="border-b border-border"
+      >
+        <View className="flex-row items-center px-4 h-full">
+          <GripVertical color="#8a8f98" size={18} />
+          <Folder color="#8a8f98" size={18} style={{ marginLeft: 12 }} />
+          <Text
+            className="text-foreground text-base ml-3 flex-1"
+            numberOfLines={1}
+          >
+            {project.name}
+          </Text>
+        </View>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+/**
+ * Reorder screen for projects. Long-press a row to pick it up, drag
+ * to a new position (siblings slide out of the way), release to
+ * commit. The new orderNum is computed via getPositionBetween of the
+ * neighbors at the drop slot and written through projectsCollection
+ * — which PATCHes the cloud and broadcasts to other clients.
+ *
+ * Web has drag-to-reorder on /projects; mobile lives here under
+ * Settings → Manage projects.
  */
 export default function ManageProjects() {
-  const { data: projects = [] } = useLiveQuery((q) =>
+  const { data: liveProjects = [] } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  const sorted = useMemo(
+    () => sortProjectsByOrder(liveProjects),
+    [liveProjects],
+  );
 
-  const sorted = useMemo(() => sortProjectsByOrder(projects), [projects]);
+  // Local preview so the visible order can lead the store during the
+  // brief window between drop and the live query reflecting the
+  // optimistic update. Cleared once `sorted` matches what we wrote.
+  const [previewOrder, setPreviewOrder] = useState<Project[] | null>(null);
+  const pendingRef = useRef<{ projectId: string; orderNum: number } | null>(
+    null,
+  );
+  const effective = previewOrder ?? sorted;
 
-  function move(index: number, direction: -1 | 1) {
-    const moved = sorted[index];
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const p = sorted.find((x) => x.id === pending.projectId);
+    if (!p || p.orderNum === pending.orderNum) {
+      pendingRef.current = null;
+      setPreviewOrder(null);
+    }
+  }, [sorted]);
+
+  const draggingId = useSharedValue<string | null>(null);
+  const dragStartIndex = useSharedValue(-1);
+  const pointerIndex = useSharedValue(-1);
+
+  function handleCommit(movedId: string, fromIndex: number, toIndex: number) {
+    const clamped = Math.max(0, Math.min(effective.length - 1, toIndex));
+    if (clamped === fromIndex) return;
+    const next = effective.slice();
+    const [moved] = next.splice(fromIndex, 1);
     if (!moved) return;
-    const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= sorted.length) return;
-    // New neighbors after the move: bracket the swap target so the
-    // dropped project lands either just above or just below it.
-    const above =
-      direction === -1 ? sorted[targetIndex - 1] : sorted[targetIndex];
-    const below =
-      direction === -1 ? sorted[targetIndex] : sorted[targetIndex + 1];
-    const newOrderNum = getPositionBetween(
-      above?.orderNum ?? null,
-      below?.orderNum ?? null,
-    );
-    projectsCollection.update(moved.id, (draft) => {
+    next.splice(clamped, 0, moved);
+    const before = next[clamped - 1]?.orderNum ?? null;
+    const after = next[clamped + 1]?.orderNum ?? null;
+    const newOrderNum = getPositionBetween(before, after);
+    if (newOrderNum === moved.orderNum) return;
+    setPreviewOrder(next);
+    pendingRef.current = { projectId: movedId, orderNum: newOrderNum };
+    projectsCollection.update(movedId, (draft) => {
       draft.orderNum = newOrderNum;
     });
   }
@@ -60,60 +213,36 @@ export default function ManageProjects() {
       </View>
 
       <Text className="text-muted-foreground text-xs px-4 pt-3 pb-1">
-        Tap the arrows to reorder. The order applies everywhere a project
-        list appears (Tasks pager, sidebar, pickers).
+        Long-press a project then drag to reorder. The order applies
+        everywhere a project list appears.
       </Text>
 
-      <FlatList
-        data={sorted}
-        keyExtractor={(p) => p.id}
-        renderItem={({ item, index }) => {
-          const upDisabled = index === 0;
-          const downDisabled = index === sorted.length - 1;
-          return (
-            <View className="flex-row items-center px-4 py-3 border-b border-border">
-              <Folder color="#8a8f98" size={18} />
-              <Text
-                className="text-foreground text-base ml-3 flex-1"
-                numberOfLines={1}
-              >
-                {item.name}
-              </Text>
-              <Pressable
-                onPress={() => move(index, -1)}
-                disabled={upDisabled}
-                hitSlop={6}
-                accessibilityLabel={`Move ${item.name} up`}
-                className="p-2 active:bg-muted/20 rounded"
-              >
-                <ChevronUp
-                  color={upDisabled ? "#3a3d44" : "#8a8f98"}
-                  size={20}
-                />
-              </Pressable>
-              <Pressable
-                onPress={() => move(index, 1)}
-                disabled={downDisabled}
-                hitSlop={6}
-                accessibilityLabel={`Move ${item.name} down`}
-                className="p-2 active:bg-muted/20 rounded"
-              >
-                <ChevronDown
-                  color={downDisabled ? "#3a3d44" : "#8a8f98"}
-                  size={20}
-                />
-              </Pressable>
-            </View>
-          );
-        }}
-        ListEmptyComponent={
+      <ScrollView className="flex-1">
+        {effective.length === 0 ? (
           <View className="px-4 pt-6">
             <Text className="text-muted-foreground text-sm">
               No projects yet.
             </Text>
           </View>
-        }
-      />
+        ) : (
+          // Absolute-positioning each row keeps the layout stable
+          // during drag — the dragged row floats above the others
+          // via its own translateY without disturbing their flow.
+          <View style={{ height: effective.length * ROW_H }}>
+            {effective.map((project, i) => (
+              <DraggableRow
+                key={project.id}
+                project={project}
+                index={i}
+                draggingId={draggingId}
+                dragStartIndex={dragStartIndex}
+                pointerIndex={pointerIndex}
+                onCommit={handleCommit}
+              />
+            ))}
+          </View>
+        )}
+      </ScrollView>
     </SafeAreaView>
   );
 }
