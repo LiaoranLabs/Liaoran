@@ -23,6 +23,7 @@ import {
   type DaySection,
 } from "../../src/lib/agenda";
 import { matchesAllFilters } from "../../src/lib/task-filters";
+import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -48,6 +49,7 @@ export default function Calendar() {
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
+  const pullProps = usePullToFilter(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -128,6 +130,7 @@ export default function Calendar() {
           sections={sections}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled
+          {...pullProps}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

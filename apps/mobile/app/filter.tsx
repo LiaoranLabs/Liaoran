@@ -1,21 +1,17 @@
+import type { TaskStatus } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   Check,
   ChevronRight,
-  Clock,
   Folder,
   Globe,
   Inbox,
-  Layers,
-  Moon,
   Search,
   X,
-  Zap,
-  type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -28,26 +24,28 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../src/collections/projects";
+import { tasksCollection } from "../src/collections/tasks";
 import { Chip } from "../src/components/chip";
 import {
   DEFAULT_TASK_FILTERS,
   PRIORITY_OPTIONS,
-  STATUS_PRESETS,
-  findStatusPreset,
-  sameStatuses,
   type ProjectFilterValue,
-  type TaskFilters,
 } from "../src/lib/task-filters";
-import { getFilters, setFilters } from "../src/stores/filter-store";
+import { useFilters } from "../src/stores/filter-store";
 
-const STATUS_PRESET_ICONS: Record<string, LucideIcon> = {
-  "all-open": Layers,
-  inbox: Inbox,
-  actionable: Zap,
-  waiting: Clock,
-  someday: Moon,
-  done: Check,
-};
+// Ordered roughly by GTD workflow so users scan left-to-right from
+// "to triage" through "in progress" to "done / archived".
+const INDIVIDUAL_STATUSES: { value: TaskStatus; label: string }[] = [
+  { value: "inbox", label: "Inbox" },
+  { value: "next", label: "Next" },
+  { value: "in_progress", label: "In progress" },
+  { value: "waiting", label: "Waiting" },
+  { value: "blocked", label: "Blocked" },
+  { value: "someday", label: "Someday" },
+  { value: "reference", label: "Reference" },
+  { value: "done", label: "Done" },
+  { value: "archived", label: "Archived" },
+];
 
 function toggle<T>(arr: T[], v: T): T[] {
   return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
@@ -91,21 +89,34 @@ export default function FilterRoute() {
   // still finds a valid filter slice.
   const tabKey = typeof params.tab === "string" ? params.tab : "tasks";
 
-  // Seed draft from the store the moment the route mounts; never
-  // re-pull mid-edit. Apply writes back to the store, then closes.
-  const [draft, setDraft] = useState<TaskFilters>(() => getFilters(tabKey));
+  // Live filter: every change writes straight to the store so the
+  // calling tab updates as the user edits. No Apply needed.
+  const [draft, setDraft] = useFilters(tabKey);
   const [mode, setMode] = useState<"main" | "project">("main");
 
-  // If the route is opened a second time for a different tab while
-  // mounted (very edge-case), re-seed.
+  // Reset to "main" view when the route is opened for a different tab
+  // while mounted (very edge-case).
   useEffect(() => {
-    setDraft(getFilters(tabKey));
     setMode("main");
   }, [tabKey]);
 
   const { data: projects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  const { data: allTasks } = useLiveQuery((q) =>
+    q.from({ task: tasksCollection }),
+  );
+
+  // Per-status counts across the whole task collection. Filter route
+  // counts globally (no tab-scoping) — gives a "where the volume is"
+  // signal that's useful even when the caller is a date-filtered tab.
+  const statusCounts = useMemo(() => {
+    const counts: Partial<Record<TaskStatus, number>> = {};
+    for (const t of allTasks ?? []) {
+      counts[t.status] = (counts[t.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [allTasks]);
 
   const projectName =
     draft.project === undefined
@@ -116,11 +127,6 @@ export default function FilterRoute() {
 
   function clear() {
     setDraft(DEFAULT_TASK_FILTERS);
-  }
-
-  function apply() {
-    setFilters(tabKey, draft);
-    router.back();
   }
 
   if (mode === "project") {
@@ -214,21 +220,24 @@ export default function FilterRoute() {
               Status
             </Text>
             <View className="flex-row flex-wrap gap-2">
-              {STATUS_PRESETS.map((p) => (
+              {INDIVIDUAL_STATUSES.map((s) => (
                 <Chip
-                  key={p.id}
-                  label={p.label}
-                  icon={STATUS_PRESET_ICONS[p.id]}
-                  active={sameStatuses(p.statuses, draft.statuses)}
+                  key={s.value}
+                  label={s.label}
+                  count={statusCounts[s.value] ?? 0}
+                  active={draft.statuses.includes(s.value)}
                   onPress={() =>
-                    setDraft((d) => ({ ...d, statuses: p.statuses }))
+                    setDraft((d) => ({
+                      ...d,
+                      statuses: toggle(d.statuses, s.value),
+                    }))
                   }
                 />
               ))}
             </View>
-            {findStatusPreset(draft.statuses) === undefined && (
+            {draft.statuses.length === 0 && (
               <Text className="text-muted-foreground text-xs">
-                Custom selection: {draft.statuses.join(", ")}
+                None selected = no status filter (matches every task).
               </Text>
             )}
           </View>
@@ -280,8 +289,8 @@ export default function FilterRoute() {
                 placeholder="Title or description"
                 placeholderTextColor="#8a8f98"
                 className="flex-1 text-foreground text-base ml-2"
-                returnKeyType="search"
-                onSubmitEditing={apply}
+                returnKeyType="done"
+                onSubmitEditing={() => router.back()}
               />
               {draft.search.length > 0 && (
                 <Pressable
@@ -295,21 +304,13 @@ export default function FilterRoute() {
           </View>
         </ScrollView>
 
-        <View className="flex-row items-center gap-3 px-4 py-3 border-t border-border">
+        <View className="flex-row items-center justify-center px-4 py-3 border-t border-border">
           <Pressable
             onPress={clear}
-            className="flex-1 items-center justify-center bg-secondary rounded-md py-3"
+            className="items-center justify-center rounded-md px-6 py-2 active:bg-muted/20"
           >
-            <Text className="text-secondary-foreground text-base font-medium">
-              Clear
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={apply}
-            className="flex-1 items-center justify-center bg-primary rounded-md py-3"
-          >
-            <Text className="text-primary-foreground text-base font-medium">
-              Apply
+            <Text className="text-muted-foreground text-base font-medium">
+              Reset to default
             </Text>
           </Pressable>
         </View>

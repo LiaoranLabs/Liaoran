@@ -18,6 +18,7 @@ import {
   isDefaultFilters,
   matchesAllFilters,
 } from "../../src/lib/task-filters";
+import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -26,6 +27,7 @@ const FILTER_KEY = "tasks";
 export default function Tasks() {
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
+  const pullProps = usePullToFilter(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -67,6 +69,7 @@ export default function Tasks() {
         className="flex-1"
         data={tasks ?? []}
         keyExtractor={(t) => t.id}
+        {...pullProps}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

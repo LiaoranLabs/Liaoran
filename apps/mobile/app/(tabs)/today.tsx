@@ -18,6 +18,7 @@ import {
   isDefaultFilters,
   matchesAllFilters,
 } from "../../src/lib/task-filters";
+import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -32,6 +33,7 @@ function endOfToday(): Date {
 export default function Today() {
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
+  const pullProps = usePullToFilter(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -77,6 +79,7 @@ export default function Today() {
         className="flex-1"
         data={tasks ?? []}
         keyExtractor={(t) => t.id}
+        {...pullProps}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

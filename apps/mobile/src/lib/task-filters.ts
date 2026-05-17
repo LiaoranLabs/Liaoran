@@ -13,8 +13,22 @@ export interface TaskFilters {
   search: string;
 }
 
+// Mirrors web's DEFAULT_OPEN_STATUSES (apps/web/src/hooks/use-task-filters.ts).
+// Default filter explicitly lists the "open" statuses; an empty array
+// means "no status filter at all" (matches everything including Done
+// and Archived). Same semantics on both platforms.
+export const DEFAULT_OPEN_STATUSES: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+];
+
 export const DEFAULT_TASK_FILTERS: TaskFilters = {
-  statuses: [],
+  statuses: DEFAULT_OPEN_STATUSES,
   project: undefined,
   priorities: [],
   search: "",
@@ -22,8 +36,6 @@ export const DEFAULT_TASK_FILTERS: TaskFilters = {
 
 // GTD-flavored preset combinations. Each preset replaces the current
 // status selection wholesale — one tap, no per-status fiddling.
-// "All open" is the empty array, matching matchesStatus()'s convention
-// (empty = exclude Done & Archived).
 export interface StatusPreset {
   id: string;
   label: string;
@@ -31,7 +43,7 @@ export interface StatusPreset {
 }
 
 export const STATUS_PRESETS: StatusPreset[] = [
-  { id: "all-open", label: "All open", statuses: [] },
+  { id: "all-open", label: "All open", statuses: DEFAULT_OPEN_STATUSES },
   { id: "inbox", label: "Inbox", statuses: ["inbox"] },
   { id: "actionable", label: "Actionable", statuses: ["next", "in_progress"] },
   { id: "waiting", label: "Waiting", statuses: ["waiting", "blocked"] },
@@ -65,11 +77,9 @@ export function findStatusPreset(
 }
 
 export function matchesStatus(task: Task, statuses: TaskStatus[]): boolean {
-  // Empty = "all open" — exclude completed/archived to keep the default
-  // view signal-rich. Users opt into Done/Archived by selecting them.
-  if (statuses.length === 0) {
-    return task.status !== "done" && task.status !== "archived";
-  }
+  // Empty array = no status filter at all (matches every task,
+  // including Done/Archived). Matches web's applyFilters convention.
+  if (statuses.length === 0) return true;
   return statuses.includes(task.status);
 }
 
@@ -109,7 +119,7 @@ export function matchesAllFilters(task: Task, f: TaskFilters): boolean {
 
 export function isDefaultFilters(f: TaskFilters): boolean {
   return (
-    f.statuses.length === 0 &&
+    sameStatuses(f.statuses, DEFAULT_OPEN_STATUSES) &&
     f.project === undefined &&
     f.priorities.length === 0 &&
     f.search.length === 0
@@ -121,11 +131,15 @@ export function summarizeFilters(
   projects: { id: string; name: string }[] | undefined,
 ): string {
   const parts: string[] = [];
-  const preset = findStatusPreset(f.statuses);
-  if (preset) {
-    parts.push(`Status: ${preset.label}`);
+  if (f.statuses.length === 0) {
+    parts.push("Status: All");
   } else {
-    parts.push(`Status: ${f.statuses.join(", ")}`);
+    const preset = findStatusPreset(f.statuses);
+    if (preset) {
+      parts.push(`Status: ${preset.label}`);
+    } else {
+      parts.push(`Status: ${f.statuses.join(", ")}`);
+    }
   }
   if (f.project === undefined) {
     parts.push("Project: All");

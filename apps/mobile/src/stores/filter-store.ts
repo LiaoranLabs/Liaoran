@@ -27,18 +27,24 @@ export function getFilters(key: string): TaskFilters {
   return state.get(key) ?? DEFAULT_TASK_FILTERS;
 }
 
-export function setFilters(key: string, next: TaskFilters): void {
-  state.set(key, next);
+type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
+
+export function setFilters(key: string, next: FiltersUpdater): void {
+  const resolved =
+    typeof next === "function" ? next(getFilters(key)) : next;
+  state.set(key, resolved);
   notify(key);
 }
 
 /**
  * React hook that returns the current filter for `key` and re-renders
  * the caller whenever any writer (including a sheet route) updates it.
+ * Setter accepts either a TaskFilters value or an updater function —
+ * functional updaters always see the latest store value.
  */
 export function useFilters(
   key: string,
-): [TaskFilters, (next: TaskFilters) => void] {
+): [TaskFilters, (next: FiltersUpdater) => void] {
   const [value, setLocal] = useState<TaskFilters>(() => getFilters(key));
 
   useEffect(() => {
@@ -51,5 +57,5 @@ export function useFilters(
     };
   }, [key]);
 
-  return [value, (next: TaskFilters) => setFilters(key, next)];
+  return [value, (next) => setFilters(key, next)];
 }
