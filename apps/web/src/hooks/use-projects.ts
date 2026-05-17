@@ -69,6 +69,7 @@ interface UpdateProjectVars {
   backgroundUrl?: string | null;
   pmAgentId?: string | null;
   archived?: boolean;
+  orderNum?: number | null;
 }
 
 export const useUpdateProject = () =>
