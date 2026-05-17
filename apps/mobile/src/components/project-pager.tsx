@@ -92,22 +92,49 @@ export function ProjectPager({
   }, [realCycle, currentProject]);
 
   const pagerRef = useRef<PagerView>(null);
+  // Set to true when our own onPageSelected handler is the source of
+  // a currentProject change — used to short-circuit the sync effect
+  // below so it doesn't race the user's in-flight gesture by calling
+  // setPage with a target the pager is already heading to.
+  const internalChange = useRef(false);
+  // Records the paged index we just programmatically jumped to via
+  // setPageWithoutAnimation (the sentinel→real wrap). The pager fires
+  // a synthetic onPageSelected for that jump on some platforms; we
+  // swallow it so it doesn't re-enter the wrap logic.
+  const swallowTarget = useRef<number | null>(null);
+
   // Keep the pager in sync when the project changes from outside the
   // pager (filter sheet, external links).
   useEffect(() => {
+    if (internalChange.current) {
+      internalChange.current = false;
+      return;
+    }
     pagerRef.current?.setPage(pagedIdxFromReal(currentRealIdx));
   }, [currentRealIdx, pagedIdxFromReal]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;
+
+    if (swallowTarget.current === pagedIdx) {
+      swallowTarget.current = null;
+      return;
+    }
+    swallowTarget.current = null;
+
     const realIdx = realIdxFromPaged(pagedIdx);
     const next = realCycle[realIdx];
-    if (next !== currentProject) onSelectProject(next);
+    if (next !== currentProject) {
+      internalChange.current = true;
+      onSelectProject(next);
+    }
 
     // Snap from sentinel to matching real page. Both pages render the
     // same content, so the instant jump is invisible to the user.
     if (realN > 1 && (pagedIdx === 0 || pagedIdx === realN + 1)) {
-      pagerRef.current?.setPageWithoutAnimation(pagedIdxFromReal(realIdx));
+      const target = pagedIdxFromReal(realIdx);
+      swallowTarget.current = target;
+      pagerRef.current?.setPageWithoutAnimation(target);
     }
   };
 
