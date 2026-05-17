@@ -93,16 +93,9 @@ function formatDueDate(value: Task["dueDate"]): string {
   });
 }
 
-function toDateInputValue(value: Task["dueDate"]): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toISOString().slice(0, 10);
-}
-
-function fromDateInputValue(value: string): Date | null {
+function toDateValue(value: Task["dueDate"]): Date | null {
   if (!value) return null;
-  const d = new Date(`${value}T00:00:00`);
+  const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -190,32 +183,36 @@ export function TaskStateRow({
     setWaitingOpen(false);
   }
 
-  const [scheduleDate, setScheduleDate] = useState(toDateInputValue(task.dueDate));
+  const [scheduleDate, setScheduleDate] = useState<Date | null>(
+    () => toDateValue(task.dueDate),
+  );
   const [scheduleOpen, setScheduleOpen] = useState(false);
 
   useEffect(() => {
     if (!scheduleOpen) {
-      setScheduleDate(toDateInputValue(task.dueDate));
+      setScheduleDate(toDateValue(task.dueDate));
     }
   }, [task.dueDate, scheduleOpen]);
 
   function clearSchedule() {
-    setScheduleDate("");
+    setScheduleDate(null);
     patch({ dueDate: null });
     setScheduleOpen(false);
   }
 
-  const [reviewDate, setReviewDate] = useState(toDateInputValue(task.reviewAt));
+  const [reviewDate, setReviewDate] = useState<Date | null>(
+    () => toDateValue(task.reviewAt),
+  );
   const [somedayOpen, setSomedayOpen] = useState(false);
 
   useEffect(() => {
     if (!somedayOpen) {
-      setReviewDate(toDateInputValue(task.reviewAt));
+      setReviewDate(toDateValue(task.reviewAt));
     }
   }, [task.reviewAt, somedayOpen]);
 
   function somedayNoReminder() {
-    setReviewDate("");
+    setReviewDate(null);
     patch({
       status: "someday",
       reviewAt: null,
@@ -329,23 +326,19 @@ export function TaskStateRow({
             {t("task.detail.dueDate")}
           </label>
           <InlineCalendar
-            value={scheduleDate || null}
+            value={scheduleDate}
             onChange={(next) => {
               if (next === null) {
                 clearSchedule();
-              } else {
-                setScheduleDate(next);
-                // Save with the just-clicked value (state hasn't flushed yet).
-                const d = fromDateInputValue(next);
-                if (!d) return;
-                const patchBody: Partial<Task> = { dueDate: d };
-                if (task.status !== "done" && task.status !== "archived") {
-                  patchBody.status = "next";
-                  patchBody.reviewAt = null;
-                }
-                patch(patchBody);
-                setScheduleOpen(false);
+                return;
               }
+              setScheduleDate(next);
+              const patchBody: Partial<Task> = { dueDate: next };
+              if (task.status !== "done" && task.status !== "archived") {
+                patchBody.status = "next";
+                patchBody.reviewAt = null;
+              }
+              patch(patchBody);
             }}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.waitingClear")}
@@ -367,21 +360,19 @@ export function TaskStateRow({
             {t("task.detail.reviewLater")}
           </label>
           <InlineCalendar
-            value={reviewDate || null}
+            value={reviewDate}
             onChange={(next) => {
               if (next === null) {
                 somedayNoReminder();
-              } else {
-                setReviewDate(next);
-                const d = fromDateInputValue(next);
-                patch({
-                  status: "someday",
-                  reviewAt: d,
-                  blockerReason: null,
-                  completedAt: null,
-                });
-                setSomedayOpen(false);
+                return;
               }
+              setReviewDate(next);
+              patch({
+                status: "someday",
+                reviewAt: next,
+                blockerReason: null,
+                completedAt: null,
+              });
             }}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.state.someday")}

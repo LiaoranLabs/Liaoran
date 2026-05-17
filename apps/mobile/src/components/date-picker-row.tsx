@@ -1,42 +1,65 @@
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { router } from "expo-router";
 import { Calendar, X } from "lucide-react-native";
-import { useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
-import { BottomSheet } from "./bottom-sheet";
+import { Pressable, Text, View } from "react-native";
+import { setDatePickerSession } from "../lib/date-picker-channel";
+
+export type RecurrenceRule = "daily" | "weekly" | "monthly" | "yearly";
 
 interface DatePickerRowProps {
   label: string;
   value: Date | null | undefined;
   onChange: (next: Date | null) => void;
+  recurrence?: RecurrenceRule | null;
+  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
+}
+
+function isEndOfDay(d: Date): boolean {
+  return d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59;
 }
 
 function formatDate(d: Date | null | undefined): string {
   if (!d) return "—";
-  return d.toLocaleDateString(undefined, {
+  const datePart = d.toLocaleDateString(undefined, {
     weekday: "short",
     month: "short",
     day: "numeric",
     year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
   });
+  if (isEndOfDay(d)) return datePart;
+  const timePart = d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${datePart} · ${timePart}`;
 }
 
-export function DatePickerRow({ label, value, onChange }: DatePickerRowProps) {
-  const [showPicker, setShowPicker] = useState(false);
-
-  function handleChange(_: unknown, selectedDate?: Date) {
-    // On Android the picker dismisses itself; on iOS we close from the Done bar.
-    if (Platform.OS === "android") setShowPicker(false);
-    if (selectedDate) onChange(selectedDate);
+export function DatePickerRow({
+  label,
+  value,
+  onChange,
+  recurrence,
+  onRecurrenceChange,
+}: DatePickerRowProps) {
+  function open() {
+    // Stash callbacks + initial state in the singleton channel, then
+    // navigate to the formSheet route. iOS native sheet gestures
+    // (drag to dismiss, snap detents) come for free; the route reads
+    // the session on mount.
+    setDatePickerSession({
+      initialDate: value ?? null,
+      initialRecurrence: recurrence ?? null,
+      showRecurrence: !!onRecurrenceChange,
+      onCommitDate: onChange,
+      onCommitRecurrence: onRecurrenceChange,
+    });
+    router.push("/picker/date");
   }
 
   return (
     <View className="flex-row items-center px-4 py-3 border-b border-border">
       <Calendar color="#8a8f98" size={18} />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
-      <Pressable
-        onPress={() => setShowPicker(true)}
-        className="flex-1 flex-row items-center"
-      >
+      <Pressable onPress={open} className="flex-1 flex-row items-center">
         <Text className="text-foreground text-base flex-1">
           {formatDate(value)}
         </Text>
@@ -45,36 +68,6 @@ export function DatePickerRow({ label, value, onChange }: DatePickerRowProps) {
         <Pressable onPress={() => onChange(null)} hitSlop={8} className="ml-2">
           <X color="#8a8f98" size={18} />
         </Pressable>
-      )}
-
-      {/* iOS: render the picker inside a bottom sheet with a Done bar.
-          Android: the picker is itself a system dialog — no wrapping needed. */}
-      {Platform.OS === "ios" && (
-        <BottomSheet
-          open={showPicker}
-          onClose={() => setShowPicker(false)}
-          maxHeightRatio={0.6}
-        >
-          <View className="flex-row justify-end px-4 py-3 border-b border-border">
-            <Pressable onPress={() => setShowPicker(false)} hitSlop={8}>
-              <Text className="text-primary text-base font-medium">Done</Text>
-            </Pressable>
-          </View>
-          <DateTimePicker
-            value={value ?? new Date()}
-            mode="date"
-            display="inline"
-            onChange={handleChange}
-            themeVariant="dark"
-          />
-        </BottomSheet>
-      )}
-      {showPicker && Platform.OS === "android" && (
-        <DateTimePicker
-          value={value ?? new Date()}
-          mode="date"
-          onChange={handleChange}
-        />
       )}
     </View>
   );

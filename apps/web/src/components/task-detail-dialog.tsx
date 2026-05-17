@@ -18,7 +18,10 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { FileText } from "lucide-react";
-import { InlineCalendar } from "@/components/ui/inline-calendar";
+import {
+  InlineCalendar,
+  type RecurrenceRule,
+} from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import {
@@ -127,17 +130,26 @@ const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
 const NONE = "__none__";
 
-function toDateInput(value: Task["dueDate"]): string {
-  if (!value) return "";
+function toDateValue(value: Task["dueDate"]): Date | null {
+  if (!value) return null;
   const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toISOString().slice(0, 10);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
-function fromDateInput(value: string): Date | null {
-  if (!value) return null;
-  const d = new Date(`${value}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? null : d;
+function hasExplicitTime(d: Date): boolean {
+  // End-of-day is the sentinel emitted by InlineCalendar when the
+  // "Add time" toggle is off. Anything else is treated as user-set.
+  return !(d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59);
+}
+
+function formatDateValue(d: Date): string {
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+    ...(hasExplicitTime(d) ? { hour: "numeric", minute: "2-digit" } : {}),
+  });
 }
 
 function getCommentAuthorInitials(name: string): string {
@@ -520,25 +532,13 @@ function TaskMetaGrid({
         labelKey="task.detail.dueDate"
         value={task.dueDate ?? null}
         onChange={(d) => patch({ dueDate: d })}
-      />
-      <MetaSelect
-        labelKey="task.detail.recurrence"
-        value={task.recurrence?.rule ?? null}
-        onChange={(v) =>
+        recurrence={task.recurrence?.rule ?? null}
+        onRecurrenceChange={(rule) =>
           patch({
             recurrence:
-              v === null
-                ? null
-                : { rule: v as "daily" | "weekly" | "monthly" | "yearly", strategy: "fluid" },
+              rule === null ? null : { rule, strategy: "fluid" },
           })
         }
-        options={[
-          { value: "daily", labelKey: "task.detail.recurrence.daily" as TranslationKey },
-          { value: "weekly", labelKey: "task.detail.recurrence.weekly" as TranslationKey },
-          { value: "monthly", labelKey: "task.detail.recurrence.monthly" as TranslationKey },
-          { value: "yearly", labelKey: "task.detail.recurrence.yearly" as TranslationKey },
-        ]}
-        nullable
       />
       <MetaSelect
         labelKey="task.detail.project"
@@ -608,20 +608,19 @@ function DateField({
   labelKey,
   value,
   onChange,
+  recurrence,
+  onRecurrenceChange,
 }: {
   labelKey: TranslationKey;
   value: Date | null;
   onChange: (date: Date | null) => void;
+  recurrence?: RecurrenceRule | null;
+  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const iso = toDateInput(value);
-  const display = value
-    ? (value instanceof Date ? value : new Date(value)).toLocaleDateString(
-        undefined,
-        { year: "numeric", month: "short", day: "numeric" },
-      )
-    : null;
+  const dateValue = toDateValue(value);
+  const display = dateValue ? formatDateValue(dateValue) : null;
   return (
     <div>
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -631,20 +630,25 @@ function DateField({
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="inline-flex h-9 w-full items-center justify-between rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+            className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
           >
-            <span className={display ? "text-foreground" : "text-muted-foreground"}>
+            <span
+              className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
+            >
               {display ?? t("task.detail.scheduleFor")}…
             </span>
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
           <InlineCalendar
-            value={iso || null}
+            value={dateValue}
             onChange={(next) => {
-              onChange(next ? fromDateInput(next) : null);
-              setOpen(false);
+              onChange(next);
+              // Keep the popover open so the user can toggle time and
+              // recurrence after picking a day. Click outside to dismiss.
             }}
+            recurrence={recurrence ?? null}
+            onRecurrenceChange={onRecurrenceChange}
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.waitingClear")}
           />

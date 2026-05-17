@@ -1,4 +1,5 @@
 import { useLiveQuery } from "@tanstack/react-db";
+import { router } from "expo-router";
 import { CalendarCheck } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -11,16 +12,16 @@ import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
-import { TaskFilterSheet } from "../../src/components/task-filter-sheet";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
-  DEFAULT_TASK_FILTERS,
   isDefaultFilters,
   matchesAllFilters,
-  type TaskFilters,
 } from "../../src/lib/task-filters";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
+import { useFilters } from "../../src/stores/filter-store";
+
+const FILTER_KEY = "today";
 
 function endOfToday(): Date {
   const d = new Date();
@@ -30,8 +31,7 @@ function endOfToday(): Date {
 
 export default function Today() {
   const [refreshing, setRefreshing] = useState(false);
-  const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [filters] = useFilters(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -42,9 +42,6 @@ export default function Today() {
     }
   }, []);
 
-  // Page-intrinsic gate: must have a dueDate ≤ today. The user filter
-  // (status preset / project / priority / search) layers on top — its
-  // "All open" default excludes done/archived so the page's signal stays.
   const { data: allTasks } = useLiveQuery((q) =>
     q.from({ task: tasksCollection }),
   );
@@ -72,7 +69,7 @@ export default function Today() {
       <FilterableListHeader
         title="Today"
         filters={filters}
-        onOpenFilter={() => setSheetOpen(true)}
+        onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
         projects={projects}
       />
 
@@ -128,13 +125,6 @@ export default function Today() {
           <View className="h-px bg-border mx-4" />
         )}
         contentContainerClassName="py-2 flex-grow"
-      />
-
-      <TaskFilterSheet
-        open={sheetOpen}
-        value={filters}
-        onApply={setFilters}
-        onClose={() => setSheetOpen(false)}
       />
 
       {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}

@@ -162,8 +162,8 @@ export interface CreateTaskBody {
   status?: TaskStatus;
   description?: string | null;
   priority?: "low" | "medium" | "high" | "urgent" | null;
-  dueDate?: string | null;
-  startDate?: string | null;
+  dueDate?: Date | string | null;
+  startDate?: Date | string | null;
   projectId?: string | null;
   sectionId?: string | null;
   /**

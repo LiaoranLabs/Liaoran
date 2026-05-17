@@ -27,6 +27,47 @@ export default function RootLayout() {
                 animation: "slide_from_bottom",
               }}
             />
+            {/* Native bottom sheets — iOS UISheetPresentationController
+                (drag between detents, drag-to-dismiss) and Android
+                BottomSheetDialogFragment. Sheet props are iOS-only;
+                Android falls back to a standard bottom sheet. */}
+            <Stack.Screen
+              name="capture"
+              options={{
+                presentation: "formSheet",
+                sheetAllowedDetents: [0.55, 1.0],
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 24,
+                sheetExpandsWhenScrolledToEdge: true,
+                // Without this the sheet container exposes the system
+                // default background (white in light mode) around the
+                // route's content; set it so the dark theme extends
+                // edge-to-edge inside the sheet.
+                contentStyle: { backgroundColor: "#0f1011" },
+              }}
+            />
+            <Stack.Screen
+              name="filter"
+              options={{
+                presentation: "formSheet",
+                sheetAllowedDetents: [0.6, 1.0],
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 24,
+                sheetExpandsWhenScrolledToEdge: true,
+                contentStyle: { backgroundColor: "#0f1011" },
+              }}
+            />
+            <Stack.Screen
+              name="picker/date"
+              options={{
+                presentation: "formSheet",
+                sheetAllowedDetents: [0.7, 1.0],
+                sheetGrabberVisible: true,
+                sheetCornerRadius: 24,
+                sheetExpandsWhenScrolledToEdge: true,
+                contentStyle: { backgroundColor: "#0f1011" },
+              }}
+            />
           </Stack>
         </QueryClientProvider>
       </SafeAreaProvider>

@@ -60,14 +60,18 @@ const PRIORITIES: Array<{
   { value: "low", Icon: ChevronDown, tone: "text-slate-400", labelKey: "task.priority.low" },
 ];
 
-function formatDateDisplay(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString(undefined, {
+function formatDateDisplay(d: Date | null): string | null {
+  if (!d) return null;
+  // End-of-day sentinel = "no time" from InlineCalendar's toggle.
+  const noTime =
+    d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59;
+  return d.toLocaleString(undefined, {
     month: "short",
     day: "numeric",
     year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    ...(noTime
+      ? {}
+      : { hour: "numeric", minute: "2-digit" }),
   });
 }
 
@@ -84,7 +88,7 @@ export function TaskCreateDialog() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [dueDate, setDueDate] = useState<string | null>(null);
+  const [dueDate, setDueDate] = useState<Date | null>(null);
   const [priority, setPriority] = useState<Priority | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);

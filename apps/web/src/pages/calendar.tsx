@@ -971,9 +971,12 @@ export default function CalendarPage() {
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72">
               <InlineCalendar
-                value={selectedIso}
-                onChange={(iso) => {
-                  if (!iso) return;
+                value={
+                  selectedIso ? new Date(`${selectedIso}T00:00:00`) : null
+                }
+                onChange={(next) => {
+                  if (!next) return;
+                  const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
                   handleSelectDay(iso);
                   setMonthPickerOpen(false);
                 }}

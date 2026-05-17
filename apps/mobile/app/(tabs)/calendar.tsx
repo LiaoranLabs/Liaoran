@@ -1,5 +1,6 @@
 import type { Task } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
+import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -13,7 +14,6 @@ import {
 import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
-import { TaskFilterSheet } from "../../src/components/task-filter-sheet";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -22,13 +22,13 @@ import {
   startOfDay,
   type DaySection,
 } from "../../src/lib/agenda";
-import { useCapture } from "../../src/lib/capture-context";
-import {
-  DEFAULT_TASK_FILTERS,
-  matchesAllFilters,
-  type TaskFilters,
-} from "../../src/lib/task-filters";
+import { matchesAllFilters } from "../../src/lib/task-filters";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
+import { useFilters } from "../../src/stores/filter-store";
+
+const FILTER_KEY = "calendar";
+const INITIAL_WINDOW = 30;
+const WINDOW_STEP = 30;
 
 // Sentinel iso used by the synthesized "Overdue" section. Headers
 // matching this iso don't get an add-task affordance — overdue is a
@@ -43,16 +43,11 @@ function endOfDay(d: Date): Date {
   return out;
 }
 
-const INITIAL_WINDOW = 30;
-const WINDOW_STEP = 30;
-
 export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [refreshing, setRefreshing] = useState(false);
-  const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const capture = useCapture();
+  const [filters] = useFilters(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -105,8 +100,6 @@ export default function Calendar() {
     const daySections = groupTasksByDay(inRange, { from: today, windowDays });
     if (overdue.length === 0) return daySections;
 
-    // Synthesize an "Overdue" section at the top. iso/date fields are
-    // placeholders — only title + data drive rendering for this row.
     const overdueSection: DaySection = {
       iso: OVERDUE_ISO,
       date: today,
@@ -121,7 +114,7 @@ export default function Calendar() {
       <FilterableListHeader
         title="Calendar"
         filters={filters}
-        onOpenFilter={() => setSheetOpen(true)}
+        onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
         projects={projects}
       />
 
@@ -152,7 +145,9 @@ export default function Calendar() {
                 {canAdd && (
                   <Pressable
                     onPress={() =>
-                      capture.open({ dueDate: endOfDay(section.date) })
+                      router.push(
+                        `/capture?dueDate=${encodeURIComponent(endOfDay(section.date).toISOString())}`,
+                      )
                     }
                     hitSlop={8}
                     accessibilityLabel={`Add task on ${section.title}`}
@@ -190,13 +185,6 @@ export default function Calendar() {
           contentContainerClassName="pb-8"
         />
       )}
-
-      <TaskFilterSheet
-        open={sheetOpen}
-        value={filters}
-        onApply={setFilters}
-        onClose={() => setSheetOpen(false)}
-      />
 
       {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
     </View>

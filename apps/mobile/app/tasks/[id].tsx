@@ -151,6 +151,13 @@ export default function TaskDetail() {
           label="Due"
           value={task.dueDate}
           onChange={(next) => commit("dueDate", next)}
+          recurrence={task.recurrence?.rule ?? null}
+          onRecurrenceChange={(rule) =>
+            commit(
+              "recurrence",
+              rule === null ? null : { rule, strategy: "fluid" },
+            )
+          }
         />
 
         <Pressable
