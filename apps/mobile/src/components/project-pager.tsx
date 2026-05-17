@@ -84,12 +84,16 @@ export function ProjectPager({
     [realN],
   );
 
-  const currentRealIdx = useMemo(() => {
+  // Paged index that matches currentProject — `null` when the current
+  // selection isn't in the cycle (e.g. projects collection is mid-sync
+  // after a network refresh and the id hasn't re-landed yet). When
+  // null we leave the pager where it is; previously we fell back to
+  // "All Tasks" here, which made the pager flicker between the real
+  // project and All every time a network update flushed and re-loaded.
+  const targetPagedIdx = useMemo<number | null>(() => {
     const idx = realCycle.findIndex((v) => v === currentProject);
-    // Default to All (index 1) so the pager anchors somewhere sensible
-    // when filters.project holds a value not in the cycle.
-    return idx >= 0 ? idx : 1;
-  }, [realCycle, currentProject]);
+    return idx >= 0 ? pagedIdxFromReal(idx) : null;
+  }, [realCycle, currentProject, pagedIdxFromReal]);
 
   const pagerRef = useRef<PagerView>(null);
   // Set to true when our own onPageSelected handler is the source of
@@ -104,14 +108,17 @@ export function ProjectPager({
   const swallowTarget = useRef<number | null>(null);
 
   // Keep the pager in sync when the project changes from outside the
-  // pager (filter sheet, external links).
+  // pager (filter sheet, external links). Skips when targetPagedIdx
+  // is null so transient "id not in cycle" states from network sync
+  // don't yank the pager to a fallback page.
   useEffect(() => {
     if (internalChange.current) {
       internalChange.current = false;
       return;
     }
-    pagerRef.current?.setPage(pagedIdxFromReal(currentRealIdx));
-  }, [currentRealIdx, pagedIdxFromReal]);
+    if (targetPagedIdx === null) return;
+    pagerRef.current?.setPage(targetPagedIdx);
+  }, [targetPagedIdx]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
     const pagedIdx = e.nativeEvent.position;
@@ -142,7 +149,9 @@ export function ProjectPager({
     <PagerView
       ref={pagerRef}
       style={{ flex: 1 }}
-      initialPage={pagedIdxFromReal(currentRealIdx)}
+      // Only consumed on first mount; later prop changes are ignored
+      // by PagerView, so the fallback here is just the starting page.
+      initialPage={targetPagedIdx ?? pagedIdxFromReal(1)}
       onPageSelected={handlePageSelected}
       offscreenPageLimit={1}
     >
