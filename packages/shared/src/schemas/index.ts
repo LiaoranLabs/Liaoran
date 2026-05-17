@@ -245,6 +245,11 @@ export const ProjectSchema = z.object({
   supportNotes: z.string().nullable().optional(),
   isSequential: z.boolean().nullable().optional(),
   isFocused: z.boolean().nullable().optional(),
+  // User-controlled sort order. Lower numbers appear first; null sorts
+  // last (legacy rows pre-dating the column), with createdAt as the
+  // tiebreaker. Set via drag-to-reorder in web sidebar / mobile
+  // "Manage projects".
+  orderNum: z.number().nullable().optional(),
   archivedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -387,6 +392,7 @@ export const UpdateProjectInput = z.object({
   backgroundUrl: z.string().nullable().optional(),
   pmAgentId: z.string().nullable().optional(),
   workspacePath: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
 });
 
 export const CreateCommentInput = z.object({

@@ -17,7 +17,7 @@
  *     (broadcastToUser). Service stays pure DB.
  */
 
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
 import { parseBotConfig } from "./agent";
@@ -45,12 +45,18 @@ export async function listUserProjects(
   options: { includeArchived?: boolean } = {},
 ) {
   // Single-user-per-database: all projects belong to the single user.
+  // Order by user-chosen orderNum (NULLS LAST), createdAt as the
+  // tiebreaker so newly-created rows without an explicit order land
+  // after the explicitly-ordered ones in creation order.
   let rows = (await db
     .select()
     .from(schema.projects)
-    .where(isNull(schema.projects.deletedAt))) as Array<
-    typeof schema.projects.$inferSelect
-  >;
+    .where(isNull(schema.projects.deletedAt))
+    .orderBy(
+      sql`${schema.projects.orderNum} IS NULL`,
+      asc(schema.projects.orderNum),
+      asc(schema.projects.createdAt),
+    )) as Array<typeof schema.projects.$inferSelect>;
   if (!options.includeArchived) {
     rows = rows.filter((r) => r.archivedAt == null);
   }
@@ -170,6 +176,7 @@ export interface UpdateProjectFields {
   supportNotes?: string | null;
   isSequential?: boolean | null;
   isFocused?: boolean | null;
+  orderNum?: number | null;
 }
 
 export async function updateProjectFields(

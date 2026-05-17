@@ -1,4 +1,5 @@
 import migration_0000 from "../../migrations/user/0000_initial.sql";
+import migration_0001 from "../../migrations/user/0001_panoramic_lizard.sql";
 import type { D1Manager } from "./d1-manager";
 
 // Per-user-DB migration list. Manually maintained for now: each new
@@ -8,6 +9,8 @@ type Migration = { tag: string; sql: string };
 
 export const USER_MIGRATIONS: readonly Migration[] = [
   { tag: "0000_initial", sql: migration_0000 },
+  // Adds projects.order_num for user-controlled sort.
+  { tag: "0001_panoramic_lizard", sql: migration_0001 },
 ];
 
 const CREATE_MIGRATIONS_TABLE = `

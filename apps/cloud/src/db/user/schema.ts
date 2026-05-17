@@ -63,6 +63,10 @@ export const projects = sqliteTable("projects", {
   supportNotes: text("support_notes"),
   isSequential: integer("is_sequential"),
   isFocused: integer("is_focused"),
+  // User-driven sort order across sidebars, pickers, and the mobile
+  // pager. Lower numbers come first; NULL sorts last (legacy rows
+  // before this column existed) and falls back to createdAt.
+  orderNum: integer("order_num"),
   rev: integer("rev"),
   revBy: text("rev_by"),
   deletedAt: timestamp("deleted_at"),

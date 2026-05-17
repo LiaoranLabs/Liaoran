@@ -90,6 +90,7 @@ projectsRouter.patch(
         supportNotes: input.supportNotes,
         isSequential: input.isSequential,
         isFocused: input.isFocused,
+        orderNum: input.orderNum,
       });
       if (!updated) return c.json({ error: "Not found" }, 404);
       broadcastProjectChange(c, user.id, projectId);
