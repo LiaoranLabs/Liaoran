@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -73,6 +73,27 @@ function DraggableRow({
 }: DraggableRowProps) {
   const translationY = useSharedValue(0);
 
+  // After a successful drop the parent updates previewOrder, which
+  // changes this row's `index` from `from` to `to`. In that same
+  // commit we reset translationY to 0 and clear draggingId so the
+  // new top (`to * ROW_H`) + zero translation lines up with the
+  // visual the row had during the spring (which targeted exactly
+  // `(to - from) * ROW_H`). Using useLayoutEffect ensures the reset
+  // is part of the same paint frame as the index change — without it
+  // the dragged row briefly snaps back to its old slot before the
+  // reorder is rendered.
+  const indexRef = useRef(index);
+  useLayoutEffect(() => {
+    if (indexRef.current === index) return;
+    indexRef.current = index;
+    if (draggingId.value === project.id) {
+      translationY.value = 0;
+      draggingId.value = null;
+      dragStartIndex.value = -1;
+      pointerIndex.value = -1;
+    }
+  }, [index, project.id, draggingId, dragStartIndex, pointerIndex, translationY]);
+
   const pan = Gesture.Pan()
     .activateAfterLongPress(200)
     .onStart(() => {
@@ -90,11 +111,32 @@ function DraggableRow({
     .onEnd(() => {
       const from = dragStartIndex.value;
       const to = pointerIndex.value;
-      translationY.value = withSpring(0);
-      draggingId.value = null;
-      dragStartIndex.value = -1;
-      pointerIndex.value = -1;
-      if (from !== to) scheduleOnRN(onCommit, project.id, from, to);
+      if (from === to) {
+        // No reorder — spring back to home. Clear shared state on
+        // settle (no preview reorder will fire the useLayoutEffect).
+        translationY.value = withSpring(0, undefined, (finished) => {
+          "worklet";
+          if (!finished) return;
+          draggingId.value = null;
+          dragStartIndex.value = -1;
+          pointerIndex.value = -1;
+        });
+        return;
+      }
+      // Spring to the target slot's offset in the OLD layout so the
+      // row visually stays at the drop position throughout the spring.
+      // When the spring completes we trigger the commit; the parent
+      // sets previewOrder → React re-renders with the new index →
+      // useLayoutEffect above resets translationY and draggingId in
+      // sync with the new top.
+      translationY.value = withSpring(
+        (to - from) * ROW_H,
+        undefined,
+        (finished) => {
+          "worklet";
+          if (finished) scheduleOnRN(onCommit, project.id, from, to);
+        },
+      );
     });
 
   const style = useAnimatedStyle(() => {
