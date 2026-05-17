@@ -5,9 +5,16 @@ import {
 } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
-import { ArrowLeft, Folder, GripVertical } from "lucide-react-native";
+import { ArrowLeft, Folder, GripVertical, Plus, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -17,6 +24,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { api } from "../src/api/client";
 import { projectsCollection } from "../src/collections/projects";
 
 const ROW_H = 56;
@@ -178,6 +186,36 @@ export default function ManageProjects() {
   const dragStartIndex = useSharedValue(-1);
   const pointerIndex = useSharedValue(-1);
 
+  const [adding, setAdding] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const draftRef = useRef<TextInput>(null);
+
+  async function handleCreate() {
+    const name = draftName.trim();
+    if (!name || creating) return;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      // POST returns the canonical row (server allocates id, status,
+      // timestamps). The new project lands at the bottom of the cycle
+      // because its orderNum starts null and the server orders NULLS
+      // LAST — user can drag-reorder afterwards if they want.
+      const created = await api.post<Project & { role: "admin" }>(
+        "/projects",
+        { name },
+      );
+      projectsCollection.utils.writeUpsert({ ...created, role: "admin" });
+      setDraftName("");
+      setAdding(false);
+    } catch (e) {
+      setCreateError((e as Error).message || "Couldn't create project.");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   function handleCommit(movedId: string, fromIndex: number, toIndex: number) {
     const clamped = Math.max(0, Math.min(effective.length - 1, toIndex));
     if (clamped === fromIndex) return;
@@ -207,10 +245,89 @@ export default function ManageProjects() {
         >
           <ArrowLeft color="#8a8f98" size={22} />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold ml-1">
+        <Text className="text-foreground text-base font-semibold ml-1 flex-1">
           Manage projects
         </Text>
+        {!adding && (
+          <Pressable
+            onPress={() => {
+              setAdding(true);
+              // Focus on next tick so the input has mounted.
+              setTimeout(() => draftRef.current?.focus(), 50);
+            }}
+            hitSlop={8}
+            accessibilityLabel="New project"
+            className="p-2 flex-row items-center gap-1"
+          >
+            <Plus color="#5e6ad2" size={18} />
+            <Text className="text-primary text-sm font-medium">New</Text>
+          </Pressable>
+        )}
       </View>
+
+      {adding && (
+        <View className="px-4 py-3 border-b border-border bg-muted/10">
+          <View className="flex-row items-center gap-2">
+            <TextInput
+              ref={draftRef}
+              value={draftName}
+              onChangeText={setDraftName}
+              placeholder="Project name"
+              placeholderTextColor="#5a5d63"
+              returnKeyType="done"
+              onSubmitEditing={() => void handleCreate()}
+              editable={!creating}
+              className="flex-1 text-foreground text-base bg-background border border-border rounded-md px-3 py-2"
+              style={{
+                fontSize: 16,
+                lineHeight: 20,
+                padding: 8,
+                textAlignVertical: "center",
+                includeFontPadding: false,
+              }}
+            />
+            <Pressable
+              onPress={() => {
+                setAdding(false);
+                setDraftName("");
+                setCreateError(null);
+              }}
+              disabled={creating}
+              hitSlop={6}
+              accessibilityLabel="Cancel"
+              className="p-2"
+            >
+              <X color="#8a8f98" size={20} />
+            </Pressable>
+            <Pressable
+              onPress={() => void handleCreate()}
+              disabled={!draftName.trim() || creating}
+              hitSlop={6}
+              accessibilityLabel="Create project"
+              className="px-3 py-2 rounded-md bg-primary/15 active:bg-primary/25"
+            >
+              {creating ? (
+                <ActivityIndicator color="#5e6ad2" size="small" />
+              ) : (
+                <Text
+                  className={
+                    draftName.trim()
+                      ? "text-primary text-sm font-medium"
+                      : "text-muted text-sm font-medium"
+                  }
+                >
+                  Add
+                </Text>
+              )}
+            </Pressable>
+          </View>
+          {createError && (
+            <Text className="text-destructive text-xs mt-2">
+              {createError}
+            </Text>
+          )}
+        </View>
+      )}
 
       <Text className="text-muted-foreground text-xs px-4 pt-3 pb-1">
         Long-press a project then drag to reorder. The order applies
