@@ -104,11 +104,24 @@ export function ProjectPager({
   }, [realCycle, currentProject, pagedIdxFromReal]);
 
   const pagerRef = useRef<PagerView>(null);
-  // Set to true when our own onPageSelected handler is the source of
-  // a currentProject change — used to short-circuit the sync effect
-  // below so it doesn't race the user's in-flight gesture by calling
-  // setPage with a target the pager is already heading to.
-  const internalChange = useRef(false);
+  // Last known page the pager is on (or has been told to go to).
+  // Every setPage / setPageWithoutAnimation call and every
+  // onPageSelected event keeps this in sync. The sync effects below
+  // check it before issuing setPage so a target we're already on is
+  // a no-op — without this, rapid input fans out into redundant
+  // setPage calls that pile up on the native pager and eventually
+  // wedge expo-go.
+  const initialPagedIdx = useMemo(
+    () => targetPagedIdx ?? pagedIdxFromReal(1),
+    [targetPagedIdx, pagedIdxFromReal],
+  );
+  const lastSetPageTarget = useRef<number>(initialPagedIdx);
+
+  function maybeSetPage(target: number): void {
+    if (lastSetPageTarget.current === target) return;
+    lastSetPageTarget.current = target;
+    pagerRef.current?.setPage(target);
+  }
 
   // Two sync paths, both deliberately narrow so hidden tabs' pagers
   // stay quiet (the cross-pager cascade that produced the original
@@ -126,19 +139,15 @@ export function ProjectPager({
   //     so their hidden pagers don't fire setPage.
   useFocusEffect(
     useCallback(() => {
-      if (internalChange.current) {
-        internalChange.current = false;
-        return;
-      }
       if (targetPagedIdx === null) return;
-      pagerRef.current?.setPage(targetPagedIdx);
+      maybeSetPage(targetPagedIdx);
     }, [targetPagedIdx]),
   );
 
   useEffect(() => {
     if (targetPagedIdx === null) return;
     if (!consumeLastSetter(filterKey)) return;
-    pagerRef.current?.setPage(targetPagedIdx);
+    maybeSetPage(targetPagedIdx);
   }, [targetPagedIdx, filterKey]);
 
   const handlePageSelected = (e: PagerViewOnPageSelectedEvent) => {
@@ -151,25 +160,23 @@ export function ProjectPager({
     // under rapid input — we no longer track / swallow a target.
     if (realN > 1 && (pagedIdx === 0 || pagedIdx === realN + 1)) {
       const realIdx = realIdxFromPaged(pagedIdx);
-      pagerRef.current?.setPageWithoutAnimation(pagedIdxFromReal(realIdx));
+      const target = pagedIdxFromReal(realIdx);
+      lastSetPageTarget.current = target;
+      pagerRef.current?.setPageWithoutAnimation(target);
       return;
     }
 
+    lastSetPageTarget.current = pagedIdx;
     const realIdx = realIdxFromPaged(pagedIdx);
     const next = realCycle[realIdx];
-    if (next !== currentProject) {
-      internalChange.current = true;
-      onSelectProject(next);
-    }
+    if (next !== currentProject) onSelectProject(next);
   };
 
   return (
     <PagerView
       ref={pagerRef}
       style={{ flex: 1 }}
-      // Only consumed on first mount; later prop changes are ignored
-      // by PagerView, so the fallback here is just the starting page.
-      initialPage={targetPagedIdx ?? pagedIdxFromReal(1)}
+      initialPage={initialPagedIdx}
       onPageSelected={handlePageSelected}
       offscreenPageLimit={1}
     >
