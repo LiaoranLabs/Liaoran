@@ -1,7 +1,8 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Calendar, X } from "lucide-react-native";
 import { useState } from "react";
-import { Modal, Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
+import { BottomSheet } from "./bottom-sheet";
 
 interface DatePickerRowProps {
   label: string;
@@ -46,32 +47,27 @@ export function DatePickerRow({ label, value, onChange }: DatePickerRowProps) {
         </Pressable>
       )}
 
-      {/* iOS: render the picker inside a modal sheet with a Done button.
+      {/* iOS: render the picker inside a bottom sheet with a Done bar.
           Android: the picker is itself a system dialog — no wrapping needed. */}
-      {showPicker && Platform.OS === "ios" && (
-        <Modal
-          visible
-          transparent
-          animationType="slide"
-          onRequestClose={() => setShowPicker(false)}
+      {Platform.OS === "ios" && (
+        <BottomSheet
+          open={showPicker}
+          onClose={() => setShowPicker(false)}
+          maxHeightRatio={0.6}
         >
-          <View className="flex-1 justify-end bg-black/50">
-            <View className="bg-card">
-              <View className="flex-row justify-end px-4 py-3 border-b border-border">
-                <Pressable onPress={() => setShowPicker(false)} hitSlop={8}>
-                  <Text className="text-primary text-base font-medium">Done</Text>
-                </Pressable>
-              </View>
-              <DateTimePicker
-                value={value ?? new Date()}
-                mode="date"
-                display="inline"
-                onChange={handleChange}
-                themeVariant="dark"
-              />
-            </View>
+          <View className="flex-row justify-end px-4 py-3 border-b border-border">
+            <Pressable onPress={() => setShowPicker(false)} hitSlop={8}>
+              <Text className="text-primary text-base font-medium">Done</Text>
+            </Pressable>
           </View>
-        </Modal>
+          <DateTimePicker
+            value={value ?? new Date()}
+            mode="date"
+            display="inline"
+            onChange={handleChange}
+            themeVariant="dark"
+          />
+        </BottomSheet>
       )}
       {showPicker && Platform.OS === "android" && (
         <DateTimePicker

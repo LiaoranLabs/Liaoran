@@ -44,6 +44,7 @@ export const TaskStatus = z.enum([
 export type TaskStatus = z.infer<typeof TaskStatus>;
 
 export const TaskPriority = z.enum(["low", "medium", "high", "urgent"]);
+export type TaskPriority = z.infer<typeof TaskPriority>;
 export const TaskEnergyLevel = z.enum(["low", "medium", "high"]);
 
 export const ChecklistItemSchema = z.object({
