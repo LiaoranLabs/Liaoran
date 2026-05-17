@@ -1,4 +1,8 @@
-import { getPositionBetween, type Project } from "@liaoran/shared";
+import {
+  getPositionBetween,
+  sortProjectsByOrder,
+  type Project,
+} from "@liaoran/shared";
 import {
   DragDropProvider,
   type DragEndEvent,
@@ -10,21 +14,13 @@ import { Folder, GripVertical, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
-import { SORTABLE_PLUGINS } from "@/components/projects/dnd";
+import {
+  PROJECTS_GROUP,
+  SORTABLE_PLUGINS,
+} from "@/components/projects/dnd";
 import { Button } from "@/components/ui/button";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
 import { useI18n } from "@/lib/i18n";
-
-const PROJECT_DND_GROUP = "projects-page";
-
-function sortByOrderNum(a: Project, b: Project): number {
-  const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-  const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-  if (ao !== bo) return ao - bo;
-  const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-  const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-  return aCreated - bCreated;
-}
 
 /**
  * dnd-kit handlers for the project list — mirrors useTaskDragHandlers
@@ -54,7 +50,10 @@ function useProjectDragHandlers(initial: Project[]) {
     const pending = pendingRef.current;
     if (!pending) return;
     const p = initial.find((x) => x.id === pending.projectId);
-    if (p && p.orderNum === pending.orderNum) {
+    // Clear when the optimistic write landed OR when the row vanished
+    // from the live query (deleted/archived mid-drag) — without the
+    // latter, `preview` would freeze the stale order forever.
+    if (!p || p.orderNum === pending.orderNum) {
       pendingRef.current = null;
       setPreview(null);
     }
@@ -112,7 +111,7 @@ function ProjectRow({
     index,
     type: "project",
     accept: "project",
-    group: PROJECT_DND_GROUP,
+    group: PROJECTS_GROUP,
     data: { type: "project", project },
     plugins: SORTABLE_PLUGINS,
   });
@@ -168,10 +167,7 @@ export default function ProjectsPage() {
   const { data: projects = [], isLoading } = useProjects();
   const [createOpen, setCreateOpen] = useState(false);
 
-  const sortedProjects = useMemo(
-    () => [...projects].sort(sortByOrderNum),
-    [projects],
-  );
+  const sortedProjects = useMemo(() => sortProjectsByOrder(projects), [projects]);
 
   const dnd = useProjectDragHandlers(sortedProjects);
 
@@ -189,7 +185,7 @@ export default function ProjectsPage() {
           <div className="text-sm text-muted-foreground">
             {t("common.loading")}
           </div>
-        ) : dnd.effective.length === 0 ? (
+        ) : sortedProjects.length === 0 ? (
           <div className="rounded-md border border-dashed border-border px-4 py-12 text-center text-sm text-muted-foreground">
             {t("projects.empty")}
           </div>

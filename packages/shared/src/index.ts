@@ -8,3 +8,4 @@ export * from "./util/strip-null-fields";
 export * from "./util/uuid";
 export * from "./util/build-optimistic-task";
 export * from "./util/chip-color";
+export * from "./util/project-order";

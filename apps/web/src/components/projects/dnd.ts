@@ -1,6 +1,7 @@
 import { SortableKeyboardPlugin } from "@dnd-kit/dom/sortable";
 
 export const SECTION_GROUP = "kanban-sections";
+export const PROJECTS_GROUP = "projects-page";
 
 // Drop OptimisticSortingPlugin: it physically reparents DOM nodes during
 // drag (insertAdjacentElement), which races React's reconciliation when we

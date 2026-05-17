@@ -1,5 +1,4 @@
-import type { Project } from "@liaoran/shared";
-import { getPositionBetween } from "@liaoran/shared";
+import { getPositionBetween, sortProjectsByOrder } from "@liaoran/shared";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
 import { ArrowLeft, ChevronDown, ChevronUp, Folder } from "lucide-react-native";
@@ -7,15 +6,6 @@ import { useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../src/collections/projects";
-
-function sortByOrderNum(a: Project, b: Project): number {
-  const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-  const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-  if (ao !== bo) return ao - bo;
-  const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-  const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-  return aCreated - bCreated;
-}
 
 /**
  * Reorder screen for projects. Each row has up/down chevrons that
@@ -31,10 +21,7 @@ export default function ManageProjects() {
     q.from({ project: projectsCollection }),
   );
 
-  const sorted = useMemo(
-    () => [...projects].sort(sortByOrderNum),
-    [projects],
-  );
+  const sorted = useMemo(() => sortProjectsByOrder(projects), [projects]);
 
   function move(index: number, direction: -1 | 1) {
     const moved = sorted[index];

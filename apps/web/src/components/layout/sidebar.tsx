@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { sortProjectsByOrder } from "@liaoran/shared";
 import {
   Link,
   useLocation,
@@ -267,20 +268,12 @@ export function Sidebar() {
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
   const { data: projects = [] } = useProjects();
-  // Mirror the /projects page's sort so reordering there is reflected
-  // in the sidebar immediately. The live query re-fires on every
-  // orderNum write, and this useMemo recomputes the order with
-  // createdAt as the tiebreaker.
-  const sortedProjects = useMemo(() => {
-    return [...projects].sort((a, b) => {
-      const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-      const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-      if (ao !== bo) return ao - bo;
-      const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return aCreated - bCreated;
-    });
-  }, [projects]);
+  // Mirror the /projects page sort so drag-to-reorder there re-flows
+  // the sidebar within the same live-query tick.
+  const sortedProjects = useMemo(
+    () => sortProjectsByOrder(projects),
+    [projects],
+  );
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
   );

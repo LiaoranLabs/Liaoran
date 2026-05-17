@@ -9,17 +9,12 @@ import { Text, View } from "react-native";
 import PagerView, {
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view";
+import type { Project } from "@liaoran/shared";
+import { sortProjectsByOrder } from "@liaoran/shared";
 import type { ProjectFilterValue } from "../lib/task-filters";
 
-interface SortableProject {
-  id: string;
-  name: string;
-  orderNum?: number | null;
-  createdAt?: Date;
-}
-
 interface ProjectPagerProps {
-  projects: SortableProject[] | undefined;
+  projects: Project[] | undefined;
   currentProject: ProjectFilterValue;
   onSelectProject: (value: ProjectFilterValue) => void;
   renderPage: (projectValue: ProjectFilterValue) => ReactNode;
@@ -27,7 +22,7 @@ interface ProjectPagerProps {
 
 function projectLabel(
   value: ProjectFilterValue,
-  projects: SortableProject[],
+  projects: Project[],
 ): string {
   if (value === undefined) return "All Tasks";
   if (value === null) return "No Project";
@@ -53,20 +48,8 @@ export function ProjectPager({
   onSelectProject,
   renderPage,
 }: ProjectPagerProps) {
-  // Sort by user-chosen orderNum (set via Settings → Manage projects
-  // on mobile, or drag-to-reorder in the sidebar on web). createdAt
-  // is the tiebreaker so null-orderNum rows still have a deterministic
-  // position. Mirrors the web sidebar's sort.
   const sortedProjects = useMemo(
-    () =>
-      [...(projects ?? [])].sort((a, b) => {
-        const ao = a.orderNum ?? Number.POSITIVE_INFINITY;
-        const bo = b.orderNum ?? Number.POSITIVE_INFINITY;
-        if (ao !== bo) return ao - bo;
-        const aCreated = a.createdAt ? a.createdAt.getTime() : 0;
-        const bCreated = b.createdAt ? b.createdAt.getTime() : 0;
-        return aCreated - bCreated;
-      }),
+    () => sortProjectsByOrder(projects ?? []),
     [projects],
   );
 
