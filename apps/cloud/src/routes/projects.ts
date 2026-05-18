@@ -265,24 +265,38 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     if (!stat || !bytes) return c.json({ error: "Not found" }, 404);
 
     const mimeType = inferMimeType(stat.mimeType, path);
-    // ETag = stat.updatedAt so a re-saved file invalidates browser
-    // cache automatically. The bytes endpoint is auth-gated by
-    // session cookie, so private caching only.
-    const etag = `"${stat.updatedAt}"`;
+    // ETag prefix bumped to v2 when Content-Disposition landed so
+    // previously cached entries (saved as "bytes" because they
+    // pre-date the C-D header) get re-fetched instead of revalidating
+    // off the old response.
+    const etag = `"v2-${stat.updatedAt}"`;
     if (c.req.header("If-None-Match") === etag) {
       return new Response(null, { status: 304 });
     }
+    // Content-Disposition: inline + filename gives the browser the
+    // real basename for both inline preview and save-as. Without it
+    // the URL's last segment is used and downloads show up as
+    // "bytes". The filename* RFC 5987 form carries the UTF-8 form
+    // for non-ASCII names; the plain filename= falls back to a
+    // best-effort ASCII version for older clients.
+    const filename = path.split("/").pop() || "file";
+    const asciiName = filename.replace(/[^\x20-\x7e]/g, "_");
+    const disposition =
+      `inline; filename="${asciiName.replace(/["\\]/g, "_")}"; ` +
+      `filename*=UTF-8''${encodeURIComponent(filename)}`;
     // Wrap in Blob to nail down the Content-Type and avoid any
     // DO-RPC quirks around how a returned Uint8Array view feeds into
     // the Response body. Blob also handles Content-Length itself.
     return new Response(new Blob([bytes], { type: mimeType }), {
       headers: {
         "Cache-Control": "private, max-age=60",
+        "Content-Disposition": disposition,
         ETag: etag,
       },
     });
   }),
 );
+
 
 // Manual file/dir deletion. ProjectWorkspace.rm fires the workspace's
 // onChange listener, which broadcasts `project.files-changed` so the

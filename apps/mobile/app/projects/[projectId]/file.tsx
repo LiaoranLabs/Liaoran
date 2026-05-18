@@ -35,22 +35,47 @@ const IMAGE_EXTS = new Set([
   "ico",
 ]);
 
+// Mirrors the web viewer's text whitelist. The cloud returns UTF-8
+// decoded `content` for anything its readFile() didn't drop, and some
+// binary files decode without throwing yet produce replacement-char
+// garbage (乱码). Gating text rendering on a known-text signal stops
+// the viewer from showing that garbage.
+const TEXT_EXTS = new Set([
+  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
+  "csv", "tsv", "xml", "rst", "md", "markdown", "mdx",
+  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
+  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
+  "sh", "bash", "zsh", "fish", "ps1", "bat",
+  "html", "htm", "css", "scss", "sass", "less",
+  "sql", "graphql", "proto", "lua", "vim", "el",
+  "dockerfile", "makefile", "gitignore", "env",
+  "beancount", "ledger", "diff", "patch",
+]);
+
+function isLikelyText(mimeType: string | null | undefined, path: string): boolean {
+  if (mimeType?.startsWith("text/")) return true;
+  if (mimeType?.includes("json")) return true;
+  if (mimeType?.includes("xml")) return true;
+  if (mimeType?.includes("yaml")) return true;
+  if (mimeType?.includes("javascript")) return true;
+  if (mimeType === "application/sql") return true;
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return ext.length > 0 && TEXT_EXTS.has(ext);
+}
+
 type ViewKind = "image" | "pdf" | "text" | "unsupported";
 
 function classify(
   path: string,
   mimeType: string | null | undefined,
-  hasContent: boolean,
 ): ViewKind {
   if (mimeType?.startsWith("image/")) return "image";
   if (mimeType === "application/pdf") return "pdf";
   const ext = path.split(".").pop()?.toLowerCase();
   if (ext && IMAGE_EXTS.has(ext)) return "image";
   if (ext === "pdf") return "pdf";
-  // The cloud's /file endpoint returns `content: null` when the file
-  // isn't UTF-8 decodable (binary). Anything that decoded is treated
-  // as text and rendered in the monospace view.
-  return hasContent ? "text" : "unsupported";
+  if (isLikelyText(mimeType, path)) return "text";
+  return "unsupported";
 }
 
 function formatBytes(n: number): string {
@@ -86,7 +111,7 @@ export default function ProjectFileView() {
   }, []);
 
   const stat = data?.stat;
-  const kind = classify(path, stat?.mimeType, data?.content != null);
+  const kind = classify(path, stat?.mimeType);
   const bytesUrl = `${CLOUD_URL}/api/projects/${projectId}/file/bytes?path=${encodeURIComponent(path)}`;
   const authHeaders = useMemo(
     () => (bearer ? { Authorization: `Bearer ${bearer}` } : undefined),
@@ -263,6 +288,20 @@ export default function ProjectFileView() {
             </Text>
           </Pressable>
         </View>
+      ) : data?.content == null ? (
+        // Text-looking extension but the cloud returned null (file too
+        // large / read failure). Don't render an empty pre; surface a
+        // clear hint instead.
+        <View className="flex-1 items-center justify-center px-6">
+          <File color="#3a3d44" size={36} />
+          <Text className="text-foreground text-base font-medium mt-3">
+            Couldn't load text
+          </Text>
+          <Text className="text-muted-foreground text-sm mt-1 text-center">
+            This file is too large or wasn't text. Use “Open with…”
+            from the web app to view it.
+          </Text>
+        </View>
       ) : (
         <ScrollView className="flex-1">
           <View className="px-4 py-3">
@@ -274,7 +313,7 @@ export default function ProjectFileView() {
                 lineHeight: 16,
               }}
             >
-              {data?.content}
+              {data.content}
             </Text>
           </View>
         </ScrollView>

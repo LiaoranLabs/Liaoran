@@ -24,7 +24,7 @@ import {
 } from "@/components/projects/project-file-tree";
 
 type ViewerMode = "preview" | "source";
-type PreviewKind = "html" | "markdown" | "image" | "pdf" | "none";
+type PreviewKind = "html" | "markdown" | "image" | "pdf" | "text" | "none";
 
 interface FileResponse {
   path: string;
@@ -44,6 +44,35 @@ const IMAGE_EXTS = new Set([
   "svg",
 ]);
 
+// Path/mime hints that mean "render this as readable text". The cloud
+// returns UTF-8 decoded `content` for anything readFile() didn't drop —
+// some binary files decode without error and produce garbage replacement
+// chars (乱码). Gating on a known-text signal avoids that footgun.
+const TEXT_EXTS = new Set([
+  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
+  "csv", "tsv", "xml", "rst",
+  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
+  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
+  "sh", "bash", "zsh", "fish", "ps1", "bat",
+  "css", "scss", "sass", "less",
+  "sql", "graphql", "proto", "lua", "vim", "el",
+  "dockerfile", "makefile", "gitignore", "env",
+  // Beancount + similar plain-text domain formats — agents drop these
+  // into project workspaces frequently.
+  "beancount", "ledger", "diff", "patch",
+]);
+
+function isLikelyText(mimeType: string | undefined, path: string): boolean {
+  if (mimeType?.startsWith("text/")) return true;
+  if (mimeType?.includes("json")) return true;
+  if (mimeType?.includes("xml")) return true;
+  if (mimeType?.includes("yaml")) return true;
+  if (mimeType?.includes("javascript")) return true;
+  if (mimeType === "application/sql") return true;
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return ext.length > 0 && TEXT_EXTS.has(ext);
+}
+
 function previewKind(path: string, mimeType?: string): PreviewKind {
   if (mimeType?.startsWith("image/")) return "image";
   if (mimeType === "application/pdf") return "pdf";
@@ -52,6 +81,7 @@ function previewKind(path: string, mimeType?: string): PreviewKind {
   if (ext === "md" || ext === "mdx" || ext === "markdown") return "markdown";
   if (ext === "pdf") return "pdf";
   if (IMAGE_EXTS.has(ext)) return "image";
+  if (isLikelyText(mimeType, path)) return "text";
   return "none";
 }
 
@@ -216,10 +246,15 @@ export function FileViewer({
           src={bytesSrc}
           className="min-h-0 flex-1 border-0 bg-zinc-900"
         />
-      ) : query.data?.content == null && bytesSrc ? (
-        // Unsupported binary type — surface a clear hint plus a link
-        // that opens the bytes URL in a new tab, letting the OS hand
-        // it off to whatever app the user has installed for that mime.
+      ) : kind === "none" ? (
+        // Unsupported file type. We deliberately don't render
+        // `content` here — the cloud's /file route returns UTF-8
+        // decoded bytes, and binary files that happen to decode
+        // without throwing produce replacement-char garbage (乱码).
+        // No auto-download either: the OS-level handler is exposed
+        // via the explicit "Open in new tab" link; clicking it
+        // navigates rather than downloading, so the browser picks
+        // its inline viewer when it has one and otherwise prompts.
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
           <FileIcon className="h-10 w-10 text-muted-foreground/60" />
           <div>
@@ -230,19 +265,17 @@ export function FileViewer({
               {t("projectFiles.unsupportedHint")}
             </p>
           </div>
-          <a
-            href={bytesSrc}
-            target="_blank"
-            rel="noreferrer"
-            // `download` hints the browser to save instead of navigate
-            // — combined with target="_blank" most browsers let the
-            // user choose between open and download via the toolbar.
-            download={path.split("/").pop() ?? undefined}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-accent/40"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            {t("projectFiles.openExternally")}
-          </a>
+          {bytesSrc && (
+            <a
+              href={bytesSrc}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-accent/40"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              {t("projectFiles.openExternally")}
+            </a>
+          )}
         </div>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed">
