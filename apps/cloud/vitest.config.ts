@@ -33,6 +33,13 @@ export default defineConfig({
       // Each test file gets a fresh DO + D1 + R2 — no cross-file
       // bleed-through.
       isolatedStorage: true,
+      // vitest-pool-workers 0.16+ defaults remoteBindings to true,
+      // which pushes the worker to an edge-preview slot so AI / other
+      // remote-only bindings work. Edge-preview can't co-exist with
+      // local Durable Objects (this worker has 4), so the boot fails
+      // with `Durable Object bindings 'LiaoranTaskAgent', ... cannot
+      // be used with edge preview`. Tests never invoke AI, so disable.
+      remoteBindings: false,
     }),
   ],
   test: {

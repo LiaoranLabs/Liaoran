@@ -8,7 +8,7 @@
     "predev": "wrangler types",
     "prelint": "wrangler types",
     "predeploy": "wrangler types",
-    "dev": "wrangler dev --ip 0.0.0.0",
+    "dev": "wrangler dev --ip 0.0.0.0 --local",
     "build:web": "LIAORAN_SKIP_OBFUSCATION=1 pnpm --filter @liaoran/web build",
     "deploy": "pnpm run build:web && wrangler deploy",
     "lint": "tsc --noEmit",
