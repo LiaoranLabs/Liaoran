@@ -689,5 +689,9 @@ export const zhCN: TranslationDictionary = {
   "projectFiles.deleteDir": "删除文件夹",
   "projectFiles.deleteDirConfirm": "确定删除 \"{name}\" 及其中的所有内容？此操作不可撤销。",
   "projectFiles.deleteFailed": "删除失败：{error}",
+  "projectFiles.unsupportedTitle": "暂不支持预览",
+  "projectFiles.unsupportedHint":
+    "我们暂时无法在浏览器里渲染该文件，请在新标签中打开，使用系统应用查看。",
+  "projectFiles.openExternally": "在新标签中打开",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 };

@@ -694,5 +694,9 @@ export const en: TranslationDictionary = {
   "projectFiles.deleteDir": "Delete folder",
   "projectFiles.deleteDirConfirm": "Delete \"{name}\" and everything inside? This can't be undone.",
   "projectFiles.deleteFailed": "Delete failed: {error}",
+  "projectFiles.unsupportedTitle": "Preview not supported",
+  "projectFiles.unsupportedHint":
+    "We can't render this file type yet. Open it in a new tab to use your system viewer.",
+  "projectFiles.openExternally": "Open in new tab",
   "project.list.empty": "No tasks match these filters in this project.",
 };

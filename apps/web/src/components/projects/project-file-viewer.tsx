@@ -1,4 +1,12 @@
-import { Code2, Eye, Loader2, Trash2, X } from "lucide-react";
+import {
+  Code2,
+  ExternalLink,
+  Eye,
+  File as FileIcon,
+  Loader2,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -16,7 +24,7 @@ import {
 } from "@/components/projects/project-file-tree";
 
 type ViewerMode = "preview" | "source";
-type PreviewKind = "html" | "markdown" | "image" | "none";
+type PreviewKind = "html" | "markdown" | "image" | "pdf" | "none";
 
 interface FileResponse {
   path: string;
@@ -38,9 +46,11 @@ const IMAGE_EXTS = new Set([
 
 function previewKind(path: string, mimeType?: string): PreviewKind {
   if (mimeType?.startsWith("image/")) return "image";
+  if (mimeType === "application/pdf") return "pdf";
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   if (ext === "html" || ext === "htm") return "html";
   if (ext === "md" || ext === "mdx" || ext === "markdown") return "markdown";
+  if (ext === "pdf") return "pdf";
   if (IMAGE_EXTS.has(ext)) return "image";
   return "none";
 }
@@ -81,7 +91,9 @@ export function FileViewer({
   const hasPreview = kind !== "none";
   // Source toggle is only meaningful when the source itself is
   // text-decodable. Image source view would dump base64 / binary noise.
-  const hasSourceMode = kind !== "image";
+  // PDFs and images don't have a meaningful "source" view — their
+  // bytes are binary noise as text. Source toggle is hidden in both.
+  const hasSourceMode = kind !== "image" && kind !== "pdf";
   const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
   // Reset mode when switching files so opening an HTML after a .ts
   // doesn't leave us stuck in source view (and vice versa).
@@ -194,6 +206,43 @@ export function FileViewer({
             alt={path}
             className="max-h-full max-w-full object-contain"
           />
+        </div>
+      ) : showPreview && kind === "pdf" && bytesSrc ? (
+        // Browsers render PDFs natively via <iframe>. Cookie-auth
+        // works because the iframe shares our origin's session.
+        <iframe
+          key={path}
+          title={path}
+          src={bytesSrc}
+          className="min-h-0 flex-1 border-0 bg-zinc-900"
+        />
+      ) : query.data?.content == null && bytesSrc ? (
+        // Unsupported binary type — surface a clear hint plus a link
+        // that opens the bytes URL in a new tab, letting the OS hand
+        // it off to whatever app the user has installed for that mime.
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
+          <FileIcon className="h-10 w-10 text-muted-foreground/60" />
+          <div>
+            <p className="text-sm font-medium text-foreground">
+              {t("projectFiles.unsupportedTitle")}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("projectFiles.unsupportedHint")}
+            </p>
+          </div>
+          <a
+            href={bytesSrc}
+            target="_blank"
+            rel="noreferrer"
+            // `download` hints the browser to save instead of navigate
+            // — combined with target="_blank" most browsers let the
+            // user choose between open and download via the toolbar.
+            download={path.split("/").pop() ?? undefined}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition hover:bg-accent/40"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            {t("projectFiles.openExternally")}
+          </a>
         </div>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed">
