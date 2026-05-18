@@ -11,6 +11,7 @@
  */
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 import { Think, type StepContext } from "@cloudflare/think";
+import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
@@ -64,10 +65,29 @@ export interface TaskMeta {
 
 const META_KEY = "meta";
 
-// TTL between a run reaching a terminal state and the DO self-destructing.
-// Long enough to leave room for chat-again on a completed run; short enough
-// that finished one-shot triages don't accumulate sqlite/R2 tombstones.
-const GC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// === Safety-net GC ===
+//
+// The old raw-`setAlarm` path fought the cf_agents SDK over the DO's
+// single alarm slot (see git history) — keepAlive / facet-recovery
+// kept overwriting our 7-day deadline with 30-second alarms, so the
+// wipe fired minutes after a run instead of weeks. Now we register
+// through the SDK's `scheduleEvery` / `schedule` APIs so the deadline
+// lives in `cf_agents_schedules` and `_scheduleNextAlarm` factors it
+// into the alarm slot alongside its own scheduling.
+//
+// Two conditions trip wipe():
+//   1. agent_task D1 row gone (orphan). Cascade purges call wipe()
+//      synchronously; this path catches the case where that RPC
+//      failed and the D1 row was deleted anyway. The 7-day grace
+//      lives in the queued one-shot `gcOrphanWipe` itself — no
+//      separate deadline storage required (idempotent dedup on the
+//      schedule row means subsequent heartbeats just observe it).
+//   2. The agent_task's most-recent timestamp (completedAt ??
+//      startedAt ?? createdAt) is older than 2 years — wipe
+//      regardless of status. Unconditional ceiling.
+const GC_HEARTBEAT_SECONDS = 7 * 24 * 60 * 60;
+const GC_ORPHAN_GRACE_SECONDS = 7 * 24 * 60 * 60;
+const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 
 /**
  * Default model for fallback paths (recovery turns that bypass
@@ -262,10 +282,12 @@ export class LiaoranTaskAgent extends Think<Env> {
     // run as live again. agent.started broadcast prompts the WS-driven
     // cache invalidation to refetch.
     await agentTaskService.markAgentTaskRunning(db, meta.agentTaskId);
-    // Cancel any pending GC alarm from a prior terminal turn — the run is
-    // active again and onChatResponse will reschedule on the next terminal
-    // transition. Idempotent: deleteAlarm() is a no-op when none is set.
-    await this.ctx.storage.deleteAlarm();
+    // Arm the safety-net GC. scheduleEvery dedups on callback +
+    // interval, so this is the one hot-path arming site that covers
+    // both fresh DOs (first turn) and pre-fix DOs (next turn after
+    // deploy). startChat also arms because a never-messaged chat
+    // doesn't pass through here.
+    await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserRoom, meta.userId, {
         type: "agent.started",
@@ -556,6 +578,8 @@ export class LiaoranTaskAgent extends Think<Env> {
   }> {
     const meta: TaskMeta = { ...input, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
+    // GC heartbeat is armed by `beforeTurn` on the first turn (fired
+    // synchronously from the `saveMessages` below); no need to arm here.
     log.info("LiaoranTaskAgent", "startTask", {
       agentTaskId: meta.agentTaskId,
       kind: meta.kind,
@@ -595,58 +619,16 @@ export class LiaoranTaskAgent extends Think<Env> {
   ): Promise<{ accepted: true }> {
     const meta: TaskMeta = { ...input, brief: "", startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
+    // Unlike startTask, no turn fires here — a chat is created and
+    // sits idle until the user's first WS message. Arm the GC now so
+    // a never-messaged chat still trips the 2-year stale cap.
+    await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     log.info("LiaoranTaskAgent", "startChat", {
       agentTaskId: meta.agentTaskId,
       kind: meta.kind,
       agentId: meta.agentId,
     });
     return { accepted: true };
-  }
-
-  /**
-   * RPC. Arm the self-destruct timer. Used by external terminal-state
-   * paths that don't go through onChatResponse — currently the explicit
-   * /end-chat route, which closes an agent-chat without firing a turn.
-   * Idempotent (each call pushes the deadline forward).
-   */
-  async scheduleGc(): Promise<{ scheduled: true }> {
-    await this.scheduleGcAlarm();
-    return { scheduled: true };
-  }
-
-  private async scheduleGcAlarm() {
-    await this.ctx.storage.setAlarm(Date.now() + GC_TTL_MS);
-  }
-
-  /**
-   * Self-destruct hook. Fires GC_TTL_MS after the most recent terminal
-   * transition (completed / failed / aborted / explicit end-chat). Re-
-   * reads the agent_task row before wiping so a chat-again that flipped
-   * status back to running/discussion between alarm-set and alarm-fire
-   * doesn't lose live state — in that case bail and let the next
-   * terminal transition re-arm.
-   */
-  override async alarm() {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    if (!meta) return;
-
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
-    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
-
-    if (row && (row.status === "running" || row.status === "discussion")) {
-      log.info("LiaoranTaskAgent", "alarm GC skipped — run reactivated", {
-        agentTaskId: meta.agentTaskId,
-        status: row.status,
-      });
-      return;
-    }
-
-    log.info("LiaoranTaskAgent", "alarm GC firing", {
-      agentTaskId: meta.agentTaskId,
-      status: row?.status ?? "row-deleted",
-    });
-    await this.wipe();
   }
 
   /**
@@ -681,6 +663,63 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { wiped: true };
   }
 
+  async gcHeartbeat(): Promise<void> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return;
+
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+
+    if (!row) {
+      // agent_tasks row gone — queue a one-shot 7d wipe. Idempotent so
+      // subsequent heartbeats while still orphaned no-op against the
+      // already-queued row; the row's `time` field carries the
+      // deadline, no separate storage key needed.
+      await this.schedule(
+        GC_ORPHAN_GRACE_SECONDS,
+        "gcOrphanWipe",
+        undefined,
+        { idempotent: true },
+      );
+      return;
+    }
+
+    // agent_tasks has no updatedAt column — completedAt > startedAt >
+    // createdAt is the most-recent-touched chain. Drizzle returns
+    // `Date | null` for timestamp columns, so `new Date()` is safe
+    // even on the string-coercion fallback.
+    const lastTouched = row.completedAt ?? row.startedAt ?? row.createdAt;
+    const lastTouchedMs = lastTouched ? new Date(lastTouched).getTime() : 0;
+    if (lastTouchedMs > 0 && Date.now() - lastTouchedMs >= GC_STALE_LIMIT_MS) {
+      log.info("LiaoranTaskAgent", "gc: 2y stale, wiping", {
+        agentTaskId: meta.agentTaskId,
+        lastTouchedMs,
+        status: row.status,
+      });
+      await this.wipe();
+    }
+  }
+
+  async gcOrphanWipe(): Promise<void> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return;
+
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (row) {
+      // D1 restore between detection and fire. SDK deletes the one-shot
+      // row after this returns; the next heartbeat will re-queue if
+      // the row goes missing again.
+      return;
+    }
+    log.info("LiaoranTaskAgent", "gc: orphan wipe firing", {
+      agentTaskId: meta.agentTaskId,
+    });
+    await this.wipe();
+  }
+
   /**
    * Stamp the agent_task as either `discussion` (open chat — the user
    * may follow up next turn) or `completed` (everything else), then
@@ -709,7 +748,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
       summary: summary || undefined,
     });
-    await this.scheduleGcAlarm();
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserRoom, meta.userId, {
         type: "agent.completed",
@@ -756,12 +794,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     error?: string;
   }): Promise<void> {
     // Aborted means an external path (POST /stop, /end-chat) wrote D1
-    // directly. The DO didn't see the terminal transition and the row
-    // may now be in any of failed/discussion/completed. Schedule GC so
-    // the storage doesn't linger; the alarm handler re-checks the row's
-    // current status and bails on running/discussion.
+    // directly. Nothing for the DO to do — D1 already holds the
+    // terminal status, and we deliberately don't auto-GC the DO sqlite
+    // so chat-again / transcript viewing stays available until the
+    // user explicitly deletes the agent_task.
     if (result.status === "aborted") {
-      await this.scheduleGcAlarm();
       return;
     }
 
@@ -777,7 +814,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         meta.agentTaskId,
         result.error ?? "unknown error",
       );
-      await this.scheduleGcAlarm();
       log.warn("LiaoranTaskAgent", "turn errored", {
         agentTaskId: meta.agentTaskId,
         error: result.error,

@@ -162,9 +162,11 @@ export async function purgeProjectArtifacts(
  * progress, so a Worker request that runs out of CPU / subrequest
  * budget mid-purge can be retried and resume on the rows that haven't
  * been deleted yet. wipe is idempotent, so a wipe that succeeded
- * before the DELETE landed is harmless on retry. Stragglers left by
- * a wipe failure are caught by the DO's own alarm GC (alarm() sees
- * no agent_task row and self-wipes within GC_TTL_MS).
+ * before the DELETE landed is harmless on retry. Stragglers from a
+ * failed wipe here are caught by the DO's SDK-scheduled safety net
+ * (weekly heartbeat detects the orphaned agent_task row and queues a
+ * 7-day one-shot wipe), so worst-case cleanup latency is ~14 days
+ * without manual intervention.
  */
 export async function purgeAgentArtifacts(
   env: ArtifactsEnv,
