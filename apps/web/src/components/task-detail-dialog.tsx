@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { FileText } from "lucide-react";
+import { FileText, RotateCw } from "lucide-react";
 import {
   InlineCalendar,
   type RecurrenceRule,
@@ -528,18 +528,6 @@ function TaskMetaGrid({
         }))}
         nullable
       />
-      <DateField
-        labelKey="task.detail.dueDate"
-        value={task.dueDate ?? null}
-        onChange={(d) => patch({ dueDate: d })}
-        recurrence={task.recurrence?.rule ?? null}
-        onRecurrenceChange={(rule) =>
-          patch({
-            recurrence:
-              rule === null ? null : { rule, strategy: "fluid" },
-          })
-        }
-      />
       <MetaSelect
         labelKey="task.detail.project"
         value={task.projectId ?? null}
@@ -555,6 +543,20 @@ function TaskMetaGrid({
         nullable
         disabled={!task.projectId}
       />
+      <div className="col-span-2">
+        <DateField
+          labelKey="task.detail.dueDate"
+          value={task.dueDate ?? null}
+          onChange={(d) => patch({ dueDate: d })}
+          recurrence={task.recurrence?.rule ?? null}
+          onRecurrenceChange={(rule) =>
+            patch({
+              recurrence:
+                rule === null ? null : { rule, strategy: "fluid" },
+            })
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -621,6 +623,9 @@ function DateField({
   const [open, setOpen] = useState(false);
   const dateValue = toDateValue(value);
   const display = dateValue ? formatDateValue(dateValue) : null;
+  const recurrenceLabel = recurrence
+    ? t(`task.detail.recurrence.${recurrence}` as TranslationKey)
+    : null;
   return (
     <div>
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -635,8 +640,14 @@ function DateField({
             <span
               className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
             >
-              {display ?? t("task.detail.scheduleFor")}…
+              {display ?? `${t("task.detail.scheduleFor")}…`}
             </span>
+            {recurrenceLabel && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
+                <RotateCw className="h-3 w-3" />
+                {recurrenceLabel}
+              </span>
+            )}
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">

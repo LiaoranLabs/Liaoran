@@ -285,23 +285,44 @@ export function InlineCalendar({
             <RepeatIcon className="h-3 w-3" />
             Repeat
           </span>
-          <select
-            value={recurrence ?? ""}
-            onChange={(e) =>
-              onRecurrenceChange(
-                e.target.value
-                  ? (e.target.value as RecurrenceRule)
-                  : null,
-              )
-            }
-            className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
-          >
-            {RECURRENCE_OPTIONS.map((opt) => (
-              <option key={opt.value ?? "none"} value={opt.value ?? ""}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+          <div className="flex h-full items-center gap-1.5">
+            {recurrence ? (
+              <>
+                <select
+                  value={recurrence}
+                  onChange={(e) =>
+                    onRecurrenceChange(e.target.value as RecurrenceRule)
+                  }
+                  className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
+                >
+                  {RECURRENCE_OPTIONS.filter(
+                    (o): o is { value: RecurrenceRule; label: string } =>
+                      o.value !== null,
+                  ).map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => onRecurrenceChange(null)}
+                  className="rounded p-0.5 text-muted-foreground/70 hover:bg-accent/40 hover:text-foreground"
+                  aria-label="Clear recurrence"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onRecurrenceChange("daily")}
+                className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
+              >
+                None
+              </button>
+            )}
+          </div>
         </div>
       )}
       <div className="mt-2 flex items-center justify-between text-xs">
