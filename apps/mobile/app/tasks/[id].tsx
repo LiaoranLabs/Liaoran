@@ -28,6 +28,7 @@ import {
   AgentActivityBanner,
   AgentRunsList,
 } from "../../src/components/task-agent-section";
+import { TaskAttachmentsSection } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
@@ -270,6 +271,8 @@ export default function TaskDetail() {
               style={{ minHeight: 80, textAlignVertical: "top" }}
             />
           </View>
+
+          <TaskAttachmentsSection task={task} />
 
           <AgentRunsList task={task} />
 

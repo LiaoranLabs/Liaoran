@@ -21,6 +21,12 @@ module.exports = {
       // since iOS will reject submissions otherwise.
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
+        NSCameraUsageDescription:
+          "Take photos to attach to tasks and conversations with your agents.",
+        NSPhotoLibraryUsageDescription:
+          "Pick images from your library to attach to tasks.",
+        NSMicrophoneUsageDescription:
+          "Used by the camera when recording video to attach to a task.",
       },
     },
     android: {
@@ -28,7 +34,23 @@ module.exports = {
       // versionCode auto-increments via eas.json's production profile
       // (autoIncrement: true) — no manual bumps needed before submit.
     },
-    plugins: ["expo-router", "expo-secure-store"],
+    plugins: [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          // Same purpose strings as the iOS infoPlist above; the plugin
+          // also wires the matching Android manifest entries.
+          photosPermission:
+            "Pick images from your library to attach to tasks.",
+          cameraPermission:
+            "Take photos to attach to tasks and conversations with your agents.",
+          microphonePermission:
+            "Used by the camera when recording video to attach to a task.",
+        },
+      ],
+    ],
     scheme: "liaoran",
     extra: {
       cloudUrl: process.env.LIAORAN_CLOUD_URL ?? "http://localhost:8787",
