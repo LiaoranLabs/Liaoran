@@ -29,7 +29,17 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <RealtimeBridge />
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              // Without this, the iOS native screen container behind a
+              // ScrollView is the system default (white). Over-scroll
+              // bounce, sheet-presentation slide-in, and animated route
+              // transitions all expose it as a white flash. Matching
+              // the theme bg here keeps every screen edge-to-edge dark.
+              contentStyle: { backgroundColor: "#0f1011" },
+            }}
+          >
             <Stack.Screen
               name="tasks/[id]"
               options={{

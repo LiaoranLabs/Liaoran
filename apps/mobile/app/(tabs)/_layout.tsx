@@ -42,6 +42,10 @@ export default function TabsLayout() {
             backgroundColor: "#0f1011",
             borderTopColor: "rgba(255,255,255,0.08)",
           },
+          // Tabs renders each route into its own scene container; without
+          // a background the iOS overscroll bounce flashes white below
+          // any per-screen background. Pin it to the theme bg.
+          sceneStyle: { backgroundColor: "#0f1011" },
         }}
       >
         <Tabs.Screen

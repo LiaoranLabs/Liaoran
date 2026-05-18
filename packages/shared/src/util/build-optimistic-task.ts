@@ -13,6 +13,7 @@ export function buildOptimisticTask(
     status?: TaskStatus;
     description?: string | null;
     priority?: Task["priority"];
+    energyLevel?: Task["energyLevel"];
     dueDate?: Date | null;
     startDate?: Date | null;
     contexts?: string[] | null;
@@ -29,7 +30,7 @@ export function buildOptimisticTask(
     kind: "user",
     description: overrides.description ?? null,
     priority: overrides.priority ?? null,
-    energyLevel: null,
+    energyLevel: overrides.energyLevel ?? null,
     isFocusedToday: false,
     dueDate: overrides.dueDate ?? null,
     startDate: overrides.startDate ?? null,

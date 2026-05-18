@@ -64,6 +64,20 @@ export default function DatePickerRoute() {
     if (!session) router.back();
   }, [session]);
 
+  // iOS UIDatePicker fires onChange via UIControlEventValueChanged —
+  // tapping the day that's already highlighted (today, when nothing's
+  // scheduled yet) doesn't emit. Align state with the picker's visible
+  // default so the user's first tap on any day — including today —
+  // registers as a commit.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (session && session.initialDate == null) {
+      const today = withEndOfDay(new Date());
+      setDate(today);
+      session.onCommitDate(today);
+    }
+  }, []);
+
   if (!session) return null;
 
   const includeTime = date ? !isEndOfDay(date) : false;

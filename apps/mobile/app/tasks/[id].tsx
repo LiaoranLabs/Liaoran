@@ -1,8 +1,10 @@
+import type { Task, TaskPriority } from "@liaoran/shared";
+import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { eq } from "@tanstack/db";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router, useLocalSearchParams } from "expo-router";
-import { Folder, Tag, Trash2, X } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { Trash2, X } from "lucide-react-native";
+import { useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -15,13 +17,37 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { labelsCollection } from "../../src/collections/labels";
-import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { CommentsList } from "../../src/components/comments-list";
-import { DatePickerRow } from "../../src/components/date-picker-row";
-import { LabelPickerSheet } from "../../src/components/label-picker-sheet";
-import { ProjectPickerSheet } from "../../src/components/project-picker-sheet";
-import { StatusPillRow } from "../../src/components/status-pill-row";
+import {
+  StatusPickerSheet,
+  buildStatusPatch,
+  getVariantDisplay,
+} from "../../src/components/status-picker-sheet";
+import { TaskMetaRows } from "../../src/components/task-meta-rows";
+
+type EnergyLevel = NonNullable<Task["energyLevel"]>;
+
+function formatScheduled(value: Date | string | null | undefined): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>): string {
+  if (variant === "scheduled" && task.dueDate) {
+    return ` · ${formatScheduled(task.dueDate)}`;
+  }
+  if (variant === "waiting" && task.blockerReason?.trim()) {
+    const reason = task.blockerReason.trim();
+    return `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
+  }
+  if (variant === "someday" && task.reviewAt) {
+    return ` · ${formatScheduled(task.reviewAt)}`;
+  }
+  return "";
+}
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,24 +57,14 @@ export default function TaskDetail() {
   );
   const task = matches?.[0];
 
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
-  const projectName = useMemo(() => {
-    if (!task?.projectId) return null;
-    return projects?.find((p) => p.id === task.projectId)?.name ?? "…";
-  }, [projects, task?.projectId]);
-
   const { data: allLabels } = useLiveQuery((q) =>
     q.from({ label: labelsCollection }),
   );
 
-  const [projectSheetOpen, setProjectSheetOpen] = useState(false);
-  const [labelSheetOpen, setLabelSheetOpen] = useState(false);
-
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
+  const [statusSheetOpen, setStatusSheetOpen] = useState(false);
 
   if (!task) {
     return (
@@ -69,11 +85,14 @@ export default function TaskDetail() {
     );
   }
 
-  function commit<K extends keyof typeof task>(field: K, value: (typeof task)[K]) {
+  function patch(body: Partial<Task>) {
     tasksCollection.update(task!.id, (draft) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (draft as any)[field] = value;
+      Object.assign(draft, body);
     });
+  }
+
+  function handleStatusSelect(next: Task["status"]) {
+    patch(buildStatusPatch(task!, next));
   }
 
   function handleDelete() {
@@ -93,8 +112,13 @@ export default function TaskDetail() {
   const displayTitle = titleDraft ?? task.title;
   const displayNotes = notesDraft ?? task.description ?? "";
 
-  // task.labels is Label[] — extract names for display and picker.
+  // task.labels is Label[] — extract names for the meta-rows picker.
   const taskLabelNames = task.labels?.map((l) => l.name) ?? [];
+
+  const variant = getTaskPillVariant(task);
+  const variantDisplay = getVariantDisplay(variant);
+  const VariantIcon = variantDisplay.icon;
+  const suffix = buildSuffix(task, variant);
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
@@ -102,127 +126,201 @@ export default function TaskDetail() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1"
       >
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
-        </Pressable>
-        <Pressable onPress={handleDelete} hitSlop={8}>
-          <Trash2 color="#ef4444" size={20} />
-        </Pressable>
-      </View>
-
-      <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-        <View className="px-4 py-3">
-          <TextInput
-            value={displayTitle}
-            onChangeText={setTitleDraft}
-            onBlur={() => {
-              if (titleDraft != null && titleDraft.trim() !== task.title) {
-                commit("title", titleDraft.trim());
-              }
-              setTitleDraft(null);
-            }}
-            placeholder="Task title"
-            placeholderTextColor="#8a8f98"
-            className="text-foreground text-xl font-semibold"
-            multiline
-          />
+        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+          <Pressable onPress={() => router.back()} hitSlop={8}>
+            <X color="#8a8f98" size={22} />
+          </Pressable>
+          <Pressable onPress={handleDelete} hitSlop={8}>
+            <Trash2 color="#ef4444" size={20} />
+          </Pressable>
         </View>
 
-        <StatusPillRow
-          value={task.status}
-          onChange={(next) => commit("status", next)}
-        />
+        <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
+          <View className="px-4 py-3">
+            <TextInput
+              value={displayTitle}
+              onChangeText={setTitleDraft}
+              onBlur={() => {
+                if (titleDraft != null && titleDraft.trim() !== task.title) {
+                  patch({ title: titleDraft.trim() });
+                }
+                setTitleDraft(null);
+              }}
+              placeholder="Task title"
+              placeholderTextColor="#8a8f98"
+              className="text-foreground text-xl font-semibold"
+              multiline
+            />
+          </View>
 
-        <Pressable
-          onPress={() => setProjectSheetOpen(true)}
-          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-        >
-          <Folder color="#8a8f98" size={18} />
-          <Text className="text-muted-foreground text-sm ml-3 w-20">
-            Project
-          </Text>
-          <Text className="text-foreground text-base flex-1">
-            {projectName ?? "Inbox (no project)"}
-          </Text>
-        </Pressable>
-
-        <DatePickerRow
-          label="Due"
-          value={task.dueDate}
-          onChange={(next) => commit("dueDate", next)}
-          recurrence={task.recurrence?.rule ?? null}
-          onRecurrenceChange={(rule) =>
-            commit(
-              "recurrence",
-              rule === null ? null : { rule, strategy: "fluid" },
-            )
-          }
-        />
-
-        <Pressable
-          onPress={() => setLabelSheetOpen(true)}
-          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-        >
-          <Tag color="#8a8f98" size={18} />
-          <Text className="text-muted-foreground text-sm ml-3 w-20">
-            Labels
-          </Text>
-          <Text
-            className="text-foreground text-base flex-1"
-            numberOfLines={1}
+          <Pressable
+            onPress={() => setStatusSheetOpen(true)}
+            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
           >
-            {taskLabelNames.length > 0 ? taskLabelNames.join(", ") : "—"}
-          </Text>
-        </Pressable>
+            <VariantIcon color={variantDisplay.tone} size={18} />
+            <Text className="text-muted-foreground text-sm ml-3 w-20">
+              Status
+            </Text>
+            <Text
+              className="text-foreground text-base flex-1"
+              numberOfLines={1}
+            >
+              <Text style={{ color: variantDisplay.tone, fontWeight: "600" }}>
+                {variantDisplay.label}
+              </Text>
+              {suffix}
+            </Text>
+          </Pressable>
 
-        <View className="px-4 py-3 border-b border-border">
-          <Text className="text-muted-foreground text-sm mb-2">Notes</Text>
-          <TextInput
-            value={displayNotes}
-            onChangeText={setNotesDraft}
-            onBlur={() => {
-              if (notesDraft != null && notesDraft !== (task.description ?? "")) {
-                commit("description", notesDraft.length > 0 ? notesDraft : null);
+          {task.status === "blocked" && (
+            <BlockerReasonBanner
+              value={task.blockerReason}
+              onChange={(reason) =>
+                patch({ blockerReason: reason.length > 0 ? reason : null })
               }
-              setNotesDraft(null);
+            />
+          )}
+
+          <TaskMetaRows
+            priority={task.priority ?? null}
+            onPriorityChange={(next: TaskPriority | null) =>
+              patch({ priority: next })
+            }
+            projectId={task.projectId ?? null}
+            onProjectChange={(next) => patch({ projectId: next, sectionId: null })}
+            sectionId={task.sectionId ?? null}
+            onSectionChange={(next) => patch({ sectionId: next })}
+            energyLevel={task.energyLevel ?? null}
+            onEnergyChange={(next: EnergyLevel | null) =>
+              patch({ energyLevel: next })
+            }
+            // Someday tasks don't have a due date — they have a
+            // review-at reminder. Swap the row's binding so the same
+            // calendar UI edits `reviewAt` while the status sits in
+            // someday (mirrors web's separate "Someday…" popover that
+            // binds InlineCalendar to reviewAt).
+            dueLabel={task.status === "someday" ? "Someday" : "Due"}
+            dueDate={
+              task.status === "someday"
+                ? task.reviewAt ?? null
+                : task.dueDate ?? null
+            }
+            onDueDateChange={(next) => {
+              if (task.status === "someday") {
+                patch({ reviewAt: next });
+                return;
+              }
+              const body: Partial<Task> = { dueDate: next };
+              // Setting a due date on an inbox task drops it into the
+              // "scheduled" variant — mirror web by promoting status
+              // (web's InlineCalendar handler does the same).
+              if (next != null && task.status === "inbox") {
+                body.status = "next";
+                body.reviewAt = null;
+              }
+              patch(body);
             }}
-            placeholder="Anything else?"
-            placeholderTextColor="#8a8f98"
-            className="text-foreground text-base"
-            multiline
-            style={{ minHeight: 80, textAlignVertical: "top" }}
+            recurrence={task.recurrence?.rule ?? null}
+            onRecurrenceChange={(rule) =>
+              patch({
+                recurrence:
+                  rule === null ? null : { rule, strategy: "fluid" },
+              })
+            }
+            contexts={task.contexts ?? []}
+            onContextsChange={(names) =>
+              patch({ contexts: names.length > 0 ? names : null })
+            }
+            labelNames={taskLabelNames}
+            onLabelNamesChange={(names) => {
+              // Re-hydrate Label[] from the local collection so the task
+              // row carries the full Label shape, not just names.
+              const labelObjs = (allLabels ?? []).filter((l) =>
+                names.includes(l.name),
+              );
+              patch({ labels: labelObjs });
+            }}
           />
-        </View>
 
-        <View className="px-4 py-2 border-b border-border">
-          <Text className="text-muted-foreground text-sm">Comments</Text>
-        </View>
-        <CommentsList taskId={task.id} />
+          <View className="px-4 py-3 border-b border-border">
+            <Text className="text-muted-foreground text-sm mb-2">Notes</Text>
+            <TextInput
+              value={displayNotes}
+              onChangeText={setNotesDraft}
+              onBlur={() => {
+                if (notesDraft != null && notesDraft !== (task.description ?? "")) {
+                  patch({
+                    description: notesDraft.length > 0 ? notesDraft : null,
+                  });
+                }
+                setNotesDraft(null);
+              }}
+              placeholder="Anything else?"
+              placeholderTextColor="#8a8f98"
+              className="text-foreground text-base"
+              multiline
+              style={{ minHeight: 80, textAlignVertical: "top" }}
+            />
+          </View>
 
-        <View className="h-12" />
-      </ScrollView>
+          <View className="px-4 py-2 border-b border-border">
+            <Text className="text-muted-foreground text-sm">Comments</Text>
+          </View>
+          <CommentsList taskId={task.id} />
 
-      <ProjectPickerSheet
-        open={projectSheetOpen}
-        selectedProjectId={task.projectId ?? null}
-        onSelect={(projectId) => commit("projectId", projectId)}
-        onClose={() => setProjectSheetOpen(false)}
-      />
+          <View className="h-12" />
+        </ScrollView>
 
-      <LabelPickerSheet
-        open={labelSheetOpen}
-        selectedNames={taskLabelNames}
-        onCommit={(names) => {
-          // Re-hydrate full Label objects from the collection for the task field.
-          const labelObjs = (allLabels ?? []).filter((l) =>
-            names.includes(l.name),
-          );
-          commit("labels", labelObjs);
-        }}
-        onClose={() => setLabelSheetOpen(false)}
-      />
+        <StatusPickerSheet
+          open={statusSheetOpen}
+          value={task.status}
+          onSelect={handleStatusSelect}
+          onClose={() => setStatusSheetOpen(false)}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+interface BlockerReasonBannerProps {
+  value: string | null | undefined;
+  onChange: (next: string) => void;
+}
+
+/**
+ * Mirrors web's BlockerBanner (apps/web/src/components/task-state-row.tsx):
+ * a red inline editor that appears whenever status === "blocked", so the
+ * "what's blocking you?" detail stays one tap away.
+ */
+function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
+  const [draft, setDraft] = useState(value ?? "");
+
+  useEffect(() => {
+    setDraft(value ?? "");
+  }, [value]);
+
+  return (
+    <View className="mx-4 mt-3 mb-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+      <Text className="text-red-300 text-xs font-semibold uppercase mb-1">
+        Blocked
+      </Text>
+      <TextInput
+        value={draft}
+        onChangeText={setDraft}
+        onBlur={() => {
+          if (draft !== (value ?? "")) onChange(draft.trim());
+        }}
+        placeholder="What's blocking this task?"
+        placeholderTextColor="#fca5a5"
+        className="text-red-200 text-sm"
+        style={{
+          fontSize: 14,
+          lineHeight: 20,
+          padding: 0,
+          textAlignVertical: "center",
+          includeFontPadding: false,
+        }}
+      />
+    </View>
   );
 }

@@ -1,10 +1,9 @@
-import type { Label, TaskPriority } from "@liaoran/shared";
+import type { Label, Task, TaskPriority } from "@liaoran/shared";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import { useLiveQuery } from "@tanstack/react-db";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
-import { Folder, Tag } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -17,16 +16,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { labelsCollection } from "../src/collections/labels";
-import { projectsCollection } from "../src/collections/projects";
 import { tasksCollection } from "../src/collections/tasks";
-import { Chip } from "../src/components/chip";
 import {
-  DatePickerRow,
+  TaskMetaRows,
   type RecurrenceRule,
-} from "../src/components/date-picker-row";
-import { LabelPickerSheet } from "../src/components/label-picker-sheet";
-import { ProjectPickerSheet } from "../src/components/project-picker-sheet";
-import { PRIORITY_OPTIONS } from "../src/lib/task-filters";
+} from "../src/components/task-meta-rows";
+
+type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 function parseDueDate(value: string | string[] | undefined): Date | null {
   if (typeof value !== "string") return null;
@@ -44,25 +40,18 @@ export default function CaptureRoute() {
   );
   const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
   const [priority, setPriority] = useState<TaskPriority | null>(null);
+  const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [sectionId, setSectionId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
-  const [projectSheetOpen, setProjectSheetOpen] = useState(false);
-  const [labelSheetOpen, setLabelSheetOpen] = useState(false);
+  const [contexts, setContexts] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
   const { data: allLabels } = useLiveQuery((q) =>
     q.from({ label: labelsCollection }),
   );
-
-  const projectName = useMemo(() => {
-    if (projectId == null) return "Inbox (no project)";
-    return projects?.find((p) => p.id === projectId)?.name ?? "Project";
-  }, [projectId, projects]);
 
   // Sheet animation is ~300ms; delayed focus ensures the keyboard
   // rises after the sheet settles.
@@ -90,10 +79,13 @@ export default function CaptureRoute() {
           description: description.trim() ? description.trim() : null,
           ...(dueDate && { dueDate }),
           ...(priority && { priority }),
+          ...(energyLevel && { energyLevel }),
           ...(projectId && { projectId }),
+          ...(sectionId && { sectionId }),
           ...(recurrence && {
             recurrence: { rule: recurrence, strategy: "fluid" as const },
           }),
+          ...(contexts.length > 0 && { contexts }),
         }),
       );
       await tx.isPersisted.promise;
@@ -178,56 +170,24 @@ export default function CaptureRoute() {
             />
           </View>
 
-          <View className="px-4 py-3 border-b border-t border-border flex-row flex-wrap gap-2">
-            {PRIORITY_OPTIONS.map((p) => (
-              <Chip
-                key={p.value}
-                label={p.label}
-                dotColor={p.dotColor}
-                active={priority === p.value}
-                onPress={() =>
-                  setPriority(priority === p.value ? null : p.value)
-                }
-              />
-            ))}
-          </View>
-
-          <Pressable
-            onPress={() => setProjectSheetOpen(true)}
-            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-          >
-            <Folder color="#8a8f98" size={18} />
-            <Text className="text-muted-foreground text-sm ml-3 w-20">
-              Project
-            </Text>
-            <Text className="text-foreground text-base flex-1">
-              {projectName}
-            </Text>
-          </Pressable>
-
-          <DatePickerRow
-            label="Due"
-            value={dueDate}
-            onChange={setDueDate}
+          <TaskMetaRows
+            priority={priority}
+            onPriorityChange={setPriority}
+            projectId={projectId}
+            onProjectChange={setProjectId}
+            sectionId={sectionId}
+            onSectionChange={setSectionId}
+            energyLevel={energyLevel}
+            onEnergyChange={setEnergyLevel}
+            dueDate={dueDate}
+            onDueDateChange={setDueDate}
             recurrence={recurrence}
             onRecurrenceChange={setRecurrence}
+            contexts={contexts}
+            onContextsChange={setContexts}
+            labelNames={labelNames}
+            onLabelNamesChange={setLabelNames}
           />
-
-          <Pressable
-            onPress={() => setLabelSheetOpen(true)}
-            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-          >
-            <Tag color="#8a8f98" size={18} />
-            <Text className="text-muted-foreground text-sm ml-3 w-20">
-              Labels
-            </Text>
-            <Text
-              className="text-foreground text-base flex-1"
-              numberOfLines={1}
-            >
-              {labelNames.length > 0 ? labelNames.join(", ") : "—"}
-            </Text>
-          </Pressable>
 
           <View className="px-4 py-3 border-b border-border">
             <Text className="text-muted-foreground text-sm mb-2">Notes</Text>
@@ -243,20 +203,6 @@ export default function CaptureRoute() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      <ProjectPickerSheet
-        open={projectSheetOpen}
-        selectedProjectId={projectId}
-        onSelect={(id) => setProjectId(id)}
-        onClose={() => setProjectSheetOpen(false)}
-      />
-
-      <LabelPickerSheet
-        open={labelSheetOpen}
-        selectedNames={labelNames}
-        onCommit={(names) => setLabelNames(names)}
-        onClose={() => setLabelSheetOpen(false)}
-      />
     </SafeAreaView>
   );
 }
