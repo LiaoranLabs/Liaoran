@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import {
   ArrowLeft,
   Folder,
+  FolderOpen,
   GripVertical,
   Plus,
   Trash2,
@@ -190,6 +191,19 @@ function DraggableRow({
           >
             {project.name}
           </Text>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/projects/[projectId]/workspace",
+                params: { projectId: project.id, dir: "/" },
+              })
+            }
+            hitSlop={8}
+            accessibilityLabel={`Browse ${project.name} workspace`}
+            className="p-2 rounded active:bg-muted/20"
+          >
+            <FolderOpen color="#8a8f98" size={18} />
+          </Pressable>
           <Pressable
             onPress={() => onDelete(project)}
             hitSlop={8}

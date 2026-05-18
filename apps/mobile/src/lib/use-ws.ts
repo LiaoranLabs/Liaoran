@@ -87,6 +87,23 @@ function handleMessage(msg: WsServerMessage) {
   if (msg.type.startsWith("agent.")) {
     queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
     queryClient.invalidateQueries({ queryKey: ["agent-task"] });
+    return;
+  }
+  // Workspace file events — the ProjectWorkspace DO broadcasts a
+  // `project.files-changed` whenever an agent writes/deletes inside a
+  // project's R2-backed workspace. The mobile file browser keys its
+  // `useQuery`s as `["project-files", projectId, dir]` and
+  // `["project-file", projectId, path]`, so invalidate by prefix.
+  if (msg.type === "project.files-changed") {
+    const projectId = (msg as { projectId?: string }).projectId;
+    if (projectId) {
+      queryClient.invalidateQueries({
+        queryKey: ["project-files", projectId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["project-file", projectId],
+      });
+    }
   }
 }
 
