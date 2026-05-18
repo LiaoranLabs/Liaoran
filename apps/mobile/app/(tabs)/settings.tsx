@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { ChevronRight, Folder, Mail, Server, User } from "lucide-react-native";
+import { Bot, ChevronRight, Folder, Mail, Server, User } from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
@@ -94,6 +94,17 @@ export default function Settings() {
           <Folder color="#8a8f98" size={18} />
           <Text className="text-muted-foreground text-sm ml-3 w-20">
             Projects
+          </Text>
+          <Text className="text-foreground text-base flex-1">Manage</Text>
+          <ChevronRight color="#8a8f98" size={18} />
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/manage-agents")}
+          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+        >
+          <Bot color="#8a8f98" size={18} />
+          <Text className="text-muted-foreground text-sm ml-3 w-20">
+            Agents
           </Text>
           <Text className="text-foreground text-base flex-1">Manage</Text>
           <ChevronRight color="#8a8f98" size={18} />

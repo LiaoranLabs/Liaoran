@@ -15,6 +15,7 @@ import {
   Archive,
   Battery,
   BatteryMedium,
+  Bot,
   Calendar,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
   ChevronsUp,
   Folder,
   Inbox,
+  Loader2,
   Minus,
   RotateCw,
   Trash2,
@@ -32,6 +34,7 @@ import { useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
 import { projectsCollection } from "../collections/projects";
+import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 
 interface TaskRowProps {
   task: Task;
@@ -228,6 +231,11 @@ export function TaskRow({
   const { data: projects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
   );
+  // Both queries are React-Query cached + WS-invalidated; the cost of
+  // calling them per row is one Map lookup. See the bulk-fetch note on
+  // useActiveAgentTaskIds.
+  const { data: agents } = useAgents();
+  const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
 
   const status = task.status as TaskStatus;
   const isClosed = status === "done" || status === "archived";
@@ -243,6 +251,14 @@ export function TaskRow({
         : undefined,
     [task.projectId, projects],
   );
+  const assignee = useMemo(
+    () =>
+      task.assigneeId
+        ? agents?.find((a) => a.id === task.assigneeId)
+        : undefined,
+    [task.assigneeId, agents],
+  );
+  const activeAgentTask = activeAgentTaskIds?.get(task.id) ?? null;
   const recurrenceLabel = task.recurrence
     ? task.recurrence.rule.charAt(0).toUpperCase() +
       task.recurrence.rule.slice(1)
@@ -254,7 +270,9 @@ export function TaskRow({
     labels.length > 0 ||
     contexts.length > 0 ||
     !!recurrenceLabel ||
-    !!project;
+    !!project ||
+    !!assignee ||
+    !!activeAgentTask;
 
   function handleRowPress() {
     if (onPress) {
@@ -394,6 +412,30 @@ export function TaskRow({
                 <RotateCw color="#34d399" size={11} />
                 <Text className="text-xs" style={{ color: "#34d399" }}>
                   {recurrenceLabel}
+                </Text>
+              </View>
+            )}
+            {assignee && (
+              <View
+                className="flex-row items-center gap-0.5 rounded-full border border-border bg-background px-2 py-0.5"
+              >
+                <Bot color="#8a8f98" size={11} />
+                <Text className="text-xs text-muted-foreground">
+                  @{assignee.name}
+                </Text>
+              </View>
+            )}
+            {activeAgentTask && (
+              <View
+                className="flex-row items-center gap-1 rounded-full border px-2 py-0.5"
+                style={{
+                  borderColor: "rgba(245,158,11,0.3)",
+                  backgroundColor: "rgba(245,158,11,0.1)",
+                }}
+              >
+                <Loader2 color="#fcd34d" size={11} />
+                <Text className="text-xs" style={{ color: "#fcd34d" }}>
+                  Running
                 </Text>
               </View>
             )}

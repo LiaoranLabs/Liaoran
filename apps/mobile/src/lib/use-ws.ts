@@ -5,6 +5,7 @@ import { tokens } from "../auth/tokens";
 import { commentsCollection } from "../collections/comments";
 import { projectsCollection } from "../collections/projects";
 import { tasksCollection } from "../collections/tasks";
+import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
 
 // Server payloads ride over JSON, so Date fields arrive as ISO
@@ -77,6 +78,15 @@ function handleMessage(msg: WsServerMessage) {
     } catch {
       /* not in collection — fine */
     }
+    return;
+  }
+  // Mirror web's prefix dispatcher: any agent.* event (queued, started,
+  // completed, failed) invalidates the agent-tasks query family so the
+  // "Running" pill on task rows + the activity card in detail refresh
+  // without a manual reload.
+  if (msg.type.startsWith("agent.")) {
+    queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
+    queryClient.invalidateQueries({ queryKey: ["agent-task"] });
   }
 }
 

@@ -1,0 +1,126 @@
+import { router } from "expo-router";
+import { ArrowLeft, Bot, ChevronRight, Plus, Trash2 } from "lucide-react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  useAgents,
+  useDeleteAgent,
+  type AgentSummary,
+} from "../src/lib/use-agents";
+
+export default function ManageAgents() {
+  const { data: agents = [], isLoading } = useAgents();
+  const del = useDeleteAgent();
+
+  function handleDelete(agent: AgentSummary) {
+    Alert.alert(
+      "Delete agent?",
+      `"${agent.name}" will be removed. Running agent tasks will continue to completion.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => del.mutate(agent.id),
+        },
+      ],
+    );
+  }
+
+  return (
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        <Pressable onPress={() => router.back()} hitSlop={8}>
+          <ArrowLeft color="#8a8f98" size={22} />
+        </Pressable>
+        <Text className="text-foreground text-base font-semibold">Agents</Text>
+        <Pressable
+          onPress={() => router.push("/agents/new")}
+          hitSlop={8}
+          className="flex-row items-center"
+        >
+          <Plus color="#5e6ad2" size={20} />
+        </Pressable>
+      </View>
+
+      <ScrollView className="flex-1">
+        {isLoading ? (
+          <View className="px-4 py-6 items-center">
+            <ActivityIndicator color="#5e6ad2" />
+          </View>
+        ) : agents.length === 0 ? (
+          <View className="px-4 py-10 items-center">
+            <Bot color="#3a3d44" size={40} />
+            <Text className="text-foreground text-base font-medium mt-3">
+              No agents yet
+            </Text>
+            <Text className="text-muted-foreground text-sm mt-1 text-center">
+              Tap + to create your first agent.
+            </Text>
+          </View>
+        ) : (
+          agents.map((agent) => {
+            const cfg = agent.botConfig;
+            const isBound = !!(cfg?.provider && cfg?.model);
+            return (
+              <View
+                key={agent.id}
+                className="flex-row items-center px-4 py-3 border-b border-border"
+              >
+                <Pressable
+                  onPress={() => router.push(`/agents/${agent.id}`)}
+                  className="flex-1 flex-row items-center active:opacity-70"
+                >
+                  <Bot color="#5e6ad2" size={18} />
+                  <View className="flex-1 ml-3 min-w-0">
+                    <View className="flex-row items-center gap-2">
+                      <Text
+                        className="text-foreground text-base font-medium"
+                        numberOfLines={1}
+                      >
+                        {agent.name}
+                      </Text>
+                      {cfg?.persona && (
+                        <Text className="rounded bg-muted/30 px-1.5 py-0.5 text-xs text-muted-foreground">
+                          {cfg.persona}
+                        </Text>
+                      )}
+                    </View>
+                    <Text
+                      className="text-muted-foreground text-xs mt-0.5"
+                      numberOfLines={1}
+                    >
+                      {isBound
+                        ? `${cfg!.provider} · ${cfg!.model}`
+                        : "Using server default"}
+                    </Text>
+                  </View>
+                  <ChevronRight color="#8a8f98" size={18} />
+                </Pressable>
+                <Pressable
+                  onPress={() => handleDelete(agent)}
+                  hitSlop={8}
+                  className="ml-3 p-1"
+                  disabled={del.isPending}
+                >
+                  <Trash2
+                    color="#8a8f98"
+                    size={16}
+                    style={{ opacity: del.isPending ? 0.5 : 1 }}
+                  />
+                </Pressable>
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}

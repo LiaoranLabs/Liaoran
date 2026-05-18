@@ -24,6 +24,10 @@ import {
   buildStatusPatch,
   getVariantDisplay,
 } from "../../src/components/status-picker-sheet";
+import {
+  AgentActivityBanner,
+  AgentRunsList,
+} from "../../src/components/task-agent-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
@@ -181,6 +185,8 @@ export default function TaskDetail() {
             />
           )}
 
+          <AgentActivityBanner task={task} />
+
           <TaskMetaRows
             priority={task.priority ?? null}
             onPriorityChange={(next: TaskPriority | null) =>
@@ -240,6 +246,8 @@ export default function TaskDetail() {
               );
               patch({ labels: labelObjs });
             }}
+            assigneeId={task.assigneeId ?? null}
+            onAssigneeChange={(next) => patch({ assigneeId: next })}
           />
 
           <View className="px-4 py-3 border-b border-border">
@@ -262,6 +270,8 @@ export default function TaskDetail() {
               style={{ minHeight: 80, textAlignVertical: "top" }}
             />
           </View>
+
+          <AgentRunsList task={task} />
 
           <View className="px-4 py-2 border-b border-border">
             <Text className="text-muted-foreground text-sm">Comments</Text>

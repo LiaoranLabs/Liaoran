@@ -4,6 +4,7 @@ import {
   AtSign,
   Battery,
   BatteryMedium,
+  Bot,
   Check,
   Folder,
   Layers,
@@ -17,7 +18,9 @@ import { useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { projectsCollection } from "../collections/projects";
 import { sectionsCollection } from "../collections/sections";
+import { useAgents } from "../lib/use-agents";
 import { PRIORITY_OPTIONS } from "../lib/task-filters";
+import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
 import { Chip } from "./chip";
 import {
@@ -72,6 +75,12 @@ export interface TaskMetaRowsProps {
 
   labelNames: string[];
   onLabelNamesChange: (next: string[]) => void;
+
+  /** Assignee agent id — when both are supplied an Assignee row renders.
+   *  Capture omits these (web's add-task dialog doesn't expose assignee
+   *  either; the user assigns from the detail view after creation). */
+  assigneeId?: string | null;
+  onAssigneeChange?: (next: string | null) => void;
 }
 
 /**
@@ -98,12 +107,22 @@ export function TaskMetaRows({
   onContextsChange,
   labelNames,
   onLabelNamesChange,
+  assigneeId,
+  onAssigneeChange,
 }: TaskMetaRowsProps) {
   const [projectSheetOpen, setProjectSheetOpen] = useState(false);
   const [sectionSheetOpen, setSectionSheetOpen] = useState(false);
   const [energySheetOpen, setEnergySheetOpen] = useState(false);
   const [labelSheetOpen, setLabelSheetOpen] = useState(false);
   const [contextSheetOpen, setContextSheetOpen] = useState(false);
+  const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false);
+
+  const showAssignee = onAssigneeChange != null;
+  const { data: agents } = useAgents();
+  const assigneeName = useMemo(() => {
+    if (!showAssignee || assigneeId == null) return null;
+    return agents?.find((a) => a.id === assigneeId)?.name ?? "—";
+  }, [showAssignee, assigneeId, agents]);
 
   const { data: projects } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
@@ -197,6 +216,16 @@ export function TaskMetaRows({
         onPress={() => setLabelSheetOpen(true)}
       />
 
+      {showAssignee && (
+        <MetaRow
+          icon={Bot}
+          label="Assignee"
+          value={assigneeName ?? "—"}
+          dim={assigneeName == null}
+          onPress={() => setAssigneeSheetOpen(true)}
+        />
+      )}
+
       <ProjectPickerSheet
         open={projectSheetOpen}
         selectedProjectId={projectId}
@@ -237,6 +266,15 @@ export function TaskMetaRows({
         onCommit={onContextsChange}
         onClose={() => setContextSheetOpen(false)}
       />
+
+      {showAssignee && (
+        <AssigneePickerSheet
+          open={assigneeSheetOpen}
+          selectedAgentId={assigneeId ?? null}
+          onSelect={(id) => onAssigneeChange?.(id)}
+          onClose={() => setAssigneeSheetOpen(false)}
+        />
+      )}
     </View>
   );
 }
