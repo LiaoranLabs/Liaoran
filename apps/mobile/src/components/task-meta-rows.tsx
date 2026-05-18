@@ -3,6 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import {
   AtSign,
   Battery,
+  BatteryMedium,
   Check,
   Folder,
   Layers,
@@ -39,7 +40,7 @@ interface EnergyOption {
 
 const ENERGY_OPTIONS: EnergyOption[] = [
   { value: "low", label: "Low", icon: Battery, tone: "#94a3b8" },
-  { value: "medium", label: "Medium", icon: Minus, tone: "#8a8f98" },
+  { value: "medium", label: "Medium", icon: BatteryMedium, tone: "#8a8f98" },
   { value: "high", label: "High", icon: Zap, tone: "#fbbf24" },
 ];
 

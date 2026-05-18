@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import {
   Archive,
   Battery,
+  BatteryMedium,
   Calendar,
   Check,
   ChevronDown,
@@ -122,7 +123,7 @@ const ENERGY_DISPLAY: Record<
   { Icon: LucideIcon; color: string; label: string }
 > = {
   high: { Icon: Zap, color: "#fbbf24", label: "High" },
-  medium: { Icon: Minus, color: "#8a8f98", label: "Medium" },
+  medium: { Icon: BatteryMedium, color: "#8a8f98", label: "Medium" },
   low: { Icon: Battery, color: "#94a3b8", label: "Low" },
 };
 

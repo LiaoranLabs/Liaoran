@@ -2,6 +2,7 @@ import type { Task, TaskStatus } from "@liaoran/shared";
 import {
   Archive,
   Battery,
+  BatteryMedium,
   Calendar,
   Check,
   ChevronDown,
@@ -88,7 +89,7 @@ const ENERGY_DISPLAY: Record<
 > = {
   high: { Icon: Zap, tone: "text-amber-400", labelKey: "task.energy.high" },
   medium: {
-    Icon: Minus,
+    Icon: BatteryMedium,
     tone: "text-muted-foreground",
     labelKey: "task.energy.medium",
   },
