@@ -663,6 +663,16 @@ export class LiaoranTaskAgent extends Think<Env> {
     return { wiped: true };
   }
 
+  /**
+   * Test-only inspection RPC. Returns whether META_KEY is still set —
+   * a quick proxy for "has wipe() run since startTask/startChat?".
+   * Cheap enough to leave in production (one storage.get); the
+   * alternative would be a separate test-only build target.
+   */
+  async _testHasMeta(): Promise<boolean> {
+    return (await this.ctx.storage.get<TaskMeta>(META_KEY)) != null;
+  }
+
   async gcHeartbeat(): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;

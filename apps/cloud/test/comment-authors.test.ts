@@ -1,5 +1,4 @@
-import assert from "node:assert/strict";
-import test from "node:test";
+import { expect, test } from "vitest";
 import { attachCommentAuthors } from "../src/services/comment";
 
 const baseComment = {
@@ -20,7 +19,7 @@ test("attaches the current human author to task comments", () => {
     },
   );
 
-  assert.deepEqual(comment?.author, {
+  expect(comment?.author).toEqual({
     id: "user-1",
     name: "Zoe",
     avatarUrl: null,
@@ -40,11 +39,11 @@ test("attaches agent authors and leaves unknown author ids unresolved", () => {
     },
   );
 
-  assert.deepEqual(comments[0]?.author, {
+  expect(comments[0]?.author).toEqual({
     id: "agent-1",
     name: "Planner",
     avatarUrl: "agent.png",
     isBot: true,
   });
-  assert.equal(comments[1]?.author, null);
+  expect(comments[1]?.author).toBe(null);
 });

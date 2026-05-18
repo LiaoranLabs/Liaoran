@@ -26,7 +26,14 @@
   "pnpm": {
     "overrides": {
       "@tanstack/query-core": "^5.100.10",
-      "@tanstack/react-query": "^5.100.10"
+      "@tanstack/react-query": "^5.100.10",
+      "@vitest/expect": "^4.1.6",
+      "@vitest/runner": "^4.1.6",
+      "@vitest/snapshot": "^4.1.6",
+      "@vitest/spy": "^4.1.6",
+      "@vitest/utils": "^4.1.6",
+      "@vitest/mocker": "^4.1.6",
+      "@vitest/pretty-format": "^4.1.6"
     }
   }
 }

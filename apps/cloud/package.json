@@ -15,7 +15,9 @@
     "db:generate:control": "drizzle-kit generate --config drizzle.config.control.ts",
     "db:generate:user": "drizzle-kit generate --config drizzle.config.user.ts",
     "db:migrate:control": "wrangler d1 migrations apply liaoran-control --remote",
-    "db:migrate:control:local": "wrangler d1 migrations apply liaoran-control --local"
+    "db:migrate:control:local": "wrangler d1 migrations apply liaoran-control --local",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.78",
@@ -41,8 +43,10 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.16.6",
     "drizzle-kit": "^0.31.10",
     "typescript": "^5.9.3",
+    "vitest": "^4.1.0",
     "wrangler": "^4.92.0"
   }
 }
