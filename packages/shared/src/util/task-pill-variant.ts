@@ -1,0 +1,71 @@
+import type { Task, TaskStatus } from "../schemas/index";
+import { nextDueFromRecurrence } from "../recurrence";
+
+export type TaskStateValue =
+  | "inbox"
+  | "next"
+  | "waiting"
+  | "scheduled"
+  | "someday"
+  | "reference"
+  | "done"
+  | "archived";
+
+export type TaskPillVariant = TaskStateValue | "in_progress" | "blocked";
+
+/**
+ * Collapses raw status + dueDate into the canonical state value the
+ * detail UI displays. `scheduled` is derived (status: next + dueDate),
+ * not a real DB status.
+ */
+export function getTaskStateValue(task: {
+  status: TaskStatus;
+  dueDate?: unknown;
+}): TaskStateValue {
+  if (
+    task.status === "waiting" ||
+    task.status === "someday" ||
+    task.status === "reference" ||
+    task.status === "done" ||
+    task.status === "archived"
+  ) {
+    return task.status;
+  }
+  if (task.dueDate) return "scheduled";
+  if (task.status === "inbox") return "inbox";
+  return "next";
+}
+
+/**
+ * Like getTaskStateValue but surfaces the two raw statuses that the
+ * detail pill treats specially (in_progress, blocked).
+ */
+export function getTaskPillVariant(task: {
+  status: TaskStatus;
+  dueDate?: unknown;
+}): TaskPillVariant {
+  if (task.status === "in_progress") return "in_progress";
+  if (task.status === "blocked") return "blocked";
+  return getTaskStateValue(task);
+}
+
+/**
+ * Patch to apply when the user marks a task done. Mirrors the
+ * server's bump-on-done logic in cloud/src/services/task.ts so the
+ * optimistic UI flips to the next occurrence immediately instead of
+ * flashing through `done` while the round-trip completes.
+ */
+export function buildMarkDonePatch(task: Task): Partial<Task> {
+  if (task.recurrence) {
+    const previousDue = task.dueDate ? new Date(task.dueDate) : null;
+    const nextDue = nextDueFromRecurrence(
+      task.recurrence,
+      previousDue,
+      new Date(),
+    );
+    if (nextDue) {
+      return { status: "next", dueDate: nextDue, completedAt: null };
+    }
+  }
+  return { status: "done" };
+}
