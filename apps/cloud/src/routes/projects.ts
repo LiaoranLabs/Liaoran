@@ -205,6 +205,85 @@ projectsRouter.get("/:projectId/file", (c) =>
   }),
 );
 
+// Best-effort mime type from file extension. The Workspace stores
+// whatever mime type the writer passed (could be empty for
+// agent-authored files); falling back to octet-stream makes the
+// browser download instead of rendering, which breaks <img>.
+const EXT_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+  mp4: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  txt: "text/plain; charset=utf-8",
+  md: "text/markdown; charset=utf-8",
+  json: "application/json; charset=utf-8",
+};
+
+function inferMimeType(stored: string | undefined | null, path: string): string {
+  if (stored && stored !== "application/octet-stream") return stored;
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  return EXT_MIME[ext] ?? stored ?? "application/octet-stream";
+}
+
+// Stream a single file's raw bytes — used by the image preview in the
+// web file viewer. Distinct from /file (JSON wrapper around the text
+// content) because binary files can't round-trip cleanly as UTF-8 and
+// the browser needs a real Content-Type to render an <img> / video /
+// pdf inline.
+projectsRouter.get("/:projectId/file/bytes", (c) =>
+  withAuthedUserDb(c, async (_user, db) => {
+    const projectId = c.req.param("projectId");
+    const project = await projectService.getProject(db, projectId);
+    if (!project) return c.json({ error: "Not found" }, 404);
+
+    const path = c.req.query("path");
+    if (!path) return c.json({ error: "path query required" }, 400);
+
+    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    // The underlying @cloudflare/shell Workspace throws an ENOENT
+    // error rather than returning null when the file's missing; catch
+    // it so we 404 cleanly instead of bubbling as a 500.
+    let stat: Awaited<ReturnType<typeof stub.stat>>;
+    let bytes: Uint8Array | null;
+    try {
+      [stat, bytes] = await Promise.all([
+        stub.stat(path),
+        stub.readFileBytes(path),
+      ]);
+    } catch {
+      return c.json({ error: "Not found" }, 404);
+    }
+    if (!stat || !bytes) return c.json({ error: "Not found" }, 404);
+
+    const mimeType = inferMimeType(stat.mimeType, path);
+    // ETag = stat.updatedAt so a re-saved file invalidates browser
+    // cache automatically. The bytes endpoint is auth-gated by
+    // session cookie, so private caching only.
+    const etag = `"${stat.updatedAt}"`;
+    if (c.req.header("If-None-Match") === etag) {
+      return new Response(null, { status: 304 });
+    }
+    // Wrap in Blob to nail down the Content-Type and avoid any
+    // DO-RPC quirks around how a returned Uint8Array view feeds into
+    // the Response body. Blob also handles Content-Length itself.
+    return new Response(new Blob([bytes], { type: mimeType }), {
+      headers: {
+        "Cache-Control": "private, max-age=60",
+        ETag: etag,
+      },
+    });
+  }),
+);
+
 // Manual file/dir deletion. ProjectWorkspace.rm fires the workspace's
 // onChange listener, which broadcasts `project.files-changed` so the
 // frontend file tree invalidates automatically.

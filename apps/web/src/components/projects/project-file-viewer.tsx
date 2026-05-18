@@ -16,7 +16,7 @@ import {
 } from "@/components/projects/project-file-tree";
 
 type ViewerMode = "preview" | "source";
-type PreviewKind = "html" | "markdown" | "none";
+type PreviewKind = "html" | "markdown" | "image" | "none";
 
 interface FileResponse {
   path: string;
@@ -24,10 +24,24 @@ interface FileResponse {
   stat: ProjectFileEntry;
 }
 
-function previewKind(path: string): PreviewKind {
+const IMAGE_EXTS = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "gif",
+  "webp",
+  "avif",
+  "bmp",
+  "ico",
+  "svg",
+]);
+
+function previewKind(path: string, mimeType?: string): PreviewKind {
+  if (mimeType?.startsWith("image/")) return "image";
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   if (ext === "html" || ext === "htm") return "html";
   if (ext === "md" || ext === "mdx" || ext === "markdown") return "markdown";
+  if (IMAGE_EXTS.has(ext)) return "image";
   return "none";
 }
 
@@ -38,11 +52,19 @@ function previewKind(path: string): PreviewKind {
 export function FileViewer({
   path,
   query,
+  bytesSrc,
   onClose,
   onDelete,
 }: {
   path: string;
   query: UseQueryResult<FileResponse, unknown>;
+  /**
+   * URL that streams the file's raw bytes (cookie-auth). Required for
+   * image / video / pdf preview where the text-content JSON endpoint
+   * can't round-trip the data. Wrappers compute this from their own
+   * (projectId | agentTaskId) + path.
+   */
+  bytesSrc?: string;
   onClose: () => void;
   /**
    * Called when the user confirms the delete affordance. Parent
@@ -54,14 +76,18 @@ export function FileViewer({
   const { t } = useI18n();
   const Icon = iconForFile(path.split("/").pop() ?? "");
 
-  const kind = previewKind(path);
+  const stat = query.data?.stat;
+  const kind = previewKind(path, stat?.mimeType);
   const hasPreview = kind !== "none";
+  // Source toggle is only meaningful when the source itself is
+  // text-decodable. Image source view would dump base64 / binary noise.
+  const hasSourceMode = kind !== "image";
   const [mode, setMode] = useState<ViewerMode>(hasPreview ? "preview" : "source");
   // Reset mode when switching files so opening an HTML after a .ts
   // doesn't leave us stuck in source view (and vice versa).
   useEffect(() => {
-    setMode(previewKind(path) !== "none" ? "preview" : "source");
-  }, [path]);
+    setMode(previewKind(path, stat?.mimeType) !== "none" ? "preview" : "source");
+  }, [path, stat?.mimeType]);
 
   const content = query.data?.content ?? "";
   const showPreview = hasPreview && mode === "preview";
@@ -73,7 +99,7 @@ export function FileViewer({
         <span className="min-w-0 flex-1 truncate font-mono text-foreground">
           {path}
         </span>
-        {hasPreview && (
+        {hasPreview && hasSourceMode && (
           <div className="inline-flex shrink-0 overflow-hidden rounded border border-border">
             <button
               type="button"
@@ -157,6 +183,18 @@ export function FileViewer({
         <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
           <MarkdownViewer content={content} />
         </div>
+      ) : showPreview && kind === "image" && bytesSrc ? (
+        // Cookie-auth GET to /file/bytes streams the raw image with
+        // the right Content-Type; the browser handles decoding.
+        // object-contain so portrait + landscape both fit; the
+        // checker-style bg helps spot transparent PNGs.
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-zinc-900 p-4">
+          <img
+            src={bytesSrc}
+            alt={path}
+            className="max-h-full max-w-full object-contain"
+          />
+        </div>
       ) : (
         <pre className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed">
           {content}
@@ -184,10 +222,12 @@ export function ProjectFileViewer({
     if (!window.confirm(t("projectFiles.deleteConfirm"))) return;
     del.mutate({ projectId, path }, { onSuccess: onClose });
   }
+  const bytesSrc = `/api/projects/${projectId}/file/bytes?path=${encodeURIComponent(path)}`;
   return (
     <FileViewer
       path={path}
       query={query}
+      bytesSrc={bytesSrc}
       onClose={onClose}
       onDelete={handleDelete}
     />
