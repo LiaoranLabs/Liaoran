@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "../schemas/index";
+import type { Task, TaskRecurrence, TaskStatus } from "../schemas/index";
 
 /**
  * Build a fully-shaped Task for optimistic insert. Server-derived fields
@@ -18,6 +18,7 @@ export function buildOptimisticTask(
     contexts?: string[] | null;
     projectId?: string | null;
     sectionId?: string | null;
+    recurrence?: TaskRecurrence | null;
   },
 ): Task {
   const now = new Date();
@@ -35,7 +36,7 @@ export function buildOptimisticTask(
     reviewAt: null,
     completedAt: null,
     contexts: overrides.contexts ?? null,
-    recurrence: null,
+    recurrence: overrides.recurrence ?? null,
     attachments: null,
     checklist: null,
     projectId: overrides.projectId ?? null,

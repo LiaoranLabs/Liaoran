@@ -51,21 +51,40 @@ function displayTagName(name: string, kind: LabelKind): string {
   return kind === "context" ? normalizeTagName(name, kind) : name;
 }
 
-export function TaskLabelsEditor({
-  taskId,
-  projectId,
-  hideTitle = false,
-  kind = "label",
-}: {
-  taskId: string;
+type TaskLabelsEditorProps = {
   projectId: string | null;
   hideTitle?: boolean;
   kind?: LabelKind;
-}) {
+} & (
+  | {
+      /** Attached mode — the task already exists server-side, so
+       *  attach/detach call the mutation hooks. */
+      taskId: string;
+      selectedNames?: never;
+      onChange?: never;
+    }
+  | {
+      /** Controlled (draft) mode — used by the create-task dialog
+       *  where there's no task yet. Selection lives in `selectedNames`;
+       *  caller persists labels after task creation. */
+      taskId?: undefined;
+      selectedNames: string[];
+      onChange: (next: string[]) => void;
+    }
+);
+
+export function TaskLabelsEditor({
+  taskId,
+  selectedNames,
+  onChange,
+  projectId,
+  hideTitle = false,
+  kind = "label",
+}: TaskLabelsEditorProps) {
   const { t } = useI18n();
   const copy = EDITOR_COPY[kind];
   const Icon = kind === "context" ? AtSign : Tag;
-  const { data: taskLabels = [] } = useTaskLabels(taskId, kind);
+  const { data: serverTaskLabels = [] } = useTaskLabels(taskId, kind);
   const { data: allLabels = [] } = useLabels(undefined, kind);
   const create = useCreateLabel();
   const del = useDeleteLabel();
@@ -76,6 +95,30 @@ export function TaskLabelsEditor({
   const [draft, setDraft] = useState("");
   const [color, setColor] = useState<string>("gray");
 
+  // In draft mode, "current labels" is the controlled selectedNames
+  // resolved against allLabels (so we get colors/etc.). Names not in
+  // allLabels yet (e.g., a context the user is about to create) fall
+  // back to a synthetic Label-shaped object.
+  const taskLabels: Label[] =
+    taskId === undefined
+      ? selectedNames.map((name) => {
+          const known = allLabels.find(
+            (l) =>
+              normalizeTagName(l.name, kind).toLowerCase() ===
+              normalizeTagName(name, kind).toLowerCase(),
+          );
+          return (
+            known ??
+            ({
+              name,
+              color: null,
+              projectId,
+              kind,
+            } as unknown as Label)
+          );
+        })
+      : serverTaskLabels;
+
   const taskLabelNames = new Set(
     taskLabels.map((label) => normalizeTagName(label.name, kind).toLowerCase()),
   );
@@ -84,6 +127,26 @@ export function TaskLabelsEditor({
     (label) =>
       !taskLabelNames.has(normalizeTagName(label.name, kind).toLowerCase()),
   );
+
+  function attachLabel(name: string) {
+    if (taskId === undefined) {
+      onChange([...selectedNames, name]);
+      setOpen(false);
+    } else {
+      attach.mutate(
+        { labelName: name, taskId, kind },
+        { onSuccess: () => setOpen(false) },
+      );
+    }
+  }
+
+  function detachLabel(name: string) {
+    if (taskId === undefined) {
+      onChange(selectedNames.filter((n) => n !== name));
+    } else {
+      detach.mutate({ labelName: name, taskId, kind });
+    }
+  }
 
   async function commitNew() {
     const name = normalizeTagName(draft, kind);
@@ -101,9 +164,7 @@ export function TaskLabelsEditor({
         color: kind === "context" ? "blue" : color,
       });
     }
-    if (label) {
-      await attach.mutateAsync({ labelName: label.name, taskId, kind });
-    }
+    if (label) attachLabel(label.name);
     setDraft("");
     setOpen(false);
   }
@@ -127,9 +188,7 @@ export function TaskLabelsEditor({
             {displayTagName(label.name, kind)}
             <button
               type="button"
-              onClick={() =>
-                detach.mutate({ labelName: label.name, taskId, kind })
-              }
+              onClick={() => detachLabel(label.name)}
               className="opacity-0 transition group-hover:opacity-100"
               aria-label={t(copy.remove)}
             >
@@ -157,12 +216,7 @@ export function TaskLabelsEditor({
                     >
                       <button
                         type="button"
-                        onClick={() => {
-                          attach.mutate(
-                            { labelName: label.name, taskId, kind },
-                            { onSuccess: () => setOpen(false) },
-                          );
-                        }}
+                        onClick={() => attachLabel(label.name)}
                         className="flex-1 text-left"
                       >
                         {displayTagName(label.name, kind)}

@@ -17,18 +17,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { FileText, RotateCw } from "lucide-react";
-import {
-  InlineCalendar,
-  type RecurrenceRule,
-} from "@/components/ui/inline-calendar";
+import { FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Select,
@@ -73,6 +64,11 @@ import {
 } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
+import {
+  DateField,
+  MetaSelect,
+  NONE,
+} from "@/components/task/meta-field";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
@@ -128,29 +124,6 @@ const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
-const NONE = "__none__";
-
-function toDateValue(value: Task["dueDate"]): Date | null {
-  if (!value) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function hasExplicitTime(d: Date): boolean {
-  // End-of-day is the sentinel emitted by InlineCalendar when the
-  // "Add time" toggle is off. Anything else is treated as user-set.
-  return !(d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59);
-}
-
-function formatDateValue(d: Date): string {
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-    ...(hasExplicitTime(d) ? { hour: "numeric", minute: "2-digit" } : {}),
-  });
-}
 
 function getCommentAuthorInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -561,113 +534,6 @@ function TaskMetaGrid({
   );
 }
 
-function MetaSelect({
-  labelKey,
-  value,
-  onChange,
-  options,
-  nullable,
-  disabled,
-}: {
-  labelKey: TranslationKey;
-  value: string | null;
-  onChange: (value: string | null) => void;
-  options: Array<{ value: string; label?: string; labelKey?: TranslationKey }>;
-  nullable?: boolean;
-  disabled?: boolean;
-}) {
-  const { t } = useI18n();
-  const selected = value ?? NONE;
-  return (
-    <div>
-      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {t(labelKey)}
-      </label>
-      <Select
-        value={selected}
-        onValueChange={(v) => onChange(v === NONE ? null : v)}
-        disabled={disabled}
-      >
-        <SelectTrigger className="h-9 text-sm">
-          <SelectValue placeholder={t("task.detail.none")} />
-        </SelectTrigger>
-        <SelectContent>
-          {nullable && (
-            <SelectItem value={NONE}>{t("task.detail.none")}</SelectItem>
-          )}
-          {options.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {opt.labelKey ? t(opt.labelKey) : opt.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function DateField({
-  labelKey,
-  value,
-  onChange,
-  recurrence,
-  onRecurrenceChange,
-}: {
-  labelKey: TranslationKey;
-  value: Date | null;
-  onChange: (date: Date | null) => void;
-  recurrence?: RecurrenceRule | null;
-  onRecurrenceChange?: (next: RecurrenceRule | null) => void;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const dateValue = toDateValue(value);
-  const display = dateValue ? formatDateValue(dateValue) : null;
-  const recurrenceLabel = recurrence
-    ? t(`task.detail.recurrence.${recurrence}` as TranslationKey)
-    : null;
-  return (
-    <div>
-      <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {t(labelKey)}
-      </label>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
-          >
-            <span
-              className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
-            >
-              {display ?? `${t("task.detail.scheduleFor")}…`}
-            </span>
-            {recurrenceLabel && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
-                <RotateCw className="h-3 w-3" />
-                {recurrenceLabel}
-              </span>
-            )}
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-3">
-          <InlineCalendar
-            value={dateValue}
-            onChange={(next) => {
-              onChange(next);
-              // Keep the popover open so the user can toggle time and
-              // recurrence after picking a day. Click outside to dismiss.
-            }}
-            recurrence={recurrence ?? null}
-            onRecurrenceChange={onRecurrenceChange}
-            todayLabel={t("common.today")}
-            clearLabel={t("task.detail.waitingClear")}
-          />
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
 
 function TaskCommentsThread({ task }: { task: Task }) {
   const { t } = useI18n();

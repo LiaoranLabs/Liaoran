@@ -1,4 +1,9 @@
-import type { Task, TaskQueryInput, TaskStatus } from "@liaoran/shared";
+import type {
+  Task,
+  TaskQueryInput,
+  TaskRecurrence,
+  TaskStatus,
+} from "@liaoran/shared";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
   type QueryClient,
@@ -173,6 +178,7 @@ export interface CreateTaskBody {
    * label rows in the join table.
    */
   contexts?: string[];
+  recurrence?: TaskRecurrence | null;
 }
 
 export const useCreateTask = () =>
@@ -189,6 +195,7 @@ export const useCreateTask = () =>
           contexts: body.contexts,
           projectId: body.projectId,
           sectionId: body.sectionId,
+          recurrence: body.recurrence,
         }),
       );
       await tx.isPersisted.promise;
