@@ -1,6 +1,7 @@
 import type { Task } from "@liaoran/shared";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import {
   Camera,
@@ -29,6 +30,7 @@ interface AttachmentRow {
   title?: string;
   uri?: string;
   path?: string;
+  projectId?: string;
   source?: "agent_write" | "manual_upload";
   agentName?: string;
   createdAt?: string;
@@ -232,10 +234,26 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
               : att.agentName
                 ? `by @${att.agentName}`
                 : "added by agent";
+          // Prefer the in-app file viewer when we have the project +
+          // path pair (images render inline via /file/bytes with
+          // bearer auth, text content via the JSON endpoint). Fall
+          // back to the external browser only for older attachments
+          // that pre-date the projectId field.
+          const inAppProjectId = att.projectId ?? task.projectId ?? null;
+          const handlePress = () => {
+            if (inAppProjectId && att.path) {
+              router.push({
+                pathname: "/projects/[projectId]/file",
+                params: { projectId: inAppProjectId, path: att.path },
+              });
+              return;
+            }
+            void handleOpen(uri);
+          };
           return (
             <Pressable
               key={att.id ?? uri}
-              onPress={() => void handleOpen(uri)}
+              onPress={handlePress}
               className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
             >
               <FileText color="#8a8f98" size={14} />
