@@ -339,25 +339,30 @@ export class LiaoranTaskAgent extends Think<Env> {
     const activeTools =
       configuredTools.length > 0 ? configuredTools : undefined;
 
-    // Append a short workspace-binding primer so the agent knows
-    // there are two flavors of workspace and how to move between
-    // them. Kept tight so it doesn't dilute the agent's persona
-    // prompt.
+    // Per-turn primer that teaches the agent the directory layout.
+    // No `set_workspace` tool exists anymore; routing is by absolute
+    // path. We emit a project-pinning hint when the task has a
+    // projectId, else nudge the agent to discover via projects_list.
+    const projectHint = meta.taskId
+      ? await taskService
+          .getTask(db, meta.taskId)
+          .then((t) => t?.projectId ?? null)
+          .catch(() => null)
+      : null;
+
     const workspacePrimer = [
       "",
-      "Workspace binding:",
-      "- File tools (read / write / edit / list / find / grep / delete) operate on whichever workspace you're currently bound to. Two flavors:",
-      "  • Per-task scratch — the default. Private to this run, wiped after the run ends. Good for intermediate notes, debug output, scratch files the user shouldn't see.",
-      "  • Project workspace — shared with other agents on the same project, durable, visible to the user in the project's Files tab. Use for deliverables.",
-      "- `set_workspace(projectId)` binds to a project (look up the id with `projects_list` if you only have a name). `set_workspace(null)` switches back to per-task scratch. Both take effect IMMEDIATELY — the next file tool call in this same turn lands in the new workspace.",
-      "- `get_current_workspace` returns the active binding any time.",
-      "- File paths are absolute from the workspace root and MUST start with `/` — use `/index.html` or `/src/Hello.tsx`, NEVER relative forms like `index.html` or `src/Hello.tsx`. Also never OS-style host paths like `/Users/…` or `C:\\…`.",
+      "Workspace:",
+      "You have a single user-level workspace. All file tools (read / write / edit / list / find / grep / delete) operate on it. Use absolute paths.",
       "",
-      "Attach deliverables to the task — DO THIS UNPROMPTED:",
-      "- Whenever you write/edit a file in a project workspace that the user should be able to find from the task (a report, plan, doc, design, code artifact, screenshot, anything you'd describe in a comment as \"the deliverable\"), call `attach_to_task(path)` right after the write. The file then appears under the task's Attachments section so the user doesn't have to dig through the project's Files tab.",
-      "- Re-attaching is cheap — if you edit a file you previously attached, call `attach_to_task` again to bump its timestamp.",
-      "- DON'T attach: scratch notes, intermediate drafts, debug dumps, temp files, anything the user wouldn't want surfaced. When in doubt about whether it's a deliverable, ask yourself: \"would I mention this file in a `task_comment` summarizing what I did?\" If yes, attach it.",
-      "- attach_to_task requires a project-workspace binding (scratch files get wiped at run end and can't be attached). If `get_current_workspace` returns null, switch with `set_workspace(projectId)` before the write.",
+      "  • /projects/<projectId>/  surfaces in the project's Files tab and is shared with other agents on the same project. Put deliverables here.",
+      "  • Anywhere else is yours to use freely — working notes, intermediate output, scratch, anything. Nothing is auto-wiped. Be tidy.",
+      "",
+      projectHint
+        ? `For this task: deliverables go in /projects/${projectHint}/. Recommended scratch prefix: /scratch/${meta.agentTaskId}/  (convention only; not enforced)`
+        : `This run has no project binding. Use /scratch/${meta.agentTaskId}/ for working files (convention only; not enforced). To work on a project, discover one via projects_list and write to /projects/<id>/.`,
+      "",
+      "Files written under /projects/<id>/ are visible to other agents on that project; everything else is invisible until you tell the user about it.",
     ].join("\n");
 
     const baseSystem =
