@@ -114,19 +114,19 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
-  if (msg.type === "agent-task.files-changed") {
-    // Per-agent-task scratch workspace events for the terminal's file
-    // tree. Project-bound runs share the project workspace and get
-    // `project.files-changed` instead, so this event only fires for
-    // scratch — no need to also invalidate project caches.
+  if (msg.type === "workspace.files-changed") {
+    // Generic file-tree event from UserWorkspace.onChange. Fires for
+    // EVERY write in the user workspace (including project paths,
+    // which also fire `project.files-changed` separately). The agent
+    // terminal file-tree subscribes here; project tabs use the
+    // project-specific event above.
     queryClient.invalidateQueries({
-      queryKey: ["agent-task-files", msg.agentTaskId],
+      queryKey: ["agent-task-files"],
     });
     queryClient.invalidateQueries({
-      queryKey: ["agent-task-file", msg.agentTaskId],
+      queryKey: ["agent-task-file"],
     });
-    handled.add("agent-task-files");
-    handled.add("agent-task-file");
+    handled.add("workspace-files");
     return handled;
   }
 
