@@ -206,7 +206,9 @@ projectsRouter.get("/:projectId/file", (c) =>
     if (!path) return c.json({ error: "path query required" }, 400);
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = projectPath(projectId, path);
+    const absPath = path.startsWith(`/projects/${projectId}/`)
+      ? path
+      : projectPath(projectId, path);
     const [stat, content] = await Promise.all([
       stub.stat(absPath),
       stub.readFile(absPath),
@@ -262,7 +264,9 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     if (!path) return c.json({ error: "path query required" }, 400);
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = projectPath(projectId, path);
+    const absPath = path.startsWith(`/projects/${projectId}/`)
+      ? path
+      : projectPath(projectId, path);
     // The underlying @cloudflare/shell Workspace throws an ENOENT
     // error rather than returning null when the file's missing; catch
     // it so we 404 cleanly instead of bubbling as a 500.
@@ -333,8 +337,11 @@ projectsRouter.delete("/:projectId/file", (c) =>
     const recursive = c.req.query("recursive") === "true";
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const absPath = path.startsWith(`/projects/${projectId}/`)
+      ? path
+      : projectPath(projectId, path);
     try {
-      await stub.rm(projectPath(projectId, path), { recursive, force: true });
+      await stub.rm(absPath, { recursive, force: true });
     } catch (err) {
       // Surface the workspace's error verbatim so the UI can warn
       // "this is a non-empty directory, pass recursive=true". The DO
