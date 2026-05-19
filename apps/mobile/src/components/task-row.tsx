@@ -9,6 +9,7 @@ import {
   getDueDateTier,
   resolveChipHex,
 } from "@liaoran/shared";
+import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
 import {
@@ -242,7 +243,9 @@ export function TaskRow({
   const statusStyle = STATUS_STYLE[status];
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
-  const labels = task.labels ?? [];
+  // task.labels carries both kinds; contexts render below from
+  // task.contexts so filter the labels strip to "label" only.
+  const labels = filterLabelsByKind(task.labels, "label");
   const contexts = task.contexts ?? [];
   const project = useMemo<Project | undefined>(
     () =>

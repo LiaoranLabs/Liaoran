@@ -23,3 +23,15 @@ export async function broadcastToUser(
     // best-effort; don't block the API mutation on broadcast failure
   }
 }
+
+/** Wrap `broadcastToUser` for the very common `{type:"task.updated", task}`
+ *  event. No-ops when `task` is null (the route handler typically passes
+ *  the result of a getTask lookup that might 404). */
+export async function broadcastTaskUpdated(
+  ns: DurableObjectNamespace<UserRoom>,
+  userId: string,
+  task: unknown,
+): Promise<void> {
+  if (!task) return;
+  await broadcastToUser(ns, userId, { type: "task.updated", task });
+}

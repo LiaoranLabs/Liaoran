@@ -79,17 +79,6 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: "#0f1011" },
               }}
             />
-            <Stack.Screen
-              name="picker/date"
-              options={{
-                presentation: "formSheet",
-                sheetAllowedDetents: [0.7, 1.0],
-                sheetGrabberVisible: true,
-                sheetCornerRadius: 24,
-                sheetExpandsWhenScrolledToEdge: true,
-                contentStyle: { backgroundColor: "#0f1011" },
-              }}
-            />
           </Stack>
         </QueryClientProvider>
       </SafeAreaProvider>

@@ -1,14 +1,27 @@
+// Todoist-style compact meta surface for the task detail screen.
+// Primary chip strip is always visible (Due · Priority · Project ·
+// Labels). Secondary fields (Section · Energy · Contexts · Assignee)
+// sit behind a "More" disclosure so the common edits are one tap.
 import type { Task, TaskPriority } from "@liaoran/shared";
+import { resolveChipHex } from "@liaoran/shared";
+import { RECURRENCE_LABELS } from "@liaoran/shared/task-input/parse-task-input";
 import { useLiveQuery } from "@tanstack/react-db";
+import { labelsCollection } from "../collections/labels";
 import {
   AtSign,
   Battery,
   BatteryMedium,
   Bot,
+  Calendar,
   Check,
+  ChevronDown,
+  ChevronUp,
+  ChevronsUp,
   Folder,
   Layers,
   Minus,
+  Plus,
+  RotateCw,
   Tag,
   X,
   Zap,
@@ -19,15 +32,11 @@ import { FlatList, Pressable, Text, View } from "react-native";
 import { projectsCollection } from "../collections/projects";
 import { sectionsCollection } from "../collections/sections";
 import { useAgents } from "../lib/use-agents";
-import { PRIORITY_OPTIONS } from "../lib/task-filters";
 import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
-import { Chip } from "./chip";
-import {
-  DatePickerRow,
-  type RecurrenceRule,
-} from "./date-picker-row";
+import { DateSheet, type RecurrenceRule } from "./date-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
+import { PriorityPickerSheet } from "./priority-picker-sheet";
 import { ProjectPickerSheet } from "./project-picker-sheet";
 import { SectionPickerSheet } from "./section-picker-sheet";
 
@@ -37,7 +46,6 @@ interface EnergyOption {
   value: EnergyLevel;
   label: string;
   icon: LucideIcon;
-  /** Tone color for the icon when this level is the current one. */
   tone: string;
 }
 
@@ -46,6 +54,16 @@ const ENERGY_OPTIONS: EnergyOption[] = [
   { value: "medium", label: "Medium", icon: BatteryMedium, tone: "#8a8f98" },
   { value: "high", label: "High", icon: Zap, tone: "#fbbf24" },
 ];
+
+const PRIORITY_ICON: Record<
+  TaskPriority,
+  { icon: LucideIcon; color: string; label: string }
+> = {
+  urgent: { icon: ChevronsUp, color: "#f87171", label: "Urgent" },
+  high: { icon: ChevronUp, color: "#fbbf24", label: "High" },
+  medium: { icon: Minus, color: "#8a8f98", label: "Medium" },
+  low: { icon: ChevronDown, color: "#94a3b8", label: "Low" },
+};
 
 export interface TaskMetaRowsProps {
   priority: TaskPriority | null;
@@ -76,19 +94,59 @@ export interface TaskMetaRowsProps {
   labelNames: string[];
   onLabelNamesChange: (next: string[]) => void;
 
-  /** Assignee agent id — when both are supplied an Assignee row renders.
-   *  Capture omits these (web's add-task dialog doesn't expose assignee
-   *  either; the user assigns from the detail view after creation). */
+  /** Assignee row appears only when both are supplied. */
   assigneeId?: string | null;
   onAssigneeChange?: (next: string | null) => void;
 }
 
-/**
- * Shared meta-edit rows for both capture and task detail. Owns the
- * picker sheets internally and exposes a controlled value/onChange per
- * field. The caller decides how to persist (optimistic insert vs.
- * patch on a live row).
- */
+interface MetaChipProps {
+  icon: LucideIcon;
+  iconColor?: string;
+  label: string;
+  /** Faded styling for placeholder chips ("Add date", "Inbox"). */
+  placeholder?: boolean;
+  /** Tinted background, e.g. due-date highlight or label color. */
+  bg?: string;
+  /** Tinted border + text color. */
+  tone?: string;
+  onPress: () => void;
+  onClear?: () => void;
+}
+
+function MetaChip({
+  icon: Icon,
+  iconColor,
+  label,
+  placeholder,
+  bg,
+  tone,
+  onPress,
+  onClear,
+}: MetaChipProps) {
+  const textColor = tone ?? (placeholder ? "#8a8f98" : "#f7f8f8");
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1 active:opacity-70"
+      style={{
+        borderWidth: 1,
+        borderColor: tone ?? (placeholder ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.15)"),
+        backgroundColor: bg ?? (placeholder ? "transparent" : "rgba(255,255,255,0.04)"),
+      }}
+    >
+      <Icon color={iconColor ?? textColor} size={12} />
+      <Text className="text-xs" style={{ color: textColor }}>
+        {label}
+      </Text>
+      {onClear && (
+        <Pressable onPress={onClear} hitSlop={6}>
+          <X color={textColor} size={12} />
+        </Pressable>
+      )}
+    </Pressable>
+  );
+}
+
 export function TaskMetaRows({
   priority,
   onPriorityChange,
@@ -110,12 +168,15 @@ export function TaskMetaRows({
   assigneeId,
   onAssigneeChange,
 }: TaskMetaRowsProps) {
-  const [projectSheetOpen, setProjectSheetOpen] = useState(false);
-  const [sectionSheetOpen, setSectionSheetOpen] = useState(false);
-  const [energySheetOpen, setEnergySheetOpen] = useState(false);
-  const [labelSheetOpen, setLabelSheetOpen] = useState(false);
-  const [contextSheetOpen, setContextSheetOpen] = useState(false);
-  const [assigneeSheetOpen, setAssigneeSheetOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [priorityOpen, setPriorityOpen] = useState(false);
+  const [projectOpen, setProjectOpen] = useState(false);
+  const [sectionOpen, setSectionOpen] = useState(false);
+  const [energyOpen, setEnergyOpen] = useState(false);
+  const [labelOpen, setLabelOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [assigneeOpen, setAssigneeOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const showAssignee = onAssigneeChange != null;
   const { data: agents } = useAgents();
@@ -130,158 +191,224 @@ export function TaskMetaRows({
   const { data: allSections } = useLiveQuery((q) =>
     q.from({ section: sectionsCollection }),
   );
-
-  const projectName = useMemo(() => {
-    if (projectId == null) return "Inbox (no project)";
-    return projects?.find((p) => p.id === projectId)?.name ?? "—";
-  }, [projectId, projects]);
-
-  const sectionTitle = useMemo(() => {
-    if (sectionId == null) return null;
-    return allSections?.find((s) => s.id === sectionId)?.title ?? "—";
-  }, [sectionId, allSections]);
-
-  const energyOpt = useMemo(
-    () =>
-      energyLevel
-        ? ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null
-        : null,
-    [energyLevel],
+  const { data: allLabels } = useLiveQuery((q) =>
+    q.from({ label: labelsCollection }),
   );
+  const labelColorByName = useMemo(() => {
+    const map = new Map<string, string | null | undefined>();
+    for (const l of allLabels ?? []) map.set(l.name, l.color);
+    return map;
+  }, [allLabels]);
+
+  const projectName =
+    projectId == null
+      ? "Inbox"
+      : projects?.find((p) => p.id === projectId)?.name ?? "—";
+  const sectionTitle =
+    sectionId == null
+      ? null
+      : allSections?.find((s) => s.id === sectionId)?.title ?? "—";
+  const energyOpt = energyLevel
+    ? ENERGY_OPTIONS.find((o) => o.value === energyLevel) ?? null
+    : null;
+
+  const dueChipLabel =
+    dueDate != null ? formatChipDate(dueDate) : `Add ${dueLabel.toLowerCase()}`;
+  const priorityChip = priority ? PRIORITY_ICON[priority] : null;
 
   return (
     <View>
       <View className="px-4 py-3 border-b border-border flex-row flex-wrap gap-2">
-        {PRIORITY_OPTIONS.map((p) => (
-          <Chip
-            key={p.value}
-            label={p.label}
-            dotColor={p.dotColor}
-            active={priority === p.value}
-            compact
-            onPress={() =>
-              onPriorityChange(priority === p.value ? null : p.value)
-            }
+        <MetaChip
+          icon={Calendar}
+          label={dueChipLabel}
+          placeholder={dueDate == null}
+          onPress={() => setDateOpen(true)}
+          onClear={dueDate ? () => onDueDateChange(null) : undefined}
+        />
+        <MetaChip
+          icon={priorityChip?.icon ?? Minus}
+          iconColor={priorityChip?.color}
+          tone={priorityChip?.color}
+          label={priorityChip?.label ?? "Priority"}
+          placeholder={priority == null}
+          onPress={() => setPriorityOpen(true)}
+          onClear={priority ? () => onPriorityChange(null) : undefined}
+        />
+        <MetaChip
+          icon={Folder}
+          label={projectName}
+          placeholder={projectId == null}
+          onPress={() => setProjectOpen(true)}
+        />
+        {recurrence && (
+          <MetaChip
+            icon={RotateCw}
+            iconColor="#34d399"
+            tone="#34d399"
+            bg="rgba(16,185,129,0.08)"
+            label={RECURRENCE_LABELS[recurrence]}
+            onPress={() => setDateOpen(true)}
+            onClear={() => onRecurrenceChange(null)}
           />
-        ))}
+        )}
+        {labelNames.map((name) => {
+          const hex = resolveChipHex(labelColorByName.get(name));
+          return (
+            <MetaChip
+              key={name}
+              icon={Tag}
+              iconColor={hex ?? undefined}
+              tone={hex ?? undefined}
+              bg={hex ? `${hex}26` : undefined}
+              label={name}
+              onPress={() => setLabelOpen(true)}
+              onClear={() =>
+                onLabelNamesChange(labelNames.filter((n) => n !== name))
+              }
+            />
+          );
+        })}
+        <MetaChip
+          icon={Plus}
+          label={labelNames.length > 0 ? "Label" : "Add label"}
+          placeholder
+          onPress={() => setLabelOpen(true)}
+        />
       </View>
 
-      <MetaRow
-        icon={Folder}
-        label="Project"
-        value={projectName}
-        onPress={() => setProjectSheetOpen(true)}
-      />
-
-      {projectId != null && (
-        <MetaRow
-          icon={Layers}
-          label="Section"
-          value={sectionTitle ?? "No section"}
-          dim={sectionTitle == null}
-          onPress={() => setSectionSheetOpen(true)}
+      <Pressable
+        onPress={() => setMoreOpen((o) => !o)}
+        className="flex-row items-center justify-between px-4 py-3 border-b border-border active:bg-muted/20"
+      >
+        <Text className="text-muted-foreground text-sm">More</Text>
+        <ChevronDown
+          color="#8a8f98"
+          size={14}
+          style={{
+            transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
+          }}
         />
+      </Pressable>
+
+      {moreOpen && (
+        <View>
+          {projectId != null && (
+            <MetaRow
+              icon={Layers}
+              label="Section"
+              value={sectionTitle ?? "No section"}
+              dim={sectionTitle == null}
+              onPress={() => setSectionOpen(true)}
+            />
+          )}
+          <MetaRow
+            icon={energyOpt?.icon ?? Zap}
+            iconColor={energyOpt?.tone}
+            label="Energy"
+            value={energyOpt?.label ?? "—"}
+            dim={energyOpt == null}
+            onPress={() => setEnergyOpen(true)}
+          />
+          <MetaRow
+            icon={AtSign}
+            label="Contexts"
+            value={contexts.length > 0 ? contexts.join(", ") : "—"}
+            dim={contexts.length === 0}
+            onPress={() => setContextOpen(true)}
+          />
+          {showAssignee && (
+            <MetaRow
+              icon={Bot}
+              label="Assignee"
+              value={assigneeName ?? "—"}
+              dim={assigneeName == null}
+              onPress={() => setAssigneeOpen(true)}
+            />
+          )}
+        </View>
       )}
 
-      <DatePickerRow
-        label={dueLabel}
+      <DateSheet
+        open={dateOpen}
         value={dueDate}
-        onChange={onDueDateChange}
+        onCommitDate={onDueDateChange}
         recurrence={recurrence}
-        onRecurrenceChange={onRecurrenceChange}
+        onCommitRecurrence={onRecurrenceChange}
+        onClose={() => setDateOpen(false)}
       />
-
-      <MetaRow
-        icon={energyOpt?.icon ?? Zap}
-        iconColor={energyOpt?.tone}
-        label="Energy"
-        value={energyOpt?.label ?? "—"}
-        dim={energyOpt == null}
-        onPress={() => setEnergySheetOpen(true)}
+      <PriorityPickerSheet
+        open={priorityOpen}
+        value={priority}
+        onSelect={onPriorityChange}
+        onClose={() => setPriorityOpen(false)}
       />
-
-      <MetaRow
-        icon={AtSign}
-        label="Contexts"
-        value={contexts.length > 0 ? contexts.join(", ") : "—"}
-        dim={contexts.length === 0}
-        onPress={() => setContextSheetOpen(true)}
-      />
-
-      <MetaRow
-        icon={Tag}
-        label="Labels"
-        value={labelNames.length > 0 ? labelNames.join(", ") : "—"}
-        dim={labelNames.length === 0}
-        onPress={() => setLabelSheetOpen(true)}
-      />
-
-      {showAssignee && (
-        <MetaRow
-          icon={Bot}
-          label="Assignee"
-          value={assigneeName ?? "—"}
-          dim={assigneeName == null}
-          onPress={() => setAssigneeSheetOpen(true)}
-        />
-      )}
-
       <ProjectPickerSheet
-        open={projectSheetOpen}
+        open={projectOpen}
         selectedProjectId={projectId}
         onSelect={(id) => {
           onProjectChange(id);
-          // Project change invalidates the current section.
           if (sectionId != null) onSectionChange(null);
         }}
-        onClose={() => setProjectSheetOpen(false)}
+        onClose={() => setProjectOpen(false)}
       />
-
       <SectionPickerSheet
-        open={sectionSheetOpen}
+        open={sectionOpen}
         projectId={projectId}
         selectedSectionId={sectionId}
         onSelect={onSectionChange}
-        onClose={() => setSectionSheetOpen(false)}
+        onClose={() => setSectionOpen(false)}
       />
-
       <EnergyPickerSheet
-        open={energySheetOpen}
+        open={energyOpen}
         value={energyLevel}
         onSelect={onEnergyChange}
-        onClose={() => setEnergySheetOpen(false)}
+        onClose={() => setEnergyOpen(false)}
       />
-
       <LabelPickerSheet
-        open={labelSheetOpen}
+        open={labelOpen}
         selectedNames={labelNames}
         onCommit={onLabelNamesChange}
-        onClose={() => setLabelSheetOpen(false)}
+        onClose={() => setLabelOpen(false)}
       />
-
       <LabelPickerSheet
         kind="context"
-        open={contextSheetOpen}
+        open={contextOpen}
         selectedNames={contexts}
         onCommit={onContextsChange}
-        onClose={() => setContextSheetOpen(false)}
+        onClose={() => setContextOpen(false)}
       />
-
       {showAssignee && (
         <AssigneePickerSheet
-          open={assigneeSheetOpen}
+          open={assigneeOpen}
           selectedAgentId={assigneeId ?? null}
           onSelect={(id) => onAssigneeChange?.(id)}
-          onClose={() => setAssigneeSheetOpen(false)}
+          onClose={() => setAssigneeOpen(false)}
         />
       )}
     </View>
   );
 }
 
+function formatChipDate(d: Date): string {
+  const now = new Date();
+  const sameYear = d.getFullYear() === now.getFullYear();
+  const datePart = d.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: sameYear ? undefined : "numeric",
+  });
+  const hasTime =
+    d.getHours() !== 23 || d.getMinutes() !== 59 || d.getSeconds() !== 59;
+  if (!hasTime) return datePart;
+  return `${datePart} · ${d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: d.getMinutes() === 0 ? undefined : "2-digit",
+  })}`;
+}
+
 interface MetaRowProps {
   icon: LucideIcon;
-  /** Override the default muted icon color — useful for tone-coded fields. */
   iconColor?: string;
   label: string;
   value: string;
@@ -289,12 +416,14 @@ interface MetaRowProps {
   onPress: () => void;
 }
 
-/**
- * Single-line meta row. Icon, fixed-width muted label, and the
- * stretched value column. Used for all the tap-to-edit rows so
- * spacing/alignment stays consistent.
- */
-function MetaRow({ icon: Icon, iconColor, label, value, dim, onPress }: MetaRowProps) {
+function MetaRow({
+  icon: Icon,
+  iconColor,
+  label,
+  value,
+  dim,
+  onPress,
+}: MetaRowProps) {
   return (
     <Pressable
       onPress={onPress}
@@ -371,5 +500,4 @@ function EnergyPickerSheet({
   );
 }
 
-/** Re-exported so callers don't have to dig into date-picker-row. */
-export type { RecurrenceRule } from "./date-picker-row";
+export type { RecurrenceRule } from "./date-sheet";

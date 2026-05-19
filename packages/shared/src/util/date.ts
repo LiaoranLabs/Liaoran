@@ -12,6 +12,16 @@ export function endOfDay(d: Date): Date {
   return out;
 }
 
+/** True when `d` is the date-only sentinel (23:59:59.999 local). Used to
+ *  distinguish "no specific time" from a user-picked hour. */
+export function isEndOfDay(d: Date): boolean {
+  return (
+    d.getHours() === 23 &&
+    d.getMinutes() === 59 &&
+    d.getSeconds() === 59
+  );
+}
+
 export function addDays(d: Date, n: number): Date {
   const out = new Date(d);
   out.setDate(out.getDate() + n);

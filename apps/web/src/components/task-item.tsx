@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import {
   Archive,
   Battery,
@@ -183,7 +184,9 @@ export function TaskItem({
   const contexts = parseJsonArray(task.contexts);
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
-  const labels = task.labels ?? [];
+  // Contexts render from task.contexts; filter the labels strip to
+  // "label" so context-kind rows don't double-render.
+  const labels = filterLabelsByKind(task.labels, "label");
   const status = task.status as TaskStatus;
   const currentLabelKey = STATUS_LABEL_KEYS[status];
   const statusTone = STATUS_TONE[status];

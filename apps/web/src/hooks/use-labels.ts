@@ -192,44 +192,64 @@ interface AddTaskLabelVars {
   kind?: LabelKind;
 }
 
-const addTaskLabelAction = createOptimisticAction<AddTaskLabelVars>({
-  onMutate: ({ labelName, taskId, kind }) => {
-    const task = tasksCollection.get(taskId);
-    if (!task) return;
-    const already = task.labels?.some((l) => l.name === labelName);
-    if (already) return;
-    const existingLabel = labelsCollection.get(labelName);
-    const optimisticLabel: Label = existingLabel ?? {
-      name: labelName,
-      projectId: null,
-      kind: kind ?? "label",
-      color: null,
-      orderNum: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    tasksCollection.update(taskId, (draft) => {
-      draft.labels = [...(draft.labels ?? []), optimisticLabel];
+// Attach/detach go through `tasksCollection.utils.writeUpsert` rather
+// than `tasksCollection.update` — the latter queues a `PATCH /tasks/:id`
+// whose body schema strips `labels`, and the server's no-label
+// response then clobbers the optimistic state and the chip disappears.
+// writeUpsert writes directly to the synced store; the
+// `POST /labels/:name/tasks/:taskId` endpoint persists the relationship
+// canonically.
+async function attachLabelAndRefresh({
+  labelName,
+  taskId,
+  kind,
+}: AddTaskLabelVars) {
+  const task = tasksCollection.get(taskId);
+  if (!task) return;
+  if (task.labels?.some((l) => l.name === labelName)) return;
+  const existingLabel = labelsCollection.get(labelName);
+  const optimisticLabel: Label = existingLabel ?? {
+    name: labelName,
+    projectId: null,
+    kind: kind ?? "label",
+    color: null,
+    orderNum: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  tasksCollection.utils.writeUpsert({
+    ...task,
+    labels: [...(task.labels ?? []), optimisticLabel],
+  });
+  await api.post(
+    `/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`,
+    {},
+  );
+  // Only tasksCollection changed — the label row itself was already
+  // ensured by useCreateLabel before this fires.
+  await tasksCollection.utils.refetch();
+}
+
+async function detachLabelAndRefresh({
+  labelName,
+  taskId,
+}: RemoveTaskLabelVars) {
+  const task = tasksCollection.get(taskId);
+  if (task?.labels) {
+    tasksCollection.utils.writeUpsert({
+      ...task,
+      labels: task.labels.filter((l) => l.name !== labelName),
     });
-  },
-  mutationFn: async ({ labelName, taskId }) => {
-    await api.post(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`, {});
-    // Server may auto-create the label (contexts on first use); refresh
-    // labelsCollection so the canonical row replaces our optimistic stub.
-    await labelsCollection.utils.refetch();
-    // Promote the task's optimistic labels array to canonical. Without
-    // this, the optimistic state drops when the action resolves and the
-    // task's labels revert to whatever queryFn last loaded.
-    const task = tasksCollection.get(taskId);
-    if (task) tasksCollection.utils.writeUpsert(task);
-  },
-});
+  }
+  await api.delete(
+    `/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`,
+  );
+  await tasksCollection.utils.refetch();
+}
 
 export const useAddTaskLabel = () =>
   useCollectionMutation<AddTaskLabelVars>({
-    run: async (vars) => {
-      await addTaskLabelAction(vars).isPersisted.promise;
-    },
+    run: attachLabelAndRefresh,
     errorToast: "Couldn't add label.",
   });
 
@@ -239,29 +259,9 @@ interface RemoveTaskLabelVars {
   kind?: LabelKind;
 }
 
-const removeTaskLabelAction = createOptimisticAction<RemoveTaskLabelVars>({
-  onMutate: ({ labelName, taskId }) => {
-    const task = tasksCollection.get(taskId);
-    if (!task?.labels) return;
-    tasksCollection.update(taskId, (draft) => {
-      draft.labels = (draft.labels ?? []).filter((l) => l.name !== labelName);
-    });
-  },
-  mutationFn: async ({ labelName, taskId }) => {
-    await api.delete(`/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`);
-    // Promote the optimistic labels-array filter to canonical. Without
-    // this the optimistic state drops on action resolution and the
-    // label re-appears (queryFn-synced task still has it).
-    const task = tasksCollection.get(taskId);
-    if (task) tasksCollection.utils.writeUpsert(task);
-  },
-});
-
 export const useRemoveTaskLabel = () =>
   useCollectionMutation<RemoveTaskLabelVars>({
-    run: async (vars) => {
-      await removeTaskLabelAction(vars).isPersisted.promise;
-    },
+    run: detachLabelAndRefresh,
     errorToast: "Couldn't remove label.",
   });
 

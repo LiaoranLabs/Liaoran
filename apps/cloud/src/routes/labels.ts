@@ -1,8 +1,10 @@
 import { zValidator } from "@hono/zod-validator";
 import { CreateLabelInput, UpdateLabelInput } from "@liaoran/shared";
 import { Hono } from "hono";
+import { broadcastTaskUpdated } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as labelService from "../services/label";
+import * as taskService from "../services/task";
 
 export const labelsRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -125,13 +127,15 @@ labelsRouter.get("/for-task/:taskId", (c) =>
   }),
 );
 
-// Attach a label to a task
+// Attach a label to a task — broadcast so other clients (e.g. web
+// while mobile attaches) refresh without waiting for a manual reload.
 labelsRouter.post("/:name/tasks/:taskId", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    await labelService.addLabelToTask(
-      db,
-      c.req.param("taskId"),
-      c.req.param("name"),
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    await labelService.addLabelToTask(db, taskId, c.req.param("name"));
+    const row = await taskService.getTask(db, taskId);
+    c.executionCtx.waitUntil(
+      broadcastTaskUpdated(c.env.UserRoom, user.id, row),
     );
     return c.json({ ok: true });
   }),
@@ -139,11 +143,12 @@ labelsRouter.post("/:name/tasks/:taskId", (c) =>
 
 // Detach a label from a task
 labelsRouter.delete("/:name/tasks/:taskId", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    await labelService.removeLabelFromTask(
-      db,
-      c.req.param("taskId"),
-      c.req.param("name"),
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    await labelService.removeLabelFromTask(db, taskId, c.req.param("name"));
+    const row = await taskService.getTask(db, taskId);
+    c.executionCtx.waitUntil(
+      broadcastTaskUpdated(c.env.UserRoom, user.id, row),
     );
     return c.json({ ok: true });
   }),

@@ -16,8 +16,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { labelsCollection } from "../../src/collections/labels";
+import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { tasksCollection } from "../../src/collections/tasks";
+import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
 import {
   StatusPickerSheet,
@@ -61,10 +62,6 @@ export default function TaskDetail() {
     q.from({ task: tasksCollection }).where(({ task }) => eq(task.id, id as string)),
   );
   const task = matches?.[0];
-
-  const { data: allLabels } = useLiveQuery((q) =>
-    q.from({ label: labelsCollection }),
-  );
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
@@ -117,8 +114,12 @@ export default function TaskDetail() {
   const displayTitle = titleDraft ?? task.title;
   const displayNotes = notesDraft ?? task.description ?? "";
 
-  // task.labels is Label[] — extract names for the meta-rows picker.
-  const taskLabelNames = task.labels?.map((l) => l.name) ?? [];
+  // Contexts come through task.contexts; filter task.labels (which
+  // now carries both kinds) so only label-kind names land in the chip
+  // strip.
+  const taskLabelNames = filterLabelsByKind(task.labels, "label").map(
+    (l) => l.name,
+  );
 
   const variant = getTaskPillVariant(task);
   const variantDisplay = getVariantDisplay(variant);
@@ -235,17 +236,17 @@ export default function TaskDetail() {
               })
             }
             contexts={task.contexts ?? []}
-            onContextsChange={(names) =>
-              patch({ contexts: names.length > 0 ? names : null })
-            }
+            onContextsChange={(names) => {
+              // The label JOIN is the canonical source for both
+              // labels and contexts. Going through syncTaskLabels
+              // diffs against the current set and fires attach /
+              // detach requests — PATCH /tasks/:id with labels
+              // would be silently stripped by the body schema.
+              void syncTaskLabels(task!.id, names, "context");
+            }}
             labelNames={taskLabelNames}
             onLabelNamesChange={(names) => {
-              // Re-hydrate Label[] from the local collection so the task
-              // row carries the full Label shape, not just names.
-              const labelObjs = (allLabels ?? []).filter((l) =>
-                names.includes(l.name),
-              );
-              patch({ labels: labelObjs });
+              void syncTaskLabels(task!.id, names, "label");
             }}
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}

@@ -298,10 +298,19 @@ export async function listLabelsForTask(
 export async function listLabelsForTasks(
   db: Db,
   taskIds: string[],
-  kind: LabelKind = "label",
+  /** Filter by kind. Pass "all" (or omit when the new behaviour is wanted)
+   *  to include both label and context kinds in a single map — the wire
+   *  shape on `task.labels` carries both, so the client can filter
+   *  client-side by `label.kind`. */
+  kind: LabelKind | "all" = "all",
 ): Promise<Map<string, Array<typeof schema.labels.$inferSelect>>> {
   const result = new Map<string, Array<typeof schema.labels.$inferSelect>>();
   if (taskIds.length === 0) return result;
+  const baseConditions = [
+    inArray(schema.taskLabels.taskId, taskIds),
+    isNull(schema.labels.deletedAt),
+  ];
+  if (kind !== "all") baseConditions.push(eq(schema.labels.kind, kind));
   const rows = await db
     .select({
       taskId: schema.taskLabels.taskId,
@@ -320,13 +329,7 @@ export async function listLabelsForTasks(
       schema.taskLabels,
       eq(schema.taskLabels.labelName, schema.labels.name),
     )
-    .where(
-      and(
-        inArray(schema.taskLabels.taskId, taskIds),
-        eq(schema.labels.kind, kind),
-        isNull(schema.labels.deletedAt),
-      ),
-    )
+    .where(and(...baseConditions))
     .orderBy(asc(schema.labels.orderNum), asc(schema.labels.name));
 
   for (const row of rows as Array<{
