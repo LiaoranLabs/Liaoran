@@ -116,6 +116,7 @@ export class UserWorkspace extends Agent<Env> {
     content: string,
     mimeType?: string,
   ): Promise<void> {
+    assertAbsolutePath(path, "appendFile");
     await this.workspace.appendFile(path, content, mimeType);
   }
 
