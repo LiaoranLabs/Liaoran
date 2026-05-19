@@ -30,6 +30,7 @@ apps/cloud/worker-configuration.d.ts
 .env
 .env.local
 .env.*.local
+prod.env
 
 # Database
 *.db
