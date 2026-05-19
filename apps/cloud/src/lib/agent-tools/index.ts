@@ -24,6 +24,18 @@ import type { ToolDeps } from "./types";
 
 export type { ToolDeps } from "./types";
 
+// Tools that read deps.workspaceBinding (legacy set_workspace mechanism).
+// When the binding is absent, skip registering them so they don't TypeError
+// at call time. Phase-1-of-2 transitional guard; T9 removes set_workspace /
+// get_current_workspace entirely and T10 rewrites attach_to_task to not need
+// the binding, at which point this guard becomes dead code and can be
+// removed in the same PR.
+const WORKSPACE_BINDING_TOOLS = new Set([
+  "set_workspace",
+  "get_current_workspace",
+  "attach_to_task",
+]);
+
 const ALL_BUILDERS = {
   tasks_list: createTasksListTool,
   task_view: createTaskViewTool,
@@ -56,6 +68,7 @@ export function buildToolSet(deps: ToolDeps, allowed?: string[]): ToolSet {
   const out: ToolSet = {};
   for (const [name, builder] of Object.entries(ALL_BUILDERS)) {
     if (filter && !filter.has(name)) continue;
+    if (WORKSPACE_BINDING_TOOLS.has(name) && !deps.workspaceBinding) continue;
     out[name] = builder(deps);
   }
   return out;
