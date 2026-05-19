@@ -5,13 +5,15 @@
  * agent_tasks, etc.). The non-cascading bits live outside D1:
  *   - Per-agent_task LiaoranTaskAgent DOs hold workspace files in
  *     their own sqlite + R2 spill, plus Think session messages.
- *   - The project's shared R2 prefix (project_workspaces.path) holds
- *     the workspace files written by project-bound runs.
+ *
+ * Workspace files under `/projects/<projectId>/` survive in the
+ * user's UserWorkspace per the unified-disk model; the D1 project
+ * row going away removes the Files-tab pointer but leaves the files
+ * on disk.
  *
  * These helpers walk those resources and wipe them BEFORE the route
- * fires the D1 delete — once the agent_task / project_workspaces rows
- * are gone we lose the agentTaskIds + workspace prefixes we need to
- * clean up.
+ * fires the D1 delete — once the agent_task rows are gone we lose
+ * the agentTaskIds we need to clean up.
  */
 
 import { eq, inArray } from "drizzle-orm";
@@ -24,7 +26,7 @@ import type { UserDb as Db } from "./user-db";
 
 export type ArtifactsEnv = Pick<
   Env,
-  "liaoran_artifacts" | "LiaoranTaskAgent" | "ProjectWorkspace"
+  "liaoran_artifacts" | "LiaoranTaskAgent"
 >;
 
 // Cap concurrent DO wipes per Worker invocation. CF Workers count each
@@ -74,11 +76,14 @@ async function wipeAgentTaskDOsInBatches(
 }
 
 /**
- * Tear down a project's Cloudflare-side artifacts before the D1 row
- * is deleted: every agent_task DO attached to a task in this project
- * gets `wipe`d, and every project_workspaces.path R2 prefix gets
- * purged. Caller still has to db.delete the project row afterwards;
- * the FK cascade handles the rest of D1.
+ * Cascade-delete a project's runtime state. Workspace files under
+ * `/projects/<projectId>/` survive in the user's UserWorkspace per the
+ * unified-disk model; they become invisible to the UI but remain
+ * accessible to agents that know the path. The agent_task GC cleans
+ * up its own DO sqlite separately.
+ *
+ * Caller still has to db.delete the project row afterwards; the FK
+ * cascade handles the rest of D1.
  */
 export async function purgeProjectArtifacts(
   env: ArtifactsEnv,
@@ -102,26 +107,11 @@ export async function purgeProjectArtifacts(
     agentTaskRows.map((r) => r.id),
   );
 
-  // 2) Per-project ProjectWorkspace DO — owns the shared sqlite index
-  //    + R2 spill for the project. Wiping here clears its R2 prefix
-  //    (`liaoran-projects/<projectId>/`) and its DO storage in one
-  //    RPC. Best-effort: a single Promise.race-style failure is
-  //    swallowed so step (3) can still run as a safety net.
-  try {
-    const stub = await getAgentByName(env.ProjectWorkspace, projectId);
-    await stub.wipe();
-  } catch (err) {
-    log.warn("purge-artifacts", "project workspace wipe failed", {
-      projectId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  }
-
-  // 3) Legacy / defense-in-depth — projects created before
-  //    ProjectWorkspace DO landed wrote `path` into project_workspaces
-  //    and the agent bound a transient Workspace there. Step (2)
-  //    covers the modern layout; this loop catches stragglers and any
-  //    custom workspacePath the API allowed.
+  // 2) Legacy / defense-in-depth — projects created before the
+  //    unified-disk model wrote `path` into project_workspaces and the
+  //    agent bound a transient Workspace there. Workspace files now
+  //    survive in the user's UserWorkspace; this loop purges any old
+  //    standalone R2 prefixes recorded in project_workspaces.path.
   const wsRows = (await db
     .select({ path: schema.projectWorkspaces.path })
     .from(schema.projectWorkspaces)
