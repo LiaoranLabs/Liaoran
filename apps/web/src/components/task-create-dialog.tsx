@@ -1,8 +1,8 @@
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useLiveQuery } from "@tanstack/react-db";
-import { Loader2, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { FileText, Loader2, Paperclip, Plus, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { labelsCollection } from "@/collections/labels";
 import { projectsCollection } from "@/collections/projects";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
@@ -20,7 +20,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { useAddTaskLabel } from "@/hooks/use-labels";
 import { useProjects } from "@/hooks/use-projects";
-import { useCreateTask } from "@/hooks/use-tasks";
+import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
 import { ensureLabel } from "@/lib/task-labels";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
@@ -51,7 +51,9 @@ export function TaskCreateDialog() {
 
   const create = useCreateTask();
   const addLabel = useAddTaskLabel();
+  const uploadAttachments = useUploadTaskAttachments();
   const { data: projects = [] } = useProjects();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -62,6 +64,9 @@ export function TaskCreateDialog() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
+  // Files staged via the picker; the upload endpoint requires a
+  // taskId, so we hold them until after `create.mutateAsync` returns.
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const { data: allLabels = [] } = useLiveQuery((q) =>
@@ -147,10 +152,12 @@ export function TaskCreateDialog() {
     setProjectId(null);
     setLabelNames([]);
     setContexts([]);
+    setAttachments([]);
     setError(null);
   }, [open]);
 
-  const submitting = create.isPending || addLabel.isPending;
+  const submitting =
+    create.isPending || addLabel.isPending || uploadAttachments.isPending;
   const canSubmit = parsed.title.trim().length > 0 && !submitting;
 
   async function submit(e: React.FormEvent) {
@@ -189,10 +196,30 @@ export function TaskCreateDialog() {
           ),
         );
       }
+      // Flush staged attachments. Upload requires both a taskId and a
+      // project binding — without a project the server rejects the
+      // upload, so we silently skip and let the user re-attach from
+      // task detail later. Don't block the close on upload success.
+      if (attachments.length > 0 && task?.id && projectId) {
+        try {
+          await uploadAttachments.mutateAsync({
+            taskId: task.id,
+            files: attachments,
+          });
+        } catch (err) {
+          // Task is saved either way — surface a non-blocking warning.
+          console.warn("attachment upload failed", err);
+        }
+      }
       close();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("quickAdd.error"));
     }
+  }
+
+  function handleFilesChosen(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    setAttachments((prev) => [...prev, ...Array.from(list)]);
   }
 
   return (
@@ -244,6 +271,68 @@ export function TaskCreateDialog() {
             contexts={contexts}
             onContextsChange={setContexts}
           />
+
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t("task.detail.attachments.title")}
+              </span>
+              {projectId ? (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(e) => {
+                      handleFilesChosen(e.target.files);
+                      // Reset so re-picking the same file fires onChange.
+                      e.target.value = "";
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={submitting}
+                  >
+                    <Paperclip className="h-3 w-3" />
+                    {t("task.detail.attachments.upload")}
+                  </Button>
+                </>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  {t("task.detail.attachments.needsProject")}
+                </span>
+              )}
+            </div>
+            {attachments.length > 0 && (
+              <ul className="flex flex-col gap-1">
+                {attachments.map((file, i) => (
+                  <li
+                    key={`${file.name}:${i}`}
+                    className="flex items-center gap-2 rounded-md border border-border/60 bg-background/40 px-2 py-1 text-xs"
+                  >
+                    <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="flex-1 truncate">{file.name}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAttachments((prev) =>
+                          prev.filter((_, idx) => idx !== i),
+                        )
+                      }
+                      className="text-muted-foreground hover:text-foreground"
+                      aria-label="Remove"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 

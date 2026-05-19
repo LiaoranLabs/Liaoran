@@ -14,6 +14,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 interface BottomSheetProps {
   open: boolean;
   onClose: () => void;
+  /** Fires once the modal has been fully dismissed at the native
+   *  layer. iOS only — Android dismisses synchronously and never
+   *  fires this. Callers use it to safely present another native
+   *  modal (camera, image picker, etc.) afterward. */
+  onDismiss?: () => void;
   /** Cap sheet height as a 0–1 ratio of screen height. Default 0.9. */
   maxHeightRatio?: number;
   children: React.ReactNode;
@@ -40,6 +45,7 @@ const DISMISS_VELOCITY = 0.6;
 export function BottomSheet({
   open,
   onClose,
+  onDismiss,
   maxHeightRatio = 0.9,
   children,
 }: BottomSheetProps) {
@@ -89,6 +95,7 @@ export function BottomSheet({
       transparent
       animationType="slide"
       onRequestClose={onClose}
+      onDismiss={onDismiss}
       statusBarTranslucent
     >
       <KeyboardAvoidingView

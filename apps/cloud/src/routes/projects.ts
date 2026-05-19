@@ -219,6 +219,8 @@ const EXT_MIME: Record<string, string> = {
   bmp: "image/bmp",
   ico: "image/x-icon",
   svg: "image/svg+xml",
+  heic: "image/heic",
+  heif: "image/heif",
   pdf: "application/pdf",
   mp4: "video/mp4",
   mov: "video/quicktime",

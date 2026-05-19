@@ -17,10 +17,12 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  FileText,
   Folder,
   Minus,
   RotateCw,
   Tag,
+  X,
   type LucideIcon,
 } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,8 +39,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../src/collections/projects";
 import { tasksCollection } from "../src/collections/tasks";
+import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
+import {
+  useUploadTaskAttachments,
+  type UploadAsset,
+} from "../src/lib/use-task-attachments";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -204,6 +211,13 @@ export default function CaptureRoute() {
   const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
+  // Staged picks — the upload endpoint needs a taskId, so we hold these
+  // locally and flush them after the task is created.
+  const [pendingAttachments, setPendingAttachments] = useState<UploadAsset[]>(
+    [],
+  );
+
+  const uploadAttachments = useUploadTaskAttachments();
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 250);
@@ -335,6 +349,27 @@ export default function CaptureRoute() {
         // mirror. Fire-and-forget — we don't block the navigation.
         void tasksCollection.utils.refetch();
       }
+
+      // Flush staged attachments now that the task exists. Uploads
+      // need projectId on the server side, so we only attempt this
+      // when the task is bound to a project — otherwise we hop back
+      // immediately and let the user re-attach from task detail later.
+      if (pendingAttachments.length > 0 && projectId) {
+        try {
+          await uploadAttachments.mutateAsync({
+            taskId: id,
+            assets: pendingAttachments,
+          });
+        } catch (err) {
+          // Don't block the navigation on upload failure — the task
+          // is saved either way. Surface a non-blocking alert.
+          Alert.alert(
+            "Some attachments failed to upload",
+            err instanceof Error ? err.message : String(err),
+          );
+        }
+      }
+
       router.back();
     } catch (e) {
       setSaveError((e as Error).message || "Couldn't save. Try again.");
@@ -454,6 +489,50 @@ export default function CaptureRoute() {
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
           />
+
+          {/* Attachments — picks are staged locally and uploaded
+              after the task is created (the upload endpoint needs a
+              taskId + a project binding). */}
+          <View className="border-t border-border">
+            <View className="flex-row items-center justify-between px-4 py-2">
+              <Text className="text-muted-foreground text-sm">Attachments</Text>
+              {projectId ? (
+                <AttachmentPickerButton
+                  onAssetsPicked={(assets) =>
+                    setPendingAttachments((prev) => [...prev, ...assets])
+                  }
+                />
+              ) : (
+                <Text className="text-muted-foreground text-xs">
+                  Needs a project
+                </Text>
+              )}
+            </View>
+            {pendingAttachments.map((a, i) => (
+              <View
+                key={`${a.uri}:${i}`}
+                className="flex-row items-center px-4 py-2 border-t border-border/60"
+              >
+                <FileText color="#8a8f98" size={14} />
+                <Text
+                  className="text-foreground text-sm flex-1 ml-3"
+                  numberOfLines={1}
+                >
+                  {a.name}
+                </Text>
+                <Pressable
+                  onPress={() =>
+                    setPendingAttachments((prev) =>
+                      prev.filter((_, idx) => idx !== i),
+                    )
+                  }
+                  hitSlop={8}
+                >
+                  <X color="#8a8f98" size={14} />
+                </Pressable>
+              </View>
+            ))}
+          </View>
 
           {/* Notes — separate field so multi-line content doesn't
               run through the parser. */}

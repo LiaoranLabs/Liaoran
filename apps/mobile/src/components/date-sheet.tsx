@@ -134,10 +134,17 @@ export function DateSheet({
 
   // Collapse the disclosures every time the sheet re-opens so a stale
   // open state from a prior task doesn't bleed in.
+  // The native inline calendar can't represent null — its `value` falls
+  // back to `new Date()`, which makes today look already-selected, and
+  // tapping today is a no-op (no onChange). Pre-commit today on open so
+  // any tap — including a re-tap on today — flows through the normal
+  // change path.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open-transition only; value/onCommitDate read fresh inside
   useEffect(() => {
     if (open) {
       setTimeOpen(false);
       setRepeatOpen(false);
+      if (value == null) onCommitDate(endOfDay(new Date()));
     }
   }, [open]);
 

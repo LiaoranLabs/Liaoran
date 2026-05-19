@@ -1,29 +1,12 @@
 import type { Task } from "@liaoran/shared";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import {
-  Camera,
-  ExternalLink,
-  FileText,
-  ImagePlus,
-  Loader2,
-  Upload,
-} from "lucide-react-native";
+import { ExternalLink, FileText, Loader2 } from "lucide-react-native";
 import { useMemo } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { CLOUD_URL } from "../lib/env";
-import {
-  useUploadTaskAttachments,
-  type UploadAsset,
-} from "../lib/use-task-attachments";
+import { useUploadTaskAttachments } from "../lib/use-task-attachments";
+import { AttachmentPickerButton } from "./attachment-pickers";
 
 interface AttachmentRow {
   id?: string;
@@ -68,27 +51,6 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
   return [];
 }
 
-function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
-  if (asset.fileName) return asset.fileName;
-  // ImagePicker on iOS sometimes drops fileName for camera captures;
-  // synthesize one so the server has something readable.
-  const ext = asset.uri.split(".").pop()?.toLowerCase() ?? "jpg";
-  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  return asset.type === "video" ? `clip-${stamp}.${ext}` : `photo-${stamp}.${ext}`;
-}
-
-function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
-  return {
-    uri: asset.uri,
-    name: defaultPhotoName(asset),
-    // ImagePicker provides mimeType on Android always and on iOS when
-    // exif decoding ran; fall back to the obvious image/* default.
-    mimeType:
-      asset.mimeType ??
-      (asset.type === "video" ? "video/mp4" : "image/jpeg"),
-  };
-}
-
 /**
  * Mirrors web's `TaskAttachmentsSection`. Reads `task.attachments`
  * directly (kept fresh by the WS `task.updated` write-through), shows
@@ -117,98 +79,27 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
   // web's behavior so the row doesn't render an empty section.
   if (sorted.length === 0 && !hasProject) return null;
 
-  function startUpload(assets: UploadAsset[]) {
-    if (assets.length === 0) return;
-    upload.mutate(
-      { taskId: task.id, assets },
-      {
-        onError: (e) =>
-          Alert.alert(
-            "Upload failed",
-            e instanceof Error ? e.message : String(e),
-          ),
-      },
-    );
-  }
-
-  async function pickFile() {
-    const result = await DocumentPicker.getDocumentAsync({
-      multiple: true,
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled) return;
-    startUpload(
-      result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.name || "file",
-        mimeType: a.mimeType,
-      })),
-    );
-  }
-
-  async function pickFromLibrary() {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        "Photo library access denied",
-        "Enable photo access in Settings to attach images.",
-      );
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images", "videos"],
-      allowsMultipleSelection: true,
-      quality: 0.9,
-    });
-    if (result.canceled) return;
-    startUpload(result.assets.map(imageAssetToUpload));
-  }
-
-  async function takePhoto() {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        "Camera access denied",
-        "Enable camera access in Settings to capture photos.",
-      );
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ["images"],
-      quality: 0.9,
-    });
-    if (result.canceled) return;
-    startUpload(result.assets.map(imageAssetToUpload));
-  }
-
   return (
     <View>
       <View className="flex-row items-center justify-between px-4 py-2 border-b border-border">
         <Text className="text-muted-foreground text-sm">Attachments</Text>
         {hasProject ? (
-          <View className="flex-row items-center gap-1">
-            <UploadButton
-              icon={Camera}
-              label="Camera"
-              onPress={takePhoto}
-              disabled={upload.isPending}
-            />
-            <UploadButton
-              icon={ImagePlus}
-              label="Photos"
-              onPress={pickFromLibrary}
-              disabled={upload.isPending}
-            />
-            <UploadButton
-              icon={Upload}
-              label="Files"
-              onPress={pickFile}
-              disabled={upload.isPending}
-            />
-            {upload.isPending && (
-              <ActivityIndicator color="#8a8f98" size="small" />
-            )}
-          </View>
+          <AttachmentPickerButton
+            onAssetsPicked={(assets) =>
+              upload.mutate(
+                { taskId: task.id, assets },
+                {
+                  onError: (e) =>
+                    Alert.alert(
+                      "Upload failed",
+                      e instanceof Error ? e.message : String(e),
+                    ),
+                },
+              )
+            }
+            pending={upload.isPending}
+            showSpinner
+          />
         ) : (
           <Text className="text-muted-foreground text-xs">Needs a project</Text>
         )}
@@ -285,29 +176,6 @@ async function handleOpen(uri: string): Promise<void> {
   // login page first.
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
-}
-
-interface UploadButtonProps {
-  icon: typeof Camera;
-  label: string;
-  onPress: () => void | Promise<void>;
-  disabled: boolean;
-}
-
-function UploadButton({ icon: Icon, label, onPress, disabled }: UploadButtonProps) {
-  return (
-    <Pressable
-      onPress={() => void onPress()}
-      disabled={disabled}
-      hitSlop={8}
-      accessibilityLabel={label}
-      className="flex-row items-center gap-1 rounded-md border border-border px-2 py-1 active:opacity-70"
-      style={{ opacity: disabled ? 0.5 : 1 }}
-    >
-      <Icon color="#8a8f98" size={12} />
-      <Text className="text-muted-foreground text-xs">{label}</Text>
-    </Pressable>
-  );
 }
 
 // Keep Loader2 exported alongside; consumers occasionally pull it from

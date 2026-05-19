@@ -33,6 +33,10 @@ const IMAGE_EXTS = new Set([
   "avif",
   "bmp",
   "ico",
+  // iOS camera roll default. RN's <Image> renders HEIC natively on
+  // iOS; Android falls back to the unsupported-file UI.
+  "heic",
+  "heif",
 ]);
 
 // Mirrors the web viewer's text whitelist. The cloud returns UTF-8

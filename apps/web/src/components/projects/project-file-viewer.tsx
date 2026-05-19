@@ -42,6 +42,12 @@ const IMAGE_EXTS = new Set([
   "bmp",
   "ico",
   "svg",
+  // iOS camera roll default. Safari renders it natively in <img>;
+  // Chrome/Firefox don't, so we classify it as image and let the
+  // browser surface the broken-image fallback rather than treating it
+  // as binary.
+  "heic",
+  "heif",
 ]);
 
 // Path/mime hints that mean "render this as readable text". The cloud
