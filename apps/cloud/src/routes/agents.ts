@@ -283,15 +283,9 @@ agentsRouter.delete("/:id", (c) =>
 // in any non-terminal status (anything but done/archived) — see
 // queueAgentTaskForTask for the full validation set.
 //
-// Workspace binding: if the task belongs to a project, the dispatch
-// snapshots `task.projectId` into `meta.currentWorkspaceProjectId` so
-// `beforeTurn` priority 1 picks it up. This keeps `this.workspace`,
-// `meta`, and the `get_current_workspace` tool consistent from turn 1
-// — without the snapshot, beforeTurn would still swap via priority 2
-// (`task.projectId` lookup), but `get_current_workspace` would report
-// `bound: null`, confusing the agent into thinking it was unbound.
-// Snapshotting also makes the binding sticky: a task moved to a
-// different project mid-run keeps writing to the original.
+// Workspace routing happens entirely inside LiaoranTaskAgent.beforeTurn,
+// which now binds to the user's UserWorkspace DO. No workspace routing
+// decisions happen here.
 //
 // Aborts (POST /tasks/:id/stop) and chat-again were rewritten through
 // other paths — see /tasks/:agentTaskId/stop and the chat resume flow.
@@ -350,13 +344,6 @@ agentsRouter.post("/:agentId/run", (c) =>
 
     const agentTaskId = result.taskId;
 
-    // Snapshot the task's project so beforeTurn priority 1 catches it
-    // and `get_current_workspace` reflects the binding from turn 1.
-    // queueAgentTaskForTask already verified the task exists, so this
-    // read is safe.
-    const task = await taskService.getTask(db, taskId);
-    const projectId = task?.projectId ?? null;
-
     // Comment-triggered dispatches get an explicit prompt nudge so
     // the agent reads the latest comment first instead of starting
     // from the original brief alone. task_view returns the recent
@@ -377,7 +364,6 @@ agentsRouter.post("/:agentId/run", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
-      currentWorkspaceProjectId: projectId,
     });
 
     return c.json({ id: agentTaskId }, 201);
