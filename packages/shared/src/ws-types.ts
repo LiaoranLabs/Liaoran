@@ -20,12 +20,12 @@ export type WsServerMessage =
       entryType: "file" | "directory" | "symlink";
     }
   | {
-      // Per-task scratch workspace events for the agent terminal's
-      // file tree. Project-bound runs share the project workspace and
-      // already get live refresh via `project.files-changed`; this
-      // event only fires for the agent_task's own fallback scratch.
-      type: "agent-task.files-changed";
-      agentTaskId: string;
+      // Generic file-tree event from UserWorkspace.onChange. Fires
+      // for EVERY write in the user workspace. Project paths
+      // (`/projects/<projectId>/…`) ALSO emit `project.files-changed`
+      // above with the project-scoped payload; this generic event is
+      // what the agent-terminal file-tree subscribes to.
+      type: "workspace.files-changed";
       path: string;
       changeType: "create" | "update" | "delete";
       entryType: "file" | "directory" | "symlink";
