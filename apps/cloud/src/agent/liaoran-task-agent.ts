@@ -299,57 +299,25 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const model = await resolveModel(meta.provider, meta.model, db, this.env);
 
-    // Workspace selection priority:
-    //   1. meta.currentWorkspaceProjectId — set by the `set_workspace`
-    //      tool, or snapshotted at /run dispatch when the task has a
-    //      project. Overrides everything.
-    //   2. task.projectId — defense-in-depth fallback when meta wasn't
-    //      pre-snapshotted (e.g. legacy dispatch paths).
-    //   3. Per-task scratch via `fallbackWorkspace`. Default for
-    //      agent-chat / gtd-inbox / gtd-review with no binding.
+    // Workspace routing collapsed to a single user-DO lookup. Today's
+    // priority tree (set_workspace meta → task.projectId → scratch)
+    // and the SwitchableWorkspace.switchTo mid-turn dance go away —
+    // there is exactly one Workspace (the user's UserWorkspace),
+    // pointed at once per turn, and the agent navigates it via
+    // absolute paths under `/projects/<projectId>/` (deliverables)
+    // or wherever it wants (working files).
     //
-    // Retarget via `SwitchableWorkspace.switchTo`, NOT by reassigning
-    // `this.workspace`. Think captures the workspace reference into
-    // its file tool closures BEFORE beforeTurn fires
-    // (`_runInferenceLoop` calls createWorkspaceTools(this.workspace)
-    // up front), so reassignment is a no-op for the bound tools — only
-    // mutating the proxy's internal pointer reaches into the
-    // already-captured closures.
-    let workspaceMode: "project-explicit" | "project-task" | "task-scratch" =
-      "task-scratch";
-    let workspacePrefix = `liaoran-task-agent/${this.name}`;
-    let workspaceProjectId: string | null = null;
-    if (meta.currentWorkspaceProjectId) {
-      workspaceMode = "project-explicit";
-      workspaceProjectId = meta.currentWorkspaceProjectId;
-    } else if (meta.taskId) {
-      const task = await taskService.getTask(db, meta.taskId);
-      if (task?.projectId) {
-        workspaceMode = "project-task";
-        workspaceProjectId = task.projectId;
-      }
-    }
+    // The proxy still survives because Think captures
+    // `this.workspace` into the file-tool closures BEFORE beforeTurn
+    // fires; the proxy gives those closures a late-bindable pointer.
+    // We just never call switchTo a second time.
+    const userStub = await getAgentByName(this.env.UserWorkspace, meta.userId);
     const switchable = this.workspace as unknown as SwitchableWorkspace;
-    if (workspaceProjectId) {
-      workspacePrefix = `liaoran-projects/${workspaceProjectId}`;
-      const stub = await getAgentByName(
-        this.env.ProjectWorkspace,
-        workspaceProjectId,
-      );
-      // Tell the project DO who owns it so its onChange handler can
-      // broadcast `project.files-changed` to the right user. Cheap +
-      // idempotent (the DO no-ops when the owner is already set).
-      await stub.ensureOwner(meta.userId);
-      switchable.switchTo(stub as unknown as Workspace);
-    } else {
-      switchable.switchTo(this.fallbackWorkspace);
-    }
+    switchable.switchTo(userStub as unknown as Workspace);
     log.info("LiaoranTaskAgent", "beforeTurn", {
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId,
-      workspaceMode,
-      workspacePrefix,
-      workspaceProjectId,
+      userId: meta.userId,
     });
 
     // Pre-resolve the workspace owner's name from the control DB so
@@ -384,38 +352,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       braveSearchApiKey:
         (this.env as { BRAVE_SEARCH_API_KEY?: string })
           .BRAVE_SEARCH_API_KEY ?? null,
-      // set_workspace mutates BOTH `meta.currentWorkspaceProjectId`
-      // (so it survives the turn) AND the SwitchableWorkspace's
-      // pointer (so the rest of *this* turn's file ops land on the
-      // new target). Without the in-memory retarget, the agent would
-      // call set_workspace then immediately call write — and the
-      // write would still go to the previous workspace because Think
-      // captured the proxy reference before beforeTurn ran. Read-
-      // modify-write the meta blob to keep other fields intact.
-      workspaceBinding: {
-        get: async () => {
-          const m = await this.ctx.storage.get<TaskMeta>(META_KEY);
-          return m?.currentWorkspaceProjectId ?? null;
-        },
-        set: async (projectId) => {
-          const m = await this.ctx.storage.get<TaskMeta>(META_KEY);
-          if (m) {
-            await this.ctx.storage.put(META_KEY, {
-              ...m,
-              currentWorkspaceProjectId: projectId,
-            });
-          }
-          if (projectId) {
-            const stub = await getAgentByName(
-              this.env.ProjectWorkspace,
-              projectId,
-            );
-            switchable.switchTo(stub as unknown as Workspace);
-          } else {
-            switchable.switchTo(this.fallbackWorkspace);
-          }
-        },
-      },
     };
 
     // Honor the agent's per-tool allowlist from botConfig.tools. Empty

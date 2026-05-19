@@ -49,7 +49,7 @@ export interface ToolDeps {
    * mutates it; beforeTurn reads it to pick which project's
    * ProjectWorkspace DO `this.workspace` should point at next turn.
    */
-  workspaceBinding: {
+  workspaceBinding?: {
     get(): Promise<string | null>;
     set(projectId: string | null): Promise<void>;
   };
