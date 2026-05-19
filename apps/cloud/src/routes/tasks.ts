@@ -7,6 +7,7 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
+import { projectPath } from "../agent/workspace-paths";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -158,10 +159,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     }
 
     const projectId = task.projectId;
-    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
-    // Reassures the DO's onChange broadcaster — onwed by the human, not
-    // a previous agent run. Idempotent if owner is already set.
-    await stub.ensureOwner(user.id);
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
     const now = new Date().toISOString();
     const existing = Array.isArray(task.attachments)
@@ -187,7 +185,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       const path = `/uploads/${taskId}/${safeName}`;
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await stub.writeFileBytes(path, bytes, file.type || undefined);
+      await stub.writeFileBytes(projectPath(projectId, path), bytes, file.type || undefined);
 
       const dupIdx = existing.findIndex(
         (a) => a.projectId === projectId && a.path === path,
