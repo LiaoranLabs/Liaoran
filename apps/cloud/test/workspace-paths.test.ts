@@ -69,6 +69,18 @@ describe("parsePath", () => {
     expect(parsePath("/projects//foo.md")).toBeNull();
   });
 
+  it("preserves dotdot sequences in rel — path normalization is the workspace layer's job, not this router's", () => {
+    expect(
+      parsePath(
+        "/projects/11111111-1111-1111-1111-111111111111/../other/file.md",
+      ),
+    ).toEqual({
+      kind: "project",
+      projectId: "11111111-1111-1111-1111-111111111111",
+      rel: "../other/file.md",
+    });
+  });
+
   it("returns null for relative-looking inputs", () => {
     expect(parsePath("projects/abc/foo.md")).toBeNull();
   });
