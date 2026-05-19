@@ -13,10 +13,10 @@ interface FileResponse {
   stat: ProjectFileEntry;
 }
 
-// List a single directory inside this agent_task's workspace. Routes
-// through the LiaoranTaskAgent DO, which follows whichever target it's
-// currently bound to (per-task scratch by default; the bound project
-// workspace once `set_workspace` runs).
+// List a single directory inside the user's workspace. Routes through
+// UserWorkspace via the agent-task workspace route (the agentTaskId is
+// preserved in the URL for backward compat with existing callers but
+// no longer scopes the listing — `dir` is an absolute path).
 export function useAgentTaskFiles(
   agentTaskId: string | null | undefined,
   dir: string,
@@ -58,11 +58,10 @@ export function useDeleteAgentTaskFile() {
       api.delete<{ ok: true }>(
         `/agents/tasks/${agentTaskId}/workspace/file?path=${encodeURIComponent(path)}`,
       ),
-    // For project-bound runs the WS broadcast is `project.files-changed`
-    // (handled in use-ws.ts), so we don't know which key to bump from
-    // this site — the WS handler covers it. For scratch the DO emits
-    // `agent-task.files-changed`. The local invalidate covers both
-    // cache shapes belt-and-suspenders.
+    // File events come through `workspace.files-changed` (handled in
+    // use-ws.ts), which invalidates the agent-task-files / agent-task-file
+    // query keys at top level. The local invalidate here is belt-and-
+    // suspenders for callers that mutate but don't have a WS subscriber.
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({
         queryKey: ["agent-task-files", vars.agentTaskId],

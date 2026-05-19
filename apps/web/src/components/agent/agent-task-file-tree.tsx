@@ -9,10 +9,10 @@ import { FileViewer } from "@/components/projects/project-file-viewer";
 import { useI18n } from "@/lib/i18n";
 
 // Agent-task-scoped wrappers around the generic FileTree / FileViewer.
-// The backend routes `/agents/tasks/:id/workspace/...` RPC through the
-// LiaoranTaskAgent DO's SwitchableWorkspace, so when the run is bound
-// to a project these views reflect the project workspace; otherwise
-// they reflect the per-task scratch.
+// The backend routes /agents/tasks/:id/workspace/... directly through
+// the user's UserWorkspace DO. The file tree defaults to
+// `/scratch/<agentTaskId>/` (the soft convention for ephemeral work);
+// navigation is by absolute path inside the unified workspace.
 
 export function AgentTaskFileTree({
   agentTaskId,
@@ -39,6 +39,7 @@ export function AgentTaskFileTree({
       onSelectFile={onSelectFile}
       showHeader={showHeader}
       headerLabel={headerLabel}
+      rootDir={`/scratch/${agentTaskId}/`}
     />
   );
 }
