@@ -1,4 +1,4 @@
-import type { Label } from "@liaoran/shared";
+import type { Label, Task, TaskPriority } from "@liaoran/shared";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
   type ParsedToken,
@@ -37,6 +37,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../src/collections/projects";
 import { tasksCollection } from "../src/collections/tasks";
+import type { RecurrenceRule } from "../src/components/date-sheet";
+import { TaskMetaRows } from "../src/components/task-meta-rows";
+
+type EnergyLevel = NonNullable<Task["energyLevel"]>;
+
+function lowerKey(names: readonly string[]): string {
+  return [...names].map((n) => n.toLowerCase()).sort().join("\n");
+}
 
 interface ChipDisplay {
   icon: LucideIcon;
@@ -184,6 +192,19 @@ export default function CaptureRoute() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
+  // Form fields below the title. The title's parser mirrors into
+  // these via per-field effects, so editing the title re-asserts the
+  // parsed value while a manual picker tweak survives until the
+  // corresponding token in the title changes again.
+  const [priority, setPriority] = useState<TaskPriority | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [sectionId, setSectionId] = useState<string | null>(null);
+  const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
+  const [dueDate, setDueDate] = useState<Date | null>(seedDue);
+  const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
+  const [labelNames, setLabelNames] = useState<string[]>([]);
+  const [contexts, setContexts] = useState<string[]>([]);
+
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 250);
     return () => clearTimeout(t);
@@ -215,9 +236,35 @@ export default function CaptureRoute() {
     [text, knownProjectNames],
   );
 
-  const resolvedProjectId = parsed.projectName
+  const parsedProjectId = parsed.projectName
     ? (projectByName.get(parsed.projectName.toLowerCase()) ?? null)
     : null;
+  const parsedDueMs = parsed.dueDate ? parsed.dueDate.getTime() : null;
+  const parsedLabelKey = lowerKey(parsed.labelNames);
+  const parsedContextKey = lowerKey(parsed.contextNames);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: project map is read fresh from latest render
+  useEffect(() => {
+    setProjectId(parsedProjectId);
+  }, [parsedProjectId]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedDueMs is the stable signature for parsed.dueDate
+  useEffect(() => {
+    if (parsed.dueDate) setDueDate(parsed.dueDate);
+  }, [parsedDueMs]);
+  useEffect(() => {
+    setPriority(parsed.priority);
+  }, [parsed.priority]);
+  useEffect(() => {
+    setRecurrence(parsed.recurrence);
+  }, [parsed.recurrence]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedLabelKey is the stable signature for parsed.labelNames
+  useEffect(() => {
+    setLabelNames([...parsed.labelNames]);
+  }, [parsedLabelKey]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: parsedContextKey is the stable signature for parsed.contextNames
+  useEffect(() => {
+    setContexts([...parsed.contextNames]);
+  }, [parsedContextKey]);
 
   const canSave = parsed.title.trim().length > 0 && !saving;
 
@@ -227,31 +274,32 @@ export default function CaptureRoute() {
     setSaving(true);
     setSaveError(null);
     try {
-      // Create any #label / @context rows the user typed but didn't
-      // pick from autocomplete — both kinds in parallel.
-      const labelCount = parsed.labelNames.length;
+      // Ensure rows for every #label / @context (idempotent server-side).
+      // Returns the canonical Label objects we need for the attach +
+      // writeUpsert steps below — server normalizes names (contexts
+      // get a leading `@`), so we mirror those rather than the raw
+      // parser/form values.
+      const labelCount = labelNames.length;
       const ensured = await Promise.all([
-        ...parsed.labelNames.map((n) => ensureLabelRow(n, "label")),
-        ...parsed.contextNames.map((n) => ensureLabelRow(n, "context")),
+        ...labelNames.map((n) => ensureLabelRow(n, "label")),
+        ...contexts.map((n) => ensureLabelRow(n, "context")),
       ]);
       const labelObjs = ensured.slice(0, labelCount);
       const contextObjs = ensured.slice(labelCount);
 
       const id = Crypto.randomUUID();
-      const dueDate = parsed.dueDate ?? seedDue;
       const tx = tasksCollection.insert(
         buildOptimisticTask(id, {
           title,
           status: "inbox",
           description: description.trim() ? description.trim() : null,
           ...(dueDate && { dueDate }),
-          ...(parsed.priority && { priority: parsed.priority }),
-          ...(resolvedProjectId && { projectId: resolvedProjectId }),
-          ...(parsed.recurrence && {
-            recurrence: {
-              rule: parsed.recurrence,
-              strategy: "fluid" as const,
-            },
+          ...(priority && { priority }),
+          ...(projectId && { projectId }),
+          ...(sectionId && { sectionId }),
+          ...(energyLevel && { energyLevel }),
+          ...(recurrence && {
+            recurrence: { rule: recurrence, strategy: "fluid" as const },
           }),
         }),
       );
@@ -384,6 +432,28 @@ export default function CaptureRoute() {
               </Text>
             )}
           </View>
+
+          {/* Field pickers — the title parser mirrors into these
+              live; manual tweaks survive until the corresponding
+              title token changes. */}
+          <TaskMetaRows
+            priority={priority}
+            onPriorityChange={setPriority}
+            projectId={projectId}
+            onProjectChange={setProjectId}
+            sectionId={sectionId}
+            onSectionChange={setSectionId}
+            energyLevel={energyLevel}
+            onEnergyChange={setEnergyLevel}
+            dueDate={dueDate}
+            onDueDateChange={setDueDate}
+            recurrence={recurrence}
+            onRecurrenceChange={setRecurrence}
+            contexts={contexts}
+            onContextsChange={setContexts}
+            labelNames={labelNames}
+            onLabelNamesChange={setLabelNames}
+          />
 
           {/* Notes — separate field so multi-line content doesn't
               run through the parser. */}

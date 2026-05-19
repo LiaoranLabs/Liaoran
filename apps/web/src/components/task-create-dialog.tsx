@@ -1,4 +1,4 @@
-import type { TaskPriority } from "@liaoran/shared";
+import type { Task, TaskPriority } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useLiveQuery } from "@tanstack/react-db";
 import { Loader2, Plus } from "lucide-react";
@@ -17,20 +17,15 @@ import {
 import type { RecurrenceRule } from "@/components/ui/inline-calendar";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { TaskLabelsEditor } from "@/components/task-labels-editor";
-import {
-  DateField,
-  MetaSelect,
-} from "@/components/task/meta-field";
+import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { useAddTaskLabel } from "@/hooks/use-labels";
 import { useProjects } from "@/hooks/use-projects";
 import { useCreateTask } from "@/hooks/use-tasks";
 import { ensureLabel } from "@/lib/task-labels";
 import { useI18n } from "@/lib/i18n";
-import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 
-const PRIORITY_VALUES: TaskPriority[] = ["urgent", "high", "medium", "low"];
+type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 function lowerKey(names: readonly string[]): string {
   return [...names].map((n) => n.toLowerCase()).sort().join("\n");
@@ -63,6 +58,7 @@ export function TaskCreateDialog() {
   const [dueDate, setDueDate] = useState<Date | null>(null);
   const [recurrence, setRecurrence] = useState<RecurrenceRule | null>(null);
   const [priority, setPriority] = useState<TaskPriority | null>(null);
+  const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
@@ -147,6 +143,7 @@ export function TaskCreateDialog() {
     setDueDate(null);
     setRecurrence(null);
     setPriority(null);
+    setEnergyLevel(null);
     setProjectId(null);
     setLabelNames([]);
     setContexts([]);
@@ -177,6 +174,7 @@ export function TaskCreateDialog() {
         title: cleanedTitle,
         description: description.trim() ? description.trim() : null,
         priority,
+        energyLevel,
         dueDate,
         projectId,
         recurrence:
@@ -229,62 +227,23 @@ export function TaskCreateDialog() {
             disabled={submitting}
           />
 
-          <div className="grid grid-cols-2 gap-x-3 gap-y-3">
-            <MetaSelect
-              labelKey="quickAdd.priority"
-              value={priority}
-              onChange={(v) => setPriority(v as TaskPriority | null)}
-              options={PRIORITY_VALUES.map((p) => ({
-                value: p,
-                labelKey: `task.priority.${p}` as TranslationKey,
-              }))}
-              nullable
-              disabled={submitting}
-            />
-            <MetaSelect
-              labelKey="quickAdd.project"
-              value={projectId}
-              onChange={setProjectId}
-              options={projects.map((p) => ({ value: p.id, label: p.name }))}
-              nullable
-              disabled={submitting}
-            />
-            <div className="col-span-2">
-              <DateField
-                labelKey="quickAdd.dueDate"
-                value={dueDate}
-                onChange={setDueDate}
-                recurrence={recurrence}
-                onRecurrenceChange={setRecurrence}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t("quickAdd.contexts")}
-            </span>
-            <TaskLabelsEditor
-              kind="context"
-              projectId={projectId}
-              hideTitle
-              selectedNames={contexts}
-              onChange={setContexts}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t("quickAdd.labels")}
-            </span>
-            <TaskLabelsEditor
-              kind="label"
-              projectId={projectId}
-              hideTitle
-              selectedNames={labelNames}
-              onChange={setLabelNames}
-            />
-          </div>
+          <MetaChipStrip
+            projects={projects}
+            dueDate={dueDate}
+            onDueDateChange={setDueDate}
+            recurrence={recurrence}
+            onRecurrenceChange={setRecurrence}
+            projectId={projectId}
+            onProjectChange={setProjectId}
+            priority={priority}
+            onPriorityChange={setPriority}
+            energyLevel={energyLevel}
+            onEnergyChange={setEnergyLevel}
+            labelNames={labelNames}
+            onLabelNamesChange={setLabelNames}
+            contexts={contexts}
+            onContextsChange={setContexts}
+          />
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 

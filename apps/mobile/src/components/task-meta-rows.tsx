@@ -127,20 +127,20 @@ function MetaChip({
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1 active:opacity-70"
+      className="flex-row items-center gap-2 rounded-full px-3.5 py-2 active:opacity-70"
       style={{
         borderWidth: 1,
         borderColor: tone ?? (placeholder ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.15)"),
         backgroundColor: bg ?? (placeholder ? "transparent" : "rgba(255,255,255,0.04)"),
       }}
     >
-      <Icon color={iconColor ?? textColor} size={12} />
-      <Text className="text-xs" style={{ color: textColor }}>
+      <Icon color={iconColor ?? textColor} size={16} />
+      <Text className="text-sm" style={{ color: textColor }}>
         {label}
       </Text>
       {onClear && (
-        <Pressable onPress={onClear} hitSlop={6}>
-          <X color={textColor} size={12} />
+        <Pressable onPress={onClear} hitSlop={8}>
+          <X color={textColor} size={14} />
         </Pressable>
       )}
     </Pressable>
@@ -227,15 +227,6 @@ export function TaskMetaRows({
           onClear={dueDate ? () => onDueDateChange(null) : undefined}
         />
         <MetaChip
-          icon={priorityChip?.icon ?? Minus}
-          iconColor={priorityChip?.color}
-          tone={priorityChip?.color}
-          label={priorityChip?.label ?? "Priority"}
-          placeholder={priority == null}
-          onPress={() => setPriorityOpen(true)}
-          onClear={priority ? () => onPriorityChange(null) : undefined}
-        />
-        <MetaChip
           icon={Folder}
           label={projectName}
           placeholder={projectId == null}
@@ -252,6 +243,24 @@ export function TaskMetaRows({
             onClear={() => onRecurrenceChange(null)}
           />
         )}
+        <MetaChip
+          icon={priorityChip?.icon ?? Minus}
+          iconColor={priorityChip?.color}
+          tone={priorityChip?.color}
+          label={priorityChip?.label ?? "Priority"}
+          placeholder={priority == null}
+          onPress={() => setPriorityOpen(true)}
+          onClear={priority ? () => onPriorityChange(null) : undefined}
+        />
+        <MetaChip
+          icon={energyOpt?.icon ?? Zap}
+          iconColor={energyOpt?.tone}
+          tone={energyOpt?.tone}
+          label={energyOpt?.label ?? "Energy"}
+          placeholder={energyLevel == null}
+          onPress={() => setEnergyOpen(true)}
+          onClear={energyLevel ? () => onEnergyChange(null) : undefined}
+        />
         {labelNames.map((name) => {
           const hex = resolveChipHex(labelColorByName.get(name));
           return (
@@ -275,58 +284,64 @@ export function TaskMetaRows({
           placeholder
           onPress={() => setLabelOpen(true)}
         />
+        {contexts.map((name) => (
+          <MetaChip
+            key={`ctx:${name}`}
+            icon={AtSign}
+            label={name}
+            onPress={() => setContextOpen(true)}
+            onClear={() =>
+              onContextsChange(contexts.filter((n) => n !== name))
+            }
+          />
+        ))}
+        <MetaChip
+          icon={Plus}
+          label={contexts.length > 0 ? "Context" : "Add context"}
+          placeholder
+          onPress={() => setContextOpen(true)}
+        />
       </View>
 
-      <Pressable
-        onPress={() => setMoreOpen((o) => !o)}
-        className="flex-row items-center justify-between px-4 py-3 border-b border-border active:bg-muted/20"
-      >
-        <Text className="text-muted-foreground text-sm">More</Text>
-        <ChevronDown
-          color="#8a8f98"
-          size={14}
-          style={{
-            transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
-          }}
-        />
-      </Pressable>
+      {(projectId != null || showAssignee) && (
+        <>
+          <Pressable
+            onPress={() => setMoreOpen((o) => !o)}
+            className="flex-row items-center justify-between px-4 py-3 border-b border-border active:bg-muted/20"
+          >
+            <Text className="text-muted-foreground text-sm">More</Text>
+            <ChevronDown
+              color="#8a8f98"
+              size={14}
+              style={{
+                transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
+              }}
+            />
+          </Pressable>
 
-      {moreOpen && (
-        <View>
-          {projectId != null && (
-            <MetaRow
-              icon={Layers}
-              label="Section"
-              value={sectionTitle ?? "No section"}
-              dim={sectionTitle == null}
-              onPress={() => setSectionOpen(true)}
-            />
+          {moreOpen && (
+            <View>
+              {projectId != null && (
+                <MetaRow
+                  icon={Layers}
+                  label="Section"
+                  value={sectionTitle ?? "No section"}
+                  dim={sectionTitle == null}
+                  onPress={() => setSectionOpen(true)}
+                />
+              )}
+              {showAssignee && (
+                <MetaRow
+                  icon={Bot}
+                  label="Assignee"
+                  value={assigneeName ?? "—"}
+                  dim={assigneeName == null}
+                  onPress={() => setAssigneeOpen(true)}
+                />
+              )}
+            </View>
           )}
-          <MetaRow
-            icon={energyOpt?.icon ?? Zap}
-            iconColor={energyOpt?.tone}
-            label="Energy"
-            value={energyOpt?.label ?? "—"}
-            dim={energyOpt == null}
-            onPress={() => setEnergyOpen(true)}
-          />
-          <MetaRow
-            icon={AtSign}
-            label="Contexts"
-            value={contexts.length > 0 ? contexts.join(", ") : "—"}
-            dim={contexts.length === 0}
-            onPress={() => setContextOpen(true)}
-          />
-          {showAssignee && (
-            <MetaRow
-              icon={Bot}
-              label="Assignee"
-              value={assigneeName ?? "—"}
-              dim={assigneeName == null}
-              onPress={() => setAssigneeOpen(true)}
-            />
-          )}
-        </View>
+        </>
       )}
 
       <DateSheet
