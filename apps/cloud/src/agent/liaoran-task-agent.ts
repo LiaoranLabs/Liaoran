@@ -376,54 +376,16 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
   }
 
-  // ── Workspace browse RPCs ─────────────────────────────────
-  //
-  // Read-only view for the agent terminal's file tree. Routes through
-  // `this.workspace` (the SwitchableWorkspace proxy), so it follows
-  // whichever target the DO is currently bound to:
-  //   - Project-bound run → ProjectWorkspace DO (same view the project
-  //     tab shows).
-  //   - Unbound / between turns → per-task scratch.
-  //
-  // The binding is set by `beforeTurn`, which runs at the start of
-  // each turn. Calling these RPCs between turns reflects the last
-  // turn's binding — that's the intended UX for the terminal panel.
-
-  async browseDir(dir: string) {
-    return this.workspace.readDir(dir);
-  }
-
   /**
    * Legacy RPC — always returns null now that the per-task scratch
    * binding (currentWorkspaceProjectId) has been removed. The route
    * layer falls back to task.projectId for any workspace label it
-   * needs. Kept as a stub so in-flight DOs don't throw on the RPC
-   * call; the route-side caller is cleaned up in T13.
+   * needs. Kept as a stub so in-flight DOs don't throw on the RPC call.
    */
   async getWorkspaceBindingMeta(): Promise<{
     currentWorkspaceProjectId: string | null;
   }> {
     return { currentWorkspaceProjectId: null };
-  }
-
-  async browseFile(path: string) {
-    const [stat, content] = await Promise.all([
-      this.workspace.stat(path),
-      this.workspace.readFile(path),
-    ]);
-    return { stat, content };
-  }
-
-  /**
-   * RPC. Hard-delete a file in whichever workspace the proxy is
-   * currently bound to (project DO for project-bound runs, the
-   * per-task scratch otherwise). Cascades a `onChange` event from
-   * the underlying Workspace, so the WS file-tree invalidation
-   * triggers automatically.
-   */
-  async deleteWorkspaceFile(path: string): Promise<{ ok: true }> {
-    await this.workspace.rm(path);
-    return { ok: true };
   }
 
   /**

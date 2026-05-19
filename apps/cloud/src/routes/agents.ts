@@ -139,48 +139,48 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
 // ── Agent-task workspace browse ──────────────────────────────
 //
 // Read-only file tree + file content for the agent terminal panel.
-// RPCs into the LiaoranTaskAgent DO, which routes through its
-// SwitchableWorkspace — so a project-bound run reflects the project
-// workspace, an unbound run reflects the per-task scratch.
+// Routes through the user's UserWorkspace DO directly. The query
+// `dir` / `path` args are absolute paths inside the unified
+// workspace. The frontend defaults the file tree's starting dir to
+// `/scratch/<agentTaskId>/` (the soft convention) but accepts any
+// absolute path the user navigates to.
 
 agentsRouter.get("/tasks/:agentTaskId/workspace/files", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
-    const dir = c.req.query("dir") ?? "/";
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const entries = await stub.browseDir(dir);
+    const dir = c.req.query("dir") ?? `/scratch/${agentTaskId}/`;
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const entries = await stub.readDir(dir);
     return c.json({ dir, entries });
   }),
 );
 
 agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const { stat, content } = await stub.browseFile(path);
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const stat = await stub.stat(path);
     if (!stat) return c.json({ error: "Not found" }, 404);
+    const content = await stub.readFile(path);
     return c.json({ path, content, stat });
   }),
 );
 
-// Manual file deletion. Routes through the DO so the workspace's
-// onChange listener fires and the file-tree query invalidates
-// automatically over WS.
 agentsRouter.delete("/tasks/:agentTaskId/workspace/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const agentTaskId = c.req.param("agentTaskId");
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     if (!row) return c.json({ error: "Not found" }, 404);
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    await stub.deleteWorkspaceFile(path);
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    await stub.rm(path);
     return c.json({ ok: true });
   }),
 );
