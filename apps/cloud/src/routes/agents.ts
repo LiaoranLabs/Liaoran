@@ -162,9 +162,11 @@ agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const stat = await stub.stat(path);
+    const [stat, content] = await Promise.all([
+      stub.stat(path),
+      stub.readFile(path),
+    ]);
     if (!stat) return c.json({ error: "Not found" }, 404);
-    const content = await stub.readFile(path);
     return c.json({ path, content, stat });
   }),
 );

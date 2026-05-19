@@ -215,28 +215,32 @@ export class UserWorkspace extends Agent<Env> {
    * one they care about; duplication is intentional and harmless.
    */
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
-    // No try/catch: `broadcastToUser` is best-effort and swallows
+    // No try/catch: broadcastToUser is best-effort and swallows
     // exceptions internally (see apps/cloud/src/lib/broadcast.ts). If
     // that ever changes to propagate, wrap each call here so a failed
     // project broadcast doesn't skip the workspace one.
     const userId = this.name;
     const parsed = parsePath(event.path);
 
-    if (parsed && parsed.kind === "project") {
-      await broadcastToUser(this.env.UserRoom, userId, {
-        type: "project.files-changed",
-        projectId: parsed.projectId,
-        path: parsed.rel,
+    const broadcasts: Promise<void>[] = [
+      broadcastToUser(this.env.UserRoom, userId, {
+        type: "workspace.files-changed",
+        path: event.path,
         changeType: event.type,
         entryType: event.entryType,
-      });
+      }),
+    ];
+    if (parsed && parsed.kind === "project") {
+      broadcasts.push(
+        broadcastToUser(this.env.UserRoom, userId, {
+          type: "project.files-changed",
+          projectId: parsed.projectId,
+          path: parsed.rel,
+          changeType: event.type,
+          entryType: event.entryType,
+        }),
+      );
     }
-
-    await broadcastToUser(this.env.UserRoom, userId, {
-      type: "workspace.files-changed",
-      path: event.path,
-      changeType: event.type,
-      entryType: event.entryType,
-    });
+    await Promise.all(broadcasts);
   }
 }

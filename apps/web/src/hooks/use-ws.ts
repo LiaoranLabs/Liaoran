@@ -115,17 +115,25 @@ export function applyRealtimeCacheUpdate(
   }
 
   if (msg.type === "workspace.files-changed") {
-    // Generic file-tree event from UserWorkspace.onChange. Fires for
-    // EVERY write in the user workspace (including project paths,
-    // which also fire `project.files-changed` separately). The agent
-    // terminal file-tree subscribes here; project tabs use the
-    // project-specific event above.
-    queryClient.invalidateQueries({
-      queryKey: ["agent-task-files"],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["agent-task-file"],
-    });
+    // Generic file-tree event from UserWorkspace.onChange. The
+    // path may be either /scratch/<agentTaskId>/... (agent-terminal
+    // file tree) or /projects/<id>/... (handled by the project event
+    // above) or somewhere else (no UI consumer today). Narrow the
+    // invalidation to the scratch-path's agentTaskId when present so
+    // we don't refetch every open terminal panel on every write.
+    const scratchMatch = msg.path.match(/^\/scratch\/([^/]+)\//);
+    if (scratchMatch) {
+      const agentTaskId = scratchMatch[1];
+      queryClient.invalidateQueries({
+        queryKey: ["agent-task-files", agentTaskId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["agent-task-file", agentTaskId],
+      });
+    } else {
+      queryClient.invalidateQueries({ queryKey: ["agent-task-files"] });
+      queryClient.invalidateQueries({ queryKey: ["agent-task-file"] });
+    }
     handled.add("workspace-files");
     return handled;
   }

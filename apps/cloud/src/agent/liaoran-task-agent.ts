@@ -273,7 +273,18 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    const model = await resolveModel(meta.provider, meta.model, db, this.env);
+    // Parallelize the four independent D1 reads — none depends on the
+    // others, so firing them together saves 3 sequential round-trips.
+    const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
+    const [model, userRow, agent, task] = await Promise.all([
+      resolveModel(meta.provider, meta.model, db, this.env),
+      userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
+      agentService.getAgent(db, meta.agentId),
+      meta.taskId
+        ? taskService.getTask(db, meta.taskId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    const projectHint = task?.projectId ?? null;
 
     // Workspace routing collapsed to a single user-DO lookup. Today's
     // priority tree (set_workspace meta → task.projectId → scratch)
@@ -295,20 +306,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       taskId: meta.taskId,
       userId: meta.userId,
     });
-
-    // Pre-resolve the workspace owner's name from the control DB so
-    // task-view can surface it as the author on human-authored
-    // comments instead of leaking the bare userId UUID. One D1 read
-    // per turn; cheap enough to skip caching.
-    const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
-    const userRow = await userService
-      .getCurrentUser(ctrlDb, meta.userId)
-      .catch(() => null);
-
-    // Resolve the agent row once — used both for the provenance stamp
-    // tools close over (`deps.agentName`) and for the activeTools gate
-    // a few lines below. One D1 read per turn, no caching.
-    const agent = await agentService.getAgent(db, meta.agentId);
 
     const deps: ToolDeps = {
       db,
@@ -339,17 +336,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     const configuredTools = agent?.botConfig?.tools ?? [];
     const activeTools =
       configuredTools.length > 0 ? configuredTools : undefined;
-
-    // Per-turn primer that teaches the agent the directory layout.
-    // No `set_workspace` tool exists anymore; routing is by absolute
-    // path. We emit a project-pinning hint when the task has a
-    // projectId, else nudge the agent to discover via projects_list.
-    const projectHint = meta.taskId
-      ? await taskService
-          .getTask(db, meta.taskId)
-          .then((t) => t?.projectId ?? null)
-          .catch(() => null)
-      : null;
 
     const workspacePrimer = [
       "",
