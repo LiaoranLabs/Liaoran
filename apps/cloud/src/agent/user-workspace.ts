@@ -211,9 +211,61 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   // ── onChange dispatcher ───────────────────────────────────
-  // (Filled in by Task 3.)
 
-  private async broadcastChange(_event: WorkspaceChangeEvent): Promise<void> {
-    // Implemented in Task 3.
+  /**
+   * Route every file event to the right WS subscribers:
+   *
+   *   • Paths under `/projects/<uuid>/…` → `project.files-changed`
+   *     with `projectId` + relative `path`. Payload identical to
+   *     today's ProjectWorkspace broadcast so existing web/mobile
+   *     consumers need no change.
+   *
+   *   • All paths → `workspace.files-changed` with the absolute path.
+   *     Generic event that drives the agent-terminal file-tree
+   *     (which used to subscribe to `agent-task.files-changed`).
+   *
+   * Both events broadcast to `this.name`'s UserRoom — the DO key
+   * IS the userId.
+   *
+   * A project-path write fires both events. Consumers filter to the
+   * one they care about; duplication is intentional and harmless.
+   */
+  private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
+    const userId = this.name;
+    const parsed = parsePath(event.path);
+
+    if (parsed && parsed.kind === "project") {
+      try {
+        await broadcastToUser(this.env.UserRoom, userId, {
+          type: "project.files-changed",
+          projectId: parsed.projectId,
+          path: parsed.rel,
+          changeType: event.type,
+          entryType: event.entryType,
+        });
+      } catch (err) {
+        log.warn("UserWorkspace", "project broadcast failed", {
+          userId,
+          projectId: parsed.projectId,
+          path: parsed.rel,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    try {
+      await broadcastToUser(this.env.UserRoom, userId, {
+        type: "workspace.files-changed",
+        path: event.path,
+        changeType: event.type,
+        entryType: event.entryType,
+      });
+    } catch (err) {
+      log.warn("UserWorkspace", "workspace broadcast failed", {
+        userId,
+        path: event.path,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 }
