@@ -9,7 +9,7 @@
  * model / system prompt) is captured per-run in the `meta` blob —
  * subsequent turns (recovery, chat-again, etc.) re-resolve from that.
  */
-import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
+import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import { Think, type StepContext } from "@cloudflare/think";
 import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
@@ -53,14 +53,6 @@ export interface TaskMeta {
   model: string;
   systemPrompt?: string;
   startedAt: number;
-  /**
-   * Cross-turn workspace binding. When set, beforeTurn routes
-   * `this.workspace` at this project's ProjectWorkspace DO, taking
-   * precedence over task.projectId. Mutated by the `set_workspace`
-   * tool. Unset/null falls back to task.projectId, then per-task
-   * scratch.
-   */
-  currentWorkspaceProjectId?: string | null;
 }
 
 const META_KEY = "meta";
@@ -123,34 +115,17 @@ type AppendMessageFn = (
 ) => Promise<void> | void;
 
 export class LiaoranTaskAgent extends Think<Env> {
-  // The per-task scratch backing store — a real Workspace bound to
-  // this DO's own sqlite + R2 spill prefix. Used as the default
-  // target when no project binding is active.
-  //
-  // Lazy getter so the workspace can wire an `onChange` broadcast
-  // without forcing `this.name` / `meta` reads at construction time
-  // (partyserver throws if the DO is revived without
-  // idFromName()/getByName() — e.g. a stale alarm from a prior dev
-  // session). First file op materializes the workspace.
-  private _fallbackWorkspace: Workspace | null = null;
-  private get fallbackWorkspace(): Workspace {
-    if (!this._fallbackWorkspace) {
-      this._fallbackWorkspace = new Workspace({
-        sql: this.ctx.storage.sql,
-        r2: this.env.liaoran_artifacts,
-        name: () => `liaoran-task-agent/${this.name}`,
-        // Fire-and-forget WS broadcast for the agent terminal's file
-        // tree. Project-bound runs share the ProjectWorkspace DO and
-        // get `project.files-changed` instead — this event only fires
-        // for the per-task scratch, which is exactly the case the
-        // project-bound stream wouldn't cover.
-        onChange: (event) => {
-          this.ctx.waitUntil(this.broadcastScratchChange(event));
-        },
-      });
-    }
-    return this._fallbackWorkspace;
-  }
+  // Late-bound by `beforeTurn` via switchTo(userStub). The placeholder
+  // throws if any file tool reaches `this.workspace` before
+  // beforeTurn fires — that would mean Think started consuming tools
+  // before the binding hook ran, which is a setup bug, not a runtime
+  // condition. SwitchableWorkspace gives the captured tool closures a
+  // pointer that we mutate exactly once per turn.
+  private static UNBOUND_PLACEHOLDER = {
+    // Every method throws — caller should never see this if beforeTurn
+    // ran. The Proxy generic forwarder would otherwise fabricate
+    // callables and return undefined.
+  } as unknown as WorkspaceFsLike;
 
   // The slot Think captures into its built-in file tools' closures.
   // Crucial: Think captures this reference BEFORE beforeTurn fires
@@ -158,16 +133,16 @@ export class LiaoranTaskAgent extends Think<Env> {
   // workspace)` runs first, then beforeTurn). So `this.workspace = X`
   // assignments are no-ops — the captured closures keep calling the
   // original. SwitchableWorkspace gives the captured closures a
-  // *mutable pointer* to the active backend; beforeTurn (and the
-  // set_workspace tool) call `switchTo(...)` to retarget it
-  // in-place, which propagates to all already-captured closures.
+  // *mutable pointer* to the active backend; beforeTurn calls
+  // `switchTo(...)` to retarget it in-place once per turn, which
+  // propagates to all already-captured closures.
   //
   // Cast through `unknown` because the Workspace class has private
   // fields the proxy doesn't carry. Think only invokes the public
   // FS surface SwitchableWorkspace mirrors, so the cast is sound at
   // runtime.
   override workspace = createSwitchableWorkspace(
-    this.fallbackWorkspace,
+    LiaoranTaskAgent.UNBOUND_PLACEHOLDER,
   ) as unknown as Workspace;
 
   override maxSteps = 50;
@@ -397,32 +372,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
   }
 
-  /**
-   * Broadcast a scratch-workspace change to the run's owner. No-op
-   * before meta is persisted (e.g. a Workspace `onChange` racing
-   * startup). Mirrors ProjectWorkspace.broadcastChange.
-   */
-  private async broadcastScratchChange(
-    event: WorkspaceChangeEvent,
-  ): Promise<void> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    if (!meta?.userId) return;
-    try {
-      await broadcastToUser(this.env.UserRoom, meta.userId, {
-        type: "agent-task.files-changed",
-        agentTaskId: meta.agentTaskId,
-        path: event.path,
-        changeType: event.type,
-        entryType: event.entryType,
-      });
-    } catch (err) {
-      log.warn("LiaoranTaskAgent", "scratch broadcast failed", {
-        agentTaskId: meta.agentTaskId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
   // ── Workspace browse RPCs ─────────────────────────────────
   //
   // Read-only view for the agent terminal's file tree. Routes through
@@ -441,20 +390,16 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * Returns the explicit project binding the agent set via
-   * `set_workspace`. Null = no override; the route layer falls back
-   * to the agent_task's `taskId` → `task.projectId` to compute the
-   * effective binding when this returns null. Doesn't reflect
-   * mid-run switches that have since been undone; just the latest
-   * stored value.
+   * Legacy RPC — always returns null now that the per-task scratch
+   * binding (currentWorkspaceProjectId) has been removed. The route
+   * layer falls back to task.projectId for any workspace label it
+   * needs. Kept as a stub so in-flight DOs don't throw on the RPC
+   * call; the route-side caller is cleaned up in T13.
    */
   async getWorkspaceBindingMeta(): Promise<{
     currentWorkspaceProjectId: string | null;
   }> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    return {
-      currentWorkspaceProjectId: meta?.currentWorkspaceProjectId ?? null,
-    };
+    return { currentWorkspaceProjectId: null };
   }
 
   async browseFile(path: string) {
