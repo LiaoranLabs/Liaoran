@@ -76,8 +76,9 @@ workspaces/
 linear.app/
 docs
 tasks
-# Expo Router uses app/tasks/ as a route directory — allow it.
+# Expo Router uses these as route directories — allow them.
 !apps/mobile/app/tasks/
+!apps/mobile/app/agents/tasks/
 .claude
 TODOS.md
 DESIGN.md

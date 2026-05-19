@@ -1,6 +1,8 @@
-// MUST be the first import — patches globalThis.crypto.randomUUID so
-// TanStack DB collections can instantiate on Hermes.
+// Polyfills must run before partysocket/agents/TanStack DB load.
 import "../src/lib/crypto-polyfill";
+import "partysocket/event-target-polyfill";
+import "../src/lib/web-event-polyfills";
+import "../src/lib/agent-resolvers";
 
 import "../global.css";
 import { QueryClientProvider } from "@tanstack/react-query";

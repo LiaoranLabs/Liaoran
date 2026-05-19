@@ -74,6 +74,22 @@ export function useAgentTasks(taskId: string | null | undefined) {
   });
 }
 
+export interface AgentTaskDetail extends AgentTaskRow {
+  agentName: string | null;
+  workspaceProjectId: string | null;
+  workspaceProjectName: string | null;
+}
+
+// The list endpoint filters by task_id, not agent_task_id, so the
+// terminal needs this single-row fetch.
+export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["agent-task", agentTaskId],
+    queryFn: () => api.get<AgentTaskDetail>(`/agents/tasks/${agentTaskId}`),
+    enabled: !!agentTaskId,
+  });
+}
+
 export function useRunAgent() {
   const qc = useQueryClient();
   return useMutation({

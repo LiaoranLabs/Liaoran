@@ -1,4 +1,5 @@
 import type { Task } from "@liaoran/shared";
+import { router } from "expo-router";
 import {
   CheckCircle2,
   Loader2,
@@ -78,9 +79,15 @@ export function AgentActivityBanner({ task }: { task: Task }) {
     const badge = RUN_STATUS_BADGE[active.status];
     const isDiscussion = active.status === "discussion";
     const startedAt = active.startedAt ?? active.createdAt;
+    const openTerminal = () =>
+      router.push({
+        pathname: "/agents/tasks/[agentTaskId]/terminal",
+        params: { agentTaskId: active.id },
+      });
     return (
-      <View
-        className="flex-row items-center mx-4 mt-3 rounded-md border px-3 py-2"
+      <Pressable
+        onPress={openTerminal}
+        className="flex-row items-center mx-4 mt-3 rounded-md border px-3 py-2 active:opacity-80"
         style={{
           borderColor: isDiscussion
             ? "rgba(56,189,248,0.3)"
@@ -108,10 +115,12 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           </Text>
         </View>
         <Pressable
-          onPress={() =>
-            !stop.isPending &&
-            stop.mutate({ agentTaskId: active.id, taskId: task.id })
-          }
+          onPress={(e) => {
+            // Don't bubble to the row's "open terminal" press.
+            e.stopPropagation();
+            if (stop.isPending) return;
+            stop.mutate({ agentTaskId: active.id, taskId: task.id });
+          }}
           disabled={stop.isPending}
           hitSlop={8}
           className="flex-row items-center rounded-full border border-border bg-background px-2 py-1 active:opacity-70"
@@ -120,7 +129,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           <Square color="#8a8f98" size={12} />
           <Text className="text-muted-foreground text-xs ml-1">Stop</Text>
         </Pressable>
-      </View>
+      </Pressable>
     );
   }
 
@@ -191,9 +200,15 @@ export function AgentRunsList({ task }: { task: Task }) {
           row.status === "running" || row.status === "pending";
         const when = row.startedAt ?? row.createdAt;
         return (
-          <View
+          <Pressable
             key={row.id}
-            className="flex-row items-center px-4 py-2 border-b border-border/60"
+            onPress={() =>
+              router.push({
+                pathname: "/agents/tasks/[agentTaskId]/terminal",
+                params: { agentTaskId: row.id },
+              })
+            }
+            className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
           >
             {isAnimating ? (
               <ActivityIndicator color={badge.color} size="small" />
@@ -211,7 +226,7 @@ export function AgentRunsList({ task }: { task: Task }) {
                 {badge.label} · {relativeTime(when)}
               </Text>
             </View>
-          </View>
+          </Pressable>
         );
       })}
     </View>

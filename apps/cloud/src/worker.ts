@@ -94,9 +94,21 @@ app.all("/agents/*", async (c) => {
   const match = TASK_AGENT_PATH.exec(new URL(c.req.url).pathname);
   if (match) {
     const agentTaskId = match[1];
+    // RN's WebSocket constructor can't set headers — mobile rides the
+    // bearer as `?token=…` and we promote it here. Do not clone the
+    // Request with `new Request(req, {headers})` — that detaches the
+    // WS upgrade socket from CF's runtime; build a separate Headers
+    // for getAuthedUser instead and hand routeAgentRequest the
+    // original request.
+    const queryToken = new URL(c.req.url).searchParams.get("token");
+    let authHeaders = c.req.raw.headers;
+    if (queryToken && !c.req.raw.headers.get("authorization")) {
+      authHeaders = new Headers(c.req.raw.headers);
+      authHeaders.set("Authorization", `Bearer ${queryToken}`);
+    }
     let exists = false;
     try {
-      const user = await getAuthedUser(c.env, c.req.raw.headers);
+      const user = await getAuthedUser(c.env, authHeaders);
       const db = await getUserDb(
         user.id,
         c.env.liaoran_control,
@@ -107,9 +119,8 @@ app.all("/agents/*", async (c) => {
       if (e instanceof UnauthenticatedError) {
         return c.json({ error: e.message }, 401);
       }
-      // UserNotProvisionedError or any other lookup failure → treat
-      // as "row doesn't exist". A brand-new user can't own an
-      // agent_task yet; falling through would just 500.
+      // UserNotProvisionedError → treat as "row doesn't exist"; a
+      // brand-new user can't own an agent_task yet.
       if (!(e instanceof UserNotProvisionedError)) throw e;
     }
     if (!exists) return c.text("agent_task not found", 404);

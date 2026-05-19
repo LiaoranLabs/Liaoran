@@ -1,0 +1,301 @@
+import { buildTimeline } from "@liaoran/shared/agent/timeline";
+import type { UIMessage } from "ai";
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Loader2,
+  type LucideIcon,
+  MessageCircle,
+  Send,
+  Square,
+  Terminal as TerminalIcon,
+  XCircle,
+} from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { tokens } from "../../../../src/auth/tokens";
+import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
+import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
+import {
+  useAgentTaskDetail,
+  useStopAgentTask,
+} from "../../../../src/lib/use-agents";
+
+interface StatusBadge {
+  Icon: LucideIcon;
+  color: string;
+  label: string;
+  animate: boolean;
+}
+
+const STATUS_BADGES: Record<string, StatusBadge> = {
+  pending: { Icon: Loader2, color: "#fbbf24", label: "Queued", animate: true },
+  running: { Icon: Loader2, color: "#fbbf24", label: "Running", animate: true },
+  discussion: {
+    Icon: MessageCircle,
+    color: "#38bdf8",
+    label: "In discussion",
+    animate: false,
+  },
+  completed: {
+    Icon: CheckCircle2,
+    color: "#34d399",
+    label: "Done",
+    animate: false,
+  },
+  failed: { Icon: XCircle, color: "#f87171", label: "Failed", animate: false },
+};
+
+// readyState: 0=CONNECTING, 1=OPEN, 2=CLOSING, 3=CLOSED. 1 renders no
+// chip — only off-OPEN states need surfacing.
+const WS_LABELS: Record<number, { color: string; text: string }> = {
+  0: { color: "#fbbf24", text: "connecting…" },
+  2: { color: "#fbbf24", text: "closing…" },
+  3: { color: "#f87171", text: "disconnected" },
+};
+
+const EMPTY_MESSAGES: UIMessage[] = [];
+
+export default function AgentTerminalRoute() {
+  const params = useLocalSearchParams<{ agentTaskId: string }>();
+  const agentTaskId = params.agentTaskId;
+
+  const [bearer, setBearer] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void tokens.getBearer().then((t) => {
+      if (!cancelled) setBearer(t);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!bearer) {
+    return (
+      <SafeAreaView className="flex-1 bg-background items-center justify-center">
+        <ActivityIndicator color="#5e6ad2" />
+      </SafeAreaView>
+    );
+  }
+  return <AgentTerminal agentTaskId={agentTaskId} bearer={bearer} />;
+}
+
+function AgentTerminal({
+  agentTaskId,
+  bearer,
+}: {
+  agentTaskId: string;
+  bearer: string;
+}) {
+  const chat = useAgentTaskChat(agentTaskId, bearer);
+  const { data: row } = useAgentTaskDetail(agentTaskId);
+  const stop = useStopAgentTask();
+
+  const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
+  const isStreaming =
+    chat?.status === "streaming" || chat?.status === "submitted";
+  const wsLabel = chat.readyState === 1 ? null : WS_LABELS[chat.readyState];
+
+  const stampCacheRef = useRef<Map<string, string>>(new Map());
+  // Drop the cache when switching runs so its keys never outlive a
+  // terminal session.
+  useEffect(() => {
+    stampCacheRef.current = new Map();
+  }, [agentTaskId]);
+  const stamp = useCallback((key: string) => {
+    const cache = stampCacheRef.current;
+    let value = cache.get(key);
+    if (!value) {
+      value = new Date().toISOString();
+      cache.set(key, value);
+    }
+    return value;
+  }, []);
+
+  const timelineEntries = useMemo(
+    () =>
+      buildTimeline(messages, stamp, {
+        agentName: row?.agentName ?? "agent",
+        taskId: row?.taskId ?? null,
+        initialWorkspaceBinding: {
+          projectId: row?.workspaceProjectId ?? null,
+          projectName: row?.workspaceProjectName ?? null,
+        },
+      }),
+    [
+      messages,
+      row?.agentName,
+      row?.taskId,
+      row?.workspaceProjectId,
+      row?.workspaceProjectName,
+      stamp,
+    ],
+  );
+
+  const [draft, setDraft] = useState("");
+  const scrollRef = useRef<ScrollView | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 32);
+    return () => clearTimeout(t);
+  }, [timelineEntries.length, isStreaming]);
+
+  function handleSend() {
+    const text = draft.trim();
+    if (!text) return;
+    chat.sendMessage({ text });
+    setDraft("");
+  }
+
+  function handleStop() {
+    if (!agentTaskId) return;
+    Alert.alert("Stop run?", "The agent will halt its current turn.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Stop",
+        style: "destructive",
+        onPress: () =>
+          stop.mutate({ agentTaskId, taskId: row?.taskId ?? null }),
+      },
+    ]);
+  }
+
+  const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
+  const canStop = row?.status === "running" || row?.status === "pending";
+
+  return (
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1"
+      >
+        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+          <Pressable onPress={() => router.back()} hitSlop={8}>
+            <ArrowLeft color="#8a8f98" size={22} />
+          </Pressable>
+          <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">
+            <TerminalIcon color="#34d399" size={16} />
+            <Text
+              className="text-foreground text-base font-mono"
+              numberOfLines={1}
+            >
+              {row?.agentName ?? "Terminal"}
+            </Text>
+            {badge &&
+              (badge.animate ? (
+                <ActivityIndicator color={badge.color} size="small" />
+              ) : (
+                <badge.Icon color={badge.color} size={14} />
+              ))}
+            {badge && (
+              <Text
+                className="text-xs"
+                style={{ color: badge.color }}
+                numberOfLines={1}
+              >
+                {badge.label}
+              </Text>
+            )}
+            {wsLabel && (
+              <Text
+                className="text-xs"
+                style={{ color: wsLabel.color }}
+                numberOfLines={1}
+              >
+                · {wsLabel.text}
+              </Text>
+            )}
+          </View>
+          {canStop && (
+            <Pressable
+              onPress={handleStop}
+              disabled={stop.isPending}
+              hitSlop={8}
+              className="flex-row items-center gap-1 rounded-full border border-border px-2 py-1 active:opacity-70"
+              style={{ opacity: stop.isPending ? 0.5 : 1 }}
+            >
+              <Square color="#8a8f98" size={12} />
+              <Text className="text-muted-foreground text-xs">Stop</Text>
+            </Pressable>
+          )}
+        </View>
+
+        <ScrollView
+          ref={scrollRef}
+          className="flex-1"
+          contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
+        >
+          {timelineEntries.length === 0 ? (
+            <View className="px-4 py-12 items-center">
+              <Text className="text-muted-foreground text-sm text-center">
+                {isStreaming
+                  ? "Waiting for the agent…"
+                  : "No messages yet. Send a message to begin."}
+              </Text>
+            </View>
+          ) : (
+            timelineEntries.map((entry) => (
+              <TimelineRow key={entry.key} entry={entry} />
+            ))
+          )}
+          {isStreaming && timelineEntries.length > 0 && (
+            <View className="px-4 py-2 flex-row items-center gap-2">
+              <ActivityIndicator color="#8a8f98" size="small" />
+              <Text className="text-muted-foreground text-xs">streaming…</Text>
+            </View>
+          )}
+        </ScrollView>
+
+        <View className="flex-row items-end gap-2 px-3 py-2 border-t border-border">
+          <TextInput
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="Send a message…"
+            placeholderTextColor="#8a8f98"
+            multiline
+            className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
+            style={{
+              fontSize: 15,
+              lineHeight: 20,
+              paddingVertical: 8,
+              maxHeight: 160,
+              minHeight: 36,
+              includeFontPadding: false,
+              textAlignVertical: "center",
+            }}
+            editable={!!agentTaskId}
+          />
+          <Pressable
+            onPress={handleSend}
+            disabled={!draft.trim()}
+            hitSlop={8}
+            className="rounded-md bg-primary px-3 active:opacity-80"
+            style={{
+              height: 36,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: draft.trim() ? 1 : 0.4,
+            }}
+          >
+            <Send color="#ffffff" size={16} />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}

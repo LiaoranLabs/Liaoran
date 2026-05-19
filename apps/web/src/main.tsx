@@ -1,10 +1,16 @@
 import "./lib/crypto-polyfill";
 
 import { QueryClientProvider } from "@tanstack/react-query";
+import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
+import {
+  getAgentName,
+  getProjectName,
+  getTaskTitle,
+} from "./components/agent/tools/resolve-names";
 import { queryClient } from "./query-client";
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
@@ -12,6 +18,7 @@ import { I18nProvider } from "./lib/i18n";
 import "./styles/globals.css";
 
 initPostHog();
+setAgentResolvers({ getTaskTitle, getProjectName, getAgentName });
 
 const AppShell = lazy(() =>
   import("./components/layout/app-shell").then((module) => ({ default: module.AppShell }))
