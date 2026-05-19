@@ -27,31 +27,11 @@ import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
-import { parsePath } from "./workspace-paths";
-
-export type UserWorkspaceEnv = Env;
+import { assertAbsolutePath, parsePath } from "./workspace-paths";
 
 // R2 prefix convention for spillover bytes.
 function userR2Prefix(userId: string): string {
   return `liaoran-users/${userId}`;
-}
-
-/**
- * Reject relative paths on write-side ops. Think's built-in `write`
- * tool computes the parent directory via a regex that misbehaves on
- * relative inputs — see ProjectWorkspace for the gory detail. The
- * absolute-path guard makes the buggy mkdir fail at step one rather
- * than leaving phantom "folder with bytes inside" rows.
- *
- * Read-side ops stay lenient; @cloudflare/shell.Workspace normalizes
- * them internally.
- */
-function assertAbsolutePath(path: string, op: string): void {
-  if (!path.startsWith("/")) {
-    throw new Error(
-      `EINVAL: ${op} requires an absolute path starting with '/'; got ${JSON.stringify(path)}`,
-    );
-  }
 }
 
 export class UserWorkspace extends Agent<Env> {
@@ -148,6 +128,7 @@ export class UserWorkspace extends Agent<Env> {
     path: string,
     opts?: { recursive?: boolean; force?: boolean },
   ): Promise<void> {
+    assertAbsolutePath(path, "rm");
     await this.workspace.rm(path, opts);
   }
 
@@ -156,6 +137,7 @@ export class UserWorkspace extends Agent<Env> {
     dest: string,
     opts?: { recursive?: boolean },
   ): Promise<void> {
+    assertAbsolutePath(src, "cp");
     await this.workspace.cp(src, dest, opts);
   }
 
@@ -164,6 +146,7 @@ export class UserWorkspace extends Agent<Env> {
     dest: string,
     opts?: { recursive?: boolean },
   ): Promise<void> {
+    assertAbsolutePath(src, "mv");
     await this.workspace.mv(src, dest, opts);
   }
 
@@ -172,6 +155,7 @@ export class UserWorkspace extends Agent<Env> {
   }
 
   async symlink(target: string, linkPath: string): Promise<void> {
+    assertAbsolutePath(linkPath, "symlink");
     await this.workspace.symlink(target, linkPath);
   }
 

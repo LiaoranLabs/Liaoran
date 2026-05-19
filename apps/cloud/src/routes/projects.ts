@@ -7,7 +7,7 @@ import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
-import { projectPath } from "../agent/workspace-paths";
+import { projectPath, resolveProjectPath } from "../agent/workspace-paths";
 
 export const projectsRouter = new Hono<{ Bindings: Env }>();
 
@@ -206,9 +206,7 @@ projectsRouter.get("/:projectId/file", (c) =>
     if (!path) return c.json({ error: "path query required" }, 400);
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = path.startsWith(`/projects/${projectId}/`)
-      ? path
-      : projectPath(projectId, path);
+    const absPath = resolveProjectPath(projectId, path);
     const [stat, content] = await Promise.all([
       stub.stat(absPath),
       stub.readFile(absPath),
@@ -264,9 +262,7 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     if (!path) return c.json({ error: "path query required" }, 400);
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = path.startsWith(`/projects/${projectId}/`)
-      ? path
-      : projectPath(projectId, path);
+    const absPath = resolveProjectPath(projectId, path);
     // The underlying @cloudflare/shell Workspace throws an ENOENT
     // error rather than returning null when the file's missing; catch
     // it so we 404 cleanly instead of bubbling as a 500.
@@ -337,9 +333,7 @@ projectsRouter.delete("/:projectId/file", (c) =>
     const recursive = c.req.query("recursive") === "true";
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = path.startsWith(`/projects/${projectId}/`)
-      ? path
-      : projectPath(projectId, path);
+    const absPath = resolveProjectPath(projectId, path);
     try {
       await stub.rm(absPath, { recursive, force: true });
     } catch (err) {

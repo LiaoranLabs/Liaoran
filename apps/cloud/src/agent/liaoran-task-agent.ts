@@ -121,9 +121,11 @@ export class LiaoranTaskAgent extends Think<Env> {
   // condition. SwitchableWorkspace gives the captured tool closures a
   // pointer that we mutate exactly once per turn.
   private static UNBOUND_PLACEHOLDER = {
-    // Every method throws — caller should never see this if beforeTurn
-    // ran. The Proxy generic forwarder would otherwise fabricate
-    // callables and return undefined.
+    // Intentionally empty — the SwitchableWorkspace proxy's get trap
+    // throws TypeError("target has no callable '<prop>'") on any
+    // method call against this object, surfacing the "beforeTurn
+    // didn't run" bug at the call site instead of silently
+    // returning undefined.
   } as unknown as WorkspaceFsLike;
 
   // The slot Think captures into its built-in file tools' closures.

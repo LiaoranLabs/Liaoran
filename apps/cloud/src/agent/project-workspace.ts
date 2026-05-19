@@ -24,6 +24,7 @@ import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
 import { getUserDb } from "../lib/user-db";
 import * as projectService from "../services/project";
+import { assertAbsolutePath } from "./workspace-paths";
 
 export type ProjectWorkspaceEnv = Env;
 
@@ -48,32 +49,6 @@ function projectR2Prefix(projectId: string): string {
 // ProjectWorkspace DO itself is per-project but the WS event has to
 // land in the owner's UserRoom to invalidate their React Query cache.
 const OWNER_KEY = "owner";
-
-/**
- * Reject relative paths on write-side ops.
- *
- * Think's built-in `write` tool computes the parent directory via
- * `path.replace(/\/[^/]+$/, "")` and pre-mkdir's it. The regex only
- * matches paths shaped like `/<segments>/<filename>` — for relative
- * inputs (`bar.md`) `parent` falls back to the raw input and the
- * pre-mkdir creates a directory row at the file's intended location.
- * The subsequent writeFile's `INSERT … ON CONFLICT DO UPDATE` then
- * keeps `type='directory'` while overwriting `content`, leaving a
- * phantom "folder with bytes inside".
- *
- * Throwing here makes the buggy mkdir fail at step one, so no ghost
- * row is created. The model sees the EINVAL in the tool result and
- * retries with an absolute path. @cloudflare/shell's Workspace
- * normalizes relative paths internally on read-side ops, so we leave
- * those lenient — it's only the write-side that surfaces the bug.
- */
-function assertAbsolutePath(path: string, op: string): void {
-  if (!path.startsWith("/")) {
-    throw new Error(
-      `EINVAL: ${op} requires an absolute path starting with '/'; got ${JSON.stringify(path)}`,
-    );
-  }
-}
 
 export class ProjectWorkspace extends Agent<Env> {
   // Lazy init: `this.name` is set after construction (resolves via

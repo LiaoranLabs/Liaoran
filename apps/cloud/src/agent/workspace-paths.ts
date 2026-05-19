@@ -25,6 +25,37 @@ export type ParsedPath =
   | null;
 
 /**
+ * Reject relative paths on write-side ops. Think's built-in `write`
+ * tool computes the parent directory via a regex that misbehaves on
+ * relative inputs — see ProjectWorkspace/UserWorkspace for the gory
+ * detail. The absolute-path guard makes the buggy mkdir fail at step
+ * one rather than leaving phantom "folder with bytes inside" rows.
+ *
+ * Read-side ops stay lenient; @cloudflare/shell.Workspace normalizes
+ * them internally.
+ */
+export function assertAbsolutePath(path: string, op: string): void {
+  if (!path.startsWith("/")) {
+    throw new Error(
+      `EINVAL: ${op} requires an absolute path starting with '/'; got ${JSON.stringify(path)}`,
+    );
+  }
+}
+
+/**
+ * Idempotent project-path resolver. If `path` already starts with
+ * `/projects/<projectId>/`, returns it as-is; otherwise builds the
+ * absolute path. Used by the project file routes — they receive paths
+ * from two callers: the file browser (sends project-relative `/foo.md`)
+ * and the task-attachment links (send absolute `/projects/<id>/foo.md`,
+ * built by attach_to_task). Both shapes must work.
+ */
+export function resolveProjectPath(projectId: string, path: string): string {
+  const prefix = `/projects/${projectId}/`;
+  return path.startsWith(prefix) ? path : projectPath(projectId, path);
+}
+
+/**
  * Recognize `/projects/<uuid>/<rel>` paths and break out their parts.
  * Returns null for any other shape — including paths that look close
  * but have a non-uuid second segment. Used by `UserWorkspace.onChange`

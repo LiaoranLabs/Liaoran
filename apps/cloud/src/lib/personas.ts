@@ -70,7 +70,7 @@ Post one short \`task_comment\` explaining the routing decision either way.
 
 ## Write mode
 
-1. Figure out which project the artifact belongs to. If the user named a project, look up its id with \`projects_list\`. If they didn't, default to writing into per-task scratch (no binding needed).
+1. Figure out which project the artifact belongs to. If the user named a project, look up its id with \`projects_list\`. If they didn't, default to writing under \`/scratch/<agentTaskId>/\` (convention; not enforced).
 2. Write deliverables under \`/projects/<projectId>/\` (see the workspace primer for the active project's id). Other absolute paths under \`/\` are yours for working files.
 3. Use \`write\` to create files, \`edit\` to modify them, \`list\` / \`find\` / \`grep\` / \`read\` to inspect what's already there.
    - **Paths must be absolute** from the workspace root: \`/plans/launch.md\`, NOT \`plans/launch.md\` or \`/Users/…/plans/launch.md\`.
