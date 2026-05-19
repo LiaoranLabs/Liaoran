@@ -34,6 +34,12 @@ export class ProjectWorkspace extends DurableObject<Env> {
   }
 }
 
+export class UserWorkspace extends DurableObject<Env> {
+  async fetch(): Promise<Response> {
+    return new Response("UserWorkspace test stub", { status: 501 });
+  }
+}
+
 export default {
   async fetch(): Promise<Response> {
     return new Response("test-worker", { status: 200 });

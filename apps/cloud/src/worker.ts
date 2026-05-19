@@ -29,6 +29,7 @@ export { LocalD1Vault } from "./local-d1";
 export { UserRoom } from "./user-room";
 export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 export { ProjectWorkspace } from "./agent/project-workspace";
+export { UserWorkspace } from "./agent/user-workspace";
 
 const app = new Hono<{ Bindings: Env }>();
 
