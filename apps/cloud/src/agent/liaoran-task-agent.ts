@@ -377,18 +377,6 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * Legacy RPC — always returns null now that the per-task scratch
-   * binding (currentWorkspaceProjectId) has been removed. The route
-   * layer falls back to task.projectId for any workspace label it
-   * needs. Kept as a stub so in-flight DOs don't throw on the RPC call.
-   */
-  async getWorkspaceBindingMeta(): Promise<{
-    currentWorkspaceProjectId: string | null;
-  }> {
-    return { currentWorkspaceProjectId: null };
-  }
-
-  /**
    * RPC. Cancel any in-flight Think inference for this run.
    *
    * Think's `_runInferenceLoop` passes an AbortSignal (from its

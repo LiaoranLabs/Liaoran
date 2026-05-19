@@ -110,14 +110,11 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     if (!row) return c.json({ error: "Not found" }, 404);
     const agent = await agentService.getAgent(db, row.agentId);
 
-    // Effective workspace binding for the run — same priority chain
-    // `beforeTurn` uses (set_workspace override → task.projectId →
-    // per-task scratch). Bundled here so the transcript chip can
-    // label file-producing tool calls without a second fetch.
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const { currentWorkspaceProjectId } = await stub.getWorkspaceBindingMeta();
-    let workspaceProjectId: string | null = currentWorkspaceProjectId ?? null;
-    if (!workspaceProjectId && row.taskId) {
+    // Workspace project for this run — derived from task.projectId.
+    // Bundled here so the transcript chip can label file-producing
+    // tool calls without a second fetch.
+    let workspaceProjectId: string | null = null;
+    if (row.taskId) {
       const task = await taskService.getTask(db, row.taskId);
       if (task?.projectId) workspaceProjectId = task.projectId;
     }
