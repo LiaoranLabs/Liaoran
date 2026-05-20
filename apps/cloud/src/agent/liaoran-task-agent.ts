@@ -45,7 +45,7 @@ export interface TaskMeta {
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
   taskId: string | null;
-  /** kind from agent_tasks (gtd-task-triage, gtd-inbox, gtd-review, etc.). */
+  /** kind from agent_tasks (gtd-task-triage, gtd-inbox, etc.). */
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;
