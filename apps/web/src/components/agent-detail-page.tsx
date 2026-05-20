@@ -32,8 +32,8 @@ import { useUiStore } from "@/stores/ui";
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
   if (status === "pending") return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
-  if (status === "discussion") return <MessageCircle className="h-3.5 w-3.5 text-sky-400" />;
-  if (status === "completed") return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
+  if (status === "discussion") return <MessageCircle className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />;
+  if (status === "completed") return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-500" />;
   return <XCircle className="h-3.5 w-3.5 text-destructive" />;
 }
 
@@ -112,7 +112,7 @@ function RunPanel({ agentTaskId }: { agentTaskId: string }) {
       <Suspense
         key={agentTaskId}
         fallback={
-          <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-500">
+          <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-600 dark:text-zinc-500">
             <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
             Loading transcript…
           </div>
@@ -230,11 +230,11 @@ export function AgentDetailPage() {
           </Badge>
         )}
         {bound ? (
-          <Badge variant="outline" className="text-xs text-emerald-400">
+          <Badge variant="outline" className="text-xs text-emerald-700 dark:text-emerald-400">
             {config.provider} · {config.model}
           </Badge>
         ) : (
-          <Badge variant="outline" className="text-xs text-amber-400">
+          <Badge variant="outline" className="text-xs text-amber-700 dark:text-amber-400">
             {t("agentDetail.unbound")}
           </Badge>
         )}

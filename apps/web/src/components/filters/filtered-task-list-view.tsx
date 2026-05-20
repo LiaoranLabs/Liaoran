@@ -154,7 +154,7 @@ export function FilteredTaskListBody({
       <div className="flex flex-col gap-6">
         {overdueSorted.length > 0 && (
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-red-400">
+            <h2 className="text-sm font-medium text-red-700 dark:text-red-400">
               {t("today.overdue")}{" "}
               <span className="text-xs text-muted-foreground">
                 ({overdueSorted.length})

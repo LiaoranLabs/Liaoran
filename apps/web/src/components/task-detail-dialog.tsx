@@ -1,11 +1,17 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import { toast } from "sonner";
 import {
+  Battery,
+  BatteryMedium,
   Bot,
   CheckCircle2,
+  ChevronDown,
+  ChevronsUp,
+  ChevronUp,
   ExternalLink,
   Loader2,
   MessageCircle,
+  Minus,
   Pencil,
   Play,
   Plus,
@@ -14,6 +20,8 @@ import {
   Upload,
   X,
   XCircle,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -124,6 +132,27 @@ const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
+
+// Tailwind status hexes — match the priority/energy palette used by
+// chips elsewhere (task-state-row, kanban-card). Light/dark agnostic.
+const PRIORITY_ICON: Record<
+  (typeof PRIORITY_OPTIONS)[number],
+  { icon: LucideIcon; color: string }
+> = {
+  urgent: { icon: ChevronsUp,  color: "#f87171" },
+  high:   { icon: ChevronUp,   color: "#fbbf24" },
+  medium: { icon: Minus,       color: "#94a3b8" },
+  low:    { icon: ChevronDown, color: "#94a3b8" },
+};
+
+const ENERGY_ICON: Record<
+  (typeof ENERGY_OPTIONS)[number],
+  { icon: LucideIcon; color: string }
+> = {
+  high:   { icon: Zap,           color: "#fbbf24" },
+  medium: { icon: BatteryMedium, color: "#94a3b8" },
+  low:    { icon: Battery,       color: "#94a3b8" },
+};
 
 function getCommentAuthorInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -486,6 +515,8 @@ function TaskMetaGrid({
         options={PRIORITY_OPTIONS.map((p) => ({
           value: p,
           labelKey: `task.priority.${p}` as TranslationKey,
+          icon: PRIORITY_ICON[p].icon,
+          iconColor: PRIORITY_ICON[p].color,
         }))}
         nullable
       />
@@ -498,6 +529,8 @@ function TaskMetaGrid({
         options={ENERGY_OPTIONS.map((e) => ({
           value: e,
           labelKey: `task.energy.${e}` as TranslationKey,
+          icon: ENERGY_ICON[e].icon,
+          iconColor: ENERGY_ICON[e].color,
         }))}
         nullable
       />
@@ -636,7 +669,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                           {authorName}
                         </span>
                         {c.author?.isBot ? (
-                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-blue-300">
+                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
                             {t("task.detail.botAuthor")}
                           </span>
                         ) : null}
@@ -737,12 +770,12 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
 
   return (
     <div className="mb-3 flex items-center justify-between rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
-      <span className="text-emerald-300">
+      <span className="text-emerald-700 dark:text-emerald-300">
         {interp(t("task.detail.liaoran.banner"), { time: timeAgo, count: fieldCount })}
       </span>
       <button
         type="button"
-        className="text-emerald-400 underline-offset-2 hover:underline"
+        className="text-emerald-700 dark:text-emerald-400 underline-offset-2 hover:underline"
         onClick={() => openAgentTerminal(run.id)}
       >
         {t("task.detail.liaoran.viewRun")}
@@ -786,8 +819,8 @@ function AgentActivityBanner({ task }: { task: Task }) {
 
   const tone =
     active.status === "discussion"
-      ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
-      : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+      ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
   const Icon =
     active.status === "discussion" ? MessageCircle : Loader2;
   const iconSpin =
@@ -829,13 +862,13 @@ function AgentActivityBanner({ task }: { task: Task }) {
 
 function AgentRunStatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running")
-    return <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />;
+    return <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />;
   if (status === "pending")
     return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
   if (status === "discussion")
-    return <MessageCircle className="h-3.5 w-3.5 text-sky-400" />;
+    return <MessageCircle className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />;
   if (status === "completed")
-    return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
+    return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-500" />;
   return <XCircle className="h-3.5 w-3.5 text-destructive" />;
 }
 
@@ -1131,7 +1164,7 @@ function DispatchButton({ task }: { task: Task }) {
         type="button"
         onClick={() => openAgentTerminal(activeRun.id)}
         title={t("task.detail.liaoran.viewRun")}
-        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15"
+        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15"
       >
         <Loader2 className="h-3 w-3 animate-spin" />
         <span>{t("task.detail.liaoran.viewRun")}</span>
@@ -1160,7 +1193,7 @@ function DispatchButton({ task }: { task: Task }) {
       onClick={handleClick}
       disabled={!!blockedReason || run.isPending}
       title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {run.isPending ? (
         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1289,9 +1322,17 @@ function LiaoranSetupWizard({
                 {t("task.detail.liaoranSetup.selectDescription")}
               </p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <Select value={selectedAgentId} onValueChange={setSelectedAgentId}>
+                <Select
+                  value={selectedAgentId}
+                  onValueChange={(value) => value && setSelectedAgentId(value)}
+                >
                   <SelectTrigger className="h-9 flex-1 text-sm">
-                    <SelectValue />
+                    <SelectValue>
+                      {(v) =>
+                        selectableAgents.find((a) => a.id === v)?.name ??
+                        String(v ?? "")
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {selectableAgents.map((agent) => (
@@ -1386,7 +1427,7 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
           error
             ? "border-destructive/40 bg-destructive/10 text-destructive"
             : activeRun
-              ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+              ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
               : canAsk
                 ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
                 : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-primary/5"

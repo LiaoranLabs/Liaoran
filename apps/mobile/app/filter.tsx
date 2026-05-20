@@ -32,6 +32,7 @@ import {
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
 import { useFilters } from "../src/stores/filter-store";
+import { useThemeColors } from "../src/styles/themes/use-theme-colors";
 
 // Ordered roughly by GTD workflow so users scan left-to-right from
 // "to triage" through "in progress" to "done / archived".
@@ -84,6 +85,8 @@ function projectRowLabel(row: ProjectRow): string {
 }
 
 export default function FilterRoute() {
+
+  const c = useThemeColors();
   const params = useLocalSearchParams<{ tab?: string }>();
   // Default to "tasks" so opening the route directly (e.g. deep link)
   // still finds a valid filter slice.
@@ -147,7 +150,7 @@ export default function FilterRoute() {
             hitSlop={8}
             accessibilityLabel="Back to filters"
           >
-            <ArrowLeft color="#8a8f98" size={22} />
+            <ArrowLeft color={c.mutedForeground} size={22} />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             Project
@@ -174,11 +177,11 @@ export default function FilterRoute() {
                 }}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
-                <Icon color="#8a8f98" size={18} />
+                <Icon color={c.mutedForeground} size={18} />
                 <Text className="text-foreground text-base ml-3 flex-1">
                   {projectRowLabel(item)}
                 </Text>
-                {selected && <Check color="#5e6ad2" size={18} />}
+                {selected && <Check color={c.primary} size={18} />}
               </Pressable>
             );
           }}
@@ -202,7 +205,7 @@ export default function FilterRoute() {
             hitSlop={8}
             accessibilityLabel="Close"
           >
-            <X color="#8a8f98" size={22} />
+            <X color={c.mutedForeground} size={22} />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             Filter
@@ -251,7 +254,7 @@ export default function FilterRoute() {
               className="flex-row items-center justify-between bg-secondary rounded-md px-3 py-3"
             >
               <Text className="text-foreground text-base">{projectName}</Text>
-              <ChevronRight color="#8a8f98" size={18} />
+              <ChevronRight color={c.mutedForeground} size={18} />
             </Pressable>
           </View>
 
@@ -282,12 +285,12 @@ export default function FilterRoute() {
               Search
             </Text>
             <View className="flex-row items-center bg-secondary rounded-md px-3 py-2.5">
-              <Search color="#8a8f98" size={16} />
+              <Search color={c.mutedForeground} size={16} />
               <TextInput
                 value={draft.search}
                 onChangeText={(s) => setDraft((d) => ({ ...d, search: s }))}
                 placeholder="Title or description"
-                placeholderTextColor="#8a8f98"
+                placeholderTextColor={c.mutedForeground}
                 className="flex-1 text-foreground ml-2"
                 returnKeyType="done"
                 onSubmitEditing={() => router.back()}
@@ -310,7 +313,7 @@ export default function FilterRoute() {
                   onPress={() => setDraft((d) => ({ ...d, search: "" }))}
                   hitSlop={8}
                 >
-                  <X color="#8a8f98" size={16} />
+                  <X color={c.mutedForeground} size={16} />
                 </Pressable>
               )}
             </View>

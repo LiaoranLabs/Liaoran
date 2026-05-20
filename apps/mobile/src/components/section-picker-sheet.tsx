@@ -5,6 +5,7 @@ import { useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { sectionsCollection } from "../collections/sections";
 import { BottomSheet } from "./bottom-sheet";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface SectionPickerSheetProps {
   open: boolean;
@@ -21,6 +22,8 @@ export function SectionPickerSheet({
   onSelect,
   onClose,
 }: SectionPickerSheetProps) {
+
+  const c = useThemeColors();
   const { data: allSections } = useLiveQuery((q) =>
     q.from({ section: sectionsCollection }),
   );
@@ -36,7 +39,7 @@ export function SectionPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Section</Text>
         <View className="w-6" />
@@ -59,11 +62,11 @@ export function SectionPickerSheet({
               }}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
-              <Layers color="#8a8f98" size={18} />
+              <Layers color={c.mutedForeground} size={18} />
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item?.title ?? "No section"}
               </Text>
-              {isSelected && <Check color="#5e6ad2" size={18} />}
+              {isSelected && <Check color={c.primary} size={18} />}
             </Pressable>
           );
         }}

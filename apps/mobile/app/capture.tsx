@@ -42,6 +42,9 @@ import { tasksCollection } from "../src/collections/tasks";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
+import { useThemeColors } from "../src/styles/themes/use-theme-colors";
+import { useTheme } from "../src/styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../src/styles/themes/colors";
 import {
   useUploadTaskAttachments,
   type UploadAsset,
@@ -65,29 +68,29 @@ function priorityChip(display: string): ChipDisplay {
     case "Urgent":
       return {
         icon: ChevronsUp,
-        color: "#f87171",
-        bg: "rgba(248,113,113,0.12)",
+        color: STATUS_COLORS.danger.fg,
+        bg: STATUS_COLORS.danger.bg,
         label: "Urgent",
       };
     case "High":
       return {
         icon: ChevronUp,
-        color: "#fbbf24",
-        bg: "rgba(251,191,36,0.12)",
+        color: STATUS_COLORS.warning.fg,
+        bg: STATUS_COLORS.warning.bg,
         label: "High",
       };
     case "Medium":
       return {
         icon: Minus,
-        color: "#8a8f98",
-        bg: "rgba(138,143,152,0.12)",
+        color: STATUS_COLORS.neutral.fg,
+        bg: STATUS_COLORS.neutral.bg,
         label: "Medium",
       };
     default:
       return {
         icon: ChevronDown,
-        color: "#94a3b8",
-        bg: "rgba(148,163,184,0.12)",
+        color: STATUS_COLORS.neutral.fg,
+        bg: STATUS_COLORS.neutral.bg,
         label: "Low",
       };
   }
@@ -97,40 +100,40 @@ function chipFor(token: ParsedToken): ChipDisplay {
   if (token.kind === "date") {
     return {
       icon: Calendar,
-      color: "#fcd34d",
-      bg: "rgba(245,158,11,0.12)",
+      color: STATUS_COLORS.warning.fg,
+      bg: STATUS_COLORS.warning.bg,
       label: token.display,
     };
   }
   if (token.kind === "label") {
     return {
       icon: Tag,
-      color: "#a5b4fc",
-      bg: "rgba(99,102,241,0.12)",
+      color: STATUS_COLORS.accent.fg,
+      bg: STATUS_COLORS.accent.bg,
       label: token.display,
     };
   }
   if (token.kind === "context") {
     return {
       icon: AtSign,
-      color: "#93c5fd",
-      bg: "rgba(59,130,246,0.12)",
+      color: STATUS_COLORS.info.fg,
+      bg: STATUS_COLORS.info.bg,
       label: token.display,
     };
   }
   if (token.kind === "project") {
     return {
       icon: Folder,
-      color: "#fb923c",
-      bg: "rgba(249,115,22,0.12)",
+      color: STATUS_COLORS.warning.fg,
+      bg: STATUS_COLORS.warning.bg,
       label: token.display,
     };
   }
   if (token.kind === "recurrence") {
     return {
       icon: RotateCw,
-      color: "#34d399",
-      bg: "rgba(16,185,129,0.12)",
+      color: STATUS_COLORS.success.fg,
+      bg: STATUS_COLORS.success.bg,
       label: token.display,
     };
   }
@@ -147,6 +150,7 @@ function ParsedChip({
    *  on save. */
   isUnresolved: boolean;
 }) {
+  const theme = useTheme();
   const d = chipFor(token);
   const Icon = d.icon;
   if (isUnresolved) {
@@ -154,13 +158,13 @@ function ParsedChip({
       <View
         className="flex-row items-center gap-1 rounded-full px-2 py-1"
         style={{
-          backgroundColor: "rgba(248,113,113,0.10)",
+          backgroundColor: theme.status.danger.bg,
           borderWidth: 1,
-          borderColor: "rgba(248,113,113,0.30)",
+          borderColor: theme.status.danger.border,
         }}
       >
-        <Icon color="#fca5a5" size={12} />
-        <Text className="text-xs" style={{ color: "#fca5a5" }}>
+        <Icon color={STATUS_COLORS.danger.fg} size={12} />
+        <Text className="text-xs" style={{ color: STATUS_COLORS.danger.fg }}>
           {d.label}
         </Text>
       </View>
@@ -190,6 +194,8 @@ function parseDueDate(value: string | string[] | undefined): Date | null {
 }
 
 export default function CaptureRoute() {
+
+  const c = useThemeColors();
   const params = useLocalSearchParams<{ dueDate?: string }>();
   const seedDue = parseDueDate(params.dueDate);
 
@@ -436,7 +442,7 @@ export default function CaptureRoute() {
               onChangeText={setText}
               multiline
               placeholder="What needs doing? Try 'Call mom tomorrow 3pm #personal @phone p1'"
-              placeholderTextColor="#8a8f98"
+              placeholderTextColor={c.mutedForeground}
               autoCorrect
               className="text-foreground text-lg"
               style={{ minHeight: 56, textAlignVertical: "top" }}
@@ -513,7 +519,7 @@ export default function CaptureRoute() {
                 key={`${a.uri}:${i}`}
                 className="flex-row items-center px-4 py-2 border-t border-border/60"
               >
-                <FileText color="#8a8f98" size={14} />
+                <FileText color={c.mutedForeground} size={14} />
                 <Text
                   className="text-foreground text-sm flex-1 ml-3"
                   numberOfLines={1}
@@ -528,7 +534,7 @@ export default function CaptureRoute() {
                   }
                   hitSlop={8}
                 >
-                  <X color="#8a8f98" size={14} />
+                  <X color={c.mutedForeground} size={14} />
                 </Pressable>
               </View>
             ))}
@@ -542,7 +548,7 @@ export default function CaptureRoute() {
               value={description}
               onChangeText={setDescription}
               placeholder="Anything else?"
-              placeholderTextColor="#8a8f98"
+              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-base"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}

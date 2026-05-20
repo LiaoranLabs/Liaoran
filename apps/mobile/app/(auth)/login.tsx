@@ -12,6 +12,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
 import { signInDev } from "../../src/auth/dev-signin";
 import { startOAuthFlow } from "../../src/auth/oauth";
+import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 
 interface AuthModes {
   emailAndPassword: boolean;
@@ -19,6 +20,8 @@ interface AuthModes {
 }
 
 export default function Login() {
+
+  const c = useThemeColors();
   const modes = useQuery({
     queryKey: ["auth-modes"],
     queryFn: () => api.get<AuthModes>("/auth-modes"),
@@ -66,7 +69,7 @@ export default function Login() {
         Capture and glance. Sign in to your workbench.
       </Text>
 
-      {modes.isLoading && <ActivityIndicator color="#5e6ad2" />}
+      {modes.isLoading && <ActivityIndicator color={c.primary} />}
       {modes.error && (
         <Text className="text-destructive text-sm">
           {(modes.error as Error).message}
@@ -82,7 +85,7 @@ export default function Login() {
             value={name}
             onChangeText={setName}
             placeholder="display name (e.g. zweb)"
-            placeholderTextColor="#8a8f98"
+            placeholderTextColor={c.mutedForeground}
             autoCapitalize="none"
             autoCorrect={false}
             editable={!submitting}

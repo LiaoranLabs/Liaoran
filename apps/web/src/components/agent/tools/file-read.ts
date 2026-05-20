@@ -55,7 +55,7 @@ function renderRow(lineNumber: number | string, text: string, key: string) {
       "td",
       {
         className:
-          "w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-0.5 text-right tabular-nums text-blue-300",
+          "w-11 select-none border-b border-border/60 bg-blue-500/5 px-2 py-0.5 text-right tabular-nums text-blue-700 dark:text-blue-300",
       },
       lineNumber,
     ),
@@ -63,7 +63,7 @@ function renderRow(lineNumber: number | string, text: string, key: string) {
       "td",
       {
         className:
-          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-0.5 text-center text-xs font-semibold text-blue-300",
+          "w-8 select-none border-b border-l border-border/60 bg-blue-500/5 px-2 py-0.5 text-center text-xs font-semibold text-blue-700 dark:text-blue-300",
       },
       "›",
     ),
@@ -113,7 +113,7 @@ function FileReadView({ filePath, content, offset, limit }: FileReadViewProps) {
       "span",
       {
         className:
-          "inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 font-medium text-blue-300",
+          "inline-flex shrink-0 items-center rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 font-medium text-blue-700 dark:text-blue-300",
       },
       "READ",
     ),

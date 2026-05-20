@@ -1,4 +1,5 @@
 import type { Label } from "@liaoran/shared";
+import type * as React from "react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -87,7 +88,7 @@ export function LabelRenamePopover({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverTrigger render={children as React.ReactElement} />
       <PopoverContent align="start" className="w-72 p-3">
         <label className="mb-1 block text-xs font-medium text-muted-foreground">
           {t("labels.rename.title")}

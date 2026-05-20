@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface ChipProps {
   label: string;
@@ -28,6 +29,7 @@ export function Chip({
   compact = false,
   onPress,
 }: ChipProps) {
+  const c = useThemeColors();
   const padY = compact ? "py-1" : "py-2";
   const text = compact ? "text-xs" : "text-sm";
   return (
@@ -49,7 +51,7 @@ export function Chip({
           }}
         />
       )}
-      {Icon && <Icon size={14} color={active ? "#5e6ad2" : "#8a8f98"} />}
+      {Icon && <Icon size={14} color={active ? c.primary : c.mutedForeground} />}
       <Text
         className={
           active

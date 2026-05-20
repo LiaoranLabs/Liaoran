@@ -1,18 +1,25 @@
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { ChevronRight, Pencil } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { isImeComposing } from "@/lib/keyboard";
 
-interface Breadcrumb {
+interface BreadcrumbItemModel {
   label: string;
   to: string;
 }
 
 interface PageHeaderProps {
   /** Breadcrumb trail before the current page title */
-  breadcrumbs?: Breadcrumb[];
+  breadcrumbs?: BreadcrumbItemModel[];
   /** Current page title — double-click to rename */
   title: string;
   /** Called when title is renamed */
@@ -55,19 +62,24 @@ export function PageHeader({
 
   return (
     <div className="flex items-center gap-2 border-b border-border px-6 py-3">
-      {breadcrumbs?.map((crumb, i) => (
-        <span key={crumb.to} className="flex items-center gap-2">
-          {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
-          <Link
-            to={crumb.to}
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {crumb.label}
-          </Link>
-        </span>
-      ))}
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <ChevronRight className="h-3 w-3 text-muted-foreground" />
+        <>
+          <Breadcrumb>
+            <BreadcrumbList>
+              {breadcrumbs.map((crumb, i) => (
+                <Fragment key={crumb.to}>
+                  {i > 0 && <BreadcrumbSeparator />}
+                  <BreadcrumbItem>
+                    <BreadcrumbLink render={<Link to={crumb.to} />}>
+                      {crumb.label}
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                </Fragment>
+              ))}
+            </BreadcrumbList>
+          </Breadcrumb>
+          <ChevronRight className="h-3 w-3 text-muted-foreground" />
+        </>
       )}
 
       {editing ? (

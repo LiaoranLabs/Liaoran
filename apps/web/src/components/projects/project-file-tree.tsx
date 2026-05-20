@@ -93,7 +93,7 @@ export function FileTree({
       {showHeader && (
         <div className="flex items-center gap-1 px-2">
           <span className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <FolderOpen className="mr-1 inline h-3 w-3 align-[-2px] text-amber-500" />
+            <FolderOpen className="mr-1 inline h-3 w-3 align-[-2px] text-amber-600 dark:text-amber-500" />
             {headerLabel ?? t("sidebar.files")}
           </span>
           <Button
@@ -322,7 +322,7 @@ function FileTreeNode(props: NodeProps) {
           <Icon
             className={cn(
               "h-3.5 w-3.5 shrink-0",
-              isDir ? "text-amber-500" : "text-muted-foreground",
+              isDir ? "text-amber-600 dark:text-amber-500" : "text-muted-foreground",
             )}
           />
           <span className="min-w-0 flex-1 truncate">{entry.name}</span>

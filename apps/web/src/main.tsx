@@ -2,6 +2,7 @@ import "./lib/crypto-polyfill";
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
+import { ThemeProvider } from "next-themes";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
@@ -15,6 +16,7 @@ import { queryClient } from "./query-client";
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
 import { I18nProvider } from "./lib/i18n";
+import { TooltipProvider } from "./components/ui/tooltip";
 import "./styles/globals.css";
 
 initPostHog();
@@ -48,36 +50,45 @@ function RouteFallback() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <ThemeProvider
+      attribute="class"
+      defaultTheme="dark"
+      enableSystem
+      disableTransitionOnChange
+    >
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <BrowserRouter>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route element={<GuestRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-              </Route>
-              <Route element={<ProtectedRoute />}>
-                <Route element={<AppShell />}>
-                  <Route path="/onboarding" element={<OnboardingPage />} />
-                  <Route path="/inbox" element={<InboxPage />} />
-                  <Route path="/today" element={<TodayPage />} />
-                  <Route path="/calendar" element={<CalendarPage />} />
-                  <Route path="/filters" element={<FiltersPage />} />
-                  <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
-                  <Route path="/labels/:labelName" element={<LabelDetailPage />} />
-                  <Route path="/agent/:agentId" element={<AgentPage />} />
-                  <Route path="/projects" element={<ProjectsPage />} />
-                  <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                  <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/workspace" element={<WorkspacePage />} />
+        <TooltipProvider>
+          <BrowserRouter>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route element={<GuestRoute />}>
+                  <Route path="/login" element={<LoginPage />} />
                 </Route>
-              </Route>
-              <Route path="*" element={<Navigate to="/inbox" replace />} />
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<AppShell />}>
+                    <Route path="/onboarding" element={<OnboardingPage />} />
+                    <Route path="/inbox" element={<InboxPage />} />
+                    <Route path="/today" element={<TodayPage />} />
+                    <Route path="/calendar" element={<CalendarPage />} />
+                    <Route path="/filters" element={<FiltersPage />} />
+                    <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
+                    <Route path="/labels/:labelName" element={<LabelDetailPage />} />
+                    <Route path="/agent/:agentId" element={<AgentPage />} />
+                    <Route path="/projects" element={<ProjectsPage />} />
+                    <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                    <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="/workspace" element={<WorkspacePage />} />
+                  </Route>
+                </Route>
+                <Route path="*" element={<Navigate to="/inbox" replace />} />
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </TooltipProvider>
       </I18nProvider>
     </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>
 );

@@ -197,11 +197,13 @@ export function TaskLabelsEditor({
           </span>
         ))}
         <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button size="xs" variant="ghost" className="h-6 px-2 text-xs">
-              <Plus className="h-3 w-3" />
-              {t(copy.addButton)}
-            </Button>
+          <PopoverTrigger
+            render={
+              <Button size="xs" variant="ghost" className="h-6 px-2 text-xs" />
+            }
+          >
+            <Plus className="h-3 w-3" />
+            {t(copy.addButton)}
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-2">
             <div className="space-y-2">

@@ -23,6 +23,8 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
+import { useTheme } from "../styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../styles/themes/colors";
 
 export type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 
@@ -71,35 +73,35 @@ const QUICK_PICKS: QuickPick[] = [
     key: "today",
     label: "Today",
     icon: Calendar,
-    color: "#34d399",
+    color: STATUS_COLORS.success.fg,
     date: () => endOfDay(new Date()),
   },
   {
     key: "tomorrow",
     label: "Tomorrow",
     icon: Sunrise,
-    color: "#fbbf24",
+    color: STATUS_COLORS.warning.fg,
     date: () => endOfDay(addDays(new Date(), 1)),
   },
   {
     key: "weekend",
     label: "This weekend",
     icon: Sun,
-    color: "#a78bfa",
+    color: STATUS_COLORS.accent.fg,
     date: () => nextWeekday(new Date(), 6, true),
   },
   {
     key: "nextweek",
     label: "Next week",
     icon: Calendar,
-    color: "#93c5fd",
+    color: STATUS_COLORS.info.fg,
     date: () => nextWeekday(new Date(), 1, false),
   },
   {
     key: "none",
     label: "No date",
     icon: X,
-    color: "#8a8f98",
+    color: STATUS_COLORS.neutral.fg,
     date: () => null,
   },
 ];
@@ -129,6 +131,9 @@ export function DateSheet({
   onCommitRecurrence,
   onClose,
 }: DateSheetProps) {
+
+  const theme = useTheme();
+  const c = theme.colors;
   const [timeOpen, setTimeOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
 
@@ -197,7 +202,7 @@ export function DateSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.92}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Date</Text>
         <Pressable onPress={onClose} hitSlop={8}>
@@ -220,16 +225,14 @@ export function DateSheet({
                 className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5 active:opacity-70"
                 style={{
                   borderWidth: 1,
-                  borderColor: active ? p.color : "rgba(255,255,255,0.1)",
-                  backgroundColor: active
-                    ? `${p.color}1a`
-                    : "rgba(255,255,255,0.04)",
+                  borderColor: active ? p.color : c.border,
+                  backgroundColor: active ? `${p.color}1a` : c.card,
                 }}
               >
-                <Icon color={active ? p.color : "#8a8f98"} size={14} />
+                <Icon color={active ? p.color : c.mutedForeground} size={14} />
                 <Text
                   className="text-sm"
-                  style={{ color: active ? p.color : "#cbd5e1" }}
+                  style={{ color: active ? p.color : c.foreground }}
                 >
                   {p.label}
                 </Text>
@@ -244,7 +247,7 @@ export function DateSheet({
             mode="date"
             display={Platform.OS === "ios" ? "inline" : "default"}
             onChange={handleDateChange}
-            themeVariant="dark"
+            themeVariant={theme.datePickerVariant}
           />
         </View>
 
@@ -255,7 +258,7 @@ export function DateSheet({
               className="flex-row items-center justify-between active:opacity-70"
             >
               <View className="flex-row items-center gap-2">
-                <Clock color="#8a8f98" size={16} />
+                <Clock color={c.mutedForeground} size={16} />
                 <Text className="text-muted-foreground text-sm">Time</Text>
               </View>
               <View className="flex-row items-center gap-2">
@@ -270,10 +273,10 @@ export function DateSheet({
                 </Text>
                 {includeTime ? (
                   <Pressable onPress={clearTime} hitSlop={8}>
-                    <X color="#8a8f98" size={14} />
+                    <X color={c.mutedForeground} size={14} />
                   </Pressable>
                 ) : (
-                  <ChevronRight color="#8a8f98" size={14} />
+                  <ChevronRight color={c.mutedForeground} size={14} />
                 )}
               </View>
             </Pressable>
@@ -284,7 +287,7 @@ export function DateSheet({
                   mode="time"
                   display="spinner"
                   onChange={handleTimeChange}
-                  themeVariant="dark"
+                  themeVariant={theme.datePickerVariant}
                 />
               </View>
             )}
@@ -298,7 +301,7 @@ export function DateSheet({
               className="flex-row items-center justify-between px-4 py-3 active:opacity-70"
             >
               <View className="flex-row items-center gap-2">
-                <Repeat color="#8a8f98" size={16} />
+                <Repeat color={c.mutedForeground} size={16} />
                 <Text className="text-muted-foreground text-sm">Repeat</Text>
               </View>
               <View className="flex-row items-center gap-2">
@@ -306,9 +309,9 @@ export function DateSheet({
                   {recurrenceLabel(recurrence ?? null)}
                 </Text>
                 {repeatOpen ? (
-                  <ChevronDown color="#8a8f98" size={14} />
+                  <ChevronDown color={c.mutedForeground} size={14} />
                 ) : (
-                  <ChevronRight color="#8a8f98" size={14} />
+                  <ChevronRight color={c.mutedForeground} size={14} />
                 )}
               </View>
             </Pressable>
@@ -328,7 +331,7 @@ export function DateSheet({
                       <Text className="text-foreground text-base flex-1">
                         {opt.label}
                       </Text>
-                      {selected && <Check color="#5e6ad2" size={18} />}
+                      {selected && <Check color={c.primary} size={18} />}
                     </Pressable>
                   );
                 })}

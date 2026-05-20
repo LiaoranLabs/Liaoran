@@ -50,14 +50,12 @@ export function AwaitingReviewEmptyState() {
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex items-center gap-2 text-sm text-foreground">
-        <Sparkles className="h-4 w-4 text-emerald-400" />
+        <Sparkles className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
         <span>{t("filters.toReview.empty.title")}</span>
       </div>
-      <Button asChild size="sm" variant="outline">
-        <Link to="/inbox">
-          {t("filters.toReview.empty.cta")}
-          <ArrowRight className="ml-1 h-3 w-3" />
-        </Link>
+      <Button render={<Link to="/inbox" />} size="sm" variant="outline">
+        {t("filters.toReview.empty.cta")}
+        <ArrowRight className="ml-1 h-3 w-3" />
       </Button>
     </div>
   );

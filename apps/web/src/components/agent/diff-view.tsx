@@ -60,8 +60,8 @@ function ChangeCount({ count, variant }: { count: number; variant: "removed" | "
       className={cn(
         "inline-flex items-center rounded-full border px-2 py-0.5 font-medium",
         variant === "removed"
-          ? "border-red-500/30 bg-red-500/10 text-red-300"
-          : "border-green-500/30 bg-green-500/10 text-green-300",
+          ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
+          : "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300",
       )}
     >
       {variant === "removed" ? `-${count}` : `+${count}`}
@@ -91,9 +91,9 @@ function getRowClasses(type: DiffLine["type"]) {
 function getGutterClasses(type: DiffLine["type"]) {
   switch (type) {
     case "removed":
-      return "bg-red-500/5 text-red-300";
+      return "bg-red-500/5 text-red-700 dark:text-red-300";
     case "added":
-      return "bg-green-500/5 text-green-300";
+      return "bg-green-500/5 text-green-700 dark:text-green-300";
     default:
       return "bg-muted/20 text-muted-foreground/60";
   }
@@ -192,7 +192,7 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
             </div>
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 font-medium text-green-300">
+        <span className="inline-flex shrink-0 items-center rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 font-medium text-green-700 dark:text-green-300">
           NEW
         </span>
       </div>
@@ -201,10 +201,10 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
           <tbody>
             {lines.map((line, idx) => (
               <tr key={idx} className="align-top border-l-2 border-l-green-400/70 bg-green-500/5">
-                <td className="w-11 select-none border-b border-border/60 bg-green-500/5 px-2 py-0.5 text-right tabular-nums text-green-300">
+                <td className="w-11 select-none border-b border-border/60 bg-green-500/5 px-2 py-0.5 text-right tabular-nums text-green-700 dark:text-green-300">
                   {idx + 1}
                 </td>
-                <td className="w-8 select-none border-b border-l border-border/60 bg-green-500/5 px-2 py-0.5 text-center text-xs font-semibold text-green-300">
+                <td className="w-8 select-none border-b border-l border-border/60 bg-green-500/5 px-2 py-0.5 text-center text-xs font-semibold text-green-700 dark:text-green-300">
                   +
                 </td>
                 <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">

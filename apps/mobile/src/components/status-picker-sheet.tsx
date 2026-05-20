@@ -20,6 +20,8 @@ import {
 } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../styles/themes/colors";
 
 interface StatusOption {
   status: TaskStatus;
@@ -34,15 +36,15 @@ interface StatusOption {
  * due date in the Due row.
  */
 const STATUS_OPTIONS: StatusOption[] = [
-  { status: "inbox", label: "Inbox", icon: Inbox, tone: "#94a3b8" },
-  { status: "next", label: "Next", icon: Play, tone: "#3b82f6" },
-  { status: "in_progress", label: "In progress", icon: Sparkles, tone: "#f59e0b" },
-  { status: "waiting", label: "Waiting", icon: Pause, tone: "#8b5cf6" },
-  { status: "blocked", label: "Blocked", icon: XCircle, tone: "#ef4444" },
-  { status: "someday", label: "Someday", icon: Moon, tone: "#71717a" },
-  { status: "reference", label: "Reference", icon: BookOpen, tone: "#64748b" },
-  { status: "done", label: "Done", icon: CheckCircle2, tone: "#10b981" },
-  { status: "archived", label: "Archived", icon: Archive, tone: "#52525b" },
+  { status: "inbox", label: "Inbox", icon: Inbox, tone: STATUS_COLORS.neutral.fg },
+  { status: "next", label: "Next", icon: Play, tone: STATUS_COLORS.info.fg },
+  { status: "in_progress", label: "In progress", icon: Sparkles, tone: STATUS_COLORS.warning.fg },
+  { status: "waiting", label: "Waiting", icon: Pause, tone: STATUS_COLORS.accent.fg },
+  { status: "blocked", label: "Blocked", icon: XCircle, tone: STATUS_COLORS.danger.fg },
+  { status: "someday", label: "Someday", icon: Moon, tone: STATUS_COLORS.neutral.fg },
+  { status: "reference", label: "Reference", icon: BookOpen, tone: STATUS_COLORS.neutral.fg },
+  { status: "done", label: "Done", icon: CheckCircle2, tone: STATUS_COLORS.success.fg },
+  { status: "archived", label: "Archived", icon: Archive, tone: STATUS_COLORS.neutral.fg },
 ];
 
 interface VariantDisplay {
@@ -52,16 +54,16 @@ interface VariantDisplay {
 }
 
 const VARIANT_DISPLAY: Record<TaskPillVariant, VariantDisplay> = {
-  inbox: { label: "Inbox", icon: Inbox, tone: "#94a3b8" },
-  next: { label: "Next", icon: Play, tone: "#3b82f6" },
-  scheduled: { label: "Scheduled", icon: Clock, tone: "#0ea5e9" },
-  in_progress: { label: "In progress", icon: Sparkles, tone: "#f59e0b" },
-  waiting: { label: "Waiting", icon: Pause, tone: "#8b5cf6" },
-  blocked: { label: "Blocked", icon: XCircle, tone: "#ef4444" },
-  someday: { label: "Someday", icon: Moon, tone: "#71717a" },
-  reference: { label: "Reference", icon: BookOpen, tone: "#64748b" },
-  done: { label: "Done", icon: CheckCircle2, tone: "#10b981" },
-  archived: { label: "Archived", icon: Archive, tone: "#52525b" },
+  inbox: { label: "Inbox", icon: Inbox, tone: STATUS_COLORS.neutral.fg },
+  next: { label: "Next", icon: Play, tone: STATUS_COLORS.info.fg },
+  scheduled: { label: "Scheduled", icon: Clock, tone: STATUS_COLORS.info.fg },
+  in_progress: { label: "In progress", icon: Sparkles, tone: STATUS_COLORS.warning.fg },
+  waiting: { label: "Waiting", icon: Pause, tone: STATUS_COLORS.accent.fg },
+  blocked: { label: "Blocked", icon: XCircle, tone: STATUS_COLORS.danger.fg },
+  someday: { label: "Someday", icon: Moon, tone: STATUS_COLORS.neutral.fg },
+  reference: { label: "Reference", icon: BookOpen, tone: STATUS_COLORS.neutral.fg },
+  done: { label: "Done", icon: CheckCircle2, tone: STATUS_COLORS.success.fg },
+  archived: { label: "Archived", icon: Archive, tone: STATUS_COLORS.neutral.fg },
 };
 
 export function getVariantDisplay(variant: TaskPillVariant): VariantDisplay {
@@ -143,11 +145,13 @@ export function StatusPickerSheet({
   onSelect,
   onClose,
 }: StatusPickerSheetProps) {
+
+  const c = useThemeColors();
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.75}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Status</Text>
         <View className="w-6" />
@@ -172,7 +176,7 @@ export function StatusPickerSheet({
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item.label}
               </Text>
-              {isSelected && <Check color="#5e6ad2" size={18} />}
+              {isSelected && <Check color={c.primary} size={18} />}
             </Pressable>
           );
         }}

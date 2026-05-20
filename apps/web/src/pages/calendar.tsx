@@ -376,7 +376,7 @@ function DayDropZone({
               isToday
                 ? "text-primary"
                 : dropDisabled
-                ? "text-amber-300"
+                ? "text-amber-700 dark:text-amber-300"
                 : "text-muted-foreground",
             )}
           >
@@ -955,14 +955,16 @@ export default function CalendarPage() {
         <h1 className="text-xl font-semibold">{t("calendar.title")}</h1>
         <div className="flex items-center justify-between gap-3">
           <Popover open={monthPickerOpen} onOpenChange={setMonthPickerOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
-              >
-                {monthLabel}
-                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-              </button>
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
+                />
+              }
+            >
+              {monthLabel}
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
             </PopoverTrigger>
             <PopoverContent align="start" className="w-72">
               <InlineCalendar

@@ -39,6 +39,8 @@ import { LabelPickerSheet } from "./label-picker-sheet";
 import { PriorityPickerSheet } from "./priority-picker-sheet";
 import { ProjectPickerSheet } from "./project-picker-sheet";
 import { SectionPickerSheet } from "./section-picker-sheet";
+import { STATUS_COLORS } from "../styles/themes/colors";
+import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -50,19 +52,19 @@ interface EnergyOption {
 }
 
 const ENERGY_OPTIONS: EnergyOption[] = [
-  { value: "low", label: "Low", icon: Battery, tone: "#94a3b8" },
-  { value: "medium", label: "Medium", icon: BatteryMedium, tone: "#8a8f98" },
-  { value: "high", label: "High", icon: Zap, tone: "#fbbf24" },
+  { value: "low",    label: "Low",    icon: Battery,       tone: STATUS_COLORS.neutral.fg },
+  { value: "medium", label: "Medium", icon: BatteryMedium, tone: STATUS_COLORS.neutral.fg },
+  { value: "high",   label: "High",   icon: Zap,           tone: STATUS_COLORS.warning.fg },
 ];
 
 const PRIORITY_ICON: Record<
   TaskPriority,
   { icon: LucideIcon; color: string; label: string }
 > = {
-  urgent: { icon: ChevronsUp, color: "#f87171", label: "Urgent" },
-  high: { icon: ChevronUp, color: "#fbbf24", label: "High" },
-  medium: { icon: Minus, color: "#8a8f98", label: "Medium" },
-  low: { icon: ChevronDown, color: "#94a3b8", label: "Low" },
+  urgent: { icon: ChevronsUp,  color: STATUS_COLORS.danger.fg,  label: "Urgent" },
+  high:   { icon: ChevronUp,   color: STATUS_COLORS.warning.fg, label: "High" },
+  medium: { icon: Minus,       color: STATUS_COLORS.neutral.fg, label: "Medium" },
+  low:    { icon: ChevronDown, color: STATUS_COLORS.neutral.fg, label: "Low" },
 };
 
 export interface TaskMetaRowsProps {
@@ -123,15 +125,16 @@ function MetaChip({
   onPress,
   onClear,
 }: MetaChipProps) {
-  const textColor = tone ?? (placeholder ? "#8a8f98" : "#f7f8f8");
+  const c = useThemeColors();
+  const textColor = tone ?? (placeholder ? c.mutedForeground : c.foreground);
   return (
     <Pressable
       onPress={onPress}
       className="flex-row items-center gap-2 rounded-full px-3.5 py-2 active:opacity-70"
       style={{
         borderWidth: 1,
-        borderColor: tone ?? (placeholder ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.15)"),
-        backgroundColor: bg ?? (placeholder ? "transparent" : "rgba(255,255,255,0.04)"),
+        borderColor: tone ?? c.border,
+        backgroundColor: bg ?? (placeholder ? "transparent" : c.card),
       }}
     >
       <Icon color={iconColor ?? textColor} size={16} />
@@ -168,6 +171,9 @@ export function TaskMetaRows({
   assigneeId,
   onAssigneeChange,
 }: TaskMetaRowsProps) {
+  const theme = useTheme();
+
+  const c = useThemeColors();
   const [dateOpen, setDateOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -235,9 +241,9 @@ export function TaskMetaRows({
         {recurrence && (
           <MetaChip
             icon={RotateCw}
-            iconColor="#34d399"
-            tone="#34d399"
-            bg="rgba(16,185,129,0.08)"
+            iconColor={theme.status.success.fg}
+            tone={theme.status.success.fg}
+            bg={STATUS_COLORS.success.bg}
             label={RECURRENCE_LABELS[recurrence]}
             onPress={() => setDateOpen(true)}
             onClear={() => onRecurrenceChange(null)}
@@ -311,7 +317,7 @@ export function TaskMetaRows({
           >
             <Text className="text-muted-foreground text-sm">More</Text>
             <ChevronDown
-              color="#8a8f98"
+              color={c.mutedForeground}
               size={14}
               style={{
                 transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
@@ -439,12 +445,13 @@ function MetaRow({
   dim,
   onPress,
 }: MetaRowProps) {
+  const c = useThemeColors();
   return (
     <Pressable
       onPress={onPress}
       className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
     >
-      <Icon color={iconColor ?? "#8a8f98"} size={18} />
+      <Icon color={iconColor ?? c.mutedForeground} size={18} />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
       <Text
         className={
@@ -473,11 +480,13 @@ function EnergyPickerSheet({
   onSelect,
   onClose,
 }: EnergyPickerSheetProps) {
+
+  const c = useThemeColors();
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Energy</Text>
         <View className="w-6" />
@@ -490,7 +499,7 @@ function EnergyPickerSheet({
         renderItem={({ item }) => {
           const isSelected = item == null ? value == null : item.value === value;
           const Icon = item?.icon ?? Minus;
-          const tone = item?.tone ?? "#8a8f98";
+          const tone = item?.tone ?? c.mutedForeground;
           return (
             <Pressable
               onPress={() => {
@@ -503,7 +512,7 @@ function EnergyPickerSheet({
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item?.label ?? "No preference"}
               </Text>
-              {isSelected && <Check color="#5e6ad2" size={18} />}
+              {isSelected && <Check color={c.primary} size={18} />}
             </Pressable>
           );
         }}

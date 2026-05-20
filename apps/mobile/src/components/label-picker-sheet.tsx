@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { labelsCollection } from "../collections/labels";
 import { BottomSheet } from "./bottom-sheet";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface LabelPickerSheetProps {
   open: boolean;
@@ -37,6 +38,8 @@ export function LabelPickerSheet({
   onClose,
   kind = "label",
 }: LabelPickerSheetProps) {
+
+  const c = useThemeColors();
   const { data: allLabels } = useLiveQuery((q) =>
     q.from({ label: labelsCollection }),
   );
@@ -121,7 +124,7 @@ export function LabelPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">{title}</Text>
         <Pressable
@@ -150,12 +153,12 @@ export function LabelPickerSheet({
               {isSelected ? (
                 <View
                   className="w-5 h-5 rounded items-center justify-center"
-                  style={{ backgroundColor: "#5e6ad2" }}
+                  style={{ backgroundColor: c.primary }}
                 >
                   <Check color="#ffffff" size={14} strokeWidth={3} />
                 </View>
               ) : (
-                <Square color="#8a8f98" size={20} />
+                <Square color={c.mutedForeground} size={20} />
               )}
               {dotColor ? (
                 <View
@@ -173,7 +176,7 @@ export function LabelPickerSheet({
                 hitSlop={8}
                 className="ml-3 p-1"
               >
-                <Trash2 color="#8a8f98" size={16} />
+                <Trash2 color={c.mutedForeground} size={16} />
               </Pressable>
             </Pressable>
           );
@@ -189,7 +192,7 @@ export function LabelPickerSheet({
           onChangeText={setNewName}
           onSubmitEditing={handleCreate}
           placeholder={newPlaceholder}
-          placeholderTextColor="#8a8f98"
+          placeholderTextColor={c.mutedForeground}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"

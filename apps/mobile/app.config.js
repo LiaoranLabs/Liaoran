@@ -13,7 +13,7 @@ module.exports = {
     slug: "liaoran",
     version: "0.1.0",
     orientation: "portrait",
-    userInterfaceStyle: "dark",
+    userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.liaoran.app",
       supportsTablet: false,

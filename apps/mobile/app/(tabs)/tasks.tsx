@@ -30,6 +30,7 @@ import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
+import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 
 const FILTER_KEY = "tasks";
 
@@ -40,6 +41,8 @@ interface ProjectSection {
 }
 
 export default function Tasks() {
+
+  const c = useThemeColors();
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
@@ -116,7 +119,7 @@ export default function Tasks() {
       if (isLoading) {
         return (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#5e6ad2" />
+            <ActivityIndicator color={c.primary} />
           </View>
         );
       }
@@ -176,7 +179,7 @@ export default function Tasks() {
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={() => void onRefresh()}
-                tintColor="#5e6ad2"
+                tintColor={c.primary}
               />
             }
             ListEmptyComponent={emptyComponent}
@@ -185,7 +188,7 @@ export default function Tasks() {
               const Icon = project ? Folder : Inbox;
               return (
                 <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
-                  <Icon color="#8a8f98" size={14} />
+                  <Icon color={c.mutedForeground} size={14} />
                   <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
                     {project?.name ?? "No project"}
                   </Text>
@@ -214,7 +217,7 @@ export default function Tasks() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void onRefresh()}
-              tintColor="#5e6ad2"
+              tintColor={c.primary}
             />
           }
           ListEmptyComponent={emptyComponent}

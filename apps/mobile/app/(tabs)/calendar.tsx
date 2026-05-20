@@ -34,6 +34,7 @@ import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
+import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 
 const FILTER_KEY = "calendar";
 const INITIAL_WINDOW = 30;
@@ -53,6 +54,8 @@ function endOfDay(d: Date): Date {
 }
 
 export default function Calendar() {
+
+  const c = useThemeColors();
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [refreshing, setRefreshing] = useState(false);
@@ -178,7 +181,7 @@ export default function Calendar() {
       if (allTasks === undefined) {
         return (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#5e6ad2" />
+            <ActivityIndicator color={c.primary} />
           </View>
         );
       }
@@ -194,7 +197,7 @@ export default function Calendar() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void onRefresh()}
-              tintColor="#5e6ad2"
+              tintColor={c.primary}
             />
           }
           renderSectionHeader={({ section }) => {
@@ -215,7 +218,7 @@ export default function Calendar() {
                     accessibilityLabel={`Add task on ${section.title}`}
                     className="p-1 rounded active:bg-muted/20"
                   >
-                    <Plus color="#8a8f98" size={16} />
+                    <Plus color={c.mutedForeground} size={16} />
                   </Pressable>
                 )}
               </View>

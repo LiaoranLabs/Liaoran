@@ -36,6 +36,8 @@ import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
 import { projectsCollection } from "../collections/projects";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
+import { STATUS_COLORS, type ThemeColors } from "../styles/themes/colors";
+import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
 
 interface TaskRowProps {
   task: Task;
@@ -51,97 +53,53 @@ interface TaskRowProps {
 }
 
 // Status pill palette — mirrors web's STATUS_TONE so the same task
-// reads the same on mobile and desktop.
+// reads the same on mobile and desktop. References STATUS_COLORS so
+// the tinted backgrounds stay consistent with chips/banners elsewhere.
 const STATUS_STYLE: Record<
   TaskStatus,
   { bg: string; border: string; text: string; label: string }
 > = {
-  inbox: {
-    bg: "rgba(148,163,184,0.10)",
-    border: "rgba(148,163,184,0.35)",
-    text: "#cbd5e1",
-    label: "Inbox",
-  },
-  next: {
-    bg: "rgba(59,130,246,0.12)",
-    border: "rgba(59,130,246,0.35)",
-    text: "#93c5fd",
-    label: "Next",
-  },
-  in_progress: {
-    bg: "rgba(245,158,11,0.12)",
-    border: "rgba(245,158,11,0.35)",
-    text: "#fcd34d",
-    label: "In progress",
-  },
-  waiting: {
-    bg: "rgba(139,92,246,0.12)",
-    border: "rgba(139,92,246,0.35)",
-    text: "#c4b5fd",
-    label: "Waiting",
-  },
-  blocked: {
-    bg: "rgba(239,68,68,0.12)",
-    border: "rgba(239,68,68,0.35)",
-    text: "#fca5a5",
-    label: "Blocked",
-  },
-  someday: {
-    bg: "rgba(113,113,122,0.12)",
-    border: "rgba(113,113,122,0.35)",
-    text: "#d4d4d8",
-    label: "Someday",
-  },
-  reference: {
-    bg: "rgba(100,116,139,0.12)",
-    border: "rgba(100,116,139,0.35)",
-    text: "#cbd5e1",
-    label: "Reference",
-  },
-  done: {
-    bg: "rgba(16,185,129,0.12)",
-    border: "rgba(16,185,129,0.35)",
-    text: "#6ee7b7",
-    label: "Done",
-  },
-  archived: {
-    bg: "rgba(63,63,70,0.40)",
-    border: "rgba(63,63,70,0.50)",
-    text: "#a1a1aa",
-    label: "Archived",
-  },
+  inbox:       { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Inbox" },
+  next:        { ...STATUS_COLORS.info,    text: STATUS_COLORS.info.fg,    label: "Next" },
+  in_progress: { ...STATUS_COLORS.warning, text: STATUS_COLORS.warning.fg, label: "In progress" },
+  waiting:     { ...STATUS_COLORS.accent,  text: STATUS_COLORS.accent.fg,  label: "Waiting" },
+  blocked:     { ...STATUS_COLORS.danger,  text: STATUS_COLORS.danger.fg,  label: "Blocked" },
+  someday:     { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Someday" },
+  reference:   { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Reference" },
+  done:        { ...STATUS_COLORS.success, text: STATUS_COLORS.success.fg, label: "Done" },
+  archived:    { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Archived" },
 };
 
 const PRIORITY_DISPLAY: Record<
   TaskPriority,
   { Icon: LucideIcon; color: string; label: string }
 > = {
-  urgent: { Icon: ChevronsUp, color: "#f87171", label: "Urgent" },
-  high: { Icon: ChevronUp, color: "#fbbf24", label: "High" },
-  medium: { Icon: Minus, color: "#8a8f98", label: "Medium" },
-  low: { Icon: ChevronDown, color: "#94a3b8", label: "Low" },
+  urgent: { Icon: ChevronsUp,   color: STATUS_COLORS.danger.fg,  label: "Urgent" },
+  high:   { Icon: ChevronUp,    color: STATUS_COLORS.warning.fg, label: "High" },
+  medium: { Icon: Minus,        color: STATUS_COLORS.neutral.fg, label: "Medium" },
+  low:    { Icon: ChevronDown,  color: STATUS_COLORS.neutral.fg, label: "Low" },
 };
 
 const ENERGY_DISPLAY: Record<
   NonNullable<Task["energyLevel"]>,
   { Icon: LucideIcon; color: string; label: string }
 > = {
-  high: { Icon: Zap, color: "#fbbf24", label: "High" },
-  medium: { Icon: BatteryMedium, color: "#8a8f98", label: "Medium" },
-  low: { Icon: Battery, color: "#94a3b8", label: "Low" },
+  high:   { Icon: Zap,           color: STATUS_COLORS.warning.fg, label: "High" },
+  medium: { Icon: BatteryMedium, color: STATUS_COLORS.neutral.fg, label: "Medium" },
+  low:    { Icon: Battery,       color: STATUS_COLORS.neutral.fg, label: "Low" },
 };
 
-function dueDateColor(d: Date, closed: boolean): string {
-  if (closed) return "#8a8f98";
+function dueDateColor(d: Date, closed: boolean, c: ThemeColors): string {
+  if (closed) return c.mutedForeground;
   switch (getDueDateTier(d)) {
     case "overdue":
-      return "#f87171";
+      return STATUS_COLORS.danger.fg;
     case "today":
-      return "#fbbf24";
+      return STATUS_COLORS.warning.fg;
     case "this-week":
-      return "#f7f8f8";
+      return c.foreground;
     default:
-      return "#8a8f98";
+      return c.mutedForeground;
   }
 }
 
@@ -149,7 +107,7 @@ function CompleteAction() {
   return (
     <RectButton
       style={{
-        backgroundColor: "#10b981",
+        backgroundColor: STATUS_COLORS.success.fg,
         justifyContent: "center",
         alignItems: "flex-start",
         paddingLeft: 24,
@@ -165,7 +123,7 @@ function UncompleteAction() {
   return (
     <RectButton
       style={{
-        backgroundColor: "#3b82f6",
+        backgroundColor: STATUS_COLORS.info.fg,
         justifyContent: "center",
         alignItems: "flex-start",
         paddingLeft: 24,
@@ -181,7 +139,7 @@ function ArchiveAction() {
   return (
     <RectButton
       style={{
-        backgroundColor: "#f59e0b",
+        backgroundColor: STATUS_COLORS.warning.fg,
         justifyContent: "center",
         alignItems: "flex-end",
         paddingRight: 24,
@@ -194,10 +152,11 @@ function ArchiveAction() {
 }
 
 function DeleteAction() {
+  const theme = useTheme();
   return (
     <RectButton
       style={{
-        backgroundColor: "#ef4444",
+        backgroundColor: theme.colors.destructive,
         justifyContent: "center",
         alignItems: "flex-end",
         paddingRight: 24,
@@ -217,6 +176,9 @@ export function TaskRow({
   onArchive,
   onDelete,
 }: TaskRowProps) {
+  const theme = useTheme();
+
+  const c = useThemeColors();
   const swipeRef = useRef<Swipeable | null>(null);
   // Two-stage destructive (left swipe): open → archive (amber);
   // archived → delete (red).
@@ -340,11 +302,11 @@ export function TaskRow({
             <View className="flex-row items-center gap-1">
               <Calendar
                 size={12}
-                color={dueDateColor(task.dueDate, isClosed)}
+                color={dueDateColor(task.dueDate, isClosed, c)}
               />
               <Text
                 className="text-xs"
-                style={{ color: dueDateColor(task.dueDate, isClosed) }}
+                style={{ color: dueDateColor(task.dueDate, isClosed, c) }}
               >
                 {formatDueDate(task.dueDate)}
               </Text>
@@ -402,7 +364,7 @@ export function TaskRow({
               <View
                 key={c}
                 className="rounded px-1.5 py-0.5"
-                style={{ backgroundColor: "rgba(59,130,246,0.3)" }}
+                style={{ backgroundColor: STATUS_COLORS.info.border }}
               >
                 <Text className="text-xs text-foreground">{c}</Text>
               </View>
@@ -410,10 +372,10 @@ export function TaskRow({
             {recurrenceLabel && (
               <View
                 className="flex-row items-center gap-0.5 rounded px-1.5 py-0.5"
-                style={{ backgroundColor: "rgba(16,185,129,0.12)" }}
+                style={{ backgroundColor: STATUS_COLORS.success.bg }}
               >
-                <RotateCw color="#34d399" size={11} />
-                <Text className="text-xs" style={{ color: "#34d399" }}>
+                <RotateCw color={theme.status.success.fg} size={11} />
+                <Text className="text-xs" style={{ color: theme.status.success.fg }}>
                   {recurrenceLabel}
                 </Text>
               </View>
@@ -422,7 +384,7 @@ export function TaskRow({
               <View
                 className="flex-row items-center gap-0.5 rounded-full border border-border bg-background px-2 py-0.5"
               >
-                <Bot color="#8a8f98" size={11} />
+                <Bot color={c.mutedForeground} size={11} />
                 <Text className="text-xs text-muted-foreground">
                   @{assignee.name}
                 </Text>
@@ -432,19 +394,19 @@ export function TaskRow({
               <View
                 className="flex-row items-center gap-1 rounded-full border px-2 py-0.5"
                 style={{
-                  borderColor: "rgba(245,158,11,0.3)",
-                  backgroundColor: "rgba(245,158,11,0.1)",
+                  borderColor: STATUS_COLORS.warning.border,
+                  backgroundColor: STATUS_COLORS.warning.bg,
                 }}
               >
-                <Loader2 color="#fcd34d" size={11} />
-                <Text className="text-xs" style={{ color: "#fcd34d" }}>
+                <Loader2 color={STATUS_COLORS.warning.fg} size={11} />
+                <Text className="text-xs" style={{ color: STATUS_COLORS.warning.fg }}>
                   Running
                 </Text>
               </View>
             )}
             {project && (
               <View className="flex-row items-center gap-0.5 ml-auto">
-                <Folder color="#8a8f98" size={11} />
+                <Folder color={c.mutedForeground} size={11} />
                 <Text
                   className="text-xs text-muted-foreground"
                   numberOfLines={1}

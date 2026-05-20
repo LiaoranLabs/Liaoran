@@ -242,16 +242,24 @@ export function ProviderModelSelector({
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label>{t("provider.provider")}</Label>
-        <Select value={provider} onValueChange={onProviderChange}>
+        <Select
+          value={provider}
+          onValueChange={(value) => value && onProviderChange(value)}
+        >
           <SelectTrigger>
-            <SelectValue placeholder={t("provider.selectProvider")} />
+            <SelectValue placeholder={t("provider.selectProvider")}>
+              {(v) =>
+                availableProviders.find((p) => p.name === v)?.label ??
+                String(v ?? "")
+              }
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {availableProviders.map((p) => (
               <SelectItem key={p.name} value={p.name}>
                 <span className="flex items-center gap-2">
                   {p.label}
-                  {p.configured && <Check className="size-3 text-emerald-500" />}
+                  {p.configured && <Check className="size-3 text-emerald-600 dark:text-emerald-500" />}
                 </span>
               </SelectItem>
             ))}
@@ -455,7 +463,7 @@ export function ProviderModelSelector({
         {testResult && (
           <p
             className={`text-xs ${
-              testResult.ok ? "text-emerald-500" : "text-destructive"
+              testResult.ok ? "text-emerald-600 dark:text-emerald-500" : "text-destructive"
             }`}
           >
             {testResult.ok

@@ -143,18 +143,20 @@ function ChipPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <span className={pillClassName(placeholder)} style={pillStyle(tone, bg)}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5"
-            style={tone ? { color: tone } : undefined}
-          >
-            <Icon
-              className="h-4 w-4"
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5"
               style={tone ? { color: tone } : undefined}
             />
-            <span>{label}</span>
-          </button>
+          }
+        >
+          <Icon
+            className="h-4 w-4"
+            style={tone ? { color: tone } : undefined}
+          />
+          <span>{label}</span>
         </PopoverTrigger>
         {onClear && (
           <button

@@ -1,4 +1,4 @@
-import { RotateCw } from "lucide-react";
+import { RotateCw, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import {
   InlineCalendar,
@@ -51,6 +51,16 @@ export function formatDateValue(d: Date): string {
  * the task detail dialog so a screen made out of these reads as one
  * grid.
  */
+export interface MetaSelectOption {
+  value: string;
+  label?: string;
+  labelKey?: TranslationKey;
+  /** Lucide icon rendered before the label, in trigger + dropdown. */
+  icon?: LucideIcon;
+  /** Optional hex color applied to the icon (e.g. status tint). */
+  iconColor?: string;
+}
+
 export function MetaSelect({
   labelKey,
   value,
@@ -62,12 +72,32 @@ export function MetaSelect({
   labelKey: TranslationKey;
   value: string | null;
   onChange: (value: string | null) => void;
-  options: Array<{ value: string; label?: string; labelKey?: TranslationKey }>;
+  options: MetaSelectOption[];
   nullable?: boolean;
   disabled?: boolean;
 }) {
   const { t } = useI18n();
   const selected = value ?? NONE;
+  const noneLabel = t("task.detail.none");
+  const labelOf = (opt: MetaSelectOption): string =>
+    opt.labelKey ? t(opt.labelKey) : opt.label ?? String(opt.value);
+  // Base UI's <Select.Value> shows the raw value string by default
+  // (unlike Radix, which auto-resolves via Item children). Use the
+  // children render-prop to render icon + label.
+  const renderTrigger = (v: unknown) => {
+    if (v == null || v === NONE) return noneLabel;
+    const opt = options.find((o) => o.value === v);
+    if (!opt) return noneLabel;
+    const Icon = opt.icon;
+    return (
+      <span className="flex items-center gap-1.5">
+        {Icon && (
+          <Icon className="size-3.5" style={opt.iconColor ? { color: opt.iconColor } : undefined} />
+        )}
+        {labelOf(opt)}
+      </span>
+    );
+  };
   return (
     <div>
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -79,17 +109,28 @@ export function MetaSelect({
         disabled={disabled}
       >
         <SelectTrigger className="h-9 text-sm">
-          <SelectValue placeholder={t("task.detail.none")} />
+          <SelectValue placeholder={noneLabel}>{renderTrigger}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {nullable && (
-            <SelectItem value={NONE}>{t("task.detail.none")}</SelectItem>
+            <SelectItem value={NONE}>{noneLabel}</SelectItem>
           )}
-          {options.map((opt) => (
-            <SelectItem key={opt.value} value={opt.value}>
-              {opt.labelKey ? t(opt.labelKey) : opt.label}
-            </SelectItem>
-          ))}
+          {options.map((opt) => {
+            const Icon = opt.icon;
+            return (
+              <SelectItem key={opt.value} value={opt.value}>
+                <span className="flex items-center gap-1.5">
+                  {Icon && (
+                    <Icon
+                      className="size-3.5"
+                      style={opt.iconColor ? { color: opt.iconColor } : undefined}
+                    />
+                  )}
+                  {labelOf(opt)}
+                </span>
+              </SelectItem>
+            );
+          })}
         </SelectContent>
       </Select>
     </div>
@@ -131,23 +172,25 @@ export function DateField({
         {t(labelKey)}
       </label>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+            />
+          }
+        >
+          <span
+            className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
           >
-            <span
-              className={`min-w-0 truncate ${display ? "text-foreground" : "text-muted-foreground"}`}
-            >
-              {display ?? `${t("task.detail.scheduleFor")}…`}
+            {display ?? `${t("task.detail.scheduleFor")}…`}
+          </span>
+          {recurrenceLabel && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+              <RotateCw className="h-3 w-3" />
+              {recurrenceLabel}
             </span>
-            {recurrenceLabel && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
-                <RotateCw className="h-3 w-3" />
-                {recurrenceLabel}
-              </span>
-            )}
-          </button>
+          )}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
           <InlineCalendar

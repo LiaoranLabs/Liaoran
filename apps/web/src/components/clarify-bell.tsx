@@ -68,22 +68,24 @@ export function ClarifyBell() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={t("liaoran.bell.title")}
-          className="relative"
-        >
-          <Bell className="h-4 w-4" />
-          {hasDot && (
-            <span
-              data-testid="clarify-bell-dot"
-              className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-background"
-            />
-          )}
-        </Button>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={t("liaoran.bell.title")}
+            className="relative"
+          />
+        }
+      >
+        <Bell className="h-4 w-4" />
+        {hasDot && (
+          <span
+            data-testid="clarify-bell-dot"
+            className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-background"
+          />
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80 max-h-[420px] overflow-auto p-0">
         <div className="flex items-center justify-between border-b px-3 py-2 text-xs">
@@ -184,7 +186,7 @@ function pickIconClass(n: Notification, payload: Record<string, unknown>): strin
     const status = String(payload.status ?? "");
     if (status === "running") return "animate-spin text-primary";
     if (status === "failed") return "text-destructive";
-    return "text-emerald-400";
+    return "text-emerald-700 dark:text-emerald-400";
   }
   return "text-muted-foreground";
 }

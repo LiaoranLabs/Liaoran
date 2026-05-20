@@ -167,19 +167,21 @@ function ProjectItem({
               {isStalled && <NoNextActionDot />}
             </span>
             <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    navigate(`/projects/${project.id}/settings`);
-                  }}
-                  aria-label={t("projectSettings.title")}
-                  className="shrink-0 rounded p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                </button>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      navigate(`/projects/${project.id}/settings`);
+                    }}
+                    aria-label={t("projectSettings.title")}
+                    className="shrink-0 rounded p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
+                  />
+                }
+              >
+                <Settings className="h-3.5 w-3.5" />
               </TooltipTrigger>
               <TooltipContent side="right">
                 {t("projectSettings.title")}
@@ -476,7 +478,7 @@ export function Sidebar() {
                         t("sidebar.filters.reviewBadgeAria"),
                         toReviewCount,
                       )}
-                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold leading-4 text-emerald-300"
+                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold leading-4 text-emerald-700 dark:text-emerald-300"
                     >
                       {toReviewCount}
                     </span>
@@ -506,14 +508,16 @@ export function Sidebar() {
                 {t("sidebar.projects")}
               </Link>
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => setCreateOpen(true)}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setCreateOpen(true)}
+                    />
+                  }
+                >
+                  <Plus className="h-3 w-3" />
                 </TooltipTrigger>
                 <TooltipContent side="right">
                   {t("sidebar.newProject")}
@@ -552,14 +556,16 @@ export function Sidebar() {
                 {t("sidebar.agents")}
               </div>
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => setCreateAgentOpen(true)}
-                  >
-                    <Plus className="h-3 w-3" />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setCreateAgentOpen(true)}
+                    />
+                  }
+                >
+                  <Plus className="h-3 w-3" />
                 </TooltipTrigger>
                 <TooltipContent side="right">
                   {t("sidebar.newAgent")}

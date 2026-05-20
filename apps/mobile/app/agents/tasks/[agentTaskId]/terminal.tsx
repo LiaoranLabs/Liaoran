@@ -28,6 +28,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { tokens } from "../../../../src/auth/tokens";
 import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
+import { useThemeColors } from "../../../../src/styles/themes/use-theme-colors";
+import { useTheme } from "../../../../src/styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../../../../src/styles/themes/colors";
 import {
   useAgentTaskDetail,
   useStopAgentTask,
@@ -41,34 +44,36 @@ interface StatusBadge {
 }
 
 const STATUS_BADGES: Record<string, StatusBadge> = {
-  pending: { Icon: Loader2, color: "#fbbf24", label: "Queued", animate: true },
-  running: { Icon: Loader2, color: "#fbbf24", label: "Running", animate: true },
+  pending: { Icon: Loader2, color: STATUS_COLORS.warning.fg, label: "Queued", animate: true },
+  running: { Icon: Loader2, color: STATUS_COLORS.warning.fg, label: "Running", animate: true },
   discussion: {
     Icon: MessageCircle,
-    color: "#38bdf8",
+    color: STATUS_COLORS.info.fg,
     label: "In discussion",
     animate: false,
   },
   completed: {
     Icon: CheckCircle2,
-    color: "#34d399",
+    color: STATUS_COLORS.success.fg,
     label: "Done",
     animate: false,
   },
-  failed: { Icon: XCircle, color: "#f87171", label: "Failed", animate: false },
+  failed: { Icon: XCircle, color: STATUS_COLORS.danger.fg, label: "Failed", animate: false },
 };
 
 // readyState: 0=CONNECTING, 1=OPEN, 2=CLOSING, 3=CLOSED. 1 renders no
 // chip — only off-OPEN states need surfacing.
 const WS_LABELS: Record<number, { color: string; text: string }> = {
-  0: { color: "#fbbf24", text: "connecting…" },
-  2: { color: "#fbbf24", text: "closing…" },
-  3: { color: "#f87171", text: "disconnected" },
+  0: { color: STATUS_COLORS.warning.fg, text: "connecting…" },
+  2: { color: STATUS_COLORS.warning.fg, text: "closing…" },
+  3: { color: STATUS_COLORS.danger.fg, text: "disconnected" },
 };
 
 const EMPTY_MESSAGES: UIMessage[] = [];
 
 export default function AgentTerminalRoute() {
+
+  const c = useThemeColors();
   const params = useLocalSearchParams<{ agentTaskId: string }>();
   const agentTaskId = params.agentTaskId;
 
@@ -86,7 +91,7 @@ export default function AgentTerminalRoute() {
   if (!bearer) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center">
-        <ActivityIndicator color="#5e6ad2" />
+        <ActivityIndicator color={c.primary} />
       </SafeAreaView>
     );
   }
@@ -100,6 +105,9 @@ function AgentTerminal({
   agentTaskId: string;
   bearer: string;
 }) {
+  const theme = useTheme();
+
+  const c = useThemeColors();
   const chat = useAgentTaskChat(agentTaskId, bearer);
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
@@ -186,10 +194,10 @@ function AgentTerminal({
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
-            <ArrowLeft color="#8a8f98" size={22} />
+            <ArrowLeft color={c.mutedForeground} size={22} />
           </Pressable>
           <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">
-            <TerminalIcon color="#34d399" size={16} />
+            <TerminalIcon color={theme.status.success.fg} size={16} />
             <Text
               className="text-foreground text-base font-mono"
               numberOfLines={1}
@@ -229,7 +237,7 @@ function AgentTerminal({
               className="flex-row items-center gap-1 rounded-full border border-border px-2 py-1 active:opacity-70"
               style={{ opacity: stop.isPending ? 0.5 : 1 }}
             >
-              <Square color="#8a8f98" size={12} />
+              <Square color={c.mutedForeground} size={12} />
               <Text className="text-muted-foreground text-xs">Stop</Text>
             </Pressable>
           )}
@@ -255,7 +263,7 @@ function AgentTerminal({
           )}
           {isStreaming && timelineEntries.length > 0 && (
             <View className="px-4 py-2 flex-row items-center gap-2">
-              <ActivityIndicator color="#8a8f98" size="small" />
+              <ActivityIndicator color={c.mutedForeground} size="small" />
               <Text className="text-muted-foreground text-xs">streaming…</Text>
             </View>
           )}
@@ -266,7 +274,7 @@ function AgentTerminal({
             value={draft}
             onChangeText={setDraft}
             placeholder="Send a message…"
-            placeholderTextColor="#8a8f98"
+            placeholderTextColor={c.mutedForeground}
             multiline
             className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
             style={{

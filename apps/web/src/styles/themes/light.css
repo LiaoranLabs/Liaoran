@@ -1,0 +1,32 @@
+/* Light — `:root` is the unconditional default; `.dark` overrides. */
+:root {
+  --background: #ffffff;
+  --foreground: #0f1011;
+
+  --card: #fafafa;
+  --card-foreground: #0f1011;
+
+  --popover: #ffffff;
+  --popover-foreground: #0f1011;
+
+  --primary: #5e6ad2;
+  --primary-foreground: #ffffff;
+
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+
+  --border: rgba(0, 0, 0, 0.08);
+  --input: rgba(0, 0, 0, 0.08);
+  --ring: #7170ff;
+
+  color-scheme: light;
+}

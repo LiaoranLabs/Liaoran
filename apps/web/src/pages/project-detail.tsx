@@ -201,11 +201,13 @@ export default function ProjectDetailPage() {
             {t("project.view.list")}
           </button>
         </div>
-        <Button variant="ghost" size="sm" asChild>
-          <Link to={`/projects/${projectId}/settings`}>
-            <Settings className="h-4 w-4" />
-            {t("projectSettings.title")}
-          </Link>
+        <Button
+          variant="ghost"
+          size="sm"
+          render={<Link to={`/projects/${projectId}/settings`} />}
+        >
+          <Settings className="h-4 w-4" />
+          {t("projectSettings.title")}
         </Button>
       </div>
       {/* Filter panel + section chip are task-scoped — hide them

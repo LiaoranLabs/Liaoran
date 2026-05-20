@@ -206,19 +206,19 @@ function formatArgValue(value: unknown): string {
 function statusTone(status: string): string {
   switch (status) {
     case "done":
-      return "border-green-500/30 bg-green-500/10 text-green-300";
+      return "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300";
     case "in_progress":
-      return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+      return "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
     case "next":
-      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
+      return "border-cyan-500/30 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300";
     case "blocked":
-      return "border-red-500/30 bg-red-500/10 text-red-300";
+      return "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300";
     case "waiting":
-      return "border-violet-500/30 bg-violet-500/10 text-violet-300";
+      return "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300";
     case "someday":
-      return "border-blue-500/30 bg-blue-500/10 text-blue-300";
+      return "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300";
     default:
-      return "border-zinc-700 bg-zinc-800/60 text-zinc-300";
+      return "border-zinc-700 bg-zinc-800/60 text-zinc-700 dark:text-zinc-300";
   }
 }
 
@@ -245,7 +245,7 @@ function StatusBadge({ status }: { status: string }) {
 
 function ShortCode({ value }: { value: string }) {
   return (
-    <code className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-xs text-zinc-300">
+    <code className="rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
       {shortId(value) || value}
     </code>
   );
@@ -270,11 +270,11 @@ function GtdPanel({
     <section className={`overflow-hidden rounded-lg border text-xs shadow-sm ${panelTone(tone)}`}>
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-800/80 px-3 py-2.5 font-sans">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+          <div className="text-xs font-semibold uppercase tracking-widest text-zinc-600 dark:text-zinc-500">
             {eyebrow}
           </div>
-          <div className="mt-1 truncate text-sm font-semibold text-zinc-100">{title}</div>
-          {subtitle && <div className="mt-1 text-xs text-zinc-400">{subtitle}</div>}
+          <div className="mt-1 truncate text-sm font-semibold text-zinc-800 dark:text-zinc-100">{title}</div>
+          {subtitle && <div className="mt-1 text-xs text-zinc-700 dark:text-zinc-400">{subtitle}</div>}
         </div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
       </header>
@@ -291,10 +291,10 @@ function MetaGrid({ items }: { items: MetaItem[] }) {
     <dl className="grid gap-2 sm:grid-cols-2">
       {visible.map((item) => (
         <div key={`${item.key}-${item.value}`} className="rounded-md border border-zinc-800/80 bg-zinc-900/40 px-2.5 py-2">
-          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+          <dt className="text-xs font-medium uppercase tracking-wide text-zinc-600 dark:text-zinc-500">
             {item.label}
           </dt>
-          <dd className="mt-0.5 break-words text-xs text-zinc-200">
+          <dd className="mt-0.5 break-words text-xs text-zinc-800 dark:text-zinc-200">
             {compactMetaValue(item)}
           </dd>
         </div>
@@ -308,10 +308,10 @@ function BodySection({ title, lines }: { title: string; lines: string[] }) {
   if (!body) return null;
   return (
     <section className="space-y-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-600 dark:text-zinc-500">
         {title}
       </h4>
-      <div className="whitespace-pre-wrap rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2 text-sm leading-6 text-zinc-200">
+      <div className="whitespace-pre-wrap rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2 text-sm leading-6 text-zinc-800 dark:text-zinc-200">
         {body}
       </div>
     </section>
@@ -338,7 +338,7 @@ function parseChangeRows(lines: string[]): ChangeRow[] {
 
 function ChangeRows({ rows }: { rows: ChangeRow[] }) {
   if (rows.length === 0) {
-    return <p className="text-sm text-zinc-400">No fields changed.</p>;
+    return <p className="text-sm text-zinc-700 dark:text-zinc-400">No fields changed.</p>;
   }
 
   return (
@@ -348,19 +348,19 @@ function ChangeRows({ rows }: { rows: ChangeRow[] }) {
           key={`${row.label}-${row.before ?? ""}-${row.after ?? ""}`}
           className="rounded-md border border-zinc-800/70 bg-zinc-900/35 px-3 py-2"
         >
-          <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          <div className="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-500">
             {row.label}
           </div>
           {row.before !== undefined ? (
             <div className="mt-1 grid gap-1 text-xs leading-5 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
-              <span className="whitespace-pre-wrap break-words text-zinc-500">{row.before}</span>
+              <span className="whitespace-pre-wrap break-words text-zinc-600 dark:text-zinc-500">{row.before}</span>
               <span className="hidden text-zinc-600 sm:inline">→</span>
-              <span className="whitespace-pre-wrap break-words font-medium text-zinc-100">
+              <span className="whitespace-pre-wrap break-words font-medium text-zinc-800 dark:text-zinc-100">
                 {row.after}
               </span>
             </div>
           ) : (
-            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium leading-5 text-zinc-100">
+            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium leading-5 text-zinc-800 dark:text-zinc-100">
               {row.after}
             </div>
           )}
@@ -390,17 +390,17 @@ function Comments({ lines }: { lines: string[] }) {
 
   return (
     <section className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+      <h4 className="text-xs font-semibold uppercase tracking-widest text-zinc-600 dark:text-zinc-500">
         Comments
       </h4>
       <div className="divide-y divide-zinc-800/70 rounded-md border border-zinc-800/70 bg-zinc-900/30">
         {comments.map((comment, index) => (
           <article key={`${comment.time}-${comment.author}-${index}`} className="px-3 py-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-zinc-200">{comment.author}</span>
-              <time className="text-xs text-zinc-500">{comment.time}</time>
+              <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">{comment.author}</span>
+              <time className="text-xs text-zinc-600 dark:text-zinc-500">{comment.time}</time>
             </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-zinc-300">
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-zinc-700 dark:text-zinc-300">
               {comment.text}
             </p>
           </article>
@@ -452,7 +452,7 @@ function parseTaskRows(lines: string[]): TaskRow[] {
 function TaskRows({ rows }: { rows: TaskRow[] }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-md border border-zinc-800/70 bg-zinc-900/30 px-3 py-4 text-center text-sm text-zinc-500">
+      <div className="rounded-md border border-zinc-800/70 bg-zinc-900/30 px-3 py-4 text-center text-sm text-zinc-600 dark:text-zinc-500">
         No tasks to show.
       </div>
     );
@@ -466,10 +466,10 @@ function TaskRows({ rows }: { rows: TaskRow[] }) {
             <StatusBadge status={row.status} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="break-words text-sm font-medium leading-5 text-zinc-100">
+            <div className="break-words text-sm font-medium leading-5 text-zinc-800 dark:text-zinc-100">
               {row.title}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-500">
               <ShortCode value={row.id} />
               {row.meta.map((item) => (
                 <span key={`${row.id}-${item.key}-${item.value}`} className="rounded-full border border-zinc-800 bg-zinc-950/60 px-2 py-0.5">
@@ -478,7 +478,7 @@ function TaskRows({ rows }: { rows: TaskRow[] }) {
               ))}
             </div>
             {row.note && (
-              <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-xs leading-5 text-amber-200/90">
+              <div className="mt-2 rounded-md border border-amber-500/20 bg-amber-500/5 px-2 py-1.5 text-xs leading-5 text-amber-800 dark:text-amber-200/90">
                 {row.note}
               </div>
             )}
@@ -508,7 +508,7 @@ function parseProjectRows(lines: string[]): ProjectRow[] {
 function ProjectRows({ rows }: { rows: ProjectRow[] }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-md border border-zinc-800/70 bg-zinc-900/30 px-3 py-4 text-center text-sm text-zinc-500">
+      <div className="rounded-md border border-zinc-800/70 bg-zinc-900/30 px-3 py-4 text-center text-sm text-zinc-600 dark:text-zinc-500">
         No projects to show.
       </div>
     );
@@ -519,14 +519,14 @@ function ProjectRows({ rows }: { rows: ProjectRow[] }) {
       {rows.map((row) => (
         <article key={row.id} className="px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-100">
+            <div className="min-w-0 flex-1 truncate text-sm font-medium text-zinc-800 dark:text-zinc-100">
               {row.name}
             </div>
             {row.archived && <StatusBadge status="archived" />}
             <ShortCode value={row.id} />
           </div>
           {row.description && (
-            <p className="mt-1.5 text-xs leading-5 text-zinc-400">{row.description}</p>
+            <p className="mt-1.5 text-xs leading-5 text-zinc-700 dark:text-zinc-400">{row.description}</p>
           )}
         </article>
       ))}
@@ -539,7 +539,7 @@ function renderNotice(raw: string, fallbackTitle: string) {
   const title = danger ? "Needs attention" : fallbackTitle;
   return (
     <GtdPanel eyebrow="GTD update" title={title} tone={danger ? "danger" : "success"}>
-      <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-200">{raw}</p>
+      <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-800 dark:text-zinc-200">{raw}</p>
     </GtdPanel>
   );
 }
@@ -583,7 +583,7 @@ function renderTasksList(raw: string, eyebrow = "Tasks") {
   return (
     <GtdPanel eyebrow={eyebrow} title={doc.title || "Tasks"}>
       <div className="space-y-3">
-        {helper && <p className="text-sm text-zinc-400">{helper}</p>}
+        {helper && <p className="text-sm text-zinc-700 dark:text-zinc-400">{helper}</p>}
         <TaskRows rows={rows} />
       </div>
     </GtdPanel>
@@ -607,8 +607,8 @@ function renderProjectView(raw: string) {
       subtitle={projectId ? <>Project <ShortCode value={projectId} /></> : undefined}
     >
       <div className="space-y-3">
-        {description && <p className="text-sm leading-6 text-zinc-300">{description}</p>}
-        {helper && <p className="text-sm text-zinc-400">{helper}</p>}
+        {description && <p className="text-sm leading-6 text-zinc-700 dark:text-zinc-300">{description}</p>}
+        {helper && <p className="text-sm text-zinc-700 dark:text-zinc-400">{helper}</p>}
         <TaskRows rows={rows} />
       </div>
     </GtdPanel>
@@ -624,7 +624,7 @@ function renderProjectsList(raw: string) {
   return (
     <GtdPanel eyebrow="Projects" title={doc.title || "Projects"}>
       <div className="space-y-3">
-        {helper && <p className="text-sm text-zinc-400">{helper}</p>}
+        {helper && <p className="text-sm text-zinc-700 dark:text-zinc-400">{helper}</p>}
         <ProjectRows rows={rows} />
       </div>
     </GtdPanel>
@@ -655,7 +655,7 @@ function parseUpdateResult(raw: string, call?: unknown): ReactNode | null {
               {changed.split(", ").map((field) => (
                 <span
                   key={field}
-                  className="rounded-full border border-green-500/20 bg-green-500/5 px-2 py-0.5 text-xs text-green-200"
+                  className="rounded-full border border-green-500/20 bg-green-500/5 px-2 py-0.5 text-xs text-green-800 dark:text-green-200"
                 >
                   {humanLabel(field)}
                 </span>
@@ -701,9 +701,9 @@ function parseCreateResult(raw: string): ReactNode | null {
       subtitle={<>Task <ShortCode value={match[1]} /></>}
     >
       <div className="space-y-2">
-        <p className="text-sm font-medium text-zinc-100">{match[2]}</p>
+        <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">{match[2]}</p>
         {match[4] && (
-          <p className="text-xs text-zinc-400">Parent task: <ShortCode value={match[4]} /></p>
+          <p className="text-xs text-zinc-700 dark:text-zinc-400">Parent task: <ShortCode value={match[4]} /></p>
         )}
       </div>
     </GtdPanel>
@@ -753,7 +753,7 @@ function parseCommentResult(raw: string): ReactNode | null {
           {comment ? (
             <BodySection title="Comment" lines={comment.lines} />
           ) : (
-            <p className="text-sm text-zinc-300">The comment is now visible on the task.</p>
+            <p className="text-sm text-zinc-700 dark:text-zinc-300">The comment is now visible on the task.</p>
           )}
         </div>
       </GtdPanel>
@@ -764,7 +764,7 @@ function parseCommentResult(raw: string): ReactNode | null {
   if (!match) return null;
   return (
     <GtdPanel eyebrow="GTD update" title="Comment posted" tone="success" subtitle={<>Task <ShortCode value={match[1]} /></>}>
-      <p className="text-sm text-zinc-300">The comment is now visible on the task.</p>
+      <p className="text-sm text-zinc-700 dark:text-zinc-300">The comment is now visible on the task.</p>
     </GtdPanel>
   );
 }

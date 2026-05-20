@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { projectsCollection } from "../../../src/collections/projects";
+import { useThemeColors } from "../../../src/styles/themes/use-theme-colors";
 import {
   useDeleteProjectFile,
   useProjectFiles,
@@ -45,6 +46,8 @@ function dirSegments(dir: string): string[] {
 }
 
 export default function ProjectWorkspace() {
+
+  const c = useThemeColors();
   const params = useLocalSearchParams<{ projectId: string; dir?: string }>();
   const projectId = params.projectId;
   const dir = params.dir ?? "/";
@@ -124,7 +127,7 @@ export default function ProjectWorkspace() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <ArrowLeft color="#8a8f98" size={22} />
+          <ArrowLeft color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
           {projectName}
@@ -135,9 +138,9 @@ export default function ProjectWorkspace() {
           hitSlop={8}
         >
           {isFetching ? (
-            <ActivityIndicator color="#8a8f98" size="small" />
+            <ActivityIndicator color={c.mutedForeground} size="small" />
           ) : (
-            <RefreshCw color="#8a8f98" size={20} />
+            <RefreshCw color={c.mutedForeground} size={20} />
           )}
         </Pressable>
       </View>
@@ -159,7 +162,7 @@ export default function ProjectWorkspace() {
           const isLast = idx === segments.length - 1;
           return (
             <View key={path} className="flex-row items-center">
-              <ChevronRight color="#8a8f98" size={12} />
+              <ChevronRight color={c.mutedForeground} size={12} />
               <Pressable
                 onPress={() => {
                   if (isLast) return;
@@ -194,18 +197,18 @@ export default function ProjectWorkspace() {
             }
             className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
           >
-            <Folder color="#8a8f98" size={18} />
+            <Folder color={c.mutedForeground} size={18} />
             <Text className="text-muted-foreground text-base ml-3 flex-1">..</Text>
           </Pressable>
         )}
 
         {isLoading && sorted.length === 0 ? (
           <View className="px-4 py-6 items-center">
-            <ActivityIndicator color="#5e6ad2" />
+            <ActivityIndicator color={c.primary} />
           </View>
         ) : sorted.length === 0 ? (
           <View className="px-4 py-10 items-center">
-            <Folder color="#3a3d44" size={36} />
+            <Folder color={c.mutedForeground} size={36} />
             <Text className="text-muted-foreground text-sm mt-3">
               Empty folder
             </Text>
@@ -219,9 +222,9 @@ export default function ProjectWorkspace() {
               className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
             >
               {entry.type === "directory" ? (
-                <Folder color="#5e6ad2" size={18} />
+                <Folder color={c.primary} size={18} />
               ) : (
-                <File color="#8a8f98" size={18} />
+                <File color={c.mutedForeground} size={18} />
               )}
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-base" numberOfLines={1}>
@@ -241,7 +244,7 @@ export default function ProjectWorkspace() {
                 disabled={del.isPending}
               >
                 <Trash2
-                  color="#8a8f98"
+                  color={c.mutedForeground}
                   size={16}
                   style={{ opacity: del.isPending ? 0.5 : 1 }}
                 />

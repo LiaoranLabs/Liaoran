@@ -757,7 +757,7 @@ function RowButton({
 function FolderIcon({ open }: { open: boolean }) {
   return (
     <svg
-      className="h-3.5 w-3.5 shrink-0 text-amber-500"
+      className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-500"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -20,6 +20,7 @@ import { Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
 import { ClarifyBell } from "@/components/clarify-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function Header() {
   const { data: session } = useSession();
@@ -43,10 +44,12 @@ export function Header() {
     >
       <div className="flex items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" onClick={toggleSidebar}>
-              <Menu className="h-5 w-5" />
-            </Button>
+          <TooltipTrigger
+            render={
+              <Button variant="ghost" size="icon" onClick={toggleSidebar} />
+            }
+          >
+            <Menu className="h-5 w-5" />
           </TooltipTrigger>
           <TooltipContent>{t("header.toggleSidebar")}</TooltipContent>
         </Tooltip>
@@ -57,18 +60,22 @@ export function Header() {
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <ClarifyBell />
-        <Button variant={location.pathname === "/settings" ? "secondary" : "ghost"} asChild>
-          <Link to="/settings">
-            <Settings className="h-4 w-4" />
-            <span>{t("header.settings")}</span>
-          </Link>
+        <ThemeToggle />
+        <Button
+          variant={location.pathname === "/settings" ? "secondary" : "ghost"}
+          render={<Link to="/settings" />}
+        >
+          <Settings className="h-4 w-4" />
+          <span>{t("header.settings")}</span>
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 px-2 text-xs font-medium">
-              <Languages className="h-4 w-4" />
-              <span>{localeLabels[locale]}</span>
-            </Button>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" className="gap-2 px-2 text-xs font-medium" />
+            }
+          >
+            <Languages className="h-4 w-4" />
+            <span>{localeLabels[locale]}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             <DropdownMenuLabel>{t("common.language")}</DropdownMenuLabel>
@@ -82,17 +89,17 @@ export function Header() {
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 px-2">
-              <Avatar className="h-6 w-6">
-                <AvatarFallback className="text-xs">
-                  {session?.user.name?.[0]?.toUpperCase() ?? <User className="h-3 w-3" />}
-                </AvatarFallback>
-              </Avatar>
-              <span className="hidden text-sm sm:inline-block">
-                {session?.user.name}
-              </span>
-            </Button>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" className="gap-2 px-2" />}
+          >
+            <Avatar className="h-6 w-6">
+              <AvatarFallback className="text-xs">
+                {session?.user.name?.[0]?.toUpperCase() ?? <User className="h-3 w-3" />}
+              </AvatarFallback>
+            </Avatar>
+            <span className="hidden text-sm sm:inline-block">
+              {session?.user.name}
+            </span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuLabel>

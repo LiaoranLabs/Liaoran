@@ -31,7 +31,7 @@ function DependencyChip({ taskId }: { taskId: string }) {
         {task?.title ?? taskId.slice(0, 8)}
       </span>
       {task?.status === "done" && (
-        <span className="text-xs text-emerald-400">✓</span>
+        <span className="text-xs text-emerald-700 dark:text-emerald-400">✓</span>
       )}
     </button>
   );

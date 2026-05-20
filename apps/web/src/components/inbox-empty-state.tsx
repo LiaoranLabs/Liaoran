@@ -1,6 +1,13 @@
 import { Inbox, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { useSeedSampleInbox } from "@/hooks/use-tasks";
 import {
   useMarkOnboardingComplete,
@@ -61,16 +68,18 @@ export function InboxEmptyState() {
         </div>
       )}
 
-      <div className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 text-center">
-        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Inbox className="h-5 w-5" />
-        </div>
-        <h2 className="mt-4 text-base font-semibold">{t("inbox.empty.title")}</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-          {t("inbox.empty.description")}
-        </p>
-        <p className="mt-3 text-xs text-muted-foreground">{t("inbox.empty.hint")}</p>
-      </div>
+      <Empty className="border border-border bg-card/30 py-10">
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="h-11 w-11 rounded-full bg-primary/10 text-primary">
+            <Inbox className="h-5 w-5" />
+          </EmptyMedia>
+          <EmptyTitle>{t("inbox.empty.title")}</EmptyTitle>
+          <EmptyDescription>{t("inbox.empty.description")}</EmptyDescription>
+          <EmptyDescription className="text-xs">
+            {t("inbox.empty.hint")}
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
 
       {showResetLink && (
         <div className="flex justify-center">

@@ -58,16 +58,16 @@ const PILL_LABEL_KEYS: Record<TaskPillVariant, TranslationKey> = {
 };
 
 const PILL_TONE: Record<TaskPillVariant, string> = {
-  inbox: "border-slate-500/30 bg-slate-500/10 text-slate-300",
-  next: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  scheduled: "border-sky-500/30 bg-sky-500/10 text-sky-300",
-  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
-  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
-  reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
+  inbox: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  next: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  scheduled: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  blocked: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
+  reference: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-700 dark:text-zinc-400",
 };
 
 const PILL_ICON: Record<TaskPillVariant, typeof Inbox> = {
@@ -98,6 +98,9 @@ function toDateValue(value: Task["dueDate"]): Date | null {
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+const CHIP_BUTTON_CLASS =
+  "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40";
 
 export function TaskStateRow({
   task,
@@ -273,14 +276,16 @@ export function TaskStateRow({
       </span>
       <span className="text-xs text-muted-foreground">→</span>
       <Popover open={projectOpen} onOpenChange={setProjectOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <Folder className="h-3.5 w-3.5" />
-            {currentProject ? currentProject.name : t("task.detail.noProject")}
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={CHIP_BUTTON_CLASS}
+            />
+          }
+        >
+          <Folder className="h-3.5 w-3.5" />
+          {currentProject ? currentProject.name : t("task.detail.noProject")}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-2">
           <Input
@@ -312,14 +317,16 @@ export function TaskStateRow({
         </PopoverContent>
       </Popover>
       <Popover open={scheduleOpen} onOpenChange={setScheduleOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <Clock className="h-3.5 w-3.5" />
-            {t("task.detail.scheduleFor")}…
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={CHIP_BUTTON_CLASS}
+            />
+          }
+        >
+          <Clock className="h-3.5 w-3.5" />
+          {t("task.detail.scheduleFor")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
           <label className="mb-2 block text-xs text-muted-foreground">
@@ -346,14 +353,16 @@ export function TaskStateRow({
         </PopoverContent>
       </Popover>
       <Popover open={somedayOpen} onOpenChange={setSomedayOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <Moon className="h-3.5 w-3.5" />
-            {t("task.detail.state.someday")}…
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={CHIP_BUTTON_CLASS}
+            />
+          }
+        >
+          <Moon className="h-3.5 w-3.5" />
+          {t("task.detail.state.someday")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
           <label className="mb-2 block text-xs text-muted-foreground">
@@ -380,14 +389,16 @@ export function TaskStateRow({
         </PopoverContent>
       </Popover>
       <Popover open={waitingOpen} onOpenChange={setWaitingOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <Pause className="h-3.5 w-3.5" />
-            {t("task.detail.state.waiting")}…
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className={CHIP_BUTTON_CLASS}
+            />
+          }
+        >
+          <Pause className="h-3.5 w-3.5" />
+          {t("task.detail.state.waiting")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-3">
           <label className="mb-1 block text-xs text-muted-foreground">
@@ -422,8 +433,8 @@ export function TaskStateRow({
         onClick={handleDoneToggle}
         className={
           isDone
-            ? "inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-            : "inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20"
+            ? CHIP_BUTTON_CLASS
+            : "inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
         }
       >
         {isDone ? (
@@ -439,14 +450,16 @@ export function TaskStateRow({
         )}
       </button>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t("task.detail.moreActions")}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={t("task.detail.moreActions")}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
+            />
+          }
+        >
+          <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuItem onClick={handleMoveToInbox}>
@@ -473,14 +486,16 @@ export function TaskStateRow({
       </DropdownMenu>
       <div className="ml-auto">
       <Popover open={assigneeOpen} onOpenChange={setAssigneeOpen}>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
-          >
-            <User className="h-3.5 w-3.5" />
-            {assignee ? assignee.name : t("task.detail.none")}
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
+            />
+          }
+        >
+          <User className="h-3.5 w-3.5" />
+          {assignee ? assignee.name : t("task.detail.none")}
         </PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-2">
           <Input
@@ -538,7 +553,7 @@ export function BlockerBanner({
   if (task.status !== "blocked") return null;
 
   return (
-    <div className="mx-6 mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+    <div className="mx-6 mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
       <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide">
         {t("task.status.blocked")}
       </div>
@@ -555,7 +570,7 @@ export function BlockerBanner({
           }
         }}
         placeholder={t("task.detail.blockerReasonPlaceholder")}
-        className="h-7 border-red-500/30 bg-transparent text-xs text-red-200"
+        className="h-7 border-red-500/30 bg-transparent text-xs text-red-800 dark:text-red-200"
       />
     </div>
   );

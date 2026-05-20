@@ -31,6 +31,8 @@ import {
 } from "../../src/components/task-agent-section";
 import { TaskAttachmentsSection } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
+import { useThemeColors, useTheme } from "../../src/styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../../src/styles/themes/colors";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -56,6 +58,9 @@ function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>)
 }
 
 export default function TaskDetail() {
+  const theme = useTheme();
+
+  const c = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const { data: matches } = useLiveQuery((q) =>
@@ -134,10 +139,10 @@ export default function TaskDetail() {
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
-            <X color="#8a8f98" size={22} />
+            <X color={c.mutedForeground} size={22} />
           </Pressable>
           <Pressable onPress={handleDelete} hitSlop={8}>
-            <Trash2 color="#ef4444" size={20} />
+            <Trash2 color={theme.colors.destructive} size={20} />
           </Pressable>
         </View>
 
@@ -153,7 +158,7 @@ export default function TaskDetail() {
                 setTitleDraft(null);
               }}
               placeholder="Task title"
-              placeholderTextColor="#8a8f98"
+              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-xl font-semibold"
               multiline
             />
@@ -266,7 +271,7 @@ export default function TaskDetail() {
                 setNotesDraft(null);
               }}
               placeholder="Anything else?"
-              placeholderTextColor="#8a8f98"
+              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-base"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}
@@ -325,7 +330,7 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
           if (draft !== (value ?? "")) onChange(draft.trim());
         }}
         placeholder="What's blocking this task?"
-        placeholderTextColor="#fca5a5"
+        placeholderTextColor={STATUS_COLORS.danger.fg}
         className="text-red-200 text-sm"
         style={{
           fontSize: 14,

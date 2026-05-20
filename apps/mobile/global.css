@@ -1,3 +1,8 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Themes live in src/styles/themes/colors.ts and are injected via
+   vars() on the root view in app/_layout.tsx. React Native has no
+   document cascade, so :root { --x: y } in CSS would never reach
+   utility classes — every theme variable must come through vars(). */

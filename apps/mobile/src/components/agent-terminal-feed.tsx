@@ -13,6 +13,7 @@ import {
 import { ChevronDown, ChevronRight, XCircle } from "lucide-react-native";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
 
 function Timestamp({ ts }: { ts: string }) {
   return (
@@ -67,6 +68,7 @@ function AgentBubbleRow({
 }
 
 function LogRow({ entry }: { entry: AgentStepLog }) {
+  const theme = useTheme();
   const ts = formatStepTimestamp(entry.timestamp);
   if (entry.type === "text") {
     return (
@@ -86,7 +88,7 @@ function LogRow({ entry }: { entry: AgentStepLog }) {
   if (entry.type === "error") {
     return (
       <View className="mt-2 ml-3 pl-2 flex-row items-start gap-2">
-        <XCircle color="#f87171" size={14} style={{ marginTop: 2 }} />
+        <XCircle color={theme.status.danger.fg} size={14} style={{ marginTop: 2 }} />
         <Text className="text-red-400 text-sm flex-1" selectable>
           {entry.text ?? ""}
         </Text>
@@ -189,6 +191,8 @@ function ToolCallRow({
   result?: AgentStepLog;
   defaultExpanded: boolean;
 }) {
+
+  const c = useThemeColors();
   const resultText = result?.result ?? "";
   const hasResultOutput =
     Boolean(resultText) && resultText !== "(no output)";
@@ -222,9 +226,9 @@ function ToolCallRow({
         </Text>
         {hasResultOutput &&
           (expanded ? (
-            <ChevronDown color="#8a8f98" size={14} style={{ marginTop: 2 }} />
+            <ChevronDown color={c.mutedForeground} size={14} style={{ marginTop: 2 }} />
           ) : (
-            <ChevronRight color="#8a8f98" size={14} style={{ marginTop: 2 }} />
+            <ChevronRight color={c.mutedForeground} size={14} style={{ marginTop: 2 }} />
           ))}
       </Pressable>
       {expanded && hasResultOutput && (

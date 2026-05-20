@@ -57,19 +57,21 @@ export function MultiCheckFilter<T extends string>(props: {
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={cn(
-            "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
-            selected.length > 0 && "border-primary/40 bg-primary/10 text-foreground",
-          )}
-        >
-          <span className="truncate">{summary}</span>
-          <ChevronDown className="h-3 w-3 text-muted-foreground" />
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={cn(
+              "h-8 max-w-56 justify-between gap-2 px-2.5 text-xs",
+              selected.length > 0 && "border-primary/40 bg-primary/10 text-foreground",
+            )}
+          />
+        }
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown className="h-3 w-3 text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-2">
         <div className="mb-1 flex items-center justify-between gap-2 px-1">
@@ -112,8 +114,7 @@ export function MultiCheckFilter<T extends string>(props: {
               >
                 <Checkbox
                   checked={checked}
-                  onChange={() => onToggle(option.value)}
-                  size="sm"
+                  onCheckedChange={() => onToggle(option.value)}
                   aria-label={option.label}
                 />
                 <span

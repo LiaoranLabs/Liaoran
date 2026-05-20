@@ -48,14 +48,14 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
 // surface. Tones lean muted — the chip is metadata, not the primary content.
 const STATUS_TONE: Record<TaskStatus, string> = {
   inbox: "border-muted-foreground/30 bg-muted/40 text-muted-foreground",
-  next: "border-blue-500/30 bg-blue-500/10 text-blue-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-  blocked: "border-red-500/30 bg-red-500/10 text-red-300",
-  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-300",
-  reference: "border-slate-500/30 bg-slate-500/10 text-slate-300",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-400",
+  next: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
+  blocked: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
+  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
+  reference: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
+  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-700 dark:text-zinc-400",
 };
 
 const PRIORITY_DISPLAY: Record<
@@ -64,12 +64,12 @@ const PRIORITY_DISPLAY: Record<
 > = {
   urgent: {
     Icon: ChevronsUp,
-    tone: "text-red-400",
+    tone: "text-red-700 dark:text-red-400",
     labelKey: "task.priority.urgent",
   },
   high: {
     Icon: ChevronUp,
-    tone: "text-amber-400",
+    tone: "text-amber-700 dark:text-amber-400",
     labelKey: "task.priority.high",
   },
   medium: {
@@ -79,7 +79,7 @@ const PRIORITY_DISPLAY: Record<
   },
   low: {
     Icon: ChevronDown,
-    tone: "text-slate-400",
+    tone: "text-slate-700 dark:text-slate-400",
     labelKey: "task.priority.low",
   },
 };
@@ -88,13 +88,13 @@ const ENERGY_DISPLAY: Record<
   NonNullable<Task["energyLevel"]>,
   { Icon: typeof Zap; tone: string; labelKey: TranslationKey }
 > = {
-  high: { Icon: Zap, tone: "text-amber-400", labelKey: "task.energy.high" },
+  high: { Icon: Zap, tone: "text-amber-700 dark:text-amber-400", labelKey: "task.energy.high" },
   medium: {
     Icon: BatteryMedium,
     tone: "text-muted-foreground",
     labelKey: "task.energy.medium",
   },
-  low: { Icon: Battery, tone: "text-slate-400", labelKey: "task.energy.low" },
+  low: { Icon: Battery, tone: "text-slate-700 dark:text-slate-400", labelKey: "task.energy.low" },
 };
 
 function parseJsonArray(value: unknown): string[] {
@@ -383,13 +383,13 @@ export function TaskItem({
             className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
             data-testid="liaoran-diff-pills"
           >
-            <span className="text-emerald-400">
+            <span className="text-emerald-700 dark:text-emerald-400">
               {t("task.liaoran.diff.label")}
             </span>
             {proposedFields.map((field) => (
               <span
                 key={field}
-                className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300"
+                className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300"
               >
                 {liaoranFieldLabel(field)}
               </span>
@@ -409,7 +409,7 @@ export function TaskItem({
         </span>
       )}
       {recurrence && recurrenceLabelKey && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
           <RotateCw className="h-3 w-3" />
           {t(recurrenceLabelKey)}
         </span>
@@ -431,7 +431,7 @@ export function TaskItem({
             stop(e);
             openAgentTerminal(activeAgentTaskId);
           }}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300 transition-colors hover:border-amber-500/50 hover:bg-amber-500/15"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300 transition-colors hover:border-amber-500/50 hover:bg-amber-500/15"
           title={t("task.list.agentRunning")}
           aria-label={t("task.list.agentRunning")}
         >

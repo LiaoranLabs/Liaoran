@@ -1,4 +1,13 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Themes — see styles/themes/README. Add a new theme by creating
+   themes/<name>.css with a class selector and the same variable
+   names, then `@import` it below. */
+@import "./themes/light.css";
+@import "./themes/dark.css";
+@import "./themes/tokens.css";
 
 @font-face {
   font-family: "Inter Variable";
@@ -17,38 +26,18 @@
 }
 
 @theme {
-  --color-background: #0f1011;
-  --color-foreground: #f7f8f8;
-
-  --color-card: #191a1b;
-  --color-card-foreground: #f7f8f8;
-
-  --color-popover: #191a1b;
-  --color-popover-foreground: #f7f8f8;
-
-  --color-primary: #5e6ad2;
-  --color-primary-foreground: #ffffff;
-
-  --color-secondary: #28282c;
-  --color-secondary-foreground: #d0d6e0;
-
-  --color-muted: #28282c;
-  --color-muted-foreground: #8a8f98;
-
-  --color-accent: #28282c;
-  --color-accent-foreground: #d0d6e0;
-
-  --color-destructive: #ef4444;
-  --color-destructive-foreground: #ffffff;
-
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-input: rgba(255, 255, 255, 0.08);
-  --color-ring: #7170ff;
-
   --radius: 0.375rem;
-
   --font-sans: "Inter Variable", "Inter", "SF Pro Display", -apple-system, system-ui, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
   --font-mono: "Berkeley Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
 }
 
 html,
@@ -58,21 +47,11 @@ body,
   overflow: hidden;
 }
 
-/* Tell the browser to render native form controls (date pickers, time
-   inputs, scrollbars, etc.) in their dark variant. Without this the
-   browser uses its light defaults — which paints date-input text black
-   on our dark background and pops a white calendar widget on click. */
-:root {
-  color-scheme: dark;
-}
-
 body {
   font-family: var(--font-sans);
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color: var(--color-foreground);
-  background-color: var(--color-background);
 }
 
 :focus-visible {

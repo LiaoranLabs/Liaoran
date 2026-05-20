@@ -7,6 +7,8 @@ import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
+import { ThemeToggle } from "../../src/components/theme-toggle";
+import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 
 interface Me {
   id: string;
@@ -23,9 +25,11 @@ function Row({
   label: string;
   value: string;
 }) {
+
+  const c = useThemeColors();
   return (
     <View className="flex-row items-center px-4 py-3 border-b border-border">
-      <Icon color="#8a8f98" size={18} />
+      <Icon color={c.mutedForeground} size={18} />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
       <Text className="text-foreground text-base flex-1" numberOfLines={1}>
         {value}
@@ -46,6 +50,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export default function Settings() {
+
+  const c = useThemeColors();
   const qc = useQueryClient();
   const me = useQuery({
     queryKey: ["me"],
@@ -85,29 +91,33 @@ export default function Settings() {
         <Row icon={Mail} label="Email" value={me.data?.email ?? "—"} />
       </Section>
 
+      <Section title="Appearance">
+        <ThemeToggle />
+      </Section>
+
       <Section title="App">
         <Row icon={Server} label="Cloud" value={CLOUD_URL} />
         <Pressable
           onPress={() => router.push("/manage-projects")}
           className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
         >
-          <Folder color="#8a8f98" size={18} />
+          <Folder color={c.mutedForeground} size={18} />
           <Text className="text-muted-foreground text-sm ml-3 w-20">
             Projects
           </Text>
           <Text className="text-foreground text-base flex-1">Manage</Text>
-          <ChevronRight color="#8a8f98" size={18} />
+          <ChevronRight color={c.mutedForeground} size={18} />
         </Pressable>
         <Pressable
           onPress={() => router.push("/manage-agents")}
           className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
         >
-          <Bot color="#8a8f98" size={18} />
+          <Bot color={c.mutedForeground} size={18} />
           <Text className="text-muted-foreground text-sm ml-3 w-20">
             Agents
           </Text>
           <Text className="text-foreground text-base flex-1">Manage</Text>
-          <ChevronRight color="#8a8f98" size={18} />
+          <ChevronRight color={c.mutedForeground} size={18} />
         </Pressable>
       </Section>
 

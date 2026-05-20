@@ -114,7 +114,7 @@ export function KanbanCard({
           {contexts.map((c) => (
             <span
               key={c}
-              className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-400"
+              className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-700 dark:text-blue-400"
             >
               {c}
             </span>
@@ -128,7 +128,7 @@ export function KanbanCard({
             </span>
           )}
           {recurrence && (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-400">
+            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
               <RotateCw className="h-3 w-3" />
               {recurrence.rule}
             </span>
@@ -148,8 +148,8 @@ export function KanbanCard({
             <span
               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
                 activeRun.status === "running"
-                  ? "bg-amber-500/10 text-amber-400"
-                  : "bg-blue-500/10 text-blue-300"
+                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300"
               }`}
             >
               {activeRun.status === "running" ? (

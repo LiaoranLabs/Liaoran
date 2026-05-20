@@ -5,6 +5,7 @@ import {
   summarizeFilters,
   type TaskFilters,
 } from "../lib/task-filters";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface FilterableListHeaderProps {
   title: string;
@@ -24,6 +25,7 @@ export function FilterableListHeader({
   onOpenFilter,
   projects,
 }: FilterableListHeaderProps) {
+  const c = useThemeColors();
   const filtered = !isDefaultFilters(filters);
   const summary = summarizeFilters(filters, projects);
   return (
@@ -39,7 +41,7 @@ export function FilterableListHeader({
           className="flex-row items-center gap-1.5 px-2 py-1 rounded-md active:bg-muted/20"
         >
           <SlidersHorizontal
-            color={filtered ? "#5e6ad2" : "#8a8f98"}
+            color={filtered ? c.primary : c.mutedForeground}
             size={18}
           />
           <Text

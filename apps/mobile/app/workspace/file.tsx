@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
+import { useThemeColors, useTheme } from "../../src/styles/themes/use-theme-colors";
 import {
   useDeleteWorkspaceFile,
   useWorkspaceFile,
@@ -115,6 +116,9 @@ function basename(path: string): string {
 }
 
 export default function WorkspaceFileView() {
+  const theme = useTheme();
+
+  const c = useThemeColors();
   const params = useLocalSearchParams<{ path: string }>();
   const { path } = params;
 
@@ -211,7 +215,7 @@ export default function WorkspaceFileView() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <ArrowLeft color="#8a8f98" size={22} />
+          <ArrowLeft color={c.mutedForeground} size={22} />
         </Pressable>
         <Text
           className="text-foreground text-base font-semibold flex-1 mx-3"
@@ -225,7 +229,7 @@ export default function WorkspaceFileView() {
           disabled={del.isPending}
         >
           <Trash2
-            color="#ef4444"
+            color={theme.colors.destructive}
             size={20}
             style={{ opacity: del.isPending ? 0.5 : 1 }}
           />
@@ -251,7 +255,7 @@ export default function WorkspaceFileView() {
               className={`flex-row items-center gap-1 px-2 py-1 ${htmlMode === "preview" ? "bg-muted/40" : ""}`}
               hitSlop={4}
             >
-              <Eye color={htmlMode === "preview" ? "#fafafa" : "#8a8f98"} size={12} />
+              <Eye color={htmlMode === "preview" ? c.foreground : c.mutedForeground} size={12} />
               <Text
                 className={`text-[11px] ${htmlMode === "preview" ? "text-foreground" : "text-muted-foreground"}`}
               >
@@ -263,7 +267,7 @@ export default function WorkspaceFileView() {
               className={`flex-row items-center gap-1 px-2 py-1 border-l border-border ${htmlMode === "source" ? "bg-muted/40" : ""}`}
               hitSlop={4}
             >
-              <Code2 color={htmlMode === "source" ? "#fafafa" : "#8a8f98"} size={12} />
+              <Code2 color={htmlMode === "source" ? c.foreground : c.mutedForeground} size={12} />
               <Text
                 className={`text-[11px] ${htmlMode === "source" ? "text-foreground" : "text-muted-foreground"}`}
               >
@@ -277,7 +281,7 @@ export default function WorkspaceFileView() {
       {kind === "image" ? (
         authHeaders == null ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#5e6ad2" />
+            <ActivityIndicator color={c.primary} />
           </View>
         ) : (
           <View
@@ -295,7 +299,7 @@ export default function WorkspaceFileView() {
       ) : kind === "pdf" ? (
         authHeaders == null ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#5e6ad2" />
+            <ActivityIndicator color={c.primary} />
           </View>
         ) : (
           <WebView
@@ -306,7 +310,7 @@ export default function WorkspaceFileView() {
         )
       ) : isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color="#5e6ad2" />
+          <ActivityIndicator color={c.primary} />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -337,7 +341,7 @@ export default function WorkspaceFileView() {
         />
       ) : kind === "unsupported" ? (
         <View className="flex-1 items-center justify-center px-6">
-          <File color="#3a3d44" size={36} />
+          <File color={c.mutedForeground} size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Preview not supported
           </Text>
@@ -352,9 +356,9 @@ export default function WorkspaceFileView() {
             style={{ opacity: downloading || bearer == null ? 0.5 : 1 }}
           >
             {downloading ? (
-              <ActivityIndicator color="#8a8f98" size="small" />
+              <ActivityIndicator color={c.mutedForeground} size="small" />
             ) : (
-              <Share2 color="#8a8f98" size={16} />
+              <Share2 color={c.mutedForeground} size={16} />
             )}
             <Text className="text-foreground text-sm font-medium">
               {downloading ? "Preparing…" : "Open with…"}
@@ -363,7 +367,7 @@ export default function WorkspaceFileView() {
         </View>
       ) : data?.content == null ? (
         <View className="flex-1 items-center justify-center px-6">
-          <File color="#3a3d44" size={36} />
+          <File color={c.mutedForeground} size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Couldn't load text
           </Text>

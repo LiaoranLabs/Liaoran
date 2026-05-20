@@ -11,6 +11,8 @@ import {
 } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { STATUS_COLORS } from "../styles/themes/colors";
 import {
   useAgentTasks,
   useAgents,
@@ -48,11 +50,11 @@ interface StatusBadge {
 }
 
 const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
-  pending: { Icon: Loader2, color: "#8a8f98", label: "Queued" },
-  running: { Icon: Loader2, color: "#fbbf24", label: "Running" },
-  discussion: { Icon: MessageCircle, color: "#38bdf8", label: "In discussion" },
-  completed: { Icon: CheckCircle2, color: "#34d399", label: "Done" },
-  failed: { Icon: XCircle, color: "#f87171", label: "Failed" },
+  pending: { Icon: Loader2, color: STATUS_COLORS.neutral.fg, label: "Queued" },
+  running: { Icon: Loader2, color: STATUS_COLORS.warning.fg, label: "Running" },
+  discussion: { Icon: MessageCircle, color: STATUS_COLORS.info.fg, label: "In discussion" },
+  completed: { Icon: CheckCircle2, color: STATUS_COLORS.success.fg, label: "Done" },
+  failed: { Icon: XCircle, color: STATUS_COLORS.danger.fg, label: "Failed" },
 };
 
 /**
@@ -62,6 +64,7 @@ const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
  * since mobile doesn't auto-dispatch on comment submit yet.
  */
 export function AgentActivityBanner({ task }: { task: Task }) {
+  const c = useThemeColors();
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
   const run = useRunAgent();
@@ -90,11 +93,11 @@ export function AgentActivityBanner({ task }: { task: Task }) {
         className="flex-row items-center mx-4 mt-3 rounded-md border px-3 py-2 active:opacity-80"
         style={{
           borderColor: isDiscussion
-            ? "rgba(56,189,248,0.3)"
-            : "rgba(251,191,36,0.3)",
+            ? STATUS_COLORS.info.border
+            : STATUS_COLORS.warning.border,
           backgroundColor: isDiscussion
-            ? "rgba(56,189,248,0.1)"
-            : "rgba(251,191,36,0.1)",
+            ? STATUS_COLORS.info.bg
+            : STATUS_COLORS.warning.bg,
         }}
       >
         {isDiscussion ? (
@@ -126,7 +129,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           className="flex-row items-center rounded-full border border-border bg-background px-2 py-1 active:opacity-70"
           style={{ opacity: stop.isPending ? 0.5 : 1 }}
         >
-          <Square color="#8a8f98" size={12} />
+          <Square color={c.mutedForeground} size={12} />
           <Text className="text-muted-foreground text-xs ml-1">Stop</Text>
         </Pressable>
       </Pressable>
@@ -146,9 +149,9 @@ export function AgentActivityBanner({ task }: { task: Task }) {
         style={{ opacity: agentBound && !run.isPending ? 1 : 0.5 }}
       >
         {run.isPending ? (
-          <ActivityIndicator color="#5e6ad2" size="small" />
+          <ActivityIndicator color={c.primary} size="small" />
         ) : (
-          <Play color="#5e6ad2" size={14} />
+          <Play color={c.primary} size={14} />
         )}
         <Text className="text-primary text-sm font-medium ml-2">
           Run @{assignee.name}

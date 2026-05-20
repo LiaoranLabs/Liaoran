@@ -2,6 +2,7 @@ import { Check, Server, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useProviders, type ProviderInfo } from "../lib/use-providers";
 import { BottomSheet } from "./bottom-sheet";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface ProviderPickerSheetProps {
   open: boolean;
@@ -16,13 +17,15 @@ export function ProviderPickerSheet({
   onSelect,
   onClose,
 }: ProviderPickerSheetProps) {
+
+  const c = useThemeColors();
   const { data: providers = [] } = useProviders();
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.75}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Provider</Text>
         <View className="w-6" />
@@ -42,7 +45,7 @@ export function ProviderPickerSheet({
               }}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
-              <Server color={item.configured ? "#5e6ad2" : "#8a8f98"} size={18} />
+              <Server color={item.configured ? c.primary : c.mutedForeground} size={18} />
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-base" numberOfLines={1}>
                   {item.label}
@@ -53,7 +56,7 @@ export function ProviderPickerSheet({
                   </Text>
                 )}
               </View>
-              {isSelected && <Check color="#5e6ad2" size={18} />}
+              {isSelected && <Check color={c.primary} size={18} />}
             </Pressable>
           );
         }}

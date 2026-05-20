@@ -31,8 +31,8 @@ export default function SettingsPage() {
       <AgentsCard />
 
       <div className="flex justify-end">
-        <Button variant="outline" asChild>
-          <Link to="/projects">{t("settings.backToProjects")}</Link>
+        <Button variant="outline" render={<Link to="/projects" />}>
+          {t("settings.backToProjects")}
         </Button>
       </div>
     </div>

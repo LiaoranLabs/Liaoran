@@ -2,20 +2,46 @@
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   presets: [require("nativewind/preset")],
+  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        background: "#0f1011",
-        foreground: "#f7f8f8",
-        card: "#191a1b",
-        popover: "#191a1b",
-        primary: { DEFAULT: "#5e6ad2", foreground: "#ffffff" },
-        secondary: { DEFAULT: "#28282c", foreground: "#d0d6e0" },
-        accent: { DEFAULT: "#28282c", foreground: "#d0d6e0" },
-        muted: { DEFAULT: "#28282c", foreground: "#8a8f98" },
-        destructive: "#ef4444",
-        border: "rgba(255,255,255,0.08)",
-        ring: "#7170ff",
+        // All colors read from CSS variables defined in src/styles/themes/*.css.
+        // Adding a new theme = drop in another .css with the same variable names.
+        background: "var(--background)",
+        foreground: "var(--foreground)",
+        card: {
+          DEFAULT: "var(--card)",
+          foreground: "var(--card-foreground)",
+        },
+        popover: {
+          DEFAULT: "var(--popover)",
+          foreground: "var(--popover-foreground)",
+        },
+        primary: {
+          DEFAULT: "var(--primary)",
+          foreground: "var(--primary-foreground)",
+        },
+        secondary: {
+          DEFAULT: "var(--secondary)",
+          foreground: "var(--secondary-foreground)",
+        },
+        accent: {
+          DEFAULT: "var(--accent)",
+          foreground: "var(--accent-foreground)",
+        },
+        muted: {
+          DEFAULT: "var(--muted)",
+          foreground: "var(--muted-foreground)",
+        },
+        destructive: {
+          DEFAULT: "var(--destructive)",
+          foreground: "var(--destructive-foreground)",
+        },
+        border: "var(--border)",
+        input: "var(--input)",
+        ring: "var(--ring)",
+        // Static palette — not themeable, used for status colors.
         emerald: { 400: "#34d399", 500: "#10b981" },
       },
       borderRadius: {

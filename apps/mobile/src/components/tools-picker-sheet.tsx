@@ -7,6 +7,7 @@ import {
   type ToolInfo,
 } from "./../lib/use-agents";
 import { BottomSheet } from "./bottom-sheet";
+import { useThemeColors } from "../styles/themes/use-theme-colors";
 
 interface ToolsPickerSheetProps {
   open: boolean;
@@ -40,6 +41,8 @@ export function ToolsPickerSheet({
   onCommit,
   onClose,
 }: ToolsPickerSheetProps) {
+
+  const c = useThemeColors();
   const { data: tools = [] } = useAvailableTools();
 
   const [draft, setDraft] = useState<Set<string>>(new Set(selectedTools));
@@ -77,7 +80,7 @@ export function ToolsPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.85}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color="#8a8f98" size={22} />
+          <X color={c.mutedForeground} size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Tools</Text>
         <Pressable
@@ -100,7 +103,7 @@ export function ToolsPickerSheet({
             const Icon = CATEGORY_ICON[item.category];
             return (
               <View className="flex-row items-center px-4 py-2 bg-muted/10">
-                <Icon color="#8a8f98" size={14} />
+                <Icon color={c.mutedForeground} size={14} />
                 <Text className="text-muted-foreground text-xs uppercase tracking-wide ml-2">
                   {CATEGORY_LABEL[item.category]}
                 </Text>
@@ -117,12 +120,12 @@ export function ToolsPickerSheet({
                 {isSelected ? (
                   <View
                     className="w-5 h-5 rounded items-center justify-center"
-                    style={{ backgroundColor: "#5e6ad2" }}
+                    style={{ backgroundColor: c.primary }}
                   >
                     <Check color="#ffffff" size={14} strokeWidth={3} />
                   </View>
                 ) : (
-                  <Square color="#8a8f98" size={20} />
+                  <Square color={c.mutedForeground} size={20} />
                 )}
                 <View className="flex-1 ml-3 min-w-0">
                   <View className="flex-row items-center gap-2">
@@ -134,7 +137,7 @@ export function ToolsPickerSheet({
                     </Text>
                     {item.tool.isReadOnly && (
                       <View className="flex-row items-center gap-0.5 rounded bg-muted/30 px-1.5 py-0.5">
-                        <Eye color="#8a8f98" size={10} />
+                        <Eye color={c.mutedForeground} size={10} />
                         <Text className="text-[10px] text-muted-foreground">
                           read-only
                         </Text>
