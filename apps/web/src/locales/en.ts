@@ -161,7 +161,7 @@ export const en: TranslationDictionary = {
     "Liaoran is already wired up with the deploy's AI provider — no setup. Hit Clarify on the inbox and Liaoran proposes a status, project, context, and due date for each item. You stay in control: accept, edit, or reject in the To-review queue.",
 
   "onboarding.flow.kicker": "The GTD loop",
-  "onboarding.flow.title": "Five steps that turn captures into action",
+  "onboarding.flow.title": "Four steps that turn captures into action",
   "onboarding.flow.description":
     "Click any step to jump straight there. The order isn't strict — Capture is always first, but the rest run in a continuous loop as work comes in.",
   "onboarding.loop.capture.title": "1. Capture",

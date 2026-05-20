@@ -4,8 +4,8 @@
  * Cloud rebuild port of apps/server/src/services/user.ts. The big
  * structural change vs apps/server: the per-user D1 has NO users
  * table. User identity lives in the control DB, and per-user GTD
- * preferences (onboarding completion, last-reviewed-at, etc.) live
- * in a thin K/V table in the per-user DB (`user_preferences`).
+ * preferences (onboarding completion, dev resets, etc.) live in a
+ * thin K/V table in the per-user DB (`user_preferences`).
  *
  * Callers therefore split:
  *   - getCurrentUser(controlDb, userId) — still hits the control DB

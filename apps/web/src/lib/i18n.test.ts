@@ -24,9 +24,9 @@ describe("i18n", () => {
 
   it("translates the GTD-first inbox onboarding copy", () => {
     expect(translate("en", "onboarding.flow.title")).toBe(
-      "Five steps that turn captures into action",
+      "Four steps that turn captures into action",
     );
     expect(translate("en", "inbox.liaoran.cta")).toBe("Clarify inbox");
-    expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("5. 执行");
+    expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("4. 执行");
   });
 });

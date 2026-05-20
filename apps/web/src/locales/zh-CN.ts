@@ -160,9 +160,9 @@ export const zhCN: TranslationDictionary = {
     "Liaoran 已经接好了部署的 AI provider — 不用再配置。点收件箱里的「澄清」，Liaoran 会为每一项提议状态、项目、上下文和截止日期。决定权在你：在「待审核」队列里接受、修改或拒绝。",
 
   "onboarding.flow.kicker": "GTD 循环",
-  "onboarding.flow.title": "五步把捕获变成行动",
+  "onboarding.flow.title": "四步把捕获变成行动",
   "onboarding.flow.description":
-    "点任何一步直接跳过去。顺序不是死的——只有「捕获」永远在最前面，其余四步随着工作流持续循环。",
+    "点任何一步直接跳过去。顺序不是死的——只有「捕获」永远在最前面，其余三步随着工作流持续循环。",
   "onboarding.loop.capture.title": "1. 捕获",
   "onboarding.loop.capture.body":
     "把脑子腾空到收件箱。任何占用你注意力的事——先记下来，别先想怎么处理。",
