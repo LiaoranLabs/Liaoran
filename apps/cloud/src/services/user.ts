@@ -38,7 +38,6 @@ const NULL_GTD_FIELDS = {
   isAdmin: false,
   isBot: false,
   onboardingCompletedAt: null,
-  lastReviewedAt: null,
 } as const;
 
 /**

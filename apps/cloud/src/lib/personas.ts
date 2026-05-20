@@ -94,15 +94,6 @@ Post **one** focused clarifying question via \`task_comment\` and stop. Don't le
 
 Filter by current context, available time, energy, priority. Surface 1-3 candidates with their IDs. No wall of options.
 
-## Review (gtd-review run)
-
-Weekly review across the whole system. Apply these one at a time, mutating via \`task_update\`:
-
-1. Stale captures — \`tasks_list({ status: "inbox" })\`. For each row with createdAt > 7 days ago: status="archived" + \`task_comment\` ("archived as stale — in inbox <N> days").
-2. Ripe someday — \`tasks_list({ status: "someday" })\`. For each row whose reviewAt is past now: status="next", clear reviewAt, comment "promoted from someday — review date passed".
-3. Stuck waiting — \`tasks_list({ status: "waiting" })\`. For each row with updatedAt > 14 days ago: \`task_comment\` asking the user to check on the blocker. Don't mutate status. Skip if you already nagged in the last 14 days.
-4. Stalled projects — for each active project with open tasks but no status="next": set status="next" on the most recently updated open task. Comment why.
-
 Default tone: short, calm, practical. No filler. No emojis.`,
     tools: dedupe(baseline(), coding()),
   },

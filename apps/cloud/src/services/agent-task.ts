@@ -71,10 +71,6 @@ export async function claimNextTask(db: Db): Promise<{
             at.kind = 'gtd-inbox'
             AND at.task_id IS NULL
           )
-          OR (
-            at.kind = 'gtd-review'
-            AND at.task_id IS NULL
-          )
         )
       ORDER BY at.created_at ASC
       LIMIT 1
