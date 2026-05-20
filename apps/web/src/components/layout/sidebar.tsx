@@ -13,7 +13,6 @@ import {
   Map,
   MessageSquare,
   Plus,
-  Repeat,
   Search,
   Settings,
 } from "lucide-react";
@@ -42,7 +41,6 @@ import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
-import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
 import { isStalledProject } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
@@ -389,20 +387,11 @@ export function Sidebar() {
 
   const { data: toReviewCount = 0 } = useClarifyReviewCount();
 
-  const { data: currentUser } = useCurrentUser();
-  const reviewIsOverdue = (() => {
-    if (!currentUser?.lastReviewedAt) return false;
-    // First-run never shows the dot — first-run is a CTA, not a nudge.
-    const last = new Date(currentUser.lastReviewedAt).getTime();
-    return Date.now() - last > 7 * 24 * 60 * 60 * 1000;
-  })();
-
   const gtdItems: NavItem[] = [
     { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
     { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
     { to: "/calendar", label: t("sidebar.calendar"), icon: Calendar },
     { to: "/filters", label: t("sidebar.filters"), icon: Filter },
-    { to: "/review", label: t("sidebar.review"), icon: Repeat },
     { to: "/workspace", label: t("sidebar.workspace"), icon: FolderTree },
   ];
 
@@ -491,12 +480,6 @@ export function Sidebar() {
                     >
                       {toReviewCount}
                     </span>
-                  )}
-                  {item.to === "/review" && reviewIsOverdue && (
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"
-                    />
                   )}
                   {item.to === "/inbox" && (
                     <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">

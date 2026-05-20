@@ -28,7 +28,6 @@ const InboxPage = lazy(() => import("./pages/inbox"));
 const OnboardingPage = lazy(() => import("./pages/onboarding"));
 const TodayPage = lazy(() => import("./pages/today"));
 const CalendarPage = lazy(() => import("./pages/calendar"));
-const ReviewPage = lazy(() => import("./pages/review"));
 const FiltersPage = lazy(() => import("./pages/filters"));
 const FilterDetailPage = lazy(() => import("./pages/filter-detail"));
 const LabelDetailPage = lazy(() => import("./pages/label-detail"));
@@ -63,7 +62,6 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/inbox" element={<InboxPage />} />
                   <Route path="/today" element={<TodayPage />} />
                   <Route path="/calendar" element={<CalendarPage />} />
-                  <Route path="/review" element={<ReviewPage />} />
                   <Route path="/filters" element={<FiltersPage />} />
                   <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
                   <Route path="/labels/:labelName" element={<LabelDetailPage />} />

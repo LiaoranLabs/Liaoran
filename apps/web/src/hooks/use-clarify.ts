@@ -37,11 +37,7 @@ function notificationToClarify(row: Notification): Clarify | null {
   const p = (row.payload ?? {}) as Record<string, unknown>;
   const status = String(p.status ?? "pending");
   const runKind = String(p.runKind ?? "");
-  if (
-    runKind !== "gtd-inbox" &&
-    runKind !== "gtd-task-triage" &&
-    runKind !== "gtd-review"
-  ) {
+  if (runKind !== "gtd-inbox" && runKind !== "gtd-task-triage") {
     return null;
   }
   if (
