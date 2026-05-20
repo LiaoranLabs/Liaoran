@@ -9,9 +9,9 @@ import { useI18n } from "@/lib/i18n";
 
 function StaleCapturesChip() {
   const { t } = useI18n();
-  // Fetching here is fine — `useTasks({ status: "inbox" })` is shared
-  // via React Query with the TaskListPage below, so this is a cache
-  // hit, not a second request.
+  // Both this chip and TaskListPage subscribe to the same tasksCollection
+  // singleton, so this does NOT trigger an extra network fetch — it just
+  // runs the filter chain a second time over the same in-memory rows.
   const { data: tasks = [] } = useTasks({ status: "inbox" });
   const now = useMemo(() => new Date(), []);
   const count = tasks.filter((t) => isStaleCapture(t, now)).length;
