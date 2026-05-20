@@ -89,20 +89,20 @@ function handleMessage(msg: WsServerMessage) {
     queryClient.invalidateQueries({ queryKey: ["agent-task"] });
     return;
   }
-  // Workspace file events — the ProjectWorkspace DO broadcasts a
-  // `project.files-changed` whenever an agent writes/deletes inside a
-  // project's R2-backed workspace. The mobile file browser keys its
-  // `useQuery`s as `["project-files", projectId, dir]` and
-  // `["project-file", projectId, path]`, so invalidate by prefix.
-  if (msg.type === "project.files-changed") {
-    const projectId = (msg as { projectId?: string }).projectId;
-    if (projectId) {
-      queryClient.invalidateQueries({
-        queryKey: ["project-files", projectId],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["project-file", projectId],
-      });
+  // UserWorkspace.onChange broadcasts one workspace.files-changed
+  // per write. Mobile has two consumers:
+  //   • Workspace tab — keyed ["workspace-files", dir] / ["workspace-file", path].
+  //   • Project file browser — keyed ["project-files", projectId, dir].
+  // Both broad-invalidate; only one screen is mounted at a time so
+  // fan-out stays bounded.
+  if (msg.type === "workspace.files-changed") {
+    const path = (msg as { path?: string }).path;
+    if (typeof path !== "string") return;
+    queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+    queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    if (path.startsWith("/projects/")) {
+      queryClient.invalidateQueries({ queryKey: ["project-files"] });
+      queryClient.invalidateQueries({ queryKey: ["project-file"] });
     }
   }
 }

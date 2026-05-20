@@ -71,10 +71,6 @@ export async function claimNextTask(db: Db): Promise<{
             at.kind = 'gtd-inbox'
             AND at.task_id IS NULL
           )
-          OR (
-            at.kind = 'gtd-review'
-            AND at.task_id IS NULL
-          )
         )
       ORDER BY at.created_at ASC
       LIMIT 1
@@ -932,8 +928,8 @@ export async function failAgentTask(db: Db, id: string, error: string) {
  *
  * Single UPDATE with a correlated subquery picks the parent task by
  * the agent_task row's task_id — taskless runs (gtd-inbox /
- * gtd-review / agent-chat) match nothing and the update is a no-op
- * on its own, no extra round-trip needed.
+ * agent-chat) match nothing and the update is a no-op on its own,
+ * no extra round-trip needed.
  */
 async function stampParentTaskForReview(
   db: Db,

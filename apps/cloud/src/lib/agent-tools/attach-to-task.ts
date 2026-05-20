@@ -1,30 +1,29 @@
 /**
  * attach_to_task — pin a file the agent just produced (via `write` /
- * `edit`) onto a GTD task's attachment list, so the user sees it under
- * the task's "Files generated" section instead of having to dig through
- * the project's file tree.
+ * `edit`) onto a GTD task's attachment list, so the user sees it
+ * under the task's "Files generated" section instead of having to
+ * dig through the workspace tree.
  *
- * Why a separate tool and not auto-attach on every write: scratch
- * workspace writes get wiped at run end (worthless as attachments) and
- * agents often write intermediate notes that aren't deliverables. An
- * explicit tool lets the agent flag the actual outputs.
+ * Agents write with absolute paths into the unified workspace. The
+ * tool expects a path under `/projects/<task's-project-slug>/` so
+ * attached files are reachable from the project's file tab. If the
+ * task has no project binding, the tool errors with a clear message —
+ * assign the task to a project first.
  *
  * De-dup: keyed by (projectId, path). Re-attaching the same file
  * bumps `updatedAt` instead of creating a duplicate row.
- *
- * Requires the run to be bound to a project workspace — scratch files
- * disappear when the run ends, so attaching them is meaningless. The
- * tool returns a clear error if called from scratch.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
+import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
+import { withTrailingSlash } from "../../agent/workspace-paths";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   path: Type.String({
     description:
-      "Absolute path of the file to attach, as written by `write` / `edit`. Must start with `/`. The file must exist in the currently bound project workspace.",
+      "Absolute path of the file to attach. Must live inside the task's project workspace directory — look that path up via projects_list or project_view (it's the project's `dir`).",
   }),
   taskId: Type.Optional(
     Type.String({
@@ -79,9 +78,9 @@ export function createAttachToTaskTool(deps: ToolDeps) {
     description: [
       "Attach a file the run just produced onto a task's attachments list. The file shows up under the task's 'Files generated' section in the web UI, with a deep-link back to the project workspace.",
       "",
-      "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for scratch / intermediate files.",
+      "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for intermediate / scratch files.",
       "",
-      "Requires: the run is currently bound to a project workspace (call `get_current_workspace` to confirm; use `set_workspace` to switch). Scratch files cannot be attached because they're wiped after the run ends.",
+      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field).",
       "",
       "Re-attaching the same file bumps its timestamp rather than creating a duplicate.",
     ].join("\n"),
@@ -103,40 +102,62 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         };
       }
 
-      const projectId = await deps.workspaceBinding.get();
-      if (!projectId) {
-        return {
-          ok: false as const,
-          error:
-            "No project workspace bound. attach_to_task only works for files in a project workspace (scratch files get wiped after the run). Call set_workspace(projectId) first, write the file there, then attach.",
-        };
-      }
-
-      // Verify the file exists in the currently-bound workspace.
-      // set_workspace keeps deps.workspace's pointer in sync with
-      // workspaceBinding, so we don't need to look up the project DO
-      // separately — they're the same DO. If the agent flipped to a
-      // different project between writing and attaching, the file
-      // won't be in the current workspace and we'll error here, which
-      // is the right behavior (attach where you're bound, not where
-      // you wrote).
-      const exists = await deps.workspace.exists(args.path).catch(() => false);
-      if (!exists) {
-        return {
-          ok: false as const,
-          error: `File not found in the currently bound project workspace: ${args.path}. Either write it first, or set_workspace back to the project where it lives before attaching.`,
-        };
-      }
-
       const task = (await taskService.getTask(deps.db, taskId)) as
-        | { id: string; title: string; attachments?: unknown }
+        | {
+            id: string;
+            title: string;
+            projectId: string | null;
+            attachments?: unknown;
+          }
         | null;
       if (!task) {
         return { ok: false as const, error: `Task ${taskId} not found.` };
       }
 
+      if (!task.projectId) {
+        return {
+          ok: false as const,
+          error:
+            "Task has no project binding. Assign the task to a project before attaching files (call task_update with projectId, or have the user move it from Inbox).",
+        };
+      }
+
+      // Look up the project's workspace directory — that's the
+      // prefix the path must live under.
+      const projectWs = await projectWorkspaceService.getDefaultWorkspace(
+        deps.db,
+        task.projectId,
+      );
+      if (!projectWs) {
+        return {
+          ok: false as const,
+          error: `Task's project (${task.projectId}) has no default workspace directory configured.`,
+        };
+      }
+      const expectedPrefix = withTrailingSlash(projectWs.path);
+      if (!args.path.startsWith(expectedPrefix)) {
+        return {
+          ok: false as const,
+          error: `Attached files must live under ${expectedPrefix}. Got: ${args.path}. Either write the file under that prefix and re-attach, or move the task to the project where the file already lives.`,
+        };
+      }
+
+      const projectId = task.projectId;
+
+      // Verify the file exists in the user workspace. deps.workspace
+      // is the user-DO stub (no scoping after the refactor), so we
+      // call exists with the absolute path directly.
+      const exists = await deps.workspace.exists(args.path).catch(() => false);
+      if (!exists) {
+        return {
+          ok: false as const,
+          error: `File not found in your workspace: ${args.path}. Write it first, or check the path is correct.`,
+        };
+      }
+
       const now = new Date().toISOString();
-      const title = (args.title ?? basename(args.path)).trim() || basename(args.path);
+      const title =
+        (args.title ?? basename(args.path)).trim() || basename(args.path);
       const uri = `/projects/${projectId}?file=${encodeURIComponent(args.path)}`;
 
       const existing = parseExistingAttachments(task.attachments);

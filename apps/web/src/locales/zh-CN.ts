@@ -19,7 +19,6 @@ export const zhCN: TranslationDictionary = {
   "sidebar.onboarding": "开始使用",
   "sidebar.today": "今天",
   "sidebar.calendar": "日历",
-  "sidebar.review": "回顾",
   "sidebar.search": "搜索",
   "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
@@ -35,6 +34,7 @@ export const zhCN: TranslationDictionary = {
   "projects.title": "项目",
   "projects.add": "新增项目",
   "projects.empty": "还没有项目。创建一个来承接多步骤的工作。",
+  "projects.attention.noNextAction": "没有 next 任务",
   "project.create.title": "新增项目",
   "project.create.name": "名称",
   "project.create.namePlaceholder": "你想完成的目标",
@@ -108,12 +108,10 @@ export const zhCN: TranslationDictionary = {
   "terminal.endChatConfirm": "结束当前对话？随时可以开启新的对话。",
   "terminal.discussion": "讨论中",
   "terminal.transcript": "对话",
-  "terminal.files": "工作区",
-  "terminal.workspaceTab": "已保存到工作区",
-  "terminal.workspaceTabScratch": "本次运行",
-  "terminal.workspaceTabProject": "项目",
-  "terminal.fileSavedHint": "已保存到本次运行的工作区 — 切到「工作区」标签页查看。",
-  "terminal.fileSavedHintProject": "已保存到所绑定的项目工作区 — 点击打开项目。",
+  "terminal.workspaceTab": "在工作区中打开",
+  "terminal.workspaceTabProject": "打开自",
+  "terminal.fileSavedHint": "在工作区浏览器中打开该文件。",
+  "terminal.fileSavedHintProject": "在所属项目中打开该文件。",
 
   "auth.signIn": "登录",
   "auth.signInTitle": "登录 Liaoran",
@@ -162,9 +160,9 @@ export const zhCN: TranslationDictionary = {
     "Liaoran 已经接好了部署的 AI provider — 不用再配置。点收件箱里的「澄清」，Liaoran 会为每一项提议状态、项目、上下文和截止日期。决定权在你：在「待审核」队列里接受、修改或拒绝。",
 
   "onboarding.flow.kicker": "GTD 循环",
-  "onboarding.flow.title": "五步把捕获变成行动",
+  "onboarding.flow.title": "四步把捕获变成行动",
   "onboarding.flow.description":
-    "点任何一步直接跳过去。顺序不是死的——只有「捕获」永远在最前面，其余四步随着工作流持续循环。",
+    "点任何一步直接跳过去。顺序不是死的——只有「捕获」永远在最前面，其余三步随着工作流持续循环。",
   "onboarding.loop.capture.title": "1. 捕获",
   "onboarding.loop.capture.body":
     "把脑子腾空到收件箱。任何占用你注意力的事——先记下来，别先想怎么处理。",
@@ -174,10 +172,7 @@ export const zhCN: TranslationDictionary = {
   "onboarding.loop.organize.title": "3. 整理",
   "onboarding.loop.organize.body":
     "把澄清后的每一项放进对的桶：按上下文分类的下一步行动、项目、等待中、将来再说、参考资料。筛选器和标签就是这些桶。",
-  "onboarding.loop.focus.title": "4. 回顾",
-  "onboarding.loop.focus.body":
-    "信任来自定期复盘。每周：清空收件箱、扫每个列表、把变陈旧的项捞出来。Liaoran 可以陪你跑这一轮。",
-  "onboarding.loop.delegate.title": "5. 执行",
+  "onboarding.loop.delegate.title": "4. 执行",
   "onboarding.loop.delegate.body":
     "挑下一件该做的事——按上下文、时间、精力、优先级。要么做掉，要么派给专家智能体。整个系统的意义就是让这一步没有摩擦。",
 
@@ -202,37 +197,6 @@ export const zhCN: TranslationDictionary = {
   "onboarding.concepts.waiting.body":
     "派给别人了、卡在对方回应上。记下来，免得遗忘，也方便适时提醒。",
 
-  "review.title": "回顾",
-  "review.subtitle":
-    "看看你的可信系统里哪些地方走偏了。在原地处理——必要时让 Liaoran 帮你过一遍。",
-  "review.runReview": "用 Liaoran 复盘",
-  "review.banner.overdue": "上次回顾在 {time} 前 — 现在跑一次吧？",
-  "review.banner.firstRun": "开始你的第一次回顾",
-  "review.running.title": "Liaoran 正在复盘…",
-  "review.running.cta": "查看运行",
-  "review.attention.zero": "系统是干净的，目前没有需要处理的内容。",
-  "review.attention.some": "有 {count} 项需要关注",
-  "review.lastReviewed.never": "尚未回顾",
-  "review.lastReviewed.recent": "上次回顾在 {time} 前",
-  "review.show.more": "查看全部 {count}",
-  "review.show.less": "收起",
-
-  "review.complete.title": "回顾完成",
-  "review.complete.subtitle":
-    "在 {time} 前完成了回顾。系统是稳的——关掉它，相信它，直到下周。",
-  "review.complete.nextIn.zero": "建议今天再做一次回顾",
-  "review.complete.nextIn.one": "建议 1 天后再回顾",
-  "review.complete.nextIn.many": "建议 {days} 天后再回顾",
-  "review.complete.nextOverdue.one": "本应 1 天前再回顾",
-  "review.complete.nextOverdue.many": "本应 {days} 天前再回顾",
-  "review.complete.delta.label": "回顾之后：",
-  "review.complete.delta.completed": "{count} 项已完成",
-  "review.complete.delta.captured": "{count} 项新捕获",
-  "review.complete.delta.empty": "之后没有变化。",
-  "review.complete.openTodayCta": "打开今天",
-  "review.complete.showDashboard": "展开诊断面板",
-  "review.complete.hideDashboard": "收起面板",
-
   "calendar.title": "日历",
   "calendar.subtitle": "已安排的事项。把任务拖到其他日期即可改期。",
   "calendar.todayButton": "今天",
@@ -254,36 +218,6 @@ export const zhCN: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "要做什么？",
   "calendar.quickAdd.add": "添加任务",
   "calendar.monthLabel": "{year}年{month}",
-
-  "review.section.staleCaptures.title": "陈旧的捕获",
-  "review.section.staleCaptures.body":
-    "在收件箱里超过 7 天的条目。澄清或放弃——不该一直堆着。",
-  "review.section.staleCaptures.empty": "没有陈旧捕获，收件箱保持新鲜。",
-  "review.section.staleCaptures.cta": "让 Liaoran 澄清",
-
-  "review.section.overdue.title": "已逾期",
-  "review.section.overdue.body": "已经过期。重新安排、完成或放弃——逾期项会消耗信任。",
-  "review.section.overdue.empty": "没有逾期项。",
-
-  "review.section.stuckWaiting.title": "卡住的等待",
-  "review.section.stuckWaiting.body":
-    "处于等待状态且超过 14 天没有变化。去推进、重新接手或重新澄清。",
-  "review.section.stuckWaiting.empty": "没有卡住的等待项。",
-  "review.section.stuckWaiting.askLiaoran": "询问 Liaoran",
-
-  "review.section.stalledProjects.title": "缺少下一步行动的项目",
-  "review.section.stalledProjects.body":
-    "每个进行中的项目都应有一条「下一步」状态的任务。补一个或暂停项目。",
-  "review.section.stalledProjects.empty": "每个进行中的项目都有下一步行动。",
-  "review.section.stalledProjects.openCta": "打开项目",
-
-  "review.section.upcoming.title": "本周接下来",
-  "review.section.upcoming.body": "未来 7 天到期。仅作提示，目前不必行动。",
-  "review.section.upcoming.empty": "未来 7 天没有到期项。",
-
-  "review.section.wins.title": "本周完成",
-  "review.section.wins.body": "过去 7 天里完成的。",
-  "review.section.wins.empty": "本周还没有完成项。把任务标记为完成就会显示在这里。",
 
   "settings.title": "设置",
   "settings.subtitle": "配置你的账户、智能体和模型提供方。",
@@ -405,6 +339,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.liaoran.done.viewSummary": "查看汇总",
   "inbox.liaoran.doneAll.title": "{time}前已澄清",
   "inbox.liaoran.runAgain": "澄清",
+  "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
   "labels.rename.placeholder": "名称",
@@ -417,6 +352,7 @@ export const zhCN: TranslationDictionary = {
   "today.overdue": "已逾期",
   "today.today": "今天",
   "today.empty": "今天没有事项。",
+  "today.attention.stuckWaiting": "{count} 个任务等待超过 14 天",
 
   "agentDetail.back": "返回",
   "agentDetail.unbound": "未绑定 — 选择一个 provider 与模型",
@@ -694,4 +630,34 @@ export const zhCN: TranslationDictionary = {
     "我们暂时无法在浏览器里渲染该文件，请在新标签中打开，使用系统应用查看。",
   "projectFiles.openExternally": "在新标签中打开",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
+
+  "sidebar.workspace": "工作区",
+  "workspace.title": "工作区",
+  "workspace.description": "浏览所有项目和智能体任务下的全部文件。",
+  "workspace.search.placeholder": "按名称搜索，或使用 glob（如 **/*.md）…",
+  "workspace.search.noResults": "没有匹配的文件。",
+  "workspace.search.truncated": "仅显示前 500 个匹配项，请缩小搜索范围。",
+  "workspace.upload": "上传",
+  "workspace.uploading": "上传中…",
+  "workspace.uploadHint": "文件将上传到 {dir}",
+  "workspace.uploadSuccess": "已上传 {count} 个文件到 {dir}",
+  "workspace.uploadFailed": "上传失败：{error}",
+  "workspace.selectFile": "选择一个文件查看其内容。",
+  "workspace.empty": "此目录为空。",
+  "workspace.loadError": "加载该目录失败。",
+  "workspace.refresh": "刷新",
+  "workspace.copyPath": "复制路径",
+  "workspace.copyPath.done": "已复制路径",
+  "workspace.download": "下载",
+  "workspace.delete": "删除",
+  "workspace.deleteConfirm": "确定删除该文件？此操作不可撤销。",
+  "workspace.deleteDir": "删除文件夹",
+  "workspace.deleteDirConfirm":
+    "确定删除 \"{name}\" 及其全部内容？此操作不可撤销。",
+  "workspace.deleteFailed": "删除失败：{error}",
+  "workspace.newFolder": "新建文件夹",
+  "workspace.newFolder.prompt": "在 {dir} 中创建文件夹，输入名称：",
+  "workspace.mkdirFailed": "创建文件夹失败：{error}",
+  "workspace.moveFailed": "移动失败：{error}",
+  "workspace.rename": "重命名",
 };

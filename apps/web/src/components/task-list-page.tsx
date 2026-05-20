@@ -10,6 +10,7 @@ interface TaskListPageProps {
   status: TaskStatus;
   titleKey: TranslationKey;
   subtitleKey?: TranslationKey;
+  headerExtras?: React.ReactNode;
   emptyKey: TranslationKey;
   showCapture?: boolean;
   /** Optional guide content rendered before capture/list controls. */
@@ -24,6 +25,7 @@ export function TaskListPage({
   status,
   titleKey,
   subtitleKey,
+  headerExtras,
   emptyKey,
   showCapture,
   intro,
@@ -36,7 +38,10 @@ export function TaskListPage({
   return (
     <div className="flex h-full flex-col">
       <div className="border-b border-border px-6 py-4">
-        <h1 className="text-xl font-semibold">{t(titleKey)}</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-semibold">{t(titleKey)}</h1>
+          {headerExtras}
+        </div>
         {subtitleKey && (
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
             {t(subtitleKey)}

@@ -9,7 +9,7 @@
  * model / system prompt) is captured per-run in the `meta` blob —
  * subsequent turns (recovery, chat-again, etc.) re-resolve from that.
  */
-import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
+import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import { Think, type StepContext } from "@cloudflare/think";
 import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
@@ -25,10 +25,10 @@ import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getD1Manager } from "../lib/d1-manager";
 import { log } from "../lib/log";
-import { purgeR2Prefix } from "../lib/r2-purge";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
 import { drizzle } from "drizzle-orm/d1";
@@ -45,7 +45,7 @@ export interface TaskMeta {
   agentTaskId: string;
   /** GTD task this run is attached to, when any. */
   taskId: string | null;
-  /** kind from agent_tasks (gtd-task-triage, gtd-inbox, gtd-review, etc.). */
+  /** kind from agent_tasks (gtd-task-triage, gtd-inbox, etc.). */
   kind: string;
   /** Single user message that bootstraps the turn. */
   brief: string;
@@ -53,14 +53,6 @@ export interface TaskMeta {
   model: string;
   systemPrompt?: string;
   startedAt: number;
-  /**
-   * Cross-turn workspace binding. When set, beforeTurn routes
-   * `this.workspace` at this project's ProjectWorkspace DO, taking
-   * precedence over task.projectId. Mutated by the `set_workspace`
-   * tool. Unset/null falls back to task.projectId, then per-task
-   * scratch.
-   */
-  currentWorkspaceProjectId?: string | null;
 }
 
 const META_KEY = "meta";
@@ -123,34 +115,19 @@ type AppendMessageFn = (
 ) => Promise<void> | void;
 
 export class LiaoranTaskAgent extends Think<Env> {
-  // The per-task scratch backing store — a real Workspace bound to
-  // this DO's own sqlite + R2 spill prefix. Used as the default
-  // target when no project binding is active.
-  //
-  // Lazy getter so the workspace can wire an `onChange` broadcast
-  // without forcing `this.name` / `meta` reads at construction time
-  // (partyserver throws if the DO is revived without
-  // idFromName()/getByName() — e.g. a stale alarm from a prior dev
-  // session). First file op materializes the workspace.
-  private _fallbackWorkspace: Workspace | null = null;
-  private get fallbackWorkspace(): Workspace {
-    if (!this._fallbackWorkspace) {
-      this._fallbackWorkspace = new Workspace({
-        sql: this.ctx.storage.sql,
-        r2: this.env.liaoran_artifacts,
-        name: () => `liaoran-task-agent/${this.name}`,
-        // Fire-and-forget WS broadcast for the agent terminal's file
-        // tree. Project-bound runs share the ProjectWorkspace DO and
-        // get `project.files-changed` instead — this event only fires
-        // for the per-task scratch, which is exactly the case the
-        // project-bound stream wouldn't cover.
-        onChange: (event) => {
-          this.ctx.waitUntil(this.broadcastScratchChange(event));
-        },
-      });
-    }
-    return this._fallbackWorkspace;
-  }
+  // Late-bound by `beforeTurn` via switchTo(userStub). The placeholder
+  // throws if any file tool reaches `this.workspace` before
+  // beforeTurn fires — that would mean Think started consuming tools
+  // before the binding hook ran, which is a setup bug, not a runtime
+  // condition. SwitchableWorkspace gives the captured tool closures a
+  // pointer that we mutate exactly once per turn.
+  private static UNBOUND_PLACEHOLDER = {
+    // Intentionally empty — the SwitchableWorkspace proxy's get trap
+    // throws TypeError("target has no callable '<prop>'") on any
+    // method call against this object, surfacing the "beforeTurn
+    // didn't run" bug at the call site instead of silently
+    // returning undefined.
+  } as unknown as WorkspaceFsLike;
 
   // The slot Think captures into its built-in file tools' closures.
   // Crucial: Think captures this reference BEFORE beforeTurn fires
@@ -158,16 +135,16 @@ export class LiaoranTaskAgent extends Think<Env> {
   // workspace)` runs first, then beforeTurn). So `this.workspace = X`
   // assignments are no-ops — the captured closures keep calling the
   // original. SwitchableWorkspace gives the captured closures a
-  // *mutable pointer* to the active backend; beforeTurn (and the
-  // set_workspace tool) call `switchTo(...)` to retarget it
-  // in-place, which propagates to all already-captured closures.
+  // *mutable pointer* to the active backend; beforeTurn calls
+  // `switchTo(...)` to retarget it in-place once per turn, which
+  // propagates to all already-captured closures.
   //
   // Cast through `unknown` because the Workspace class has private
   // fields the proxy doesn't carry. Think only invokes the public
   // FS surface SwitchableWorkspace mirrors, so the cast is sound at
   // runtime.
   override workspace = createSwitchableWorkspace(
-    this.fallbackWorkspace,
+    LiaoranTaskAgent.UNBOUND_PLACEHOLDER,
   ) as unknown as Workspace;
 
   override maxSteps = 50;
@@ -297,74 +274,48 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    const model = await resolveModel(meta.provider, meta.model, db, this.env);
+    // Parallelize the four independent D1 reads — none depends on the
+    // others, so firing them together saves 3 sequential round-trips.
+    const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
+    const [model, userRow, agent, task] = await Promise.all([
+      resolveModel(meta.provider, meta.model, db, this.env),
+      userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
+      agentService.getAgent(db, meta.agentId),
+      meta.taskId
+        ? taskService.getTask(db, meta.taskId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    // Project workspace directory — what the user (and the agent)
+    // see in the shell as "this project's folder". Read from
+    // project_workspaces.path so the agent's primer can name the
+    // real directory the user is browsing, not a UUID.
+    const projectDir = task?.projectId
+      ? (await projectWorkspaceService
+          .getDefaultWorkspace(db, task.projectId)
+          .catch(() => null))?.path ?? null
+      : null;
 
-    // Workspace selection priority:
-    //   1. meta.currentWorkspaceProjectId — set by the `set_workspace`
-    //      tool, or snapshotted at /run dispatch when the task has a
-    //      project. Overrides everything.
-    //   2. task.projectId — defense-in-depth fallback when meta wasn't
-    //      pre-snapshotted (e.g. legacy dispatch paths).
-    //   3. Per-task scratch via `fallbackWorkspace`. Default for
-    //      agent-chat / gtd-inbox / gtd-review with no binding.
+    // Workspace routing collapsed to a single user-DO lookup. Today's
+    // priority tree (set_workspace meta → task.projectId → scratch)
+    // and the SwitchableWorkspace.switchTo mid-turn dance go away —
+    // there is exactly one Workspace (the user's UserWorkspace),
+    // pointed at once per turn, and the agent navigates it via
+    // absolute paths. Project deliverables go under the project's
+    // workspace directory (project_workspaces.path); everything else
+    // is the agent's call.
     //
-    // Retarget via `SwitchableWorkspace.switchTo`, NOT by reassigning
-    // `this.workspace`. Think captures the workspace reference into
-    // its file tool closures BEFORE beforeTurn fires
-    // (`_runInferenceLoop` calls createWorkspaceTools(this.workspace)
-    // up front), so reassignment is a no-op for the bound tools — only
-    // mutating the proxy's internal pointer reaches into the
-    // already-captured closures.
-    let workspaceMode: "project-explicit" | "project-task" | "task-scratch" =
-      "task-scratch";
-    let workspacePrefix = `liaoran-task-agent/${this.name}`;
-    let workspaceProjectId: string | null = null;
-    if (meta.currentWorkspaceProjectId) {
-      workspaceMode = "project-explicit";
-      workspaceProjectId = meta.currentWorkspaceProjectId;
-    } else if (meta.taskId) {
-      const task = await taskService.getTask(db, meta.taskId);
-      if (task?.projectId) {
-        workspaceMode = "project-task";
-        workspaceProjectId = task.projectId;
-      }
-    }
+    // The proxy still survives because Think captures
+    // `this.workspace` into the file-tool closures BEFORE beforeTurn
+    // fires; the proxy gives those closures a late-bindable pointer.
+    // We just never call switchTo a second time.
+    const userStub = await getAgentByName(this.env.UserWorkspace, meta.userId);
     const switchable = this.workspace as unknown as SwitchableWorkspace;
-    if (workspaceProjectId) {
-      workspacePrefix = `liaoran-projects/${workspaceProjectId}`;
-      const stub = await getAgentByName(
-        this.env.ProjectWorkspace,
-        workspaceProjectId,
-      );
-      // Tell the project DO who owns it so its onChange handler can
-      // broadcast `project.files-changed` to the right user. Cheap +
-      // idempotent (the DO no-ops when the owner is already set).
-      await stub.ensureOwner(meta.userId);
-      switchable.switchTo(stub as unknown as Workspace);
-    } else {
-      switchable.switchTo(this.fallbackWorkspace);
-    }
+    switchable.switchTo(userStub as unknown as Workspace);
     log.info("LiaoranTaskAgent", "beforeTurn", {
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId,
-      workspaceMode,
-      workspacePrefix,
-      workspaceProjectId,
+      userId: meta.userId,
     });
-
-    // Pre-resolve the workspace owner's name from the control DB so
-    // task-view can surface it as the author on human-authored
-    // comments instead of leaking the bare userId UUID. One D1 read
-    // per turn; cheap enough to skip caching.
-    const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
-    const userRow = await userService
-      .getCurrentUser(ctrlDb, meta.userId)
-      .catch(() => null);
-
-    // Resolve the agent row once — used both for the provenance stamp
-    // tools close over (`deps.agentName`) and for the activeTools gate
-    // a few lines below. One D1 read per turn, no caching.
-    const agent = await agentService.getAgent(db, meta.agentId);
 
     const deps: ToolDeps = {
       db,
@@ -384,38 +335,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       braveSearchApiKey:
         (this.env as { BRAVE_SEARCH_API_KEY?: string })
           .BRAVE_SEARCH_API_KEY ?? null,
-      // set_workspace mutates BOTH `meta.currentWorkspaceProjectId`
-      // (so it survives the turn) AND the SwitchableWorkspace's
-      // pointer (so the rest of *this* turn's file ops land on the
-      // new target). Without the in-memory retarget, the agent would
-      // call set_workspace then immediately call write — and the
-      // write would still go to the previous workspace because Think
-      // captured the proxy reference before beforeTurn ran. Read-
-      // modify-write the meta blob to keep other fields intact.
-      workspaceBinding: {
-        get: async () => {
-          const m = await this.ctx.storage.get<TaskMeta>(META_KEY);
-          return m?.currentWorkspaceProjectId ?? null;
-        },
-        set: async (projectId) => {
-          const m = await this.ctx.storage.get<TaskMeta>(META_KEY);
-          if (m) {
-            await this.ctx.storage.put(META_KEY, {
-              ...m,
-              currentWorkspaceProjectId: projectId,
-            });
-          }
-          if (projectId) {
-            const stub = await getAgentByName(
-              this.env.ProjectWorkspace,
-              projectId,
-            );
-            switchable.switchTo(stub as unknown as Workspace);
-          } else {
-            switchable.switchTo(this.fallbackWorkspace);
-          }
-        },
-      },
     };
 
     // Honor the agent's per-tool allowlist from botConfig.tools. Empty
@@ -428,25 +347,17 @@ export class LiaoranTaskAgent extends Think<Env> {
     const activeTools =
       configuredTools.length > 0 ? configuredTools : undefined;
 
-    // Append a short workspace-binding primer so the agent knows
-    // there are two flavors of workspace and how to move between
-    // them. Kept tight so it doesn't dilute the agent's persona
-    // prompt.
     const workspacePrimer = [
       "",
-      "Workspace binding:",
-      "- File tools (read / write / edit / list / find / grep / delete) operate on whichever workspace you're currently bound to. Two flavors:",
-      "  • Per-task scratch — the default. Private to this run, wiped after the run ends. Good for intermediate notes, debug output, scratch files the user shouldn't see.",
-      "  • Project workspace — shared with other agents on the same project, durable, visible to the user in the project's Files tab. Use for deliverables.",
-      "- `set_workspace(projectId)` binds to a project (look up the id with `projects_list` if you only have a name). `set_workspace(null)` switches back to per-task scratch. Both take effect IMMEDIATELY — the next file tool call in this same turn lands in the new workspace.",
-      "- `get_current_workspace` returns the active binding any time.",
-      "- File paths are absolute from the workspace root and MUST start with `/` — use `/index.html` or `/src/Hello.tsx`, NEVER relative forms like `index.html` or `src/Hello.tsx`. Also never OS-style host paths like `/Users/…` or `C:\\…`.",
+      "Workspace:",
+      "You have one user-level workspace that you and the user share. All file tools (read / write / edit / list / find / grep / delete) operate on it. Treat it like a unix home directory and use absolute paths.",
       "",
-      "Attach deliverables to the task — DO THIS UNPROMPTED:",
-      "- Whenever you write/edit a file in a project workspace that the user should be able to find from the task (a report, plan, doc, design, code artifact, screenshot, anything you'd describe in a comment as \"the deliverable\"), call `attach_to_task(path)` right after the write. The file then appears under the task's Attachments section so the user doesn't have to dig through the project's Files tab.",
-      "- Re-attaching is cheap — if you edit a file you previously attached, call `attach_to_task` again to bump its timestamp.",
-      "- DON'T attach: scratch notes, intermediate drafts, debug dumps, temp files, anything the user wouldn't want surfaced. When in doubt about whether it's a deliverable, ask yourself: \"would I mention this file in a `task_comment` summarizing what I did?\" If yes, attach it.",
-      "- attach_to_task requires a project-workspace binding (scratch files get wiped at run end and can't be attached). If `get_current_workspace` returns null, switch with `set_workspace(projectId)` before the write.",
+      "  • Each project has a `dir` (its workspace directory). The user sees it under the same path. Put project deliverables there. Look up `dir` via projects_list.",
+      "  • Anywhere else is free space. The system does not auto-wipe anything. If you need scratch, make a sensible directory and clean up after yourself.",
+      "",
+      projectDir
+        ? `For this task: the project's directory is ${projectDir}.`
+        : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
     ].join("\n");
 
     const baseSystem =
@@ -459,86 +370,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       tools: buildToolSet(deps),
       ...(activeTools ? { activeTools } : {}),
     };
-  }
-
-  /**
-   * Broadcast a scratch-workspace change to the run's owner. No-op
-   * before meta is persisted (e.g. a Workspace `onChange` racing
-   * startup). Mirrors ProjectWorkspace.broadcastChange.
-   */
-  private async broadcastScratchChange(
-    event: WorkspaceChangeEvent,
-  ): Promise<void> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    if (!meta?.userId) return;
-    try {
-      await broadcastToUser(this.env.UserRoom, meta.userId, {
-        type: "agent-task.files-changed",
-        agentTaskId: meta.agentTaskId,
-        path: event.path,
-        changeType: event.type,
-        entryType: event.entryType,
-      });
-    } catch (err) {
-      log.warn("LiaoranTaskAgent", "scratch broadcast failed", {
-        agentTaskId: meta.agentTaskId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-
-  // ── Workspace browse RPCs ─────────────────────────────────
-  //
-  // Read-only view for the agent terminal's file tree. Routes through
-  // `this.workspace` (the SwitchableWorkspace proxy), so it follows
-  // whichever target the DO is currently bound to:
-  //   - Project-bound run → ProjectWorkspace DO (same view the project
-  //     tab shows).
-  //   - Unbound / between turns → per-task scratch.
-  //
-  // The binding is set by `beforeTurn`, which runs at the start of
-  // each turn. Calling these RPCs between turns reflects the last
-  // turn's binding — that's the intended UX for the terminal panel.
-
-  async browseDir(dir: string) {
-    return this.workspace.readDir(dir);
-  }
-
-  /**
-   * Returns the explicit project binding the agent set via
-   * `set_workspace`. Null = no override; the route layer falls back
-   * to the agent_task's `taskId` → `task.projectId` to compute the
-   * effective binding when this returns null. Doesn't reflect
-   * mid-run switches that have since been undone; just the latest
-   * stored value.
-   */
-  async getWorkspaceBindingMeta(): Promise<{
-    currentWorkspaceProjectId: string | null;
-  }> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
-    return {
-      currentWorkspaceProjectId: meta?.currentWorkspaceProjectId ?? null,
-    };
-  }
-
-  async browseFile(path: string) {
-    const [stat, content] = await Promise.all([
-      this.workspace.stat(path),
-      this.workspace.readFile(path),
-    ]);
-    return { stat, content };
-  }
-
-  /**
-   * RPC. Hard-delete a file in whichever workspace the proxy is
-   * currently bound to (project DO for project-bound runs, the
-   * per-task scratch otherwise). Cascades a `onChange` event from
-   * the underlying Workspace, so the WS file-tree invalidation
-   * triggers automatically.
-   */
-  async deleteWorkspaceFile(path: string): Promise<{ ok: true }> {
-    await this.workspace.rm(path);
-    return { ok: true };
   }
 
   /**
@@ -632,33 +463,18 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * RPC. Wipe everything this DO instance owns: workspace files (sql +
-   * R2 spill), Think session messages, the meta blob — anything stored
-   * via `ctx.storage`. Called by deleteProject / deleteAgent so we
-   * don't leave orphan DO sqlite + R2 objects behind after the row is
-   * gone from D1. Named `wipe` to avoid colliding with the Agent base
-   * class's `destroy()` lifecycle hook (different return type would
-   * break Think's contract). Cloudflare doesn't expose a "destroy DO"
-   * API; the instance becomes inert once everything's wiped, eligible
-   * for platform-side garbage collection.
+   * Hard tear-down for this agent_task. Clears the DO's sqlite
+   * (Think chat session + meta blob). Does NOT touch any user
+   * workspace files — those are owned by UserWorkspace and survive
+   * the agent_task lifecycle per the unified-disk model.
+   *
+   * Called by the GC paths (alarm-driven orphan wipe + 2-year staleness
+   * cap) and on cascade from agent_task D1 row delete.
    */
   async wipe(): Promise<{ wiped: true }> {
-    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     log.info("LiaoranTaskAgent", "wipe", {
-      agentTaskId: meta?.agentTaskId ?? this.name,
+      agentTaskId: this.name,
     });
-    // Wipe workspace R2 spill before nuking the DO sqlite — once
-    // ctx.storage is gone, the workspace's sql-tracked R2 keys are
-    // unrecoverable. Best-effort: ignore failures so a partial purge
-    // still lets the DO storage clear.
-    try {
-      const prefix = `liaoran-task-agent/${this.name}/`;
-      await purgeR2Prefix(this.env.liaoran_artifacts, prefix);
-    } catch (err) {
-      log.warn("LiaoranTaskAgent", "wipe R2 purge failed", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
     await this.ctx.storage.deleteAll();
     return { wiped: true };
   }

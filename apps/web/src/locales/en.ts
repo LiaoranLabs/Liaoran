@@ -19,7 +19,6 @@ export const en: TranslationDictionary = {
   "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
   "sidebar.calendar": "Calendar",
-  "sidebar.review": "Review",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
@@ -35,6 +34,7 @@ export const en: TranslationDictionary = {
   "projects.title": "Projects",
   "projects.add": "New project",
   "projects.empty": "No projects yet. Create one to give multi-step work a workspace.",
+  "projects.attention.noNextAction": "No next action",
   "project.create.title": "New project",
   "project.create.name": "Name",
   "project.create.namePlaceholder": "Outcome you want to land",
@@ -108,12 +108,10 @@ export const en: TranslationDictionary = {
   "terminal.endChatConfirm": "End this chat? You can start a new one anytime.",
   "terminal.discussion": "discussion",
   "terminal.transcript": "Transcript",
-  "terminal.files": "Workspace",
-  "terminal.workspaceTab": "In Workspace",
-  "terminal.workspaceTabScratch": "Run scratch",
-  "terminal.workspaceTabProject": "Project",
-  "terminal.fileSavedHint": "Saved to this run's workspace — open the Workspace tab to browse.",
-  "terminal.fileSavedHintProject": "Saved to the bound project workspace — click to open the project.",
+  "terminal.workspaceTab": "Open in workspace",
+  "terminal.workspaceTabProject": "Open in",
+  "terminal.fileSavedHint": "Open the file in the workspace explorer.",
+  "terminal.fileSavedHintProject": "Open the file in the bound project.",
 
   "auth.signIn": "Sign in",
   "auth.signInTitle": "Sign in to Liaoran",
@@ -163,7 +161,7 @@ export const en: TranslationDictionary = {
     "Liaoran is already wired up with the deploy's AI provider — no setup. Hit Clarify on the inbox and Liaoran proposes a status, project, context, and due date for each item. You stay in control: accept, edit, or reject in the To-review queue.",
 
   "onboarding.flow.kicker": "The GTD loop",
-  "onboarding.flow.title": "Five steps that turn captures into action",
+  "onboarding.flow.title": "Four steps that turn captures into action",
   "onboarding.flow.description":
     "Click any step to jump straight there. The order isn't strict — Capture is always first, but the rest run in a continuous loop as work comes in.",
   "onboarding.loop.capture.title": "1. Capture",
@@ -175,10 +173,7 @@ export const en: TranslationDictionary = {
   "onboarding.loop.organize.title": "3. Organize",
   "onboarding.loop.organize.body":
     "Park each clarified item in the right list: next actions by context, projects, waiting-for, someday/maybe, reference. Filters and labels are your buckets.",
-  "onboarding.loop.focus.title": "4. Reflect",
-  "onboarding.loop.focus.body":
-    "Trust comes from review. Weekly: empty the inbox, scan every list, surface what's stale. Liaoran can run the review pass with you.",
-  "onboarding.loop.delegate.title": "5. Engage",
+  "onboarding.loop.delegate.title": "4. Engage",
   "onboarding.loop.delegate.body":
     "Pick the next right thing — by context, time, energy, priority. Do it, or dispatch it to a specialist agent. The system exists so this step is friction-free.",
 
@@ -203,37 +198,6 @@ export const en: TranslationDictionary = {
   "onboarding.concepts.waiting.body":
     "Handed off to someone else, blocked on their response. Tracked so it doesn't fall through the cracks and you know when to nudge.",
 
-  "review.title": "Review",
-  "review.subtitle":
-    "What's gone stale in your trust system. Triage in place — Liaoran can take a pass on anything that's drifted.",
-  "review.runReview": "Run review with Liaoran",
-  "review.banner.overdue": "Last review was {time} ago — run one now?",
-  "review.banner.firstRun": "Run your first review with Liaoran",
-  "review.running.title": "Liaoran is reviewing…",
-  "review.running.cta": "Open run",
-  "review.attention.zero": "Your system is clear. Nothing needs attention right now.",
-  "review.attention.some": "{count} items need attention",
-  "review.lastReviewed.never": "Not reviewed yet",
-  "review.lastReviewed.recent": "Last reviewed {time} ago",
-  "review.show.more": "Show all {count}",
-  "review.show.less": "Show fewer",
-
-  "review.complete.title": "Review complete",
-  "review.complete.subtitle":
-    "Reviewed {time} ago. Your system is steady — close this and trust it until next week.",
-  "review.complete.nextIn.zero": "Next review suggested today",
-  "review.complete.nextIn.one": "Next review suggested in 1 day",
-  "review.complete.nextIn.many": "Next review suggested in {days} days",
-  "review.complete.nextOverdue.one": "Next review was due 1 day ago",
-  "review.complete.nextOverdue.many": "Next review was due {days} days ago",
-  "review.complete.delta.label": "Since your review:",
-  "review.complete.delta.completed": "{count} completed",
-  "review.complete.delta.captured": "{count} captured",
-  "review.complete.delta.empty": "Nothing has changed since.",
-  "review.complete.openTodayCta": "Open Today",
-  "review.complete.showDashboard": "Show diagnostic dashboard",
-  "review.complete.hideDashboard": "Hide dashboard",
-
   "calendar.title": "Calendar",
   "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",
   "calendar.todayButton": "Today",
@@ -256,39 +220,6 @@ export const en: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "What needs to happen?",
   "calendar.quickAdd.add": "Add task",
   "calendar.monthLabel": "{month} {year}",
-
-  "review.section.staleCaptures.title": "Stale captures",
-  "review.section.staleCaptures.body":
-    "Inbox items captured more than 7 days ago. Clarify them or drop them — they shouldn't sit.",
-  "review.section.staleCaptures.empty": "No stale captures. Inbox stays fresh.",
-  "review.section.staleCaptures.cta": "Clarify with Liaoran",
-
-  "review.section.overdue.title": "Overdue",
-  "review.section.overdue.body":
-    "Past due. Reschedule, finish, or drop — overdue items leak trust.",
-  "review.section.overdue.empty": "Nothing overdue.",
-
-  "review.section.stuckWaiting.title": "Stuck waiting",
-  "review.section.stuckWaiting.body":
-    "Waiting status with no movement in over 14 days. Nudge, reclaim, or re-clarify.",
-  "review.section.stuckWaiting.empty": "Nothing stuck in waiting.",
-  "review.section.stuckWaiting.askLiaoran": "Ask Liaoran",
-
-  "review.section.stalledProjects.title": "Projects without a next action",
-  "review.section.stalledProjects.body":
-    "Each active project should have one task in 'next' status. Define one or pause the project.",
-  "review.section.stalledProjects.empty": "Every active project has a next action.",
-  "review.section.stalledProjects.openCta": "Open project",
-
-  "review.section.upcoming.title": "Coming up this week",
-  "review.section.upcoming.body":
-    "Due in the next 7 days. Heads-up, no action required right now.",
-  "review.section.upcoming.empty": "Nothing scheduled in the next 7 days.",
-
-  "review.section.wins.title": "Wins this week",
-  "review.section.wins.body": "Completed in the last 7 days.",
-  "review.section.wins.empty":
-    "No wins logged this week. Mark something done to see it here.",
 
   "settings.title": "Settings",
   "settings.subtitle": "Configure your account, agents, and providers.",
@@ -410,6 +341,7 @@ export const en: TranslationDictionary = {
   "inbox.liaoran.done.viewSummary": "View summary",
   "inbox.liaoran.doneAll.title": "Clarified {time} ago",
   "inbox.liaoran.runAgain": "Clarify",
+  "inbox.attention.staleCaptures": "{count} items > 7 days old",
 
   "labels.rename.title": "Rename",
   "labels.rename.placeholder": "Name",
@@ -422,6 +354,7 @@ export const en: TranslationDictionary = {
   "today.overdue": "Overdue",
   "today.today": "Today",
   "today.empty": "Nothing due today.",
+  "today.attention.stuckWaiting": "{count} tasks have been waiting > 14 days",
 
   "agentDetail.back": "Back",
   "agentDetail.unbound": "Unbound — pick a provider and model",
@@ -699,4 +632,35 @@ export const en: TranslationDictionary = {
     "We can't render this file type yet. Open it in a new tab to use your system viewer.",
   "projectFiles.openExternally": "Open in new tab",
   "project.list.empty": "No tasks match these filters in this project.",
+
+  "sidebar.workspace": "Workspace",
+  "workspace.title": "Workspace",
+  "workspace.description": "Browse every file across all your projects and agent tasks.",
+  "workspace.search.placeholder": "Search by name, or glob (e.g. **/*.md)…",
+  "workspace.search.noResults": "No files match this search.",
+  "workspace.search.truncated":
+    "Showing the first 500 matches. Narrow your pattern to see more.",
+  "workspace.upload": "Upload",
+  "workspace.uploading": "Uploading…",
+  "workspace.uploadHint": "Files upload into {dir}",
+  "workspace.uploadSuccess": "Uploaded {count} file(s) to {dir}",
+  "workspace.uploadFailed": "Upload failed: {error}",
+  "workspace.selectFile": "Select a file to view its contents.",
+  "workspace.empty": "This directory is empty.",
+  "workspace.loadError": "Couldn't load this directory.",
+  "workspace.refresh": "Refresh",
+  "workspace.copyPath": "Copy path",
+  "workspace.copyPath.done": "Path copied",
+  "workspace.download": "Download",
+  "workspace.delete": "Delete",
+  "workspace.deleteConfirm": "Delete this file? This can't be undone.",
+  "workspace.deleteDir": "Delete folder",
+  "workspace.deleteDirConfirm":
+    "Delete \"{name}\" and everything inside? This can't be undone.",
+  "workspace.deleteFailed": "Delete failed: {error}",
+  "workspace.newFolder": "New folder",
+  "workspace.newFolder.prompt": "New folder name in {dir}:",
+  "workspace.mkdirFailed": "Create folder failed: {error}",
+  "workspace.moveFailed": "Move failed: {error}",
+  "workspace.rename": "Rename",
 };

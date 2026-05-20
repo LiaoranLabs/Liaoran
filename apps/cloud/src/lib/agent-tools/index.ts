@@ -8,10 +8,6 @@ import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
 import { createProjectViewTool } from "./project-view";
 import { createProjectsListTool } from "./projects-list";
-import {
-  createGetCurrentWorkspaceTool,
-  createSetWorkspaceTool,
-} from "./set-workspace";
 import { createTaskAssignTool } from "./task-assign";
 import { createTaskCommentTool } from "./task-comment";
 import { createTaskCreateTool } from "./task-create";
@@ -34,8 +30,6 @@ const ALL_BUILDERS = {
   attach_to_task: createAttachToTaskTool,
   projects_list: createProjectsListTool,
   project_view: createProjectViewTool,
-  set_workspace: createSetWorkspaceTool,
-  get_current_workspace: createGetCurrentWorkspaceTool,
   web_search: createWebSearchTool,
   web_fetch: createWebFetchTool,
 } as const satisfies Record<string, (deps: ToolDeps) => unknown>;

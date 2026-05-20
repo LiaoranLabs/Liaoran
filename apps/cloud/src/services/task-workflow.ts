@@ -288,7 +288,7 @@ function fail(
   return { ok: false, reason, message };
 }
 
-export type ClarifyKind = "gtd-inbox" | "gtd-task-triage" | "gtd-review";
+export type ClarifyKind = "gtd-inbox" | "gtd-task-triage";
 
 // Direct chat sessions (kind="agent-chat") are long-lived conversations
 // that cycle pending→running→completed across many turns. They must NOT

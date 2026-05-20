@@ -7,14 +7,14 @@
  * workerd's stricter ESM resolution rejects, so the test isolate
  * crashes during module load before any test runs.
  *
- * On top of that, re-exporting the real `LiaoranTaskAgent` /
- * `ProjectWorkspace` pulls `@cloudflare/think`, whose compiled .js
- * does a bare `import "ai"` that workerd inside vitest-pool-workers
- * can't satisfy either. The agent-touching tests are skipped while
- * that's outstanding — see test/agent-gc.test.ts. Until the upstream
- * package fixes that import, the test worker stubs both classes so
- * wrangler's DO bindings still resolve and the harness can boot for
- * unrelated tests (D1, R2, user provisioning, services).
+ * On top of that, re-exporting the real `LiaoranTaskAgent`
+ * pulls `@cloudflare/think`, whose compiled .js does a bare
+ * `import "ai"` that workerd inside vitest-pool-workers can't
+ * satisfy either. The agent-touching tests are skipped while that's
+ * outstanding — see test/agent-gc.test.ts. Until the upstream
+ * package fixes that import, the test worker stubs the agent class
+ * so wrangler's DO bindings still resolve and the harness can boot
+ * for unrelated tests (D1, R2, user provisioning, services).
  */
 
 import { DurableObject } from "cloudflare:workers";
@@ -28,9 +28,9 @@ export class LiaoranTaskAgent extends DurableObject<Env> {
   }
 }
 
-export class ProjectWorkspace extends DurableObject<Env> {
+export class UserWorkspace extends DurableObject<Env> {
   async fetch(): Promise<Response> {
-    return new Response("ProjectWorkspace test stub", { status: 501 });
+    return new Response("UserWorkspace test stub", { status: 501 });
   }
 }
 

@@ -609,7 +609,7 @@ export const ClarifySchema = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string().nullable().optional(),
-  kind: z.enum(["gtd-inbox", "gtd-task-triage", "gtd-review"]),
+  kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
   // Wire-format field — matches DB column agent_tasks.clarify_summary.

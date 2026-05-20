@@ -45,8 +45,8 @@
 				"name": "LiaoranTaskAgent"
 			},
 			{
-				"class_name": "ProjectWorkspace",
-				"name": "ProjectWorkspace"
+				"class_name": "UserWorkspace",
+				"name": "UserWorkspace"
 			}
 		]
 	},
@@ -59,6 +59,14 @@
 				"LiaoranTaskAgent",
 				"ProjectWorkspace"
 			]
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": ["UserWorkspace"]
+		},
+		{
+			"tag": "v3",
+			"deleted_classes": ["ProjectWorkspace"]
 		}
 	],
 	"d1_databases": [

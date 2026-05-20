@@ -22,7 +22,6 @@ import { Link } from "react-router";
 import {
   useAgentTaskDetail,
   useStopAgentTask,
-  type AgentTaskDetail,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
@@ -71,16 +70,12 @@ function ToolCallBlock({
   call,
   result,
   defaultExpanded,
-  detail,
   workspaceBinding,
-  onOpenScratchWorkspace,
 }: {
   call: AgentStepLog;
   result?: AgentStepLog;
   defaultExpanded: boolean;
-  detail?: AgentTaskDetail;
   workspaceBinding: WorkspaceBinding;
-  onOpenScratchWorkspace?: (path: string) => void;
 }) {
   const { t } = useI18n();
   const customView = renderCustomResult(call, result);
@@ -102,9 +97,7 @@ function ToolCallBlock({
   const projectName = workspaceBinding.projectName ?? projectId;
   const chipLabel = projectId
     ? `${t("terminal.workspaceTabProject")}: ${projectName}`
-    : detail
-      ? t("terminal.workspaceTabScratch")
-      : t("terminal.workspaceTab");
+    : t("terminal.workspaceTab");
   const chipTitle = projectId
     ? `${t("terminal.fileSavedHintProject")} (${projectName})`
     : t("terminal.fileSavedHint");
@@ -143,8 +136,14 @@ function ToolCallBlock({
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-green-300">
           {formatCommand(call)}
         </span>
-        {showWorkspaceHint && producedPath &&
-          (projectId ? (
+        {showWorkspaceHint && producedPath && (
+          // The chip is now always a Link. Project-bound writes deep-
+          // link into the project page's file viewer (familiar URL,
+          // file lives "with the project"); other writes deep-link
+          // into the unified workspace explorer with `?path=` pre-
+          // selected. There's no per-task Files tab to bounce into
+          // anymore — the global explorer is the only file UI.
+          projectId ? (
             <Link
               to={`/projects/${projectId}?file=${encodeURIComponent(producedPath)}`}
               onClick={(e) => e.stopPropagation()}
@@ -154,36 +153,18 @@ function ToolCallBlock({
               <FileText className="h-3 w-3" />
               {chipLabel}
             </Link>
-          ) : onOpenScratchWorkspace ? (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenScratchWorkspace(producedPath);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onOpenScratchWorkspace(producedPath);
-                }
-              }}
+          ) : (
+            <Link
+              to={`/workspace?path=${encodeURIComponent(producedPath)}`}
+              onClick={(e) => e.stopPropagation()}
               className={chipClassName}
               title={chipTitle}
             >
               <FileText className="h-3 w-3" />
               {chipLabel}
-            </span>
-          ) : (
-            <span
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300"
-              title={chipTitle}
-            >
-              <FileText className="h-3 w-3" />
-              {chipLabel}
-            </span>
-          ))}
+            </Link>
+          )
+        )}
         {hasDetails &&
           (expanded ? (
             <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500" />
@@ -324,14 +305,6 @@ interface AgentTaskLogFeedProps {
   className?: string;
   defaultToolExpanded?: boolean;
   showJumpToEnd?: boolean;
-  /**
-   * Click handler for the workspace-hint chip when the run is bound
-   * to per-task scratch — the parent surface knows how to surface
-   * its own Workspace tab pre-selected to the given file. Project-bound
-   * chips render as react-router links to `/projects/:id?file=:path`
-   * independent of this callback.
-   */
-  onOpenScratchWorkspace?: (path: string) => void;
 }
 
 export function AgentTaskLogFeed({
@@ -341,7 +314,6 @@ export function AgentTaskLogFeed({
   className = "",
   defaultToolExpanded = true,
   showJumpToEnd = false,
-  onOpenScratchWorkspace,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
   const { messages, isStreaming, sendMessage, stop: stopChat } =
@@ -523,9 +495,7 @@ export function AgentTaskLogFeed({
                     call={entry.call}
                     result={entry.result}
                     defaultExpanded={defaultToolExpanded}
-                    detail={detail}
                     workspaceBinding={entry.workspaceBinding}
-                    onOpenScratchWorkspace={onOpenScratchWorkspace}
                   />
                 );
               }

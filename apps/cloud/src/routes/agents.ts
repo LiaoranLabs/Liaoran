@@ -110,14 +110,11 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     if (!row) return c.json({ error: "Not found" }, 404);
     const agent = await agentService.getAgent(db, row.agentId);
 
-    // Effective workspace binding for the run — same priority chain
-    // `beforeTurn` uses (set_workspace override → task.projectId →
-    // per-task scratch). Bundled here so the transcript chip can
-    // label file-producing tool calls without a second fetch.
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const { currentWorkspaceProjectId } = await stub.getWorkspaceBindingMeta();
-    let workspaceProjectId: string | null = currentWorkspaceProjectId ?? null;
-    if (!workspaceProjectId && row.taskId) {
+    // Workspace project for this run — derived from task.projectId.
+    // Bundled here so the transcript chip can label file-producing
+    // tool calls without a second fetch.
+    let workspaceProjectId: string | null = null;
+    if (row.taskId) {
       const task = await taskService.getTask(db, row.taskId);
       if (task?.projectId) workspaceProjectId = task.projectId;
     }
@@ -135,56 +132,6 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
     });
   }),
 );
-
-// ── Agent-task workspace browse ──────────────────────────────
-//
-// Read-only file tree + file content for the agent terminal panel.
-// RPCs into the LiaoranTaskAgent DO, which routes through its
-// SwitchableWorkspace — so a project-bound run reflects the project
-// workspace, an unbound run reflects the per-task scratch.
-
-agentsRouter.get("/tasks/:agentTaskId/workspace/files", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const agentTaskId = c.req.param("agentTaskId");
-    const row = await agentTaskService.getAgentTask(db, agentTaskId);
-    if (!row) return c.json({ error: "Not found" }, 404);
-    const dir = c.req.query("dir") ?? "/";
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const entries = await stub.browseDir(dir);
-    return c.json({ dir, entries });
-  }),
-);
-
-agentsRouter.get("/tasks/:agentTaskId/workspace/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const agentTaskId = c.req.param("agentTaskId");
-    const row = await agentTaskService.getAgentTask(db, agentTaskId);
-    if (!row) return c.json({ error: "Not found" }, 404);
-    const path = c.req.query("path");
-    if (!path) return c.json({ error: "path query required" }, 400);
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    const { stat, content } = await stub.browseFile(path);
-    if (!stat) return c.json({ error: "Not found" }, 404);
-    return c.json({ path, content, stat });
-  }),
-);
-
-// Manual file deletion. Routes through the DO so the workspace's
-// onChange listener fires and the file-tree query invalidates
-// automatically over WS.
-agentsRouter.delete("/tasks/:agentTaskId/workspace/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const agentTaskId = c.req.param("agentTaskId");
-    const row = await agentTaskService.getAgentTask(db, agentTaskId);
-    if (!row) return c.json({ error: "Not found" }, 404);
-    const path = c.req.query("path");
-    if (!path) return c.json({ error: "path query required" }, 400);
-    const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    await stub.deleteWorkspaceFile(path);
-    return c.json({ ok: true });
-  }),
-);
-
 
 // ── Agent CRUD ──
 
@@ -283,15 +230,9 @@ agentsRouter.delete("/:id", (c) =>
 // in any non-terminal status (anything but done/archived) — see
 // queueAgentTaskForTask for the full validation set.
 //
-// Workspace binding: if the task belongs to a project, the dispatch
-// snapshots `task.projectId` into `meta.currentWorkspaceProjectId` so
-// `beforeTurn` priority 1 picks it up. This keeps `this.workspace`,
-// `meta`, and the `get_current_workspace` tool consistent from turn 1
-// — without the snapshot, beforeTurn would still swap via priority 2
-// (`task.projectId` lookup), but `get_current_workspace` would report
-// `bound: null`, confusing the agent into thinking it was unbound.
-// Snapshotting also makes the binding sticky: a task moved to a
-// different project mid-run keeps writing to the original.
+// Workspace routing happens entirely inside LiaoranTaskAgent.beforeTurn,
+// which now binds to the user's UserWorkspace DO. No workspace routing
+// decisions happen here.
 //
 // Aborts (POST /tasks/:id/stop) and chat-again were rewritten through
 // other paths — see /tasks/:agentTaskId/stop and the chat resume flow.
@@ -350,13 +291,6 @@ agentsRouter.post("/:agentId/run", (c) =>
 
     const agentTaskId = result.taskId;
 
-    // Snapshot the task's project so beforeTurn priority 1 catches it
-    // and `get_current_workspace` reflects the binding from turn 1.
-    // queueAgentTaskForTask already verified the task exists, so this
-    // read is safe.
-    const task = await taskService.getTask(db, taskId);
-    const projectId = task?.projectId ?? null;
-
     // Comment-triggered dispatches get an explicit prompt nudge so
     // the agent reads the latest comment first instead of starting
     // from the original brief alone. task_view returns the recent
@@ -377,7 +311,6 @@ agentsRouter.post("/:agentId/run", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
-      currentWorkspaceProjectId: projectId,
     });
 
     return c.json({ id: agentTaskId }, 201);

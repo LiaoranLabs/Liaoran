@@ -58,6 +58,11 @@ interface FileTreeProps {
    *  that calls this handler. Project-scoped trees opt in; the agent
    *  terminal's read-only mirror omits it. */
   onDelete?: (entry: ProjectFileEntry) => void;
+  /** Root directory the tree starts at. Defaults to "/" (workspace
+   *  root). Callers can pass any absolute prefix to scope the tree to
+   *  a subtree (project page passes `/projects/<slug>/` indirectly via
+   *  the projects route's scoping). */
+  rootDir?: string;
 }
 
 export function FileTree({
@@ -69,9 +74,10 @@ export function FileTree({
   headerLabel,
   rootEmpty,
   onDelete,
+  rootDir = "/",
 }: FileTreeProps) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["/"]));
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([rootDir]));
 
   function toggleExpanded(path: string) {
     setExpanded((prev) => {
@@ -104,7 +110,7 @@ export function FileTree({
       )}
       <FileTreeChildren
         useFiles={useFiles}
-        dir="/"
+        dir={rootDir}
         depth={0}
         expanded={expanded}
         toggleExpanded={toggleExpanded}

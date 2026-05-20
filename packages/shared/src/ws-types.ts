@@ -13,19 +13,12 @@ export type WsServerMessage =
   | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
   | {
-      type: "project.files-changed";
-      projectId: string;
-      path: string;
-      changeType: "create" | "update" | "delete";
-      entryType: "file" | "directory" | "symlink";
-    }
-  | {
-      // Per-task scratch workspace events for the agent terminal's
-      // file tree. Project-bound runs share the project workspace and
-      // already get live refresh via `project.files-changed`; this
-      // event only fires for the agent_task's own fallback scratch.
-      type: "agent-task.files-changed";
-      agentTaskId: string;
+      // The one file-tree event. Fires for EVERY write in the user
+      // workspace. Path is shell-native (the user and the agent see
+      // the same path) — clients that care about a specific project's
+      // tree filter on `/projects/<slug>/…` themselves, mapping slug
+      // to projectId via the projects collection they already hold.
+      type: "workspace.files-changed";
       path: string;
       changeType: "create" | "update" | "delete";
       entryType: "file" | "directory" | "symlink";

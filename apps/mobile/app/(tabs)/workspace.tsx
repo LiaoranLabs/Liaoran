@@ -1,0 +1,236 @@
+import { router, useLocalSearchParams } from "expo-router";
+import {
+  ArrowLeft,
+  ChevronRight,
+  File,
+  Folder,
+  RefreshCw,
+  Trash2,
+} from "lucide-react-native";
+import { useMemo } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import {
+  useDeleteWorkspaceFile,
+  useWorkspaceFiles,
+  type WorkspaceFileEntry,
+} from "../../src/lib/use-workspace-files";
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function parentDir(dir: string): string {
+  if (dir === "/" || dir === "") return "/";
+  const trimmed = dir.replace(/\/$/, "");
+  const idx = trimmed.lastIndexOf("/");
+  if (idx <= 0) return "/";
+  return trimmed.slice(0, idx);
+}
+
+function dirSegments(dir: string): string[] {
+  if (dir === "/" || dir === "") return [];
+  return dir.replace(/^\/+/, "").replace(/\/+$/, "").split("/");
+}
+
+export default function WorkspaceTab() {
+  const params = useLocalSearchParams<{ dir?: string }>();
+  // `dir` query param drives nested navigation by router.setParams —
+  // staying on the same tab screen rather than pushing a new route
+  // so the bottom tab bar stays anchored.
+  const dir = params.dir ?? "/";
+
+  const {
+    data: listing,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useWorkspaceFiles(dir);
+  const del = useDeleteWorkspaceFile();
+
+  const segments = dirSegments(dir);
+
+  const sorted = useMemo(() => {
+    const entries = listing?.entries ?? [];
+    return [...entries].sort((a, b) => {
+      if (a.type === "directory" && b.type !== "directory") return -1;
+      if (a.type !== "directory" && b.type === "directory") return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [listing]);
+
+  function navigateToDir(nextDir: string) {
+    router.setParams({ dir: nextDir });
+  }
+
+  function handleEntryPress(entry: WorkspaceFileEntry) {
+    if (entry.type === "directory") {
+      navigateToDir(entry.path);
+      return;
+    }
+    router.push({
+      pathname: "/workspace/file",
+      params: { path: entry.path },
+    });
+  }
+
+  function handleEntryDelete(entry: WorkspaceFileEntry) {
+    const isDir = entry.type === "directory";
+    Alert.alert(
+      isDir ? "Delete folder?" : "Delete file?",
+      isDir
+        ? `“${entry.name}” and everything inside will be removed from the workspace.`
+        : `“${entry.name}” will be removed.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () =>
+            del.mutate(
+              { path: entry.path, recursive: isDir },
+              {
+                onError: (e) =>
+                  Alert.alert(
+                    "Delete failed",
+                    e instanceof Error ? e.message : String(e),
+                  ),
+              },
+            ),
+        },
+      ],
+    );
+  }
+
+  return (
+    // No SafeAreaView here — the (tabs) layout already pads the top
+    // edge. Wrapping again would double the inset and push the header
+    // visibly down.
+    <View className="flex-1 bg-background">
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        {dir === "/" ? (
+          <View style={{ width: 22 }} />
+        ) : (
+          <Pressable onPress={() => navigateToDir(parentDir(dir))} hitSlop={8}>
+            <ArrowLeft color="#8a8f98" size={22} />
+          </Pressable>
+        )}
+        <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
+          Workspace
+        </Text>
+        <Pressable
+          onPress={() => void refetch()}
+          disabled={isFetching}
+          hitSlop={8}
+        >
+          {isFetching ? (
+            <ActivityIndicator color="#8a8f98" size="small" />
+          ) : (
+            <RefreshCw color="#8a8f98" size={20} />
+          )}
+        </Pressable>
+      </View>
+
+      <View className="flex-row items-center flex-wrap px-4 py-2 border-b border-border gap-1">
+        <Pressable onPress={() => navigateToDir("/")} hitSlop={4}>
+          <Text className="text-primary text-sm">/</Text>
+        </Pressable>
+        {segments.map((seg, idx) => {
+          const path = "/" + segments.slice(0, idx + 1).join("/");
+          const isLast = idx === segments.length - 1;
+          return (
+            <View key={path} className="flex-row items-center">
+              <ChevronRight color="#8a8f98" size={12} />
+              <Pressable
+                onPress={() => {
+                  if (isLast) return;
+                  navigateToDir(path);
+                }}
+                hitSlop={4}
+              >
+                <Text
+                  className={
+                    isLast ? "text-foreground text-sm" : "text-primary text-sm"
+                  }
+                >
+                  {seg}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+
+      <ScrollView className="flex-1">
+        {dir !== "/" && (
+          <Pressable
+            onPress={() => navigateToDir(parentDir(dir))}
+            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+          >
+            <Folder color="#8a8f98" size={18} />
+            <Text className="text-muted-foreground text-base ml-3 flex-1">..</Text>
+          </Pressable>
+        )}
+
+        {isLoading && sorted.length === 0 ? (
+          <View className="px-4 py-6 items-center">
+            <ActivityIndicator color="#5e6ad2" />
+          </View>
+        ) : sorted.length === 0 ? (
+          <View className="px-4 py-10 items-center">
+            <Folder color="#3a3d44" size={36} />
+            <Text className="text-muted-foreground text-sm mt-3">
+              Empty folder
+            </Text>
+          </View>
+        ) : (
+          sorted.map((entry) => (
+            <Pressable
+              key={entry.path}
+              onPress={() => handleEntryPress(entry)}
+              onLongPress={() => handleEntryDelete(entry)}
+              className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
+            >
+              {entry.type === "directory" ? (
+                <Folder color="#5e6ad2" size={18} />
+              ) : (
+                <File color="#8a8f98" size={18} />
+              )}
+              <View className="flex-1 ml-3 min-w-0">
+                <Text className="text-foreground text-base" numberOfLines={1}>
+                  {entry.name}
+                </Text>
+                {entry.type === "file" && (
+                  <Text className="text-muted-foreground text-xs">
+                    {formatBytes(entry.size)}
+                    {entry.mimeType ? ` · ${entry.mimeType}` : ""}
+                  </Text>
+                )}
+              </View>
+              <Pressable
+                onPress={() => handleEntryDelete(entry)}
+                hitSlop={8}
+                className="ml-2 p-1"
+                disabled={del.isPending}
+              >
+                <Trash2
+                  color="#8a8f98"
+                  size={16}
+                  style={{ opacity: del.isPending ? 0.5 : 1 }}
+                />
+              </Pressable>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+    </View>
+  );
+}

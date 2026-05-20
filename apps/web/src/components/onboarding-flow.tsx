@@ -3,7 +3,6 @@ import {
   Filter,
   Inbox,
   ListChecks,
-  Repeat,
   Target,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -36,12 +35,6 @@ const LOOP_STEPS: Array<{
     bodyKey: "onboarding.loop.organize.body",
     // Filters are the natural surface for browsing organized buckets.
     to: "/filters",
-  },
-  {
-    icon: Repeat,
-    titleKey: "onboarding.loop.focus.title",
-    bodyKey: "onboarding.loop.focus.body",
-    to: "/review",
   },
   {
     icon: Target,
@@ -78,7 +71,7 @@ export function OnboardingFlow({
           {t("onboarding.flow.description")}
         </p>
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LOOP_STEPS.map(({ icon: Icon, titleKey, bodyKey, to }) => (
           <button
             key={titleKey}

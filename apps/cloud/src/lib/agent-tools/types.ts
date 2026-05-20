@@ -43,17 +43,6 @@ export interface ToolDeps {
   projectId?: string;
   broadcast: (event: Record<string, unknown>) => Promise<void>;
   /**
-   * Cross-turn workspace binding state. Lives in the DO's storage
-   * (`meta.currentWorkspaceProjectId`); the DO injects accessors here
-   * so tools stay agnostic to where the state is held. set_workspace
-   * mutates it; beforeTurn reads it to pick which project's
-   * ProjectWorkspace DO `this.workspace` should point at next turn.
-   */
-  workspaceBinding: {
-    get(): Promise<string | null>;
-    set(projectId: string | null): Promise<void>;
-  };
-  /**
    * Brave Search API subscription token, read from the
    * `BRAVE_SEARCH_API_KEY` server secret. Null when the secret is
    * unset — the `web_search` tool reports a clear error in that case

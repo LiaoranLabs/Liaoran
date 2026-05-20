@@ -7,6 +7,33 @@ import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
+import * as projectWorkspaceService from "../services/project-workspace";
+import {
+  resolveProjectPath,
+  withTrailingSlash,
+} from "../agent/workspace-paths";
+import type { UserDb } from "../lib/user-db";
+
+/**
+ * Look up a project's shell-native directory from project_workspaces.
+ * Returns the path with trailing slash. Routes that browse / read /
+ * write project files all go through here so there's exactly one
+ * place that knows "where do this project's files live?".
+ */
+async function projectDirOr404(
+  db: UserDb,
+  c: Context<{ Bindings: Env }>,
+  projectId: string,
+): Promise<{ prefix: string } | Response> {
+  const ws = await projectWorkspaceService.getDefaultWorkspace(db, projectId);
+  if (!ws) {
+    return c.json(
+      { error: "Project has no default workspace path set." },
+      404,
+    );
+  }
+  return { prefix: withTrailingSlash(ws.path) };
+}
 
 export const projectsRouter = new Hono<{ Bindings: Env }>();
 
@@ -93,6 +120,10 @@ projectsRouter.patch(
         orderNum: input.orderNum,
       });
       if (!updated) return c.json({ error: "Not found" }, 404);
+      // Renaming a project's display name leaves the workspace
+      // directory where it is — name and directory are decoupled by
+      // design. Moving the directory is a separate operation against
+      // project_workspaces.
       broadcastProjectChange(c, user.id, projectId);
       return c.json({ ...updated, role: "admin" as const });
     }),
@@ -161,25 +192,39 @@ projectsRouter.delete("/:projectId/agents/:agentId", (c) =>
 
 // ── Project workspace files ─────────────────────────────────
 //
-// Read-only browsing of the per-project ProjectWorkspace DO. Agents
-// already write into the workspace via Think's auto-registered file
-// tools (read/write/edit/list) — these endpoints expose the same view
-// to the user. RPC into the project DO; auth is "user owns the
-// project D1 row" (per-user-D1 makes that implicit).
+// Read-only browsing of the user's project workspace, scoped to
+// /projects/<projectId>/. Agents already write into the workspace via
+// Think's auto-registered file tools (read/write/edit/list) — these
+// endpoints expose the same view to the user. RPC into the user DO;
+// auth is "user owns the project D1 row" (per-user-D1 makes that
+// implicit).
 //
 // Write/delete from the UI are intentionally not exposed yet — let
 // the user observe what agents do before opening a manual edit path.
 
 // List directory contents.
 projectsRouter.get("/:projectId/files", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const projectId = c.req.param("projectId");
     const project = await projectService.getProject(db, projectId);
     if (!project) return c.json({ error: "Not found" }, 404);
 
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+    const { prefix } = dirRes;
+
     const dir = c.req.query("dir") ?? "/";
-    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
-    const entries = await stub.readDir(dir);
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const rawEntries = await stub.readDir(
+      resolveProjectPath(prefix, dir),
+    );
+    const entries = rawEntries.map((e) => ({
+      ...e,
+      path:
+        typeof e.path === "string" && e.path.startsWith(prefix)
+          ? e.path.slice(prefix.length - 1) // keep leading slash
+          : e.path,
+    }));
     return c.json({ dir, entries });
   }),
 );
@@ -187,7 +232,7 @@ projectsRouter.get("/:projectId/files", (c) =>
 // Read a single file's contents. Path comes via query string so
 // directory separators don't tangle with route params.
 projectsRouter.get("/:projectId/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const projectId = c.req.param("projectId");
     const project = await projectService.getProject(db, projectId);
     if (!project) return c.json({ error: "Not found" }, 404);
@@ -195,10 +240,14 @@ projectsRouter.get("/:projectId/file", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
 
-    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     const [stat, content] = await Promise.all([
-      stub.stat(path),
-      stub.readFile(path),
+      stub.stat(absPath),
+      stub.readFile(absPath),
     ]);
     if (!stat) return c.json({ error: "Not found" }, 404);
     return c.json({ path, content, stat });
@@ -242,7 +291,7 @@ function inferMimeType(stored: string | undefined | null, path: string): string 
 // the browser needs a real Content-Type to render an <img> / video /
 // pdf inline.
 projectsRouter.get("/:projectId/file/bytes", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const projectId = c.req.param("projectId");
     const project = await projectService.getProject(db, projectId);
     if (!project) return c.json({ error: "Not found" }, 404);
@@ -250,7 +299,11 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
 
-    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     // The underlying @cloudflare/shell Workspace throws an ENOENT
     // error rather than returning null when the file's missing; catch
     // it so we 404 cleanly instead of bubbling as a 500.
@@ -258,8 +311,8 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     let bytes: Uint8Array | null;
     try {
       [stat, bytes] = await Promise.all([
-        stub.stat(path),
-        stub.readFileBytes(path),
+        stub.stat(absPath),
+        stub.readFileBytes(absPath),
       ]);
     } catch {
       return c.json({ error: "Not found" }, 404);
@@ -300,9 +353,9 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
 );
 
 
-// Manual file/dir deletion. ProjectWorkspace.rm fires the workspace's
-// onChange listener, which broadcasts `project.files-changed` so the
-// frontend file tree invalidates automatically.
+// Manual file/dir deletion. UserWorkspace.rm fires the workspace's
+// onChange listener and the file-tree query invalidates automatically
+// over WS.
 //
 // `?recursive=true` is required to drop a directory — without it the
 // underlying workspace rm refuses to walk into children, mirroring
@@ -310,7 +363,7 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
 // best-effort delete from the UI doesn't 500 on a row that vanished
 // during a race.
 projectsRouter.delete("/:projectId/file", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const projectId = c.req.param("projectId");
     const project = await projectService.getProject(db, projectId);
     if (!project) return c.json({ error: "Not found" }, 404);
@@ -320,9 +373,13 @@ projectsRouter.delete("/:projectId/file", (c) =>
 
     const recursive = c.req.query("recursive") === "true";
 
-    const stub = await getAgentByName(c.env.ProjectWorkspace, projectId);
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     try {
-      await stub.rm(path, { recursive, force: true });
+      await stub.rm(absPath, { recursive, force: true });
     } catch (err) {
       // Surface the workspace's error verbatim so the UI can warn
       // "this is a non-empty directory, pass recursive=true". The DO
