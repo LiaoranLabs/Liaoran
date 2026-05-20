@@ -173,7 +173,7 @@ export const zhCN: TranslationDictionary = {
   "onboarding.loop.organize.title": "3. 整理",
   "onboarding.loop.organize.body":
     "把澄清后的每一项放进对的桶：按上下文分类的下一步行动、项目、等待中、将来再说、参考资料。筛选器和标签就是这些桶。",
-  "onboarding.loop.delegate.title": "5. 执行",
+  "onboarding.loop.delegate.title": "4. 执行",
   "onboarding.loop.delegate.body":
     "挑下一件该做的事——按上下文、时间、精力、优先级。要么做掉，要么派给专家智能体。整个系统的意义就是让这一步没有摩擦。",
 

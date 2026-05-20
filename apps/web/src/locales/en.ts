@@ -174,7 +174,7 @@ export const en: TranslationDictionary = {
   "onboarding.loop.organize.title": "3. Organize",
   "onboarding.loop.organize.body":
     "Park each clarified item in the right list: next actions by context, projects, waiting-for, someday/maybe, reference. Filters and labels are your buckets.",
-  "onboarding.loop.delegate.title": "5. Engage",
+  "onboarding.loop.delegate.title": "4. Engage",
   "onboarding.loop.delegate.body":
     "Pick the next right thing — by context, time, energy, priority. Do it, or dispatch it to a specialist agent. The system exists so this step is friction-free.",
 

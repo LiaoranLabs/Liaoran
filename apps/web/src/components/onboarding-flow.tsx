@@ -71,7 +71,7 @@ export function OnboardingFlow({
           {t("onboarding.flow.description")}
         </p>
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {LOOP_STEPS.map(({ icon: Icon, titleKey, bodyKey, to }) => (
           <button
             key={titleKey}
