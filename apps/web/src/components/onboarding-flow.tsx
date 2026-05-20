@@ -3,7 +3,6 @@ import {
   Filter,
   Inbox,
   ListChecks,
-  Repeat,
   Target,
 } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -36,12 +35,6 @@ const LOOP_STEPS: Array<{
     bodyKey: "onboarding.loop.organize.body",
     // Filters are the natural surface for browsing organized buckets.
     to: "/filters",
-  },
-  {
-    icon: Repeat,
-    titleKey: "onboarding.loop.focus.title",
-    bodyKey: "onboarding.loop.focus.body",
-    to: "/review",
   },
   {
     icon: Target,

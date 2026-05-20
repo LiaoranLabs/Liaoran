@@ -166,8 +166,6 @@ export const messageKeys = [
   "onboarding.loop.clarify.body",
   "onboarding.loop.organize.title",
   "onboarding.loop.organize.body",
-  "onboarding.loop.focus.title",
-  "onboarding.loop.focus.body",
   "onboarding.loop.delegate.title",
   "onboarding.loop.delegate.body",
   "onboarding.concepts.kicker",
