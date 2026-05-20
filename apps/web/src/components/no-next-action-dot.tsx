@@ -17,6 +17,7 @@ export function NoNextActionDot() {
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          role="img"
           aria-label={t("projects.attention.noNextAction")}
           className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
         />
