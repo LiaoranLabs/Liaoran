@@ -131,29 +131,6 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
     buildSystemPrompt: (params) =>
       `You are running GTD inbox clarification.\n\n**Run ID:** ${params.cardId}\n**Title:** ${params.cardTitle}\n${params.memoriesSection}\n${params.instruction}`,
   },
-  "gtd-review": {
-    clarify: true,
-    taskless: true,
-    defaultTitle: "Weekly Review",
-    buildModeInstruction: () =>
-      "**Mode:** Liaoran weekly review — this is an agent_task only, not a GTD task. There is no internal meta task. Apply the four heuristics from your persona's \"Review (gtd-review run)\" section across the whole system: stale captures (archive), ripe someday (promote to next), stuck waiting (comment, do not mutate), stalled projects (set status=\"next\" on the most-recent open task). Use `tasks_list` and `projects_list` to gather state, then mutate via `task_update` and `task_comment` with explicit task IDs. Be decisive — the user reviews via the emerald-stripe queue. When all four passes are complete, stop; the runner closes this run automatically.",
-    buildResumePrompt: (taskPrompt) =>
-      join([
-        "You are continuing a previous Liaoran weekly review run.",
-        "Your prior conversation has been restored.",
-        "",
-        "Current state of the system:",
-        taskPrompt,
-        "",
-        "Pick up where you left off. Re-apply the four heuristics from",
-        "your persona's \"Review (gtd-review run)\" section: stale captures,",
-        "ripe someday, stuck waiting, stalled projects. Skip rows you've",
-        "already touched in this run. When all four passes are complete,",
-        "stop; the runner closes this run automatically.",
-      ]),
-    buildSystemPrompt: (params) =>
-      `You are running a GTD weekly review.\n\n**Run ID:** ${params.cardId}\n**Title:** ${params.cardTitle}\n${params.memoriesSection}\n${params.instruction}`,
-  },
 };
 
 const FALLBACK = KIND_REGISTRY.execution;
