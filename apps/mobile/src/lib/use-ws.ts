@@ -89,19 +89,18 @@ function handleMessage(msg: WsServerMessage) {
     queryClient.invalidateQueries({ queryKey: ["agent-task"] });
     return;
   }
-  // Workspace file events — the UserWorkspace DO broadcasts a single
-  // `workspace.files-changed` per file change after the shell-native
-  // paths refactor. Mobile keys its `useQuery`s as
-  // `["project-files", projectId, dir]` / `["project-file", projectId, path]`,
-  // and the project's directory in the unified workspace is
-  // `/projects/<slug>/`. Mobile doesn't currently load the
-  // projects list eagerly enough to map slug → projectId, so for
-  // now we broad-invalidate on any /projects/-prefixed path. The
-  // file browser only mounts for one project at a time so the
-  // refetch fan-out stays bounded in practice.
+  // UserWorkspace.onChange broadcasts one workspace.files-changed
+  // per write. Mobile has two consumers:
+  //   • Workspace tab — keyed ["workspace-files", dir] / ["workspace-file", path].
+  //   • Project file browser — keyed ["project-files", projectId, dir].
+  // Both broad-invalidate; only one screen is mounted at a time so
+  // fan-out stays bounded.
   if (msg.type === "workspace.files-changed") {
     const path = (msg as { path?: string }).path;
-    if (typeof path === "string" && path.startsWith("/projects/")) {
+    if (typeof path !== "string") return;
+    queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+    queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    if (path.startsWith("/projects/")) {
       queryClient.invalidateQueries({ queryKey: ["project-files"] });
       queryClient.invalidateQueries({ queryKey: ["project-file"] });
     }

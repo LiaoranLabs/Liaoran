@@ -38,7 +38,11 @@ import {
 } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { dirOf, stripTrailingSlash } from "@/lib/workspace-paths";
+import {
+  copyToClipboard,
+  dirOf,
+  stripTrailingSlash,
+} from "@/lib/workspace-paths";
 
 // Full-page explorer over the user's unified UserWorkspace. Tree is
 // react-arborist, lazy-loaded per directory via `expanded` + useQueries;
@@ -303,13 +307,9 @@ export default function WorkspacePage() {
   }
 
   function handleCopyPath(node: ArboristNode) {
-    void navigator.clipboard.writeText(node.id).then(
-      () => toast.success(t("workspace.copyPath.done")),
-      () => {
-        /* clipboard blocked — silently no-op; browser surfaces its own
-         *  warning */
-      },
-    );
+    void copyToClipboard(node.id).then((ok) => {
+      if (ok) toast.success(t("workspace.copyPath.done"));
+    });
   }
 
   function handleDownload(node: ArboristNode) {
