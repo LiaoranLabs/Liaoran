@@ -16,7 +16,6 @@ import { meRouter } from "./routes/me";
 import { notificationsRouter } from "./routes/notifications";
 import { personasRouter } from "./routes/personas";
 import { projectsRouter } from "./routes/projects";
-import { reviewRouter } from "./routes/review";
 import { sectionsRouter } from "./routes/sections";
 import { tasksRouter } from "./routes/tasks";
 import { toReviewRouter } from "./routes/to-review";
@@ -76,7 +75,6 @@ app.route("/api/workspace", workspaceRouter);
 app.route("/api/agents", agentsRouter);
 app.route("/api/personas", personasRouter);
 app.route("/api/notifications", notificationsRouter);
-app.route("/api/review", reviewRouter);
 app.route("/api/inbox", inboxExtraRouter);
 app.route("/api/to-review", toReviewRouter);
 
