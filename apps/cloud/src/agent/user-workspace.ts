@@ -7,12 +7,14 @@
  * Addressed by `getAgentByName(env.UserWorkspace, userId)`. Stays
  * alive across runs; wiped only when the user themselves is deleted.
  *
- * Path namespace: any absolute path the caller asks for. The system
- * only recognizes one shape — `/projects/<projectId>/…` — which
- * surfaces in the project Files tab and which `onChange` uses to
- * route the `project.files-changed` broadcast. Everything else
- * (including the soft `/scratch/<agentTaskId>/` convention) is agent
- * territory: not read for UI, not auto-wiped, not inspected.
+ * Path namespace: shell-native. Both the user and the agent see the
+ * same absolute paths — there is no UUID layer and no resolver.
+ * Each project's directory is whatever its default
+ * `project_workspaces.path` row says (typically /projects/<name>/,
+ * but the user can rename it anywhere). Anything else (notes,
+ * scratch, uploads-by-agent) lives wherever the writer put it. The
+ * DO is unaware of project membership — that mapping is held in
+ * the user's per-user D1 via project_workspaces.
  *
  * Concurrency: agent_task DOs RPC in to read/write. Cloudflare DOs
  * are single-threaded per instance; JS event loop interleaves at
@@ -27,7 +29,7 @@ import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
-import { assertAbsolutePath, parsePath } from "./workspace-paths";
+import { assertAbsolutePath } from "./workspace-paths";
 
 // R2 prefix convention for spillover bytes.
 function userR2Prefix(userId: string): string {
@@ -62,7 +64,7 @@ export class UserWorkspace extends Agent<Env> {
 
   // ── Filesystem RPCs ───────────────────────────────────────
   // Mirrors @cloudflare/shell's `WorkspaceFsLike`. Surface kept
-  // identical to today's `ProjectWorkspace` so cross-DO proxies + the
+  // identical to @cloudflare/shell's WorkspaceFsLike so cross-DO proxies + the
   // agent's SwitchableWorkspace forwarding work unchanged.
 
   async readFile(path: string): Promise<string | null> {
@@ -197,50 +199,25 @@ export class UserWorkspace extends Agent<Env> {
   // ── onChange dispatcher ───────────────────────────────────
 
   /**
-   * Route every file event to the right WS subscribers:
+   * Single broadcast per file event: `workspace.files-changed` with
+   * the absolute path. The DO has no D1 access, so it can't translate
+   * a path like `/projects/my-app/foo.md` back to a project id without
+   * a remote lookup — and the previous `project.files-changed` event
+   * existed only to save the frontend that mapping for cache
+   * invalidation. Now the frontend does its own slug↔id lookup off
+   * the projects collection (which it already has) and invalidates
+   * the right keys based on the path.
    *
-   *   • Paths under `/projects/<uuid>/…` → `project.files-changed`
-   *     with `projectId` + relative `path`. Payload identical to
-   *     today's ProjectWorkspace broadcast so existing web/mobile
-   *     consumers need no change.
-   *
-   *   • All paths → `workspace.files-changed` with the absolute path.
-   *     Generic event that drives the agent-terminal file-tree
-   *     (which used to subscribe to `agent-task.files-changed`).
-   *
-   * Both events broadcast to `this.name`'s UserRoom — the DO key
-   * IS the userId.
-   *
-   * A project-path write fires both events. Consumers filter to the
-   * one they care about; duplication is intentional and harmless.
+   * `broadcastToUser` is best-effort and swallows exceptions
+   * internally (see apps/cloud/src/lib/broadcast.ts), so no try/catch
+   * needed here.
    */
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
-    // No try/catch: broadcastToUser is best-effort and swallows
-    // exceptions internally (see apps/cloud/src/lib/broadcast.ts). If
-    // that ever changes to propagate, wrap each call here so a failed
-    // project broadcast doesn't skip the workspace one.
-    const userId = this.name;
-    const parsed = parsePath(event.path);
-
-    const broadcasts: Promise<void>[] = [
-      broadcastToUser(this.env.UserRoom, userId, {
-        type: "workspace.files-changed",
-        path: event.path,
-        changeType: event.type,
-        entryType: event.entryType,
-      }),
-    ];
-    if (parsed && parsed.kind === "project") {
-      broadcasts.push(
-        broadcastToUser(this.env.UserRoom, userId, {
-          type: "project.files-changed",
-          projectId: parsed.projectId,
-          path: parsed.rel,
-          changeType: event.type,
-          entryType: event.entryType,
-        }),
-      );
-    }
-    await Promise.all(broadcasts);
+    await broadcastToUser(this.env.UserRoom, this.name, {
+      type: "workspace.files-changed",
+      path: event.path,
+      changeType: event.type,
+      entryType: event.entryType,
+    });
   }
 }

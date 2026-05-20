@@ -1,28 +1,19 @@
 import {
   CheckCircle2,
-  FolderOpen,
   Loader2,
   LogOut,
   MessageCircle,
-  ScrollText,
   Terminal,
   XCircle,
 } from "lucide-react";
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentTaskDetail, useEndAgentChat } from "@/hooks/use-agents";
 import { useAutoAckTaskOnMount } from "@/hooks/use-clarify";
 import { useI18n } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";
-import {
-  AgentTaskFileTree,
-  AgentTaskFileViewer,
-} from "./agent-task-file-tree";
-
-type TerminalTab = "transcript" | "files";
 
 // Local fallback so swapping between agent_tasks suspends the terminal
 // area only — without it, useAgentChat's get-messages promise bubbles
@@ -108,8 +99,6 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   const { data: detail } = useAgentTaskDetail(agentTaskId);
   const endChat = useEndAgentChat();
   const close = useUiStore((s) => s.closeAgentTerminal);
-  const [tab, setTab] = useState<TerminalTab>("transcript");
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const isOpenChat =
     detail?.kind === "agent-chat" && !detail?.completedAt;
 
@@ -123,6 +112,9 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
     endChat.mutate(agentTaskId, { onSuccess: () => close() });
   }
 
+  // Terminal is transcript-only. The old Workspace tab duplicated
+  // the unified /workspace explorer — file chips in the transcript
+  // now deep-link there with `?path=`.
   return (
     <>
       <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
@@ -133,42 +125,6 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
           </span>
           {statusBadge(detail?.status, t("terminal.discussion"))}
         </SheetTitle>
-        <div
-          role="tablist"
-          aria-label={t("terminal.title")}
-          className="inline-flex shrink-0 rounded-md border border-border bg-background"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "transcript"}
-            onClick={() => setTab("transcript")}
-            className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs",
-              tab === "transcript"
-                ? "bg-accent/40 text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <ScrollText className="h-3.5 w-3.5" />
-            {t("terminal.transcript")}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "files"}
-            onClick={() => setTab("files")}
-            className={cn(
-              "inline-flex items-center gap-1.5 border-l border-border px-2.5 py-1 text-xs",
-              tab === "files"
-                ? "bg-accent/40 text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <FolderOpen className="h-3.5 w-3.5" />
-            {t("terminal.files")}
-          </button>
-        </div>
         {isOpenChat && (
           <Button
             type="button"
@@ -189,56 +145,16 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
       </SheetHeader>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        {/*
-          Keep the transcript mounted while the Files tab is open so
-          a long-running stream isn't reset every time the user peeks
-          at the file tree. The Suspense boundary still keys on
-          agentTaskId so swapping runs hard-resets.
-        */}
-        <div
-          className={cn(
-            "flex min-h-0 flex-1 flex-col",
-            tab === "transcript" ? "flex" : "hidden",
-          )}
-        >
-          <Suspense key={agentTaskId} fallback={<TerminalLoading />}>
-            <AgentTaskLogFeed
-              agentTaskId={agentTaskId}
-              showInput
-              allowChatAgain
-              showJumpToEnd
-              defaultToolExpanded
-              className="min-h-0 flex-1"
-              onOpenScratchWorkspace={(path) => {
-                setSelectedPath(path);
-                setTab("files");
-              }}
-            />
-          </Suspense>
-        </div>
-        <div
-          className={cn(
-            "min-h-0 flex-1 flex-col",
-            tab === "files" ? "flex" : "hidden",
-          )}
-        >
-          {selectedPath ? (
-            <AgentTaskFileViewer
-              agentTaskId={agentTaskId}
-              path={selectedPath}
-              onClose={() => setSelectedPath(null)}
-            />
-          ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto py-2">
-              <AgentTaskFileTree
-                agentTaskId={agentTaskId}
-                selectedPath={selectedPath}
-                onSelectFile={setSelectedPath}
-                showHeader={false}
-              />
-            </div>
-          )}
-        </div>
+        <Suspense key={agentTaskId} fallback={<TerminalLoading />}>
+          <AgentTaskLogFeed
+            agentTaskId={agentTaskId}
+            showInput
+            allowChatAgain
+            showJumpToEnd
+            defaultToolExpanded
+            className="min-h-0 flex-1"
+          />
+        </Suspense>
       </div>
     </>
   );

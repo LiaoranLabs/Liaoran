@@ -13,18 +13,11 @@ export type WsServerMessage =
   | { type: "task.deleted"; taskId: string }
   | { type: "project.updated"; projectId: string }
   | {
-      type: "project.files-changed";
-      projectId: string;
-      path: string;
-      changeType: "create" | "update" | "delete";
-      entryType: "file" | "directory" | "symlink";
-    }
-  | {
-      // Generic file-tree event from UserWorkspace.onChange. Fires
-      // for EVERY write in the user workspace. Project paths
-      // (`/projects/<projectId>/…`) ALSO emit `project.files-changed`
-      // above with the project-scoped payload; this generic event is
-      // what the agent-terminal file-tree subscribes to.
+      // The one file-tree event. Fires for EVERY write in the user
+      // workspace. Path is shell-native (the user and the agent see
+      // the same path) — clients that care about a specific project's
+      // tree filter on `/projects/<slug>/…` themselves, mapping slug
+      // to projectId via the projects collection they already hold.
       type: "workspace.files-changed";
       path: string;
       changeType: "create" | "update" | "delete";

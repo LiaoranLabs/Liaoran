@@ -7,12 +7,16 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
-import { projectPath } from "../agent/workspace-paths";
+import {
+  resolveProjectPath,
+  withTrailingSlash,
+} from "../agent/workspace-paths";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as clarifyService from "../services/clarify";
+import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
 
@@ -159,6 +163,20 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     }
 
     const projectId = task.projectId;
+    const projectWs = await projectWorkspaceService.getDefaultWorkspace(
+      db,
+      projectId,
+    );
+    if (!projectWs) {
+      return c.json(
+        {
+          error:
+            "Task's project has no default workspace directory configured.",
+        },
+        400,
+      );
+    }
+    const projectPrefix = withTrailingSlash(projectWs.path);
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
     const now = new Date().toISOString();
@@ -167,7 +185,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       : [];
 
     // Whitelist filename chars — anything that could escape the
-    // `/uploads/<taskId>/` prefix or break sqlite path indexing gets
+    // `/uploads/` directory or break sqlite path indexing gets
     // replaced with `_`. Leading dots are stripped so a user can't
     // accidentally upload `.htaccess` (or similar) into the workspace.
     function sanitize(name: string): string {
@@ -177,15 +195,50 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       return safe.length > 0 ? safe : "upload";
     }
 
+    // `<project-dir>/uploads/` is shared across tasks in the same
+    // project. Re-uploading the same filename from the same task
+    // overwrites in place (kept the previous attachment id +
+    // createdAt). Re-uploading from a different task picks a fresh
+    // `<base>-N.<ext>` suffix so we never clobber another task's
+    // file.
+    async function pickUploadPath(safeName: string): Promise<string> {
+      const baseRel = `/uploads/${safeName}`;
+      const sameTask = existing.findIndex(
+        (a) => a.projectId === projectId && a.path === baseRel,
+      );
+      if (sameTask >= 0) return baseRel;
+      const absBase = resolveProjectPath(projectPrefix, baseRel);
+      if (!(await stub.exists(absBase))) return baseRel;
+
+      const dotIdx = safeName.lastIndexOf(".");
+      const stem = dotIdx > 0 ? safeName.slice(0, dotIdx) : safeName;
+      const ext = dotIdx > 0 ? safeName.slice(dotIdx) : "";
+      for (let n = 1; n < 1000; n++) {
+        const candidate = `/uploads/${stem}-${n}${ext}`;
+        if (
+          !(await stub.exists(resolveProjectPath(projectPrefix, candidate)))
+        )
+          return candidate;
+      }
+      // Astronomically unlikely; randomize so we never throw from
+      // here. A user with 999 collisions on the same filename has
+      // bigger problems.
+      return `/uploads/${stem}-${crypto.randomUUID().slice(0, 6)}${ext}`;
+    }
+
     for (const file of files) {
       // Path stays a-z0-9._- so it round-trips through sqlite indices
       // and url-encoding; `title` keeps the user's original (e.g.,
       // unicode filenames) so the chip reads naturally in the UI.
       const safeName = sanitize(file.name);
-      const path = `/uploads/${taskId}/${safeName}`;
+      const path = await pickUploadPath(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await stub.writeFileBytes(projectPath(projectId, path), bytes, file.type || undefined);
+      await stub.writeFileBytes(
+        resolveProjectPath(projectPrefix, path),
+        bytes,
+        file.type || undefined,
+      );
 
       const dupIdx = existing.findIndex(
         (a) => a.projectId === projectId && a.path === path,

@@ -26,6 +26,50 @@ import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
 
+// ── Default workspace path derivation ────────────────────────
+//
+// Every project gets one `project_workspaces` row on create whose
+// `path` is the directory the project lives in inside the user's
+// shared UserWorkspace. The path is what the agent and the user both
+// see — no UUID, no resolver layer. Default convention is
+// `/projects/<sanitized-name>/`; the user can edit the workspace's
+// path later via the project workspace settings UI (renaming the
+// project's display name doesn't auto-mv the directory).
+
+function sanitizeForPath(name: string): string {
+  const lower = name.toLowerCase().normalize("NFKD");
+  const dashed = lower.replace(/[^a-z0-9]+/g, "-");
+  const trimmed = dashed.replace(/^-+|-+$/g, "");
+  return trimmed.slice(0, 64).replace(/-+$/, "") || "project";
+}
+
+/**
+ * Pick a default `/projects/<segment>/` path that doesn't collide
+ * with any existing project_workspaces row. Appends -2, -3, … on
+ * collision (Finder-style).
+ */
+async function pickDefaultWorkspacePath(
+  db: Db,
+  name: string,
+): Promise<string> {
+  const base = sanitizeForPath(name);
+  async function pathExists(candidate: string): Promise<boolean> {
+    const rows = await db
+      .select({ id: schema.projectWorkspaces.id })
+      .from(schema.projectWorkspaces)
+      .where(eq(schema.projectWorkspaces.path, candidate))
+      .limit(1);
+    return rows.length > 0;
+  }
+  let candidate = `/projects/${base}/`;
+  if (!(await pathExists(candidate))) return candidate;
+  for (let n = 2; n < 1_000; n++) {
+    candidate = `/projects/${base}-${n}/`;
+    if (!(await pathExists(candidate))) return candidate;
+  }
+  return `/projects/${base}-${crypto.randomUUID().slice(0, 6)}/`;
+}
+
 const toIntFlag = (v: boolean | null | undefined): number | null =>
   v === undefined || v === null ? null : v ? 1 : null;
 
@@ -123,6 +167,17 @@ export async function createProject(
     .returning()) as Array<typeof schema.projects.$inferSelect>;
   if (!project) throw new Error("createProject: insert returned no row");
 
+  // Default project workspace row — `path` is the shell-native
+  // directory the project lives in. Resolvers everywhere that need
+  // "where do this project's files live?" read it from here.
+  const wsPath = await pickDefaultWorkspacePath(db, input.name);
+  await db.insert(schema.projectWorkspaces).values({
+    projectId: project.id,
+    name: "default",
+    path: wsPath,
+    isDefault: 1,
+  });
+
   // Persona-driven agent seed. Mirrors the legacy
   // `db.transaction((tx) => { ... })` block — D1 doesn't expose a
   // multi-statement transaction here, so we do the inserts serially.
@@ -208,7 +263,7 @@ export async function deleteProject(db: Db, projectId: string): Promise<void> {
   // signal alone identifies the row, and the pair makes intent
   // unambiguous (archive sets archivedAt + status="archived"; delete
   // sets deletedAt + status="delete" — the two never overlap).
-  // Related DOs (ProjectWorkspace + per-task LiaoranTaskAgent) are
+  // Per-task LiaoranTaskAgent DOs are
   // still hard-wiped by purgeProjectArtifacts at the route layer to
   // free storage; child rows (tasks, sections, project_workspaces)
   // stay in D1 because FK cascade only fires on a hard delete.

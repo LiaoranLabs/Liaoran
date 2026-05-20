@@ -59,8 +59,9 @@ interface FileTreeProps {
    *  terminal's read-only mirror omits it. */
   onDelete?: (entry: ProjectFileEntry) => void;
   /** Root directory the tree starts at. Defaults to "/" (workspace
-   *  root). AgentTaskFileTree passes `/scratch/<agentTaskId>/` so the
-   *  tree opens at the agent's expected scratch area. */
+   *  root). Callers can pass any absolute prefix to scope the tree to
+   *  a subtree (project page passes `/projects/<slug>/` indirectly via
+   *  the projects route's scoping). */
   rootDir?: string;
 }
 

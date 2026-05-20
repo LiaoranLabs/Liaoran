@@ -48,7 +48,7 @@ const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
   {
     title: "Open the agent terminal and check the **Workspace** tab",
     description:
-      "On any task with an agent run, click **Open agent terminal**. The **Transcript** tab streams Liaoran's reasoning live. The **Workspace** tab shows the files the agent is reading/writing — either the project workspace it's bound to, or its own per-task scratch.",
+      "On any task with an agent run, click **Open agent terminal**. The **Transcript** tab streams Liaoran's reasoning live. The **Workspace** tab shows the unified filesystem the agent is reading and writing — your one shared shell across every project and run.",
   },
   {
     title: "Get fluent with **Ctrl+I** (inbox) and **Ctrl+S** (search)",

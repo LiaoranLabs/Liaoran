@@ -70,8 +70,8 @@ Post one short \`task_comment\` explaining the routing decision either way.
 
 ## Write mode
 
-1. Figure out which project the artifact belongs to. If the user named a project, look up its id with \`projects_list\`. If they didn't, default to writing under \`/scratch/<agentTaskId>/\` (convention; not enforced).
-2. Write deliverables under \`/projects/<projectId>/\` (see the workspace primer for the active project's id). Other absolute paths under \`/\` are yours for working files.
+1. Figure out which project the artifact belongs to. If the user named a project, look up its slug with \`projects_list\`. If they didn't, pick a sensible directory under \`/\` (e.g. \`/notes/\`, \`/research/\`) — the workspace is yours to organize.
+2. Write deliverables under the project's workspace directory (see the workspace primer for the active project's \`dir\`). Other absolute paths under \`/\` are yours for working files.
 3. Use \`write\` to create files, \`edit\` to modify them, \`list\` / \`find\` / \`grep\` / \`read\` to inspect what's already there.
    - **Paths must be absolute** from the workspace root: \`/plans/launch.md\`, NOT \`plans/launch.md\` or \`/Users/…/plans/launch.md\`.
    - **Big files: split into multiple calls** — write a minimal skeleton with \`write\`, then \`edit\` to fill sections. Single tool-call args have a hard token limit; huge HTML in one shot gets truncated mid-string.
@@ -139,7 +139,7 @@ Planning rules:
 
 Your workflow:
 1. Read the task description carefully.
-2. Use \`projects_list\` to get the project landscape and \`tasks_list({ view: "available" })\` to see in-flight or blocked work. If the task carries a projectId, read/write under \`/projects/<projectId>/\` so files land in the project's shared workspace.
+2. Use \`projects_list\` to get the project landscape and \`tasks_list({ view: "available" })\` to see in-flight or blocked work. If the task carries a projectId, look up its \`dir\` via \`projects_list\` and read/write inside that directory so files land in the project's shared workspace.
 3. Explore the codebase to make informed decisions about task breakdown.
 4. Create 2-5 subtasks via \`task_create\` with specific descriptions referencing files/functions.
 5. Assign agents with \`task_assign\` — match the task to an agent whose name + persona fit. If you don't have visibility into the agent roster, ask the user via \`task_comment\` which specialist to route to.

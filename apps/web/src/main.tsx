@@ -37,6 +37,7 @@ const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
 const SettingsPage = lazy(() => import("./pages/settings"));
+const WorkspacePage = lazy(() => import("./pages/workspace"));
 
 function RouteFallback() {
   return (
@@ -71,6 +72,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
                   <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/workspace" element={<WorkspacePage />} />
                 </Route>
               </Route>
               <Route path="*" element={<Navigate to="/inbox" replace />} />

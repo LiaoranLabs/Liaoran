@@ -7,7 +7,33 @@ import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as projectService from "../services/project";
-import { projectPath, resolveProjectPath } from "../agent/workspace-paths";
+import * as projectWorkspaceService from "../services/project-workspace";
+import {
+  resolveProjectPath,
+  withTrailingSlash,
+} from "../agent/workspace-paths";
+import type { UserDb } from "../lib/user-db";
+
+/**
+ * Look up a project's shell-native directory from project_workspaces.
+ * Returns the path with trailing slash. Routes that browse / read /
+ * write project files all go through here so there's exactly one
+ * place that knows "where do this project's files live?".
+ */
+async function projectDirOr404(
+  db: UserDb,
+  c: Context<{ Bindings: Env }>,
+  projectId: string,
+): Promise<{ prefix: string } | Response> {
+  const ws = await projectWorkspaceService.getDefaultWorkspace(db, projectId);
+  if (!ws) {
+    return c.json(
+      { error: "Project has no default workspace path set." },
+      404,
+    );
+  }
+  return { prefix: withTrailingSlash(ws.path) };
+}
 
 export const projectsRouter = new Hono<{ Bindings: Env }>();
 
@@ -94,6 +120,10 @@ projectsRouter.patch(
         orderNum: input.orderNum,
       });
       if (!updated) return c.json({ error: "Not found" }, 404);
+      // Renaming a project's display name leaves the workspace
+      // directory where it is — name and directory are decoupled by
+      // design. Moving the directory is a separate operation against
+      // project_workspaces.
       broadcastProjectChange(c, user.id, projectId);
       return c.json({ ...updated, role: "admin" as const });
     }),
@@ -179,10 +209,15 @@ projectsRouter.get("/:projectId/files", (c) =>
     const project = await projectService.getProject(db, projectId);
     if (!project) return c.json({ error: "Not found" }, 404);
 
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+    const { prefix } = dirRes;
+
     const dir = c.req.query("dir") ?? "/";
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const prefix = projectPath(projectId, "");
-    const rawEntries = await stub.readDir(projectPath(projectId, dir));
+    const rawEntries = await stub.readDir(
+      resolveProjectPath(prefix, dir),
+    );
     const entries = rawEntries.map((e) => ({
       ...e,
       path:
@@ -205,8 +240,11 @@ projectsRouter.get("/:projectId/file", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
 
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = resolveProjectPath(projectId, path);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     const [stat, content] = await Promise.all([
       stub.stat(absPath),
       stub.readFile(absPath),
@@ -261,8 +299,11 @@ projectsRouter.get("/:projectId/file/bytes", (c) =>
     const path = c.req.query("path");
     if (!path) return c.json({ error: "path query required" }, 400);
 
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = resolveProjectPath(projectId, path);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     // The underlying @cloudflare/shell Workspace throws an ENOENT
     // error rather than returning null when the file's missing; catch
     // it so we 404 cleanly instead of bubbling as a 500.
@@ -332,8 +373,11 @@ projectsRouter.delete("/:projectId/file", (c) =>
 
     const recursive = c.req.query("recursive") === "true";
 
+    const dirRes = await projectDirOr404(db, c, projectId);
+    if (dirRes instanceof Response) return dirRes;
+
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const absPath = resolveProjectPath(projectId, path);
+    const absPath = resolveProjectPath(dirRes.prefix, path);
     try {
       await stub.rm(absPath, { recursive, force: true });
     } catch (err) {

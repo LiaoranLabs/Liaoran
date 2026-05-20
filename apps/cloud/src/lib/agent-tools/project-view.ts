@@ -11,6 +11,7 @@
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as projectService from "../../services/project";
+import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
 import {
   formatAttachmentLine,
@@ -68,6 +69,10 @@ export function createProjectViewTool(deps: ToolDeps) {
       if (!project) {
         return `Project ${args.projectId} not found.`;
       }
+      const ws = await projectWorkspaceService.getDefaultWorkspace(
+        deps.db,
+        args.projectId,
+      );
 
       // `listTasks` with `kind="user"` skips Liaoran's internal task
       // kinds; `includeArchived: true` keeps archived rows in the
@@ -121,6 +126,7 @@ export function createProjectViewTool(deps: ToolDeps) {
       const lines: string[] = [
         `# ${project.name}${archivedMark}`,
         `id: ${project.id}`,
+        `dir: ${ws?.path ?? "(no workspace dir)"}`,
       ];
       if (project.description) {
         lines.push("");

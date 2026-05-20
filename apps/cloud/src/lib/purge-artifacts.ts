@@ -6,10 +6,10 @@
  *   - Per-agent_task LiaoranTaskAgent DOs hold workspace files in
  *     their own sqlite + R2 spill, plus Think session messages.
  *
- * Workspace files under `/projects/<projectId>/` survive in the
+ * Workspace files under `the project's workspace directory` survive in the
  * user's UserWorkspace per the unified-disk model; the D1 project
  * row going away removes the Files-tab pointer but leaves the files
- * on disk.
+ * on disk for the user to clean from the workspace explorer.
  *
  * These helpers walk those resources and wipe them BEFORE the route
  * fires the D1 delete — once the agent_task rows are gone we lose
@@ -77,8 +77,8 @@ async function wipeAgentTaskDOsInBatches(
 
 /**
  * Cascade-delete a project's runtime state. Workspace files under
- * `/projects/<projectId>/` survive in the user's UserWorkspace per the
- * unified-disk model; they become invisible to the UI but remain
+ * `the project's workspace directory` survive in the user's UserWorkspace per
+ * the unified-disk model; they become invisible to the UI but remain
  * accessible to agents that know the path. The agent_task GC cleans
  * up its own DO sqlite separately.
  *

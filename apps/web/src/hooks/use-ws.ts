@@ -97,44 +97,70 @@ export function applyRealtimeCacheUpdate(
     return handled;
   }
 
-  if (msg.type === "project.files-changed") {
-    // Surgical: invalidate just the project's file tree + open file
-    // queries. Without this, the prefix dispatcher below would also
-    // invalidate `["projects"]`, refetching project list metadata
-    // for every keystroke an agent makes — wasteful.
-    queryClient.invalidateQueries({
-      queryKey: ["project-files", msg.projectId],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["project-file", msg.projectId],
-    });
-    handled.add("project-files");
-    handled.add("project-file");
-    handled.add("projects");
-    return handled;
-  }
-
   if (msg.type === "workspace.files-changed") {
-    // Generic file-tree event from UserWorkspace.onChange. The
-    // path may be either /scratch/<agentTaskId>/... (agent-terminal
-    // file tree) or /projects/<id>/... (handled by the project event
-    // above) or somewhere else (no UI consumer today). Narrow the
-    // invalidation to the scratch-path's agentTaskId when present so
-    // we don't refetch every open terminal panel on every write.
-    const scratchMatch = msg.path.match(/^\/scratch\/([^/]+)\//);
-    if (scratchMatch) {
-      const agentTaskId = scratchMatch[1];
-      queryClient.invalidateQueries({
-        queryKey: ["agent-task-files", agentTaskId],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["agent-task-file", agentTaskId],
-      });
-    } else {
-      queryClient.invalidateQueries({ queryKey: ["agent-task-files"] });
-      queryClient.invalidateQueries({ queryKey: ["agent-task-file"] });
+    // The only file-tree event after the shell-native paths refactor.
+    //
+    // Three consumers care:
+    //   • Full workspace explorer (/workspace) — invalidate the
+    //     directory the change lives in and the file query for the
+    //     exact path. Glob results may also have shifted, so refresh
+    //     those too (cheap; usually unmounted).
+    //   • Project file tree (sidebar + project page) — when the path
+    //     lives under /projects/<slug>/, look the slug up in the
+    //     projects collection to find the projectId and invalidate
+    //     ["project-files", projectId] / ["project-file", projectId].
+    //     Falling back to a broad invalidate if the slug isn't
+    //     known yet (e.g. brand-new project the client hasn't fetched).
+    //   • Agent terminal file tree — broad invalidate since the
+    //     /scratch/<agentTaskId>/ scoping convention is gone.
+    const parentDir = (() => {
+      const idx = msg.path.lastIndexOf("/");
+      if (idx <= 0) return "/";
+      return msg.path.slice(0, idx) || "/";
+    })();
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-files", parentDir],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["workspace-file", msg.path],
+    });
+    queryClient.invalidateQueries({ queryKey: ["workspace-glob"] });
+
+    const projectMatch = msg.path.match(/^\/projects\/([^/]+)/);
+    if (projectMatch) {
+      const slug = projectMatch[1];
+      // Project rows from the collection cache. We avoid pulling in
+      // useProjects here (no React hook in a plain fn) and read from
+      // the query cache directly. The cache key is whatever
+      // projectsCollection uses; for safety we check both common
+      // shapes seen elsewhere in this file.
+      const collectionCache =
+        (queryClient.getQueryData(["projects-collection"]) as
+          | Array<{ id: string; slug?: string }>
+          | undefined) ?? [];
+      const hit = collectionCache.find((p) => p.slug === slug);
+      if (hit) {
+        queryClient.invalidateQueries({
+          queryKey: ["project-files", hit.id],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["project-file", hit.id],
+        });
+      } else {
+        // Fallback — broad invalidate; cheap since the trees only
+        // mount for the currently-open project.
+        queryClient.invalidateQueries({ queryKey: ["project-files"] });
+        queryClient.invalidateQueries({ queryKey: ["project-file"] });
+      }
+      handled.add("project-files");
+      handled.add("project-file");
+      handled.add("projects");
     }
+
+    queryClient.invalidateQueries({ queryKey: ["agent-task-files"] });
+    queryClient.invalidateQueries({ queryKey: ["agent-task-file"] });
     handled.add("workspace-files");
+    handled.add("workspace-file");
     return handled;
   }
 

@@ -28,6 +28,7 @@ import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
 import { drizzle } from "drizzle-orm/d1";
@@ -284,15 +285,24 @@ export class LiaoranTaskAgent extends Think<Env> {
         ? taskService.getTask(db, meta.taskId).catch(() => null)
         : Promise.resolve(null),
     ]);
-    const projectHint = task?.projectId ?? null;
+    // Project workspace directory — what the user (and the agent)
+    // see in the shell as "this project's folder". Read from
+    // project_workspaces.path so the agent's primer can name the
+    // real directory the user is browsing, not a UUID.
+    const projectDir = task?.projectId
+      ? (await projectWorkspaceService
+          .getDefaultWorkspace(db, task.projectId)
+          .catch(() => null))?.path ?? null
+      : null;
 
     // Workspace routing collapsed to a single user-DO lookup. Today's
     // priority tree (set_workspace meta → task.projectId → scratch)
     // and the SwitchableWorkspace.switchTo mid-turn dance go away —
     // there is exactly one Workspace (the user's UserWorkspace),
     // pointed at once per turn, and the agent navigates it via
-    // absolute paths under `/projects/<projectId>/` (deliverables)
-    // or wherever it wants (working files).
+    // absolute paths. Project deliverables go under the project's
+    // workspace directory (project_workspaces.path); everything else
+    // is the agent's call.
     //
     // The proxy still survives because Think captures
     // `this.workspace` into the file-tool closures BEFORE beforeTurn
@@ -340,16 +350,14 @@ export class LiaoranTaskAgent extends Think<Env> {
     const workspacePrimer = [
       "",
       "Workspace:",
-      "You have a single user-level workspace. All file tools (read / write / edit / list / find / grep / delete) operate on it. Use absolute paths.",
+      "You have one user-level workspace that you and the user share. All file tools (read / write / edit / list / find / grep / delete) operate on it. Treat it like a unix home directory and use absolute paths.",
       "",
-      "  • /projects/<projectId>/  surfaces in the project's Files tab and is shared with other agents on the same project. Put deliverables here.",
-      "  • Anywhere else is yours to use freely — working notes, intermediate output, scratch, anything. Nothing is auto-wiped. Be tidy.",
+      "  • Each project has a `dir` (its workspace directory). The user sees it under the same path. Put project deliverables there. Look up `dir` via projects_list.",
+      "  • Anywhere else is free space. The system does not auto-wipe anything. If you need scratch, make a sensible directory and clean up after yourself.",
       "",
-      projectHint
-        ? `For this task: deliverables go in /projects/${projectHint}/. Recommended scratch prefix: /scratch/${meta.agentTaskId}/  (convention only; not enforced)`
-        : `This run has no project binding. Use /scratch/${meta.agentTaskId}/ for working files (convention only; not enforced). To work on a project, discover one via projects_list and write to /projects/<id>/.`,
-      "",
-      "Files written under /projects/<id>/ are visible to other agents on that project; everything else is invisible until you tell the user about it.",
+      projectDir
+        ? `For this task: the project's directory is ${projectDir}.`
+        : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
     ].join("\n");
 
     const baseSystem =

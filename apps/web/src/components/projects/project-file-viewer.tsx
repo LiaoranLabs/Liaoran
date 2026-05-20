@@ -7,7 +7,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
@@ -89,6 +89,49 @@ function previewKind(path: string, mimeType?: string): PreviewKind {
   if (IMAGE_EXTS.has(ext)) return "image";
   if (isLikelyText(mimeType, path)) return "text";
   return "none";
+}
+
+// Patch an HTML document so in-page anchor links scroll inside the
+// preview iframe instead of leaking to the parent or reloading the
+// iframe's about:srcdoc URL.
+//
+// Why this is needed: `srcDoc` iframes don't have a real URL —
+// they're served from `about:srcdoc`. When a user clicks
+// `<a href="#section">` inside, Chromium navigates the iframe to
+// `about:srcdoc#section`, which (depending on the build) either does
+// nothing visible or wipes the document. The robust fix is a tiny
+// capture-phase click listener that converts `#anchor` clicks into
+// `element.scrollIntoView()`.
+//
+// We inject the script just before `</body>` so it runs after the
+// rest of the document is parsed. If no `</body>` exists (which is
+// allowed in HTML5), we append at the end and the browser inserts an
+// implicit one around our script.
+const ANCHOR_FIX_SCRIPT = `
+<script>
+(function () {
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href === '#') return;
+    e.preventDefault();
+    var id = decodeURIComponent(href.slice(1));
+    var target =
+      document.getElementById(id) ||
+      document.querySelector('a[name="' + id.replace(/"/g, '\\\\"') + '"]');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, true);
+})();
+</script>`;
+
+function patchHtmlForAnchors(html: string): string {
+  // Case-insensitive lastIndexOf without rebuilding the string.
+  const m = html.match(/<\/body\s*>/i);
+  if (m && typeof m.index === "number") {
+    return html.slice(0, m.index) + ANCHOR_FIX_SCRIPT + html.slice(m.index);
+  }
+  return html + ANCHOR_FIX_SCRIPT;
 }
 
 // Inline file viewer. HTML files default to a rendered iframe preview
@@ -220,10 +263,15 @@ export function FileViewer({
         // intentionally omits `allow-same-origin` — agent-authored HTML
         // shouldn't reach into our origin's cookies, storage, or DOM.
         // No `allow-forms` either; previews are read-only.
+        //
+        // `patchHtmlForAnchors` injects a small click handler so
+        // `<a href="#section">` links scroll within the iframe
+        // instead of getting tangled with the parent SPA's router /
+        // Chrome's `about:srcdoc#…` reload behavior.
         <iframe
           key={path}
           title={path}
-          srcDoc={content}
+          srcDoc={patchHtmlForAnchors(content)}
           sandbox="allow-scripts allow-popups"
           className="min-h-0 flex-1 border-0 bg-white"
         />
@@ -284,11 +332,52 @@ export function FileViewer({
           )}
         </div>
       ) : (
-        <pre className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed">
-          {content}
-        </pre>
+        <SourcePane content={content} />
       )}
     </div>
+  );
+}
+
+/**
+ * The plain-text source view. Pulled into its own component for the
+ * ref + key handler: a bare `<pre>` lets Ctrl/Cmd+A bubble up to the
+ * document and select the entire SPA. We make the pre focusable and
+ * scope Select-All to its own contents when it has focus.
+ */
+function SourcePane({ content }: { content: string }) {
+  const preRef = useRef<HTMLPreElement>(null);
+  function handleKeyDown(e: React.KeyboardEvent<HTMLPreElement>) {
+    // Cmd+A on macOS, Ctrl+A elsewhere. Ignore when other modifiers
+    // are held (e.g., Ctrl+Shift+A is a different binding).
+    const isSelectAll =
+      (e.metaKey || e.ctrlKey) &&
+      !e.shiftKey &&
+      !e.altKey &&
+      (e.key === "a" || e.key === "A");
+    if (!isSelectAll) return;
+    const el = preRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  return (
+    <pre
+      ref={preRef}
+      // tabIndex makes the pre focusable so clicking inside puts
+      // keyboard focus here — onKeyDown then reliably fires on the
+      // very next Ctrl/Cmd+A. -1 keeps it out of the tab order so we
+      // don't add a stop between the viewer's existing controls.
+      tabIndex={-1}
+      onKeyDown={handleKeyDown}
+      className="min-h-0 flex-1 overflow-auto bg-background px-4 py-3 font-mono text-xs leading-relaxed outline-none"
+    >
+      {content}
+    </pre>
   );
 }
 

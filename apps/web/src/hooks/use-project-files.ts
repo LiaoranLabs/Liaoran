@@ -72,12 +72,12 @@ export function useDeleteProjectFile() {
           recursive ? "&recursive=true" : ""
         }`,
       ),
-    // The server WS broadcasts `project.files-changed` via the
-    // workspace's onChange hook, which `use-ws.ts` already turns
-    // into invalidations on `["project-files", projectId]` and
-    // `["project-file", projectId]`. The local invalidate here is
-    // belt-and-suspenders for cases where the WS broadcast races
-    // the mutation's settled callback.
+    // The server WS broadcasts `workspace.files-changed` via the
+    // user workspace's onChange hook, which `use-ws.ts` maps to the
+    // matching project's `["project-files", projectId]` /
+    // `["project-file", projectId]` keys via a slug→id lookup. The
+    // local invalidate here is belt-and-suspenders for cases where
+    // the WS broadcast races the mutation's settled callback.
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["project-files", vars.projectId] });
       qc.invalidateQueries({ queryKey: ["project-file", vars.projectId] });

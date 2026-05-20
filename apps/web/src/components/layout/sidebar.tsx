@@ -7,6 +7,7 @@ import {
   Filter,
   Folder,
   FolderKanban,
+  FolderTree,
   Inbox,
   Loader2,
   Map,
@@ -385,6 +386,7 @@ export function Sidebar() {
     { to: "/calendar", label: t("sidebar.calendar"), icon: Calendar },
     { to: "/filters", label: t("sidebar.filters"), icon: Filter },
     { to: "/review", label: t("sidebar.review"), icon: Repeat },
+    { to: "/workspace", label: t("sidebar.workspace"), icon: FolderTree },
   ];
 
   return (

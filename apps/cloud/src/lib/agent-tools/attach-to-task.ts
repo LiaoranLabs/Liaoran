@@ -2,26 +2,28 @@
  * attach_to_task — pin a file the agent just produced (via `write` /
  * `edit`) onto a GTD task's attachment list, so the user sees it
  * under the task's "Files generated" section instead of having to
- * dig through the project's file tree.
+ * dig through the workspace tree.
  *
- * After the user-DO refactor: agents write with absolute paths into
- * the unified workspace. attach_to_task expects an absolute path
- * under `/projects/<task.projectId>/`. If the task has no projectId
- * (still in Inbox), the tool errors with a clear message — assign
- * the task to a project first.
+ * Agents write with absolute paths into the unified workspace. The
+ * tool expects a path under `/projects/<task's-project-slug>/` so
+ * attached files are reachable from the project's file tab. If the
+ * task has no project binding, the tool errors with a clear message —
+ * assign the task to a project first.
  *
  * De-dup: keyed by (projectId, path). Re-attaching the same file
  * bumps `updatedAt` instead of creating a duplicate row.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
+import * as projectWorkspaceService from "../../services/project-workspace";
 import * as taskService from "../../services/task";
+import { withTrailingSlash } from "../../agent/workspace-paths";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   path: Type.String({
     description:
-      "Absolute path of the file to attach. Must start with `/projects/<task.projectId>/` (use the task's bound projectId, visible via task_view).",
+      "Absolute path of the file to attach. Must live inside the task's project workspace directory — look that path up via projects_list or project_view (it's the project's `dir`).",
   }),
   taskId: Type.Optional(
     Type.String({
@@ -76,9 +78,9 @@ export function createAttachToTaskTool(deps: ToolDeps) {
     description: [
       "Attach a file the run just produced onto a task's attachments list. The file shows up under the task's 'Files generated' section in the web UI, with a deep-link back to the project workspace.",
       "",
-      "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for scratch / intermediate files.",
+      "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for intermediate / scratch files.",
       "",
-      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and start with `/projects/<task.projectId>/`.",
+      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field).",
       "",
       "Re-attaching the same file bumps its timestamp rather than creating a duplicate.",
     ].join("\n"),
@@ -120,7 +122,19 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         };
       }
 
-      const expectedPrefix = `/projects/${task.projectId}/`;
+      // Look up the project's workspace directory — that's the
+      // prefix the path must live under.
+      const projectWs = await projectWorkspaceService.getDefaultWorkspace(
+        deps.db,
+        task.projectId,
+      );
+      if (!projectWs) {
+        return {
+          ok: false as const,
+          error: `Task's project (${task.projectId}) has no default workspace directory configured.`,
+        };
+      }
+      const expectedPrefix = withTrailingSlash(projectWs.path);
       if (!args.path.startsWith(expectedPrefix)) {
         return {
           ok: false as const,
