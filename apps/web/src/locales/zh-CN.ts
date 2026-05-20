@@ -19,7 +19,6 @@ export const zhCN: TranslationDictionary = {
   "sidebar.onboarding": "开始使用",
   "sidebar.today": "今天",
   "sidebar.calendar": "日历",
-  "sidebar.review": "回顾",
   "sidebar.search": "搜索",
   "sidebar.filters": "筛选器",
   "sidebar.projects": "项目",
@@ -198,37 +197,6 @@ export const zhCN: TranslationDictionary = {
   "onboarding.concepts.waiting.body":
     "派给别人了、卡在对方回应上。记下来，免得遗忘，也方便适时提醒。",
 
-  "review.title": "回顾",
-  "review.subtitle":
-    "看看你的可信系统里哪些地方走偏了。在原地处理——必要时让 Liaoran 帮你过一遍。",
-  "review.runReview": "用 Liaoran 复盘",
-  "review.banner.overdue": "上次回顾在 {time} 前 — 现在跑一次吧？",
-  "review.banner.firstRun": "开始你的第一次回顾",
-  "review.running.title": "Liaoran 正在复盘…",
-  "review.running.cta": "查看运行",
-  "review.attention.zero": "系统是干净的，目前没有需要处理的内容。",
-  "review.attention.some": "有 {count} 项需要关注",
-  "review.lastReviewed.never": "尚未回顾",
-  "review.lastReviewed.recent": "上次回顾在 {time} 前",
-  "review.show.more": "查看全部 {count}",
-  "review.show.less": "收起",
-
-  "review.complete.title": "回顾完成",
-  "review.complete.subtitle":
-    "在 {time} 前完成了回顾。系统是稳的——关掉它，相信它，直到下周。",
-  "review.complete.nextIn.zero": "建议今天再做一次回顾",
-  "review.complete.nextIn.one": "建议 1 天后再回顾",
-  "review.complete.nextIn.many": "建议 {days} 天后再回顾",
-  "review.complete.nextOverdue.one": "本应 1 天前再回顾",
-  "review.complete.nextOverdue.many": "本应 {days} 天前再回顾",
-  "review.complete.delta.label": "回顾之后：",
-  "review.complete.delta.completed": "{count} 项已完成",
-  "review.complete.delta.captured": "{count} 项新捕获",
-  "review.complete.delta.empty": "之后没有变化。",
-  "review.complete.openTodayCta": "打开今天",
-  "review.complete.showDashboard": "展开诊断面板",
-  "review.complete.hideDashboard": "收起面板",
-
   "calendar.title": "日历",
   "calendar.subtitle": "已安排的事项。把任务拖到其他日期即可改期。",
   "calendar.todayButton": "今天",
@@ -250,36 +218,6 @@ export const zhCN: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "要做什么？",
   "calendar.quickAdd.add": "添加任务",
   "calendar.monthLabel": "{year}年{month}",
-
-  "review.section.staleCaptures.title": "陈旧的捕获",
-  "review.section.staleCaptures.body":
-    "在收件箱里超过 7 天的条目。澄清或放弃——不该一直堆着。",
-  "review.section.staleCaptures.empty": "没有陈旧捕获，收件箱保持新鲜。",
-  "review.section.staleCaptures.cta": "让 Liaoran 澄清",
-
-  "review.section.overdue.title": "已逾期",
-  "review.section.overdue.body": "已经过期。重新安排、完成或放弃——逾期项会消耗信任。",
-  "review.section.overdue.empty": "没有逾期项。",
-
-  "review.section.stuckWaiting.title": "卡住的等待",
-  "review.section.stuckWaiting.body":
-    "处于等待状态且超过 14 天没有变化。去推进、重新接手或重新澄清。",
-  "review.section.stuckWaiting.empty": "没有卡住的等待项。",
-  "review.section.stuckWaiting.askLiaoran": "询问 Liaoran",
-
-  "review.section.stalledProjects.title": "缺少下一步行动的项目",
-  "review.section.stalledProjects.body":
-    "每个进行中的项目都应有一条「下一步」状态的任务。补一个或暂停项目。",
-  "review.section.stalledProjects.empty": "每个进行中的项目都有下一步行动。",
-  "review.section.stalledProjects.openCta": "打开项目",
-
-  "review.section.upcoming.title": "本周接下来",
-  "review.section.upcoming.body": "未来 7 天到期。仅作提示，目前不必行动。",
-  "review.section.upcoming.empty": "未来 7 天没有到期项。",
-
-  "review.section.wins.title": "本周完成",
-  "review.section.wins.body": "过去 7 天里完成的。",
-  "review.section.wins.empty": "本周还没有完成项。把任务标记为完成就会显示在这里。",
 
   "settings.title": "设置",
   "settings.subtitle": "配置你的账户、智能体和模型提供方。",

@@ -19,7 +19,6 @@ export const en: TranslationDictionary = {
   "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
   "sidebar.calendar": "Calendar",
-  "sidebar.review": "Review",
   "sidebar.search": "Search",
   "sidebar.filters": "Filters",
   "sidebar.projects": "Projects",
@@ -199,37 +198,6 @@ export const en: TranslationDictionary = {
   "onboarding.concepts.waiting.body":
     "Handed off to someone else, blocked on their response. Tracked so it doesn't fall through the cracks and you know when to nudge.",
 
-  "review.title": "Review",
-  "review.subtitle":
-    "What's gone stale in your trust system. Triage in place — Liaoran can take a pass on anything that's drifted.",
-  "review.runReview": "Run review with Liaoran",
-  "review.banner.overdue": "Last review was {time} ago — run one now?",
-  "review.banner.firstRun": "Run your first review with Liaoran",
-  "review.running.title": "Liaoran is reviewing…",
-  "review.running.cta": "Open run",
-  "review.attention.zero": "Your system is clear. Nothing needs attention right now.",
-  "review.attention.some": "{count} items need attention",
-  "review.lastReviewed.never": "Not reviewed yet",
-  "review.lastReviewed.recent": "Last reviewed {time} ago",
-  "review.show.more": "Show all {count}",
-  "review.show.less": "Show fewer",
-
-  "review.complete.title": "Review complete",
-  "review.complete.subtitle":
-    "Reviewed {time} ago. Your system is steady — close this and trust it until next week.",
-  "review.complete.nextIn.zero": "Next review suggested today",
-  "review.complete.nextIn.one": "Next review suggested in 1 day",
-  "review.complete.nextIn.many": "Next review suggested in {days} days",
-  "review.complete.nextOverdue.one": "Next review was due 1 day ago",
-  "review.complete.nextOverdue.many": "Next review was due {days} days ago",
-  "review.complete.delta.label": "Since your review:",
-  "review.complete.delta.completed": "{count} completed",
-  "review.complete.delta.captured": "{count} captured",
-  "review.complete.delta.empty": "Nothing has changed since.",
-  "review.complete.openTodayCta": "Open Today",
-  "review.complete.showDashboard": "Show diagnostic dashboard",
-  "review.complete.hideDashboard": "Hide dashboard",
-
   "calendar.title": "Calendar",
   "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",
   "calendar.todayButton": "Today",
@@ -252,39 +220,6 @@ export const en: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "What needs to happen?",
   "calendar.quickAdd.add": "Add task",
   "calendar.monthLabel": "{month} {year}",
-
-  "review.section.staleCaptures.title": "Stale captures",
-  "review.section.staleCaptures.body":
-    "Inbox items captured more than 7 days ago. Clarify them or drop them — they shouldn't sit.",
-  "review.section.staleCaptures.empty": "No stale captures. Inbox stays fresh.",
-  "review.section.staleCaptures.cta": "Clarify with Liaoran",
-
-  "review.section.overdue.title": "Overdue",
-  "review.section.overdue.body":
-    "Past due. Reschedule, finish, or drop — overdue items leak trust.",
-  "review.section.overdue.empty": "Nothing overdue.",
-
-  "review.section.stuckWaiting.title": "Stuck waiting",
-  "review.section.stuckWaiting.body":
-    "Waiting status with no movement in over 14 days. Nudge, reclaim, or re-clarify.",
-  "review.section.stuckWaiting.empty": "Nothing stuck in waiting.",
-  "review.section.stuckWaiting.askLiaoran": "Ask Liaoran",
-
-  "review.section.stalledProjects.title": "Projects without a next action",
-  "review.section.stalledProjects.body":
-    "Each active project should have one task in 'next' status. Define one or pause the project.",
-  "review.section.stalledProjects.empty": "Every active project has a next action.",
-  "review.section.stalledProjects.openCta": "Open project",
-
-  "review.section.upcoming.title": "Coming up this week",
-  "review.section.upcoming.body":
-    "Due in the next 7 days. Heads-up, no action required right now.",
-  "review.section.upcoming.empty": "Nothing scheduled in the next 7 days.",
-
-  "review.section.wins.title": "Wins this week",
-  "review.section.wins.body": "Completed in the last 7 days.",
-  "review.section.wins.empty":
-    "No wins logged this week. Mark something done to see it here.",
 
   "settings.title": "Settings",
   "settings.subtitle": "Configure your account, agents, and providers.",
