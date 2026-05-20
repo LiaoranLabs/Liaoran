@@ -701,7 +701,7 @@ export const en: TranslationDictionary = {
   "sidebar.workspace": "Workspace",
   "workspace.title": "Workspace",
   "workspace.description": "Browse every file across all your projects and agent tasks.",
-  "workspace.search.placeholder": "Search files (glob, e.g. **/*.md)…",
+  "workspace.search.placeholder": "Search by name, or glob (e.g. **/*.md)…",
   "workspace.search.noResults": "No files match this search.",
   "workspace.search.truncated":
     "Showing the first 500 matches. Narrow your pattern to see more.",
@@ -723,4 +723,9 @@ export const en: TranslationDictionary = {
   "workspace.deleteDirConfirm":
     "Delete \"{name}\" and everything inside? This can't be undone.",
   "workspace.deleteFailed": "Delete failed: {error}",
+  "workspace.newFolder": "New folder",
+  "workspace.newFolder.prompt": "New folder name in {dir}:",
+  "workspace.mkdirFailed": "Create folder failed: {error}",
+  "workspace.moveFailed": "Move failed: {error}",
+  "workspace.rename": "Rename",
 };

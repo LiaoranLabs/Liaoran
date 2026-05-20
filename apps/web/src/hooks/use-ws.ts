@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { commentsCollection } from "@/collections/comments";
 import { tasksCollection } from "@/collections/tasks";
+import { dirOf } from "@/lib/workspace-paths";
 
 let ws: WebSocket | null = null;
 
@@ -113,13 +114,8 @@ export function applyRealtimeCacheUpdate(
     //     known yet (e.g. brand-new project the client hasn't fetched).
     //   • Agent terminal file tree — broad invalidate since the
     //     /scratch/<agentTaskId>/ scoping convention is gone.
-    const parentDir = (() => {
-      const idx = msg.path.lastIndexOf("/");
-      if (idx <= 0) return "/";
-      return msg.path.slice(0, idx) || "/";
-    })();
     queryClient.invalidateQueries({
-      queryKey: ["workspace-files", parentDir],
+      queryKey: ["workspace-files", dirOf(msg.path)],
     });
     queryClient.invalidateQueries({
       queryKey: ["workspace-file", msg.path],

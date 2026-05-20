@@ -696,7 +696,7 @@ export const zhCN: TranslationDictionary = {
   "sidebar.workspace": "工作区",
   "workspace.title": "工作区",
   "workspace.description": "浏览所有项目和智能体任务下的全部文件。",
-  "workspace.search.placeholder": "搜索文件（glob，例如 **/*.md）…",
+  "workspace.search.placeholder": "按名称搜索，或使用 glob（如 **/*.md）…",
   "workspace.search.noResults": "没有匹配的文件。",
   "workspace.search.truncated": "仅显示前 500 个匹配项，请缩小搜索范围。",
   "workspace.upload": "上传",
@@ -717,4 +717,9 @@ export const zhCN: TranslationDictionary = {
   "workspace.deleteDirConfirm":
     "确定删除 \"{name}\" 及其全部内容？此操作不可撤销。",
   "workspace.deleteFailed": "删除失败：{error}",
+  "workspace.newFolder": "新建文件夹",
+  "workspace.newFolder.prompt": "在 {dir} 中创建文件夹，输入名称：",
+  "workspace.mkdirFailed": "创建文件夹失败：{error}",
+  "workspace.moveFailed": "移动失败：{error}",
+  "workspace.rename": "重命名",
 };

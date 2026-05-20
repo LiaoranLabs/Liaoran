@@ -1,11 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { dirOf } from "@/lib/workspace-paths";
 import type { ProjectFileEntry } from "./use-project-files";
 
-// The entry shape mirrors @cloudflare/shell's Workspace.readDir,
-// same as the project-scoped listing. Paths are shell-native — the
-// user and the agent see the same names, so there's no displayName /
-// displayPath resolver layer.
 export type WorkspaceFileEntry = ProjectFileEntry;
 
 export interface WorkspaceGlobMatch {
@@ -29,8 +27,15 @@ interface GlobResponse {
   truncated: boolean;
 }
 
-// Single-directory listing rooted at any absolute path. Cached per
-// (dir) — refetch on workspace.files-changed (see use-ws.ts).
+/** Invalidate the workspace-files entry for one directory + the
+ *  matching workspace-file. WS fan-out via workspace.files-changed
+ *  handles cross-tab; the local call closes the response-vs-broadcast
+ *  race for the originating tab. */
+function invalidateForPath(qc: QueryClient, path: string): void {
+  qc.invalidateQueries({ queryKey: ["workspace-files", dirOf(path)] });
+  qc.invalidateQueries({ queryKey: ["workspace-file", path] });
+}
+
 export function useWorkspaceFiles(dir: string, opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["workspace-files", dir],
@@ -68,20 +73,11 @@ export function useDeleteWorkspaceFile() {
           recursive ? "&recursive=true" : ""
         }`,
       ),
-    // WS fan-out via workspace.files-changed handles cross-tab
-    // invalidation; the local invalidate is for callers without a
-    // WS subscriber and to close any race between the response and
-    // the broadcast.
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["workspace-files"] });
-      qc.invalidateQueries({ queryKey: ["workspace-file"] });
-    },
+    onSuccess: (_data, vars) => invalidateForPath(qc, vars.path),
   });
 }
 
-// Multipart upload. `dir` is the target absolute directory; the server
-// sanitizes the filename and writes into `<dir>/<safeName>`. Bypasses
-// the shared `api` client because that helper hard-codes
+// Bypasses the shared `api` client because that helper hard-codes
 // Content-Type: application/json and JSON.stringify's the body, both
 // of which break multipart uploads.
 export function useUploadWorkspaceFiles() {
@@ -113,15 +109,47 @@ export function useUploadWorkspaceFiles() {
         written: Array<{ path: string; size: number }>;
       }>;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["workspace-files"] });
-      qc.invalidateQueries({ queryKey: ["workspace-file"] });
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });
     },
   });
 }
 
-// Server-side glob over the user's whole workspace. Results are
-// capped at GLOB_LIMIT in the route; `truncated` lets the UI warn.
+export function useMkdirWorkspace() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      path,
+      recursive,
+    }: {
+      path: string;
+      recursive?: boolean;
+    }) =>
+      api.post<{ ok: true; path: string }>("/workspace/mkdir", {
+        path,
+        recursive,
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["workspace-files", dirOf(vars.path)] });
+    },
+  });
+}
+
+export function useMvWorkspace() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ src, dest }: { src: string; dest: string }) =>
+      api.post<{ ok: true; src: string; dest: string; noop?: true }>(
+        "/workspace/mv",
+        { src, dest },
+      ),
+    onSuccess: (_data, vars) => {
+      invalidateForPath(qc, vars.src);
+      invalidateForPath(qc, vars.dest);
+    },
+  });
+}
+
 export function useWorkspaceGlob(pattern: string, opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ["workspace-glob", pattern],

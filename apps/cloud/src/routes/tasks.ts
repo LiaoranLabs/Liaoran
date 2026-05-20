@@ -13,6 +13,7 @@ import {
 } from "../agent/workspace-paths";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
+import { sanitizeUploadFilename } from "../lib/filename";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as clarifyService from "../services/clarify";
@@ -184,17 +185,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       ? [...(task.attachments as Array<Record<string, unknown>>)]
       : [];
 
-    // Whitelist filename chars — anything that could escape the
-    // `/uploads/` directory or break sqlite path indexing gets
-    // replaced with `_`. Leading dots are stripped so a user can't
-    // accidentally upload `.htaccess` (or similar) into the workspace.
-    function sanitize(name: string): string {
-      const base = name.replace(/^.*[\\/]/, "");
-      const stripped = base.replace(/^\.+/, "");
-      const safe = stripped.replace(/[^a-zA-Z0-9._-]/g, "_");
-      return safe.length > 0 ? safe : "upload";
-    }
-
     // `<project-dir>/uploads/` is shared across tasks in the same
     // project. Re-uploading the same filename from the same task
     // overwrites in place (kept the previous attachment id +
@@ -227,10 +217,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     }
 
     for (const file of files) {
-      // Path stays a-z0-9._- so it round-trips through sqlite indices
-      // and url-encoding; `title` keeps the user's original (e.g.,
-      // unicode filenames) so the chip reads naturally in the UI.
-      const safeName = sanitize(file.name);
+      const safeName = sanitizeUploadFilename(file.name);
       const path = await pickUploadPath(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       const bytes = new Uint8Array(await file.arrayBuffer());

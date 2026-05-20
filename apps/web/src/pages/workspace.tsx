@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Download,
   FileCode,
+  FolderPlus,
   Loader2,
   RefreshCw,
   Search,
@@ -29,20 +30,19 @@ import { Input } from "@/components/ui/input";
 import {
   type WorkspaceFileEntry,
   useDeleteWorkspaceFile,
+  useMkdirWorkspace,
+  useMvWorkspace,
   useUploadWorkspaceFiles,
   useWorkspaceFile,
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { dirOf, stripTrailingSlash } from "@/lib/workspace-paths";
 
-// Full-page workspace explorer. The whole user filesystem lives in
-// one UserWorkspace DO; this page exposes it directly, in contrast to
-// the project / agent-task scoped trees that surface a narrow slice.
-//
-// Tree is react-arborist (lazy-loaded per directory via expanded set +
-// useQueries). The right pane reuses the same FileViewer the project
-// page uses, fed by the workspace-scoped useWorkspaceFile hook.
+// Full-page explorer over the user's unified UserWorkspace. Tree is
+// react-arborist, lazy-loaded per directory via `expanded` + useQueries;
+// the right pane reuses the project FileViewer fed by useWorkspaceFile.
 
 interface ArboristNode {
   id: string; // absolute path — guaranteed unique
@@ -60,20 +60,10 @@ interface ListResponse {
 
 const ROOT = "/";
 
-function dirOf(path: string): string {
-  if (path === ROOT) return ROOT;
-  const idx = path.lastIndexOf("/");
-  if (idx <= 0) return ROOT;
-  return path.slice(0, idx) || ROOT;
-}
-
 function bytesUrlFor(path: string): string {
   return `/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
 }
 
-// Build the tree from the per-directory cache map. We only descend
-// into directories the user has actually expanded — everything else
-// stays an empty `[]` so arborist still renders the chevron.
 function buildTree(
   dir: string,
   entriesByDir: Map<string, WorkspaceFileEntry[]>,
@@ -81,7 +71,6 @@ function buildTree(
 ): ArboristNode[] {
   const entries = entriesByDir.get(dir);
   if (!entries) return [];
-  // Directories first, then files; alphabetical within each.
   const sorted = [...entries].sort((a, b) => {
     if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
     return a.name.localeCompare(b.name);
@@ -96,8 +85,7 @@ function buildTree(
         mimeType: entry.mimeType,
       };
     }
-    // Directory — recurse only if expanded, otherwise leave the children
-    // array empty so arborist treats it as an unloaded internal node.
+    // Unexpanded dirs get [] so arborist still shows the chevron.
     const children = expanded.has(entry.path)
       ? buildTree(entry.path, entriesByDir, expanded)
       : [];
@@ -117,19 +105,15 @@ export default function WorkspacePage() {
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Selected file (drives the right viewer pane). Selecting a
-  // directory does NOT set this — it just toggles expansion. The
-  // initial value comes from `?path=` so deep-links from the agent
-  // transcript chip open the right file without an extra click.
+  // Selecting a directory toggles expansion; only files set this.
+  // `?path=` deep-links the file viewer from the agent transcript chip.
   const initialPath = (() => {
     const q = searchParams.get("path");
     return q && q.startsWith("/") ? q : null;
   })();
   const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
 
-  // Directories the user has expanded (always includes ROOT, plus
-  // every ancestor of an initial deep-linked path so the tree opens
-  // to it on mount).
+  // Always includes ROOT; ancestors of a deep-linked path also pre-open.
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     const s = new Set<string>([ROOT]);
     if (initialPath) {
@@ -143,10 +127,8 @@ export default function WorkspacePage() {
     return s;
   });
 
-  // Strip the `?path=` once we've consumed it. Without this, hitting
-  // Refresh or sharing the URL after navigating would keep forcing
-  // the same selection — surprising behavior. Use replace so it
-  // doesn't pollute browser history.
+  // Consume `?path=` on mount so refresh/sharing doesn't keep forcing
+  // the same selection.
   useEffect(() => {
     if (!searchParams.has("path")) return;
     const next = new URLSearchParams(searchParams);
@@ -155,20 +137,20 @@ export default function WorkspacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Live-glob search — empty string means "tree mode".
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState(false);
 
-  // Currently-focused directory for upload target. Defaults to the
-  // selected file's parent dir if any, else ROOT. The chip in the
-  // toolbar surfaces this so the user knows where the upload lands.
+  // Drives where New Folder, Upload, and drop-from-OS land. Set
+  // explicitly on directory click; falls back to the open file's
+  // parent, then root. Independent of selectedPath so clicking a
+  // file doesn't move the upload target.
+  const [focusedDir, setFocusedDir] = useState<string | null>(null);
   const uploadDir = useMemo(() => {
+    if (focusedDir) return focusedDir;
     if (selectedPath) return dirOf(selectedPath);
     return ROOT;
-  }, [selectedPath]);
+  }, [focusedDir, selectedPath]);
 
-  // Fetch every expanded directory in parallel. `useQueries` will
-  // happily share cached entries with `useWorkspaceFiles` elsewhere.
   const expandedList = useMemo(
     () => Array.from(expanded).sort(),
     [expanded],
@@ -183,6 +165,11 @@ export default function WorkspacePage() {
     })),
   });
 
+  // Memo deps key on each query's dataUpdatedAt timestamp — useQueries
+  // returns a fresh array on every render, so depending on `dirQueries`
+  // directly would rebuild this map (and re-sort the tree below) every
+  // render even when nothing changed.
+  const dirQueriesKey = dirQueries.map((q) => q.dataUpdatedAt).join("|");
   const entriesByDir = useMemo(() => {
     const map = new Map<string, WorkspaceFileEntry[]>();
     expandedList.forEach((dir, i) => {
@@ -190,7 +177,8 @@ export default function WorkspacePage() {
       if (data) map.set(dir, data.entries);
     });
     return map;
-  }, [expandedList, dirQueries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedList, dirQueriesKey]);
 
   const treeData = useMemo(
     () => buildTree(ROOT, entriesByDir, expanded),
@@ -200,10 +188,62 @@ export default function WorkspacePage() {
   const rootLoading = dirQueries[0]?.isLoading ?? false;
   const rootError = dirQueries[0]?.isError ?? false;
 
-  // ── Mutations ────────────────────────────────────────────────
   const del = useDeleteWorkspaceFile();
   const upload = useUploadWorkspaceFiles();
+  const mkdir = useMkdirWorkspace();
+  const mv = useMvWorkspace();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleNewFolder() {
+    if (mkdir.isPending) return;
+    const raw = window.prompt(
+      t("workspace.newFolder.prompt").replace("{dir}", uploadDir),
+    );
+    if (!raw) return;
+    const name = raw
+      .trim()
+      .replace(/^\.+/, "")
+      .replace(/[/\\]/g, "_");
+    if (!name) return;
+    const target = `${stripTrailingSlash(uploadDir)}/${name}`;
+    mkdir.mutate(
+      { path: target },
+      {
+        onSuccess: () => {
+          setExpanded((prev) => {
+            if (prev.has(uploadDir)) return prev;
+            const next = new Set(prev);
+            next.add(uploadDir);
+            return next;
+          });
+        },
+        onError: (e) =>
+          toast.error(
+            t("workspace.mkdirFailed").replace(
+              "{error}",
+              e instanceof Error ? e.message : String(e),
+            ),
+          ),
+      },
+    );
+  }
+
+  async function handleMove(src: string, dest: string) {
+    if (src === dest) return;
+    try {
+      await mv.mutateAsync({ src, dest });
+      // Follow the file the user was viewing so the right pane doesn't 404.
+      if (selectedPath === src) setSelectedPath(dest);
+      if (focusedDir === src) setFocusedDir(dest);
+    } catch (e) {
+      toast.error(
+        t("workspace.moveFailed").replace(
+          "{error}",
+          e instanceof Error ? e.message : String(e),
+        ),
+      );
+    }
+  }
 
   function handleDelete(node: ArboristNode) {
     if (del.isPending) return;
@@ -286,10 +326,9 @@ export default function WorkspacePage() {
     a.remove();
   }
 
-  // ── Search ──────────────────────────────────────────────────
   const globQuery = useWorkspaceGlob(search, { enabled: searchActive });
 
-  // Debounce: a search is "active" 300ms after the user stops typing.
+  // Debounce: search fires 300ms after the last keystroke.
   useEffect(() => {
     if (search.length === 0) {
       setSearchActive(false);
@@ -300,7 +339,6 @@ export default function WorkspacePage() {
     return () => clearTimeout(handle);
   }, [search]);
 
-  // ── Render ───────────────────────────────────────────────────
   const fileQuery = useWorkspaceFile(selectedPath);
 
   function handleRefresh() {
@@ -309,11 +347,9 @@ export default function WorkspacePage() {
     qc.invalidateQueries({ queryKey: ["workspace-glob"] });
   }
 
-  // react-arborist's `initialOpenState` is read once; we want every
-  // currently-expanded dir to be open. Pass the latest snapshot of
-  // `expanded` and key the Tree on the size so it rebuilds when the
-  // user expands a new directory. Cheaper than maintaining a controlled
-  // open state and avoids a class of subtle stale-state bugs.
+  // arborist reads `initialOpenState` once; we re-key the Tree on the
+  // open-count so newly-expanded dirs pick up their freshly-fetched
+  // children. Tradeoff: collapse/expand churns scroll position.
   const initialOpenState = useMemo(() => {
     const m: Record<string, boolean> = {};
     for (const dir of expanded) m[dir] = true;
@@ -356,6 +392,21 @@ export default function WorkspacePage() {
             title={t("workspace.refresh")}
           >
             <RefreshCw className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleNewFolder}
+            disabled={mkdir.isPending}
+            title={t("workspace.newFolder")}
+          >
+            {mkdir.isPending ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            {t("workspace.newFolder")}
           </Button>
           <Button
             type="button"
@@ -429,15 +480,18 @@ export default function WorkspacePage() {
               data={treeData}
               initialOpenState={initialOpenState}
               selectedPath={selectedPath}
-              onToggleDir={(id) =>
+              focusedDir={focusedDir}
+              onToggleDir={(id) => {
+                setFocusedDir(id);
                 setExpanded((prev) => {
                   const next = new Set(prev);
                   if (next.has(id)) next.delete(id);
                   else next.add(id);
                   return next;
-                })
-              }
+                });
+              }}
               onSelectFile={setSelectedPath}
+              onMove={handleMove}
               onDelete={handleDelete}
               onCopyPath={handleCopyPath}
               onDownload={handleDownload}
@@ -472,14 +526,16 @@ export default function WorkspacePage() {
   );
 }
 
-// ── Tree renderer (react-arborist) ────────────────────────────
-
 interface WorkspaceTreeProps {
   data: ArboristNode[];
   initialOpenState: Record<string, boolean>;
   selectedPath: string | null;
+  focusedDir: string | null;
   onToggleDir: (id: string) => void;
   onSelectFile: (path: string) => void;
+  /** Drag-drop and inline rename both funnel here. Returns a Promise
+   *  so the multi-drop case can await all moves via Promise.all. */
+  onMove: (src: string, dest: string) => Promise<void> | void;
   onDelete: (node: ArboristNode) => void;
   onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
@@ -489,8 +545,10 @@ function WorkspaceTree({
   data,
   initialOpenState,
   selectedPath,
+  focusedDir,
   onToggleDir,
   onSelectFile,
+  onMove,
   onDelete,
   onCopyPath,
   onDownload,
@@ -508,10 +566,6 @@ function WorkspaceTree({
     return () => ro.disconnect();
   }, []);
 
-  // Re-key the tree on the open-state map's size so newly-opened nodes
-  // pick up freshly-fetched children. Without this, arborist memoizes
-  // the tree shape and the new children never appear until the user
-  // collapses + re-opens.
   const treeKey = Object.keys(initialOpenState).length;
 
   return (
@@ -526,13 +580,9 @@ function WorkspaceTree({
         indent={14}
         openByDefault={false}
         disableMultiSelection
-        // Toggle is fired on every dir open/close. We mirror arborist's
-        // open state into our `expanded` set so the lazy fetcher knows
-        // what to load.
+        // Only directories can be toggled, so we don't need to inspect
+        // the node — just forward the id to our `expanded` mirror.
         onToggle={(id) => {
-          // Look up the node in our flat data to decide if it's a dir
-          // (arborist doesn't pass the node here, only the id).
-          // Cheap: only directories can be toggled.
           onToggleDir(id);
         }}
         onActivate={(node) => {
@@ -540,11 +590,41 @@ function WorkspaceTree({
             onSelectFile(node.data.id);
           }
         }}
+        onRename={({ id, name }) => {
+          const dest = `${stripTrailingSlash(dirOf(id))}/${name}`;
+          if (dest !== id) onMove(id, dest);
+        }}
+        // Drop into root → parentId is null; otherwise it's the new
+        // parent dir's absolute path. arborist's `index` (in-list
+        // order) doesn't apply to a filesystem, ignore.
+        onMove={({ dragIds, parentId }) => {
+          const parent = parentId == null ? "" : stripTrailingSlash(parentId);
+          // Multi-select drop: fire all moves in parallel. Each
+          // mutation's onSuccess invalidates surgically by parent dir,
+          // so concurrent calls don't duplicate fetches for the same
+          // destination.
+          void Promise.all(
+            dragIds.map((dragId) => {
+              const basename = dragId.split("/").pop() ?? "";
+              return onMove(dragId, `${parent}/${basename}`);
+            }),
+          );
+        }}
+        // arborist doesn't catch "drop a node onto its own descendant"
+        // and the server-side error is confusing — reject upfront.
+        disableDrop={({ parentNode, dragNodes }) =>
+          dragNodes.some(
+            (n) =>
+              parentNode.data.id === n.data.id ||
+              parentNode.data.id.startsWith(`${n.data.id}/`),
+          )
+        }
       >
         {(props) => (
           <WorkspaceRow
             {...props}
             selectedPath={selectedPath}
+            focusedDir={focusedDir}
             onDelete={onDelete}
             onCopyPath={onCopyPath}
             onDownload={onDownload}
@@ -560,11 +640,13 @@ function WorkspaceRow({
   style,
   dragHandle,
   selectedPath,
+  focusedDir,
   onDelete,
   onCopyPath,
   onDownload,
 }: NodeRendererProps<ArboristNode> & {
   selectedPath: string | null;
+  focusedDir: string | null;
   onDelete: (node: ArboristNode) => void;
   onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
@@ -572,6 +654,7 @@ function WorkspaceRow({
   const { t } = useI18n();
   const isDir = node.data.type === "directory";
   const isSelected = node.data.id === selectedPath;
+  const isFocusedDir = isDir && focusedDir === node.data.id;
   const Icon = isDir ? null : iconForFile(node.data.name);
 
   return (
@@ -580,9 +663,11 @@ function WorkspaceRow({
       style={style}
       className={cn(
         "group flex items-center gap-1.5 pr-1 text-sm transition-colors",
-        isSelected
-          ? "bg-primary/10 text-foreground"
-          : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+        !isSelected &&
+          !isFocusedDir &&
+          "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+        isFocusedDir && !isSelected && "bg-accent/50 text-foreground",
+        isSelected && "bg-primary/10 text-foreground",
       )}
       onClick={() => {
         if (isDir) node.toggle();
@@ -669,8 +754,6 @@ function RowButton({
   );
 }
 
-// Render a folder icon that flips open/closed without pulling in two
-// distinct lucide components inline (keeps the row component compact).
 function FolderIcon({ open }: { open: boolean }) {
   return (
     <svg
@@ -691,8 +774,6 @@ function FolderIcon({ open }: { open: boolean }) {
     </svg>
   );
 }
-
-// ── Search results panel ─────────────────────────────────────
 
 function SearchResults({
   query,

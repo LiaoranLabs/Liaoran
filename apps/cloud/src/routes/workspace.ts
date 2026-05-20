@@ -1,23 +1,11 @@
 /**
- * /api/workspace — unified per-user file explorer.
- *
- * The user's whole UserWorkspace DO is one filesystem. Each project
- * has its own directory (project_workspaces.path; typically
- * /projects/<name>/ but the user can move it), and anything else
- * the agent or user writes goes wherever they picked — the shell
- * is the storage.
- * These routes expose that filesystem directly so the user can see,
- * search, download, delete, and upload anywhere.
- *
- * Both the user and the agent see the same paths. There is no UUID
- * layer and no resolver — `/projects/my-app/foo.md` is the path the
- * shell stores and the path that surfaces in the UI.
- *
- * Auth is "the user IS the workspace owner" (per-user-D1 makes that
- * implicit), so the only gate is getAuthedUser via withAuthedUserDb.
+ * /api/workspace — the user's shell-native file explorer.
+ * Per-user-D1 makes "the auth'd user IS the workspace owner" implicit;
+ * the only gate is getAuthedUser via withAuthedUserDb.
  */
 import { Hono } from "hono";
 import { getAgentByName } from "agents";
+import { sanitizeUploadFilename } from "../lib/filename";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -57,8 +45,6 @@ function assertAbsolute(path: string | undefined | null): path is string {
   return typeof path === "string" && path.startsWith("/");
 }
 
-// List a directory. `dir` defaults to "/" so the front-end can mount
-// the tree at the workspace root with one round-trip.
 workspaceRouter.get("/files", (c) =>
   withAuthedUserDb(c, async (user) => {
     const dir = c.req.query("dir") ?? "/";
@@ -71,8 +57,6 @@ workspaceRouter.get("/files", (c) =>
   }),
 );
 
-// Read text content. Mirror /api/projects/:id/file: 404 when the
-// underlying stat misses, return the decoded UTF-8 content otherwise.
 workspaceRouter.get("/file", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -89,9 +73,9 @@ workspaceRouter.get("/file", (c) =>
   }),
 );
 
-// Stream raw bytes — used for inline image / pdf / video preview.
-// Cache + ETag identical in shape to the project-scoped route so the
-// browser does the same conditional GETs.
+// Streams raw bytes for inline image/pdf/video preview, with ETag
+// matching /api/projects/:id/file/bytes so the browser does the
+// same conditional GETs.
 workspaceRouter.get("/file/bytes", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -131,9 +115,9 @@ workspaceRouter.get("/file/bytes", (c) =>
   }),
 );
 
-// Delete. `recursive=true` is required for directories, mirroring
-// POSIX `rm` vs `rm -r`. `force=true` silently swallows ENOENT so a
-// best-effort delete doesn't 500 on a row that vanished mid-request.
+// `recursive=true` is required for directories (POSIX `rm` vs `rm -r`);
+// `force=true` swallows ENOENT so a best-effort delete doesn't 500 on
+// a row that vanished mid-request.
 workspaceRouter.delete("/file", (c) =>
   withAuthedUserDb(c, async (user) => {
     const path = c.req.query("path");
@@ -152,11 +136,71 @@ workspaceRouter.delete("/file", (c) =>
   }),
 );
 
-// Multipart upload. Body field `files` (one or many) + optional text
-// field `dir` (absolute path; defaults to "/"). Filenames are
-// sanitized — anything outside a-z 0-9 . _ - becomes underscore, and
-// a leading dot is stripped so users can't accidentally drop dotfiles
-// like `.htaccess` into a directory served by something else.
+// Recursive by default (mkdir -p). Re-creating an existing dir is
+// a no-op on the underlying Workspace.
+workspaceRouter.post("/mkdir", (c) =>
+  withAuthedUserDb(c, async (user) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      path?: unknown;
+      recursive?: unknown;
+    };
+    const path = typeof body.path === "string" ? body.path : "";
+    if (!assertAbsolute(path)) {
+      return c.json({ error: "path must be an absolute path" }, 400);
+    }
+    const recursive = body.recursive !== false;
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    try {
+      await stub.mkdir(path, { recursive });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return c.json({ error: message }, 400);
+    }
+    return c.json({ ok: true, path });
+  }),
+);
+
+// A rename is a `mv` whose `dest` shares the `src` parent; same
+// route. Recursive on by default so dragging a folder works without
+// the caller passing a flag.
+workspaceRouter.post("/mv", (c) =>
+  withAuthedUserDb(c, async (user) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      src?: unknown;
+      dest?: unknown;
+    };
+    const src = typeof body.src === "string" ? body.src : "";
+    const dest = typeof body.dest === "string" ? body.dest : "";
+    if (!assertAbsolute(src)) {
+      return c.json({ error: "src must be an absolute path" }, 400);
+    }
+    if (!assertAbsolute(dest)) {
+      return c.json({ error: "dest must be an absolute path" }, 400);
+    }
+    if (src === dest) {
+      return c.json({ ok: true, src, dest, noop: true });
+    }
+    // Reject upfront — the underlying shell's error for this case is
+    // confusing and the partial state is a pain to recover.
+    if (dest.startsWith(`${src}/`)) {
+      return c.json(
+        { error: "cannot move a directory under itself" },
+        400,
+      );
+    }
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    try {
+      await stub.mv(src, dest, { recursive: true });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      return c.json({ error: message }, 400);
+    }
+    return c.json({ ok: true, src, dest });
+  }),
+);
+
+// Multipart upload — body field `files` (one or many) + optional
+// text field `dir` (absolute, defaults to "/").
 workspaceRouter.post("/upload", (c) =>
   withAuthedUserDb(c, async (user) => {
     const body = await c.req.parseBody({ all: true });
@@ -178,21 +222,10 @@ workspaceRouter.post("/upload", (c) =>
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     const written: Array<{ path: string; size: number }> = [];
-
-    // Trailing slash normalization — joining with `/` would yield
-    // `//foo` when dir is "/" and `/a//foo` when dir is "/a/".
-    const dirNorm = dir.endsWith("/") ? dir.slice(0, -1) : dir;
-
-    function sanitize(name: string): string {
-      const base = name.replace(/^.*[\\/]/, "");
-      const stripped = base.replace(/^\.+/, "");
-      const safe = stripped.replace(/[^a-zA-Z0-9._-]/g, "_");
-      return safe.length > 0 ? safe : "upload";
-    }
+    const dirNorm = dir.length > 1 && dir.endsWith("/") ? dir.slice(0, -1) : dir;
 
     for (const file of files) {
-      const safeName = sanitize(file.name);
-      const path = `${dirNorm}/${safeName}`;
+      const path = `${dirNorm}/${sanitizeUploadFilename(file.name)}`;
       const bytes = new Uint8Array(await file.arrayBuffer());
       await stub.writeFileBytes(path, bytes, file.type || undefined);
       written.push({ path, size: file.size });
@@ -201,11 +234,14 @@ workspaceRouter.post("/upload", (c) =>
   }),
 );
 
-// Glob search across the whole workspace. Pattern is whatever the
-// underlying @cloudflare/shell Workspace accepts (basic globstar).
-// Capped server-side at 500 results to keep payloads bounded; the UI
-// surfaces a "narrow your search" hint when we hit it.
+// Two search modes:
+//   • Glob (contains `* ? [ ]`) → passed straight to Workspace.glob.
+//   • Plain text → case-insensitive substring scan across all paths.
+//     Globs `**/*` then JS-filters because Workspace.glob has no
+//     "contains" mode; swap for a sqlite LIKE if N ever bites.
 const GLOB_LIMIT = 500;
+const GLOB_META = /[*?[\]]/;
+
 workspaceRouter.get("/glob", (c) =>
   withAuthedUserDb(c, async (user) => {
     const pattern = c.req.query("pattern");
@@ -213,14 +249,22 @@ workspaceRouter.get("/glob", (c) =>
       return c.json({ error: "pattern query required" }, 400);
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    // @cloudflare/shell's Workspace.glob returns FileInfo[] (objects
-    // with `.path`), not bare path strings.
-    const rawMatches = await stub.glob(pattern);
-    const allPaths = rawMatches.map((m) => m.path);
-    const truncated = allPaths.length > GLOB_LIMIT;
-    const matches = (truncated ? allPaths.slice(0, GLOB_LIMIT) : allPaths).map(
-      (path) => ({ path }),
-    );
+
+    let candidates: string[];
+    if (GLOB_META.test(pattern)) {
+      candidates = (await stub.glob(pattern)).map((m) => m.path);
+    } else {
+      const needle = pattern.toLowerCase();
+      candidates = (await stub.glob("**/*"))
+        .map((m) => m.path)
+        .filter((p) => p.toLowerCase().includes(needle));
+    }
+
+    const truncated = candidates.length > GLOB_LIMIT;
+    const matches = (truncated
+      ? candidates.slice(0, GLOB_LIMIT)
+      : candidates
+    ).map((path) => ({ path }));
     return c.json({ pattern, matches, truncated });
   }),
 );
