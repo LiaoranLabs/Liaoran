@@ -41,10 +41,13 @@ import {
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
+import { useTasks } from "@/hooks/use-tasks";
 import { useCurrentUser } from "@/hooks/use-users";
 import { useSections } from "@/hooks/use-sections";
+import { isStalledProject } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { NoNextActionDot } from "@/components/no-next-action-dot";
 import { useUiStore } from "@/stores/ui";
 
 const SIDEBAR_MIN_WIDTH = 240;
@@ -106,6 +109,7 @@ function ProjectSections({ projectId }: { projectId: string }) {
 function ProjectItem({
   project,
   isExpanded,
+  isStalled,
   onToggle,
   currentProjectId,
   fileSelectedPath,
@@ -114,6 +118,7 @@ function ProjectItem({
 }: {
   project: { id: string; name: string };
   isExpanded: boolean;
+  isStalled: boolean;
   onToggle: () => void;
   currentProjectId?: string;
   /** Currently-open file path (for highlight). Forwarded only to the
@@ -159,7 +164,10 @@ function ProjectItem({
         >
           <FolderKanban className="h-4 w-4 shrink-0" />
           <span className="flex min-w-0 flex-1 items-center gap-1">
-            <span className="flex-1 truncate">{project.name}</span>
+            <span className="flex flex-1 items-center gap-1 min-w-0">
+              <span className="flex-1 truncate">{project.name}</span>
+              {isStalled && <NoNextActionDot />}
+            </span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
@@ -275,6 +283,15 @@ export function Sidebar() {
     () => sortProjectsByOrder(projects),
     [projects],
   );
+  const { data: tasks = [] } = useTasks({ includeArchived: false });
+  const stalledIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const project of sortedProjects) {
+      if (project.status !== "active") continue;
+      if (isStalledProject(project.id, tasks)) set.add(project.id);
+    }
+    return set;
+  }, [sortedProjects, tasks]);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
   );
@@ -531,6 +548,7 @@ export function Sidebar() {
                     key={project.id}
                     project={project}
                     isExpanded={expandedIds.has(project.id)}
+                    isStalled={stalledIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}
                     currentProjectId={projectId}
                     fileSelectedPath={
