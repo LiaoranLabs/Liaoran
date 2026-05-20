@@ -35,6 +35,7 @@ export const en: TranslationDictionary = {
   "projects.title": "Projects",
   "projects.add": "New project",
   "projects.empty": "No projects yet. Create one to give multi-step work a workspace.",
+  "projects.attention.noNextAction": "No next action",
   "project.create.title": "New project",
   "project.create.name": "Name",
   "project.create.namePlaceholder": "Outcome you want to land",
@@ -408,6 +409,7 @@ export const en: TranslationDictionary = {
   "inbox.liaoran.done.viewSummary": "View summary",
   "inbox.liaoran.doneAll.title": "Clarified {time} ago",
   "inbox.liaoran.runAgain": "Clarify",
+  "inbox.attention.staleCaptures": "{count} items > 7 days old",
 
   "labels.rename.title": "Rename",
   "labels.rename.placeholder": "Name",
@@ -420,6 +422,7 @@ export const en: TranslationDictionary = {
   "today.overdue": "Overdue",
   "today.today": "Today",
   "today.empty": "Nothing due today.",
+  "today.attention.stuckWaiting": "{count} tasks have been waiting > 14 days",
 
   "agentDetail.back": "Back",
   "agentDetail.unbound": "Unbound — pick a provider and model",

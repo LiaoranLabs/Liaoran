@@ -236,6 +236,10 @@ export const messageKeys = [
   "calendar.quickAdd.add",
   "calendar.monthLabel",
 
+  "today.attention.stuckWaiting",
+  "inbox.attention.staleCaptures",
+  "projects.attention.noNextAction",
+
   "review.section.staleCaptures.title",
   "review.section.staleCaptures.body",
   "review.section.staleCaptures.empty",

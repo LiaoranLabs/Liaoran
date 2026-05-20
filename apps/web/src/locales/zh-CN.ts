@@ -35,6 +35,7 @@ export const zhCN: TranslationDictionary = {
   "projects.title": "项目",
   "projects.add": "新增项目",
   "projects.empty": "还没有项目。创建一个来承接多步骤的工作。",
+  "projects.attention.noNextAction": "没有 next 任务",
   "project.create.title": "新增项目",
   "project.create.name": "名称",
   "project.create.namePlaceholder": "你想完成的目标",
@@ -403,6 +404,7 @@ export const zhCN: TranslationDictionary = {
   "inbox.liaoran.done.viewSummary": "查看汇总",
   "inbox.liaoran.doneAll.title": "{time}前已澄清",
   "inbox.liaoran.runAgain": "澄清",
+  "inbox.attention.staleCaptures": "{count} 个超过 7 天",
 
   "labels.rename.title": "重命名",
   "labels.rename.placeholder": "名称",
@@ -415,6 +417,7 @@ export const zhCN: TranslationDictionary = {
   "today.overdue": "已逾期",
   "today.today": "今天",
   "today.empty": "今天没有事项。",
+  "today.attention.stuckWaiting": "{count} 个任务等待超过 14 天",
 
   "agentDetail.back": "返回",
   "agentDetail.unbound": "未绑定 — 选择一个 provider 与模型",
