@@ -1,5 +1,6 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq, not } from "@tanstack/db";
+import { NONE_ID, toQueryState } from "./internal";
 import { useCollections } from "./use-collections-context";
 
 // Hooks below return `ProjectWithRole` (the queryFn-canonical shape
@@ -16,12 +17,7 @@ export function useProjects(includeArchived = false) {
     },
     [includeArchived, projectsCollection],
   );
-
-  return {
-    data: live.data,
-    isLoading: live.status === "loading" || live.status === "idle",
-    isError: live.status === "error",
-  };
+  return { ...toQueryState(live), data: live.data ?? [] };
 }
 
 export function useProject(projectId: string | null | undefined) {
@@ -30,14 +26,9 @@ export function useProject(projectId: string | null | undefined) {
     (q) =>
       q
         .from({ projects: projectsCollection })
-        .where(({ projects }) => eq(projects.id, projectId ?? "__none__"))
+        .where(({ projects }) => eq(projects.id, projectId ?? NONE_ID))
         .findOne(),
     [projectId, projectsCollection],
   );
-
-  return {
-    data: projectId ? live.data : undefined,
-    isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
+  return toQueryState(live, !!projectId);
 }

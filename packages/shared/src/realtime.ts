@@ -32,140 +32,136 @@ export function applyRealtimeUpdate(
   const { queryClient, collections } = ctx;
   const handled = new Set<string>();
 
-  if (msg.type === "task.updated") {
-    // writeUpdate throws if the task isn't yet in the collection (e.g.,
-    // collection hasn't loaded). Silently ignore — the subsequent
-    // invalidateByType will trigger a refetch that picks up the change.
-    try { collections.tasks.utils.writeUpdate(msg.task); } catch { /* ignore */ }
-    handled.add("tasks");
-    return handled;
-  }
+  switch (msg.type) {
+    case "task.updated":
+      // writeUpdate throws if the task isn't yet in the collection (e.g.,
+      // collection hasn't loaded). Silently ignore — the subsequent
+      // invalidateByType will trigger a refetch that picks up the change.
+      try { collections.tasks.utils.writeUpdate(msg.task); } catch { /* ignore */ }
+      handled.add("tasks");
+      return handled;
 
-  if (msg.type === "project.updated") {
-    // Event payload only carries `projectId`. Trigger a collection
-    // refetch so projectsCollection picks up the new row data.
-    queryClient.refetchQueries({ queryKey: ["projects-collection"] });
-    handled.add("projects");
-    return handled;
-  }
+    case "task.created":
+      // writeUpsert: handles the race where an optimistic insert already
+      // landed the row before the WS confirmation arrives.
+      collections.tasks.utils.writeUpsert(msg.task);
+      handled.add("tasks");
+      return handled;
 
-  if (msg.type === "workspace.files-changed") {
-    // The only file-tree event after the shell-native paths refactor.
-    //
-    // Three consumers care:
-    //   • Full workspace explorer (/workspace) — invalidate the
-    //     directory the change lives in and the file query for the
-    //     exact path. Glob results may also have shifted, so refresh
-    //     those too (cheap; usually unmounted).
-    //   • Project file tree (sidebar + project page) — when the path
-    //     lives under /projects/<slug>/, look the slug up in the
-    //     projects collection to find the projectId and invalidate
-    //     ["project-files", projectId] / ["project-file", projectId].
-    //     Falling back to a broad invalidate if the slug isn't
-    //     known yet (e.g. brand-new project the client hasn't fetched).
-    //   • Agent terminal file tree — broad invalidate since the
-    //     /scratch/<agentTaskId>/ scoping convention is gone.
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-files", dirOf(msg.path)],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ["workspace-file", msg.path],
-    });
-    queryClient.invalidateQueries({ queryKey: ["workspace-glob"] });
+    case "task.deleted":
+      // writeDelete throws if the task isn't in the collection yet. Silently
+      // ignore — the follow-up invalidation still triggers a refetch.
+      try { collections.tasks.utils.writeDelete(msg.taskId); } catch { /* ignore */ }
+      handled.add("tasks");
+      return handled;
 
-    const projectMatch = msg.path.match(/^\/projects\/([^/]+)/);
-    if (projectMatch) {
-      const slug = projectMatch[1];
-      // Project rows from the collection cache. We avoid pulling in
-      // useProjects here (no React hook in a plain fn) and read from
-      // the query cache directly. The cache key is whatever
-      // projectsCollection uses; for safety we check both common
-      // shapes seen elsewhere in this file.
-      const collectionCache =
-        (queryClient.getQueryData(["projects-collection"]) as
-          | Array<{ id: string; slug?: string }>
-          | undefined) ?? [];
-      const hit = collectionCache.find((p) => p.slug === slug);
-      if (hit) {
-        queryClient.invalidateQueries({
-          queryKey: ["project-files", hit.id],
+    case "task.moved": {
+      // Payload carries the position fields directly — patch them in
+      // without a full refetch. The kanban agent reorders rapidly; a
+      // refetch per move would be ~200KB × N events.
+      const existing = collections.tasks.get(msg.taskId);
+      if (existing) {
+        collections.tasks.utils.writeUpdate({
+          ...existing,
+          projectId: msg.projectId,
+          sectionId: msg.sectionId,
+          orderNum: msg.orderNum,
         });
-        queryClient.invalidateQueries({
-          queryKey: ["project-file", hit.id],
-        });
-      } else {
-        // Fallback — broad invalidate; cheap since the trees only
-        // mount for the currently-open project.
-        queryClient.invalidateQueries({ queryKey: ["project-files"] });
-        queryClient.invalidateQueries({ queryKey: ["project-file"] });
       }
-      handled.add("project-files");
-      handled.add("project-file");
+      handled.add("tasks");
+      return handled;
+    }
+
+    case "project.updated":
+      // Event payload only carries `projectId`. Trigger a collection
+      // refetch so projectsCollection picks up the new row data.
+      queryClient.refetchQueries({ queryKey: ["projects-collection"] });
       handled.add("projects");
+      return handled;
+
+    case "comment.created": {
+      const comment = {
+        ...msg.comment,
+        author: "author" in msg.comment ? msg.comment.author : null,
+      } as CommentWithAuthor;
+      // writeUpsert: handles the race where the optimistic insert
+      // already landed the row before this confirmation arrived.
+      collections.comments.utils.writeUpsert(comment);
+      handled.add("comments");
+      return handled;
     }
 
-    queryClient.invalidateQueries({ queryKey: ["agent-task-files"] });
-    queryClient.invalidateQueries({ queryKey: ["agent-task-file"] });
-    handled.add("workspace-files");
-    handled.add("workspace-file");
-    return handled;
-  }
+    case "comment.deleted":
+      // writeDelete throws if the row isn't in the collection (never
+      // hydrated, or already removed by the optimistic delete that
+      // triggered this broadcast). Swallow either way.
+      try {
+        collections.comments.utils.writeDelete(msg.commentId);
+      } catch {
+        /* not in collection — fine */
+      }
+      handled.add("comments");
+      return handled;
 
-  if (msg.type === "task.created") {
-    // writeUpsert: handles the race where an optimistic insert already
-    // landed the row before the WS confirmation arrives.
-    collections.tasks.utils.writeUpsert(msg.task);
-    handled.add("tasks");
-    return handled;
-  }
-
-  if (msg.type === "task.deleted") {
-    // writeDelete throws if the task isn't in the collection yet. Silently
-    // ignore — the follow-up invalidation still triggers a refetch.
-    try { collections.tasks.utils.writeDelete(msg.taskId); } catch { /* ignore */ }
-    handled.add("tasks");
-    return handled;
-  }
-
-  if (msg.type === "task.moved") {
-    // Payload carries the position fields directly — patch them in
-    // without a full refetch. The kanban agent reorders rapidly; a
-    // refetch per move would be ~200KB × N events.
-    const existing = collections.tasks.get(msg.taskId);
-    if (existing) {
-      collections.tasks.utils.writeUpdate({
-        ...existing,
-        projectId: msg.projectId,
-        sectionId: msg.sectionId,
-        orderNum: msg.orderNum,
+    case "workspace.files-changed": {
+      // The only file-tree event after the shell-native paths refactor.
+      //
+      // Three consumers care:
+      //   • Full workspace explorer (/workspace) — invalidate the
+      //     directory the change lives in and the file query for the
+      //     exact path. Glob results may also have shifted, so refresh
+      //     those too (cheap; usually unmounted).
+      //   • Project file tree (sidebar + project page) — when the path
+      //     lives under /projects/<slug>/, look the slug up in the
+      //     projects collection to find the projectId and invalidate
+      //     ["project-files", projectId] / ["project-file", projectId].
+      //     Falling back to a broad invalidate if the slug isn't
+      //     known yet (e.g. brand-new project the client hasn't fetched).
+      //   • Agent terminal file tree — broad invalidate since the
+      //     /scratch/<agentTaskId>/ scoping convention is gone.
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-files", dirOf(msg.path)],
       });
-    }
-    handled.add("tasks");
-    return handled;
-  }
+      queryClient.invalidateQueries({
+        queryKey: ["workspace-file", msg.path],
+      });
+      queryClient.invalidateQueries({ queryKey: ["workspace-glob"] });
 
-  if (msg.type === "comment.deleted") {
-    // writeDelete throws if the row isn't in the collection (never
-    // hydrated, or already removed by the optimistic delete that
-    // triggered this broadcast). Swallow either way.
-    try {
-      collections.comments.utils.writeDelete(msg.commentId);
-    } catch {
-      /* not in collection — fine */
-    }
-    handled.add("comments");
-    return handled;
-  }
+      const projectMatch = msg.path.match(/^\/projects\/([^/]+)/);
+      if (projectMatch) {
+        const slug = projectMatch[1];
+        // Project rows from the collection cache. We avoid pulling in
+        // useProjects here (no React hook in a plain fn) and read from
+        // the query cache directly.
+        const collectionCache =
+          (queryClient.getQueryData(["projects-collection"]) as
+            | Array<{ id: string; slug?: string }>
+            | undefined) ?? [];
+        const hit = collectionCache.find((p) => p.slug === slug);
+        if (hit) {
+          queryClient.invalidateQueries({
+            queryKey: ["project-files", hit.id],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["project-file", hit.id],
+          });
+        } else {
+          // Fallback — broad invalidate; cheap since the trees only
+          // mount for the currently-open project.
+          queryClient.invalidateQueries({ queryKey: ["project-files"] });
+          queryClient.invalidateQueries({ queryKey: ["project-file"] });
+        }
+        handled.add("project-files");
+        handled.add("project-file");
+        handled.add("projects");
+      }
 
-  if (msg.type === "comment.created") {
-    const comment = {
-      ...msg.comment,
-      author: "author" in msg.comment ? msg.comment.author : null,
-    } as CommentWithAuthor;
-    // writeUpsert: handles the race where the optimistic insert
-    // already landed the row before this confirmation arrived.
-    collections.comments.utils.writeUpsert(comment);
-    handled.add("comments");
+      queryClient.invalidateQueries({ queryKey: ["agent-task-files"] });
+      queryClient.invalidateQueries({ queryKey: ["agent-task-file"] });
+      handled.add("workspace-files");
+      handled.add("workspace-file");
+      return handled;
+    }
   }
 
   return handled;

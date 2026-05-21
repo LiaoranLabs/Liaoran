@@ -3,22 +3,7 @@ import assert from "node:assert/strict";
 import { QueryClient } from "@tanstack/react-query";
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
-
-// Initialize JSDOM globals so React can render (same approach as
-// use-collections-context.test.ts).
-// @ts-expect-error — jsdom ships no types and we don't want to add
-// @types/jsdom to the shared package just for one test.
-const { JSDOM } = await import("jsdom");
-const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "http://localhost/",
-  pretendToBeVisual: true,
-});
-const g = globalThis as Record<string, unknown>;
-g.window ??= dom.window;
-g.document ??= dom.window.document;
-g.HTMLElement ??= dom.window.HTMLElement;
-g.Element ??= dom.window.Element;
-g.Node ??= dom.window.Node;
+import "./__test__/setup-jsdom.ts";
 
 const React = await import("react");
 const { render } = await import("@testing-library/react");
@@ -61,6 +46,7 @@ function makeFixture(opts: {
     projects: {} as never,
     sections: {} as never,
     comments: {} as never,
+    loaders: { loadCommentsForTask: async () => {} },
   } as unknown as Collections;
   return { qc, bundle };
 }

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Label, LabelKind } from "../schemas/index";
 import { useLiveQuery } from "@tanstack/react-db";
 import { eq } from "@tanstack/db";
+import { NONE_ID, toQueryState } from "./internal.ts";
 // `.ts` extension required because this file has a node-runtime test
 // (use-labels.test.ts). `node --experimental-strip-types` won't auto-
 // resolve extensionless relative imports. Vite (web) + Metro (mobile)
@@ -10,6 +11,7 @@ import { eq } from "@tanstack/db";
 // without runtime tests can omit the extension; if they ever get a
 // direct test, copy this pattern.
 import { useCollections } from "./use-collections-context.ts";
+import { useTask } from "./use-tasks.ts";
 
 export function useLabels(
   projectId: string | null | undefined,
@@ -33,12 +35,7 @@ export function useLabels(
     },
     [projectId, kind, labelsCollection],
   );
-
-  return {
-    data: live.data,
-    isLoading: live.status === "loading" || live.status === "idle",
-    isError: live.status === "error",
-  };
+  return { ...toQueryState(live), data: live.data ?? [] };
 }
 
 export function useLabel(labelName: string | null | undefined) {
@@ -47,42 +44,28 @@ export function useLabel(labelName: string | null | undefined) {
     (q) =>
       q
         .from({ labels: labelsCollection })
-        .where(({ labels }) => eq(labels.name, labelName ?? "__none__"))
+        .where(({ labels }) => eq(labels.name, labelName ?? NONE_ID))
         .findOne(),
     [labelName, labelsCollection],
   );
-
-  return {
-    data: labelName ? live.data : undefined,
-    isLoading:
-      !!labelName && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
+  return toQueryState(live, !!labelName);
 }
 
 export function useTaskLabels(
   taskId: string | null | undefined,
   kind: LabelKind = "label",
 ) {
-  const { tasks: tasksCollection } = useCollections();
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ tasks: tasksCollection })
-        .where(({ tasks }) => eq(tasks.id, taskId ?? "__none__"))
-        .findOne(),
-    [taskId, tasksCollection],
+  // Delegate the row lookup to useTask so the task collection has a
+  // single read path. Post-filter the embedded labels by kind.
+  const { data: task, isLoading, isError } = useTask(taskId);
+  const labels = useMemo<Label[] | undefined>(
+    () =>
+      taskId
+        ? ((task?.labels?.filter((l) => l.kind === kind) ?? []) as Label[])
+        : undefined,
+    [task, taskId, kind],
   );
-
-  // Derive the filtered labels array from the task row.
-  const task = taskId ? live.data : undefined;
-  const labels = task?.labels?.filter((l) => l.kind === kind) ?? [];
-
-  return {
-    data: taskId ? (labels as Label[]) : undefined,
-    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
+  return { data: labels, isLoading, isError };
 }
 
 /**
@@ -107,11 +90,11 @@ export function useLabelTasks(labelName: string | null | undefined) {
         ? (live.data ?? []).filter((t) =>
             (t.labels ?? []).some((l) => l.name === labelName),
           )
-        : [],
+        : undefined,
     [labelName, live.data],
   );
   return {
-    data: labelName ? filtered : undefined,
+    data: filtered,
     isLoading:
       !!labelName && (live.status === "loading" || live.status === "idle"),
     isError: live.status === "error",

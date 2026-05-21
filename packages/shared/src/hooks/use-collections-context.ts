@@ -37,9 +37,11 @@ export interface Collections {
    * Side-channel loaders for collections that start empty by design.
    * Each app's main.tsx / _layout.tsx wires the bound function from
    * its collection bundle (see apps/web/src/collections/comments.ts).
+   * Required: pass `() => Promise.resolve()` if a platform genuinely
+   * doesn't need lazy hydration.
    */
-  loaders?: {
-    loadCommentsForTask?: (taskId: string) => Promise<void>;
+  loaders: {
+    loadCommentsForTask: (taskId: string) => Promise<void>;
   };
 }
 

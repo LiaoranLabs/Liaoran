@@ -89,7 +89,14 @@ function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
 
   return {
     qc,
-    collections: { tasks, projects, sections, labels, comments },
+    collections: {
+      tasks,
+      projects,
+      sections,
+      labels,
+      comments,
+      loaders: { loadCommentsForTask: async () => {} },
+    },
   };
 }
 

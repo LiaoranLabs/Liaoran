@@ -4,7 +4,7 @@ import {
 } from "@liaoran/shared";
 import { useCallback, useEffect, useRef } from "react";
 import { tokens } from "../auth/tokens";
-import { commentsCollection } from "../collections/comments";
+import { commentsCollection, loadCommentsForTask } from "../collections/comments";
 import { labelsCollection } from "../collections/labels";
 import { projectsCollection } from "../collections/projects";
 import { sectionsCollection } from "../collections/sections";
@@ -28,6 +28,7 @@ function handleMessage(msg: WsServerMessage) {
       sections: sectionsCollection,
       labels: labelsCollection,
       comments: commentsCollection,
+      loaders: { loadCommentsForTask },
     },
   });
 

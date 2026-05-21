@@ -1,5 +1,6 @@
 import { useLiveQuery } from "@tanstack/react-db";
 import { and, eq, isNull } from "@tanstack/db";
+import { NONE_ID, toQueryState } from "./internal";
 import { useCollections } from "./use-collections-context";
 
 export interface UseSectionsOptions {
@@ -21,9 +22,9 @@ export function useSections(
         .from({ sections: sectionsCollection })
         .where(({ sections }) =>
           includeArchived
-            ? eq(sections.projectId, projectId ?? "__none__")
+            ? eq(sections.projectId, projectId ?? NONE_ID)
             : and(
-                eq(sections.projectId, projectId ?? "__none__"),
+                eq(sections.projectId, projectId ?? NONE_ID),
                 isNull(sections.archivedAt),
               ),
         )
@@ -34,10 +35,5 @@ export function useSections(
         .orderBy(({ sections }) => sections.createdAt),
     [projectId, includeArchived, sectionsCollection],
   );
-
-  return {
-    data: projectId ? live.data : undefined,
-    isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
+  return toQueryState(live, !!projectId);
 }

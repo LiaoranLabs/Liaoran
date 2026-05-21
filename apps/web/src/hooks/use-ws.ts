@@ -2,7 +2,7 @@ import { applyRealtimeUpdate, type WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { commentsCollection } from "@/collections/comments";
+import { commentsCollection, loadCommentsForTask } from "@/collections/comments";
 import { labelsCollection } from "@/collections/labels";
 import { projectsCollection } from "@/collections/projects";
 import { sectionsCollection } from "@/collections/sections";
@@ -119,6 +119,7 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
       sections: sectionsCollection,
       labels: labelsCollection,
       comments: commentsCollection,
+      loaders: { loadCommentsForTask },
     },
   });
   for (const sub of subscribers) {

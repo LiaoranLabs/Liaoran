@@ -32,6 +32,7 @@ function ctx(qc: QueryClient) {
       sections: sectionsCollection,
       labels: labelsCollection,
       comments: commentsCollection,
+      loaders: { loadCommentsForTask: async () => {} },
     },
   };
 }

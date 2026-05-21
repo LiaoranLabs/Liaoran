@@ -1,27 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-// @ts-expect-error — jsdom ships no types and we don't want to add
-// @types/jsdom to the shared package just for one test. The DOM
-// globals we install below are enough for @testing-library/react.
-import { JSDOM } from "jsdom";
-
-// @testing-library/react needs a DOM. node --test has no DOM, so we
-// install one before importing anything that touches `document`. The
-// shared package keeps the DOM dep at the workspace root (jsdom is
-// already pulled in by other packages) so we don't add to our own
-// dependency surface.
-const dom = new JSDOM("<!doctype html><html><body></body></html>", {
-  url: "http://localhost/",
-  pretendToBeVisual: true,
-});
-const g = globalThis as unknown as Record<string, unknown>;
-g.window = dom.window;
-g.document = dom.window.document;
-g.HTMLElement = dom.window.HTMLElement;
-g.Element = dom.window.Element;
-g.Node = dom.window.Node;
-// Skip globalThis.navigator — Node 22 exposes it as a read-only getter
-// and @testing-library/react only needs `document` to mount a root.
+import "./__test__/setup-jsdom.ts";
 
 const { render } = await import("@testing-library/react");
 const React = await import("react");
@@ -36,6 +15,7 @@ const fakeCollections = {
   sections: { kind: "sections-fake" },
   labels: { kind: "labels-fake" },
   comments: { kind: "comments-fake" },
+  loaders: { loadCommentsForTask: async () => {} },
 } as unknown as Collections;
 
 test("useCollections returns provided value", () => {
