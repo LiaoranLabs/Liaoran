@@ -200,8 +200,6 @@ export default function CaptureRoute() {
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
   // Form fields below the title. The title's parser mirrors into
@@ -287,105 +285,101 @@ export default function CaptureRoute() {
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
 
-  const canSave = parsed.title.trim().length > 0 && !saving;
+  const canSave = parsed.title.trim().length > 0;
 
-  async function handleSave() {
+  function handleSave() {
     const title = parsed.title.trim();
     if (!title) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      // Ensure rows for every #label / @context (idempotent server-side).
-      // Returns the canonical Label objects we need for the attach +
-      // writeUpsert steps below — server normalizes names (contexts
-      // get a leading `@`), so we mirror those rather than the raw
-      // parser/form values.
-      const labelCount = labelNames.length;
-      const ensured = await Promise.all([
-        ...labelNames.map((n) => ensureLabelRow(n, "label")),
-        ...contexts.map((n) => ensureLabelRow(n, "context")),
-      ]);
-      const labelObjs = ensured.slice(0, labelCount);
-      const contextObjs = ensured.slice(labelCount);
 
-      const id = Crypto.randomUUID();
-      const tx = tasksCollection.insert(
-        buildOptimisticTask(id, {
-          title,
-          status: "inbox",
-          description: description.trim() ? description.trim() : null,
-          ...(dueDate && { dueDate }),
-          ...(priority && { priority }),
-          ...(projectId && { projectId }),
-          ...(sectionId && { sectionId }),
-          ...(energyLevel && { energyLevel }),
-          ...(recurrence && {
-            recurrence: { rule: recurrence, strategy: "fluid" as const },
-          }),
+    const id = Crypto.randomUUID();
+    // Optimistic insert lands in the collection synchronously, so the
+    // row shows up in lists before the radio round-trip completes.
+    // Linear-style — no spinner, no waiting on the network.
+    const tx = tasksCollection.insert(
+      buildOptimisticTask(id, {
+        title,
+        status: "inbox",
+        description: description.trim() ? description.trim() : null,
+        ...(dueDate && { dueDate }),
+        ...(priority && { priority }),
+        ...(projectId && { projectId }),
+        ...(sectionId && { sectionId }),
+        ...(energyLevel && { energyLevel }),
+        ...(recurrence && {
+          recurrence: { rule: recurrence, strategy: "fluid" as const },
         }),
-      );
-      await tx.isPersisted.promise;
+      }),
+    );
+    router.back();
 
-      // Labels (any kind) attach via POST /labels/:name/tasks/:taskId
-      // — the PATCH /tasks/:id schema doesn't accept `labels`, so
-      // writing draft.labels alone disappears on the next sync. For
-      // kind=context the server re-derives task.contexts from the join.
-      const attached: Label[] = [...labelObjs, ...contextObjs];
-      await Promise.all(
-        attached.map((l) => attachLabelToTask(id, l.name)),
-      );
-      if (attached.length > 0) {
-        // Mirror the attached labels + contexts onto the local task
-        // row via writeUpsert. tasksCollection.update would queue a
-        // PATCH /tasks/:id whose body schema strips `labels`, and the
-        // server's no-label response would clobber our optimistic
-        // chips. Server-returned names — the labels service prefixes
-        // contexts with `@`, so writing the parser's raw "phone" here
-        // would flicker to "@phone" on the next refetch.
-        const contextNames = contextObjs.map((l) => l.name);
-        const current = tasksCollection.get(id);
-        if (current) {
-          tasksCollection.utils.writeUpsert({
-            ...current,
-            labels: labelObjs,
-            contexts: contextNames.length > 0 ? contextNames : null,
-          });
+    // Persist labels, server round-trip, and attachments in the
+    // background. The user is already on the previous screen with
+    // the optimistic row visible; failures surface via Alert.
+    const capturedLabelNames = [...labelNames];
+    const capturedContexts = [...contexts];
+    const capturedAttachments = pendingAttachments;
+    const capturedProjectId = projectId;
+    void (async () => {
+      try {
+        // Ensure rows for every #label / @context (idempotent server-
+        // side). Returns the canonical Label objects we need for the
+        // attach + writeUpsert steps — server normalizes names
+        // (contexts get a leading `@`).
+        const labelCount = capturedLabelNames.length;
+        const ensured = await Promise.all([
+          ...capturedLabelNames.map((n) => ensureLabelRow(n, "label")),
+          ...capturedContexts.map((n) => ensureLabelRow(n, "context")),
+        ]);
+        const labelObjs = ensured.slice(0, labelCount);
+        const contextObjs = ensured.slice(labelCount);
+
+        // attachLabelToTask hits POST /labels/:name/tasks/:taskId,
+        // which 404s if the task doesn't exist server-side yet.
+        await tx.isPersisted.promise;
+
+        const attached: Label[] = [...labelObjs, ...contextObjs];
+        if (attached.length > 0) {
+          await Promise.all(
+            attached.map((l) => attachLabelToTask(id, l.name)),
+          );
+          // Mirror the attached labels + contexts onto the local task
+          // row via writeUpsert. tasksCollection.update would queue a
+          // PATCH whose body schema strips `labels`, so the server's
+          // no-label response would clobber our optimistic chips.
+          const ctxNames = contextObjs.map((l) => l.name);
+          const current = tasksCollection.get(id);
+          if (current) {
+            tasksCollection.utils.writeUpsert({
+              ...current,
+              labels: labelObjs,
+              contexts: ctxNames.length > 0 ? ctxNames : null,
+            });
+          }
+          void tasksCollection.utils.refetch();
         }
-        // Refetch in the background so the canonical row (with the
-        // server-derived joined labels) replaces the optimistic
-        // mirror. Fire-and-forget — we don't block the navigation.
-        void tasksCollection.utils.refetch();
-      }
 
-      // Flush staged attachments now that the task exists. Uploads
-      // need projectId on the server side, so we only attempt this
-      // when the task is bound to a project — otherwise we hop back
-      // immediately and let the user re-attach from task detail later.
-      if (pendingAttachments.length > 0 && projectId) {
-        try {
+        // Uploads need projectId on the server side, so we only
+        // attempt this when the task is bound to a project.
+        if (capturedAttachments.length > 0 && capturedProjectId) {
           await uploadAttachments.mutateAsync({
             taskId: id,
-            assets: pendingAttachments,
+            assets: capturedAttachments,
           });
-        } catch (err) {
-          // Don't block the navigation on upload failure — the task
-          // is saved either way. Surface a non-blocking alert.
-          Alert.alert(
-            "Some attachments failed to upload",
-            err instanceof Error ? err.message : String(err),
-          );
         }
+      } catch (err) {
+        // The optimistic row is rolled back by the tx on insert
+        // failure; for label/attachment failures the task itself is
+        // saved either way. Either way, surface a non-blocking alert.
+        Alert.alert(
+          "Couldn't finish saving",
+          err instanceof Error ? err.message : String(err),
+        );
       }
-
-      router.back();
-    } catch (e) {
-      setSaveError((e as Error).message || "Couldn't save. Try again.");
-      setSaving(false);
-    }
+    })();
   }
 
   function handleCancel() {
-    if (text.trim().length > 0 && !saving) {
+    if (text.trim().length > 0) {
       Alert.alert("Discard?", "Your draft will be lost.", [
         { text: "Keep editing", style: "cancel" },
         { text: "Discard", style: "destructive", onPress: () => router.back() },
@@ -409,7 +403,7 @@ export default function CaptureRoute() {
             New task
           </Text>
           <Pressable
-            onPress={() => void handleSave()}
+            onPress={handleSave}
             disabled={!canSave}
             hitSlop={8}
           >
@@ -420,7 +414,7 @@ export default function CaptureRoute() {
                   : "text-muted text-base"
               }
             >
-              {saving ? "Saving…" : "Save"}
+              Save
             </Text>
           </Pressable>
         </View>
@@ -430,11 +424,6 @@ export default function CaptureRoute() {
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="flex-grow"
         >
-          {saveError && (
-            <View className="bg-destructive/10 border border-destructive/40 mx-4 mt-3 rounded-md px-3 py-2">
-              <Text className="text-destructive text-sm">{saveError}</Text>
-            </View>
-          )}
 
           <View className="px-4 py-3">
             <TextInput

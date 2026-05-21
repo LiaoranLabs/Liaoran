@@ -5,8 +5,9 @@
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useLiveQuery } from "@tanstack/react-db";
-import { Loader2, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,6 @@ import {
 export function QuickAddBar() {
   const { t } = useI18n();
   const [value, setValue] = useState("");
-  const [pending, setPending] = useState(false);
 
   const { data: allProjects = [] } = useLiveQuery((q) =>
     q.from({ project: projectsCollection }),
@@ -53,64 +53,79 @@ export function QuickAddBar() {
     ? (projectIdByName.get(parsed.projectName.toLowerCase()) ?? null)
     : null;
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     const title = parsed.title.trim();
-    if (!title || pending) return;
-    setPending(true);
-    try {
-      const id = randomUUID();
-      // Auto-create #label / @context rows in parallel — idempotent
-      // server-side. Mirrors apps/mobile/app/capture.tsx.
-      const labelCount = parsed.labelNames.length;
-      const ensured = await Promise.all([
-        ...parsed.labelNames.map((n) => ensureLabel(n, "label")),
-        ...parsed.contextNames.map((n) => ensureLabel(n, "context")),
-      ]);
-      const labelObjs = ensured.slice(0, labelCount);
-      const contextObjs = ensured.slice(labelCount);
-      const tx = tasksCollection.insert(
-        buildOptimisticTask(id, {
-          title,
-          status: "inbox",
-          ...(parsed.dueDate && { dueDate: parsed.dueDate }),
-          ...(parsed.priority && { priority: parsed.priority }),
-          ...(resolvedProjectId && { projectId: resolvedProjectId }),
-          ...(parsed.recurrence && {
-            recurrence: {
-              rule: parsed.recurrence,
-              strategy: "fluid" as const,
-            },
-          }),
-        }),
-      );
-      await tx.isPersisted.promise;
+    if (!title) return;
 
-      // Labels (any kind) attach via POST /labels/:name/tasks/:taskId —
-      // PATCH /tasks/:id strips `labels` from the body schema, so this
-      // is the only path that persists. For kind=context the server
-      // re-derives task.contexts from the join.
-      const attached = [...labelObjs, ...contextObjs];
-      await Promise.all(attached.map((l) => attachLabelToTask(id, l.name)));
-      if (attached.length > 0) {
-        const current = tasksCollection.get(id);
-        const contextNames = contextObjs.map((l) => l.name);
-        if (current) {
-          tasksCollection.utils.writeUpsert({
-            ...current,
-            labels: labelObjs,
-            contexts: contextNames.length > 0 ? contextNames : null,
-          });
+    const id = randomUUID();
+    // Optimistic insert lands in the collection synchronously, so the
+    // row shows up in lists before the radio round-trip completes.
+    // Linear-style — no spinner, no waiting on the server.
+    const tx = tasksCollection.insert(
+      buildOptimisticTask(id, {
+        title,
+        status: "inbox",
+        ...(parsed.dueDate && { dueDate: parsed.dueDate }),
+        ...(parsed.priority && { priority: parsed.priority }),
+        ...(resolvedProjectId && { projectId: resolvedProjectId }),
+        ...(parsed.recurrence && {
+          recurrence: {
+            rule: parsed.recurrence,
+            strategy: "fluid" as const,
+          },
+        }),
+      }),
+    );
+    setValue("");
+
+    // Persist labels + server round-trip in the background. The label
+    // ensure POSTs return canonical names (server prefixes contexts
+    // with `@`) and must precede the attach calls; the attach calls
+    // need the task to exist server-side, so they await tx.isPersisted.
+    // Mirrors apps/mobile/app/capture.tsx.
+    const labelNames = parsed.labelNames;
+    const contextNames = parsed.contextNames;
+    void (async () => {
+      try {
+        const labelCount = labelNames.length;
+        const ensured = await Promise.all([
+          ...labelNames.map((n) => ensureLabel(n, "label")),
+          ...contextNames.map((n) => ensureLabel(n, "context")),
+        ]);
+        const labelObjs = ensured.slice(0, labelCount);
+        const contextObjs = ensured.slice(labelCount);
+
+        await tx.isPersisted.promise;
+
+        const attached = [...labelObjs, ...contextObjs];
+        if (attached.length > 0) {
+          await Promise.all(
+            attached.map((l) => attachLabelToTask(id, l.name)),
+          );
+          const current = tasksCollection.get(id);
+          const ctxNames = contextObjs.map((l) => l.name);
+          if (current) {
+            tasksCollection.utils.writeUpsert({
+              ...current,
+              labels: labelObjs,
+              contexts: ctxNames.length > 0 ? ctxNames : null,
+            });
+          }
+          void tasksCollection.utils.refetch();
         }
-        void tasksCollection.utils.refetch();
+      } catch (err) {
+        // Optimistic row is rolled back by the tx on failure; surface
+        // a non-blocking toast so the user knows the capture didn't
+        // stick.
+        toast.error(
+          err instanceof Error ? err.message : "Couldn't save task",
+        );
       }
-      setValue("");
-    } finally {
-      setPending(false);
-    }
+    })();
   }
 
-  const canSave = parsed.title.trim().length > 0 && !pending;
+  const canSave = parsed.title.trim().length > 0;
 
   return (
     <form
@@ -123,7 +138,6 @@ export function QuickAddBar() {
           onChange={(e) => setValue(e.target.value)}
           placeholder={t("capture.placeholder")}
           className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
-          disabled={pending}
           autoFocus
         />
         <Button
@@ -132,11 +146,7 @@ export function QuickAddBar() {
           className="h-11 gap-2 px-5"
           disabled={!canSave}
         >
-          {pending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Sparkles className="h-4 w-4" />
-          )}
+          <Sparkles className="h-4 w-4" />
           {t("capture.submit")}
         </Button>
       </div>
