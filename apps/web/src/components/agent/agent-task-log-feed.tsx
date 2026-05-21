@@ -535,7 +535,7 @@ export function AgentTaskLogFeed({
           <Button
             type="button"
             size="sm"
-            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-terminal-floating-border bg-terminal-floating px-3 text-xs text-tool-foreground shadow-lg hover:bg-terminal-floating-hover"
+            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-terminal-floating-border bg-terminal-floating px-3 text-xs text-terminal-floating-foreground shadow-lg hover:bg-terminal-floating-hover"
             onClick={() => scrollToBottom()}
           >
             <ArrowDown className="h-3.5 w-3.5" />
