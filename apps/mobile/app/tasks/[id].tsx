@@ -2,10 +2,9 @@ import type { Task, TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { router, useLocalSearchParams } from "expo-router";
-import { Trash2, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -94,20 +93,6 @@ export default function TaskDetail() {
     patch(buildStatusPatch(task!, next));
   }
 
-  function handleDelete() {
-    Alert.alert("Delete task?", "This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          tasksCollection.delete(task!.id);
-          router.back();
-        },
-      },
-    ]);
-  }
-
   const displayTitle = titleDraft ?? task.title;
   const displayNotes = notesDraft ?? task.description ?? "";
 
@@ -133,9 +118,7 @@ export default function TaskDetail() {
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <Pressable onPress={handleDelete} hitSlop={8}>
-            <UiIcon as={Trash2} className="text-destructive" size={20} />
-          </Pressable>
+          <View className="w-6" />
         </View>
 
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">

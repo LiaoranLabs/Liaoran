@@ -8,7 +8,6 @@ import { router } from "expo-router";
 import {
   ArrowLeft,
   Folder,
-  FolderOpen,
   GripVertical,
   Plus,
   Trash2,
@@ -35,6 +34,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../src/api/client";
 import { projectsCollection } from "../src/collections/projects";
+import { Icon as UiIcon } from "../src/components/ui/icon";
 
 const ROW_H = 56;
 
@@ -180,8 +180,16 @@ function DraggableRow({
         className="border-b border-border bg-background"
       >
         <View className="flex-row items-center px-4 h-full">
-          <GripVertical size={18} />
-          <Folder size={18} style={{ marginLeft: 12 }} />
+          <UiIcon
+            as={GripVertical}
+            className="text-muted-foreground"
+            size={18}
+          />
+          <UiIcon
+            as={Folder}
+            className="text-muted-foreground ml-3"
+            size={18}
+          />
           <Text
             className="text-foreground text-base ml-3 flex-1"
             numberOfLines={1}
@@ -189,25 +197,12 @@ function DraggableRow({
             {project.name}
           </Text>
           <Pressable
-            onPress={() =>
-              router.push({
-                pathname: "/projects/[projectId]/workspace",
-                params: { projectId: project.id, dir: "/" },
-              })
-            }
-            hitSlop={8}
-            accessibilityLabel={`Browse ${project.name} workspace`}
-            className="p-2 rounded active:bg-muted/20"
-          >
-            <FolderOpen size={18} />
-          </Pressable>
-          <Pressable
             onPress={() => onDelete(project)}
             hitSlop={8}
             accessibilityLabel={`Delete ${project.name}`}
             className="p-2 rounded active:bg-destructive/15"
           >
-            <Trash2 size={18} />
+            <UiIcon as={Trash2} className="text-destructive" size={18} />
           </Pressable>
         </View>
       </Animated.View>
@@ -333,7 +328,7 @@ export default function ManageProjects() {
           accessibilityLabel="Back"
           className="p-2"
         >
-          <ArrowLeft size={22} />
+          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold ml-1 flex-1">
           Manage projects
@@ -349,7 +344,7 @@ export default function ManageProjects() {
             accessibilityLabel="New project"
             className="p-2 flex-row items-center gap-1"
           >
-            <Plus size={18} />
+            <UiIcon as={Plus} className="text-primary" size={18} />
             <Text className="text-primary text-sm font-medium">New</Text>
           </Pressable>
         )}
@@ -386,7 +381,7 @@ export default function ManageProjects() {
               accessibilityLabel="Cancel"
               className="p-2"
             >
-              <X size={20} />
+              <UiIcon as={X} className="text-muted-foreground" size={20} />
             </Pressable>
             <Pressable
               onPress={() => void handleCreate()}

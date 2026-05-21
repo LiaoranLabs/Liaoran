@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Icon as UiIcon } from "../src/components/ui/icon";
 import {
   useAgents,
   useDeleteAgent,
@@ -38,7 +39,7 @@ export default function ManageAgents() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <ArrowLeft size={22} />
+          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Agents</Text>
         <Pressable
@@ -46,7 +47,7 @@ export default function ManageAgents() {
           hitSlop={8}
           className="flex-row items-center"
         >
-          <Plus size={20} />
+          <UiIcon as={Plus} className="text-primary" size={20} />
         </Pressable>
       </View>
 
@@ -57,7 +58,7 @@ export default function ManageAgents() {
           </View>
         ) : agents.length === 0 ? (
           <View className="px-4 py-10 items-center">
-            <Bot size={40} />
+            <UiIcon as={Bot} className="text-muted-foreground" size={40} />
             <Text className="text-foreground text-base font-medium mt-3">
               No agents yet
             </Text>
@@ -78,7 +79,7 @@ export default function ManageAgents() {
                   onPress={() => router.push(`/agents/${agent.id}`)}
                   className="flex-1 flex-row items-center active:opacity-70"
                 >
-                  <Bot size={18} />
+                  <UiIcon as={Bot} className="text-muted-foreground" size={18} />
                   <View className="flex-1 ml-3 min-w-0">
                     <View className="flex-row items-center gap-2">
                       <Text
@@ -102,7 +103,11 @@ export default function ManageAgents() {
                         : "Using server default"}
                     </Text>
                   </View>
-                  <ChevronRight size={18} />
+                  <UiIcon
+                    as={ChevronRight}
+                    className="text-muted-foreground"
+                    size={18}
+                  />
                 </Pressable>
                 <Pressable
                   onPress={() => handleDelete(agent)}
@@ -110,7 +115,9 @@ export default function ManageAgents() {
                   className="ml-3 p-1"
                   disabled={del.isPending}
                 >
-                  <Trash2
+                  <UiIcon
+                    as={Trash2}
+                    className="text-destructive"
                     size={16}
                     style={{ opacity: del.isPending ? 0.5 : 1 }}
                   />

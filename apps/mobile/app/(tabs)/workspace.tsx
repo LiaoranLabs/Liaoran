@@ -16,6 +16,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
 import {
   useDeleteWorkspaceFile,
   useWorkspaceFiles,
@@ -120,10 +121,13 @@ export default function WorkspaceTab() {
           <View style={{ width: 22 }} />
         ) : (
           <Pressable onPress={() => navigateToDir(parentDir(dir))} hitSlop={8}>
-            <ArrowLeft size={22} />
+            <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
           </Pressable>
         )}
-        <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
+        <Text
+          className="text-foreground text-base font-semibold"
+          numberOfLines={1}
+        >
           Workspace
         </Text>
         <Pressable
@@ -134,7 +138,7 @@ export default function WorkspaceTab() {
           {isFetching ? (
             <ActivityIndicator size="small" />
           ) : (
-            <RefreshCw size={20} />
+            <UiIcon as={RefreshCw} className="text-muted-foreground" size={20} />
           )}
         </Pressable>
       </View>
@@ -148,7 +152,11 @@ export default function WorkspaceTab() {
           const isLast = idx === segments.length - 1;
           return (
             <View key={path} className="flex-row items-center">
-              <ChevronRight size={12} />
+              <UiIcon
+                as={ChevronRight}
+                className="text-muted-foreground"
+                size={12}
+              />
               <Pressable
                 onPress={() => {
                   if (isLast) return;
@@ -175,8 +183,10 @@ export default function WorkspaceTab() {
             onPress={() => navigateToDir(parentDir(dir))}
             className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
           >
-            <Folder size={18} />
-            <Text className="text-muted-foreground text-base ml-3 flex-1">..</Text>
+            <UiIcon as={Folder} className="text-muted-foreground" size={18} />
+            <Text className="text-muted-foreground text-base ml-3 flex-1">
+              ..
+            </Text>
           </Pressable>
         )}
 
@@ -186,7 +196,7 @@ export default function WorkspaceTab() {
           </View>
         ) : sorted.length === 0 ? (
           <View className="px-4 py-10 items-center">
-            <Folder size={36} />
+            <UiIcon as={Folder} className="text-muted-foreground" size={36} />
             <Text className="text-muted-foreground text-sm mt-3">
               Empty folder
             </Text>
@@ -200,9 +210,9 @@ export default function WorkspaceTab() {
               className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
             >
               {entry.type === "directory" ? (
-                <Folder size={18} />
+                <UiIcon as={Folder} className="text-muted-foreground" size={18} />
               ) : (
-                <File size={18} />
+                <UiIcon as={File} className="text-muted-foreground" size={18} />
               )}
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-base" numberOfLines={1}>
@@ -221,7 +231,9 @@ export default function WorkspaceTab() {
                 className="ml-2 p-1"
                 disabled={del.isPending}
               >
-                <Trash2
+                <UiIcon
+                  as={Trash2}
+                  className="text-destructive"
                   size={16}
                   style={{ opacity: del.isPending ? 0.5 : 1 }}
                 />
