@@ -1,14 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { Bot, ChevronRight, Folder, Mail, Server, User } from "lucide-react-native";
+import { APP_THEMES } from "@liaoran/shared/theme";
+import {
+  Bot,
+  ChevronRight,
+  Folder,
+  Mail,
+  Palette,
+  Server,
+  User,
+  type LucideIcon,
+} from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
-import { ThemeToggle } from "../../src/components/theme-toggle";
-import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
 interface Me {
   id: string;
@@ -21,20 +31,44 @@ function Row({
   label,
   value,
 }: {
-  icon: typeof User;
+  icon: LucideIcon;
   label: string;
   value: string;
 }) {
-
-  const c = useThemeColors();
   return (
     <View className="flex-row items-center px-4 py-3 border-b border-border">
-      <Icon color={c.mutedForeground} size={18} />
+      <UiIcon as={Icon} className="text-muted-foreground" size={18}  />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
       <Text className="text-foreground text-base flex-1" numberOfLines={1}>
         {value}
       </Text>
     </View>
+  );
+}
+
+function NavRow({
+  icon: Icon,
+  label,
+  value,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+    >
+      <UiIcon as={Icon} className="text-muted-foreground" size={18} />
+      <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
+      <Text className="text-foreground text-base flex-1" numberOfLines={1}>
+        {value}
+      </Text>
+      <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
+    </Pressable>
   );
 }
 
@@ -49,9 +83,33 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function Settings() {
+const THEME_LABEL_BY_NAME = new Map(
+  APP_THEMES.map((theme) => [theme.value, theme.label]),
+);
 
-  const c = useThemeColors();
+function ThemeSummaryRow() {
+  return (
+    <ThemeConsumer>
+      {(context) => {
+        if (!context) return null;
+
+        const selectedLabel =
+          THEME_LABEL_BY_NAME.get(context.selectedTheme) ?? context.selectedTheme;
+
+        return (
+          <NavRow
+            icon={Palette}
+            label="Theme"
+            value={selectedLabel}
+            onPress={() => router.push("/settings/theme")}
+          />
+        );
+      }}
+    </ThemeConsumer>
+  );
+}
+
+export default function Settings() {
   const qc = useQueryClient();
   const me = useQuery({
     queryKey: ["me"],
@@ -92,33 +150,23 @@ export default function Settings() {
       </Section>
 
       <Section title="Appearance">
-        <ThemeToggle />
+        <ThemeSummaryRow />
       </Section>
 
       <Section title="App">
         <Row icon={Server} label="Cloud" value={CLOUD_URL} />
-        <Pressable
+        <NavRow
+          icon={Folder}
+          label="Projects"
+          value="Manage"
           onPress={() => router.push("/manage-projects")}
-          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-        >
-          <Folder color={c.mutedForeground} size={18} />
-          <Text className="text-muted-foreground text-sm ml-3 w-20">
-            Projects
-          </Text>
-          <Text className="text-foreground text-base flex-1">Manage</Text>
-          <ChevronRight color={c.mutedForeground} size={18} />
-        </Pressable>
-        <Pressable
+        />
+        <NavRow
+          icon={Bot}
+          label="Agents"
+          value="Manage"
           onPress={() => router.push("/manage-agents")}
-          className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
-        >
-          <Bot color={c.mutedForeground} size={18} />
-          <Text className="text-muted-foreground text-sm ml-3 w-20">
-            Agents
-          </Text>
-          <Text className="text-foreground text-base flex-1">Manage</Text>
-          <ChevronRight color={c.mutedForeground} size={18} />
-        </Pressable>
+        />
       </Section>
 
       <View className="px-4 mt-8 mb-12">

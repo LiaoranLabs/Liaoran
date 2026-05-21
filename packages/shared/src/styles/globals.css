@@ -3,10 +3,12 @@
 @import "shadcn/tailwind.css";
 
 /* Themes — see styles/themes/README. Add a new theme by creating
-   themes/<name>.css with a class selector and the same variable
+   themes/<name>.css with a data-theme selector and the same variable
    names, then `@import` it below. */
 @import "./themes/light.css";
 @import "./themes/dark.css";
+@import "./themes/sepia.css";
+@import "./themes/forest.css";
 @import "./themes/tokens.css";
 
 @font-face {
@@ -57,6 +59,17 @@ body {
 :focus-visible {
   transition: outline-offset 150ms ease-out;
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-transitioning,
+  .theme-transitioning *,
+  .theme-transitioning *::before,
+  .theme-transitioning *::after {
+    transition-duration: 180ms !important;
+    transition-property: background-color, border-color, box-shadow, color, fill, outline-color, stroke !important;
+    transition-timing-function: ease !important;
+  }
 }
 
 * {

@@ -86,7 +86,7 @@ export function SearchableSelect({
         <Combobox.Positioner sideOffset={4} className="z-[100]">
           <Combobox.Popup
             className={cn(
-              "min-w-[var(--anchor-width)] overflow-hidden rounded-md border border-border/40 bg-popover text-popover-foreground shadow-lg shadow-black/40 ring-1 ring-black/40",
+              "min-w-[var(--anchor-width)] overflow-hidden rounded-md border border-border/40 bg-popover text-popover-foreground shadow-lg shadow-elevation-shadow ring-1 ring-elevation-shadow",
               "transition-[opacity,transform] duration-100 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0",
             )}
           >

@@ -1,100 +1,28 @@
-# Themes (mobile)
+# Themes (Mobile)
 
-Single source of truth: `colors.ts`. Defines a `Theme` bundle per
-name, with **every value that flips between light and dark** —
-NativeWind CSS variables, hex colors for RN native props, and any
-RN-native theme switches (`StatusBar.style`,
-`DateTimePicker.themeVariant`, etc.).
+The theme registry lives in `packages/shared/src/theme.ts`. The web
+theme variable contract is mirrored in `packages/shared/src/web-theme-vars.ts`
+and mobile imports the registry through `src/styles/themes/colors.ts`.
+React Native cannot render web-only values such as `oklch()` and
+`color-mix()`, so mobile injects the RN-safe adapter with
+`vars(theme.nativeVars)` in `app/_layout.tsx`.
 
-## Reading the active theme
+Use NativeWind semantic classes by default, matching the web style:
+`bg-background`, `text-foreground`, `border-border`, `bg-status-next`,
+`text-priority-urgent`, `bg-recurrence`, etc. Mobile injects the active
+theme once at the root, so components should not read a theme object for
+ordinary view/text/icon colors.
 
-```tsx
-import { useTheme } from "../styles/themes/use-theme-colors";
+Use semantic tokens for app meaning:
 
-function MyComponent() {
-  const theme = useTheme();
-  return (
-    <>
-      <StatusBar style={theme.statusBarStyle} />
-      <DateTimePicker themeVariant={theme.datePickerVariant} ... />
-      <Icon color={theme.colors.mutedForeground} />
-    </>
-  );
-}
-```
+- `TASK_STATUS_CLASSES.next`, `TASK_STATUS_CLASSES.blocked`, etc.
+- `PRIORITY_CLASSES.urgent`, `ENERGY_CLASSES.high`
+- `TONE_CLASSES.warning`, `text-terminal-command`, `bg-recurrence`
 
-For the common case where you only need hex colors:
+Components should not branch on the selected palette. Add a named
+semantic value to the shared contract instead, then read it through
+the static class maps or a NativeWind utility backed by `tailwind.config.js`.
 
-```tsx
-import { useThemeColors } from "../styles/themes/use-theme-colors";
-
-function MyComponent() {
-  const c = useThemeColors();   // shortcut for useTheme().colors
-  return <Icon color={c.mutedForeground} />;
-}
-```
-
-**Components never branch on `colorScheme === "light"`** — that's
-the hook's job. If a value needs to flip by theme, add it to
-`Theme` in `colors.ts` instead.
-
-## Semantic status colors (priority / status / banners)
-
-For colors that carry *meaning* (urgent / today / running / done /
-banner background, etc.) read from `theme.status.<name>` — six
-semantic buckets, each with `fg` / `bg` / `border`:
-
-| bucket | used for |
-|---|---|
-| `danger`  | urgent priority, blocked, error, destructive banners |
-| `warning` | today, high priority, in-progress, archive action |
-| `success` | done, this-weekend, completed agent run, swipe-complete |
-| `info`    | next, scheduled, sky/blue accents |
-| `accent`  | weekend, waiting, violet/indigo accents |
-| `neutral` | medium / low priority, no value, someday, reference |
-
-Same palette in light + dark (tinted backgrounds stay readable on
-both white and dark surfaces because they use alpha rather than a
-solid swatch).
-
-For module-level color tables (e.g. `PRIORITY_DISPLAY` outside any
-function body) import the matching plain constant instead of going
-through the hook:
-
-```ts
-import { STATUS_COLORS } from "../styles/themes/colors";
-
-const PRIORITY = {
-  urgent: { color: STATUS_COLORS.danger.fg, ... },
-  high:   { color: STATUS_COLORS.warning.fg, ... },
-};
-```
-
-## How it actually works
-
-NativeWind utilities like `bg-background` compile to
-`background-color: var(--background)`. RN has no document cascade,
-so those CSS variables must be injected on a React Native node via
-`vars({...})`. `app/_layout.tsx` reads the current scheme, picks
-the matching `Theme` out of `themes`, and wraps the app in
-`<GestureHandlerRootView style={[..., vars(theme.vars)]}>` so all
-descendants resolve the right value.
-
-RN native props (`lucide` `color`, `StatusBar.style`, etc.) can't
-read CSS variables at all, so they read plain JS values out of
-`theme.colors` / `theme.statusBarStyle` / `theme.datePickerVariant`.
-
-`tailwind.config.js` references each token via `var(--xxx)` — no
-hex values live there.
-
-## Adding a new theme
-
-1. Add a key to `themes` in `colors.ts` with the same shape as
-   `light` / `dark` (vars, colors, statusBarStyle,
-   datePickerVariant).
-2. Extend `ThemeName` to include it.
-3. Add a matching `<option>` to `OPTIONS` in
-   `src/components/theme-toggle.tsx`.
-
-Nothing in `tailwind.config.js`, `global.css`, or any component
-needs to change.
+To add a theme, update the web CSS theme, refresh the shared web
+variable artifact, then add the native adapter values and display icon
+in the web/mobile theme toggles if needed.

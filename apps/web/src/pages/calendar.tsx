@@ -376,7 +376,7 @@ function DayDropZone({
               isToday
                 ? "text-primary"
                 : dropDisabled
-                ? "text-amber-700 dark:text-amber-300"
+                ? "text-warning-foreground"
                 : "text-muted-foreground",
             )}
           >

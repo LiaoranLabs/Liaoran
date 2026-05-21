@@ -273,7 +273,7 @@ export function FileViewer({
           title={path}
           srcDoc={patchHtmlForAnchors(content)}
           sandbox="allow-scripts allow-popups"
-          className="min-h-0 flex-1 border-0 bg-white"
+          className="min-h-0 flex-1 border-0 bg-html-preview"
         />
       ) : showPreview && kind === "markdown" ? (
         <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
@@ -284,7 +284,7 @@ export function FileViewer({
         // the right Content-Type; the browser handles decoding.
         // object-contain so portrait + landscape both fit; the
         // checker-style bg helps spot transparent PNGs.
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-zinc-900 p-4">
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-file-preview p-4">
           <img
             src={bytesSrc}
             alt={path}
@@ -298,7 +298,7 @@ export function FileViewer({
           key={path}
           title={path}
           src={bytesSrc}
-          className="min-h-0 flex-1 border-0 bg-zinc-900"
+          className="min-h-0 flex-1 border-0 bg-file-preview"
         />
       ) : kind === "none" ? (
         // Unsupported file type. We deliberately don't render

@@ -6,7 +6,6 @@ import {
   PanResponder,
   Platform,
   Pressable,
-  StyleSheet,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -106,7 +105,7 @@ export function BottomSheet({
           {/* Backdrop sibling — covers screen, dismisses on tap. */}
           <Pressable
             onPress={onClose}
-            style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.5)" }]}
+            className="absolute inset-0 bg-overlay"
           />
           {/* Sheet is absolute-positioned at the bottom so it sits
               over the backdrop without nesting Pressables. */}

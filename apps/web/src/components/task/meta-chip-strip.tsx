@@ -39,10 +39,10 @@ const PRIORITY_DISPLAY: Record<
   TaskPriority,
   { icon: LucideIcon; tone: string; label: string }
 > = {
-  urgent: { icon: ChevronsUp, tone: "#f87171", label: "Urgent" },
-  high: { icon: ChevronUp, tone: "#fbbf24", label: "High" },
-  medium: { icon: Minus, tone: "#8a8f98", label: "Medium" },
-  low: { icon: ChevronDown, tone: "#94a3b8", label: "Low" },
+  urgent: { icon: ChevronsUp, tone: "var(--priority-urgent)", label: "Urgent" },
+  high: { icon: ChevronUp, tone: "var(--priority-high)", label: "High" },
+  medium: { icon: Minus, tone: "var(--priority-medium)", label: "Medium" },
+  low: { icon: ChevronDown, tone: "var(--priority-low)", label: "Low" },
 };
 
 const ENERGY_ORDER: EnergyLevel[] = ["low", "medium", "high"];
@@ -51,9 +51,9 @@ const ENERGY_DISPLAY: Record<
   EnergyLevel,
   { icon: LucideIcon; tone: string; label: string }
 > = {
-  low: { icon: Battery, tone: "#94a3b8", label: "Low" },
-  medium: { icon: BatteryMedium, tone: "#8a8f98", label: "Medium" },
-  high: { icon: Zap, tone: "#fbbf24", label: "High" },
+  low: { icon: Battery, tone: "var(--energy-low)", label: "Low" },
+  medium: { icon: BatteryMedium, tone: "var(--energy-medium)", label: "Medium" },
+  high: { icon: Zap, tone: "var(--energy-high)", label: "High" },
 };
 
 interface ChipVisualProps {
@@ -63,7 +63,7 @@ interface ChipVisualProps {
   tone?: string;
   /** Faded styling for unset chips ("Add due", "Inbox"). */
   placeholder?: boolean;
-  /** Tinted background — e.g. recurrence emerald, label color. */
+  /** Tinted background — e.g. recurrence token, label color. */
   bg?: string;
 }
 
@@ -293,8 +293,8 @@ export function MetaChipStrip({
         <ChipPopover
           icon={RotateCw}
           label={RECURRENCE_LABELS[recurrence]}
-          tone="#34d399"
-          bg="rgba(16,185,129,0.08)"
+          tone="var(--recurrence)"
+          bg="var(--recurrence-bg)"
           onClear={() => onRecurrenceChange(null)}
           contentClassName="w-64 p-3"
           content={
@@ -478,4 +478,3 @@ function OptionsList<T extends string>({
     </div>
   );
 }
-

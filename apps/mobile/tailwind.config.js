@@ -2,12 +2,11 @@
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   presets: [require("nativewind/preset")],
-  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // All colors read from CSS variables defined in src/styles/themes/*.css.
-        // Adding a new theme = drop in another .css with the same variable names.
+        // All colors read from variables injected by app/_layout.tsx via vars().
+        // Adding a new theme means adding the same variable contract in colors.ts.
         background: "var(--background)",
         foreground: "var(--foreground)",
         card: {
@@ -41,8 +40,187 @@ module.exports = {
         border: "var(--border)",
         input: "var(--input)",
         ring: "var(--ring)",
-        // Static palette — not themeable, used for status colors.
-        emerald: { 400: "#34d399", 500: "#10b981" },
+        overlay: "var(--overlay)",
+        success: {
+          DEFAULT: "var(--success-bg)",
+          subtle: "var(--success-bg-subtle)",
+          hover: "var(--success-bg-hover)",
+          foreground: "var(--success-foreground)",
+          solid: "var(--success)",
+          border: "var(--success-border)",
+          "border-strong": "var(--success-border-strong)",
+        },
+        warning: {
+          DEFAULT: "var(--warning-bg)",
+          subtle: "var(--warning-bg-subtle)",
+          hover: "var(--warning-bg-hover)",
+          foreground: "var(--warning-foreground)",
+          solid: "var(--warning)",
+          border: "var(--warning-border)",
+          "border-strong": "var(--warning-border-strong)",
+        },
+        danger: {
+          DEFAULT: "var(--danger-bg)",
+          subtle: "var(--danger-bg-subtle)",
+          hover: "var(--danger-bg-hover)",
+          foreground: "var(--danger-foreground)",
+          solid: "var(--danger)",
+          border: "var(--danger-border)",
+          "border-strong": "var(--danger-border-strong)",
+        },
+        info: {
+          DEFAULT: "var(--info-bg)",
+          subtle: "var(--info-bg-subtle)",
+          hover: "var(--info-bg-hover)",
+          foreground: "var(--info-foreground)",
+          solid: "var(--info)",
+          border: "var(--info-border)",
+          "border-strong": "var(--info-border-strong)",
+        },
+        discussion: {
+          DEFAULT: "var(--discussion-bg)",
+          foreground: "var(--discussion-foreground)",
+          solid: "var(--discussion)",
+          border: "var(--discussion-border)",
+        },
+        thinking: {
+          DEFAULT: "var(--thinking-bg)",
+          foreground: "var(--thinking-foreground)",
+          muted: "var(--thinking-muted)",
+          solid: "var(--thinking)",
+          border: "var(--thinking-border)",
+        },
+        neutral: {
+          DEFAULT: "var(--neutral-bg)",
+          strong: "var(--neutral-bg-strong)",
+          foreground: "var(--neutral-foreground)",
+          muted: "var(--neutral-muted)",
+          solid: "var(--neutral)",
+          border: "var(--neutral-border)",
+          "border-strong": "var(--neutral-border-strong)",
+        },
+        status: {
+          inbox: {
+            DEFAULT: "var(--status-inbox-bg)",
+            foreground: "var(--status-inbox-foreground)",
+            border: "var(--status-inbox-border)",
+            solid: "var(--status-inbox)",
+          },
+          next: {
+            DEFAULT: "var(--status-next-bg)",
+            foreground: "var(--status-next-foreground)",
+            border: "var(--status-next-border)",
+            solid: "var(--status-next)",
+          },
+          scheduled: {
+            DEFAULT: "var(--status-scheduled-bg)",
+            foreground: "var(--status-scheduled-foreground)",
+            border: "var(--status-scheduled-border)",
+            solid: "var(--status-scheduled)",
+          },
+          waiting: {
+            DEFAULT: "var(--status-waiting-bg)",
+            foreground: "var(--status-waiting-foreground)",
+            border: "var(--status-waiting-border)",
+            solid: "var(--status-waiting)",
+          },
+          "in-progress": {
+            DEFAULT: "var(--status-in-progress-bg)",
+            foreground: "var(--status-in-progress-foreground)",
+            border: "var(--status-in-progress-border)",
+            solid: "var(--status-in-progress)",
+          },
+          blocked: {
+            DEFAULT: "var(--status-blocked-bg)",
+            foreground: "var(--status-blocked-foreground)",
+            border: "var(--status-blocked-border)",
+            solid: "var(--status-blocked)",
+          },
+          someday: {
+            DEFAULT: "var(--status-someday-bg)",
+            foreground: "var(--status-someday-foreground)",
+            border: "var(--status-someday-border)",
+            solid: "var(--status-someday)",
+          },
+          reference: {
+            DEFAULT: "var(--status-reference-bg)",
+            foreground: "var(--status-reference-foreground)",
+            border: "var(--status-reference-border)",
+            solid: "var(--status-reference)",
+          },
+          done: {
+            DEFAULT: "var(--status-done-bg)",
+            foreground: "var(--status-done-foreground)",
+            border: "var(--status-done-border)",
+            solid: "var(--status-done)",
+          },
+          archived: {
+            DEFAULT: "var(--status-archived-bg)",
+            foreground: "var(--status-archived-foreground)",
+            border: "var(--status-archived-border)",
+            solid: "var(--status-archived)",
+          },
+        },
+        priority: {
+          urgent: "var(--priority-urgent)",
+          "urgent-bg": "var(--priority-urgent-bg)",
+          "urgent-border": "var(--priority-urgent-border)",
+          high: "var(--priority-high)",
+          "high-bg": "var(--priority-high-bg)",
+          "high-border": "var(--priority-high-border)",
+          medium: "var(--priority-medium)",
+          "medium-bg": "var(--priority-medium-bg)",
+          "medium-border": "var(--priority-medium-border)",
+          low: "var(--priority-low)",
+          "low-bg": "var(--priority-low-bg)",
+          "low-border": "var(--priority-low-border)",
+        },
+        energy: {
+          high: "var(--energy-high)",
+          "high-bg": "var(--energy-high-bg)",
+          medium: "var(--energy-medium)",
+          "medium-bg": "var(--energy-medium-bg)",
+          low: "var(--energy-low)",
+          "low-bg": "var(--energy-low-bg)",
+        },
+        due: {
+          overdue: {
+            DEFAULT: "var(--due-overdue-bg)",
+            foreground: "var(--due-overdue-foreground)",
+          },
+          today: {
+            DEFAULT: "var(--due-today-bg)",
+            foreground: "var(--due-today-foreground)",
+          },
+        },
+        recurrence: {
+          DEFAULT: "var(--recurrence-bg)",
+          foreground: "var(--recurrence)",
+          border: "var(--recurrence-border)",
+        },
+        review: {
+          DEFAULT: "var(--review-bg)",
+          foreground: "var(--review)",
+          border: "var(--review-border)",
+        },
+        complete: {
+          action: "var(--complete-action)",
+          "action-foreground": "var(--complete-action-foreground)",
+        },
+        terminal: {
+          prompt: "var(--terminal-prompt)",
+          command: "var(--terminal-command)",
+          output: "var(--terminal-output)",
+          error: "var(--terminal-error)",
+          warning: "var(--terminal-warning)",
+          thinking: "var(--terminal-thinking)",
+          muted: "var(--terminal-muted)",
+        },
+        "file-preview": {
+          DEFAULT: "var(--file-preview)",
+          foreground: "var(--file-preview-foreground)",
+        },
+        "html-preview": "var(--html-preview)",
       },
       borderRadius: {
         DEFAULT: "0.375rem",

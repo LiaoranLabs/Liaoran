@@ -96,9 +96,9 @@ export function InboxClarifyBar() {
     const summary = lastRun.clarifySummary;
     const touched = summary?.touchedTasks.length ?? 0;
     return (
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-success-border bg-success-subtle px-4 py-3">
         <div className="flex flex-col gap-0.5">
-          <div className="text-xs font-medium uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
+          <div className="text-xs font-medium uppercase tracking-widest text-success-foreground">
             {interp(t("inbox.liaoran.done.kicker"), { time: relativeTime })}
           </div>
           <div className="text-sm">

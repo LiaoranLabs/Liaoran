@@ -13,7 +13,7 @@ import {
 import { ChevronDown, ChevronRight, XCircle } from "lucide-react-native";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 function Timestamp({ ts }: { ts: string }) {
   return (
@@ -31,12 +31,12 @@ function UserBubbleRow({
   timestamp: string;
 }) {
   return (
-    <View className="mt-2 ml-3 pl-2 border-l-2 border-cyan-500/40">
+    <View className="mt-2 ml-3 pl-2 border-l-2 border-discussion-border">
       <View className="flex-row items-baseline gap-2 mt-1">
         <Timestamp ts={formatStepTimestamp(timestamp)} />
-        <Text className="text-cyan-400 text-xs font-medium">you:</Text>
+        <Text className="text-discussion-foreground text-xs font-medium">you:</Text>
       </View>
-      <Text className="text-cyan-300/90 text-sm mt-0.5" selectable>
+      <Text className="text-discussion-foreground text-sm mt-0.5" selectable>
         {text}
       </Text>
     </View>
@@ -53,14 +53,14 @@ function AgentBubbleRow({
   authorName: string;
 }) {
   return (
-    <View className="mt-2 ml-3 pl-2 border-l-2 border-emerald-500/40">
+    <View className="mt-2 ml-3 pl-2 border-l-2 border-success-border">
       <View className="flex-row items-baseline gap-2 mt-1">
         <Timestamp ts={formatStepTimestamp(timestamp)} />
-        <Text className="text-emerald-400 text-xs font-medium">
+        <Text className="text-success-foreground text-xs font-medium">
           {authorName}:
         </Text>
       </View>
-      <Text className="text-emerald-100/90 text-sm mt-0.5" selectable>
+      <Text className="text-success-foreground text-sm mt-0.5" selectable>
         {text}
       </Text>
     </View>
@@ -68,18 +68,17 @@ function AgentBubbleRow({
 }
 
 function LogRow({ entry }: { entry: AgentStepLog }) {
-  const theme = useTheme();
   const ts = formatStepTimestamp(entry.timestamp);
   if (entry.type === "text") {
     return (
-      <View className="mt-2 ml-3 pl-2 border-l-2 border-yellow-500/30">
+      <View className="mt-2 ml-3 pl-2 border-l-2 border-warning-border">
         <View className="flex-row items-baseline gap-2 mt-1">
           <Timestamp ts={ts} />
-          <Text className="text-yellow-400/70 text-[10px] uppercase tracking-widest">
+          <Text className="text-warning-foreground text-[10px] uppercase tracking-widest">
             assistant
           </Text>
         </View>
-        <Text className="text-yellow-300/90 text-sm mt-0.5" selectable>
+        <Text className="text-warning-foreground text-sm mt-0.5" selectable>
           {entry.text ?? ""}
         </Text>
       </View>
@@ -88,8 +87,12 @@ function LogRow({ entry }: { entry: AgentStepLog }) {
   if (entry.type === "error") {
     return (
       <View className="mt-2 ml-3 pl-2 flex-row items-start gap-2">
-        <XCircle color={theme.status.danger.fg} size={14} style={{ marginTop: 2 }} />
-        <Text className="text-red-400 text-sm flex-1" selectable>
+        <UiIcon
+          as={XCircle}
+          className="mt-0.5 text-danger-foreground"
+          size={14}
+        />
+        <Text className="text-danger-foreground text-sm flex-1" selectable>
           {entry.text ?? ""}
         </Text>
       </View>
@@ -103,16 +106,16 @@ const KV_KEY_PATTERN =
 
 function colorizeResultLine(line: string): ReactNode {
   if (/^[─═]{2,}/.test(line)) {
-    return <Text className="text-fuchsia-400 font-semibold">{line}</Text>;
+    return <Text className="text-thinking-foreground font-semibold">{line}</Text>;
   }
   if (/^#{1,3}\s+/.test(line)) {
-    return <Text className="text-cyan-300 font-semibold">{line}</Text>;
+    return <Text className="text-discussion-foreground font-semibold">{line}</Text>;
   }
   if (line.startsWith("✔")) {
-    return <Text className="text-emerald-400">{line}</Text>;
+    return <Text className="text-success-foreground">{line}</Text>;
   }
   if (line.includes("✖")) {
-    return <Text className="text-red-400">{line}</Text>;
+    return <Text className="text-danger-foreground">{line}</Text>;
   }
   const headlineMatch = line.match(
     /^(Updated|Created|Assigned|Posted|No matching|No projectId|Task .* not found|Project .* not found|Refusing|Failed)/,
@@ -121,7 +124,7 @@ function colorizeResultLine(line: string): ReactNode {
     const isError =
       line.startsWith("Refusing") || line.startsWith("Failed");
     return (
-      <Text className={isError ? "text-red-300" : "text-emerald-300"}>
+      <Text className={isError ? "text-danger-foreground" : "text-success-foreground"}>
         {line}
       </Text>
     );
@@ -141,7 +144,7 @@ function colorizeResultLine(line: string): ReactNode {
     return (
       <Text>
         <Text className="text-muted-foreground/70">{checklistMatch[1]}</Text>
-        <Text className="text-yellow-300">{checklistMatch[2]}</Text>
+        <Text className="text-warning-foreground">{checklistMatch[2]}</Text>
         <Text className="text-muted-foreground/70">{checklistMatch[3]}</Text>
         <Text className="text-foreground">{checklistMatch[4]}</Text>
       </Text>
@@ -172,7 +175,7 @@ const ToolResultBody = memo(function ToolResultBody({
       {lines.map((line, i) => (
         <Text
           key={i}
-          className={isError ? "text-red-400" : ""}
+          className={isError ? "text-danger-foreground" : ""}
           selectable
         >
           {isError ? line : colorizeResultLine(line)}
@@ -192,7 +195,6 @@ function ToolCallRow({
   defaultExpanded: boolean;
 }) {
 
-  const c = useThemeColors();
   const resultText = result?.result ?? "";
   const hasResultOutput =
     Boolean(resultText) && resultText !== "(no output)";
@@ -214,21 +216,29 @@ function ToolCallRow({
         <Text className="text-muted-foreground/60 text-[10px] font-mono mt-1">
           {formatStepTimestamp(call.timestamp)}
         </Text>
-        <Text className="text-emerald-500 text-xs font-mono mt-0.5">$</Text>
-        <Text className="text-blue-400 text-xs font-mono mt-0.5">
+        <Text className="text-terminal-prompt text-xs font-mono mt-0.5">$</Text>
+        <Text className="text-terminal-command text-xs font-mono mt-0.5">
           {call.toolName ?? "tool"}
         </Text>
         <Text
-          className="text-emerald-300 text-xs font-mono mt-0.5 flex-1"
+          className="text-terminal-output text-xs font-mono mt-0.5 flex-1"
           selectable
         >
           {command}
         </Text>
         {hasResultOutput &&
           (expanded ? (
-            <ChevronDown color={c.mutedForeground} size={14} style={{ marginTop: 2 }} />
+            <UiIcon
+              as={ChevronDown}
+              className="mt-0.5 text-muted-foreground"
+              size={14}
+            />
           ) : (
-            <ChevronRight color={c.mutedForeground} size={14} style={{ marginTop: 2 }} />
+            <UiIcon
+              as={ChevronRight}
+              className="mt-0.5 text-muted-foreground"
+              size={14}
+            />
           ))}
       </Pressable>
       {expanded && hasResultOutput && (

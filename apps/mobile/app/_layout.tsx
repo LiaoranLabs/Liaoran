@@ -24,7 +24,8 @@ import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
 import { queryClient } from "../src/query-client";
 import { useWsConnection } from "../src/lib/use-ws";
-import { useTheme } from "../src/styles/themes/use-theme-colors";
+import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
+import type { Theme } from "../src/styles/themes/colors";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -37,12 +38,24 @@ function RealtimeBridge() {
 }
 
 export default function RootLayout() {
-  const theme = useTheme();
+  return (
+    <ThemeProvider>
+      <ThemeConsumer>
+        {(context) => {
+          if (!context) return null;
+          return <ThemedRootLayout theme={context.theme} />;
+        }}
+      </ThemeConsumer>
+    </ThemeProvider>
+  );
+}
+
+function ThemedRootLayout({ theme }: { theme: Theme }) {
   // RN has no document cascade, so CSS variables must be injected on
   // a React Native node via `vars({...})`. Tailwind utilities like
   // `bg-background` resolve to `background-color: var(--background)`
   // and inherit the value from this root view downward.
-  const themeStyle = vars(theme.vars);
+  const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   return (
     <GestureHandlerRootView style={[{ flex: 1 }, themeStyle]}>

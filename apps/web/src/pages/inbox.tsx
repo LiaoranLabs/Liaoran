@@ -18,7 +18,7 @@ function StaleCapturesChip() {
   if (count === 0) return null;
   return (
     <span
-      className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300"
+      className="inline-flex items-center rounded-full border border-warning-border bg-warning px-2 py-0.5 text-xs font-medium text-warning-foreground"
     >
       {t("inbox.attention.staleCaptures").replace("{count}", String(count))}
     </span>

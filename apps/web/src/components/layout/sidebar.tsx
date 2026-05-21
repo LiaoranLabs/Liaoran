@@ -478,7 +478,7 @@ export function Sidebar() {
                         t("sidebar.filters.reviewBadgeAria"),
                         toReviewCount,
                       )}
-                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold leading-4 text-emerald-700 dark:text-emerald-300"
+                      className="inline-flex min-w-5 items-center justify-center rounded-full bg-success-hover px-1.5 text-[10px] font-semibold leading-4 text-success-foreground"
                     >
                       {toReviewCount}
                     </span>

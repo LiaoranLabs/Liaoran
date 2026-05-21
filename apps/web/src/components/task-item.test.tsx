@@ -87,7 +87,7 @@ describe("TaskItem — to-review visual marker", () => {
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
     expect(item.className).toMatch(/border-l-2/);
-    expect(item.className).toMatch(/border-emerald-400/);
+    expect(item.className).toMatch(/border-review/);
   });
 
   it("shows a green stripe when Liaoran touched the task AFTER the user's last review", () => {
@@ -98,7 +98,7 @@ describe("TaskItem — to-review visual marker", () => {
     });
     render(<TaskItem task={task} />);
     const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).toMatch(/border-emerald-400/);
+    expect(item.className).toMatch(/border-review/);
   });
 
   it("clears the stripe entirely once the user has reviewed the latest Liaoran touch", () => {

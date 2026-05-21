@@ -111,47 +111,47 @@ function relativeTime(date: Date): string {
 
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
   inbox:
-    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-background",
+    "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
   next:
-    "border-blue-500/30 bg-gradient-to-r from-blue-500/20 via-blue-500/10 to-background",
+    "border-status-next-border bg-gradient-to-r from-status-next-header-from via-status-next-header-via to-background",
   in_progress:
-    "border-amber-500/30 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-background",
+    "border-status-in-progress-border bg-gradient-to-r from-status-in-progress-header-from via-status-in-progress-header-via to-background",
   waiting:
-    "border-violet-500/30 bg-gradient-to-r from-violet-500/20 via-violet-500/10 to-background",
+    "border-status-waiting-border bg-gradient-to-r from-status-waiting-header-from via-status-waiting-header-via to-background",
   blocked:
-    "border-red-500/30 bg-gradient-to-r from-red-500/20 via-red-500/10 to-background",
+    "border-status-blocked-border bg-gradient-to-r from-status-blocked-header-from via-status-blocked-header-via to-background",
   someday:
-    "border-zinc-500/30 bg-gradient-to-r from-zinc-500/20 via-zinc-500/10 to-background",
+    "border-status-someday-border bg-gradient-to-r from-status-someday-header-from via-status-someday-header-via to-background",
   reference:
-    "border-slate-500/30 bg-gradient-to-r from-slate-500/20 via-slate-500/10 to-background",
+    "border-status-inbox-border bg-gradient-to-r from-status-inbox-header-from via-status-inbox-header-via to-background",
   done:
-    "border-emerald-500/30 bg-gradient-to-r from-emerald-500/20 via-emerald-500/10 to-background",
+    "border-status-done-border bg-gradient-to-r from-status-done-header-from via-status-done-header-via to-background",
   archived:
-    "border-zinc-700/40 bg-gradient-to-r from-zinc-700/30 via-zinc-800/40 to-background",
+    "border-status-archived-border bg-gradient-to-r from-status-archived-header-from via-status-archived-header-via to-background",
 };
 
 const PRIORITY_OPTIONS = ["low", "medium", "high", "urgent"] as const;
 const ENERGY_OPTIONS = ["low", "medium", "high"] as const;
 
-// Tailwind status hexes — match the priority/energy palette used by
-// chips elsewhere (task-state-row, kanban-card). Light/dark agnostic.
+// Theme tokens — match the priority/energy palette used by chips
+// elsewhere while staying theme-adjustable.
 const PRIORITY_ICON: Record<
   (typeof PRIORITY_OPTIONS)[number],
   { icon: LucideIcon; color: string }
 > = {
-  urgent: { icon: ChevronsUp,  color: "#f87171" },
-  high:   { icon: ChevronUp,   color: "#fbbf24" },
-  medium: { icon: Minus,       color: "#94a3b8" },
-  low:    { icon: ChevronDown, color: "#94a3b8" },
+  urgent: { icon: ChevronsUp,  color: "var(--priority-urgent)" },
+  high:   { icon: ChevronUp,   color: "var(--priority-high)" },
+  medium: { icon: Minus,       color: "var(--priority-medium)" },
+  low:    { icon: ChevronDown, color: "var(--priority-low)" },
 };
 
 const ENERGY_ICON: Record<
   (typeof ENERGY_OPTIONS)[number],
   { icon: LucideIcon; color: string }
 > = {
-  high:   { icon: Zap,           color: "#fbbf24" },
-  medium: { icon: BatteryMedium, color: "#94a3b8" },
-  low:    { icon: Battery,       color: "#94a3b8" },
+  high:   { icon: Zap,           color: "var(--energy-high)" },
+  medium: { icon: BatteryMedium, color: "var(--energy-medium)" },
+  low:    { icon: Battery,       color: "var(--energy-low)" },
 };
 
 function getCommentAuthorInitials(name: string): string {
@@ -669,7 +669,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                           {authorName}
                         </span>
                         {c.author?.isBot ? (
-                          <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                          <span className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-xs font-medium uppercase tracking-wide text-info-foreground">
                             {t("task.detail.botAuthor")}
                           </span>
                         ) : null}
@@ -769,13 +769,13 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
     : "just now";
 
   return (
-    <div className="mb-3 flex items-center justify-between rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
-      <span className="text-emerald-700 dark:text-emerald-300">
+    <div className="mb-3 flex items-center justify-between rounded-md border border-success-border bg-success-subtle px-3 py-2 text-xs">
+      <span className="text-success-foreground">
         {interp(t("task.detail.liaoran.banner"), { time: timeAgo, count: fieldCount })}
       </span>
       <button
         type="button"
-        className="text-emerald-700 dark:text-emerald-400 underline-offset-2 hover:underline"
+        className="text-success-foreground underline-offset-2 hover:underline"
         onClick={() => openAgentTerminal(run.id)}
       >
         {t("task.detail.liaoran.viewRun")}
@@ -819,8 +819,8 @@ function AgentActivityBanner({ task }: { task: Task }) {
 
   const tone =
     active.status === "discussion"
-      ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
-      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300";
+      ? "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground"
+      : "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground";
   const Icon =
     active.status === "discussion" ? MessageCircle : Loader2;
   const iconSpin =
@@ -862,13 +862,13 @@ function AgentActivityBanner({ task }: { task: Task }) {
 
 function AgentRunStatusIcon({ status }: { status: AgentTaskRow["status"] }) {
   if (status === "running")
-    return <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-700 dark:text-amber-400" />;
+    return <Loader2 className="h-3.5 w-3.5 animate-spin text-priority-high" />;
   if (status === "pending")
     return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
   if (status === "discussion")
-    return <MessageCircle className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />;
+    return <MessageCircle className="h-3.5 w-3.5 text-discussion-foreground" />;
   if (status === "completed")
-    return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-500" />;
+    return <CheckCircle2 className="h-3.5 w-3.5 text-success-solid" />;
   return <XCircle className="h-3.5 w-3.5 text-destructive" />;
 }
 
@@ -1164,7 +1164,7 @@ function DispatchButton({ task }: { task: Task }) {
         type="button"
         onClick={() => openAgentTerminal(activeRun.id)}
         title={t("task.detail.liaoran.viewRun")}
-        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15"
+        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-success-border bg-success px-2.5 text-xs font-medium text-success-foreground transition hover:border-success-border-strong hover:bg-success-hover"
       >
         <Loader2 className="h-3 w-3 animate-spin" />
         <span>{t("task.detail.liaoran.viewRun")}</span>
@@ -1193,7 +1193,7 @@ function DispatchButton({ task }: { task: Task }) {
       onClick={handleClick}
       disabled={!!blockedReason || run.isPending}
       title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}
-      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 transition hover:border-emerald-500/50 hover:bg-emerald-500/15 disabled:cursor-not-allowed disabled:opacity-60"
+      className="inline-flex h-7 items-center gap-1.5 rounded-full border border-success-border bg-success px-2.5 text-xs font-medium text-success-foreground transition hover:border-success-border-strong hover:bg-success-hover disabled:cursor-not-allowed disabled:opacity-60"
     >
       {run.isPending ? (
         <Loader2 className="h-3 w-3 animate-spin" />
@@ -1427,7 +1427,7 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
           error
             ? "border-destructive/40 bg-destructive/10 text-destructive"
             : activeRun
-              ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+              ? "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground"
               : canAsk
                 ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
                 : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-primary/5"

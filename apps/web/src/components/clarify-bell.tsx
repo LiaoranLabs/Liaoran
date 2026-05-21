@@ -83,7 +83,7 @@ export function ClarifyBell() {
         {hasDot && (
           <span
             data-testid="clarify-bell-dot"
-            className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-background"
+            className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-success-solid ring-2 ring-background"
           />
         )}
       </DropdownMenuTrigger>
@@ -186,7 +186,7 @@ function pickIconClass(n: Notification, payload: Record<string, unknown>): strin
     const status = String(payload.status ?? "");
     if (status === "running") return "animate-spin text-primary";
     if (status === "failed") return "text-destructive";
-    return "text-emerald-700 dark:text-emerald-400";
+    return "text-success-foreground";
   }
   return "text-muted-foreground";
 }

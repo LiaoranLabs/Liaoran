@@ -3,7 +3,7 @@ import { Calendar, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { DateSheet, type RecurrenceRule } from "./date-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 export type { RecurrenceRule } from "./date-sheet";
 
@@ -38,13 +38,11 @@ export function DatePickerRow({
   recurrence,
   onRecurrenceChange,
 }: DatePickerRowProps) {
-
-  const c = useThemeColors();
   const [open, setOpen] = useState(false);
   return (
     <>
       <View className="flex-row items-center px-4 py-3 border-b border-border">
-        <Calendar color={c.mutedForeground} size={18} />
+        <UiIcon as={Calendar} className="text-muted-foreground" size={18}  />
         <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
         <Pressable
           onPress={() => setOpen(true)}
@@ -56,7 +54,7 @@ export function DatePickerRow({
         </Pressable>
         {value && (
           <Pressable onPress={() => onChange(null)} hitSlop={8} className="ml-2">
-            <X color={c.mutedForeground} size={18} />
+            <UiIcon as={X} className="text-muted-foreground" size={18}  />
           </Pressable>
         )}
       </View>

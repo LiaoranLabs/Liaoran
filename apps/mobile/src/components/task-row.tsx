@@ -35,8 +35,14 @@ import { useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
-import { STATUS_COLORS, type ThemeColors } from "../styles/themes/colors";
-import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
+import { cn } from "../lib/utils";
+import {
+  ENERGY_CLASSES,
+  PRIORITY_CLASSES,
+  TASK_STATUS_CLASSES,
+  TONE_CLASSES,
+} from "../styles/themes/classes";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface TaskRowProps {
   task: Task;
@@ -51,119 +57,135 @@ interface TaskRowProps {
   onDelete?: () => void;
 }
 
-// Status pill palette — mirrors web's STATUS_TONE so the same task
-// reads the same on mobile and desktop. References STATUS_COLORS so
-// the tinted backgrounds stay consistent with chips/banners elsewhere.
-const STATUS_STYLE: Record<
-  TaskStatus,
-  { bg: string; border: string; text: string; label: string }
-> = {
-  inbox:       { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Inbox" },
-  next:        { ...STATUS_COLORS.info,    text: STATUS_COLORS.info.fg,    label: "Next" },
-  in_progress: { ...STATUS_COLORS.warning, text: STATUS_COLORS.warning.fg, label: "In progress" },
-  waiting:     { ...STATUS_COLORS.accent,  text: STATUS_COLORS.accent.fg,  label: "Waiting" },
-  blocked:     { ...STATUS_COLORS.danger,  text: STATUS_COLORS.danger.fg,  label: "Blocked" },
-  someday:     { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Someday" },
-  reference:   { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Reference" },
-  done:        { ...STATUS_COLORS.success, text: STATUS_COLORS.success.fg, label: "Done" },
-  archived:    { ...STATUS_COLORS.neutral, text: STATUS_COLORS.neutral.fg, label: "Archived" },
+const STATUS_LABEL: Record<TaskStatus, string> = {
+  inbox: "Inbox",
+  next: "Next",
+  in_progress: "In progress",
+  waiting: "Waiting",
+  blocked: "Blocked",
+  someday: "Someday",
+  reference: "Reference",
+  done: "Done",
+  archived: "Archived",
 };
 
 const PRIORITY_DISPLAY: Record<
   TaskPriority,
-  { Icon: LucideIcon; color: string; label: string }
+  { Icon: LucideIcon; label: string }
 > = {
-  urgent: { Icon: ChevronsUp,   color: STATUS_COLORS.danger.fg,  label: "Urgent" },
-  high:   { Icon: ChevronUp,    color: STATUS_COLORS.warning.fg, label: "High" },
-  medium: { Icon: Minus,        color: STATUS_COLORS.neutral.fg, label: "Medium" },
-  low:    { Icon: ChevronDown,  color: STATUS_COLORS.neutral.fg, label: "Low" },
+  urgent: { Icon: ChevronsUp, label: "Urgent" },
+  high: { Icon: ChevronUp, label: "High" },
+  medium: { Icon: Minus, label: "Medium" },
+  low: { Icon: ChevronDown, label: "Low" },
 };
 
 const ENERGY_DISPLAY: Record<
   NonNullable<Task["energyLevel"]>,
-  { Icon: LucideIcon; color: string; label: string }
+  { Icon: LucideIcon; label: string }
 > = {
-  high:   { Icon: Zap,           color: STATUS_COLORS.warning.fg, label: "High" },
-  medium: { Icon: BatteryMedium, color: STATUS_COLORS.neutral.fg, label: "Medium" },
-  low:    { Icon: Battery,       color: STATUS_COLORS.neutral.fg, label: "Low" },
+  high: { Icon: Zap, label: "High" },
+  medium: { Icon: BatteryMedium, label: "Medium" },
+  low: { Icon: Battery, label: "Low" },
 };
 
-function dueDateColor(d: Date, closed: boolean, c: ThemeColors): string {
-  if (closed) return c.mutedForeground;
+function dueDateClassName(
+  d: Date,
+  closed: boolean,
+): string {
+  if (closed) return "text-muted-foreground";
   switch (getDueDateTier(d)) {
     case "overdue":
-      return STATUS_COLORS.danger.fg;
+      return "text-due-overdue-foreground";
     case "today":
-      return STATUS_COLORS.warning.fg;
+      return "text-due-today-foreground";
     case "this-week":
-      return c.foreground;
+      return "text-foreground";
     default:
-      return c.mutedForeground;
+      return "text-muted-foreground";
   }
 }
 
 function CompleteAction() {
   return (
-    <RectButton
-      style={{
-        backgroundColor: STATUS_COLORS.success.fg,
-        justifyContent: "center",
-        alignItems: "flex-start",
-        paddingLeft: 24,
-        flex: 1,
-      }}
-    >
-      <Check color="#ffffff" size={22} />
-    </RectButton>
+    <View className="flex-1 bg-complete-action">
+      <RectButton
+        style={{
+          justifyContent: "center",
+          alignItems: "flex-start",
+          paddingLeft: 24,
+          flex: 1,
+        }}
+      >
+        <UiIcon
+          as={Check}
+          className="text-complete-action-foreground"
+          size={22}
+        />
+      </RectButton>
+    </View>
   );
 }
 
 function UncompleteAction() {
   return (
-    <RectButton
-      style={{
-        backgroundColor: STATUS_COLORS.info.fg,
-        justifyContent: "center",
-        alignItems: "flex-start",
-        paddingLeft: 24,
-        flex: 1,
-      }}
-    >
-      <Inbox color="#ffffff" size={22} />
-    </RectButton>
+    <View className="flex-1 bg-info-solid">
+      <RectButton
+        style={{
+          justifyContent: "center",
+          alignItems: "flex-start",
+          paddingLeft: 24,
+          flex: 1,
+        }}
+      >
+        <UiIcon
+          as={Inbox}
+          className="text-complete-action-foreground"
+          size={22}
+        />
+      </RectButton>
+    </View>
   );
 }
 
 function ArchiveAction() {
   return (
-    <RectButton
-      style={{
-        backgroundColor: STATUS_COLORS.warning.fg,
-        justifyContent: "center",
-        alignItems: "flex-end",
-        paddingRight: 24,
-        flex: 1,
-      }}
-    >
-      <Archive color="#ffffff" size={22} />
-    </RectButton>
+    <View className="flex-1 bg-warning-solid">
+      <RectButton
+        style={{
+          justifyContent: "center",
+          alignItems: "flex-end",
+          paddingRight: 24,
+          flex: 1,
+        }}
+      >
+        <UiIcon
+          as={Archive}
+          className="text-complete-action-foreground"
+          size={22}
+        />
+      </RectButton>
+    </View>
   );
 }
 
 function DeleteAction() {
-  const theme = useTheme();
   return (
-    <RectButton
-      style={{
-        backgroundColor: theme.colors.destructive,
-        justifyContent: "center",
-        alignItems: "flex-end",
-        paddingRight: 24,
-        flex: 1,
-      }}
-    >
-      <Trash2 color="#ffffff" size={22} />
-    </RectButton>
+    <View className="flex-1 bg-destructive">
+      <RectButton
+        style={{
+          justifyContent: "center",
+          alignItems: "flex-end",
+          paddingRight: 24,
+          flex: 1,
+        }}
+      >
+        <UiIcon
+          as={Trash2}
+          className="text-complete-action-foreground"
+          size={22}
+        />
+      </RectButton>
+    </View>
   );
 }
 
@@ -175,17 +197,14 @@ export function TaskRow({
   onArchive,
   onDelete,
 }: TaskRowProps) {
-  const theme = useTheme();
-
-  const c = useThemeColors();
   const swipeRef = useRef<Swipeable | null>(null);
-  // Two-stage destructive (left swipe): open → archive (amber);
-  // archived → delete (red).
+  // Two-stage destructive (left swipe): open → archive;
+  // archived → delete.
   const swipeLeftHandler = task.status === "archived" ? onDelete : onArchive;
   const renderSwipeLeft =
     task.status === "archived" ? DeleteAction : ArchiveAction;
-  // Two-stage complete (right swipe): non-done → done (green);
-  // done → back to inbox (blue).
+  // Two-stage complete (right swipe): non-done → done;
+  // done → back to inbox.
   const swipeRightHandler =
     task.status === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
@@ -202,7 +221,7 @@ export function TaskRow({
 
   const status = task.status as TaskStatus;
   const isClosed = status === "done" || status === "archived";
-  const statusStyle = STATUS_STYLE[status];
+  const statusClasses = TASK_STATUS_CLASSES[status];
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
   // task.labels carries both kinds; contexts render below from
@@ -272,20 +291,16 @@ export function TaskRow({
         {/* Top line: status pill · title (truncated) · due chip */}
         <View className="flex-row items-center gap-2">
           <View
-            style={{
-              backgroundColor: statusStyle.bg,
-              borderColor: statusStyle.border,
-              borderWidth: 1,
-              borderRadius: 999,
-              paddingHorizontal: 8,
-              paddingVertical: 2,
-            }}
+            className={cn(
+              "rounded-full border px-2 py-0.5",
+              statusClasses.bg,
+              statusClasses.border,
+            )}
           >
             <Text
-              className="text-xs font-medium"
-              style={{ color: statusStyle.text }}
+              className={cn("text-xs font-medium", statusClasses.text)}
             >
-              {statusStyle.label}
+              {STATUS_LABEL[status]}
             </Text>
           </View>
           <Text
@@ -300,13 +315,13 @@ export function TaskRow({
           </Text>
           {task.dueDate && (
             <View className="flex-row items-center gap-1">
-              <Calendar
+              <UiIcon
+                as={Calendar}
+                className={dueDateClassName(task.dueDate, isClosed)}
                 size={12}
-                color={dueDateColor(task.dueDate, isClosed, c)}
               />
               <Text
-                className="text-xs"
-                style={{ color: dueDateColor(task.dueDate, isClosed, c) }}
+                className={cn("text-xs", dueDateClassName(task.dueDate, isClosed))}
               >
                 {formatDueDate(task.dueDate)}
               </Text>
@@ -318,10 +333,13 @@ export function TaskRow({
           <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
             {priority && (
               <View className="flex-row items-center gap-0.5">
-                <PRIORITY_DISPLAY_Icon priority={priority} />
+                <UiIcon
+                  as={PRIORITY_DISPLAY[priority].Icon}
+                  className={PRIORITY_CLASSES[priority].text}
+                  size={12}
+                />
                 <Text
-                  className="text-xs"
-                  style={{ color: PRIORITY_DISPLAY[priority].color }}
+                  className={cn("text-xs", PRIORITY_CLASSES[priority].text)}
                 >
                   {PRIORITY_DISPLAY[priority].label}
                 </Text>
@@ -329,10 +347,13 @@ export function TaskRow({
             )}
             {energy && (
               <View className="flex-row items-center gap-0.5">
-                <ENERGY_DISPLAY_Icon energy={energy} />
+                <UiIcon
+                  as={ENERGY_DISPLAY[energy].Icon}
+                  className={ENERGY_CLASSES[energy].text}
+                  size={12}
+                />
                 <Text
-                  className="text-xs"
-                  style={{ color: ENERGY_DISPLAY[energy].color }}
+                  className={cn("text-xs", ENERGY_CLASSES[energy].text)}
                 >
                   {ENERGY_DISPLAY[energy].label}
                 </Text>
@@ -363,19 +384,15 @@ export function TaskRow({
             {contexts.map((c) => (
               <View
                 key={c}
-                className="rounded px-1.5 py-0.5"
-                style={{ backgroundColor: STATUS_COLORS.info.border }}
+                className="rounded bg-info px-1.5 py-0.5"
               >
                 <Text className="text-xs text-foreground">{c}</Text>
               </View>
             ))}
             {recurrenceLabel && (
-              <View
-                className="flex-row items-center gap-0.5 rounded px-1.5 py-0.5"
-                style={{ backgroundColor: STATUS_COLORS.success.bg }}
-              >
-                <RotateCw color={theme.status.success.fg} size={11} />
-                <Text className="text-xs" style={{ color: theme.status.success.fg }}>
+              <View className="flex-row items-center gap-0.5 rounded bg-recurrence px-1.5 py-0.5">
+                <UiIcon as={RotateCw} className="text-recurrence-foreground" size={11} />
+                <Text className="text-recurrence-foreground text-xs">
                   {recurrenceLabel}
                 </Text>
               </View>
@@ -384,29 +401,27 @@ export function TaskRow({
               <View
                 className="flex-row items-center gap-0.5 rounded-full border border-border bg-background px-2 py-0.5"
               >
-                <Bot color={c.mutedForeground} size={11} />
+                <UiIcon as={Bot} className="text-muted-foreground" size={11} />
                 <Text className="text-xs text-muted-foreground">
                   @{assignee.name}
                 </Text>
               </View>
             )}
             {activeAgentTask && (
-              <View
-                className="flex-row items-center gap-1 rounded-full border px-2 py-0.5"
-                style={{
-                  borderColor: STATUS_COLORS.warning.border,
-                  backgroundColor: STATUS_COLORS.warning.bg,
-                }}
-              >
-                <Loader2 color={STATUS_COLORS.warning.fg} size={11} />
-                <Text className="text-xs" style={{ color: STATUS_COLORS.warning.fg }}>
+              <View className={cn(
+                "flex-row items-center gap-1 rounded-full border px-2 py-0.5",
+                TONE_CLASSES.warning.bg,
+                TONE_CLASSES.warning.border,
+              )}>
+                <UiIcon as={Loader2} className={TONE_CLASSES.warning.text} size={11} />
+                <Text className={cn("text-xs", TONE_CLASSES.warning.text)}>
                   Running
                 </Text>
               </View>
             )}
             {project && (
               <View className="flex-row items-center gap-0.5 ml-auto">
-                <Folder color={c.mutedForeground} size={11} />
+                <UiIcon as={Folder} className="text-muted-foreground" size={11} />
                 <Text
                   className="text-xs text-muted-foreground"
                   numberOfLines={1}
@@ -420,20 +435,4 @@ export function TaskRow({
       </Pressable>
     </Swipeable>
   );
-}
-
-// Tiny helpers to keep the JSX above readable — these just look up the
-// styled icon for the current priority/energy enum.
-function PRIORITY_DISPLAY_Icon({ priority }: { priority: TaskPriority }) {
-  const { Icon, color } = PRIORITY_DISPLAY[priority];
-  return <Icon color={color} size={12} />;
-}
-
-function ENERGY_DISPLAY_Icon({
-  energy,
-}: {
-  energy: NonNullable<Task["energyLevel"]>;
-}) {
-  const { Icon, color } = ENERGY_DISPLAY[energy];
-  return <Icon color={color} size={12} />;
 }

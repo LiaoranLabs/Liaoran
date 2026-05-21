@@ -18,9 +18,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { tokens } from "../../../src/auth/tokens";
+import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { CLOUD_URL } from "../../../src/lib/env";
-import { useThemeColors } from "../../../src/styles/themes/use-theme-colors";
-import { useTheme } from "../../../src/styles/themes/use-theme-colors";
 import {
   useDeleteProjectFile,
   useProjectFile,
@@ -126,9 +125,6 @@ function basename(path: string): string {
 }
 
 export default function ProjectFileView() {
-  const theme = useTheme();
-
-  const c = useThemeColors();
   const params = useLocalSearchParams<{ projectId: string; path: string }>();
   const { projectId, path } = params;
 
@@ -227,7 +223,7 @@ export default function ProjectFileView() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <ArrowLeft color={c.mutedForeground} size={22} />
+          <ArrowLeft size={22} />
         </Pressable>
         <Text
           className="text-foreground text-base font-semibold flex-1 mx-3"
@@ -240,8 +236,9 @@ export default function ProjectFileView() {
           hitSlop={8}
           disabled={del.isPending}
         >
-          <Trash2
-            color={theme.colors.destructive}
+          <UiIcon
+            as={Trash2}
+            className="text-destructive"
             size={20}
             style={{ opacity: del.isPending ? 0.5 : 1 }}
           />
@@ -267,7 +264,11 @@ export default function ProjectFileView() {
               className={`flex-row items-center gap-1 px-2 py-1 ${htmlMode === "preview" ? "bg-muted/40" : ""}`}
               hitSlop={4}
             >
-              <Eye color={htmlMode === "preview" ? c.foreground : c.mutedForeground} size={12} />
+              <UiIcon
+                as={Eye}
+                className={htmlMode === "preview" ? "text-foreground" : "text-muted-foreground"}
+                size={12}
+              />
               <Text
                 className={`text-[11px] ${htmlMode === "preview" ? "text-foreground" : "text-muted-foreground"}`}
               >
@@ -279,7 +280,11 @@ export default function ProjectFileView() {
               className={`flex-row items-center gap-1 px-2 py-1 border-l border-border ${htmlMode === "source" ? "bg-muted/40" : ""}`}
               hitSlop={4}
             >
-              <Code2 color={htmlMode === "source" ? c.foreground : c.mutedForeground} size={12} />
+              <UiIcon
+                as={Code2}
+                className={htmlMode === "source" ? "text-foreground" : "text-muted-foreground"}
+                size={12}
+              />
               <Text
                 className={`text-[11px] ${htmlMode === "source" ? "text-foreground" : "text-muted-foreground"}`}
               >
@@ -293,13 +298,10 @@ export default function ProjectFileView() {
       {kind === "image" ? (
         authHeaders == null ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator />
           </View>
         ) : (
-          <View
-            className="flex-1 items-center justify-center"
-            style={{ backgroundColor: "#18181b" }}
-          >
+          <View className="flex-1 items-center justify-center bg-file-preview">
             <Image
               source={{ uri: bytesUrl, headers: authHeaders }}
               resizeMode="contain"
@@ -311,7 +313,7 @@ export default function ProjectFileView() {
       ) : kind === "pdf" ? (
         authHeaders == null ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator />
           </View>
         ) : (
           // iOS WKWebView renders PDFs natively. Android WebView's PDF
@@ -321,13 +323,13 @@ export default function ProjectFileView() {
           // share sheet from any pinch / long-press menu.
           <WebView
             source={{ uri: bytesUrl, headers: authHeaders }}
-            style={{ flex: 1, backgroundColor: "#18181b" }}
+            style={{ flex: 1 }}
             originWhitelist={["*"]}
           />
         )
       ) : isLoading ? (
         <View className="flex-1 items-center justify-center">
-          <ActivityIndicator color={c.primary} />
+          <ActivityIndicator />
         </View>
       ) : error ? (
         <View className="flex-1 items-center justify-center px-6">
@@ -339,7 +341,7 @@ export default function ProjectFileView() {
         <WebView
           key={path}
           source={{ html: patchHtmlForAnchors(data.content) }}
-          style={{ flex: 1, backgroundColor: "#ffffff" }}
+          style={{ flex: 1 }}
           originWhitelist={["*"]}
           javaScriptEnabled
           domStorageEnabled={false}
@@ -352,7 +354,7 @@ export default function ProjectFileView() {
         />
       ) : kind === "unsupported" ? (
         <View className="flex-1 items-center justify-center px-6">
-          <File color={c.mutedForeground} size={36} />
+          <File size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Preview not supported
           </Text>
@@ -367,9 +369,9 @@ export default function ProjectFileView() {
             style={{ opacity: downloading || bearer == null ? 0.5 : 1 }}
           >
             {downloading ? (
-              <ActivityIndicator color={c.mutedForeground} size="small" />
+              <ActivityIndicator size="small" />
             ) : (
-              <Share2 color={c.mutedForeground} size={16} />
+              <Share2 size={16} />
             )}
             <Text className="text-foreground text-sm font-medium">
               {downloading ? "Preparing…" : "Open with…"}
@@ -381,7 +383,7 @@ export default function ProjectFileView() {
         // large / read failure). Don't render an empty pre; surface a
         // clear hint instead.
         <View className="flex-1 items-center justify-center px-6">
-          <File color={c.mutedForeground} size={36} />
+          <File size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Couldn't load text
           </Text>

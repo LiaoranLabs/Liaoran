@@ -259,7 +259,7 @@ export function ProviderModelSelector({
               <SelectItem key={p.name} value={p.name}>
                 <span className="flex items-center gap-2">
                   {p.label}
-                  {p.configured && <Check className="size-3 text-emerald-600 dark:text-emerald-500" />}
+                  {p.configured && <Check className="size-3 text-success-solid" />}
                 </span>
               </SelectItem>
             ))}
@@ -463,7 +463,7 @@ export function ProviderModelSelector({
         {testResult && (
           <p
             className={`text-xs ${
-              testResult.ok ? "text-emerald-600 dark:text-emerald-500" : "text-destructive"
+              testResult.ok ? "text-success-solid" : "text-destructive"
             }`}
           >
             {testResult.ok

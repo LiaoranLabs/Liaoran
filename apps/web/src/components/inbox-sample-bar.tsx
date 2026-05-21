@@ -34,7 +34,7 @@ export function InboxSampleBar() {
   return (
     <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
       <div className="flex items-center gap-2">
-        <Sparkles className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+        <Sparkles className="h-3.5 w-3.5 text-success-foreground" />
         <span>{t("inbox.sample.activeBanner")}</span>
       </div>
       <Button

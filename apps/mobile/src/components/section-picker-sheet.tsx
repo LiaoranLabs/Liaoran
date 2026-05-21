@@ -3,7 +3,7 @@ import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { Check, Layers, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface SectionPickerSheetProps {
   open: boolean;
@@ -20,8 +20,6 @@ export function SectionPickerSheet({
   onSelect,
   onClose,
 }: SectionPickerSheetProps) {
-
-  const c = useThemeColors();
   // useSections handles both filters (projectId match + archivedAt
   // is null) server-side via TanStack DB — drops the JS post-filter.
   const { data: sectionsData } = useSections(projectId);
@@ -31,7 +29,7 @@ export function SectionPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Section</Text>
         <View className="w-6" />
@@ -54,11 +52,11 @@ export function SectionPickerSheet({
               }}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
-              <Layers color={c.mutedForeground} size={18} />
+              <UiIcon as={Layers} className="text-muted-foreground" size={18}  />
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item?.title ?? "No section"}
               </Text>
-              {isSelected && <Check color={c.primary} size={18} />}
+              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
           );
         }}

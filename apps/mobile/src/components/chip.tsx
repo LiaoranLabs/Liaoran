@@ -1,12 +1,13 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface ChipProps {
   label: string;
   icon?: LucideIcon;
   /** Colored dot prefix (e.g. for priority indicator). Mutually exclusive with `icon`. */
   dotColor?: string;
+  dotClassName?: string;
   /** Optional small numeric suffix rendered after the label, e.g. "Inbox · 3". */
   count?: number;
   active: boolean;
@@ -24,12 +25,12 @@ export function Chip({
   label,
   icon: Icon,
   dotColor,
+  dotClassName,
   count,
   active,
   compact = false,
   onPress,
 }: ChipProps) {
-  const c = useThemeColors();
   const padY = compact ? "py-1" : "py-2";
   const text = compact ? "text-xs" : "text-sm";
   return (
@@ -41,17 +42,19 @@ export function Chip({
           : `flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 ${padY} active:bg-muted/20`
       }
     >
-      {dotColor && (
+      {(dotColor || dotClassName) && (
         <View
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: dotColor,
-          }}
+          className={`size-2 rounded-full ${dotClassName ?? ""}`}
+          style={dotClassName ? undefined : { backgroundColor: dotColor }}
         />
       )}
-      {Icon && <Icon size={14} color={active ? c.primary : c.mutedForeground} />}
+      {Icon && (
+        <UiIcon
+          as={Icon}
+          className={active ? "text-primary" : "text-muted-foreground"}
+          size={14}
+        />
+      )}
       <Text
         className={
           active

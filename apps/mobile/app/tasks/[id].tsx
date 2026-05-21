@@ -2,10 +2,9 @@ import type { Task, TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { router, useLocalSearchParams } from "expo-router";
-import { Trash2, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -30,8 +29,7 @@ import {
 } from "../../src/components/task-agent-section";
 import { TaskAttachmentsSection } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
-import { useThemeColors, useTheme } from "../../src/styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../../src/styles/themes/colors";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -57,9 +55,6 @@ function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>)
 }
 
 export default function TaskDetail() {
-  const theme = useTheme();
-
-  const c = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
 
   const { data: task } = useTask(id as string);
@@ -98,20 +93,6 @@ export default function TaskDetail() {
     patch(buildStatusPatch(task!, next));
   }
 
-  function handleDelete() {
-    Alert.alert("Delete task?", "This cannot be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () => {
-          tasksCollection.delete(task!.id);
-          router.back();
-        },
-      },
-    ]);
-  }
-
   const displayTitle = titleDraft ?? task.title;
   const displayNotes = notesDraft ?? task.description ?? "";
 
@@ -135,11 +116,9 @@ export default function TaskDetail() {
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
-            <X color={c.mutedForeground} size={22} />
+            <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <Pressable onPress={handleDelete} hitSlop={8}>
-            <Trash2 color={theme.colors.destructive} size={20} />
-          </Pressable>
+          <View className="w-6" />
         </View>
 
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
@@ -154,7 +133,6 @@ export default function TaskDetail() {
                 setTitleDraft(null);
               }}
               placeholder="Task title"
-              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-xl font-semibold"
               multiline
             />
@@ -164,7 +142,11 @@ export default function TaskDetail() {
             onPress={() => setStatusSheetOpen(true)}
             className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
           >
-            <VariantIcon color={variantDisplay.tone} size={18} />
+            <UiIcon
+              as={VariantIcon}
+              className={variantDisplay.textClassName}
+              size={18}
+            />
             <Text className="text-muted-foreground text-sm ml-3 w-20">
               Status
             </Text>
@@ -172,7 +154,7 @@ export default function TaskDetail() {
               className="text-foreground text-base flex-1"
               numberOfLines={1}
             >
-              <Text style={{ color: variantDisplay.tone, fontWeight: "600" }}>
+              <Text className={`${variantDisplay.textClassName} font-semibold`}>
                 {variantDisplay.label}
               </Text>
               {suffix}
@@ -267,7 +249,6 @@ export default function TaskDetail() {
                 setNotesDraft(null);
               }}
               placeholder="Anything else?"
-              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-base"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}
@@ -304,7 +285,7 @@ interface BlockerReasonBannerProps {
 
 /**
  * Mirrors web's BlockerBanner (apps/web/src/components/task-state-row.tsx):
- * a red inline editor that appears whenever status === "blocked", so the
+ * an inline danger editor that appears whenever status === "blocked", so the
  * "what's blocking you?" detail stays one tap away.
  */
 function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
@@ -315,8 +296,8 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   }, [value]);
 
   return (
-    <View className="mx-4 mt-3 mb-1 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
-      <Text className="text-red-300 text-xs font-semibold uppercase mb-1">
+    <View className="mx-4 mt-3 mb-1 rounded-lg border border-danger-border bg-danger px-3 py-2">
+      <Text className="text-danger-foreground text-xs font-semibold uppercase mb-1">
         Blocked
       </Text>
       <TextInput
@@ -326,8 +307,7 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
           if (draft !== (value ?? "")) onChange(draft.trim());
         }}
         placeholder="What's blocking this task?"
-        placeholderTextColor={STATUS_COLORS.danger.fg}
-        className="text-red-200 text-sm"
+        className="text-danger-foreground text-sm"
         style={{
           fontSize: 14,
           lineHeight: 20,

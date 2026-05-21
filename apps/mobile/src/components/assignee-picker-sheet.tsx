@@ -2,7 +2,7 @@ import { Bot, Check, User, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useAgents, type AgentSummary } from "../lib/use-agents";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface AssigneePickerSheetProps {
   open: boolean;
@@ -17,15 +17,13 @@ export function AssigneePickerSheet({
   onSelect,
   onClose,
 }: AssigneePickerSheetProps) {
-
-  const c = useThemeColors();
   const { data: agents = [] } = useAgents();
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Assignee</Text>
         <View className="w-6" />
@@ -49,14 +47,14 @@ export function AssigneePickerSheet({
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
               {item == null ? (
-                <User color={c.mutedForeground} size={18} />
+                <UiIcon as={User} className="text-muted-foreground" size={18}  />
               ) : (
-                <Bot color={c.mutedForeground} size={18} />
+                <UiIcon as={Bot} className="text-muted-foreground" size={18}  />
               )}
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item?.name ?? "No assignee"}
               </Text>
-              {isSelected && <Check color={c.primary} size={18} />}
+              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
           );
         }}

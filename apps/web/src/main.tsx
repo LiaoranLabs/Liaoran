@@ -3,7 +3,6 @@ import "./lib/crypto-polyfill";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { CollectionProvider } from "@liaoran/shared";
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
-import { ThemeProvider } from "next-themes";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
@@ -23,7 +22,8 @@ import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
 import { I18nProvider } from "./lib/i18n";
 import { TooltipProvider } from "./components/ui/tooltip";
-import "./styles/globals.css";
+import { AppThemeProvider } from "./components/theme-provider";
+import "@liaoran/shared/styles/globals.css";
 
 initPostHog();
 setAgentResolvers({ getTaskTitle, getProjectName, getAgentName });
@@ -56,12 +56,7 @@ function RouteFallback() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="dark"
-      enableSystem
-      disableTransitionOnChange
-    >
+    <AppThemeProvider>
     <QueryClientProvider client={queryClient}>
       <CollectionProvider
         value={{
@@ -106,6 +101,6 @@ createRoot(document.getElementById("root")!).render(
         </I18nProvider>
       </CollectionProvider>
     </QueryClientProvider>
-    </ThemeProvider>
+    </AppThemeProvider>
   </StrictMode>
 );

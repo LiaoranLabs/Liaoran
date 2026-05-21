@@ -55,7 +55,7 @@ function ToolResultBlock({
             ? "whitespace-pre overflow-x-auto"
             : "whitespace-pre-wrap break-all"
         } ${
-          isError ? "text-destructive dark:text-red-400" : "text-foreground dark:text-zinc-400"
+          isError ? "text-priority-urgent" : "text-tool-muted"
         }`}
       >
         {colorizeLine
@@ -102,7 +102,7 @@ function ToolCallBlock({
     ? `${t("terminal.fileSavedHintProject")} (${projectName})`
     : t("terminal.fileSavedHint");
   const chipClassName =
-    "inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer";
+    "inline-flex shrink-0 items-center gap-1 rounded-full border border-success-border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-success-foreground hover:bg-success cursor-pointer";
 
   return (
     <div className="mt-2">
@@ -130,10 +130,10 @@ function ToolCallBlock({
           }
         }}
       >
-        <span className="select-none text-muted-foreground dark:text-zinc-500">{ts}</span>
-        <span className="select-none text-muted-foreground dark:text-green-500">$</span>
-        <span className="text-primary dark:text-blue-400">{call.toolName}</span>
-        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-foreground dark:text-green-300">
+        <span className="select-none text-tool-muted">{ts}</span>
+        <span className="select-none text-terminal-prompt">$</span>
+        <span className="text-info-foreground">{call.toolName}</span>
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-success-foreground">
           {formatCommand(call)}
         </span>
         {showWorkspaceHint && producedPath && (
@@ -167,9 +167,9 @@ function ToolCallBlock({
         )}
         {hasDetails &&
           (expanded ? (
-            <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground dark:text-zinc-500" />
+            <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-tool-muted" />
           ) : (
-            <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground dark:text-zinc-500" />
+            <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-tool-muted" />
           ))}
       </div>
       {expanded && customView && (
@@ -183,7 +183,7 @@ function ToolCallBlock({
         />
       )}
       {expanded && !customView && result && !hasResultOutput && (
-        <div className="pl-18 text-muted-foreground dark:text-zinc-500">(no output)</div>
+        <div className="pl-18 text-tool-muted">(no output)</div>
       )}
     </div>
   );
@@ -197,23 +197,23 @@ function ThinkingLine({ entry }: { entry: AgentStepLog }) {
   const hasMore = text.includes("\n") || firstLine.length < text.length;
 
   return (
-    <div className="mt-2 flex items-baseline gap-2 border-l-2 border-violet-500/25 pl-3 text-muted-foreground dark:text-violet-300/80">
-      <span className="select-none text-muted-foreground dark:text-zinc-500">{ts}</span>
-      <span className="shrink-0 select-none text-xs uppercase tracking-widest text-muted-foreground dark:text-violet-400/70">
+    <div className="mt-2 flex items-baseline gap-2 border-l-2 border-thinking-border pl-3 text-thinking-foreground">
+      <span className="select-none text-tool-muted">{ts}</span>
+      <span className="shrink-0 select-none text-xs uppercase tracking-widest text-thinking-muted">
         thinking
       </span>
       <div className="min-w-0 flex-1">
         {expanded ? (
-          <pre className="whitespace-pre-wrap break-words italic text-muted-foreground dark:not-italic dark:text-violet-300/80">{text}</pre>
+          <pre className="whitespace-pre-wrap break-words text-thinking-foreground">{text}</pre>
         ) : (
-          <div className="truncate italic text-muted-foreground dark:text-violet-300/60">
+          <div className="truncate italic text-thinking-muted">
             {firstLine || "(thinking)"}
           </div>
         )}
         {hasMore && (
           <button
             type="button"
-            className="mt-0.5 cursor-pointer text-xs uppercase tracking-wider text-muted-foreground hover:text-foreground dark:text-violet-400/60 dark:hover:text-violet-300"
+            className="mt-0.5 cursor-pointer text-xs uppercase tracking-wider text-thinking-muted hover:text-thinking-foreground"
             onClick={() => setExpanded((v) => !v)}
           >
             {expanded ? "collapse" : "expand"}
@@ -229,9 +229,9 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
 
   if (entry.type === "text") {
     return (
-      <div className="mt-3 mb-1 flex items-baseline gap-2 border-l-2 border-yellow-500/30 pl-3">
-        <span className="select-none text-muted-foreground dark:text-zinc-500">{ts}</span>
-        <span className="whitespace-pre-wrap text-foreground dark:text-yellow-300/90">{entry.text}</span>
+      <div className="mt-3 mb-1 flex items-baseline gap-2 border-l-2 border-warning-border pl-3">
+        <span className="select-none text-tool-muted">{ts}</span>
+        <span className="whitespace-pre-wrap text-warning-foreground/90">{entry.text}</span>
       </div>
     );
   }
@@ -243,9 +243,9 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
   if (entry.type === "error") {
     return (
       <div className="mt-2 flex items-baseline gap-2">
-        <span className="select-none text-muted-foreground dark:text-zinc-500">{ts}</span>
-        <XCircle className="h-3 w-3 shrink-0 translate-y-0.5 text-destructive dark:text-red-500" />
-        <span className="whitespace-pre-wrap text-destructive dark:text-red-400">{entry.text}</span>
+        <span className="select-none text-tool-muted">{ts}</span>
+        <XCircle className="h-3 w-3 shrink-0 translate-y-0.5 text-danger-solid" />
+        <span className="whitespace-pre-wrap text-priority-urgent">{entry.text}</span>
       </div>
     );
   }
@@ -269,25 +269,21 @@ function ChatMessageLine({
     <div
       className={`mt-3 flex items-baseline gap-2 border-l-2 pl-3 ${
         isBot
-          ? "border-emerald-500/30"
-          : "border-cyan-500/30"
+          ? "border-success-border"
+          : "border-discussion-border"
       }`}
     >
-      <span className="select-none text-muted-foreground dark:text-zinc-500">{ts}</span>
+      <span className="select-none text-tool-muted">{ts}</span>
       <span
         className={`font-medium ${
-          isBot
-            ? "text-emerald-700 dark:text-emerald-400"
-            : "text-primary dark:text-cyan-400"
+          isBot ? "text-success-foreground" : "text-discussion-foreground"
         }`}
       >
         {isBot ? `${authorName}:` : "you:"}
       </span>
       <span
         className={`whitespace-pre-wrap ${
-          isBot
-            ? "text-foreground dark:text-emerald-100/90"
-            : "text-foreground dark:text-cyan-300/90"
+          isBot ? "text-success-foreground" : "text-discussion-foreground"
         }`}
       >
         {text}
@@ -451,17 +447,17 @@ export function AgentTaskLogFeed({
         {timelineEntries.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
             <div className="text-center">
-              <Terminal className="mx-auto mb-3 h-10 w-10 text-muted-foreground dark:text-zinc-500" />
-              <p className="font-mono text-sm text-muted-foreground dark:text-zinc-500">
+              <Terminal className="mx-auto mb-3 h-10 w-10 text-tool-muted" />
+              <p className="font-mono text-sm text-tool-muted">
                 {t("terminal.waiting")}
               </p>
               {status === "pending" && (
-                <p className="mt-2 font-mono text-xs text-muted-foreground dark:text-zinc-500">
+                <p className="mt-2 font-mono text-xs text-tool-muted">
                   {t("terminal.queued")}
                 </p>
               )}
               {canSend && (
-                <p className="mt-2 font-mono text-xs text-muted-foreground dark:text-zinc-500">
+                <p className="mt-2 font-mono text-xs text-tool-muted">
                   {t("terminal.inputHint")}
                 </p>
               )}
@@ -507,20 +503,20 @@ export function AgentTaskLogFeed({
             })}
             {status === "running" && (
               <div className="mt-2 flex items-baseline gap-2">
-                <span className="animate-pulse text-muted-foreground dark:text-green-500">$</span>
-                <span className="animate-pulse text-muted-foreground dark:text-green-500/50">_</span>
+                <span className="animate-pulse text-terminal-prompt">$</span>
+                <span className="animate-pulse text-terminal-prompt/50">_</span>
               </div>
             )}
             {status === "completed" && (
-              <div className="mt-4 border-t border-border pt-3 text-xs text-muted-foreground">
+              <div className="mt-4 border-t border-tool-border-strong pt-3 text-xs text-tool-muted">
                 {t("terminal.completed")}
               </div>
             )}
             {status === "failed" && (
-              <div className="mt-4 border-t border-destructive/30 pt-3 text-xs text-destructive dark:border-red-900/30 dark:text-red-400">
+              <div className="mt-4 border-t border-danger-border pt-3 text-xs text-priority-urgent">
                 <p className="font-semibold">{t("terminal.failed")}</p>
                 {detail?.error && (
-                  <pre className="mt-1 whitespace-pre-wrap break-all text-destructive dark:text-red-400/90">
+                  <pre className="mt-1 whitespace-pre-wrap break-all text-priority-urgent/90">
                     {detail.error}
                   </pre>
                 )}
@@ -539,7 +535,7 @@ export function AgentTaskLogFeed({
           <Button
             type="button"
             size="sm"
-            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/95 px-3 text-xs text-zinc-100 shadow-lg hover:bg-zinc-800"
+            className="pointer-events-auto h-8 gap-1.5 rounded-full border border-terminal-floating-border bg-terminal-floating px-3 text-xs text-terminal-floating-foreground shadow-lg hover:bg-terminal-floating-hover"
             onClick={() => scrollToBottom()}
           >
             <ArrowDown className="h-3.5 w-3.5" />
@@ -583,12 +579,12 @@ export function AgentTaskLogFeed({
               </Button>
             </div>
           ) : (
-            <p className="mb-2 font-mono text-xs text-muted-foreground dark:text-zinc-500">
+            <p className="mb-2 font-mono text-xs text-tool-muted">
               {t("terminal.chatAgainHint")}
             </p>
           )}
           <div className="relative flex items-center gap-2">
-            <span className="select-none font-mono text-sm text-primary dark:text-cyan-500">
+            <span className="select-none font-mono text-sm text-terminal-accent">
               {">"}
             </span>
             <input
@@ -602,13 +598,13 @@ export function AgentTaskLogFeed({
                   ? t("terminal.inputPlaceholder")
                   : t("terminal.chatAgainPlaceholder")
               }
-              className="flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground dark:text-zinc-200 dark:placeholder:text-zinc-600"
+              className="flex-1 bg-transparent font-mono text-sm text-tool-foreground outline-none placeholder:text-tool-muted"
               disabled={composerPending}
             />
             <Button
               variant="ghost"
               size="icon-xs"
-              className="text-primary hover:text-primary/80 dark:text-cyan-500 dark:hover:text-cyan-400"
+              className="text-terminal-accent hover:text-terminal-command"
               onClick={handleSend}
               disabled={!inputValue.trim() || composerPending}
             >

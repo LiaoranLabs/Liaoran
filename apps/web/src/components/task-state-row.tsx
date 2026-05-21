@@ -58,16 +58,16 @@ const PILL_LABEL_KEYS: Record<TaskPillVariant, TranslationKey> = {
 };
 
 const PILL_TONE: Record<TaskPillVariant, string> = {
-  inbox: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  next: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  scheduled: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  blocked: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
-  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
-  reference: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-700 dark:text-zinc-400",
+  inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
+  next: "border-status-next-border bg-status-next text-status-next-foreground",
+  scheduled: "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground",
+  waiting: "border-status-waiting-border bg-status-waiting text-status-waiting-foreground",
+  in_progress: "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",
+  blocked: "border-status-blocked-border bg-status-blocked text-status-blocked-foreground",
+  someday: "border-status-someday-border bg-status-someday text-status-someday-foreground",
+  reference: "border-status-reference-border bg-status-reference text-status-reference-foreground",
+  done: "border-status-done-border bg-status-done text-status-done-foreground",
+  archived: "border-status-archived-border bg-status-archived text-status-archived-foreground",
 };
 
 const PILL_ICON: Record<TaskPillVariant, typeof Inbox> = {
@@ -434,7 +434,7 @@ export function TaskStateRow({
         className={
           isDone
             ? CHIP_BUTTON_CLASS
-            : "inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20"
+            : "inline-flex items-center gap-1.5 rounded-md border border-success-border-strong bg-success px-2.5 py-1 text-xs font-medium text-success-foreground hover:bg-success-hover"
         }
       >
         {isDone ? (
@@ -553,7 +553,7 @@ export function BlockerBanner({
   if (task.status !== "blocked") return null;
 
   return (
-    <div className="mx-6 mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-700 dark:text-red-300">
+    <div className="mx-6 mt-2 rounded-lg border border-danger-border bg-danger px-3 py-2 text-sm text-danger-foreground">
       <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide">
         {t("task.status.blocked")}
       </div>
@@ -570,7 +570,7 @@ export function BlockerBanner({
           }
         }}
         placeholder={t("task.detail.blockerReasonPlaceholder")}
-        className="h-7 border-red-500/30 bg-transparent text-xs text-red-800 dark:text-red-200"
+        className="h-7 border-danger-border bg-transparent text-xs text-danger-foreground"
       />
     </div>
   );
