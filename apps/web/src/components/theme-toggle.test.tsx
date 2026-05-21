@@ -1,25 +1,9 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { AppThemeProvider } from "./theme-provider";
 import { ThemeToggle } from "./theme-toggle";
 import { THEME_STORAGE_KEY } from "@/lib/themes";
-
-function setSystemColorScheme(matchesDarkScheme: boolean) {
-  Object.defineProperty(window, "matchMedia", {
-    configurable: true,
-    value: vi.fn().mockImplementation((query: string) => ({
-      matches: matchesDarkScheme,
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })),
-  });
-}
 
 function renderToggle() {
   return render(
@@ -32,7 +16,6 @@ function renderToggle() {
 describe("ThemeToggle", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    setSystemColorScheme(false);
   });
 
   it("shows every supported theme and applies a selected theme", async () => {
@@ -42,9 +25,10 @@ describe("ThemeToggle", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /theme/i }));
 
-    for (const label of ["System", "Daylight", "Midnight", "Sepia", "Forest"]) {
+    for (const label of ["Daylight", "Midnight", "Sepia", "Forest"]) {
       expect(await screen.findByText(label)).toBeInTheDocument();
     }
+    expect(screen.queryByText("System")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText("Sepia"));
 
@@ -54,13 +38,14 @@ describe("ThemeToggle", () => {
     ).toBeInTheDocument();
   });
 
-  it("uses the effective system theme metadata for the trigger label", () => {
+  it("migrates a legacy system selection to the default named theme", () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, "system");
 
     renderToggle();
 
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("midnight");
     expect(
-      screen.getByRole("button", { name: "Theme: Daylight" }),
+      screen.getByRole("button", { name: "Theme: Midnight" }),
     ).toBeInTheDocument();
   });
 });

@@ -1,7 +1,6 @@
 import {
   createContext,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,11 +11,9 @@ import {
 import {
   DARK_PALETTE_CLASS,
   DEFAULT_THEME,
-  SYSTEM_THEME,
   THEME_ATTRIBUTE,
   THEME_STORAGE_KEY,
   THEME_TRANSITION_CLASS,
-  getEffectiveTheme,
   getMigratedTheme,
   getThemeCssVariables,
   getThemeOption,
@@ -24,56 +21,38 @@ import {
   isThemeName,
   type AppThemeName,
   type ThemeColorScheme,
-  type ThemeSelection,
 } from "@/lib/themes";
 
 type ThemeController = {
   activeTheme: AppThemeName;
   colorScheme: ThemeColorScheme;
-  selectedTheme: ThemeSelection;
-  setSelectedTheme: (theme: ThemeSelection | string) => void;
+  selectedTheme: AppThemeName;
+  setSelectedTheme: (theme: AppThemeName | string) => void;
 };
 
 type AppThemeProviderProps = {
   children: ReactNode;
 };
 
-const SYSTEM_COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)";
+const LEGACY_SYSTEM_THEME = "system";
 const ThemeContext = createContext<ThemeController | null>(null);
 
 export const ThemeConsumer = ThemeContext.Consumer;
 
 export function AppThemeProvider({ children }: AppThemeProviderProps) {
-  const [systemColorScheme, setSystemColorScheme] = useState<ThemeColorScheme>(
-    getSystemColorScheme,
-  );
-  const [selectedTheme, setSelectedThemeState] = useState<ThemeSelection>(
+  const [selectedTheme, setSelectedThemeState] = useState<AppThemeName>(
     readStoredThemeSelection,
   );
   const previousTheme = useRef<AppThemeName | null>(null);
 
-  const activeTheme = getEffectiveTheme(selectedTheme, systemColorScheme);
+  const activeTheme = selectedTheme;
   const colorScheme = getThemeOption(activeTheme)?.colorScheme ?? "light";
 
-  const setSelectedTheme = useCallback((theme: ThemeSelection | string) => {
+  const setSelectedTheme = useCallback((theme: AppThemeName | string) => {
     const nextTheme = normalizeThemeSelection(theme);
 
     setSelectedThemeState(nextTheme);
     writeStoredThemeSelection(nextTheme);
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return undefined;
-
-    const media = window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY);
-    const handleChange = () => {
-      setSystemColorScheme(getSystemColorScheme());
-    };
-
-    media.addEventListener("change", handleChange);
-    return () => {
-      media.removeEventListener("change", handleChange);
-    };
   }, []);
 
   useLayoutEffect(() => {
@@ -121,25 +100,16 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
   );
 }
 
-function getSystemColorScheme(): ThemeColorScheme {
-  if (typeof window === "undefined" || !window.matchMedia) {
-    return "light";
-  }
-
-  return window.matchMedia(SYSTEM_COLOR_SCHEME_QUERY).matches ? "dark" : "light";
-}
-
-function normalizeThemeSelection(theme: ThemeSelection | string): ThemeSelection {
+function normalizeThemeSelection(theme: AppThemeName | string): AppThemeName {
   const migratedTheme = getMigratedTheme(theme);
 
   if (migratedTheme) return migratedTheme;
-  if (theme === SYSTEM_THEME) return SYSTEM_THEME;
   if (isThemeName(theme)) return theme;
 
   return DEFAULT_THEME;
 }
 
-function readStoredThemeSelection(): ThemeSelection {
+function readStoredThemeSelection(): AppThemeName {
   if (typeof window === "undefined") return DEFAULT_THEME;
 
   try {
@@ -148,7 +118,10 @@ function readStoredThemeSelection(): ThemeSelection {
       ? normalizeThemeSelection(storedTheme)
       : DEFAULT_THEME;
 
-    if (storedTheme && storedTheme !== selectedTheme) {
+    if (
+      storedTheme &&
+      (storedTheme === LEGACY_SYSTEM_THEME || storedTheme !== selectedTheme)
+    ) {
       writeStoredThemeSelection(selectedTheme);
     }
 
@@ -158,7 +131,7 @@ function readStoredThemeSelection(): ThemeSelection {
   }
 }
 
-function writeStoredThemeSelection(theme: ThemeSelection) {
+function writeStoredThemeSelection(theme: AppThemeName) {
   if (typeof window === "undefined") return;
 
   try {

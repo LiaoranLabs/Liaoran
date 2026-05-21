@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
+import { APP_THEMES } from "@liaoran/shared/theme";
 import {
   Bot,
   ChevronRight,
@@ -93,14 +93,8 @@ function ThemeSummaryRow() {
       {(context) => {
         if (!context) return null;
 
-        const effectiveLabel =
-          THEME_LABEL_BY_NAME.get(context.effectiveThemeName) ??
-          context.effectiveThemeName;
         const selectedLabel =
-          context.selectedTheme === SYSTEM_THEME
-            ? `System (${effectiveLabel})`
-            : THEME_LABEL_BY_NAME.get(context.selectedTheme) ??
-              context.selectedTheme;
+          THEME_LABEL_BY_NAME.get(context.selectedTheme) ?? context.selectedTheme;
 
         return (
           <NavRow

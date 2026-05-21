@@ -6,35 +6,31 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useColorScheme } from "react-native";
 import {
   DEFAULT_THEME,
-  SYSTEM_THEME,
   THEME_STORAGE_KEY,
-  getEffectiveThemeName,
   getMigratedThemeName,
   isThemeName,
   themes,
   type AppThemeName,
   type Theme,
-  type ThemeColorScheme,
-  type ThemeSelection,
 } from "./colors";
 
+const LEGACY_SYSTEM_THEME = "system";
+
 interface ThemeContextValue {
-  selectedTheme: ThemeSelection;
+  selectedTheme: AppThemeName;
   effectiveThemeName: AppThemeName;
   theme: Theme;
-  setTheme: (next: ThemeSelection) => void;
+  setTheme: (next: AppThemeName) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 export const ThemeConsumer = ThemeContext.Consumer;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const systemColorScheme = useColorScheme() as ThemeColorScheme | null;
   const [selectedTheme, setSelectedTheme] =
-    useState<ThemeSelection>(SYSTEM_THEME);
+    useState<AppThemeName>(DEFAULT_THEME);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,8 +49,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (stored === SYSTEM_THEME) {
-        setSelectedTheme(SYSTEM_THEME);
+      if (stored === LEGACY_SYSTEM_THEME) {
+        void SecureStore.setItemAsync(THEME_STORAGE_KEY, DEFAULT_THEME);
       }
     });
 
@@ -63,10 +59,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const effectiveThemeName = getEffectiveThemeName(
-    selectedTheme,
-    systemColorScheme,
-  );
+  const effectiveThemeName = selectedTheme;
 
   const value = useMemo<ThemeContextValue>(
     () => ({

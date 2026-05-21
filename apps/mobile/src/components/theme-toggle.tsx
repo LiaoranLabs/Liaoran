@@ -1,5 +1,5 @@
-import { APP_THEMES, SYSTEM_THEME, type ThemeSelection } from "@liaoran/shared/theme";
-import { Check, Coffee, Leaf, Monitor, Moon, Sun } from "lucide-react-native";
+import { APP_THEMES, type AppThemeName } from "@liaoran/shared/theme";
+import { Check, Coffee, Leaf, Moon, Sun } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 import { Icon as UiIcon } from "./ui/icon";
@@ -9,20 +9,19 @@ const ICON_BY_THEME = {
   midnight: Moon,
   sepia: Coffee,
   forest: Leaf,
-  system: Monitor,
 } as const;
 
-const OPTIONS = [
-  { value: SYSTEM_THEME, label: "System" },
-  ...APP_THEMES,
-] as const satisfies readonly { value: ThemeSelection; label: string }[];
+const OPTIONS = APP_THEMES satisfies readonly {
+  value: AppThemeName;
+  label: string;
+}[];
 
 export function ThemeToggle() {
   return (
     <ThemeConsumer>
       {(context) => {
         if (!context) return null;
-        const { effectiveThemeName, selectedTheme, setTheme } = context;
+        const { selectedTheme, setTheme } = context;
 
         return (
           <View className="border-t border-border">
@@ -43,11 +42,6 @@ export function ThemeToggle() {
                     <Text className="text-muted-foreground text-sm w-24">
                       {label}
                     </Text>
-                    {value === SYSTEM_THEME && (
-                      <Text className="text-muted-foreground/70 text-xs">
-                        {effectiveThemeName}
-                      </Text>
-                    )}
                   </View>
                   <View className="flex-1" />
                   {active && (

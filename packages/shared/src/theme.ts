@@ -11,13 +11,11 @@ export { WEB_THEME_VARS } from "./web-theme-vars";
  * functions such as `oklch()` or `color-mix()`.
  */
 
-export const SYSTEM_THEME = "system";
 export const DEFAULT_THEME = "midnight";
 export const THEME_STORAGE_KEY = "liaoran-mobile-theme";
 
 export type ThemeColorScheme = "light" | "dark";
 export type AppThemeName = "daylight" | "midnight" | "sepia" | "forest";
-export type ThemeSelection = AppThemeName | typeof SYSTEM_THEME;
 
 export interface ThemeOption {
   value: AppThemeName;
@@ -101,11 +99,6 @@ export const APP_THEMES = [
   { value: "sepia", label: "Sepia", colorScheme: "light" },
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
-
-const SYSTEM_THEME_BY_COLOR_SCHEME: Record<ThemeColorScheme, AppThemeName> = {
-  dark: "midnight",
-  light: "daylight",
-};
 
 const LEGACY_THEME_NAMES: Record<ThemeColorScheme, AppThemeName> = {
   dark: "midnight",
@@ -544,20 +537,4 @@ export function isThemeName(value: string | undefined): value is AppThemeName {
 
 export function getMigratedThemeName(value: string | undefined) {
   return value ? LEGACY_THEME_NAMES[value as ThemeColorScheme] : undefined;
-}
-
-export function getEffectiveThemeName(
-  selectedTheme: ThemeSelection | string | undefined,
-  systemColorScheme: ThemeColorScheme | null | undefined,
-): AppThemeName {
-  if (isThemeName(selectedTheme)) return selectedTheme;
-
-  const migratedTheme = getMigratedThemeName(selectedTheme);
-  if (migratedTheme) return migratedTheme;
-
-  if (selectedTheme === SYSTEM_THEME && systemColorScheme) {
-    return SYSTEM_THEME_BY_COLOR_SCHEME[systemColorScheme];
-  }
-
-  return DEFAULT_THEME;
 }

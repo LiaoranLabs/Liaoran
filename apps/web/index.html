@@ -27,9 +27,8 @@
           }
 
           if (selected === "system") {
-            selected = window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "midnight"
-              : "daylight";
+            selected = fallback;
+            window.localStorage.setItem(key, fallback);
           }
 
           if (!names[selected]) selected = fallback;

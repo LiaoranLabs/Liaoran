@@ -30,7 +30,7 @@ export function ThemeToggle() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`Theme: ${activeThemeOption?.label ?? "System"}`}
+                  aria-label={`Theme: ${activeThemeOption?.label ?? "Theme"}`}
                   className="gap-2 px-2"
                 />
               }
