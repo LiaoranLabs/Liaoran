@@ -2,20 +2,14 @@ import type { Task, TaskStatus } from "@liaoran/shared";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import {
   Archive,
-  Battery,
-  BatteryMedium,
   Calendar,
   Check,
-  ChevronDown,
-  ChevronUp,
-  ChevronsUp,
   Loader2,
-  Minus,
   RotateCw,
   Terminal,
   Trash2,
-  Zap,
 } from "lucide-react";
+import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
@@ -56,45 +50,6 @@ const STATUS_TONE: Record<TaskStatus, string> = {
   reference: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
   done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-700 dark:text-zinc-400",
-};
-
-const PRIORITY_DISPLAY: Record<
-  NonNullable<Task["priority"]>,
-  { Icon: typeof Minus; tone: string; labelKey: TranslationKey }
-> = {
-  urgent: {
-    Icon: ChevronsUp,
-    tone: "text-red-700 dark:text-red-400",
-    labelKey: "task.priority.urgent",
-  },
-  high: {
-    Icon: ChevronUp,
-    tone: "text-amber-700 dark:text-amber-400",
-    labelKey: "task.priority.high",
-  },
-  medium: {
-    Icon: Minus,
-    tone: "text-muted-foreground",
-    labelKey: "task.priority.medium",
-  },
-  low: {
-    Icon: ChevronDown,
-    tone: "text-slate-700 dark:text-slate-400",
-    labelKey: "task.priority.low",
-  },
-};
-
-const ENERGY_DISPLAY: Record<
-  NonNullable<Task["energyLevel"]>,
-  { Icon: typeof Zap; tone: string; labelKey: TranslationKey }
-> = {
-  high: { Icon: Zap, tone: "text-amber-700 dark:text-amber-400", labelKey: "task.energy.high" },
-  medium: {
-    Icon: BatteryMedium,
-    tone: "text-muted-foreground",
-    labelKey: "task.energy.medium",
-  },
-  low: { Icon: Battery, tone: "text-slate-700 dark:text-slate-400", labelKey: "task.energy.low" },
 };
 
 function parseJsonArray(value: unknown): string[] {
@@ -321,36 +276,8 @@ export function TaskItem({
         </div>
         {hasSubLine && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-            {priority && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1",
-                  PRIORITY_DISPLAY[priority].tone,
-                )}
-                title={t(PRIORITY_DISPLAY[priority].labelKey)}
-              >
-                {(() => {
-                  const Icon = PRIORITY_DISPLAY[priority].Icon;
-                  return <Icon className="h-3 w-3" />;
-                })()}
-                {t(PRIORITY_DISPLAY[priority].labelKey)}
-              </span>
-            )}
-            {energy && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1",
-                  ENERGY_DISPLAY[energy].tone,
-                )}
-                title={t(ENERGY_DISPLAY[energy].labelKey)}
-              >
-                {(() => {
-                  const Icon = ENERGY_DISPLAY[energy].Icon;
-                  return <Icon className="h-3 w-3" />;
-                })()}
-                {t(ENERGY_DISPLAY[energy].labelKey)}
-              </span>
-            )}
+            {priority && <PriorityChip value={priority} />}
+            {energy && <EnergyChip value={energy} />}
             {labels.map((label) => {
               const hex = resolveChipHex(label.color);
               return (

@@ -492,9 +492,9 @@ export const en: TranslationDictionary = {
   "quickAdd.labelsEmpty": "No labels yet — create one from any task's detail view.",
   "quickAdd.submit": "Add task",
   "quickAdd.error": "Couldn't create task. Try again.",
-  "task.energy.low": "Low energy",
-  "task.energy.medium": "Medium energy",
-  "task.energy.high": "High energy",
+  "task.energy.low": "Low",
+  "task.energy.medium": "Medium",
+  "task.energy.high": "High",
 
   "task.detail.status": "Status",
   "task.detail.state.inbox": "Inbox",

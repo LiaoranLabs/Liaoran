@@ -490,9 +490,9 @@ export const zhCN: TranslationDictionary = {
   "quickAdd.labelsEmpty": "暂无标签 — 在任意任务详情里创建。",
   "quickAdd.submit": "新建任务",
   "quickAdd.error": "新建任务失败，请重试。",
-  "task.energy.low": "低能量",
-  "task.energy.medium": "中能量",
-  "task.energy.high": "高能量",
+  "task.energy.low": "低",
+  "task.energy.medium": "中",
+  "task.energy.high": "高",
 
   "task.detail.status": "状态",
   "task.detail.state.inbox": "收件箱",

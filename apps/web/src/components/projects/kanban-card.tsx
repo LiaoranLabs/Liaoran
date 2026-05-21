@@ -6,6 +6,7 @@ import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { dueDateChipClasses, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
+import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useUiStore } from "@/stores/ui";
 import { SORTABLE_PLUGINS } from "./dnd";
 
@@ -96,11 +97,15 @@ export function KanbanCard({
         <div className="min-w-0 flex-1 font-medium leading-tight">{task.title}</div>
       </div>
 
-      {(labels.length > 0 ||
+      {(task.priority ||
+        task.energyLevel ||
+        labels.length > 0 ||
         contexts.length > 0 ||
         due ||
         recurrence) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          {task.priority && <PriorityChip value={task.priority} />}
+          {task.energyLevel && <EnergyChip value={task.energyLevel} />}
           {labels.map((label) => (
             <span
               key={label.name}
