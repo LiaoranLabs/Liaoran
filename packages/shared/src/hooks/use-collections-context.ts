@@ -28,6 +28,14 @@ export interface Collections {
   sections: Collection<Section>;
   labels: Collection<Label>;
   comments: Collection<CommentWithAuthor>;
+  /**
+   * Side-channel loaders for collections that start empty by design.
+   * Each app's main.tsx / _layout.tsx wires the bound function from
+   * its collection bundle (see apps/web/src/collections/comments.ts).
+   */
+  loaders?: {
+    loadCommentsForTask?: (taskId: string) => Promise<void>;
+  };
 }
 
 const CollectionContext = React.createContext<Collections | null>(null);

@@ -1,41 +1,10 @@
 import type { Comment, CommentWithAuthor } from "@liaoran/shared";
-import { eq } from "@tanstack/db";
-import { useLiveQuery } from "@tanstack/react-db";
-import { useEffect } from "react";
-import {
-  commentsCollection,
-  loadCommentsForTask,
-} from "@/collections/comments";
+import { commentsCollection } from "@/collections/comments";
 import { useCollectionMutation } from "@/lib/collection-mutation";
 import { randomUUID } from "@/lib/uuid";
 import { useCurrentUser } from "@/hooks/use-users";
 
-export function useComments(taskId: string | null | undefined) {
-  // Lazy hydration: pull this task's comments into the collection
-  // when the hook mounts. Idempotent — repeated mounts on the same
-  // taskId just overwrite with the latest server rows.
-  useEffect(() => {
-    if (!taskId) return;
-    loadCommentsForTask(taskId).catch(() => {
-      /* silenced — the comment thread surfaces its own empty state */
-    });
-  }, [taskId]);
-
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ comments: commentsCollection })
-        .where(({ comments }) => eq(comments.taskId, taskId ?? "__none__"))
-        .orderBy(({ comments }) => comments.createdAt),
-    [taskId],
-  );
-
-  return {
-    data: taskId ? live.data : undefined,
-    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
-}
+export { useComments } from "@liaoran/shared/hooks/use-comments";
 
 function buildOptimisticComment(input: {
   id: string;
