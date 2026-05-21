@@ -21,6 +21,7 @@ import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { useAddTaskLabel } from "@/hooks/use-labels";
 import { useProjects } from "@/hooks/use-projects";
 import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
+import { useCaptureContext } from "@/lib/use-capture-context";
 import { ensureLabel } from "@/lib/task-labels";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
@@ -48,6 +49,7 @@ export function TaskCreateDialog() {
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
   const close = useUiStore((s) => s.closeQuickAdd);
+  const captureContext = useCaptureContext();
 
   const create = useCreateTask();
   const addLabel = useAddTaskLabel();
@@ -62,6 +64,11 @@ export function TaskCreateDialog() {
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [projectId, setProjectId] = useState<string | null>(null);
+  // Section is auto-derived from the current route — there's no picker
+  // in the dialog, so we only need state to forward it to the create
+  // mutation. Cleared when the user manually changes projectId so the
+  // contextual section can't follow the user to a different project.
+  const [sectionId, setSectionId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
   // Files staged via the picker; the upload endpoint requires a
@@ -141,8 +148,17 @@ export function TaskCreateDialog() {
     setContexts([...parsed.contextNames]);
   }, [parsedContextKey]);
 
+  // Reset on close; on open seed projectId/sectionId/dueDate from the
+  // current route so capture inherits the page's scope (project page,
+  // section deep-link, /today).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: captureContext is read fresh per open, not as a dep
   useEffect(() => {
-    if (open) return;
+    if (open) {
+      setProjectId(captureContext.projectId);
+      setSectionId(captureContext.sectionId);
+      setDueDate(captureContext.dueDate);
+      return;
+    }
     setTitle("");
     setDescription("");
     setDueDate(null);
@@ -150,6 +166,7 @@ export function TaskCreateDialog() {
     setPriority(null);
     setEnergyLevel(null);
     setProjectId(null);
+    setSectionId(null);
     setLabelNames([]);
     setContexts([]);
     setAttachments([]);
@@ -184,6 +201,7 @@ export function TaskCreateDialog() {
         energyLevel,
         dueDate,
         projectId,
+        sectionId,
         recurrence:
           recurrence === null ? null : { rule: recurrence, strategy: "fluid" },
         contexts: contexts.length > 0 ? contexts : undefined,
@@ -261,7 +279,13 @@ export function TaskCreateDialog() {
             recurrence={recurrence}
             onRecurrenceChange={setRecurrence}
             projectId={projectId}
-            onProjectChange={setProjectId}
+            onProjectChange={(next) => {
+              // Switching projects invalidates the inherited section —
+              // section ids are scoped per-project, and there's no UI
+              // to pick a new one from this dialog.
+              if (next !== projectId) setSectionId(null);
+              setProjectId(next);
+            }}
             priority={priority}
             onPriorityChange={setPriority}
             energyLevel={energyLevel}
