@@ -201,6 +201,11 @@ export default function CaptureRoute() {
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
   const inputRef = useRef<TextInput>(null);
+  // Guards against a double Save tap during the router.back() transition.
+  // Pressable can fire onPress again while the screen is unmounting if
+  // the user taps fast; without this each tap would generate a fresh
+  // UUID + POST /tasks and duplicate the row.
+  const submittingRef = useRef(false);
 
   // Form fields below the title. The title's parser mirrors into
   // these via per-field effects, so editing the title re-asserts the
@@ -288,8 +293,10 @@ export default function CaptureRoute() {
   const canSave = parsed.title.trim().length > 0;
 
   function handleSave() {
+    if (submittingRef.current) return;
     const title = parsed.title.trim();
     if (!title) return;
+    submittingRef.current = true;
 
     const id = Crypto.randomUUID();
     // Optimistic insert lands in the collection synchronously, so the

@@ -7,6 +7,7 @@ import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { useLiveQuery } from "@tanstack/react-db";
 import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,14 @@ export function QuickAddBar() {
     const title = parsed.title.trim();
     if (!title) return;
 
+    // flushSync forces React to commit the empty input BEFORE this
+    // handler returns. Without it, a held Enter / double-click can
+    // re-fire submit in the same render cycle while `parsed.title`
+    // still resolves to the old value, generating a fresh UUID and
+    // duplicating the task. After flushSync the next event lands on
+    // an empty form and the !title guard short-circuits.
+    flushSync(() => setValue(""));
+
     const id = randomUUID();
     // Optimistic insert lands in the collection synchronously, so the
     // row shows up in lists before the radio round-trip completes.
@@ -77,7 +86,6 @@ export function QuickAddBar() {
         }),
       }),
     );
-    setValue("");
 
     // Persist labels + server round-trip in the background. The label
     // ensure POSTs return canonical names (server prefixes contexts
