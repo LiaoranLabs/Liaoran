@@ -11,3 +11,5 @@ export * from "./util/chip-color";
 export * from "./util/date";
 export * from "./util/due-date";
 export * from "./util/project-order";
+export { applyRealtimeUpdate } from "./realtime";
+export type { RealtimeContext } from "./realtime";
