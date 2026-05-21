@@ -52,7 +52,6 @@ export function createLabelsCollection({
             stripNullFields(m.modified, LABEL_CREATE_NULL_FIELDS),
           );
         }
-        queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onDelete: async ({ transaction }) => {
@@ -61,7 +60,6 @@ export function createLabelsCollection({
         }
         // Server cascades the label off affected tasks; their task.updated
         // WS events write through to tasksCollection.
-        queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
     }),

@@ -1,4 +1,5 @@
 import type {
+  ClarifyRow,
   Task,
   TaskQueryInput,
   TaskRecurrence,
@@ -12,13 +13,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useLiveQuery } from "@tanstack/react-db";
-import { createOptimisticAction, eq, not } from "@tanstack/db";
+import { createOptimisticAction } from "@tanstack/db";
 import { tasksCollection } from "@/collections/tasks";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { randomUUID } from "@/lib/uuid";
 import { useCollectionMutation } from "@/lib/collection-mutation";
+
+export { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 
 /**
  * Refresh task-related caches after a server-side mutation that bypasses
@@ -31,45 +33,6 @@ function refreshTaskCaches(qc: QueryClient, ...extras: QueryKey[]) {
   qc.invalidateQueries({ queryKey: ["tasks-query"] });
   for (const key of extras) qc.invalidateQueries({ queryKey: key });
 }
-
-export function useTasks(filter?: {
-  status?: TaskStatus;
-  projectId?: string;
-  includeArchived?: boolean;
-  kind?: "user" | "all";
-}) {
-  const live = useLiveQuery((q) => {
-    let chain = q.from({ tasks: tasksCollection });
-    if (filter?.status) {
-      const status = filter.status;
-      chain = chain.where(({ tasks }) => eq(tasks.status, status));
-    }
-    if (filter?.projectId) {
-      const projectId = filter.projectId;
-      chain = chain.where(({ tasks }) => eq(tasks.projectId, projectId));
-    }
-    if ((filter?.kind ?? "user") === "user") {
-      chain = chain.where(({ tasks }) => eq(tasks.kind, "user"));
-    }
-    if (!filter?.includeArchived) {
-      chain = chain.where(({ tasks }) => not(eq(tasks.status, "archived")));
-    }
-    // Sort by orderNum (kanban / section ordering), createdAt as tiebreaker
-    // for tasks with no orderNum (e.g. inbox). The server's queryFn returns
-    // rows in this order too, but live queries re-emit by entity key, so
-    // we need to re-establish the order explicitly.
-    return chain
-      .orderBy(({ tasks }) => tasks.orderNum)
-      .orderBy(({ tasks }) => tasks.createdAt);
-  }, [filter?.status, filter?.projectId, filter?.kind, filter?.includeArchived]);
-
-  return {
-    data: live.data,
-    isLoading: live.status === "loading" || live.status === "idle",
-    isError: live.status === "error",
-  };
-}
-
 
 export interface TaskQueryFacetValue {
   value: string;
@@ -110,24 +73,6 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
     enabled: options?.enabled ?? true,
   });
 }
-
-export function useTask(taskId: string | null | undefined) {
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ tasks: tasksCollection })
-        .where(({ tasks }) => eq(tasks.id, taskId ?? "__none__"))
-        .findOne(),
-    [taskId],
-  );
-
-  return {
-    data: taskId ? live.data : undefined,
-    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
-}
-
 
 interface CaptureTaskInput {
   raw: string;
@@ -276,20 +221,6 @@ export function useAskAI() {
     onSuccess: (_data, taskId) =>
       refreshTaskCaches(qc, ["clarify-history", taskId]),
   });
-}
-
-export interface ClarifyRow {
-  id: string;
-  agentId: string;
-  taskId: string;
-  triggerCommentId: string | null;
-  status: "pending" | "running" | "completed" | "failed";
-  summary: string | null;
-  error: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  createdAt: string;
-  targetTaskTitle: string | null;
 }
 
 // Clarify runs that have been launched against a given user task via Ask AI.

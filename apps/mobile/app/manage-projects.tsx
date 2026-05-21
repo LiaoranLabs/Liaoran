@@ -3,7 +3,7 @@ import {
   sortProjectsByOrder,
   type Project,
 } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { router } from "expo-router";
 import {
   ArrowLeft,
@@ -232,9 +232,9 @@ function DraggableRow({
  */
 export default function ManageProjects() {
   const c = useThemeColors();
-  const { data: liveProjects = [] } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Manage Projects shows archived projects too so the user can
+  // un-archive / delete from one place. Matches the inline query.
+  const { data: liveProjects = [] } = useProjects(true);
   const sorted = useMemo(
     () => sortProjectsByOrder(liveProjects),
     [liveProjects],

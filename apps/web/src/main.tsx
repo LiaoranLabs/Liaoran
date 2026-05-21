@@ -1,6 +1,7 @@
 import "./lib/crypto-polyfill";
 
 import { QueryClientProvider } from "@tanstack/react-query";
+import { CollectionProvider } from "@liaoran/shared";
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
 import { ThemeProvider } from "next-themes";
 import { lazy, StrictMode, Suspense } from "react";
@@ -12,6 +13,11 @@ import {
   getProjectName,
   getTaskTitle,
 } from "./components/agent/tools/resolve-names";
+import { commentsCollection, loadCommentsForTask } from "./collections/comments";
+import { labelsCollection } from "./collections/labels";
+import { projectsCollection } from "./collections/projects";
+import { sectionsCollection } from "./collections/sections";
+import { tasksCollection } from "./collections/tasks";
 import { queryClient } from "./query-client";
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
@@ -57,37 +63,48 @@ createRoot(document.getElementById("root")!).render(
       disableTransitionOnChange
     >
     <QueryClientProvider client={queryClient}>
-      <I18nProvider>
-        <TooltipProvider>
-          <BrowserRouter>
-            <Suspense fallback={<RouteFallback />}>
-              <Routes>
-                <Route element={<GuestRoute />}>
-                  <Route path="/login" element={<LoginPage />} />
-                </Route>
-                <Route element={<ProtectedRoute />}>
-                  <Route element={<AppShell />}>
-                    <Route path="/onboarding" element={<OnboardingPage />} />
-                    <Route path="/inbox" element={<InboxPage />} />
-                    <Route path="/today" element={<TodayPage />} />
-                    <Route path="/calendar" element={<CalendarPage />} />
-                    <Route path="/filters" element={<FiltersPage />} />
-                    <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
-                    <Route path="/labels/:labelName" element={<LabelDetailPage />} />
-                    <Route path="/agent/:agentId" element={<AgentPage />} />
-                    <Route path="/projects" element={<ProjectsPage />} />
-                    <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                    <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                    <Route path="/workspace" element={<WorkspacePage />} />
+      <CollectionProvider
+        value={{
+          tasks: tasksCollection,
+          projects: projectsCollection,
+          sections: sectionsCollection,
+          labels: labelsCollection,
+          comments: commentsCollection,
+          loaders: { loadCommentsForTask },
+        }}
+      >
+        <I18nProvider>
+          <TooltipProvider>
+            <BrowserRouter>
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
+                  <Route element={<GuestRoute />}>
+                    <Route path="/login" element={<LoginPage />} />
                   </Route>
-                </Route>
-                <Route path="*" element={<Navigate to="/inbox" replace />} />
-              </Routes>
-            </Suspense>
-          </BrowserRouter>
-        </TooltipProvider>
-      </I18nProvider>
+                  <Route element={<ProtectedRoute />}>
+                    <Route element={<AppShell />}>
+                      <Route path="/onboarding" element={<OnboardingPage />} />
+                      <Route path="/inbox" element={<InboxPage />} />
+                      <Route path="/today" element={<TodayPage />} />
+                      <Route path="/calendar" element={<CalendarPage />} />
+                      <Route path="/filters" element={<FiltersPage />} />
+                      <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
+                      <Route path="/labels/:labelName" element={<LabelDetailPage />} />
+                      <Route path="/agent/:agentId" element={<AgentPage />} />
+                      <Route path="/projects" element={<ProjectsPage />} />
+                      <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                      <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/workspace" element={<WorkspacePage />} />
+                    </Route>
+                  </Route>
+                  <Route path="*" element={<Navigate to="/inbox" replace />} />
+                </Routes>
+              </Suspense>
+            </BrowserRouter>
+          </TooltipProvider>
+        </I18nProvider>
+      </CollectionProvider>
     </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>

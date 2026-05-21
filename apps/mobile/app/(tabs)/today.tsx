@@ -1,5 +1,6 @@
 import type { Task } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { CalendarCheck } from "lucide-react-native";
 import { useCallback, useState } from "react";
@@ -9,7 +10,6 @@ import {
   RefreshControl,
   View,
 } from "react-native";
-import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
@@ -55,12 +55,13 @@ export default function Today() {
 
   const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
 
-  const { data: allTasks } = useLiveQuery((q) =>
-    q.from({ task: tasksCollection }),
-  );
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Today aggregates across kinds + statuses (e.g. someday review-at,
+  // done items still in window). Match the original inline query that
+  // pulled the whole tasks collection by passing kind:"all" +
+  // includeArchived; the page-level filter chain (matchesStatus etc.)
+  // already narrows to the visible set.
+  const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
+  const { data: projects = [] } = useProjects(true);
 
   const cycleProjectFilter = useProjectCycle(FILTER_KEY);
 

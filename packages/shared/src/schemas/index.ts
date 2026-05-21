@@ -383,7 +383,7 @@ export const ActionSchema = z.object({
   taskId: z.string().uuid(),
   userId: z.string(),
   type: ActionType,
-  data: z.record(z.unknown()).nullable(),
+  data: z.record(z.string(), z.unknown()).nullable(),
   createdAt: z.coerce.date(),
 });
 export type Action = z.infer<typeof ActionSchema>;

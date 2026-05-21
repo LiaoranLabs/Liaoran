@@ -1,118 +1,22 @@
-import type { Label, LabelKind, Task } from "@liaoran/shared";
-import { useQuery } from "@tanstack/react-query";
-import { createOptimisticAction, eq } from "@tanstack/db";
-import { useLiveQuery } from "@tanstack/react-db";
+import type { Label, LabelKind } from "@liaoran/shared";
+import { createOptimisticAction } from "@tanstack/db";
 import { api } from "@/api/client";
 import { labelsCollection } from "@/collections/labels";
 import { tasksCollection } from "@/collections/tasks";
 import { useCollectionMutation } from "@/lib/collection-mutation";
 
-function labelsPath(base: string, projectId: string | null | undefined, kind: LabelKind) {
-  const params = new URLSearchParams();
-  if (projectId === null) params.set("projectId", "global");
-  else if (projectId) params.set("projectId", projectId);
-  params.set("kind", kind);
-  return `${base}?${params.toString()}`;
-}
-
-export function useLabels(
-  projectId: string | null | undefined,
-  kind: LabelKind = "label",
-) {
-  const live = useLiveQuery(
-    (q) => {
-      let chain = q
-        .from({ labels: labelsCollection })
-        .where(({ labels }) => eq(labels.kind, kind));
-      // projectId === null → caller wants ONLY global labels
-      // projectId === undefined → caller wants all labels regardless of project
-      // projectId === "<id>" → caller wants labels for that project
-      if (projectId === null) {
-        chain = chain.where(({ labels }) => eq(labels.projectId, null));
-      } else if (projectId !== undefined) {
-        chain = chain.where(({ labels }) => eq(labels.projectId, projectId));
-      }
-      return chain;
-    },
-    [projectId, kind],
-  );
-
-  return {
-    data: live.data,
-    isLoading: live.status === "loading" || live.status === "idle",
-    isError: live.status === "error",
-  };
-}
-
-export type LabelWithCount = Label & { taskCount: number };
-
-// Stays on TanStack Query — server-side aggregation (task counts per label).
-export function useLabelsWithCounts(
-  projectId: string | null | undefined,
-  kind: LabelKind = "label",
-) {
-  return useQuery({
-    queryKey: ["labels-with-counts", { projectId, kind }],
-    queryFn: () =>
-      api.get<LabelWithCount[]>(
-        labelsPath("/labels/with-counts", projectId, kind),
-      ),
-  });
-}
-
-function labelPath(name: string): string {
-  return `/labels/${encodeURIComponent(name)}`;
-}
-
-export function useLabel(labelName: string | null | undefined) {
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ labels: labelsCollection })
-        .where(({ labels }) => eq(labels.name, labelName ?? "__none__"))
-        .findOne(),
-    [labelName],
-  );
-
-  return {
-    data: labelName ? live.data : undefined,
-    isLoading: !!labelName && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
-}
-
-// Stays on TanStack Query — server-side join (tasks with this label).
-export function useLabelTasks(labelName: string | null | undefined) {
-  return useQuery({
-    queryKey: ["labels", labelName, "tasks"],
-    queryFn: () => api.get<Task[]>(`${labelPath(labelName as string)}/tasks`),
-    enabled: !!labelName,
-  });
-}
-
-export function useTaskLabels(
-  taskId: string | null | undefined,
-  kind: LabelKind = "label",
-) {
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ tasks: tasksCollection })
-        .where(({ tasks }) => eq(tasks.id, taskId ?? "__none__"))
-        .findOne(),
-    [taskId],
-  );
-
-  // Derive the filtered labels array from the task row.
-  const task = taskId ? live.data : undefined;
-  const labels = task?.labels?.filter((l) => l.kind === kind) ?? [];
-
-  return {
-    data: taskId ? (labels as Label[]) : undefined,
-    isLoading: !!taskId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
-}
+// Read hooks live in @liaoran/shared so web + mobile share the
+// CollectionProvider-driven implementation. useLabelTasks and
+// useLabelsWithCounts are now client-derived from tasksCollection
+// (no more /labels/with-counts or /labels/:name/tasks round-trips).
+export {
+  useLabels,
+  useLabel,
+  useTaskLabels,
+  useLabelTasks,
+  useLabelsWithCounts,
+  type LabelWithCount,
+} from "@liaoran/shared/hooks/use-labels";
 
 interface CreateLabelData {
   projectId: string | null;

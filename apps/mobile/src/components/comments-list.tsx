@@ -1,12 +1,6 @@
 import type { CommentWithAuthor } from "@liaoran/shared";
-import { eq } from "@tanstack/db";
-import { useLiveQuery } from "@tanstack/react-db";
-import { useEffect } from "react";
+import { useComments } from "@liaoran/shared/hooks/use-comments";
 import { Text, View } from "react-native";
-import {
-  commentsCollection,
-  loadCommentsForTask,
-} from "../collections/comments";
 
 interface CommentsListProps {
   taskId: string;
@@ -26,15 +20,10 @@ function timeAgo(d: Date): string {
 }
 
 export function CommentsList({ taskId }: CommentsListProps) {
-  // Hydrate the collection on mount — comments are lazy-loaded per task
-  // because the server has no "list every comment for this user" endpoint.
-  useEffect(() => {
-    void loadCommentsForTask(taskId);
-  }, [taskId]);
-
-  const { data: comments } = useLiveQuery((q) =>
-    q.from({ c: commentsCollection }).where(({ c }) => eq(c.taskId, taskId)),
-  );
+  // useComments hydrates the collection on mount via the provider's
+  // loaders.loadCommentsForTask (idempotent) and live-queries it
+  // filtered by taskId.
+  const { data: comments } = useComments(taskId);
 
   if (!comments || comments.length === 0) {
     return (

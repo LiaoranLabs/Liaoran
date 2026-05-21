@@ -4,9 +4,10 @@
 // sit behind a "More" disclosure so the common edits are one tap.
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared";
+import { useLabels } from "@liaoran/shared/hooks/use-labels";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { RECURRENCE_LABELS } from "@liaoran/shared/task-input/parse-task-input";
-import { useLiveQuery } from "@tanstack/react-db";
-import { labelsCollection } from "../collections/labels";
 import {
   AtSign,
   Battery,
@@ -29,8 +30,6 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { projectsCollection } from "../collections/projects";
-import { sectionsCollection } from "../collections/sections";
 import { useAgents } from "../lib/use-agents";
 import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
@@ -191,15 +190,17 @@ export function TaskMetaRows({
     return agents?.find((a) => a.id === assigneeId)?.name ?? "—";
   }, [showAssignee, assigneeId, agents]);
 
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
-  const { data: allSections } = useLiveQuery((q) =>
-    q.from({ section: sectionsCollection }),
-  );
-  const { data: allLabels } = useLiveQuery((q) =>
-    q.from({ label: labelsCollection }),
-  );
+  // Live data for the chip-row name + color lookups:
+  //   • projects: name resolution for the bound projectId (include
+  //     archived so an archived project still renders its name).
+  //   • sections: name resolution for the bound sectionId. Scoped to
+  //     the current project — includeArchived so a task that lives
+  //     in a since-archived section still shows the right title.
+  //   • labels: color lookup keyed by name; not project-scoped because
+  //     a task may carry global labels alongside project labels.
+  const { data: projects } = useProjects(true);
+  const { data: allSections } = useSections(projectId, { includeArchived: true });
+  const { data: allLabels } = useLabels(undefined);
   const labelColorByName = useMemo(() => {
     const map = new Map<string, string | null | undefined>();
     for (const l of allLabels ?? []) map.set(l.name, l.color);

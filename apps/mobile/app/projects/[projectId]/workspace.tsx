@@ -1,4 +1,4 @@
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -18,7 +18,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { projectsCollection } from "../../../src/collections/projects";
 import { useThemeColors } from "../../../src/styles/themes/use-theme-colors";
 import {
   useDeleteProjectFile,
@@ -52,9 +51,9 @@ export default function ProjectWorkspace() {
   const projectId = params.projectId;
   const dir = params.dir ?? "/";
 
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Project header name comes from the projects collection; archived
+  // ones can be browsed too so pass includeArchived=true.
+  const { data: projects } = useProjects(true);
   const projectName = useMemo(
     () => projects?.find((p) => p.id === projectId)?.name ?? "Workspace",
     [projects, projectId],

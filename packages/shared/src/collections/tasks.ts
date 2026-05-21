@@ -56,14 +56,8 @@ export function createTasksCollection({
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
       onUpdate: async ({ transaction }) => {
-        let labelsTouched = false;
         for (const m of transaction.mutations) {
           await api.patch<Task>(`/tasks/${m.original.id}`, m.changes);
-          if ("contexts" in m.changes) labelsTouched = true;
-        }
-        if (labelsTouched) {
-          queryClient.invalidateQueries({ queryKey: ["labels"] });
-          queryClient.invalidateQueries({ queryKey: ["labels-with-counts"] });
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },

@@ -96,11 +96,24 @@ export function createCommentsCollection(deps: CreateCommentsCollectionDeps) {
   cell.current = collection;
   collection.startSyncImmediate();
 
-  const loadCommentsForTask = async (taskId: string): Promise<void> => {
-    const rows = await api.get<CommentWithAuthor[]>(
-      `/comments?taskId=${taskId}`,
-    );
-    for (const row of rows) collection.utils.writeUpsert(row);
+  // Dedupe concurrent calls for the same taskId. Comment threads can
+  // mount from several places at once (task detail, toast deep-link,
+  // bell-list preview) and we don't want to fan out N copies of the
+  // same GET. Settled entries are dropped so a later mount can refresh.
+  const inFlight = new Map<string, Promise<void>>();
+  const loadCommentsForTask = (taskId: string): Promise<void> => {
+    const existing = inFlight.get(taskId);
+    if (existing) return existing;
+    const promise = (async () => {
+      const rows = await api.get<CommentWithAuthor[]>(
+        `/comments?taskId=${taskId}`,
+      );
+      for (const row of rows) collection.utils.writeUpsert(row);
+    })().finally(() => {
+      inFlight.delete(taskId);
+    });
+    inFlight.set(taskId, promise);
+    return promise;
   };
 
   return { collection, loadCommentsForTask };

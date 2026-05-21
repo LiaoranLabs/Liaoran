@@ -1,5 +1,6 @@
 import type { Project, Task } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { Folder, Inbox, ListTodo } from "lucide-react-native";
 import { useCallback, useState } from "react";
@@ -11,7 +12,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { projectsCollection } from "../../src/collections/projects";
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
@@ -57,12 +57,12 @@ export default function Tasks() {
 
   const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
 
-  const { data: allTasks } = useLiveQuery((q) =>
-    q.from({ task: tasksCollection }),
-  );
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Tasks tab shows every task (page filters narrow it down). The
+  // original inline query had no filters — preserve that by setting
+  // kind:"all" + includeArchived; matchesStatus / matchesProject /
+  // matchesPriority then handle the rest at render time.
+  const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
+  const { data: projects = [] } = useProjects(true);
 
   const cycleProjectFilter = useProjectCycle(FILTER_KEY);
 
