@@ -14,3 +14,8 @@ export * from "./util/project-order";
 export { applyRealtimeUpdate } from "./realtime";
 export type { RealtimeContext } from "./realtime";
 export type { ClarifyRow } from "./schemas/clarify";
+export {
+  CollectionProvider,
+  useCollections,
+} from "./hooks/use-collections-context";
+export type { Collections } from "./hooks/use-collections-context";

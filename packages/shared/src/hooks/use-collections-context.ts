@@ -22,12 +22,17 @@ import type { ProjectWithRole } from "../collections/projects";
  * is stable in production but tests / future multi-workspace flows
  * may swap it, and the cost of a stable-identity dep is zero.
  */
+// Key type for every collection is `string` (matches the singletons'
+// `getKey: (row) => row.id` / `row.name` shape). Pinning TKey here
+// aligns with the singletons' tightened generics; the `Collection<T>`
+// default of `string | number` is variance-incompatible at the
+// `_lifecycle.setDeps` function position.
 export interface Collections {
-  tasks: Collection<Task>;
-  projects: Collection<ProjectWithRole>;
-  sections: Collection<Section>;
-  labels: Collection<Label>;
-  comments: Collection<CommentWithAuthor>;
+  tasks: Collection<Task, string>;
+  projects: Collection<ProjectWithRole, string>;
+  sections: Collection<Section, string>;
+  labels: Collection<Label, string>;
+  comments: Collection<CommentWithAuthor, string>;
   /**
    * Side-channel loaders for collections that start empty by design.
    * Each app's main.tsx / _layout.tsx wires the bound function from

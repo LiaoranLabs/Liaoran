@@ -53,7 +53,7 @@ function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
   function emptyCollection<T extends object>(
     queryKey: string,
     getKey: (row: T) => string,
-  ): Collection<T> {
+  ): Collection<T, string> {
     const c = createCollection(
       queryCollectionOptions({
         queryClient: qc,
@@ -63,7 +63,7 @@ function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
       }),
     );
     c.startSyncImmediate();
-    return c as unknown as Collection<T>;
+    return c as unknown as Collection<T, string>;
   }
 
   const byId = <T extends { id: string }>(row: T) => row.id;

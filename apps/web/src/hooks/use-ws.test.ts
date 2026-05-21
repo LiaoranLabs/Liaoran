@@ -13,9 +13,28 @@ vi.mock("@/api/client", () => ({
   },
 }));
 
-import { applyRealtimeCacheUpdate } from "./use-ws";
+import { applyRealtimeUpdate } from "@liaoran/shared";
 import { commentsCollection } from "@/collections/comments";
+import { labelsCollection } from "@/collections/labels";
+import { projectsCollection } from "@/collections/projects";
+import { sectionsCollection } from "@/collections/sections";
 import { tasksCollection } from "@/collections/tasks";
+
+/** Build the RealtimeContext expected by the shared applyRealtimeUpdate.
+ *  Web tests use the real singleton collections; the QueryClient is
+ *  per-test so refetch/invalidate spies don't leak. */
+function ctx(qc: QueryClient) {
+  return {
+    queryClient: qc,
+    collections: {
+      tasks: tasksCollection,
+      projects: projectsCollection,
+      sections: sectionsCollection,
+      labels: labelsCollection,
+      comments: commentsCollection,
+    },
+  };
+}
 
 function task(overrides: Partial<Task>): Task {
   return {
@@ -56,7 +75,7 @@ function clearCollection() {
   }
 }
 
-describe("applyRealtimeCacheUpdate", () => {
+describe("applyRealtimeUpdate", () => {
   beforeEach(() => {
     clearCollection();
   });
@@ -64,7 +83,7 @@ describe("applyRealtimeCacheUpdate", () => {
   it("upserts the task into the collection on task.updated", () => {
     tasksCollection.utils.writeInsert(task({ id: "task-1", title: "old" }));
     const qc = new QueryClient();
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       {
         type: "task.updated",
         task: {
@@ -74,7 +93,7 @@ describe("applyRealtimeCacheUpdate", () => {
           description: "Agent clarified it.",
         },
       } as WsServerMessage,
-      qc,
+      ctx(qc),
     );
 
     expect(tasksCollection.get("task-1")).toMatchObject({
@@ -87,7 +106,7 @@ describe("applyRealtimeCacheUpdate", () => {
   it("inserts new comments into the comments collection", () => {
     const qc = new QueryClient();
 
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       {
         type: "comment.created",
         comment: {
@@ -105,7 +124,7 @@ describe("applyRealtimeCacheUpdate", () => {
           },
         },
       } as WsServerMessage,
-      qc,
+      ctx(qc),
     );
 
     expect(commentsCollection.get("comment-1")).toEqual(
@@ -126,9 +145,9 @@ describe("task.updated write-through (collection)", () => {
   it("upserts the task into the collection", () => {
     const qc = new QueryClient();
     tasksCollection.utils.writeInsert(task({ id: "t1", title: "old" }));
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       { type: "task.updated", task: task({ id: "t1", title: "new" }) },
-      qc,
+      ctx(qc),
     );
     expect(tasksCollection.get("t1")?.title).toBe("new");
   });
@@ -141,9 +160,9 @@ describe("task.created write-through (collection)", () => {
 
   it("inserts the new task into the collection", () => {
     const qc = new QueryClient();
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       { type: "task.created", task: task({ id: "fresh", status: "inbox" }) },
-      qc,
+      ctx(qc),
     );
     expect(tasksCollection.get("fresh")).toEqual(
       expect.objectContaining({ id: "fresh", status: "inbox" }),
@@ -154,9 +173,9 @@ describe("task.created write-through (collection)", () => {
     const qc = new QueryClient();
     tasksCollection.utils.writeInsert(task({ id: "already-here", title: "optimistic" }));
 
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       { type: "task.created", task: task({ id: "already-here", title: "from server" }) },
-      qc,
+      ctx(qc),
     );
 
     // writeUpsert: server values win; the row is still present and updated.
@@ -172,7 +191,7 @@ describe("task.deleted write-through (collection)", () => {
   it("removes the task from the collection", () => {
     const qc = new QueryClient();
     tasksCollection.utils.writeInsert(task({ id: "doomed" }));
-    applyRealtimeCacheUpdate({ type: "task.deleted", taskId: "doomed" }, qc);
+    applyRealtimeUpdate({ type: "task.deleted", taskId: "doomed" }, ctx(qc));
     expect(tasksCollection.get("doomed")).toBeUndefined();
   });
 });
@@ -193,17 +212,15 @@ describe("comment.deleted write-through", () => {
     commentsCollection.utils.writeInsert(c1);
     commentsCollection.utils.writeInsert(c2);
 
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       { type: "comment.deleted", taskId: "t1", commentId: "c1" },
-      qc,
+      ctx(qc),
     );
 
     expect(commentsCollection.get("c1")).toBeUndefined();
     expect(commentsCollection.get("c2")?.text).toBe("second");
   });
 });
-
-import { projectsCollection } from "@/collections/projects";
 
 describe("project.updated WS branch", () => {
   beforeEach(() => {
@@ -216,9 +233,9 @@ describe("project.updated WS branch", () => {
     const qc = new QueryClient();
     const refetchSpy = vi.spyOn(qc, "refetchQueries");
 
-    applyRealtimeCacheUpdate(
+    applyRealtimeUpdate(
       { type: "project.updated", projectId: "p1" },
-      qc,
+      ctx(qc),
     );
 
     expect(refetchSpy).toHaveBeenCalledWith(
