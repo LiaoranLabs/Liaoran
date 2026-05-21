@@ -27,7 +27,10 @@ import {
   AgentActivityBanner,
   AgentRunsList,
 } from "../../src/components/task-agent-section";
-import { TaskAttachmentsSection } from "../../src/components/task-attachments-section";
+import {
+  TaskAttachmentPickerChip,
+  TaskAttachmentsSection,
+} from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 
@@ -233,6 +236,7 @@ export default function TaskDetail() {
             }}
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}
+            extraChips={<TaskAttachmentPickerChip task={task} />}
           />
 
           <View className="px-4 py-3 border-b border-border">

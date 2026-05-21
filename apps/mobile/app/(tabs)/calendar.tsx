@@ -66,8 +66,8 @@ export default function Calendar() {
       setRefreshing(false);
     }
   }, []);
-
-  const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
+  const { listProps: pullListProps, onRefresh: onPullRefresh } =
+    usePullToFilter(FILTER_KEY, { onRefresh });
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
@@ -189,11 +189,11 @@ export default function Calendar() {
           sections={sections}
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled
-          {...pullProps}
+          {...pullListProps}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void onRefresh()}
+              onRefresh={onPullRefresh}
             />
           }
           renderSectionHeader={({ section }) => {
@@ -230,7 +230,7 @@ export default function Calendar() {
         />
       );
     },
-    [allTasks, buildSections, pullProps, refreshing, onRefresh, renderRow],
+    [allTasks, buildSections, pullListProps, refreshing, onPullRefresh, renderRow],
   );
 
   return (

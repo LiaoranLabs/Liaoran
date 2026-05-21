@@ -28,7 +28,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useAgents } from "../lib/use-agents";
 import { AssigneePickerSheet } from "./assignee-picker-sheet";
@@ -103,6 +103,9 @@ export interface TaskMetaRowsProps {
   /** Assignee row appears only when both are supplied. */
   assigneeId?: string | null;
   onAssigneeChange?: (next: string | null) => void;
+
+  /** Extra task-scope action chips rendered alongside the primary meta chips. */
+  extraChips?: ReactNode;
 }
 
 interface MetaChipProps {
@@ -198,6 +201,7 @@ export function TaskMetaRows({
   onLabelNamesChange,
   assigneeId,
   onAssigneeChange,
+  extraChips,
 }: TaskMetaRowsProps) {
   const [dateOpen, setDateOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
@@ -334,6 +338,7 @@ export function TaskMetaRows({
           placeholder
           onPress={() => setContextOpen(true)}
         />
+        {extraChips}
       </View>
 
       {(projectId != null || showAssignee) && (

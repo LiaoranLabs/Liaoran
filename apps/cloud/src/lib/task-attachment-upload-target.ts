@@ -1,0 +1,60 @@
+import {
+  resolveProjectPath,
+  withTrailingSlash,
+} from "../agent/workspace-paths";
+
+export interface TaskAttachmentUploadTargetInput {
+  taskId: string;
+  safeName: string;
+  projectId?: string | null;
+  projectWorkspacePath?: string | null;
+}
+
+export interface TaskAttachmentUploadTarget {
+  path: string;
+  storagePath: string;
+  uri: string;
+  projectId?: string;
+}
+
+export function buildTaskAttachmentUploadTarget({
+  taskId,
+  safeName,
+  projectId,
+  projectWorkspacePath,
+}: TaskAttachmentUploadTargetInput): TaskAttachmentUploadTarget {
+  if (projectId) {
+    if (!projectWorkspacePath) {
+      throw new Error("Project workspace path is required for project uploads.");
+    }
+
+    const path = `/uploads/${safeName}`;
+    return {
+      projectId,
+      path,
+      storagePath: resolveProjectPath(
+        withTrailingSlash(projectWorkspacePath),
+        path,
+      ),
+      uri: `/projects/${projectId}?file=${encodeURIComponent(path)}`,
+    };
+  }
+
+  const path = `/uploads/tasks/${taskId}/${safeName}`;
+  return {
+    path,
+    storagePath: path,
+    uri: `/workspace?path=${encodeURIComponent(path)}`,
+  };
+}
+
+export function attachmentTargetMatches(
+  attachment: Record<string, unknown>,
+  target: TaskAttachmentUploadTarget,
+): boolean {
+  const attachmentProjectId =
+    typeof attachment.projectId === "string" ? attachment.projectId : undefined;
+  return (
+    attachmentProjectId === target.projectId && attachment.path === target.path
+  );
+}

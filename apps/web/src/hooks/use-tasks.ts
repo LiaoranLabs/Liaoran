@@ -279,12 +279,11 @@ const deleteTaskAction = createOptimisticAction<string>({
 
 /**
  * Upload one or more files as task attachments. The server writes each
- * file into the task's project workspace under `/uploads/<taskId>/…`
- * and appends a `manual_upload` row to `task.attachments`; the WS
- * `task.updated` broadcast write-throughs the new attachments[] into
- * `tasksCollection` automatically, so no manual cache poke is needed
- * here. Requires the task to have a `projectId` — the route returns
- * 400 otherwise (the UI hides the button in that case).
+ * file into the task's project workspace when bound, otherwise into
+ * the user's workspace under `/uploads/tasks/<taskId>/…`, and appends
+ * a `manual_upload` row to `task.attachments`; the WS `task.updated`
+ * broadcast write-throughs the new attachments[] into `tasksCollection`
+ * automatically, so no manual cache poke is needed here.
  */
 export function useUploadTaskAttachments() {
   return useMutation({

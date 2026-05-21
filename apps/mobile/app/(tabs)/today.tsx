@@ -49,8 +49,8 @@ export default function Today() {
       setRefreshing(false);
     }
   }, []);
-
-  const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
+  const { listProps: pullListProps, onRefresh: onPullRefresh } =
+    usePullToFilter(FILTER_KEY, { onRefresh });
 
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
@@ -120,11 +120,11 @@ export default function Today() {
           className="flex-1"
           data={tasks}
           keyExtractor={(t) => t.id}
-          {...pullProps}
+          {...pullListProps}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void onRefresh()}
+              onRefresh={onPullRefresh}
             />
           }
           ListEmptyComponent={
@@ -156,9 +156,9 @@ export default function Today() {
       filters.priorities,
       filters.search,
       filtered,
-      pullProps,
+      pullListProps,
       refreshing,
-      onRefresh,
+      onPullRefresh,
       renderRow,
     ],
   );

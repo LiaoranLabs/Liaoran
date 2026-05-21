@@ -1,9 +1,8 @@
-// Single "Attach" trigger that opens a bottom sheet with Camera /
-// Photos / Files options. Used by both the task-detail attachments
-// section (upload immediately) and the capture screen (stage locally,
-// upload after the task is created). Permissions and asset shape
-// normalization live here so each call site just consumes an
-// `UploadAsset[]`.
+// Single "Attach" task chip that opens a bottom sheet with Camera /
+// Photos / Files options. Used by both the task-detail screen (upload
+// immediately) and the capture screen (stage locally, upload after the
+// task is created). Permissions and asset shape normalization live
+// here so each call site just consumes an `UploadAsset[]`.
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import {
@@ -97,9 +96,9 @@ export async function takePhoto(): Promise<UploadAsset[]> {
 
 export interface AttachmentPickerButtonProps {
   onAssetsPicked: (assets: UploadAsset[]) => void;
-  /** Disable + dim the button while an upload is in flight. */
+  /** Disable + dim the chip while an upload is in flight. */
   pending?: boolean;
-  /** Render a small spinner next to the button when pending. */
+  /** Render a small spinner inside the chip when pending. */
   showSpinner?: boolean;
 }
 
@@ -137,22 +136,21 @@ export function AttachmentPickerButton({
 
   return (
     <>
-      <View className="flex-row items-center gap-1">
-        <Pressable
-          onPress={() => setOpen(true)}
-          disabled={!!pending}
-          hitSlop={8}
-          accessibilityLabel="Attach"
-          className="flex-row items-center gap-1 rounded-md border border-border px-2 py-1 active:opacity-70"
-          style={{ opacity: pending ? 0.5 : 1 }}
-        >
-          <Paperclip size={12} />
-          <Text className="text-muted-foreground text-xs">Attach</Text>
-        </Pressable>
-        {showSpinner && pending && (
+      <Pressable
+        onPress={() => setOpen(true)}
+        disabled={!!pending}
+        hitSlop={8}
+        accessibilityLabel="Attach"
+        className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 active:opacity-70"
+        style={{ opacity: pending ? 0.5 : 1 }}
+      >
+        {showSpinner && pending ? (
           <ActivityIndicator size="small" />
+        ) : (
+          <UiIcon as={Paperclip} className="text-muted-foreground" size={16} />
         )}
-      </View>
+        <Text className="text-foreground text-sm">Attach</Text>
+      </Pressable>
 
       <BottomSheet
         open={open}

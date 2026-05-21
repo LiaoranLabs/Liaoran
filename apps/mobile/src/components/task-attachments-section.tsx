@@ -54,15 +54,12 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
 
 /**
  * Mirrors web's `TaskAttachmentsSection`. Reads `task.attachments`
- * directly (kept fresh by the WS `task.updated` write-through), shows
- * a list, and exposes Camera / Photo / File picker buttons when the
- * task has a project binding (uploads land in `/uploads/<taskId>/…`
- * under the project workspace, so a project is required).
+ * directly (kept fresh by the WS `task.updated` write-through) and
+ * shows the uploaded file list. The Attach trigger lives in the task
+ * chip row so metadata edits and task-scoped actions stay together.
  */
 export function TaskAttachmentsSection({ task }: { task: Task }) {
-  const upload = useUploadTaskAttachments();
   const items = readAttachments(task.attachments);
-  const hasProject = !!task.projectId;
 
   const sorted = useMemo(
     () =>
@@ -76,97 +73,101 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
     [items],
   );
 
-  // Nothing to show and no project to upload into — bail. Matches
-  // web's behavior so the row doesn't render an empty section.
-  if (sorted.length === 0 && !hasProject) return null;
+  if (sorted.length === 0) return null;
 
   return (
     <View>
       <View className="flex-row items-center justify-between px-4 py-2 border-b border-border">
         <Text className="text-muted-foreground text-sm">Attachments</Text>
-        {hasProject ? (
-          <AttachmentPickerButton
-            onAssetsPicked={(assets) =>
-              upload.mutate(
-                { taskId: task.id, assets },
-                {
-                  onError: (e) =>
-                    Alert.alert(
-                      "Upload failed",
-                      e instanceof Error ? e.message : String(e),
-                    ),
-                },
-              )
-            }
-            pending={upload.isPending}
-            showSpinner
-          />
-        ) : (
-          <Text className="text-muted-foreground text-xs">Needs a project</Text>
-        )}
       </View>
 
-      {sorted.length === 0 ? (
-        <View className="px-4 py-3">
-          <Text className="text-muted-foreground text-xs">
-            Snap a photo, pick from your library, or upload a file.
-          </Text>
-        </View>
-      ) : (
-        sorted.map((att) => {
-          const uri = att.uri;
-          if (!uri) return null;
-          const fallbackTitle = att.path
-            ? basename(att.path)
-            : att.title || uri;
-          const displayTitle = att.title || fallbackTitle;
-          const byline =
-            att.source === "manual_upload"
-              ? "uploaded by you"
-              : att.agentName
-                ? `by @${att.agentName}`
-                : "added by agent";
-          // Prefer the in-app file viewer when we have the project +
-          // path pair (images render inline via /file/bytes with
-          // bearer auth, text content via the JSON endpoint). Fall
-          // back to the external browser only for older attachments
-          // that pre-date the projectId field.
-          const inAppProjectId = att.projectId ?? task.projectId ?? null;
-          const handlePress = () => {
-            if (inAppProjectId && att.path) {
-              router.push({
-                pathname: "/projects/[projectId]/file",
-                params: { projectId: inAppProjectId, path: att.path },
-              });
-              return;
-            }
-            void handleOpen(uri);
-          };
-          return (
-            <Pressable
-              key={att.id ?? uri}
-              onPress={handlePress}
-              className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
-            >
-              <UiIcon as={FileText} className="text-muted-foreground" size={14}  />
-              <View className="flex-1 ml-3 min-w-0">
-                <Text className="text-foreground text-sm" numberOfLines={1}>
-                  {displayTitle}
-                </Text>
-                <Text
-                  className="text-muted-foreground text-xs"
-                  numberOfLines={1}
-                >
-                  {byline}
-                  {att.createdAt ? ` · ${relativeTime(att.createdAt)}` : ""}
-                </Text>
-              </View>
-              <UiIcon as={ExternalLink} className="text-muted-foreground" size={12}  />
-            </Pressable>
-          );
-        })
-      )}
+      {sorted.map((att) => {
+        const uri = att.uri;
+        if (!uri) return null;
+        const fallbackTitle = att.path ? basename(att.path) : att.title || uri;
+        const displayTitle = att.title || fallbackTitle;
+        const byline =
+          att.source === "manual_upload"
+            ? "uploaded by you"
+            : att.agentName
+              ? `by @${att.agentName}`
+              : "added by agent";
+        // Prefer in-app viewers whenever the attachment has a path.
+        // Projectless manual uploads use the workspace file screen;
+        // older URI-only attachments still fall back to the browser.
+        const inAppProjectId = att.projectId ?? task.projectId ?? null;
+        const handlePress = () => {
+          if (inAppProjectId && att.path) {
+            router.push({
+              pathname: "/projects/[projectId]/file",
+              params: { projectId: inAppProjectId, path: att.path },
+            });
+            return;
+          }
+          if (att.path) {
+            router.push({
+              pathname: "/workspace/file",
+              params: { path: att.path },
+            });
+            return;
+          }
+          void handleOpen(uri);
+        };
+        return (
+          <Pressable
+            key={att.id ?? uri}
+            onPress={handlePress}
+            className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
+          >
+            <UiIcon
+              as={FileText}
+              className="text-muted-foreground"
+              size={14}
+            />
+            <View className="flex-1 ml-3 min-w-0">
+              <Text className="text-foreground text-sm" numberOfLines={1}>
+                {displayTitle}
+              </Text>
+              <Text
+                className="text-muted-foreground text-xs"
+                numberOfLines={1}
+              >
+                {byline}
+                {att.createdAt ? ` · ${relativeTime(att.createdAt)}` : ""}
+              </Text>
+            </View>
+            <UiIcon
+              as={ExternalLink}
+              className="text-muted-foreground"
+              size={12}
+            />
+          </Pressable>
+        );
+      })}
     </View>
+  );
+}
+
+export function TaskAttachmentPickerChip({ task }: { task: Task }) {
+  const upload = useUploadTaskAttachments();
+
+  return (
+    <AttachmentPickerButton
+      onAssetsPicked={(assets) =>
+        upload.mutate(
+          { taskId: task.id, assets },
+          {
+            onError: (e) =>
+              Alert.alert(
+                "Upload failed",
+                e instanceof Error ? e.message : String(e),
+              ),
+          },
+        )
+      }
+      pending={upload.isPending}
+      showSpinner
+    />
   );
 }
 

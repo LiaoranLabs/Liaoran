@@ -305,7 +305,6 @@ export default function CaptureRoute() {
     const capturedLabelNames = [...labelNames];
     const capturedContexts = [...contexts];
     const capturedAttachments = pendingAttachments;
-    const capturedProjectId = projectId;
     void (async () => {
       try {
         // Ensure rows for every #label / @context (idempotent server-
@@ -345,9 +344,10 @@ export default function CaptureRoute() {
           void tasksCollection.utils.refetch();
         }
 
-        // Uploads need projectId on the server side, so we only
-        // attempt this when the task is bound to a project.
-        if (capturedAttachments.length > 0 && capturedProjectId) {
+        // Uploads need the saved task id, so flush staged picks after
+        // the insert persists. Projectless tasks use the user
+        // workspace; project-bound tasks use their project workspace.
+        if (capturedAttachments.length > 0) {
           await uploadAttachments.mutateAsync({
             taskId: id,
             assets: capturedAttachments,
@@ -470,51 +470,56 @@ export default function CaptureRoute() {
             onContextsChange={setContexts}
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
+            extraChips={
+              <AttachmentPickerButton
+                onAssetsPicked={(assets) =>
+                  setPendingAttachments((prev) => [...prev, ...assets])
+                }
+              />
+            }
           />
 
-          {/* Attachments — picks are staged locally and uploaded
-              after the task is created (the upload endpoint needs a
-              taskId + a project binding). */}
-          <View className="border-t border-border">
-            <View className="flex-row items-center justify-between px-4 py-2">
-              <Text className="text-muted-foreground text-sm">Attachments</Text>
-              {projectId ? (
-                <AttachmentPickerButton
-                  onAssetsPicked={(assets) =>
-                    setPendingAttachments((prev) => [...prev, ...assets])
-                  }
-                />
-              ) : (
-                <Text className="text-muted-foreground text-xs">
-                  Needs a project
-                </Text>
-              )}
-            </View>
-            {pendingAttachments.map((a, i) => (
-              <View
-                key={`${a.uri}:${i}`}
-                className="flex-row items-center px-4 py-2 border-t border-border/60"
-              >
-                <UiIcon as={FileText} className="text-muted-foreground" size={14}  />
-                <Text
-                  className="text-foreground text-sm flex-1 ml-3"
-                  numberOfLines={1}
-                >
-                  {a.name}
-                </Text>
-                <Pressable
-                  onPress={() =>
-                    setPendingAttachments((prev) =>
-                      prev.filter((_, idx) => idx !== i),
-                    )
-                  }
-                  hitSlop={8}
-                >
-                  <UiIcon as={X} className="text-muted-foreground" size={14}  />
-                </Pressable>
+          {/* Attachments are staged locally and uploaded after the task
+              is created because the endpoint needs taskId. */}
+          {pendingAttachments.length > 0 && (
+            <View className="border-t border-border">
+              <View className="flex-row items-center justify-between px-4 py-2">
+                <Text className="text-muted-foreground text-sm">Attachments</Text>
               </View>
-            ))}
-          </View>
+              {pendingAttachments.map((a, i) => (
+                <View
+                  key={`${a.uri}:${i}`}
+                  className="flex-row items-center px-4 py-2 border-t border-border/60"
+                >
+                  <UiIcon
+                    as={FileText}
+                    className="text-muted-foreground"
+                    size={14}
+                  />
+                  <Text
+                    className="text-foreground text-sm flex-1 ml-3"
+                    numberOfLines={1}
+                  >
+                    {a.name}
+                  </Text>
+                  <Pressable
+                    onPress={() =>
+                      setPendingAttachments((prev) =>
+                        prev.filter((_, idx) => idx !== i),
+                      )
+                    }
+                    hitSlop={8}
+                  >
+                    <UiIcon
+                      as={X}
+                      className="text-muted-foreground"
+                      size={14}
+                    />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
 
           {/* Notes — separate field so multi-line content doesn't
               run through the parser. */}

@@ -7,13 +7,14 @@ import {
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
-import {
-  resolveProjectPath,
-  withTrailingSlash,
-} from "../agent/workspace-paths";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { sanitizeUploadFilename } from "../lib/filename";
+import {
+  attachmentTargetMatches,
+  buildTaskAttachmentUploadTarget,
+  type TaskAttachmentUploadTarget,
+} from "../lib/task-attachment-upload-target";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as clarifyService from "../services/clarify";
@@ -129,28 +130,15 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
 );
 
 // Manual upload — user picks files in the task detail dialog, server
-// writes them to the task's project workspace and appends a
-// "manual_upload" attachment row per file. Multipart body with the
-// field name `files` (one or many).
-//
-// Requires the task to be bound to a project — uploads live in a
-// project's shared workspace, and a project-less task has nowhere
-// durable to put them. The web UI hides the upload button in that
-// case; this is the server-side guard.
+// writes them to the task's project workspace when bound, otherwise
+// to the user's workspace under /uploads/tasks/<taskId>/, then
+// appends a "manual_upload" attachment row per file. Multipart body
+// with the field name `files` (one or many).
 tasksRouter.post("/:taskId/attachments", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Not found" }, 404);
-    if (!task.projectId) {
-      return c.json(
-        {
-          error:
-            "Cannot upload to a task without a project. Assign a project first.",
-        },
-        400,
-      );
-    }
 
     // Hono's parseBody returns either a single value or an array per
     // field. `all: true` widens both cases to arrays so we don't have
@@ -163,12 +151,11 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       return c.json({ error: "No files in upload (expected field `files`)." }, 400);
     }
 
-    const projectId = task.projectId;
-    const projectWs = await projectWorkspaceService.getDefaultWorkspace(
-      db,
-      projectId,
-    );
-    if (!projectWs) {
+    const projectId = task.projectId ?? null;
+    const projectWs = projectId
+      ? await projectWorkspaceService.getDefaultWorkspace(db, projectId)
+      : null;
+    if (projectId && !projectWs) {
       return c.json(
         {
           error:
@@ -177,7 +164,6 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         400,
       );
     }
-    const projectPrefix = withTrailingSlash(projectWs.path);
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
     const now = new Date().toISOString();
@@ -185,50 +171,52 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       ? [...(task.attachments as Array<Record<string, unknown>>)]
       : [];
 
-    // `<project-dir>/uploads/` is shared across tasks in the same
-    // project. Re-uploading the same filename from the same task
-    // overwrites in place (kept the previous attachment id +
-    // createdAt). Re-uploading from a different task picks a fresh
-    // `<base>-N.<ext>` suffix so we never clobber another task's
-    // file.
-    async function pickUploadPath(safeName: string): Promise<string> {
-      const baseRel = `/uploads/${safeName}`;
-      const sameTask = existing.findIndex(
-        (a) => a.projectId === projectId && a.path === baseRel,
+    function targetFor(safeName: string): TaskAttachmentUploadTarget {
+      return buildTaskAttachmentUploadTarget({
+        taskId,
+        safeName,
+        projectId,
+        projectWorkspacePath: projectWs?.path ?? null,
+      });
+    }
+
+    // Project tasks share `<project-dir>/uploads/`; projectless tasks
+    // use `/uploads/tasks/<taskId>/` in the user's workspace. A same-
+    // task re-upload overwrites in place (kept attachment id +
+    // createdAt). A collision with another task picks a fresh suffix.
+    async function pickUploadTarget(
+      safeName: string,
+    ): Promise<TaskAttachmentUploadTarget> {
+      const base = targetFor(safeName);
+      const sameTask = existing.findIndex((a) =>
+        attachmentTargetMatches(a, base),
       );
-      if (sameTask >= 0) return baseRel;
-      const absBase = resolveProjectPath(projectPrefix, baseRel);
-      if (!(await stub.exists(absBase))) return baseRel;
+      if (sameTask >= 0) return base;
+      if (!(await stub.exists(base.storagePath))) return base;
 
       const dotIdx = safeName.lastIndexOf(".");
       const stem = dotIdx > 0 ? safeName.slice(0, dotIdx) : safeName;
       const ext = dotIdx > 0 ? safeName.slice(dotIdx) : "";
       for (let n = 1; n < 1000; n++) {
-        const candidate = `/uploads/${stem}-${n}${ext}`;
-        if (
-          !(await stub.exists(resolveProjectPath(projectPrefix, candidate)))
-        )
-          return candidate;
+        const candidate = targetFor(`${stem}-${n}${ext}`);
+        if (!(await stub.exists(candidate.storagePath))) return candidate;
       }
-      // Astronomically unlikely; randomize so we never throw from
-      // here. A user with 999 collisions on the same filename has
-      // bigger problems.
-      return `/uploads/${stem}-${crypto.randomUUID().slice(0, 6)}${ext}`;
+      return targetFor(`${stem}-${crypto.randomUUID().slice(0, 6)}${ext}`);
     }
 
     for (const file of files) {
       const safeName = sanitizeUploadFilename(file.name);
-      const path = await pickUploadPath(safeName);
+      const target = await pickUploadTarget(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       const bytes = new Uint8Array(await file.arrayBuffer());
       await stub.writeFileBytes(
-        resolveProjectPath(projectPrefix, path),
+        target.storagePath,
         bytes,
         file.type || undefined,
       );
 
       const dupIdx = existing.findIndex(
-        (a) => a.projectId === projectId && a.path === path,
+        (a) => attachmentTargetMatches(a, target),
       );
       const next = {
         id: (dupIdx >= 0 && typeof existing[dupIdx].id === "string"
@@ -236,11 +224,11 @@ tasksRouter.post("/:taskId/attachments", (c) =>
           : crypto.randomUUID()),
         kind: "file" as const,
         title: displayTitle,
-        uri: `/projects/${projectId}?file=${encodeURIComponent(path)}`,
+        uri: target.uri,
         mimeType: file.type || undefined,
         size: file.size,
-        projectId,
-        path,
+        projectId: target.projectId,
+        path: target.path,
         source: "manual_upload" as const,
         // Provenance — no agent involved.
         agentId: undefined,

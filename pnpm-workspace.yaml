@@ -1,3 +1,12 @@
 packages:
   - "apps/*"
   - "packages/*"
+allowBuilds:
+  core-js: true
+  core-js-pure: true
+  electron: true
+  esbuild: true
+  msw: true
+  protobufjs: true
+  sharp: true
+  workerd: true

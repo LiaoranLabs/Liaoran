@@ -5,7 +5,13 @@
  * can inject their own impl (e.g. expo-crypto's `randomUUID`) by
  * calling `setRandomUUIDImpl(fn)` once at app boot.
  */
-let impl: () => string = () => globalThis.crypto.randomUUID();
+type GlobalCrypto = typeof globalThis & {
+  crypto: {
+    randomUUID: () => string;
+  };
+};
+
+let impl: () => string = () => (globalThis as GlobalCrypto).crypto.randomUUID();
 
 export function randomUUID(): string {
   return impl();

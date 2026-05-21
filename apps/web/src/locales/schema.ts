@@ -617,7 +617,6 @@ export const messageKeys = [
   "task.detail.attachments.upload",
   "task.detail.attachments.uploading",
   "task.detail.attachments.dropHere",
-  "task.detail.attachments.needsProject",
   "task.detail.attachments.uploadError",
   "task.list.agentRunning",
   "task.detail.agentRuns.empty",

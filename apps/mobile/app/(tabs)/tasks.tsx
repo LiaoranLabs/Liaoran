@@ -51,8 +51,8 @@ export default function Tasks() {
       setRefreshing(false);
     }
   }, []);
-
-  const pullProps = usePullToFilter(FILTER_KEY, { onRefresh });
+  const { listProps: pullListProps, onRefresh: onPullRefresh } =
+    usePullToFilter(FILTER_KEY, { onRefresh });
 
   // Tasks tab shows every task (page filters narrow it down). The
   // original inline query had no filters — preserve that by setting
@@ -125,10 +125,9 @@ export default function Tasks() {
       );
 
       // Empty state must live INSIDE the list (as ListEmptyComponent
-      // with flex-grow) — returning a plain View kills the
-      // pull-to-filter gesture on empty pages. flex-grow + py-2 makes
-      // the empty list fill the screen so the user has somewhere to
-      // pull from.
+      // with flex-grow) so RefreshControl can still trigger on empty
+      // pages. flex-grow + py-2 makes the empty list fill the screen
+      // so the user has somewhere to pull from.
       const emptyComponent = (
         <View className="px-4 pt-6">
           <EmptyState
@@ -171,11 +170,11 @@ export default function Tasks() {
             sections={sections}
             keyExtractor={(item) => item.id}
             stickySectionHeadersEnabled
-            {...pullProps}
+            {...pullListProps}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
-                onRefresh={() => void onRefresh()}
+                onRefresh={onPullRefresh}
               />
             }
             ListEmptyComponent={emptyComponent}
@@ -208,11 +207,11 @@ export default function Tasks() {
           className="flex-1"
           data={tasks}
           keyExtractor={(item) => item.id}
-          {...pullProps}
+          {...pullListProps}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => void onRefresh()}
+              onRefresh={onPullRefresh}
             />
           }
           ListEmptyComponent={emptyComponent}
@@ -230,9 +229,9 @@ export default function Tasks() {
       projects,
       filterForPage,
       filtered,
-      pullProps,
+      pullListProps,
       refreshing,
-      onRefresh,
+      onPullRefresh,
       renderRow,
     ],
   );

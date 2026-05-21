@@ -7,7 +7,8 @@
     "start": "expo start",
     "ios": "expo run:ios",
     "android": "expo run:android",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --test 'src/**/*.test.cjs'"
   },
   "dependencies": {
     "@babel/runtime": "^7.29.0",
@@ -25,6 +26,7 @@
     "@ai-sdk/react": "^3",
     "@cloudflare/ai-chat": "^0.7.0",
     "agents": "^0.12.4",
+    "ai": "^6.0.184",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "expo-document-picker": "~14.0.8",
@@ -38,6 +40,7 @@
     "expo-web-browser": "~15.0.11",
     "lucide-react-native": "^1.16.0",
     "nativewind": "^4.2.4",
+    "partysocket": "1.1.19",
     "react": "19.1.0",
     "react-native": "0.81.5",
     "react-native-css-interop": "^0.2.4",

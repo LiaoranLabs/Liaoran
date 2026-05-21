@@ -71,8 +71,8 @@ export function TaskCreateDialog() {
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [labelNames, setLabelNames] = useState<string[]>([]);
   const [contexts, setContexts] = useState<string[]>([]);
-  // Files staged via the picker; the upload endpoint requires a
-  // taskId, so we hold them until after `create.mutateAsync` returns.
+  // Files staged via the picker; the upload endpoint requires a taskId,
+  // so we hold them until after `create.mutateAsync` returns.
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -214,11 +214,10 @@ export function TaskCreateDialog() {
           ),
         );
       }
-      // Flush staged attachments. Upload requires both a taskId and a
-      // project binding — without a project the server rejects the
-      // upload, so we silently skip and let the user re-attach from
-      // task detail later. Don't block the close on upload success.
-      if (attachments.length > 0 && task?.id && projectId) {
+      // Flush staged attachments after task creation. Projectless
+      // tasks upload into the user workspace; project-bound tasks
+      // upload into the project workspace.
+      if (attachments.length > 0 && task?.id) {
         try {
           await uploadAttachments.mutateAsync({
             taskId: task.id,
@@ -301,35 +300,27 @@ export function TaskCreateDialog() {
               <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t("task.detail.attachments.title")}
               </span>
-              {projectId ? (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      handleFilesChosen(e.target.files);
-                      // Reset so re-picking the same file fires onChange.
-                      e.target.value = "";
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={submitting}
-                  >
-                    <Paperclip className="h-3 w-3" />
-                    {t("task.detail.attachments.upload")}
-                  </Button>
-                </>
-              ) : (
-                <span className="text-xs text-muted-foreground">
-                  {t("task.detail.attachments.needsProject")}
-                </span>
-              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  handleFilesChosen(e.target.files);
+                  // Reset so re-picking the same file fires onChange.
+                  e.target.value = "";
+                }}
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={submitting}
+              >
+                <Paperclip className="h-3 w-3" />
+                {t("task.detail.attachments.upload")}
+              </Button>
             </div>
             {attachments.length > 0 && (
               <ul className="flex flex-col gap-1">

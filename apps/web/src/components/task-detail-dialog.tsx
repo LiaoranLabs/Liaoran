@@ -972,10 +972,6 @@ function TaskAttachmentsSection({
   const [isDragOver, setIsDragOver] = useState(false);
   const upload = useUploadTaskAttachments();
   const items = readAttachments(task.attachments) as AttachmentRow[];
-  const hasProject = !!task.projectId;
-  // Nothing to render at all: no existing files, and no project to
-  // upload into. Don't expose an upload UI that can't go anywhere.
-  if (items.length === 0 && !hasProject) return null;
 
   function startUpload(files: FileList | File[]) {
     const arr = Array.from(files);
@@ -1004,29 +1000,26 @@ function TaskAttachmentsSection({
     return 0;
   });
 
-  // Drag handlers wired only when a project is bound. preventDefault
-  // on dragOver is what enables a drop. dragLeave needs the
-  // relatedTarget check or it flickers off whenever the pointer
+  // preventDefault on dragOver is what enables a drop. dragLeave needs
+  // the relatedTarget check or it flickers off whenever the pointer
   // crosses a child element (lucide icons, spans).
-  const dragProps = hasProject
-    ? {
-        onDragOver: (e: React.DragEvent<HTMLElement>) => {
-          if (!Array.from(e.dataTransfer.types).includes("Files")) return;
-          e.preventDefault();
-          if (!isDragOver) setIsDragOver(true);
-        },
-        onDragLeave: (e: React.DragEvent<HTMLElement>) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setIsDragOver(false);
-          }
-        },
-        onDrop: (e: React.DragEvent<HTMLElement>) => {
-          e.preventDefault();
-          setIsDragOver(false);
-          if (e.dataTransfer.files.length > 0) startUpload(e.dataTransfer.files);
-        },
+  const dragProps = {
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+      e.preventDefault();
+      if (!isDragOver) setIsDragOver(true);
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+        setIsDragOver(false);
       }
-    : {};
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      setIsDragOver(false);
+      if (e.dataTransfer.files.length > 0) startUpload(e.dataTransfer.files);
+    },
+  };
 
   return (
     <section
@@ -1038,43 +1031,35 @@ function TaskAttachmentsSection({
       }`}
     >
       <SectionHeader title={t("task.detail.attachments.title")}>
-        {hasProject ? (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                if (e.target.files) startUpload(e.target.files);
-                // Reset so picking the same file twice still fires.
-                e.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              disabled={upload.isPending}
-              onClick={() => fileInputRef.current?.click()}
-              title={t("task.detail.attachments.upload")}
-              className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground transition hover:bg-accent/40 disabled:opacity-50"
-            >
-              {upload.isPending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <Upload className="h-3 w-3" />
-              )}
-              <span>
-                {upload.isPending
-                  ? t("task.detail.attachments.uploading")
-                  : t("task.detail.attachments.upload")}
-              </span>
-            </button>
-          </>
-        ) : (
-          <span className="text-[11px] text-muted-foreground">
-            {t("task.detail.attachments.needsProject")}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) startUpload(e.target.files);
+            // Reset so picking the same file twice still fires.
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={upload.isPending}
+          onClick={() => fileInputRef.current?.click()}
+          title={t("task.detail.attachments.upload")}
+          className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground transition hover:bg-accent/40 disabled:opacity-50"
+        >
+          {upload.isPending ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Upload className="h-3 w-3" />
+          )}
+          <span>
+            {upload.isPending
+              ? t("task.detail.attachments.uploading")
+              : t("task.detail.attachments.upload")}
           </span>
-        )}
+        </button>
       </SectionHeader>
 
       {isDragOver && (

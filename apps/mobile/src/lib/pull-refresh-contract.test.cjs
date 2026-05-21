@@ -1,0 +1,40 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const test = require("node:test");
+
+const mobileRoot = resolve(__dirname, "../..");
+
+const taskTabRoutes = [
+  "app/(tabs)/tasks.tsx",
+  "app/(tabs)/today.tsx",
+  "app/(tabs)/calendar.tsx",
+];
+
+test("task tab pull gestures refresh tasks and then open filters", () => {
+  const helper = readFileSync(
+    resolve(mobileRoot, "src/lib/use-pull-to-filter.ts"),
+    "utf8",
+  );
+  const refreshIdx = helper.indexOf("await opts?.onRefresh?.()");
+  const filterIdx = helper.indexOf("router.push");
+
+  assert.ok(refreshIdx >= 0, "pull helper must await the supplied refresh");
+  assert.ok(filterIdx > refreshIdx, "filter sheet must open after refresh");
+
+  for (const route of taskTabRoutes) {
+    const source = readFileSync(resolve(mobileRoot, route), "utf8");
+
+    assert.match(source, /<RefreshControl\b/, `${route} must expose refresh`);
+    assert.match(
+      source,
+      /usePullToFilter/,
+      `${route} must route pull-down gestures through refresh+filter`,
+    );
+    assert.match(
+      source,
+      /onRefresh=\{onPullRefresh\}/,
+      `${route} RefreshControl must use the combined refresh+filter handler`,
+    );
+  }
+});
