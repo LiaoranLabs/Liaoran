@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -23,8 +24,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { projectsCollection } from "../src/collections/projects";
-import { tasksCollection } from "../src/collections/tasks";
 import { Chip } from "../src/components/chip";
 import {
   DEFAULT_TASK_FILTERS,
@@ -103,12 +102,12 @@ export default function FilterRoute() {
     setMode("main");
   }, [tabKey]);
 
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
-  const { data: allTasks } = useLiveQuery((q) =>
-    q.from({ task: tasksCollection }),
-  );
+  // Filter screen counts statuses across every row (status filter
+  // includes "archived") and project picker should list archived
+  // projects too — match the original inline query, which read both
+  // collections raw.
+  const { data: projects } = useProjects(true);
+  const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
 
   // Per-status counts across the whole task collection. Filter route
   // counts globally (no tab-scoping) — gives a "where the volume is"

@@ -1,6 +1,6 @@
 import type { LabelKind } from "@liaoran/shared";
+import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
-import { useLiveQuery } from "@tanstack/react-db";
 import { Check, Plus, Square, Trash2, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -40,13 +40,11 @@ export function LabelPickerSheet({
 }: LabelPickerSheetProps) {
 
   const c = useThemeColors();
-  const { data: allLabels } = useLiveQuery((q) =>
-    q.from({ label: labelsCollection }),
-  );
-  const labels = useMemo(
-    () => (allLabels ?? []).filter((l) => (l.kind ?? "label") === kind),
-    [allLabels, kind],
-  );
+  // useLabels(undefined, kind) → all labels of this kind across every
+  // project (no projectId restriction). Matches the inline query's
+  // "give me everything, then filter by kind" pattern.
+  const { data: labelsData } = useLabels(undefined, kind);
+  const labels = useMemo(() => labelsData ?? [], [labelsData]);
   const title = kind === "context" ? "Contexts" : "Labels";
   const newPlaceholder = kind === "context" ? "@context" : "New label";
 

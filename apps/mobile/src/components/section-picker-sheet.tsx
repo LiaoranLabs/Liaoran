@@ -1,9 +1,7 @@
 import type { Section } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { Check, Layers, X } from "lucide-react-native";
-import { useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { sectionsCollection } from "../collections/sections";
 import { BottomSheet } from "./bottom-sheet";
 import { useThemeColors } from "../styles/themes/use-theme-colors";
 
@@ -24,16 +22,10 @@ export function SectionPickerSheet({
 }: SectionPickerSheetProps) {
 
   const c = useThemeColors();
-  const { data: allSections } = useLiveQuery((q) =>
-    q.from({ section: sectionsCollection }),
-  );
-  const sections = useMemo(
-    () =>
-      (allSections ?? []).filter(
-        (s) => s.projectId === projectId && s.archivedAt == null,
-      ),
-    [allSections, projectId],
-  );
+  // useSections handles both filters (projectId match + archivedAt
+  // is null) server-side via TanStack DB — drops the JS post-filter.
+  const { data: sectionsData } = useSections(projectId);
+  const sections = sectionsData ?? [];
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>

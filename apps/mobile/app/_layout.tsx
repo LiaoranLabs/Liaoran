@@ -5,6 +5,7 @@ import "../src/lib/web-event-polyfills";
 import "../src/lib/agent-resolvers";
 
 import "../global.css";
+import { CollectionProvider } from "@liaoran/shared";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -13,6 +14,14 @@ import { vars } from "nativewind";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import {
+  commentsCollection,
+  loadCommentsForTask,
+} from "../src/collections/comments";
+import { labelsCollection } from "../src/collections/labels";
+import { projectsCollection } from "../src/collections/projects";
+import { sectionsCollection } from "../src/collections/sections";
+import { tasksCollection } from "../src/collections/tasks";
 import { queryClient } from "../src/query-client";
 import { useWsConnection } from "../src/lib/use-ws";
 import { useTheme } from "../src/styles/themes/use-theme-colors";
@@ -41,49 +50,60 @@ export default function RootLayout() {
         <StatusBar style={theme.statusBarStyle} />
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>
-            <RealtimeBridge />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                // Native screen container backgrounds — exposed by iOS
-                // over-scroll bounce and sheet/modal slide-in transitions.
-                contentStyle: { backgroundColor: bg },
+            <CollectionProvider
+              value={{
+                tasks: tasksCollection,
+                projects: projectsCollection,
+                sections: sectionsCollection,
+                labels: labelsCollection,
+                comments: commentsCollection,
+                loaders: { loadCommentsForTask },
               }}
             >
-              <Stack.Screen
-                name="tasks/[id]"
-                options={{
-                  presentation: "modal",
-                  animation: "slide_from_bottom",
-                }}
-              />
-              {/* Native bottom sheets — iOS UISheetPresentationController
-                  (drag between detents, drag-to-dismiss) and Android
-                  BottomSheetDialogFragment. Sheet props are iOS-only;
-                  Android falls back to a standard bottom sheet. */}
-              <Stack.Screen
-                name="capture"
-                options={{
-                  presentation: "formSheet",
-                  sheetAllowedDetents: [0.55, 1.0],
-                  sheetGrabberVisible: true,
-                  sheetCornerRadius: 24,
-                  sheetExpandsWhenScrolledToEdge: true,
+              <RealtimeBridge />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  // Native screen container backgrounds — exposed by iOS
+                  // over-scroll bounce and sheet/modal slide-in transitions.
                   contentStyle: { backgroundColor: bg },
                 }}
-              />
-              <Stack.Screen
-                name="filter"
-                options={{
-                  presentation: "formSheet",
-                  sheetAllowedDetents: [0.6, 1.0],
-                  sheetGrabberVisible: true,
-                  sheetCornerRadius: 24,
-                  sheetExpandsWhenScrolledToEdge: true,
-                  contentStyle: { backgroundColor: bg },
-                }}
-              />
-            </Stack>
+              >
+                <Stack.Screen
+                  name="tasks/[id]"
+                  options={{
+                    presentation: "modal",
+                    animation: "slide_from_bottom",
+                  }}
+                />
+                {/* Native bottom sheets — iOS UISheetPresentationController
+                    (drag between detents, drag-to-dismiss) and Android
+                    BottomSheetDialogFragment. Sheet props are iOS-only;
+                    Android falls back to a standard bottom sheet. */}
+                <Stack.Screen
+                  name="capture"
+                  options={{
+                    presentation: "formSheet",
+                    sheetAllowedDetents: [0.55, 1.0],
+                    sheetGrabberVisible: true,
+                    sheetCornerRadius: 24,
+                    sheetExpandsWhenScrolledToEdge: true,
+                    contentStyle: { backgroundColor: bg },
+                  }}
+                />
+                <Stack.Screen
+                  name="filter"
+                  options={{
+                    presentation: "formSheet",
+                    sheetAllowedDetents: [0.6, 1.0],
+                    sheetGrabberVisible: true,
+                    sheetCornerRadius: 24,
+                    sheetExpandsWhenScrolledToEdge: true,
+                    contentStyle: { backgroundColor: bg },
+                  }}
+                />
+              </Stack>
+            </CollectionProvider>
           </QueryClientProvider>
         </SafeAreaProvider>
       </View>

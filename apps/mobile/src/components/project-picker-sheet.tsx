@@ -1,8 +1,7 @@
 import type { Project } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { Check, Folder, Inbox, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { projectsCollection } from "../collections/projects";
 import { BottomSheet } from "./bottom-sheet";
 import { useThemeColors } from "../styles/themes/use-theme-colors";
 
@@ -21,9 +20,9 @@ export function ProjectPickerSheet({
 }: ProjectPickerSheetProps) {
 
   const c = useThemeColors();
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Picker excludes archived projects — assigning a task to one is
+  // unusual enough that the default exclude is fine.
+  const { data: projects } = useProjects();
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>

@@ -2,7 +2,13 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
-    "types": ["nativewind/types"]
+    "types": ["nativewind/types"],
+    // Required so `tsc --noEmit` accepts the `.ts` extension on shared
+    // package re-imports (e.g. `import … from "./use-collections-context.ts"`
+    // inside @liaoran/shared/src/hooks/use-labels.ts — see the comment
+    // there for why the extension is mandatory for its node test).
+    // Metro doesn't care about this flag; it's a typecheck-only switch.
+    "allowImportingTsExtensions": true
   },
   "include": [
     "**/*.ts",

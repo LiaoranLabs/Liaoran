@@ -1,10 +1,10 @@
 import type { Label, Task, TaskPriority } from "@liaoran/shared";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
   type ParsedToken,
   parseTaskInput,
 } from "@liaoran/shared/task-input/parse-task-input";
-import { useLiveQuery } from "@tanstack/react-db";
 import {
   attachLabelToTask,
   ensureLabel as ensureLabelRow,
@@ -37,7 +37,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { projectsCollection } from "../src/collections/projects";
 import { tasksCollection } from "../src/collections/tasks";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
@@ -230,9 +229,11 @@ export default function CaptureRoute() {
     return () => clearTimeout(t);
   }, []);
 
-  const { data: allProjects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Capture uses projects for the parser's name→id resolver and the
+  // chip-resolution UI; archived projects matter because users may
+  // still reference them by name. Match the inline query's "all rows"
+  // semantics.
+  const { data: allProjects } = useProjects(true);
   const projectByName = useMemo(() => {
     const map = new Map<string, string>();
     for (const p of allProjects ?? []) {

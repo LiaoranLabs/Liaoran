@@ -1,7 +1,6 @@
 import type { Task, TaskPriority } from "@liaoran/shared";
+import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
-import { eq } from "@tanstack/db";
-import { useLiveQuery } from "@tanstack/react-db";
 import { router, useLocalSearchParams } from "expo-router";
 import { Trash2, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -63,10 +62,7 @@ export default function TaskDetail() {
   const c = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const { data: matches } = useLiveQuery((q) =>
-    q.from({ task: tasksCollection }).where(({ task }) => eq(task.id, id as string)),
-  );
-  const task = matches?.[0];
+  const { data: task } = useTask(id as string);
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);

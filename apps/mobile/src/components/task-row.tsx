@@ -9,8 +9,8 @@ import {
   getDueDateTier,
   resolveChipHex,
 } from "@liaoran/shared";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
-import { useLiveQuery } from "@tanstack/react-db";
 import { router } from "expo-router";
 import {
   Archive,
@@ -34,7 +34,6 @@ import {
 import { useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
-import { projectsCollection } from "../collections/projects";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { STATUS_COLORS, type ThemeColors } from "../styles/themes/colors";
 import { useThemeColors, useTheme } from "../styles/themes/use-theme-colors";
@@ -191,9 +190,10 @@ export function TaskRow({
     task.status === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
     task.status === "done" ? UncompleteAction : CompleteAction;
-  const { data: projects } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  // Rows can render tasks bound to archived projects (e.g. surfaced
+  // by Today/Tasks "all" filters), so include archived projects in
+  // the lookup map.
+  const { data: projects } = useProjects(true);
   // Both queries are React-Query cached + WS-invalidated; the cost of
   // calling them per row is one Map lookup. See the bulk-fetch note on
   // useActiveAgentTaskIds.

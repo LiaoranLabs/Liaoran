@@ -1,109 +1,45 @@
-import type { CommentWithAuthor, Task, WsServerMessage } from "@liaoran/shared";
-import { TaskSchema } from "@liaoran/shared";
+import {
+  applyRealtimeUpdate,
+  type WsServerMessage,
+} from "@liaoran/shared";
 import { useCallback, useEffect, useRef } from "react";
 import { tokens } from "../auth/tokens";
 import { commentsCollection } from "../collections/comments";
+import { labelsCollection } from "../collections/labels";
 import { projectsCollection } from "../collections/projects";
+import { sectionsCollection } from "../collections/sections";
 import { tasksCollection } from "../collections/tasks";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
-
-// Server payloads ride over JSON, so Date fields arrive as ISO
-// strings. The collection's queryFn parses through TaskSchema for
-// initial loads — do the same here so WS-driven updates have the
-// matching Date instances (consumers call `.getTime()` etc.).
-function coerceTask(raw: unknown): Task {
-  return TaskSchema.parse(raw);
-}
 
 // Module-singleton socket so concurrent useWsConnection calls — e.g.,
 // remounting the root layout via Fast Refresh — don't open duplicates.
 let ws: WebSocket | null = null;
 
 function handleMessage(msg: WsServerMessage) {
-  // Mirrors apps/web/src/hooks/use-ws.ts's applyRealtimeCacheUpdate
-  // for the events that matter to mobile (no agent terminal, no
-  // notifications surface yet, so those are ignored).
-  if (msg.type === "task.updated") {
-    try {
-      tasksCollection.utils.writeUpdate(coerceTask(msg.task));
-    } catch {
-      /* not in collection yet — collection refetch will pick it up */
-    }
-    return;
-  }
-  if (msg.type === "task.created") {
-    try {
-      tasksCollection.utils.writeUpsert(coerceTask(msg.task));
-    } catch {
-      /* parse failure — skip rather than poison the cache */
-    }
-    return;
-  }
-  if (msg.type === "task.deleted") {
-    try {
-      tasksCollection.utils.writeDelete(msg.taskId);
-    } catch {
-      /* not in collection — fine */
-    }
-    return;
-  }
-  if (msg.type === "task.moved") {
-    const existing = tasksCollection.get(msg.taskId);
-    if (existing) {
-      tasksCollection.utils.writeUpdate({
-        ...existing,
-        projectId: msg.projectId,
-        sectionId: msg.sectionId,
-        orderNum: msg.orderNum,
-      });
-    }
-    return;
-  }
-  if (msg.type === "project.updated") {
-    void projectsCollection.utils.refetch();
-    return;
-  }
-  if (msg.type === "comment.created") {
-    const comment = {
-      ...msg.comment,
-      author: "author" in msg.comment ? msg.comment.author : null,
-    } as CommentWithAuthor;
-    commentsCollection.utils.writeUpsert(comment);
-    return;
-  }
-  if (msg.type === "comment.deleted") {
-    try {
-      commentsCollection.utils.writeDelete(msg.commentId);
-    } catch {
-      /* not in collection — fine */
-    }
-    return;
-  }
-  // Mirror web's prefix dispatcher: any agent.* event (queued, started,
-  // completed, failed) invalidates the agent-tasks query family so the
-  // "Running" pill on task rows + the activity card in detail refresh
-  // without a manual reload.
+  // Shared cross-platform write-through for the collection-mirrored
+  // events (task.*, project.updated, comment.*, workspace.files-changed).
+  // Mirrors apps/web/src/hooks/use-ws.ts.
+  applyRealtimeUpdate(msg, {
+    queryClient,
+    collections: {
+      tasks: tasksCollection,
+      projects: projectsCollection,
+      sections: sectionsCollection,
+      labels: labelsCollection,
+      comments: commentsCollection,
+    },
+  });
+
+  // Mobile-only: any agent.* event (queued, started, completed, failed)
+  // invalidates the agent-tasks query family so the "Running" pill on
+  // task rows + the activity card in detail refresh without a manual
+  // reload. Web folds this into its TYPE_PREFIX_TO_QUERY_KEYS table;
+  // mobile doesn't share that surface yet, so the prefix dispatch
+  // lives inline here.
   if (msg.type.startsWith("agent.")) {
     queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
     queryClient.invalidateQueries({ queryKey: ["agent-task"] });
-    return;
-  }
-  // UserWorkspace.onChange broadcasts one workspace.files-changed
-  // per write. Mobile has two consumers:
-  //   • Workspace tab — keyed ["workspace-files", dir] / ["workspace-file", path].
-  //   • Project file browser — keyed ["project-files", projectId, dir].
-  // Both broad-invalidate; only one screen is mounted at a time so
-  // fan-out stays bounded.
-  if (msg.type === "workspace.files-changed") {
-    const path = (msg as { path?: string }).path;
-    if (typeof path !== "string") return;
-    queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
-    queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
-    if (path.startsWith("/projects/")) {
-      queryClient.invalidateQueries({ queryKey: ["project-files"] });
-      queryClient.invalidateQueries({ queryKey: ["project-file"] });
-    }
   }
 }
 
