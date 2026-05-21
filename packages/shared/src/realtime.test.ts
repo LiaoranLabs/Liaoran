@@ -8,13 +8,12 @@ import type { Collection } from "@tanstack/react-db";
 import { applyRealtimeUpdate } from "./realtime.ts";
 import type { Collections } from "./hooks/use-collections-context.ts";
 import type {
-  Comment,
   CommentWithAuthor,
   Label,
-  Project,
   Section,
   Task,
 } from "./schemas/index.ts";
+import type { ProjectWithRole } from "./collections/projects.ts";
 
 // Pure-logic tests for applyRealtimeUpdate. No React, no jsdom — these
 // exercise the write-through cache utilities directly. The full
@@ -69,14 +68,17 @@ function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
 
   const byId = <T extends { id: string }>(row: T) => row.id;
   const tasks = emptyCollection<Task>("tasks-collection", byId);
-  const projects = emptyCollection<Project>("projects-collection", byId);
+  const projects = emptyCollection<ProjectWithRole>(
+    "projects-collection",
+    byId,
+  );
   const sections = emptyCollection<Section>("sections-collection", byId);
   // Labels are keyed by name (their actual DB primary key in this app).
   const labels = emptyCollection<Label>(
     "labels-collection",
     (row) => row.name,
   );
-  const comments = emptyCollection<Comment | CommentWithAuthor>(
+  const comments = emptyCollection<CommentWithAuthor>(
     "comments-collection",
     byId,
   );

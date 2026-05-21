@@ -1,25 +1,33 @@
 import * as React from "react";
 import type { Collection } from "@tanstack/react-db";
 import type {
-  Comment,
   CommentWithAuthor,
   Label,
-  Project,
   Section,
   Task,
 } from "../schemas/index";
+import type { ProjectWithRole } from "../collections/projects";
 
 /**
  * The set of TanStack DB collections that the shared read hooks
  * consume. Each app constructs these once at boot (with its own
  * QueryClient + api client) and passes them via CollectionProvider.
+ *
+ * Element types reflect what the queryFn actually puts in each
+ * collection — not the raw schema. `projects` is joined with the
+ * user's role; `comments` is always hydrated with author.
+ *
+ * Convention for read hooks built on top: pass the destructured
+ * collection into the `useLiveQuery` deps array. The context value
+ * is stable in production but tests / future multi-workspace flows
+ * may swap it, and the cost of a stable-identity dep is zero.
  */
 export interface Collections {
   tasks: Collection<Task>;
-  projects: Collection<Project>;
+  projects: Collection<ProjectWithRole>;
   sections: Collection<Section>;
   labels: Collection<Label>;
-  comments: Collection<Comment | CommentWithAuthor>;
+  comments: Collection<CommentWithAuthor>;
 }
 
 const CollectionContext = React.createContext<Collections | null>(null);

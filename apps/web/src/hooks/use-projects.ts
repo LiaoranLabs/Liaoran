@@ -1,43 +1,10 @@
 import type { Project } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
-import { eq, not } from "@tanstack/db";
 import { api } from "@/api/client";
 import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
 import { useCollectionMutation } from "@/lib/collection-mutation";
 
-export function useProjects(includeArchived = false) {
-  const live = useLiveQuery(
-    (q) => {
-      const chain = q.from({ projects: projectsCollection });
-      if (includeArchived) return chain;
-      return chain.where(({ projects }) => not(eq(projects.status, "archived")));
-    },
-    [includeArchived],
-  );
-
-  return {
-    data: live.data,
-    isLoading: live.status === "loading" || live.status === "idle",
-    isError: live.status === "error",
-  };
-}
-
-export function useProject(projectId: string | null | undefined) {
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ projects: projectsCollection })
-        .where(({ projects }) => eq(projects.id, projectId ?? "__none__"))
-        .findOne(),
-    [projectId],
-  );
-
-  return {
-    data: projectId ? live.data : undefined,
-    isLoading: !!projectId && (live.status === "loading" || live.status === "idle"),
-    isError: live.status === "error",
-  };
-}
+// Reads come from shared (cross-platform with mobile).
+export { useProjects, useProject } from "@liaoran/shared/hooks/use-projects";
 
 interface CreateProjectData {
   name: string;
