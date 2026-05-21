@@ -33,7 +33,11 @@
       "@vitest/spy": "^4.1.6",
       "@vitest/utils": "^4.1.6",
       "@vitest/mocker": "^4.1.6",
-      "@vitest/pretty-format": "^4.1.6"
+      "@vitest/pretty-format": "^4.1.6",
+      "react": "19.1.0",
+      "react-dom": "19.1.0",
+      "@types/react": "19.1.17",
+      "@types/react-dom": "19.1.5"
     }
   }
 }
