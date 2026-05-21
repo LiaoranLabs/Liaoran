@@ -9,7 +9,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useThemeColors } from "../src/styles/themes/use-theme-colors";
 import {
   useAgents,
   useDeleteAgent,
@@ -17,8 +16,6 @@ import {
 } from "../src/lib/use-agents";
 
 export default function ManageAgents() {
-
-  const c = useThemeColors();
   const { data: agents = [], isLoading } = useAgents();
   const del = useDeleteAgent();
 
@@ -41,7 +38,7 @@ export default function ManageAgents() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={() => router.back()} hitSlop={8}>
-          <ArrowLeft color={c.mutedForeground} size={22} />
+          <ArrowLeft size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Agents</Text>
         <Pressable
@@ -49,18 +46,18 @@ export default function ManageAgents() {
           hitSlop={8}
           className="flex-row items-center"
         >
-          <Plus color={c.primary} size={20} />
+          <Plus size={20} />
         </Pressable>
       </View>
 
       <ScrollView className="flex-1">
         {isLoading ? (
           <View className="px-4 py-6 items-center">
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator />
           </View>
         ) : agents.length === 0 ? (
           <View className="px-4 py-10 items-center">
-            <Bot color={c.mutedForeground} size={40} />
+            <Bot size={40} />
             <Text className="text-foreground text-base font-medium mt-3">
               No agents yet
             </Text>
@@ -81,7 +78,7 @@ export default function ManageAgents() {
                   onPress={() => router.push(`/agents/${agent.id}`)}
                   className="flex-1 flex-row items-center active:opacity-70"
                 >
-                  <Bot color={c.primary} size={18} />
+                  <Bot size={18} />
                   <View className="flex-1 ml-3 min-w-0">
                     <View className="flex-row items-center gap-2">
                       <Text
@@ -105,7 +102,7 @@ export default function ManageAgents() {
                         : "Using server default"}
                     </Text>
                   </View>
-                  <ChevronRight color={c.mutedForeground} size={18} />
+                  <ChevronRight size={18} />
                 </Pressable>
                 <Pressable
                   onPress={() => handleDelete(agent)}
@@ -114,7 +111,6 @@ export default function ManageAgents() {
                   disabled={del.isPending}
                 >
                   <Trash2
-                    color={c.mutedForeground}
                     size={16}
                     style={{ opacity: del.isPending ? 0.5 : 1 }}
                   />

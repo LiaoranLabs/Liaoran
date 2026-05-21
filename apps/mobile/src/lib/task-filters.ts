@@ -51,14 +51,13 @@ export const STATUS_PRESETS: StatusPreset[] = [
 export interface PriorityOption {
   value: TaskPriority;
   label: string;
-  dotColor: string;
 }
 
 export const PRIORITY_OPTIONS: PriorityOption[] = [
-  { value: "low", label: "Low", dotColor: "#8a8f98" },
-  { value: "medium", label: "Medium", dotColor: "#fbbf24" },
-  { value: "high", label: "High", dotColor: "#fb923c" },
-  { value: "urgent", label: "Urgent", dotColor: "#ef4444" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "urgent", label: "Urgent" },
 ];
 
 export function sameStatuses(a: TaskStatus[], b: TaskStatus[]): boolean {

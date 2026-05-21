@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { labelsCollection } from "../collections/labels";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface LabelPickerSheetProps {
   open: boolean;
@@ -38,8 +38,6 @@ export function LabelPickerSheet({
   onClose,
   kind = "label",
 }: LabelPickerSheetProps) {
-
-  const c = useThemeColors();
   // useLabels(undefined, kind) → all labels of this kind across every
   // project (no projectId restriction). Matches the inline query's
   // "give me everything, then filter by kind" pattern.
@@ -122,7 +120,7 @@ export function LabelPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">{title}</Text>
         <Pressable
@@ -150,13 +148,12 @@ export function LabelPickerSheet({
             >
               {isSelected ? (
                 <View
-                  className="w-5 h-5 rounded items-center justify-center"
-                  style={{ backgroundColor: c.primary }}
+                  className="w-5 h-5 rounded items-center justify-center bg-primary"
                 >
-                  <Check color="#ffffff" size={14} strokeWidth={3} />
+                  <UiIcon as={Check} className="text-primary-foreground" size={14} strokeWidth={3}  />
                 </View>
               ) : (
-                <Square color={c.mutedForeground} size={20} />
+                <UiIcon as={Square} className="text-muted-foreground" size={20}  />
               )}
               {dotColor ? (
                 <View
@@ -174,7 +171,7 @@ export function LabelPickerSheet({
                 hitSlop={8}
                 className="ml-3 p-1"
               >
-                <Trash2 color={c.mutedForeground} size={16} />
+                <UiIcon as={Trash2} className="text-muted-foreground" size={16}  />
               </Pressable>
             </Pressable>
           );
@@ -190,7 +187,6 @@ export function LabelPickerSheet({
           onChangeText={setNewName}
           onSubmitEditing={handleCreate}
           placeholder={newPlaceholder}
-          placeholderTextColor={c.mutedForeground}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
@@ -210,7 +206,7 @@ export function LabelPickerSheet({
           className="flex-row items-center justify-center bg-primary rounded-md px-3 active:opacity-80"
           style={{ paddingVertical: 8, opacity: newName.trim() ? 1 : 0.4 }}
         >
-          <Plus color="#ffffff" size={16} />
+          <UiIcon as={Plus} className="text-primary-foreground" size={16}  />
           <Text className="text-primary-foreground text-sm font-medium ml-1">
             Add
           </Text>

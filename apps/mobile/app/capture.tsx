@@ -41,9 +41,9 @@ import { tasksCollection } from "../src/collections/tasks";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
-import { useThemeColors } from "../src/styles/themes/use-theme-colors";
-import { useTheme } from "../src/styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../src/styles/themes/colors";
+import { Icon as UiIcon } from "../src/components/ui/icon";
+import { cn } from "../src/lib/utils";
+import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import {
   useUploadTaskAttachments,
   type UploadAsset,
@@ -57,8 +57,8 @@ function lowerKey(names: readonly string[]): string {
 
 interface ChipDisplay {
   icon: LucideIcon;
-  color: string;
-  bg: string;
+  textClassName: string;
+  bgClassName: string;
   label: string;
 }
 
@@ -67,29 +67,29 @@ function priorityChip(display: string): ChipDisplay {
     case "Urgent":
       return {
         icon: ChevronsUp,
-        color: STATUS_COLORS.danger.fg,
-        bg: STATUS_COLORS.danger.bg,
+        textClassName: PRIORITY_CLASSES.urgent.text,
+        bgClassName: PRIORITY_CLASSES.urgent.bg,
         label: "Urgent",
       };
     case "High":
       return {
         icon: ChevronUp,
-        color: STATUS_COLORS.warning.fg,
-        bg: STATUS_COLORS.warning.bg,
+        textClassName: PRIORITY_CLASSES.high.text,
+        bgClassName: PRIORITY_CLASSES.high.bg,
         label: "High",
       };
     case "Medium":
       return {
         icon: Minus,
-        color: STATUS_COLORS.neutral.fg,
-        bg: STATUS_COLORS.neutral.bg,
+        textClassName: PRIORITY_CLASSES.medium.text,
+        bgClassName: PRIORITY_CLASSES.medium.bg,
         label: "Medium",
       };
     default:
       return {
         icon: ChevronDown,
-        color: STATUS_COLORS.neutral.fg,
-        bg: STATUS_COLORS.neutral.bg,
+        textClassName: PRIORITY_CLASSES.low.text,
+        bgClassName: PRIORITY_CLASSES.low.bg,
         label: "Low",
       };
   }
@@ -99,40 +99,40 @@ function chipFor(token: ParsedToken): ChipDisplay {
   if (token.kind === "date") {
     return {
       icon: Calendar,
-      color: STATUS_COLORS.warning.fg,
-      bg: STATUS_COLORS.warning.bg,
+      textClassName: TONE_CLASSES.warning.text,
+      bgClassName: TONE_CLASSES.warning.bg,
       label: token.display,
     };
   }
   if (token.kind === "label") {
     return {
       icon: Tag,
-      color: STATUS_COLORS.accent.fg,
-      bg: STATUS_COLORS.accent.bg,
+      textClassName: TONE_CLASSES.thinking.text,
+      bgClassName: TONE_CLASSES.thinking.bg,
       label: token.display,
     };
   }
   if (token.kind === "context") {
     return {
       icon: AtSign,
-      color: STATUS_COLORS.info.fg,
-      bg: STATUS_COLORS.info.bg,
+      textClassName: TONE_CLASSES.info.text,
+      bgClassName: TONE_CLASSES.info.bg,
       label: token.display,
     };
   }
   if (token.kind === "project") {
     return {
       icon: Folder,
-      color: STATUS_COLORS.warning.fg,
-      bg: STATUS_COLORS.warning.bg,
+      textClassName: TONE_CLASSES.warning.text,
+      bgClassName: TONE_CLASSES.warning.bg,
       label: token.display,
     };
   }
   if (token.kind === "recurrence") {
     return {
       icon: RotateCw,
-      color: STATUS_COLORS.success.fg,
-      bg: STATUS_COLORS.success.bg,
+      textClassName: "text-recurrence-foreground",
+      bgClassName: "bg-recurrence",
       label: token.display,
     };
   }
@@ -149,37 +149,19 @@ function ParsedChip({
    *  on save. */
   isUnresolved: boolean;
 }) {
-  const theme = useTheme();
   const d = chipFor(token);
-  const Icon = d.icon;
-  if (isUnresolved) {
-    return (
-      <View
-        className="flex-row items-center gap-1 rounded-full px-2 py-1"
-        style={{
-          backgroundColor: theme.status.danger.bg,
-          borderWidth: 1,
-          borderColor: theme.status.danger.border,
-        }}
-      >
-        <Icon color={STATUS_COLORS.danger.fg} size={12} />
-        <Text className="text-xs" style={{ color: STATUS_COLORS.danger.fg }}>
-          {d.label}
-        </Text>
-      </View>
-    );
-  }
+  const textClassName = isUnresolved ? TONE_CLASSES.danger.text : d.textClassName;
   return (
     <View
-      className="flex-row items-center gap-1 rounded-full px-2 py-1"
-      style={{
-        backgroundColor: d.bg,
-        borderWidth: 1,
-        borderColor: "transparent",
-      }}
+      className={cn(
+        "flex-row items-center gap-1 rounded-full border px-2 py-1",
+        isUnresolved
+          ? `${TONE_CLASSES.danger.bg} ${TONE_CLASSES.danger.border}`
+          : `${d.bgClassName} border-transparent`,
+      )}
     >
-      <Icon color={d.color} size={12} />
-      <Text className="text-xs" style={{ color: d.color }}>
+      <UiIcon as={d.icon} className={textClassName} size={12} />
+      <Text className={cn("text-xs", textClassName)}>
         {d.label}
       </Text>
     </View>
@@ -193,8 +175,6 @@ function parseDueDate(value: string | string[] | undefined): Date | null {
 }
 
 export default function CaptureRoute() {
-
-  const c = useThemeColors();
   const params = useLocalSearchParams<{ dueDate?: string }>();
   const seedDue = parseDueDate(params.dueDate);
 
@@ -432,7 +412,6 @@ export default function CaptureRoute() {
               onChangeText={setText}
               multiline
               placeholder="What needs doing? Try 'Call mom tomorrow 3pm #personal @phone p1'"
-              placeholderTextColor={c.mutedForeground}
               autoCorrect
               className="text-foreground text-lg"
               style={{ minHeight: 56, textAlignVertical: "top" }}
@@ -509,7 +488,7 @@ export default function CaptureRoute() {
                 key={`${a.uri}:${i}`}
                 className="flex-row items-center px-4 py-2 border-t border-border/60"
               >
-                <FileText color={c.mutedForeground} size={14} />
+                <UiIcon as={FileText} className="text-muted-foreground" size={14}  />
                 <Text
                   className="text-foreground text-sm flex-1 ml-3"
                   numberOfLines={1}
@@ -524,7 +503,7 @@ export default function CaptureRoute() {
                   }
                   hitSlop={8}
                 >
-                  <X color={c.mutedForeground} size={14} />
+                  <UiIcon as={X} className="text-muted-foreground" size={14}  />
                 </Pressable>
               </View>
             ))}
@@ -538,7 +517,6 @@ export default function CaptureRoute() {
               value={description}
               onChangeText={setDescription}
               placeholder="Anything else?"
-              placeholderTextColor={c.mutedForeground}
               className="text-foreground text-base"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}

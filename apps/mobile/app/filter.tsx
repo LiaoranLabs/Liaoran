@@ -31,7 +31,8 @@ import {
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
 import { useFilters } from "../src/stores/filter-store";
-import { useThemeColors } from "../src/styles/themes/use-theme-colors";
+import { PRIORITY_DOT_CLASSES } from "../src/styles/themes/classes";
+import { Icon as UiIcon } from "../src/components/ui/icon";
 
 // Ordered roughly by GTD workflow so users scan left-to-right from
 // "to triage" through "in progress" to "done / archived".
@@ -84,8 +85,6 @@ function projectRowLabel(row: ProjectRow): string {
 }
 
 export default function FilterRoute() {
-
-  const c = useThemeColors();
   const params = useLocalSearchParams<{ tab?: string }>();
   // Default to "tasks" so opening the route directly (e.g. deep link)
   // still finds a valid filter slice.
@@ -149,7 +148,7 @@ export default function FilterRoute() {
             hitSlop={8}
             accessibilityLabel="Back to filters"
           >
-            <ArrowLeft color={c.mutedForeground} size={22} />
+            <UiIcon as={ArrowLeft} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             Project
@@ -176,11 +175,11 @@ export default function FilterRoute() {
                 }}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
-                <Icon color={c.mutedForeground} size={18} />
+                <UiIcon as={Icon} className="text-muted-foreground" size={18}  />
                 <Text className="text-foreground text-base ml-3 flex-1">
                   {projectRowLabel(item)}
                 </Text>
-                {selected && <Check color={c.primary} size={18} />}
+                {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
               </Pressable>
             );
           }}
@@ -204,7 +203,7 @@ export default function FilterRoute() {
             hitSlop={8}
             accessibilityLabel="Close"
           >
-            <X color={c.mutedForeground} size={22} />
+            <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             Filter
@@ -253,7 +252,7 @@ export default function FilterRoute() {
               className="flex-row items-center justify-between bg-secondary rounded-md px-3 py-3"
             >
               <Text className="text-foreground text-base">{projectName}</Text>
-              <ChevronRight color={c.mutedForeground} size={18} />
+              <UiIcon as={ChevronRight} className="text-muted-foreground" size={18}  />
             </Pressable>
           </View>
 
@@ -266,7 +265,7 @@ export default function FilterRoute() {
                 <Chip
                   key={p.value}
                   label={p.label}
-                  dotColor={p.dotColor}
+                  dotClassName={PRIORITY_DOT_CLASSES[p.value]}
                   active={draft.priorities.includes(p.value)}
                   onPress={() =>
                     setDraft((d) => ({
@@ -284,12 +283,11 @@ export default function FilterRoute() {
               Search
             </Text>
             <View className="flex-row items-center bg-secondary rounded-md px-3 py-2.5">
-              <Search color={c.mutedForeground} size={16} />
+              <UiIcon as={Search} className="text-muted-foreground" size={16}  />
               <TextInput
                 value={draft.search}
                 onChangeText={(s) => setDraft((d) => ({ ...d, search: s }))}
                 placeholder="Title or description"
-                placeholderTextColor={c.mutedForeground}
                 className="flex-1 text-foreground ml-2"
                 returnKeyType="done"
                 onSubmitEditing={() => router.back()}
@@ -312,7 +310,7 @@ export default function FilterRoute() {
                   onPress={() => setDraft((d) => ({ ...d, search: "" }))}
                   hitSlop={8}
                 >
-                  <X color={c.mutedForeground} size={16} />
+                  <UiIcon as={X} className="text-muted-foreground" size={16}  />
                 </Pressable>
               )}
             </View>

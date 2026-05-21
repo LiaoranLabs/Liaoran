@@ -2,6 +2,7 @@ export * from "./schemas/index";
 export * from "./ws-types";
 export * from "./constants";
 export * from "./task-review";
+export * from "./theme";
 export * from "./recurrence";
 export * from "./http/index";
 export * from "./util/strip-null-fields";

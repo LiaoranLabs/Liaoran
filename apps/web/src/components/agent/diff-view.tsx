@@ -60,8 +60,8 @@ function ChangeCount({ count, variant }: { count: number; variant: "removed" | "
       className={cn(
         "inline-flex items-center rounded-full border px-2 py-0.5 font-medium",
         variant === "removed"
-          ? "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
-          : "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-300",
+          ? "border-status-blocked-border bg-status-blocked text-status-blocked-foreground"
+          : "border-success-border bg-success text-success-foreground",
       )}
     >
       {variant === "removed" ? `-${count}` : `+${count}`}
@@ -80,9 +80,9 @@ function DiffContent({ text }: { text: string }) {
 function getRowClasses(type: DiffLine["type"]) {
   switch (type) {
     case "removed":
-      return "bg-red-500/10 border-l-2 border-l-red-400/70";
+      return "bg-diff-removed border-l-2 border-l-diff-removed-marker";
     case "added":
-      return "bg-green-500/10 border-l-2 border-l-green-400/70";
+      return "bg-diff-added border-l-2 border-l-diff-added-marker";
     default:
       return "border-l-2 border-l-transparent";
   }
@@ -91,9 +91,9 @@ function getRowClasses(type: DiffLine["type"]) {
 function getGutterClasses(type: DiffLine["type"]) {
   switch (type) {
     case "removed":
-      return "bg-red-500/5 text-red-700 dark:text-red-300";
+      return "bg-danger-subtle text-danger-foreground";
     case "added":
-      return "bg-green-500/5 text-green-700 dark:text-green-300";
+      return "bg-success-subtle text-success-foreground";
     default:
       return "bg-muted/20 text-muted-foreground/60";
   }
@@ -192,7 +192,7 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
             </div>
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 font-medium text-green-700 dark:text-green-300">
+        <span className="inline-flex shrink-0 items-center rounded-full border border-success-border bg-success px-2 py-0.5 font-medium text-success-foreground">
           NEW
         </span>
       </div>
@@ -200,11 +200,11 @@ export function FileContentView({ filePath, content }: FileContentViewProps) {
         <table className="w-full min-w-[420px] border-separate border-spacing-0 font-mono text-xs leading-4">
           <tbody>
             {lines.map((line, idx) => (
-              <tr key={idx} className="align-top border-l-2 border-l-green-400/70 bg-green-500/5">
-                <td className="w-11 select-none border-b border-border/60 bg-green-500/5 px-2 py-0.5 text-right tabular-nums text-green-700 dark:text-green-300">
+              <tr key={idx} className="align-top border-l-2 border-l-diff-added-marker bg-diff-added-subtle">
+                <td className="w-11 select-none border-b border-border/60 bg-diff-added-subtle px-2 py-0.5 text-right tabular-nums text-diff-added-foreground">
                   {idx + 1}
                 </td>
-                <td className="w-8 select-none border-b border-l border-border/60 bg-green-500/5 px-2 py-0.5 text-center text-xs font-semibold text-green-700 dark:text-green-300">
+                <td className="w-8 select-none border-b border-l border-border/60 bg-diff-added-subtle px-2 py-0.5 text-center text-xs font-semibold text-diff-added-foreground">
                   +
                 </td>
                 <td className="border-b border-l border-border/60 px-3 py-1 text-foreground">

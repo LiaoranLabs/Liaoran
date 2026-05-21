@@ -24,8 +24,7 @@ import {
 } from "react-native";
 import type { UploadAsset } from "../lib/use-task-attachments";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../styles/themes/colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   if (asset.fileName) return asset.fileName;
@@ -109,8 +108,6 @@ export function AttachmentPickerButton({
   pending,
   showSpinner,
 }: AttachmentPickerButtonProps) {
-
-  const c = useThemeColors();
   const [open, setOpen] = useState(false);
   // Stash the picker chosen from the sheet so we can run it AFTER the
   // sheet's Modal has fully dismissed. iOS won't present a second
@@ -149,11 +146,11 @@ export function AttachmentPickerButton({
           className="flex-row items-center gap-1 rounded-md border border-border px-2 py-1 active:opacity-70"
           style={{ opacity: pending ? 0.5 : 1 }}
         >
-          <Paperclip color={c.mutedForeground} size={12} />
+          <Paperclip size={12} />
           <Text className="text-muted-foreground text-xs">Attach</Text>
         </Pressable>
         {showSpinner && pending && (
-          <ActivityIndicator color={c.mutedForeground} size="small" />
+          <ActivityIndicator size="small" />
         )}
       </View>
 
@@ -190,13 +187,13 @@ interface PickerRowProps {
   onPress: () => void | Promise<void>;
 }
 
-function PickerRow({ icon: Icon, label, onPress }: PickerRowProps) {
+function PickerRow({ icon, label, onPress }: PickerRowProps) {
   return (
     <Pressable
       onPress={() => void onPress()}
       className="flex-row items-center gap-3 px-5 py-4 active:bg-muted/20"
     >
-      <Icon color={STATUS_COLORS.neutral.fg} size={20} />
+      <UiIcon as={icon} className="text-neutral-foreground" size={20} />
       <Text className="text-foreground text-base">{label}</Text>
     </Pressable>
   );

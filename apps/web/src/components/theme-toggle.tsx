@@ -1,6 +1,6 @@
-import { Check, Monitor, Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
+import { Check } from "lucide-react";
 
+import { ThemeConsumer } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,40 +8,50 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-const OPTIONS = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
-] as const;
+import {
+  DEFAULT_THEME,
+  THEME_OPTIONS,
+  getThemeOption,
+} from "@/lib/themes";
 
 export function ThemeToggle() {
-  const { theme = "system", setTheme, resolvedTheme } = useTheme();
-  const Icon = resolvedTheme === "light" ? Sun : Moon;
-
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Toggle theme"
-            className="gap-2 px-2"
-          />
-        }
-      >
-        <Icon className="h-4 w-4" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-32">
-        {OPTIONS.map(({ value, label, icon: OptionIcon }) => (
-          <DropdownMenuItem key={value} onClick={() => setTheme(value)}>
-            <OptionIcon className="h-4 w-4" />
-            <span className="flex-1">{label}</span>
-            {theme === value && <Check className="h-4 w-4" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ThemeConsumer>
+      {(theme) => {
+        const activeTheme = theme?.activeTheme ?? DEFAULT_THEME;
+        const selectedTheme = theme?.selectedTheme ?? DEFAULT_THEME;
+        const activeThemeOption = getThemeOption(activeTheme);
+        const Icon = activeThemeOption?.icon;
+
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Theme: ${activeThemeOption?.label ?? "System"}`}
+                  className="gap-2 px-2"
+                />
+              }
+            >
+              {Icon ? <Icon data-icon="inline-start" /> : null}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-32">
+              {THEME_OPTIONS.map(({ value, label, icon: OptionIcon }) => (
+                <DropdownMenuItem
+                  key={value}
+                  onClick={() => theme?.setSelectedTheme(value)}
+                >
+                  <OptionIcon data-icon="inline-start" />
+                  <span className="flex-1">{label}</span>
+                  {selectedTheme === value && <Check data-icon="inline-end" />}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        );
+      }}
+    </ThemeConsumer>
   );
 }

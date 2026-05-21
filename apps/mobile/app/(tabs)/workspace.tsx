@@ -8,7 +8,6 @@ import {
   Trash2,
 } from "lucide-react-native";
 import { useMemo } from "react";
-import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 import {
   ActivityIndicator,
   Alert,
@@ -43,8 +42,6 @@ function dirSegments(dir: string): string[] {
 }
 
 export default function WorkspaceTab() {
-
-  const c = useThemeColors();
   const params = useLocalSearchParams<{ dir?: string }>();
   // `dir` query param drives nested navigation by router.setParams —
   // staying on the same tab screen rather than pushing a new route
@@ -123,7 +120,7 @@ export default function WorkspaceTab() {
           <View style={{ width: 22 }} />
         ) : (
           <Pressable onPress={() => navigateToDir(parentDir(dir))} hitSlop={8}>
-            <ArrowLeft color={c.mutedForeground} size={22} />
+            <ArrowLeft size={22} />
           </Pressable>
         )}
         <Text className="text-foreground text-base font-semibold" numberOfLines={1}>
@@ -135,9 +132,9 @@ export default function WorkspaceTab() {
           hitSlop={8}
         >
           {isFetching ? (
-            <ActivityIndicator color={c.mutedForeground} size="small" />
+            <ActivityIndicator size="small" />
           ) : (
-            <RefreshCw color={c.mutedForeground} size={20} />
+            <RefreshCw size={20} />
           )}
         </Pressable>
       </View>
@@ -151,7 +148,7 @@ export default function WorkspaceTab() {
           const isLast = idx === segments.length - 1;
           return (
             <View key={path} className="flex-row items-center">
-              <ChevronRight color={c.mutedForeground} size={12} />
+              <ChevronRight size={12} />
               <Pressable
                 onPress={() => {
                   if (isLast) return;
@@ -178,18 +175,18 @@ export default function WorkspaceTab() {
             onPress={() => navigateToDir(parentDir(dir))}
             className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
           >
-            <Folder color={c.mutedForeground} size={18} />
+            <Folder size={18} />
             <Text className="text-muted-foreground text-base ml-3 flex-1">..</Text>
           </Pressable>
         )}
 
         {isLoading && sorted.length === 0 ? (
           <View className="px-4 py-6 items-center">
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator />
           </View>
         ) : sorted.length === 0 ? (
           <View className="px-4 py-10 items-center">
-            <Folder color={c.mutedForeground} size={36} />
+            <Folder size={36} />
             <Text className="text-muted-foreground text-sm mt-3">
               Empty folder
             </Text>
@@ -203,9 +200,9 @@ export default function WorkspaceTab() {
               className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
             >
               {entry.type === "directory" ? (
-                <Folder color={c.primary} size={18} />
+                <Folder size={18} />
               ) : (
-                <File color={c.mutedForeground} size={18} />
+                <File size={18} />
               )}
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-base" numberOfLines={1}>
@@ -225,7 +222,6 @@ export default function WorkspaceTab() {
                 disabled={del.isPending}
               >
                 <Trash2
-                  color={c.mutedForeground}
                   size={16}
                   style={{ opacity: del.isPending ? 0.5 : 1 }}
                 />

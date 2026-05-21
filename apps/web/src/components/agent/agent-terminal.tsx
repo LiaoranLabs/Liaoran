@@ -20,7 +20,7 @@ import { AgentTaskLogFeed } from "./agent-task-log-feed";
 // up to the route Suspense boundary and the entire page flashes.
 function TerminalLoading() {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-zinc-600 dark:text-zinc-500">
+    <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-tool-muted">
       <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
       Loading transcript…
     </div>
@@ -31,35 +31,35 @@ function statusBadge(status: string | undefined, discussionLabel: string) {
   switch (status) {
     case "running":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-1.5 py-0.5 text-xs text-amber-700 dark:text-amber-400">
+        <span className="inline-flex items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs text-priority-high">
           <Loader2 className="h-3 w-3 animate-spin" />
           {status}
         </span>
       );
     case "discussion":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-sky-500/10 px-1.5 py-0.5 text-xs text-sky-700 dark:text-sky-400">
+        <span className="inline-flex items-center gap-1 rounded bg-discussion px-1.5 py-0.5 text-xs text-discussion-foreground">
           <MessageCircle className="h-3 w-3" />
           {discussionLabel}
         </span>
       );
     case "completed":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
           <CheckCircle2 className="h-3 w-3" />
           {status}
         </span>
       );
     case "failed":
       return (
-        <span className="inline-flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-xs text-red-700 dark:text-red-400">
+        <span className="inline-flex items-center gap-1 rounded bg-danger px-1.5 py-0.5 text-xs text-priority-urgent">
           <XCircle className="h-3 w-3" />
           {status}
         </span>
       );
     case "pending":
       return (
-        <span className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-700 dark:text-blue-300">
+        <span className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground">
           {status}
         </span>
       );
@@ -119,7 +119,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
     <>
       <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
         <SheetTitle className="flex min-w-0 flex-1 items-center gap-3 text-foreground">
-          <Terminal className="h-4 w-4 shrink-0 text-green-600 dark:text-green-500" />
+          <Terminal className="h-4 w-4 shrink-0 text-terminal-prompt" />
           <span className="truncate font-mono text-sm">
             {detail?.agentName ?? t("terminal.title")}
           </span>

@@ -35,7 +35,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../src/api/client";
 import { projectsCollection } from "../src/collections/projects";
-import { useThemeColors } from "../src/styles/themes/use-theme-colors";
 
 const ROW_H = 56;
 
@@ -73,7 +72,6 @@ function DraggableRow({
   onCommit,
   onDelete,
 }: DraggableRowProps) {
-  const c = useThemeColors();
   const translationY = useSharedValue(0);
 
   // After a successful drop the parent updates previewOrder, which
@@ -178,15 +176,12 @@ function DraggableRow({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        style={[
-          { height: ROW_H, backgroundColor: c.background },
-          style,
-        ]}
-        className="border-b border-border"
+        style={[{ height: ROW_H }, style]}
+        className="border-b border-border bg-background"
       >
         <View className="flex-row items-center px-4 h-full">
-          <GripVertical color={c.mutedForeground} size={18} />
-          <Folder color={c.mutedForeground} size={18} style={{ marginLeft: 12 }} />
+          <GripVertical size={18} />
+          <Folder size={18} style={{ marginLeft: 12 }} />
           <Text
             className="text-foreground text-base ml-3 flex-1"
             numberOfLines={1}
@@ -204,7 +199,7 @@ function DraggableRow({
             accessibilityLabel={`Browse ${project.name} workspace`}
             className="p-2 rounded active:bg-muted/20"
           >
-            <FolderOpen color={c.mutedForeground} size={18} />
+            <FolderOpen size={18} />
           </Pressable>
           <Pressable
             onPress={() => onDelete(project)}
@@ -212,7 +207,7 @@ function DraggableRow({
             accessibilityLabel={`Delete ${project.name}`}
             className="p-2 rounded active:bg-destructive/15"
           >
-            <Trash2 color={c.mutedForeground} size={18} />
+            <Trash2 size={18} />
           </Pressable>
         </View>
       </Animated.View>
@@ -231,7 +226,6 @@ function DraggableRow({
  * Settings → Manage projects.
  */
 export default function ManageProjects() {
-  const c = useThemeColors();
   // Manage Projects shows archived projects too so the user can
   // un-archive / delete from one place. Matches the inline query.
   const { data: liveProjects = [] } = useProjects(true);
@@ -339,7 +333,7 @@ export default function ManageProjects() {
           accessibilityLabel="Back"
           className="p-2"
         >
-          <ArrowLeft color={c.mutedForeground} size={22} />
+          <ArrowLeft size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold ml-1 flex-1">
           Manage projects
@@ -355,7 +349,7 @@ export default function ManageProjects() {
             accessibilityLabel="New project"
             className="p-2 flex-row items-center gap-1"
           >
-            <Plus color={c.primary} size={18} />
+            <Plus size={18} />
             <Text className="text-primary text-sm font-medium">New</Text>
           </Pressable>
         )}
@@ -369,7 +363,6 @@ export default function ManageProjects() {
               value={draftName}
               onChangeText={setDraftName}
               placeholder="Project name"
-              placeholderTextColor={c.mutedForeground}
               returnKeyType="done"
               onSubmitEditing={() => void handleCreate()}
               editable={!creating}
@@ -393,7 +386,7 @@ export default function ManageProjects() {
               accessibilityLabel="Cancel"
               className="p-2"
             >
-              <X color={c.mutedForeground} size={20} />
+              <X size={20} />
             </Pressable>
             <Pressable
               onPress={() => void handleCreate()}
@@ -403,7 +396,7 @@ export default function ManageProjects() {
               className="px-3 py-2 rounded-md bg-primary/15 active:bg-primary/25"
             >
               {creating ? (
-                <ActivityIndicator color={c.primary} size="small" />
+                <ActivityIndicator size="small" />
               ) : (
                 <Text
                   className={

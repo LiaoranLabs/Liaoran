@@ -41,15 +41,15 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
 // STATUS_DOT (same hue per status) so the same task reads the same in every
 // surface. Tones lean muted — the chip is metadata, not the primary content.
 const STATUS_TONE: Record<TaskStatus, string> = {
-  inbox: "border-muted-foreground/30 bg-muted/40 text-muted-foreground",
-  next: "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  in_progress: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  waiting: "border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  blocked: "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300",
-  someday: "border-zinc-500/30 bg-zinc-500/10 text-zinc-700 dark:text-zinc-300",
-  reference: "border-slate-500/30 bg-slate-500/10 text-slate-700 dark:text-slate-300",
-  done: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  archived: "border-zinc-700/40 bg-zinc-800/40 text-zinc-700 dark:text-zinc-400",
+  inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
+  next: "border-status-next-border bg-status-next text-status-next-foreground",
+  in_progress: "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",
+  waiting: "border-status-waiting-border bg-status-waiting text-status-waiting-foreground",
+  blocked: "border-status-blocked-border bg-status-blocked text-status-blocked-foreground",
+  someday: "border-status-someday-border bg-status-someday text-status-someday-foreground",
+  reference: "border-status-reference-border bg-status-reference text-status-reference-foreground",
+  done: "border-status-done-border bg-status-done text-status-done-foreground",
+  archived: "border-status-archived-border bg-status-archived text-status-archived-foreground",
 };
 
 function parseJsonArray(value: unknown): string[] {
@@ -159,7 +159,7 @@ export function TaskItem({
     : null;
   const dueLabel = formatDueDate(task.dueDate);
   // Once a task is closed there's nothing to be late for — drop the
-  // red/amber tone so finished rows don't keep screaming at the user.
+  // overdue/today tone so finished rows do not keep screaming at the user.
   const dueTone =
     isDone || isArchived ? "text-muted-foreground" : dueDateTone(task.dueDate);
   const recurrence = task.recurrence;
@@ -173,7 +173,7 @@ export function TaskItem({
     labels.length > 0;
 
   const awaitingReview = isAwaitingReviewTask(task);
-  const reviewStripeClass = awaitingReview ? "border-l-2 border-emerald-400" : "";
+  const reviewStripeClass = awaitingReview ? "border-l-2 border-review" : "";
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -239,7 +239,7 @@ export function TaskItem({
         className={cn(
           "group flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
           isDone
-            ? "border-emerald-500 bg-emerald-500 hover:bg-emerald-500/90"
+            ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
             : "border-muted-foreground/40 hover:border-primary",
         )}
         title={isDone ? t("task.markUndone") : t("task.markDone")}
@@ -248,7 +248,7 @@ export function TaskItem({
           className={cn(
             "h-3 w-3 transition-opacity",
             isDone
-              ? "text-white opacity-100"
+              ? "text-complete-action-foreground opacity-100"
               : "text-primary opacity-0 group-hover:opacity-100",
           )}
           strokeWidth={isDone ? 3 : 2}
@@ -298,7 +298,7 @@ export function TaskItem({
             {contexts.map((c) => (
               <span
                 key={c}
-                className="rounded bg-blue-500/30 px-1.5 py-0.5 text-foreground"
+                className="rounded bg-info-hover px-1.5 py-0.5 text-foreground"
               >
                 {c}
               </span>
@@ -310,13 +310,13 @@ export function TaskItem({
             className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
             data-testid="liaoran-diff-pills"
           >
-            <span className="text-emerald-700 dark:text-emerald-400">
+            <span className="text-success-foreground">
               {t("task.liaoran.diff.label")}
             </span>
             {proposedFields.map((field) => (
               <span
                 key={field}
-                className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-700 dark:text-emerald-300"
+                className="rounded bg-success px-1.5 py-0.5 text-success-foreground"
               >
                 {liaoranFieldLabel(field)}
               </span>
@@ -336,7 +336,7 @@ export function TaskItem({
         </span>
       )}
       {recurrence && recurrenceLabelKey && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
           <RotateCw className="h-3 w-3" />
           {t(recurrenceLabelKey)}
         </span>
@@ -358,7 +358,7 @@ export function TaskItem({
             stop(e);
             openAgentTerminal(activeAgentTaskId);
           }}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300 transition-colors hover:border-amber-500/50 hover:bg-amber-500/15"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-border bg-warning px-2 py-0.5 text-xs text-warning-foreground transition-colors hover:border-warning-border-strong hover:bg-warning-hover"
           title={t("task.list.agentRunning")}
           aria-label={t("task.list.agentRunning")}
         >
@@ -413,4 +413,3 @@ export function TaskItem({
     </div>
   );
 }
-

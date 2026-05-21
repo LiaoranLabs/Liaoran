@@ -8,7 +8,8 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
-import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
+import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
+import type { Theme } from "../../src/styles/themes/colors";
 
 function endOfToday(): Date {
   const d = new Date();
@@ -30,25 +31,32 @@ function fabRouteForTab(tab: string | undefined): string {
 const TABS_WITHOUT_FAB = new Set(["calendar", "workspace"]);
 
 export default function TabsLayout() {
+  return (
+    <ThemeConsumer>
+      {(context) => {
+        if (!context) return null;
+        return <ThemedTabsLayout theme={context.theme} />;
+      }}
+    </ThemeConsumer>
+  );
+}
+
+function ThemedTabsLayout({ theme }: { theme: Theme }) {
   const segments = useSegments();
   const activeTab = segments[segments.length - 1];
-  const c = useThemeColors();
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: c.primary,
-          tabBarInactiveTintColor: c.mutedForeground,
+          sceneStyle: { backgroundColor: theme.colors.background },
+          tabBarActiveTintColor: theme.colors.primary,
+          tabBarInactiveTintColor: theme.colors.mutedForeground,
           tabBarStyle: {
-            backgroundColor: c.background,
-            borderTopColor: c.border,
+            backgroundColor: theme.colors.card,
+            borderTopColor: theme.colors.border,
           },
-          // Tabs renders each route into its own scene container; without
-          // a background the iOS overscroll bounce flashes white below
-          // any per-screen background. Pin it to the theme bg.
-          sceneStyle: { backgroundColor: c.background },
         }}
       >
         <Tabs.Screen

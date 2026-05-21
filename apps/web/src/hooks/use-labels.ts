@@ -170,15 +170,15 @@ export const useRemoveTaskLabel = () =>
   });
 
 const LABEL_COLOR_CLASSES: Record<string, string> = {
-  red: "bg-red-500/15 text-red-400 border-red-500/30",
-  orange: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  amber: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  yellow: "bg-yellow-500/15 text-yellow-400 border-yellow-500/30",
-  green: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  blue: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  violet: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-  pink: "bg-pink-500/15 text-pink-400 border-pink-500/30",
-  gray: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
+  red: "bg-label-red text-label-red-foreground border-label-red-border",
+  orange: "bg-label-orange text-label-orange-foreground border-label-orange-border",
+  amber: "bg-label-amber text-label-amber-foreground border-label-amber-border",
+  yellow: "bg-label-yellow text-label-yellow-foreground border-label-yellow-border",
+  green: "bg-label-green text-label-green-foreground border-label-green-border",
+  blue: "bg-label-blue text-label-blue-foreground border-label-blue-border",
+  violet: "bg-label-violet text-label-violet-foreground border-label-violet-border",
+  pink: "bg-label-pink text-label-pink-foreground border-label-pink-border",
+  gray: "bg-label-gray text-label-gray-foreground border-label-gray-border",
 };
 
 export function getLabelClasses(color: string | null | undefined): string {

@@ -20,7 +20,7 @@ export function TodayPage() {
   );
   const stuckStrip =
     stuckCount > 0 ? (
-      <div className="mb-3 flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+      <div className="mb-3 flex items-center gap-2 rounded-md border border-warning-border bg-warning-subtle px-3 py-2 text-xs text-warning-foreground">
         <Hourglass className="h-3.5 w-3.5 shrink-0" />
         <span>
           {t("today.attention.stuckWaiting").replace(

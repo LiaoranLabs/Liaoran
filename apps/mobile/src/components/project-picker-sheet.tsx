@@ -3,7 +3,7 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { Check, Folder, Inbox, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface ProjectPickerSheetProps {
   open: boolean;
@@ -18,8 +18,6 @@ export function ProjectPickerSheet({
   onSelect,
   onClose,
 }: ProjectPickerSheetProps) {
-
-  const c = useThemeColors();
   // Picker excludes archived projects — assigning a task to one is
   // unusual enough that the default exclude is fine.
   const { data: projects } = useProjects();
@@ -28,7 +26,7 @@ export function ProjectPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Project</Text>
         <View className="w-6" />
@@ -52,14 +50,14 @@ export function ProjectPickerSheet({
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
               {item == null ? (
-                <Inbox color={c.mutedForeground} size={18} />
+                <UiIcon as={Inbox} className="text-muted-foreground" size={18}  />
               ) : (
-                <Folder color={c.mutedForeground} size={18} />
+                <UiIcon as={Folder} className="text-muted-foreground" size={18}  />
               )}
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item?.name ?? "Inbox (no project)"}
               </Text>
-              {isSelected && <Check color={c.primary} size={18} />}
+              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
           );
         }}

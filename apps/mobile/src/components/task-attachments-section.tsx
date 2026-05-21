@@ -7,7 +7,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import { CLOUD_URL } from "../lib/env";
 import { useUploadTaskAttachments } from "../lib/use-task-attachments";
 import { AttachmentPickerButton } from "./attachment-pickers";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface AttachmentRow {
   id?: string;
@@ -60,7 +60,6 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
  * under the project workspace, so a project is required).
  */
 export function TaskAttachmentsSection({ task }: { task: Task }) {
-  const c = useThemeColors();
   const upload = useUploadTaskAttachments();
   const items = readAttachments(task.attachments);
   const hasProject = !!task.projectId;
@@ -149,7 +148,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
               onPress={handlePress}
               className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
             >
-              <FileText color={c.mutedForeground} size={14} />
+              <UiIcon as={FileText} className="text-muted-foreground" size={14}  />
               <View className="flex-1 ml-3 min-w-0">
                 <Text className="text-foreground text-sm" numberOfLines={1}>
                   {displayTitle}
@@ -162,7 +161,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
                   {att.createdAt ? ` · ${relativeTime(att.createdAt)}` : ""}
                 </Text>
               </View>
-              <ExternalLink color={c.mutedForeground} size={12} />
+              <UiIcon as={ExternalLink} className="text-muted-foreground" size={12}  />
             </Pressable>
           );
         })

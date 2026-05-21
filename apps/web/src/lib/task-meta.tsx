@@ -27,22 +27,22 @@ interface ChipMeta {
 export const PRIORITY_DISPLAY: Record<NonNullable<Task["priority"]>, ChipMeta> = {
   urgent: {
     Icon: ChevronsUp,
-    tone: "text-red-700 dark:text-red-400",
+    tone: "text-priority-urgent",
     labelKey: "task.priority.urgent",
   },
   high: {
     Icon: ChevronUp,
-    tone: "text-amber-700 dark:text-amber-400",
+    tone: "text-priority-high",
     labelKey: "task.priority.high",
   },
   medium: {
     Icon: Minus,
-    tone: "text-muted-foreground",
+    tone: "text-priority-medium",
     labelKey: "task.priority.medium",
   },
   low: {
     Icon: ChevronDown,
-    tone: "text-slate-700 dark:text-slate-400",
+    tone: "text-priority-low",
     labelKey: "task.priority.low",
   },
 };
@@ -53,17 +53,17 @@ export const ENERGY_DISPLAY: Record<
 > = {
   high: {
     Icon: Zap,
-    tone: "text-amber-700 dark:text-amber-400",
+    tone: "text-energy-high",
     labelKey: "task.energy.high",
   },
   medium: {
     Icon: BatteryMedium,
-    tone: "text-muted-foreground",
+    tone: "text-energy-medium",
     labelKey: "task.energy.medium",
   },
   low: {
     Icon: Battery,
-    tone: "text-slate-700 dark:text-slate-400",
+    tone: "text-energy-low",
     labelKey: "task.energy.low",
   },
 };

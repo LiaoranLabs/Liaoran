@@ -28,7 +28,6 @@ import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
-import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
 
 const FILTER_KEY = "today";
 
@@ -39,8 +38,6 @@ function endOfToday(): Date {
 }
 
 export default function Today() {
-
-  const c = useThemeColors();
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
@@ -102,7 +99,7 @@ export default function Today() {
       if (isLoading) {
         return (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color={c.primary} />
+            <ActivityIndicator />
           </View>
         );
       }
@@ -128,7 +125,6 @@ export default function Today() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => void onRefresh()}
-              tintColor={c.primary}
             />
           }
           ListEmptyComponent={

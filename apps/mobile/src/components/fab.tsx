@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface FabProps {
   onPress: () => void;
@@ -12,6 +13,7 @@ interface FabProps {
  * whatever sheet/modal it manages.
  */
 export function Fab({ onPress }: FabProps) {
+
   return (
     <View
       className="absolute bottom-24 right-6"
@@ -24,7 +26,7 @@ export function Fab({ onPress }: FabProps) {
         onPress={onPress}
         className="bg-primary rounded-full w-14 h-14 items-center justify-center shadow-lg active:opacity-80"
       >
-        <Plus color="#ffffff" size={28} />
+        <UiIcon as={Plus} className="text-primary-foreground" size={28}  />
       </Pressable>
     </View>
   );

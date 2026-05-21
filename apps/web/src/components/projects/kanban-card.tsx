@@ -23,14 +23,14 @@ function parseJsonArray<T = unknown>(value: unknown): T[] {
 
 const STATUS_DOT: Partial<Record<TaskStatus, string>> = {
   inbox: "bg-muted-foreground",
-  next: "bg-blue-500",
-  in_progress: "bg-amber-500",
-  waiting: "bg-violet-500",
-  blocked: "bg-red-500",
-  someday: "bg-zinc-500",
-  reference: "bg-slate-500",
-  done: "bg-emerald-500",
-  archived: "bg-zinc-700",
+  next: "bg-status-next-solid",
+  in_progress: "bg-status-in-progress-solid",
+  waiting: "bg-status-waiting-solid",
+  blocked: "bg-status-blocked-solid",
+  someday: "bg-status-someday-solid",
+  reference: "bg-status-reference-solid",
+  done: "bg-status-done-solid",
+  archived: "bg-status-archived-solid",
 };
 
 export function KanbanCard({
@@ -61,7 +61,7 @@ export function KanbanCard({
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
   const due = task.dueDate ?? null;
   // Closed tasks aren't "late" — finished/archived rows skip the
-  // tiered tone (red/amber/etc.) and read as muted.
+  // tiered tone (overdue/today/etc.) and read as muted.
   const closed = task.status === "done" || task.status === "archived";
   const dueChipClasses = closed
     ? "bg-muted text-muted-foreground"
@@ -70,13 +70,13 @@ export function KanbanCard({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  // Same stripe contract as TaskItem in the list views: emerald
+  // Same stripe contract as TaskItem in the list views: review
   // left edge when the row carries unreviewed agent edits. Uses
-  // `border-l-emerald-400` so it overrides only the left side of
+  // `border-l-review` so it overrides only the left side of
   // the card's default `border-border`.
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewStripeClass = awaitingReview
-    ? "border-l-2 border-l-emerald-400"
+    ? "border-l-2 border-l-review"
     : "";
 
   return (
@@ -119,7 +119,7 @@ export function KanbanCard({
           {contexts.map((c) => (
             <span
               key={c}
-              className="rounded bg-blue-500/10 px-1.5 py-0.5 text-xs text-blue-700 dark:text-blue-400"
+              className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground"
             >
               {c}
             </span>
@@ -133,7 +133,7 @@ export function KanbanCard({
             </span>
           )}
           {recurrence && (
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
               <RotateCw className="h-3 w-3" />
               {recurrence.rule}
             </span>
@@ -153,8 +153,8 @@ export function KanbanCard({
             <span
               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${
                 activeRun.status === "running"
-                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                  : "bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                  ? "bg-warning text-priority-high"
+                  : "bg-info text-info-foreground"
               }`}
             >
               {activeRun.status === "running" ? (

@@ -23,11 +23,9 @@ import {
   type Persona,
 } from "../../src/lib/use-agents";
 import { useAiProviderDefault } from "../../src/lib/use-providers";
-import { useThemeColors } from "../../src/styles/themes/use-theme-colors";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
 
 export default function AgentForm() {
-
-  const c = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const isCreate = id === "new";
 
@@ -153,7 +151,7 @@ export default function AgentForm() {
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
-            <ArrowLeft color={c.mutedForeground} size={22} />
+            <UiIcon as={ArrowLeft} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             {isCreate ? "New agent" : "Edit agent"}
@@ -224,7 +222,6 @@ export default function AgentForm() {
               value={name}
               onChangeText={setName}
               placeholder="Agent name"
-              placeholderTextColor={c.mutedForeground}
               autoCapitalize="words"
               className="text-foreground bg-muted/10 border border-border rounded-md px-3"
               style={{
@@ -245,7 +242,6 @@ export default function AgentForm() {
               value={persona}
               onChangeText={setPersona}
               placeholder="liaoran"
-              placeholderTextColor={c.mutedForeground}
               autoCapitalize="none"
               autoCorrect={false}
               className="text-foreground bg-muted/10 border border-border rounded-md"
@@ -297,7 +293,7 @@ export default function AgentForm() {
                 onPress={() => setProviderSheetOpen(true)}
                 className="flex-row items-center px-4 py-3 mt-2 border-t border-b border-border active:bg-muted/20"
               >
-                <Server color={c.mutedForeground} size={18} />
+                <UiIcon as={Server} className="text-muted-foreground" size={18}  />
                 <Text className="text-muted-foreground text-sm ml-3 w-20">
                   Provider
                 </Text>
@@ -318,7 +314,7 @@ export default function AgentForm() {
                 className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
                 style={{ opacity: provider ? 1 : 0.5 }}
               >
-                <Cpu color={c.mutedForeground} size={18} />
+                <UiIcon as={Cpu} className="text-muted-foreground" size={18}  />
                 <Text className="text-muted-foreground text-sm ml-3 w-20">
                   Model
                 </Text>
@@ -359,7 +355,6 @@ export default function AgentForm() {
               value={systemPrompt}
               onChangeText={setSystemPrompt}
               placeholder="How should this agent behave?"
-              placeholderTextColor={c.mutedForeground}
               multiline
               className="text-foreground bg-muted/10 border border-border rounded-md"
               style={{
@@ -377,7 +372,7 @@ export default function AgentForm() {
             onPress={() => setToolsSheetOpen(true)}
             className="flex-row items-center px-4 py-3 mt-4 border-t border-b border-border active:bg-muted/20"
           >
-            <Wrench color={c.mutedForeground} size={18} />
+            <UiIcon as={Wrench} className="text-muted-foreground" size={18}  />
             <Text className="text-muted-foreground text-sm ml-3 w-20">
               Tools
             </Text>
@@ -399,7 +394,7 @@ export default function AgentForm() {
                   key={t}
                   className="flex-row items-center gap-1 rounded-full bg-muted/20 px-2 py-0.5"
                 >
-                  <Tag color={c.mutedForeground} size={10} />
+                  <UiIcon as={Tag} className="text-muted-foreground" size={10}  />
                   <Text className="text-foreground text-xs">{t}</Text>
                 </View>
               ))}

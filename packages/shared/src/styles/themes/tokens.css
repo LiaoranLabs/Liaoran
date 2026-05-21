@@ -1,0 +1,285 @@
+/*
+ * Theme-agnostic token map. Tailwind v4 reads `--color-X` from `@theme inline`
+ * to generate utilities like `bg-X`, `text-X`, `border-X`, and gradient stops.
+ * App code should use semantic project tokens here, not fixed palette names.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Work states */
+  --color-status-inbox: var(--status-inbox-bg);
+  --color-status-inbox-foreground: var(--status-inbox-foreground);
+  --color-status-inbox-border: var(--status-inbox-border);
+  --color-status-inbox-solid: var(--status-inbox);
+  --color-status-inbox-header-from: var(--status-inbox-header-from);
+  --color-status-inbox-header-via: var(--status-inbox-header-via);
+
+  --color-status-next: var(--status-next-bg);
+  --color-status-next-foreground: var(--status-next-foreground);
+  --color-status-next-border: var(--status-next-border);
+  --color-status-next-solid: var(--status-next);
+  --color-status-next-header-from: var(--status-next-header-from);
+  --color-status-next-header-via: var(--status-next-header-via);
+
+  --color-status-scheduled: var(--status-scheduled-bg);
+  --color-status-scheduled-foreground: var(--status-scheduled-foreground);
+  --color-status-scheduled-border: var(--status-scheduled-border);
+  --color-status-scheduled-solid: var(--status-scheduled);
+  --color-status-scheduled-header-from: var(--status-scheduled-header-from);
+  --color-status-scheduled-header-via: var(--status-scheduled-header-via);
+
+  --color-status-waiting: var(--status-waiting-bg);
+  --color-status-waiting-foreground: var(--status-waiting-foreground);
+  --color-status-waiting-border: var(--status-waiting-border);
+  --color-status-waiting-solid: var(--status-waiting);
+  --color-status-waiting-header-from: var(--status-waiting-header-from);
+  --color-status-waiting-header-via: var(--status-waiting-header-via);
+
+  --color-status-in-progress: var(--status-in-progress-bg);
+  --color-status-in-progress-foreground: var(--status-in-progress-foreground);
+  --color-status-in-progress-border: var(--status-in-progress-border);
+  --color-status-in-progress-solid: var(--status-in-progress);
+  --color-status-in-progress-header-from: var(--status-in-progress-header-from);
+  --color-status-in-progress-header-via: var(--status-in-progress-header-via);
+
+  --color-status-blocked: var(--status-blocked-bg);
+  --color-status-blocked-foreground: var(--status-blocked-foreground);
+  --color-status-blocked-border: var(--status-blocked-border);
+  --color-status-blocked-solid: var(--status-blocked);
+  --color-status-blocked-header-from: var(--status-blocked-header-from);
+  --color-status-blocked-header-via: var(--status-blocked-header-via);
+
+  --color-status-someday: var(--status-someday-bg);
+  --color-status-someday-foreground: var(--status-someday-foreground);
+  --color-status-someday-border: var(--status-someday-border);
+  --color-status-someday-solid: var(--status-someday);
+  --color-status-someday-header-from: var(--status-someday-header-from);
+  --color-status-someday-header-via: var(--status-someday-header-via);
+
+  --color-status-reference: var(--status-reference-bg);
+  --color-status-reference-foreground: var(--status-reference-foreground);
+  --color-status-reference-border: var(--status-reference-border);
+  --color-status-reference-solid: var(--status-reference);
+  --color-status-reference-header-from: var(--status-reference-header-from);
+  --color-status-reference-header-via: var(--status-reference-header-via);
+
+  --color-status-done: var(--status-done-bg);
+  --color-status-done-foreground: var(--status-done-foreground);
+  --color-status-done-border: var(--status-done-border);
+  --color-status-done-solid: var(--status-done);
+  --color-status-done-header-from: var(--status-done-header-from);
+  --color-status-done-header-via: var(--status-done-header-via);
+
+  --color-status-archived: var(--status-archived-bg);
+  --color-status-archived-foreground: var(--status-archived-foreground);
+  --color-status-archived-border: var(--status-archived-border);
+  --color-status-archived-solid: var(--status-archived);
+  --color-status-archived-header-from: var(--status-archived-header-from);
+  --color-status-archived-header-via: var(--status-archived-header-via);
+
+  /* Task metadata */
+  --color-priority-urgent: var(--priority-urgent);
+  --color-priority-urgent-bg: var(--priority-urgent-bg);
+  --color-priority-urgent-border: var(--priority-urgent-border);
+  --color-priority-high: var(--priority-high);
+  --color-priority-high-bg: var(--priority-high-bg);
+  --color-priority-high-border: var(--priority-high-border);
+  --color-priority-medium: var(--priority-medium);
+  --color-priority-medium-bg: var(--priority-medium-bg);
+  --color-priority-medium-border: var(--priority-medium-border);
+  --color-priority-low: var(--priority-low);
+  --color-priority-low-bg: var(--priority-low-bg);
+  --color-priority-low-border: var(--priority-low-border);
+
+  --color-energy-high: var(--energy-high);
+  --color-energy-high-bg: var(--energy-high-bg);
+  --color-energy-medium: var(--energy-medium);
+  --color-energy-medium-bg: var(--energy-medium-bg);
+  --color-energy-low: var(--energy-low);
+  --color-energy-low-bg: var(--energy-low-bg);
+
+  --color-recurrence: var(--recurrence);
+  --color-recurrence-bg: var(--recurrence-bg);
+  --color-recurrence-border: var(--recurrence-border);
+  --color-review: var(--review);
+  --color-review-bg: var(--review-bg);
+  --color-review-border: var(--review-border);
+  --color-review-border-strong: var(--review-border-strong);
+  --color-complete-action: var(--complete-action);
+  --color-complete-action-foreground: var(--complete-action-foreground);
+  --color-complete-action-hover: var(--complete-action-hover);
+  --color-no-next-action: var(--no-next-action);
+
+  /* General semantic tones */
+  --color-success: var(--success-bg);
+  --color-success-subtle: var(--success-bg-subtle);
+  --color-success-hover: var(--success-bg-hover);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-solid: var(--success);
+  --color-success-border: var(--success-border);
+  --color-success-border-strong: var(--success-border-strong);
+
+  --color-warning: var(--warning-bg);
+  --color-warning-subtle: var(--warning-bg-subtle);
+  --color-warning-hover: var(--warning-bg-hover);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-solid: var(--warning);
+  --color-warning-border: var(--warning-border);
+  --color-warning-border-strong: var(--warning-border-strong);
+
+  --color-danger: var(--danger-bg);
+  --color-danger-subtle: var(--danger-bg-subtle);
+  --color-danger-hover: var(--danger-bg-hover);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-solid: var(--danger);
+  --color-danger-border: var(--danger-border);
+  --color-danger-border-strong: var(--danger-border-strong);
+
+  --color-info: var(--info-bg);
+  --color-info-subtle: var(--info-bg-subtle);
+  --color-info-hover: var(--info-bg-hover);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-solid: var(--info);
+  --color-info-border: var(--info-border);
+  --color-info-border-strong: var(--info-border-strong);
+
+  --color-discussion: var(--discussion-bg);
+  --color-discussion-foreground: var(--discussion-foreground);
+  --color-discussion-border: var(--discussion-border);
+  --color-discussion-solid: var(--discussion);
+
+  --color-thinking: var(--thinking-bg);
+  --color-thinking-foreground: var(--thinking-foreground);
+  --color-thinking-muted: var(--thinking-muted);
+  --color-thinking-border: var(--thinking-border);
+  --color-thinking-solid: var(--thinking);
+
+  --color-neutral: var(--neutral-bg);
+  --color-neutral-strong: var(--neutral-bg-strong);
+  --color-neutral-foreground: var(--neutral-foreground);
+  --color-neutral-muted: var(--neutral-muted);
+  --color-neutral-border: var(--neutral-border);
+  --color-neutral-border-strong: var(--neutral-border-strong);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-surface-inverse-foreground: var(--surface-inverse-foreground);
+  --color-overlay: var(--overlay);
+  --color-elevation-shadow: var(--elevation-shadow);
+
+  /* Parsed input and label chips */
+  --color-token-date: var(--token-date-bg);
+  --color-token-date-foreground: var(--token-date-foreground);
+  --color-token-label: var(--token-label-bg);
+  --color-token-label-foreground: var(--token-label-foreground);
+  --color-token-context: var(--token-context-bg);
+  --color-token-context-foreground: var(--token-context-foreground);
+  --color-token-project: var(--token-project-bg);
+  --color-token-project-foreground: var(--token-project-foreground);
+  --color-token-recurrence: var(--token-recurrence-bg);
+  --color-token-recurrence-foreground: var(--token-recurrence-foreground);
+
+  --color-label-red: var(--label-red-bg);
+  --color-label-red-foreground: var(--label-red-foreground);
+  --color-label-red-border: var(--label-red-border);
+  --color-label-orange: var(--label-orange-bg);
+  --color-label-orange-foreground: var(--label-orange-foreground);
+  --color-label-orange-border: var(--label-orange-border);
+  --color-label-amber: var(--label-amber-bg);
+  --color-label-amber-foreground: var(--label-amber-foreground);
+  --color-label-amber-border: var(--label-amber-border);
+  --color-label-yellow: var(--label-yellow-bg);
+  --color-label-yellow-foreground: var(--label-yellow-foreground);
+  --color-label-yellow-border: var(--label-yellow-border);
+  --color-label-green: var(--label-green-bg);
+  --color-label-green-foreground: var(--label-green-foreground);
+  --color-label-green-border: var(--label-green-border);
+  --color-label-blue: var(--label-blue-bg);
+  --color-label-blue-foreground: var(--label-blue-foreground);
+  --color-label-blue-border: var(--label-blue-border);
+  --color-label-violet: var(--label-violet-bg);
+  --color-label-violet-foreground: var(--label-violet-foreground);
+  --color-label-violet-border: var(--label-violet-border);
+  --color-label-pink: var(--label-pink-bg);
+  --color-label-pink-foreground: var(--label-pink-foreground);
+  --color-label-pink-border: var(--label-pink-border);
+  --color-label-gray: var(--label-gray-bg);
+  --color-label-gray-foreground: var(--label-gray-foreground);
+  --color-label-gray-border: var(--label-gray-border);
+
+  --color-due-overdue: var(--due-overdue-bg);
+  --color-due-overdue-foreground: var(--due-overdue-foreground);
+  --color-due-today: var(--due-today-bg);
+  --color-due-today-foreground: var(--due-today-foreground);
+
+  /* Agent/tool surfaces */
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-prompt: var(--terminal-prompt);
+  --color-terminal-command: var(--terminal-command);
+  --color-terminal-output: var(--terminal-output);
+  --color-terminal-error: var(--terminal-error);
+  --color-terminal-warning: var(--terminal-warning);
+  --color-terminal-thinking: var(--terminal-thinking);
+  --color-terminal-thinking-muted: var(--terminal-thinking-muted);
+  --color-terminal-accent: var(--terminal-accent);
+  --color-terminal-floating: var(--terminal-floating);
+  --color-terminal-floating-hover: var(--terminal-floating-hover);
+  --color-terminal-floating-foreground: var(--terminal-floating-foreground);
+  --color-terminal-floating-border: var(--terminal-floating-border);
+
+  --color-tool-surface: var(--tool-surface);
+  --color-tool-surface-strong: var(--tool-surface-strong);
+  --color-tool-surface-muted: var(--tool-surface-muted);
+  --color-tool-foreground: var(--tool-foreground);
+  --color-tool-muted: var(--tool-muted);
+  --color-tool-border: var(--tool-border);
+  --color-tool-border-strong: var(--tool-border-strong);
+  --color-tool-chip: var(--tool-chip-bg);
+  --color-tool-chip-foreground: var(--tool-chip-foreground);
+  --color-tool-chip-border: var(--tool-chip-border);
+  --color-folder: var(--folder);
+
+  --color-diff-added: var(--diff-added-bg);
+  --color-diff-added-subtle: var(--diff-added-bg-subtle);
+  --color-diff-added-foreground: var(--diff-added-foreground);
+  --color-diff-added-border: var(--diff-added-border);
+  --color-diff-added-marker: var(--diff-added-marker);
+  --color-diff-removed: var(--diff-removed-bg);
+  --color-diff-removed-subtle: var(--diff-removed-bg-subtle);
+  --color-diff-removed-foreground: var(--diff-removed-foreground);
+  --color-diff-removed-border: var(--diff-removed-border);
+  --color-diff-removed-marker: var(--diff-removed-marker);
+
+  --color-file-read: var(--file-read-bg);
+  --color-file-read-subtle: var(--file-read-bg-subtle);
+  --color-file-read-foreground: var(--file-read-foreground);
+  --color-file-read-border: var(--file-read-border);
+  --color-file-read-marker: var(--file-read-marker);
+  --color-file-preview: var(--file-preview);
+  --color-file-preview-foreground: var(--file-preview-foreground);
+  --color-html-preview: var(--html-preview);
+}

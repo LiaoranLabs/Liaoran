@@ -11,8 +11,9 @@ import {
 } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../styles/themes/colors";
+import { Icon as UiIcon } from "./ui/icon";
+import { cn } from "../lib/utils";
+import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
 import {
   useAgentTasks,
   useAgents,
@@ -45,16 +46,16 @@ function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
 
 interface StatusBadge {
   Icon: LucideIcon;
-  color: string;
+  classes: TokenClassNames;
   label: string;
 }
 
 const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
-  pending: { Icon: Loader2, color: STATUS_COLORS.neutral.fg, label: "Queued" },
-  running: { Icon: Loader2, color: STATUS_COLORS.warning.fg, label: "Running" },
-  discussion: { Icon: MessageCircle, color: STATUS_COLORS.info.fg, label: "In discussion" },
-  completed: { Icon: CheckCircle2, color: STATUS_COLORS.success.fg, label: "Done" },
-  failed: { Icon: XCircle, color: STATUS_COLORS.danger.fg, label: "Failed" },
+  pending: { Icon: Loader2, classes: TONE_CLASSES.neutral, label: "Queued" },
+  running: { Icon: Loader2, classes: TONE_CLASSES.warning, label: "Running" },
+  discussion: { Icon: MessageCircle, classes: TONE_CLASSES.info, label: "In discussion" },
+  completed: { Icon: CheckCircle2, classes: TONE_CLASSES.success, label: "Done" },
+  failed: { Icon: XCircle, classes: TONE_CLASSES.danger, label: "Failed" },
 };
 
 /**
@@ -64,7 +65,6 @@ const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
  * since mobile doesn't auto-dispatch on comment submit yet.
  */
 export function AgentActivityBanner({ task }: { task: Task }) {
-  const c = useThemeColors();
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
   const run = useRunAgent();
@@ -90,25 +90,21 @@ export function AgentActivityBanner({ task }: { task: Task }) {
     return (
       <Pressable
         onPress={openTerminal}
-        className="flex-row items-center mx-4 mt-3 rounded-md border px-3 py-2 active:opacity-80"
-        style={{
-          borderColor: isDiscussion
-            ? STATUS_COLORS.info.border
-            : STATUS_COLORS.warning.border,
-          backgroundColor: isDiscussion
-            ? STATUS_COLORS.info.bg
-            : STATUS_COLORS.warning.bg,
-        }}
+        className={cn(
+          "mx-4 mt-3 flex-row items-center rounded-md border px-3 py-2 active:opacity-80",
+          isDiscussion
+            ? `${TONE_CLASSES.info.bg} ${TONE_CLASSES.info.border}`
+            : `${TONE_CLASSES.warning.bg} ${TONE_CLASSES.warning.border}`,
+        )}
       >
         {isDiscussion ? (
-          <MessageCircle color={badge.color} size={14} />
+          <UiIcon as={MessageCircle} className={badge.classes.text} size={14} />
         ) : (
-          <ActivityIndicator color={badge.color} size="small" />
+          <ActivityIndicator size="small" />
         )}
         <View className="flex-1 ml-2 min-w-0">
           <Text
-            className="text-sm font-medium"
-            style={{ color: badge.color }}
+            className={cn("text-sm font-medium", badge.classes.text)}
             numberOfLines={1}
           >
             {active.agentName ? `@${active.agentName}` : "Agent"} · {badge.label}
@@ -129,7 +125,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           className="flex-row items-center rounded-full border border-border bg-background px-2 py-1 active:opacity-70"
           style={{ opacity: stop.isPending ? 0.5 : 1 }}
         >
-          <Square color={c.mutedForeground} size={12} />
+          <UiIcon as={Square} className="text-muted-foreground" size={12} />
           <Text className="text-muted-foreground text-xs ml-1">Stop</Text>
         </Pressable>
       </Pressable>
@@ -149,9 +145,9 @@ export function AgentActivityBanner({ task }: { task: Task }) {
         style={{ opacity: agentBound && !run.isPending ? 1 : 0.5 }}
       >
         {run.isPending ? (
-          <ActivityIndicator color={c.primary} size="small" />
+          <ActivityIndicator size="small" />
         ) : (
-          <Play color={c.primary} size={14} />
+          <UiIcon as={Play} className="text-primary" size={14} />
         )}
         <Text className="text-primary text-sm font-medium ml-2">
           Run @{assignee.name}
@@ -198,7 +194,6 @@ export function AgentRunsList({ task }: { task: Task }) {
         const agent = agents.find((a) => a.id === row.agentId);
         const name = row.agentName ?? agent?.name ?? row.kind;
         const badge = RUN_STATUS_BADGE[row.status];
-        const Icon = badge.Icon;
         const isAnimating =
           row.status === "running" || row.status === "pending";
         const when = row.startedAt ?? row.createdAt;
@@ -214,9 +209,9 @@ export function AgentRunsList({ task }: { task: Task }) {
             className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
           >
             {isAnimating ? (
-              <ActivityIndicator color={badge.color} size="small" />
+              <ActivityIndicator size="small" />
             ) : (
-              <Icon color={badge.color} size={14} />
+              <UiIcon as={badge.Icon} className={badge.classes.text} size={14} />
             )}
             <View className="flex-1 ml-3 min-w-0">
               <Text className="text-foreground text-sm" numberOfLines={1}>

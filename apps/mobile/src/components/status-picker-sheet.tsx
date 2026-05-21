@@ -20,14 +20,13 @@ import {
 } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
-import { useThemeColors } from "../styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../styles/themes/colors";
+import { Icon as UiIcon } from "./ui/icon";
+import { TASK_STATUS_CLASSES, VARIANT_CLASSES } from "../styles/themes/classes";
 
 interface StatusOption {
   status: TaskStatus;
   label: string;
   icon: LucideIcon;
-  tone: string;
 }
 
 /**
@@ -36,38 +35,39 @@ interface StatusOption {
  * due date in the Due row.
  */
 const STATUS_OPTIONS: StatusOption[] = [
-  { status: "inbox", label: "Inbox", icon: Inbox, tone: STATUS_COLORS.neutral.fg },
-  { status: "next", label: "Next", icon: Play, tone: STATUS_COLORS.info.fg },
-  { status: "in_progress", label: "In progress", icon: Sparkles, tone: STATUS_COLORS.warning.fg },
-  { status: "waiting", label: "Waiting", icon: Pause, tone: STATUS_COLORS.accent.fg },
-  { status: "blocked", label: "Blocked", icon: XCircle, tone: STATUS_COLORS.danger.fg },
-  { status: "someday", label: "Someday", icon: Moon, tone: STATUS_COLORS.neutral.fg },
-  { status: "reference", label: "Reference", icon: BookOpen, tone: STATUS_COLORS.neutral.fg },
-  { status: "done", label: "Done", icon: CheckCircle2, tone: STATUS_COLORS.success.fg },
-  { status: "archived", label: "Archived", icon: Archive, tone: STATUS_COLORS.neutral.fg },
+  { status: "inbox", label: "Inbox", icon: Inbox },
+  { status: "next", label: "Next", icon: Play },
+  { status: "in_progress", label: "In progress", icon: Sparkles },
+  { status: "waiting", label: "Waiting", icon: Pause },
+  { status: "blocked", label: "Blocked", icon: XCircle },
+  { status: "someday", label: "Someday", icon: Moon },
+  { status: "reference", label: "Reference", icon: BookOpen },
+  { status: "done", label: "Done", icon: CheckCircle2 },
+  { status: "archived", label: "Archived", icon: Archive },
 ];
 
 interface VariantDisplay {
   label: string;
   icon: LucideIcon;
-  tone: string;
+  textClassName: string;
 }
 
-const VARIANT_DISPLAY: Record<TaskPillVariant, VariantDisplay> = {
-  inbox: { label: "Inbox", icon: Inbox, tone: STATUS_COLORS.neutral.fg },
-  next: { label: "Next", icon: Play, tone: STATUS_COLORS.info.fg },
-  scheduled: { label: "Scheduled", icon: Clock, tone: STATUS_COLORS.info.fg },
-  in_progress: { label: "In progress", icon: Sparkles, tone: STATUS_COLORS.warning.fg },
-  waiting: { label: "Waiting", icon: Pause, tone: STATUS_COLORS.accent.fg },
-  blocked: { label: "Blocked", icon: XCircle, tone: STATUS_COLORS.danger.fg },
-  someday: { label: "Someday", icon: Moon, tone: STATUS_COLORS.neutral.fg },
-  reference: { label: "Reference", icon: BookOpen, tone: STATUS_COLORS.neutral.fg },
-  done: { label: "Done", icon: CheckCircle2, tone: STATUS_COLORS.success.fg },
-  archived: { label: "Archived", icon: Archive, tone: STATUS_COLORS.neutral.fg },
+const VARIANT_DISPLAY: Record<TaskPillVariant, Omit<VariantDisplay, "textClassName">> = {
+  inbox: { label: "Inbox", icon: Inbox },
+  next: { label: "Next", icon: Play },
+  scheduled: { label: "Scheduled", icon: Clock },
+  in_progress: { label: "In progress", icon: Sparkles },
+  waiting: { label: "Waiting", icon: Pause },
+  blocked: { label: "Blocked", icon: XCircle },
+  someday: { label: "Someday", icon: Moon },
+  reference: { label: "Reference", icon: BookOpen },
+  done: { label: "Done", icon: CheckCircle2 },
+  archived: { label: "Archived", icon: Archive },
 };
 
 export function getVariantDisplay(variant: TaskPillVariant): VariantDisplay {
-  return VARIANT_DISPLAY[variant];
+  const display = VARIANT_DISPLAY[variant];
+  return { ...display, textClassName: VARIANT_CLASSES[variant].text };
 }
 
 /**
@@ -145,13 +145,11 @@ export function StatusPickerSheet({
   onSelect,
   onClose,
 }: StatusPickerSheetProps) {
-
-  const c = useThemeColors();
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.75}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Status</Text>
         <View className="w-6" />
@@ -163,7 +161,7 @@ export function StatusPickerSheet({
         keyExtractor={(s) => s.status}
         renderItem={({ item }) => {
           const isSelected = item.status === value;
-          const Icon = item.icon;
+          const tokenClasses = TASK_STATUS_CLASSES[item.status];
           return (
             <Pressable
               onPress={() => {
@@ -172,11 +170,11 @@ export function StatusPickerSheet({
               }}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
-              <Icon color={item.tone} size={18} />
+              <UiIcon as={item.icon} className={tokenClasses.text} size={18} />
               <Text className="text-foreground text-base ml-3 flex-1">
                 {item.label}
               </Text>
-              {isSelected && <Check color={c.primary} size={18} />}
+              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
           );
         }}

@@ -168,7 +168,7 @@ function CaptureHero() {
           </p>
         </div>
         {recentlyCaptured > 0 && (
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-400">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-success px-2.5 py-1 text-xs text-success-foreground">
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>{recentlyCaptured}</span>
           </div>

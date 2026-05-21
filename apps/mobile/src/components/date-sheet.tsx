@@ -23,8 +23,9 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
-import { useTheme } from "../styles/themes/use-theme-colors";
-import { STATUS_COLORS } from "../styles/themes/colors";
+import { Icon as UiIcon } from "./ui/icon";
+import { cn } from "../lib/utils";
+import { TONE_CLASSES } from "../styles/themes/classes";
 
 export type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 
@@ -64,7 +65,7 @@ interface QuickPick {
   key: string;
   label: string;
   icon: LucideIcon;
-  color: string;
+  tone: keyof typeof TONE_CLASSES;
   date: () => Date | null;
 }
 
@@ -73,35 +74,35 @@ const QUICK_PICKS: QuickPick[] = [
     key: "today",
     label: "Today",
     icon: Calendar,
-    color: STATUS_COLORS.success.fg,
+    tone: "success",
     date: () => endOfDay(new Date()),
   },
   {
     key: "tomorrow",
     label: "Tomorrow",
     icon: Sunrise,
-    color: STATUS_COLORS.warning.fg,
+    tone: "warning",
     date: () => endOfDay(addDays(new Date(), 1)),
   },
   {
     key: "weekend",
     label: "This weekend",
     icon: Sun,
-    color: STATUS_COLORS.accent.fg,
+    tone: "thinking",
     date: () => nextWeekday(new Date(), 6, true),
   },
   {
     key: "nextweek",
     label: "Next week",
     icon: Calendar,
-    color: STATUS_COLORS.info.fg,
+    tone: "info",
     date: () => nextWeekday(new Date(), 1, false),
   },
   {
     key: "none",
     label: "No date",
     icon: X,
-    color: STATUS_COLORS.neutral.fg,
+    tone: "neutral",
     date: () => null,
   },
 ];
@@ -132,8 +133,6 @@ export function DateSheet({
   onClose,
 }: DateSheetProps) {
 
-  const theme = useTheme();
-  const c = theme.colors;
   const [timeOpen, setTimeOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
 
@@ -202,7 +201,7 @@ export function DateSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.92}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X color={c.mutedForeground} size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Date</Text>
         <Pressable onPress={onClose} hitSlop={8}>
@@ -217,22 +216,28 @@ export function DateSheet({
         <View className="px-4 py-3 flex-row flex-wrap gap-2">
           {QUICK_PICKS.map((p) => {
             const active = activeQuickKey === p.key;
-            const Icon = p.icon;
+            const tokenClasses = TONE_CLASSES[p.tone];
             return (
               <Pressable
                 key={p.key}
                 onPress={() => pick(p)}
-                className="flex-row items-center gap-1.5 rounded-full px-3 py-1.5 active:opacity-70"
-                style={{
-                  borderWidth: 1,
-                  borderColor: active ? p.color : c.border,
-                  backgroundColor: active ? `${p.color}1a` : c.card,
-                }}
+                className={cn(
+                  "flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70",
+                  active
+                    ? `${tokenClasses.bg} ${tokenClasses.border}`
+                    : "border-border bg-card",
+                )}
               >
-                <Icon color={active ? p.color : c.mutedForeground} size={14} />
+                <UiIcon
+                  as={p.icon}
+                  className={active ? tokenClasses.text : "text-muted-foreground"}
+                  size={14}
+                />
                 <Text
-                  className="text-sm"
-                  style={{ color: active ? p.color : c.foreground }}
+                  className={cn(
+                    "text-sm",
+                    active ? tokenClasses.text : "text-foreground",
+                  )}
                 >
                   {p.label}
                 </Text>
@@ -247,7 +252,6 @@ export function DateSheet({
             mode="date"
             display={Platform.OS === "ios" ? "inline" : "default"}
             onChange={handleDateChange}
-            themeVariant={theme.datePickerVariant}
           />
         </View>
 
@@ -258,7 +262,7 @@ export function DateSheet({
               className="flex-row items-center justify-between active:opacity-70"
             >
               <View className="flex-row items-center gap-2">
-                <Clock color={c.mutedForeground} size={16} />
+                <UiIcon as={Clock} className="text-muted-foreground" size={16} />
                 <Text className="text-muted-foreground text-sm">Time</Text>
               </View>
               <View className="flex-row items-center gap-2">
@@ -273,10 +277,10 @@ export function DateSheet({
                 </Text>
                 {includeTime ? (
                   <Pressable onPress={clearTime} hitSlop={8}>
-                    <X color={c.mutedForeground} size={14} />
+                    <UiIcon as={X} className="text-muted-foreground" size={14} />
                   </Pressable>
                 ) : (
-                  <ChevronRight color={c.mutedForeground} size={14} />
+                  <UiIcon as={ChevronRight} className="text-muted-foreground" size={14} />
                 )}
               </View>
             </Pressable>
@@ -287,7 +291,6 @@ export function DateSheet({
                   mode="time"
                   display="spinner"
                   onChange={handleTimeChange}
-                  themeVariant={theme.datePickerVariant}
                 />
               </View>
             )}
@@ -301,7 +304,7 @@ export function DateSheet({
               className="flex-row items-center justify-between px-4 py-3 active:opacity-70"
             >
               <View className="flex-row items-center gap-2">
-                <Repeat color={c.mutedForeground} size={16} />
+                <UiIcon as={Repeat} className="text-muted-foreground" size={16} />
                 <Text className="text-muted-foreground text-sm">Repeat</Text>
               </View>
               <View className="flex-row items-center gap-2">
@@ -309,9 +312,9 @@ export function DateSheet({
                   {recurrenceLabel(recurrence ?? null)}
                 </Text>
                 {repeatOpen ? (
-                  <ChevronDown color={c.mutedForeground} size={14} />
+                  <UiIcon as={ChevronDown} className="text-muted-foreground" size={14} />
                 ) : (
-                  <ChevronRight color={c.mutedForeground} size={14} />
+                  <UiIcon as={ChevronRight} className="text-muted-foreground" size={14} />
                 )}
               </View>
             </Pressable>
@@ -331,7 +334,9 @@ export function DateSheet({
                       <Text className="text-foreground text-base flex-1">
                         {opt.label}
                       </Text>
-                      {selected && <Check color={c.primary} size={18} />}
+                      {selected && (
+                        <UiIcon as={Check} className="text-primary" size={18} />
+                      )}
                     </Pressable>
                   );
                 })}

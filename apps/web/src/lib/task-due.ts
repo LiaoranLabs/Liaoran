@@ -6,9 +6,9 @@ export { formatDueDate };
 export function dueDateTone(value: Task["dueDate"]): string {
   switch (getDueDateTier(value)) {
     case "overdue":
-      return "text-red-400";
+      return "text-due-overdue-foreground";
     case "today":
-      return "text-amber-400";
+      return "text-due-today-foreground";
     case "this-week":
       return "text-foreground";
     case "later":
@@ -23,9 +23,9 @@ export function dueDateTone(value: Task["dueDate"]): string {
 export function dueDateChipClasses(value: Task["dueDate"]): string {
   switch (getDueDateTier(value)) {
     case "overdue":
-      return "bg-red-500/10 text-red-400";
+      return "bg-due-overdue text-due-overdue-foreground";
     case "today":
-      return "bg-amber-500/10 text-amber-400";
+      return "bg-due-today text-due-today-foreground";
     case "this-week":
       return "bg-muted text-foreground";
     case "later":

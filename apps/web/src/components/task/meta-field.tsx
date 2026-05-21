@@ -140,7 +140,7 @@ export function MetaSelect({
 /**
  * Labeled date+recurrence picker. The trigger reads "Schedule for…"
  * when empty; once a date is set the formatted value renders on the
- * left and any active recurrence rule shows as an emerald pill on the
+ * left and any active recurrence rule shows as a recurrence pill on the
  * right (matching the chip style in task-item / kanban-card).
  *
  * `recurrence` + `onRecurrenceChange` are optional — pass them only
@@ -186,7 +186,7 @@ export function DateField({
             {display ?? `${t("task.detail.scheduleFor")}…`}
           </span>
           {recurrenceLabel && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
               <RotateCw className="h-3 w-3" />
               {recurrenceLabel}
             </span>

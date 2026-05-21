@@ -4,6 +4,50 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script>
+      (() => {
+        const key = "liaoran-theme";
+        const fallback = "midnight";
+        const names = { daylight: true, midnight: true, sepia: true, forest: true };
+        const legacy = { dark: "midnight", light: "daylight" };
+        const colorSchemes = {
+          daylight: "light",
+          midnight: "dark",
+          sepia: "light",
+          forest: "light",
+        };
+
+        try {
+          let selected = window.localStorage.getItem(key);
+          const migrated = legacy[selected];
+
+          if (migrated) {
+            selected = migrated;
+            window.localStorage.setItem(key, migrated);
+          }
+
+          if (selected === "system") {
+            selected = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "midnight"
+              : "daylight";
+          }
+
+          if (!names[selected]) selected = fallback;
+
+          const colorScheme = colorSchemes[selected] ?? "light";
+          document.documentElement.dataset.theme = selected;
+          document.documentElement.style.colorScheme = colorScheme;
+
+          if (colorScheme === "dark") {
+            document.documentElement.classList.add("dark");
+          }
+        } catch {
+          document.documentElement.dataset.theme = fallback;
+          document.documentElement.style.colorScheme = "dark";
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
     <title>Liaoran</title>
   </head>
   <body class="bg-background text-foreground">
