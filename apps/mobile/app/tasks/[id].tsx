@@ -37,6 +37,7 @@ import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useAgentTasks } from "../../src/lib/use-agents";
 import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
+import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
@@ -110,6 +111,7 @@ export default function TaskDetail() {
   const taskLabelNames = filterLabelsByKind(task.labels, "label").map(
     (l) => l.name,
   );
+  const taskContexts = normalizeTaskContexts(task.contexts);
 
   const variant = getTaskPillVariant(task);
   const variantDisplay = getVariantDisplay(variant);
@@ -230,7 +232,7 @@ export default function TaskDetail() {
                   rule === null ? null : { rule, strategy: "fluid" },
               })
             }
-            contexts={task.contexts ?? []}
+            contexts={taskContexts}
             onContextsChange={(names) => {
               // The label JOIN is the canonical source for both
               // labels and contexts. Going through syncTaskLabels

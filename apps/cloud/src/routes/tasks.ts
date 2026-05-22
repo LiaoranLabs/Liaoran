@@ -313,12 +313,15 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
     const taskId = c.req.param("taskId");
     const row = await clarifyService.ackClarifyReview(db, taskId);
     if (!row) return c.json({ error: "Not found" }, 404);
-    c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
-        type: "task.updated",
-        task: row,
-      }),
-    );
+    const task = await taskService.getTask(db, taskId);
+    if (task) {
+      c.executionCtx.waitUntil(
+        broadcastToUser(c.env.UserRoom, user.id, {
+          type: "task.updated",
+          task,
+        }),
+      );
+    }
     return c.json({ ok: true });
   }),
 );

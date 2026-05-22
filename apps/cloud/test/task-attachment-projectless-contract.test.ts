@@ -48,4 +48,22 @@ describe("task attachment upload route", () => {
     expect(tasksRouteSource).toContain('type: "task.updated"');
     expect(tasksRouteSource).toContain("taskService.updateTask(db, taskId, {");
   });
+
+  it("broadcasts a wire-format task after review ack", () => {
+    const routeStart = tasksRouteSource.indexOf(
+      'tasksRouter.post("/:taskId/ack-review"',
+    );
+    const routeEnd = tasksRouteSource.indexOf(
+      'tasksRouter.post("/:taskId/ask-ai"',
+      routeStart,
+    );
+    const routeSource = tasksRouteSource.slice(routeStart, routeEnd);
+
+    expect(routeStart).toBeGreaterThanOrEqual(0);
+    expect(routeSource).toContain(
+      "const task = await taskService.getTask(db, taskId);",
+    );
+    expect(routeSource).toContain("task,\n        }),");
+    expect(routeSource).not.toContain('type: "task.updated",\n        task: row,');
+  });
 });

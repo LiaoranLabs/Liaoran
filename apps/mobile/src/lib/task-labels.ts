@@ -6,6 +6,7 @@ import {
 import { api } from "../api/client";
 import { labelsCollection } from "../collections/labels";
 import { tasksCollection } from "../collections/tasks";
+import { normalizeTaskContexts } from "./normalize-task-contexts";
 
 /**
  * Attach / detach labels and contexts on a task.
@@ -68,7 +69,7 @@ export async function syncTaskLabels(
   if (!task) return;
   const currentNames =
     kind === "context"
-      ? task.contexts ?? []
+      ? normalizeTaskContexts(task.contexts)
       : filterLabelsByKind(task.labels, "label").map((l) => l.name);
   const toAdd = nextNames.filter((n) => !currentNames.includes(n));
   const toRemove = currentNames.filter((n) => !nextNames.includes(n));

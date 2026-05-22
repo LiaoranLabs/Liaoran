@@ -596,6 +596,8 @@ export const en: TranslationDictionary = {
   "task.detail.blocks": "Blocks",
   "task.detail.liaoran.banner": "LIAORAN · Updated {time} · {count} fields",
   "task.detail.liaoran.viewRun": "view run",
+  "task.detail.liaoran.reviewReady": "Liaoran finished. Review the changes.",
+  "task.list.reviewReady": "Review",
   "task.detail.agentActivity.running": "{agent} is working on this task",
   "task.detail.agentActivity.pending": "{agent} is queued and starting soon",
   "task.detail.agentActivity.discussion": "{agent} is waiting on you in chat",

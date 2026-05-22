@@ -1,4 +1,4 @@
-import type { Task } from "@liaoran/shared";
+import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
 import { router } from "expo-router";
 import {
   CheckCircle2,
@@ -12,6 +12,8 @@ import {
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Icon as UiIcon } from "./ui/icon";
+import { useAutoAckTaskOnMount } from "../lib/use-clarify-review";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";
 import {
@@ -65,12 +67,17 @@ const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
  * since mobile doesn't auto-dispatch on comment submit yet.
  */
 export function AgentActivityBanner({ task }: { task: Task }) {
+  const { t } = useI18n();
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
   const run = useRunAgent();
   const stop = useStopAgentTask();
 
   const active = pickActiveRun(rows);
+  const awaitingReview = isAwaitingReviewTask(task);
+  const reviewRunId = task.clarifyLastRunId;
+  useAutoAckTaskOnMount(awaitingReview ? task.id : null);
+
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : undefined;
@@ -128,6 +135,44 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           <UiIcon as={Square} className="text-muted-foreground" size={12} />
           <Text className="text-muted-foreground text-xs ml-1">Stop</Text>
         </Pressable>
+      </Pressable>
+    );
+  }
+
+  if (awaitingReview && reviewRunId) {
+    const touchedAt = task.clarifyLastTouchedAt
+      ? relativeTime(task.clarifyLastTouchedAt)
+      : "just now";
+    const openTerminal = () =>
+      router.push({
+        pathname: "/agents/tasks/[agentTaskId]/terminal",
+        params: { agentTaskId: reviewRunId },
+      });
+
+    return (
+      <Pressable
+        onPress={openTerminal}
+        className="mx-4 mt-3 flex-row items-center rounded-md border border-review-border bg-review px-3 py-2 active:opacity-80"
+      >
+        <UiIcon
+          as={CheckCircle2}
+          className="text-review-foreground"
+          size={14}
+        />
+        <View className="flex-1 ml-2 min-w-0">
+          <Text
+            className="text-review-foreground text-sm font-medium"
+            numberOfLines={1}
+          >
+            {t("task.detail.liaoran.reviewReady")}
+          </Text>
+          <Text className="text-review-foreground text-xs">
+            {touchedAt}
+          </Text>
+        </View>
+        <Text className="text-review-foreground text-xs font-medium underline">
+          {t("task.detail.liaoran.viewRun")}
+        </Text>
       </Pressable>
     );
   }

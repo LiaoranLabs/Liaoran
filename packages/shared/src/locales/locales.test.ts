@@ -20,6 +20,16 @@ test("shared locales expose Auto Liaoran copy for web and mobile", () => {
     "了然未能启动",
   );
   assert.equal(
+    translate("en", "task.detail.liaoran.reviewReady"),
+    "Liaoran finished. Review the changes.",
+  );
+  assert.equal(
+    translate("zh-CN", "task.detail.liaoran.reviewReady"),
+    "Liaoran 已完成，请复核变更。",
+  );
+  assert.equal(translate("en", "task.list.reviewReady"), "Review");
+  assert.equal(translate("zh-CN", "task.list.reviewReady"), "待复核");
+  assert.equal(
     translate("en", "settings.mobile.chooseLanguage"),
     "Choose language",
   );

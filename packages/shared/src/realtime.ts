@@ -26,7 +26,23 @@ const TASK_DATE_FIELDS = [
   "updatedAt",
 ] as const;
 
-function coerceTaskDateFields<T extends object>(task: T): T {
+const TASK_JSON_ARRAY_FIELDS = [
+  "contexts",
+  "attachments",
+  "checklist",
+  "blockedBy",
+  "blocks",
+] as const;
+
+function parseJsonString(value: string): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function coerceTaskWireFields<T extends object>(task: T): T {
   const next = { ...task };
   const record = next as Record<string, unknown>;
   for (const field of TASK_DATE_FIELDS) {
@@ -34,6 +50,20 @@ function coerceTaskDateFields<T extends object>(task: T): T {
     if (!(value instanceof Date) && typeof value !== "string") continue;
     const date = value instanceof Date ? value : new Date(value);
     if (!Number.isNaN(date.getTime())) record[field] = date;
+  }
+  for (const field of TASK_JSON_ARRAY_FIELDS) {
+    const value = record[field];
+    if (value == null || Array.isArray(value)) continue;
+    if (typeof value !== "string") continue;
+    const parsed = parseJsonString(value);
+    record[field] = Array.isArray(parsed) ? parsed : null;
+  }
+  if (typeof record.recurrence === "string") {
+    const parsed = parseJsonString(record.recurrence);
+    record.recurrence =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : null;
   }
   return next;
 }
@@ -61,7 +91,7 @@ export function applyRealtimeUpdate(
       // collection hasn't loaded). Silently ignore — the subsequent
       // invalidateByType will trigger a refetch that picks up the change.
       try {
-        collections.tasks.utils.writeUpdate(coerceTaskDateFields(msg.task));
+        collections.tasks.utils.writeUpdate(coerceTaskWireFields(msg.task));
       } catch {
         /* ignore */
       }
@@ -71,7 +101,7 @@ export function applyRealtimeUpdate(
     case "task.created":
       // writeUpsert: handles the race where an optimistic insert already
       // landed the row before the WS confirmation arrives.
-      collections.tasks.utils.writeUpsert(coerceTaskDateFields(msg.task));
+      collections.tasks.utils.writeUpsert(coerceTaskWireFields(msg.task));
       handled.add("tasks");
       return handled;
 
@@ -88,7 +118,7 @@ export function applyRealtimeUpdate(
       // refetch per move would be ~200KB × N events.
       const existing = collections.tasks.get(msg.taskId);
       if (existing) {
-        collections.tasks.utils.writeUpdate(coerceTaskDateFields({
+        collections.tasks.utils.writeUpdate(coerceTaskWireFields({
           ...existing,
           projectId: msg.projectId,
           sectionId: msg.sectionId,

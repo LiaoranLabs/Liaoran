@@ -593,6 +593,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.blocks": "阻塞以下任务",
   "task.detail.liaoran.banner": "Liaoran · 更新于 {time} · {count} 个字段",
   "task.detail.liaoran.viewRun": "查看运行",
+  "task.detail.liaoran.reviewReady": "Liaoran 已完成，请复核变更。",
+  "task.list.reviewReady": "待复核",
   "task.detail.agentActivity.running": "{agent} 正在处理这个任务",
   "task.detail.agentActivity.pending": "{agent} 已排队，即将开始",
   "task.detail.agentActivity.discussion": "{agent} 在对话里等你回复",

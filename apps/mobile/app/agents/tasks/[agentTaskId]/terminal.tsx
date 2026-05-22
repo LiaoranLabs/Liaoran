@@ -29,6 +29,7 @@ import { tokens } from "../../../../src/auth/tokens";
 import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
+import { useAutoAckTaskOnMount } from "../../../../src/lib/use-clarify-review";
 import { cn } from "../../../../src/lib/utils";
 import { TONE_CLASSES, type TokenClassNames } from "../../../../src/styles/themes/classes";
 import {
@@ -106,6 +107,7 @@ function AgentTerminal({
   const chat = useAgentTaskChat(agentTaskId, bearer);
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
+  useAutoAckTaskOnMount(row?.taskId);
 
   const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
   const isStreaming =

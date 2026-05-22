@@ -141,6 +141,29 @@ test("task realtime write-through coerces serialized date fields", () => {
   assert.ok(collections.tasks.get("t2")?.dueDate instanceof Date);
 });
 
+test("task realtime write-through coerces serialized task JSON fields", () => {
+  const { qc, collections } = makeTestCollections({
+    tasks: [makeTask("t1", { title: "old" })],
+  });
+  applyRealtimeUpdate(
+    {
+      type: "task.updated",
+      task: {
+        id: "t1",
+        contexts: '["@phone"]',
+        attachments: '[{"id":"a1","name":"a.txt"}]',
+        recurrence: '{"rule":"daily","strategy":"fluid"}',
+      },
+    } as unknown as WsServerMessage,
+    { queryClient: qc, collections },
+  );
+
+  const task = collections.tasks.get("t1");
+  assert.deepEqual(task?.contexts, ["@phone"]);
+  assert.ok(Array.isArray(task?.attachments));
+  assert.equal(task?.recurrence?.rule, "daily");
+});
+
 test("workspace.files-changed with no matching project slug falls back to broad invalidate", () => {
   const { qc, collections } = makeTestCollections();
   // Prime the projects-collection cache to an empty list so the slug

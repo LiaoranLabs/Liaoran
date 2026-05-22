@@ -7,6 +7,7 @@ import type {
 import {
   formatDueDate,
   getDueDateTier,
+  isAwaitingReviewTask,
   resolveChipHex,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -27,6 +28,7 @@ import {
   Loader2,
   Minus,
   RotateCw,
+  Sparkles,
   Trash2,
   Zap,
   type LucideIcon,
@@ -35,6 +37,8 @@ import { useMemo, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
+import { useI18n } from "../lib/i18n";
+import { normalizeTaskContexts } from "../lib/normalize-task-contexts";
 import { cn } from "../lib/utils";
 import {
   ENERGY_CLASSES,
@@ -218,16 +222,18 @@ export function TaskRow({
   // useActiveAgentTaskIds.
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const { t } = useI18n();
 
   const status = task.status as TaskStatus;
   const isClosed = status === "done" || status === "archived";
+  const awaitingReview = isAwaitingReviewTask(task);
   const statusClasses = TASK_STATUS_CLASSES[status];
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
   // task.labels carries both kinds; contexts render below from
   // task.contexts so filter the labels strip to "label" only.
   const labels = filterLabelsByKind(task.labels, "label");
-  const contexts = task.contexts ?? [];
+  const contexts = normalizeTaskContexts(task.contexts);
   const project = useMemo<Project | undefined>(
     () =>
       task.projectId
@@ -256,7 +262,8 @@ export function TaskRow({
     !!recurrenceLabel ||
     !!project ||
     !!assignee ||
-    !!activeAgentTask;
+    !!activeAgentTask ||
+    awaitingReview;
 
   function handleRowPress() {
     if (onPress) {
@@ -286,7 +293,10 @@ export function TaskRow({
     >
       <Pressable
         onPress={handleRowPress}
-        className="px-4 py-3 bg-background active:bg-muted/20"
+        className={cn(
+          "border-l-4 px-4 py-3 bg-background active:bg-muted/20",
+          awaitingReview ? "border-l-review" : "border-l-transparent",
+        )}
       >
         {/* Top line: status pill · title (truncated) · due chip */}
         <View className="flex-row items-center gap-2">
@@ -331,6 +341,18 @@ export function TaskRow({
 
         {hasMeta && (
           <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+            {awaitingReview && (
+              <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2 py-0.5">
+                <UiIcon
+                  as={Sparkles}
+                  className="text-review-foreground"
+                  size={11}
+                />
+                <Text className="text-review-foreground text-xs font-medium">
+                  {t("task.list.reviewReady")}
+                </Text>
+              </View>
+            )}
             {priority && (
               <View className="flex-row items-center gap-0.5">
                 <UiIcon
