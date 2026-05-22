@@ -1,4 +1,5 @@
 import { addDays, daysBetween, startOfDay, type Task } from "@liaoran/shared";
+import { coerceTaskDate } from "./task-dates";
 
 // Re-export so existing callers keep working without rewriting every
 // import site for the shared package's surface.
@@ -59,8 +60,9 @@ export function groupTasksByDay(
   }
 
   for (const task of tasks) {
-    if (!task.dueDate) continue;
-    const iso = isoForDate(startOfDay(task.dueDate));
+    const dueDate = coerceTaskDate(task.dueDate);
+    if (!dueDate) continue;
+    const iso = isoForDate(startOfDay(dueDate));
     const bucket = buckets.get(iso);
     if (bucket) bucket.push(task);
   }

@@ -2,7 +2,7 @@ import { isTerminalStatus, type TaskStatus } from "@liaoran/shared";
 import { z } from "zod";
 
 export const AskAiInput = z.object({
-  source: z.literal("auto-create").optional(),
+  source: z.enum(["auto-create", "task-detail"]).optional(),
 });
 
 export type AskAiInput = z.infer<typeof AskAiInput>;
@@ -16,7 +16,7 @@ export function taskLiaoranStatusGate(
   status: TaskStatus,
   source: AskAiSource,
 ): TaskLiaoranStatusGate {
-  if (source === "auto-create") {
+  if (source === "auto-create" || source === "task-detail") {
     if (isTerminalStatus(status)) {
       return {
         ok: false,

@@ -15,6 +15,29 @@ function dirOf(path: string): string {
   return path.slice(0, idx) || "/";
 }
 
+const TASK_DATE_FIELDS = [
+  "dueDate",
+  "startDate",
+  "reviewAt",
+  "completedAt",
+  "clarifyLastTouchedAt",
+  "clarifyReviewedAt",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+function coerceTaskDateFields<T extends object>(task: T): T {
+  const next = { ...task };
+  const record = next as Record<string, unknown>;
+  for (const field of TASK_DATE_FIELDS) {
+    const value = record[field];
+    if (!(value instanceof Date) && typeof value !== "string") continue;
+    const date = value instanceof Date ? value : new Date(value);
+    if (!Number.isNaN(date.getTime())) record[field] = date;
+  }
+  return next;
+}
+
 export interface RealtimeContext {
   queryClient: QueryClient;
   collections: Collections;
@@ -37,14 +60,18 @@ export function applyRealtimeUpdate(
       // writeUpdate throws if the task isn't yet in the collection (e.g.,
       // collection hasn't loaded). Silently ignore — the subsequent
       // invalidateByType will trigger a refetch that picks up the change.
-      try { collections.tasks.utils.writeUpdate(msg.task); } catch { /* ignore */ }
+      try {
+        collections.tasks.utils.writeUpdate(coerceTaskDateFields(msg.task));
+      } catch {
+        /* ignore */
+      }
       handled.add("tasks");
       return handled;
 
     case "task.created":
       // writeUpsert: handles the race where an optimistic insert already
       // landed the row before the WS confirmation arrives.
-      collections.tasks.utils.writeUpsert(msg.task);
+      collections.tasks.utils.writeUpsert(coerceTaskDateFields(msg.task));
       handled.add("tasks");
       return handled;
 
@@ -61,12 +88,12 @@ export function applyRealtimeUpdate(
       // refetch per move would be ~200KB × N events.
       const existing = collections.tasks.get(msg.taskId);
       if (existing) {
-        collections.tasks.utils.writeUpdate({
+        collections.tasks.utils.writeUpdate(coerceTaskDateFields({
           ...existing,
           projectId: msg.projectId,
           sectionId: msg.sectionId,
           orderNum: msg.orderNum,
-        });
+        }));
       }
       handled.add("tasks");
       return handled;

@@ -38,3 +38,24 @@ test("task tab pull gestures refresh tasks and then open filters", () => {
     );
   }
 });
+
+test("today and calendar tolerate serialized task dates", () => {
+  const today = readFileSync(
+    resolve(mobileRoot, "app/(tabs)/today.tsx"),
+    "utf8",
+  );
+  const calendar = readFileSync(
+    resolve(mobileRoot, "app/(tabs)/calendar.tsx"),
+    "utf8",
+  );
+  const dateHelper = readFileSync(
+    resolve(mobileRoot, "src/lib/task-dates.ts"),
+    "utf8",
+  );
+
+  assert.match(dateHelper, /value instanceof Date \? value : new Date\(value\)/);
+  assert.match(today, /taskDateTime\(t\.dueDate\)/);
+  assert.match(calendar, /coerceTaskDate\(t\.reviewAt\)/);
+  assert.match(calendar, /coerceTaskDate\(t\.dueDate\)/);
+  assert.doesNotMatch(today, /t\.dueDate\.getTime\(\)/);
+});

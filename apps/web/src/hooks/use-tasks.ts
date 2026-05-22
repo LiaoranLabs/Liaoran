@@ -1,9 +1,10 @@
-import type {
-  ClarifyRow,
-  Task,
-  TaskQueryInput,
-  TaskRecurrence,
-  TaskStatus,
+import {
+  TaskSchema,
+  type ClarifyRow,
+  type Task,
+  type TaskQueryInput,
+  type TaskRecurrence,
+  type TaskStatus,
 } from "@liaoran/shared";
 import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
@@ -217,7 +218,9 @@ export function useAskAI() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (taskId: string) =>
-      api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {}),
+      api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {
+        source: "task-detail",
+      }),
     onSuccess: (_data, taskId) =>
       refreshTaskCaches(qc, ["clarify-history", taskId]),
   });
@@ -326,7 +329,7 @@ export function useDeleteTaskAttachment() {
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
     onSuccess: (task) => {
-      tasksCollection.utils.writeUpsert(task);
+      tasksCollection.utils.writeUpsert(TaskSchema.parse(task));
       refreshTaskCaches(qc);
     },
   });

@@ -45,6 +45,7 @@ import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import {
   autoLiaoranFailedMessage,
+  autoLiaoranLabel,
   useAutoLiaoran,
 } from "../src/lib/use-auto-liaoran";
 import { cn } from "../src/lib/utils";
@@ -367,7 +368,7 @@ export default function CaptureRoute() {
           try {
             await autoLiaoranQueue.mutateAsync(id);
           } catch {
-            Alert.alert("Liaoran", autoLiaoranFailedMessage());
+            Alert.alert(autoLiaoranLabel(), autoLiaoranFailedMessage());
           }
         }
       } catch (err) {

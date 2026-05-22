@@ -30,6 +30,7 @@ import {
   matchesStatus,
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
+import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -102,13 +103,15 @@ export default function Calendar() {
         let slotMs: number;
         let instance: Task;
         if (t.status === "someday") {
-          if (!t.reviewAt) continue;
-          slotMs = t.reviewAt.getTime();
-          instance = { ...t, dueDate: t.reviewAt };
+          const reviewAt = coerceTaskDate(t.reviewAt);
+          if (!reviewAt) continue;
+          slotMs = reviewAt.getTime();
+          instance = { ...t, reviewAt, dueDate: reviewAt };
         } else {
-          if (!t.dueDate) continue;
-          slotMs = t.dueDate.getTime();
-          instance = t;
+          const dueDate = coerceTaskDate(t.dueDate);
+          if (!dueDate) continue;
+          slotMs = dueDate.getTime();
+          instance = { ...t, dueDate };
         }
         if (slotMs < todayMs) {
           overdue.push(instance);
@@ -118,10 +121,12 @@ export default function Calendar() {
       }
 
       overdue.sort(
-        (a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0),
+        (a, b) =>
+          (taskDateTime(a.dueDate) ?? 0) - (taskDateTime(b.dueDate) ?? 0),
       );
       inRange.sort(
-        (a, b) => (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0),
+        (a, b) =>
+          (taskDateTime(a.dueDate) ?? 0) - (taskDateTime(b.dueDate) ?? 0),
       );
 
       const daySections = groupTasksByDay(inRange, { from: today, windowDays });

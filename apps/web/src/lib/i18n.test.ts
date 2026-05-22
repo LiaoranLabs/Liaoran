@@ -31,15 +31,29 @@ describe("i18n", () => {
   });
 
   it("translates Auto Liaoran task-create copy without GTD wording", () => {
-    expect(translate("en", "task.create.autoLiaoran.badge")).toBe("✦Liaoran");
+    expect(translate("en", "task.create.autoLiaoran.badge")).toBe("Liaoran");
+    expect(translate("zh-CN", "task.create.autoLiaoran.badge")).toBe("了然");
     expect(translate("en", "task.create.autoLiaoran.tooltip")).toBe(
       "Let Liaoran organize after create",
     );
     expect(translate("zh-CN", "task.create.autoLiaoran.tooltip")).toBe(
-      "创建后让 Liaoran 帮你整理",
+      "创建后让了然帮你整理",
     );
     expect(translate("zh-CN", "task.create.autoLiaoran.tooltip")).not.toContain(
       "澄清",
     );
+  });
+
+  it("translates task-detail Liaoran action copy without GTD wording", () => {
+    expect(translate("en", "task.detail.askAi.cta")).toBe("Liaoran");
+    expect(translate("zh-CN", "task.detail.askAi.cta")).toBe("了然");
+    expect(translate("en", "task.detail.askAi.title")).toBe(
+      "Ask Liaoran to organize this task",
+    );
+    expect(translate("zh-CN", "task.detail.askAi.title")).toBe(
+      "让了然帮你整理这个任务",
+    );
+    expect(translate("en", "task.detail.askAi.title")).not.toContain("Clarify");
+    expect(translate("zh-CN", "task.detail.askAi.title")).not.toContain("澄清");
   });
 });

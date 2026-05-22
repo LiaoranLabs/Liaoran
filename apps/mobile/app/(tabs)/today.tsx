@@ -24,6 +24,7 @@ import {
   matchesStatus,
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
+import { taskDateTime } from "../../src/lib/task-dates";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -106,8 +107,9 @@ export default function Today() {
       const cutoff = endOfToday().getTime();
       const tasks = (allTasks ?? []).filter((t) => {
         if (t.id === pendingId) return false;
-        if (t.dueDate == null) return false;
-        if (t.dueDate.getTime() > cutoff) return false;
+        const dueTime = taskDateTime(t.dueDate);
+        if (dueTime == null) return false;
+        if (dueTime > cutoff) return false;
         if (!matchesProject(t, pageProject)) return false;
         return (
           matchesStatus(t, filters.statuses) &&

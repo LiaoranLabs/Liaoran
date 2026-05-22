@@ -8,10 +8,16 @@ function read(path: string) {
   return readFileSync(join(root, path), "utf8");
 }
 
-describe("web Auto Liaoran create surfaces", () => {
+describe("web Liaoran action surfaces", () => {
   it("new task dialog renders the badge and queues after attachments", () => {
     const source = read("src/components/task-create-dialog.tsx");
-    expect(source).toContain("AutoLiaoranBadge");
+    const badgeStart = source.indexOf("<AutoLiaoranBadge");
+    const footerStart = source.indexOf("<DialogFooter");
+    const footerEnd = source.indexOf("</DialogFooter>");
+    expect(badgeStart).toBeGreaterThan(-1);
+    expect(footerStart).toBeGreaterThan(-1);
+    expect(footerStart).toBeLessThan(badgeStart);
+    expect(badgeStart).toBeLessThan(footerEnd);
     expect(source).toContain(
       "const [autoLiaoran, setAutoLiaoran] = useState(false)",
     );
@@ -58,5 +64,25 @@ describe("web Auto Liaoran create surfaces", () => {
     expect(source).not.toContain(
       'toast.error(err instanceof Error ? err.message : t("quickAdd.error"))',
     );
+  });
+
+  it("task detail keeps the Liaoran processor in the header", () => {
+    const source = read("src/components/task-detail-dialog.tsx");
+    const hookSource = read("src/hooks/use-tasks.ts");
+    const headerStart = source.indexOf(
+      "className={`border-b px-6 py-4 pr-14",
+    );
+    const taskStateStart = source.indexOf("<TaskStateRow");
+    const badgeStart = source.indexOf(
+      "<TaskAgentRunBadge task={task} />",
+      headerStart,
+    );
+
+    expect(headerStart).toBeGreaterThan(-1);
+    expect(badgeStart).toBeGreaterThan(headerStart);
+    expect(badgeStart).toBeLessThan(taskStateStart);
+    expect(source).not.toContain("<DialogFooter");
+    expect(source).toContain("!isTerminalStatus(task.status) &&");
+    expect(hookSource).toContain('source: "task-detail"');
   });
 });

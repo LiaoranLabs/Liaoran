@@ -6,13 +6,21 @@ import {
 import tasksRouteSource from "../src/routes/tasks.ts?raw";
 
 describe("Auto Liaoran ask-ai source gate", () => {
-  it("keeps normal task-detail ask-ai inbox-only", () => {
+  it("keeps legacy source-less ask-ai inbox-only", () => {
     expect(taskLiaoranStatusGate("inbox", undefined)).toEqual({ ok: true });
     expect(taskLiaoranStatusGate("next", undefined)).toEqual({
       ok: false,
       code: "not_inbox",
       message:
         "Liaoran can only help from task detail while the task is still in Inbox.",
+    });
+  });
+
+  it("allows explicit task-detail Liaoran processing on open tasks", () => {
+    expect(taskLiaoranStatusGate("inbox", "task-detail")).toEqual({ ok: true });
+    expect(taskLiaoranStatusGate("next", "task-detail")).toEqual({ ok: true });
+    expect(taskLiaoranStatusGate("in_progress", "task-detail")).toEqual({
+      ok: true,
     });
   });
 
@@ -41,6 +49,9 @@ describe("Auto Liaoran ask-ai source gate", () => {
     expect(AskAiInput.parse({})).toEqual({});
     expect(AskAiInput.parse({ source: "auto-create" })).toEqual({
       source: "auto-create",
+    });
+    expect(AskAiInput.parse({ source: "task-detail" })).toEqual({
+      source: "task-detail",
     });
     expect(() => AskAiInput.parse({ source: "system" })).toThrow();
   });

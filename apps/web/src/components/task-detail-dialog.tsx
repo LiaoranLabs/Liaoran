@@ -1,9 +1,8 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
+import { isTerminalStatus, type Task, type TaskStatus } from "@liaoran/shared";
 import { toast } from "sonner";
 import {
   Battery,
   BatteryMedium,
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronsUp,
@@ -13,9 +12,9 @@ import {
   MessageCircle,
   Minus,
   Pencil,
-  Play,
   Plus,
   Send,
+  Sparkles,
   Terminal,
   Upload,
   X,
@@ -36,7 +35,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
@@ -257,7 +260,7 @@ function TaskDetailBody({
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
             <DispatchButton task={task} />
-            {task.status === "inbox" && <TaskAgentRunBadge task={task} />}
+            {!isTerminalStatus(task.status) && <TaskAgentRunBadge task={task} />}
           </div>
         </div>
       </div>
@@ -1456,11 +1459,10 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
                 : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-primary/5"
         } disabled:cursor-not-allowed disabled:opacity-80`}
       >
-        <Bot className="h-3.5 w-3.5" />
         {ask.isPending || activeRun ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <Play className="h-3 w-3" />
+          <Sparkles className="h-3.5 w-3.5" />
         )}
         <span>{t("task.detail.askAi.cta")}</span>
       </button>

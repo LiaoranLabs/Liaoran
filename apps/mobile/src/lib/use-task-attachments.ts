@@ -1,4 +1,4 @@
-import type { Task } from "@liaoran/shared";
+import { TaskSchema, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
@@ -92,7 +92,7 @@ export function useDeleteTaskAttachment() {
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
     onSuccess: (task) => {
-      tasksCollection.utils.writeUpsert(task);
+      tasksCollection.utils.writeUpsert(TaskSchema.parse(task));
       queryClient.invalidateQueries({ queryKey: ["tasks-collection"] });
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },

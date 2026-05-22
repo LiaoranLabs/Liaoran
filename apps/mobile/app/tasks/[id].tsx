@@ -1,10 +1,12 @@
-import type { Task, TaskPriority } from "@liaoran/shared";
+import { isTerminalStatus, type Task, type TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { router, useLocalSearchParams } from "expo-router";
-import { X } from "lucide-react-native";
+import { Sparkles, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -33,6 +35,13 @@ import {
 } from "../../src/components/task-attachments-section";
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { useAgentTasks } from "../../src/lib/use-agents";
+import {
+  autoLiaoranDetailAccessibilityLabel,
+  autoLiaoranDetailFailedMessage,
+  autoLiaoranLabel,
+  useTaskDetailLiaoran,
+} from "../../src/lib/use-auto-liaoran";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -121,7 +130,11 @@ export default function TaskDetail() {
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <View className="w-6" />
+          {!isTerminalStatus(task.status) ? (
+            <TaskDetailLiaoranButton task={task} />
+          ) : (
+            <View className="w-6" />
+          )}
         </View>
 
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
@@ -279,6 +292,55 @@ export default function TaskDetail() {
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+function TaskDetailLiaoranButton({ task }: { task: Task }) {
+  const ask = useTaskDetailLiaoran();
+  const { data: rows = [] } = useAgentTasks(task.id);
+  const label = autoLiaoranLabel();
+  const activeRun = rows.find(
+    (row) =>
+      row.kind === "gtd-task-triage" &&
+      (row.status === "pending" || row.status === "running"),
+  );
+  const busy = ask.isPending || !!activeRun;
+
+  async function handlePress() {
+    if (activeRun) {
+      router.push({
+        pathname: "/agents/tasks/[agentTaskId]/terminal",
+        params: { agentTaskId: activeRun.id },
+      });
+      return;
+    }
+    if (ask.isPending) return;
+    try {
+      await ask.mutateAsync(task.id);
+    } catch (err) {
+      Alert.alert(
+        label,
+        err instanceof Error ? err.message : autoLiaoranDetailFailedMessage(),
+      );
+    }
+  }
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      disabled={ask.isPending}
+      accessibilityRole="button"
+      accessibilityLabel={autoLiaoranDetailAccessibilityLabel()}
+      className="flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 active:opacity-80"
+      style={{ opacity: ask.isPending ? 0.6 : 1 }}
+    >
+      {busy ? (
+        <ActivityIndicator size="small" />
+      ) : (
+        <UiIcon as={Sparkles} className="text-primary" size={14} />
+      )}
+      <Text className="text-primary text-sm font-medium ml-1.5">{label}</Text>
+    </Pressable>
   );
 }
 

@@ -7,6 +7,7 @@ import type { Collection } from "@tanstack/react-db";
 
 import { applyRealtimeUpdate } from "./realtime.ts";
 import type { Collections } from "./hooks/use-collections-context.ts";
+import type { WsServerMessage } from "./ws-types.ts";
 import type {
   CommentWithAuthor,
   Label,
@@ -112,6 +113,34 @@ test("task.updated writes through to tasks collection", () => {
   assert.ok(handled.has("tasks"));
 });
 
+test("task realtime write-through coerces serialized date fields", () => {
+  const { qc, collections } = makeTestCollections({
+    tasks: [makeTask("t1", { title: "old" })],
+  });
+  applyRealtimeUpdate(
+    {
+      type: "task.updated",
+      task: { id: "t1", dueDate: "2026-05-21T12:00:00.000Z" },
+    } as unknown as WsServerMessage,
+    { queryClient: qc, collections },
+  );
+  assert.ok(collections.tasks.get("t1")?.dueDate instanceof Date);
+
+  applyRealtimeUpdate(
+    {
+      type: "task.created",
+      task: {
+        ...makeTask("t2", { status: "next" }),
+        dueDate: "2026-05-22T12:00:00.000Z",
+        createdAt: "2026-05-20T00:00:00.000Z",
+        updatedAt: "2026-05-20T00:00:00.000Z",
+      },
+    } as unknown as WsServerMessage,
+    { queryClient: qc, collections },
+  );
+  assert.ok(collections.tasks.get("t2")?.dueDate instanceof Date);
+});
+
 test("workspace.files-changed with no matching project slug falls back to broad invalidate", () => {
   const { qc, collections } = makeTestCollections();
   // Prime the projects-collection cache to an empty list so the slug
@@ -143,7 +172,7 @@ test("workspace.files-changed with no matching project slug falls back to broad 
   // Collect every queryKey passed to invalidateQueries and assert all
   // seven expected invalidations fired. Serialize to JSON so we can
   // compare structurally.
-  const invalidatedKeys = spy.mock.calls.map((c) =>
+  const invalidatedKeys = spy.mock.calls.map((c: { arguments: unknown[] }) =>
     JSON.stringify(
       (c.arguments[0] as { queryKey?: unknown } | undefined)?.queryKey,
     ),
