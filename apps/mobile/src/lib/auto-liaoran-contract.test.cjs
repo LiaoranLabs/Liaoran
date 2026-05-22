@@ -17,11 +17,37 @@ test("mobile capture exposes Auto Liaoran as a localized task chip", () => {
   );
 
   assert.match(capture, /AutoLiaoranBadge/);
+  const headerStart = capture.indexOf(
+    'className="flex-row items-center justify-between px-4 py-3 border-b border-border"',
+  );
+  const badgeStart = capture.indexOf("<AutoLiaoranBadge");
+  const badgeEnd = capture.indexOf("/>", badgeStart);
+  const headerBadge = capture.slice(badgeStart, badgeEnd);
+  const saveStart = capture.indexOf("Save", badgeEnd);
+  const scrollStart = capture.indexOf("<ScrollView");
+  assert.ok(headerStart < badgeStart);
+  assert.ok(badgeStart < scrollStart);
+  assert.ok(badgeStart < saveStart);
+  assert.ok(
+    badgeStart < capture.indexOf("<TaskMetaRows"),
+  );
+  assert.match(capture, /<View className="flex-row items-center justify-end gap-2">/);
+  assert.match(capture, /size="compact"/);
+  assert.ok(
+    capture.indexOf("<TaskMetaRows") < capture.indexOf("<AttachmentPickerButton"),
+  );
+  assert.match(capture, /extraChips=\{\s*<AttachmentPickerButton/);
+  assert.match(capture, /splitLabelContextRow/);
+  assert.doesNotMatch(headerBadge, /disabled=/);
   assert.match(capture, /const \[autoLiaoran, setAutoLiaoran\] = useState\(false\)/);
   assert.match(capture, /await tx\.isPersisted\.promise/);
   assert.match(capture, /await autoLiaoranQueue\.mutateAsync\(id\)/);
   assert.match(capture, /useAutoLiaoranCopy/);
   assert.match(badge, /accessibilityRole="switch"/);
+  assert.match(badge, /size = "default"/);
+  assert.match(badge, /min-h-8 gap-1\.5 px-2\.5 py-1/);
+  assert.match(badge, /border-primary bg-primary/);
+  assert.match(badge, /text-primary-foreground/);
   assert.match(badge, /useAutoLiaoranCopy/);
   assert.match(copy, /"\.\.\/locales"/);
   assert.match(copy, /useI18n/);

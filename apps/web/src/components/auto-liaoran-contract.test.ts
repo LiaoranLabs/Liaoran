@@ -11,13 +11,17 @@ function read(path: string) {
 describe("web Liaoran action surfaces", () => {
   it("new task dialog renders the badge and queues after attachments", () => {
     const source = read("src/components/task-create-dialog.tsx");
-    const badgeStart = source.indexOf("<AutoLiaoranBadge");
+    const metaSource = read("src/components/task/meta-chip-strip.tsx");
+    const fieldsStart = source.indexOf("<MetaChipStrip");
+    const attachStart = source.indexOf("<AttachTaskChip", fieldsStart);
+    const badgeStart = source.indexOf("<AutoLiaoranBadge", fieldsStart);
     const footerStart = source.indexOf("<DialogFooter");
-    const footerEnd = source.indexOf("</DialogFooter>");
+    expect(fieldsStart).toBeGreaterThan(-1);
+    expect(attachStart).toBeGreaterThan(fieldsStart);
     expect(badgeStart).toBeGreaterThan(-1);
+    expect(attachStart).toBeLessThan(badgeStart);
     expect(footerStart).toBeGreaterThan(-1);
-    expect(footerStart).toBeLessThan(badgeStart);
-    expect(badgeStart).toBeLessThan(footerEnd);
+    expect(badgeStart).toBeLessThan(footerStart);
     expect(source).toContain(
       "const [autoLiaoran, setAutoLiaoran] = useState(false)",
     );
@@ -25,11 +29,21 @@ describe("web Liaoran action surfaces", () => {
     expect(source.indexOf("await uploadAttachments.mutateAsync")).toBeLessThan(
       source.indexOf("await maybeQueueAutoLiaoran(task.id)"),
     );
+    expect(metaSource).toContain('className="flex flex-col gap-2"');
+    expect(metaSource.indexOf("{extraChips}")).toBeLessThan(
+      metaSource.indexOf('kind="label"'),
+    );
+    expect(metaSource.indexOf('kind="label"')).toBeLessThan(
+      metaSource.indexOf('kind="context"'),
+    );
   });
 
   it("inbox quick add captures the toggle value before resetting the form", () => {
     const source = read("src/components/quick-add-bar.tsx");
     expect(source).toContain("AutoLiaoranBadge");
+    expect(source.indexOf("<ParsedTokenChips")).toBeLessThan(
+      source.indexOf("<AutoLiaoranBadge"),
+    );
     expect(source).toContain("const shouldAutoLiaoran = autoLiaoran");
     expect(source).toContain("setAutoLiaoran(false)");
     expect(source).toContain("await autoLiaoranQueue.mutateAsync(id)");

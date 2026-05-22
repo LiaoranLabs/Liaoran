@@ -399,27 +399,39 @@ export default function CaptureRoute() {
         style={{ flex: 1 }}
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-          <Pressable onPress={handleCancel} hitSlop={8}>
+          <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
             <Text className="text-muted-foreground text-base">Cancel</Text>
           </Pressable>
-          <Text className="text-foreground text-base font-semibold">
-            New task
-          </Text>
-          <Pressable
-            onPress={handleSave}
-            disabled={!canSave}
-            hitSlop={8}
-          >
+          <View className="flex-1 items-center px-2">
             <Text
-              className={
-                canSave
-                  ? "text-primary text-base font-medium"
-                  : "text-muted text-base"
-              }
+              className="text-foreground text-base font-semibold"
+              numberOfLines={1}
             >
-              Save
+              New task
             </Text>
-          </Pressable>
+          </View>
+          <View className="flex-row items-center justify-end gap-2">
+            <AutoLiaoranBadge
+              pressed={autoLiaoran}
+              onPressedChange={setAutoLiaoran}
+              size="compact"
+            />
+            <Pressable
+              onPress={handleSave}
+              disabled={!canSave}
+              hitSlop={8}
+            >
+              <Text
+                className={
+                  canSave
+                    ? "text-primary text-base font-medium"
+                    : "text-muted text-base"
+                }
+              >
+                Save
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView
@@ -486,19 +498,13 @@ export default function CaptureRoute() {
             onContextsChange={setContexts}
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
+            splitLabelContextRow
             extraChips={
-              <>
-                <AutoLiaoranBadge
-                  pressed={autoLiaoran}
-                  onPressedChange={setAutoLiaoran}
-                  disabled={!canSave}
-                />
-                <AttachmentPickerButton
-                  onAssetsPicked={(assets) =>
-                    setPendingAttachments((prev) => [...prev, ...assets])
-                  }
-                />
-              </>
+              <AttachmentPickerButton
+                onAssetsPicked={(assets) =>
+                  setPendingAttachments((prev) => [...prev, ...assets])
+                }
+              />
             }
           />
 

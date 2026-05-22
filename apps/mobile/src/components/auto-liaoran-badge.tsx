@@ -8,14 +8,17 @@ interface AutoLiaoranBadgeProps {
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
   disabled?: boolean;
+  size?: "default" | "compact";
 }
 
 export function AutoLiaoranBadge({
   pressed,
   onPressedChange,
   disabled,
+  size = "default",
 }: AutoLiaoranBadgeProps) {
   const copy = useAutoLiaoranCopy();
+  const compact = size === "compact";
   return (
     <Pressable
       accessibilityRole="switch"
@@ -24,22 +27,25 @@ export function AutoLiaoranBadge({
       disabled={disabled}
       onPress={() => onPressedChange(!pressed)}
       className={cn(
-        "min-h-11 flex-row items-center gap-2 rounded-full border px-3.5 py-2 active:opacity-70",
+        "shrink-0 flex-row items-center rounded-full border active:opacity-70",
+        compact
+          ? "min-h-8 gap-1.5 px-2.5 py-1"
+          : "min-h-11 gap-2 px-3.5 py-2",
         pressed
-          ? "border-primary/45 bg-primary/10"
+          ? "border-primary bg-primary"
           : "border-border bg-card",
         disabled ? "opacity-50" : "",
       )}
     >
       <UiIcon
         as={Sparkles}
-        className={pressed ? "text-primary" : "text-muted-foreground"}
-        size={15}
+        className={pressed ? "text-primary-foreground" : "text-muted-foreground"}
+        size={compact ? 13 : 15}
       />
       <Text
         className={cn(
-          "text-sm",
-          pressed ? "text-primary" : "text-foreground",
+          compact ? "text-xs font-medium" : "text-sm font-medium",
+          pressed ? "text-primary-foreground" : "text-foreground",
         )}
       >
         {copy.badge}

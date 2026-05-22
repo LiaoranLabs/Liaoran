@@ -1,7 +1,6 @@
-// Todoist-style compact meta surface for the task detail screen.
-// Primary chip strip is always visible (Due · Priority · Project ·
-// Labels). Secondary fields (Section · Energy · Contexts · Assignee)
-// sit behind a "More" disclosure so the common edits are one tap.
+// Todoist-style compact meta surface for capture and task detail.
+// Core scheduling chips stay first; labels and contexts can either
+// share that strip or move to their own row for add-task rhythm.
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
@@ -106,6 +105,9 @@ export interface TaskMetaRowsProps {
 
   /** Extra task-scope action chips rendered alongside the primary meta chips. */
   extraChips?: ReactNode;
+
+  /** Move labels and contexts into their own chip row for capture-style forms. */
+  splitLabelContextRow?: boolean;
 }
 
 interface MetaChipProps {
@@ -202,6 +204,7 @@ export function TaskMetaRows({
   assigneeId,
   onAssigneeChange,
   extraChips,
+  splitLabelContextRow,
 }: TaskMetaRowsProps) {
   const [dateOpen, setDateOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
@@ -252,10 +255,86 @@ export function TaskMetaRows({
   const dueChipLabel =
     dueDate != null ? formatChipDate(dueDate) : `Add ${dueLabel.toLowerCase()}`;
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
+  const recurrenceChip = recurrence ? (
+    <MetaChip
+      icon={RotateCw}
+      tokenClasses={{
+        text: "text-recurrence-foreground",
+        bg: "bg-recurrence",
+        border: "border-recurrence-border",
+      }}
+      label={RECURRENCE_LABELS[recurrence]}
+      onPress={() => setDateOpen(true)}
+      onClear={() => onRecurrenceChange(null)}
+    />
+  ) : null;
+  const priorityEnergyChips = (
+    <>
+      <MetaChip
+        icon={priorityChip?.icon ?? Minus}
+        tokenClasses={priorityChip?.classes}
+        label={priorityChip?.label ?? "Priority"}
+        placeholder={priority == null}
+        onPress={() => setPriorityOpen(true)}
+        onClear={priority ? () => onPriorityChange(null) : undefined}
+      />
+      <MetaChip
+        icon={energyOpt?.icon ?? Zap}
+        tokenClasses={energyOpt?.classes}
+        label={energyOpt?.label ?? "Energy"}
+        placeholder={energyLevel == null}
+        onPress={() => setEnergyOpen(true)}
+        onClear={energyLevel ? () => onEnergyChange(null) : undefined}
+      />
+    </>
+  );
+  const labelContextChips = (
+    <>
+      {labelNames.map((name) => {
+        const hex = resolveChipHex(labelColorByName.get(name));
+        return (
+          <MetaChip
+            key={name}
+            icon={Tag}
+            iconColor={hex ?? undefined}
+            tone={hex ?? undefined}
+            bg={hex ? `${hex}26` : undefined}
+            label={name}
+            onPress={() => setLabelOpen(true)}
+          />
+        );
+      })}
+      <MetaChip
+        icon={Plus}
+        label={labelNames.length > 0 ? "Label" : "Add label"}
+        placeholder
+        onPress={() => setLabelOpen(true)}
+      />
+      {contexts.map((name) => (
+        <MetaChip
+          key={`ctx:${name}`}
+          icon={AtSign}
+          label={name}
+          onPress={() => setContextOpen(true)}
+        />
+      ))}
+      <MetaChip
+        icon={Plus}
+        label={contexts.length > 0 ? "Context" : "Add context"}
+        placeholder
+        onPress={() => setContextOpen(true)}
+      />
+    </>
+  );
 
   return (
     <View>
-      <View className="px-4 py-3 border-b border-border flex-row flex-wrap gap-2">
+      <View
+        className={cn(
+          "px-4 pt-3 flex-row flex-wrap gap-2",
+          splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
+        )}
+      >
         <MetaChip
           icon={Calendar}
           label={dueChipLabel}
@@ -269,71 +348,24 @@ export function TaskMetaRows({
           placeholder={projectId == null}
           onPress={() => setProjectOpen(true)}
         />
-        {recurrence && (
-          <MetaChip
-            icon={RotateCw}
-            tokenClasses={{
-              text: "text-recurrence-foreground",
-              bg: "bg-recurrence",
-              border: "border-recurrence-border",
-            }}
-            label={RECURRENCE_LABELS[recurrence]}
-            onPress={() => setDateOpen(true)}
-            onClear={() => onRecurrenceChange(null)}
-          />
-        )}
-        <MetaChip
-          icon={priorityChip?.icon ?? Minus}
-          tokenClasses={priorityChip?.classes}
-          label={priorityChip?.label ?? "Priority"}
-          placeholder={priority == null}
-          onPress={() => setPriorityOpen(true)}
-          onClear={priority ? () => onPriorityChange(null) : undefined}
-        />
-        <MetaChip
-          icon={energyOpt?.icon ?? Zap}
-          tokenClasses={energyOpt?.classes}
-          label={energyOpt?.label ?? "Energy"}
-          placeholder={energyLevel == null}
-          onPress={() => setEnergyOpen(true)}
-          onClear={energyLevel ? () => onEnergyChange(null) : undefined}
-        />
-        {labelNames.map((name) => {
-          const hex = resolveChipHex(labelColorByName.get(name));
-          return (
-            <MetaChip
-              key={name}
-              icon={Tag}
-              iconColor={hex ?? undefined}
-              tone={hex ?? undefined}
-              bg={hex ? `${hex}26` : undefined}
-              label={name}
-              onPress={() => setLabelOpen(true)}
-            />
-          );
-        })}
-        <MetaChip
-          icon={Plus}
-          label={labelNames.length > 0 ? "Label" : "Add label"}
-          placeholder
-          onPress={() => setLabelOpen(true)}
-        />
-        {contexts.map((name) => (
-          <MetaChip
-            key={`ctx:${name}`}
-            icon={AtSign}
-            label={name}
-            onPress={() => setContextOpen(true)}
-          />
-        ))}
-        <MetaChip
-          icon={Plus}
-          label={contexts.length > 0 ? "Context" : "Add context"}
-          placeholder
-          onPress={() => setContextOpen(true)}
-        />
-        {extraChips}
+        {splitLabelContextRow && extraChips}
+        {recurrenceChip}
+        {!splitLabelContextRow && priorityEnergyChips}
+        {!splitLabelContextRow && labelContextChips}
+        {!splitLabelContextRow && extraChips}
       </View>
+
+      {splitLabelContextRow && (
+        <View className="px-4 pb-2 flex-row flex-wrap gap-2">
+          {priorityEnergyChips}
+        </View>
+      )}
+
+      {splitLabelContextRow && (
+        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
+          {labelContextChips}
+        </View>
+      )}
 
       {(projectId != null || showAssignee) && (
         <>

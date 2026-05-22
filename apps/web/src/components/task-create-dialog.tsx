@@ -345,13 +345,19 @@ export function TaskCreateDialog() {
             onLabelNamesChange={setLabelNames}
             contexts={contexts}
             onContextsChange={setContexts}
-            extraChips={
-              <AttachTaskChip
-                disabled={submitting}
-                onClick={() => fileInputRef.current?.click()}
-              />
-            }
           />
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+            <AttachTaskChip
+              disabled={submitting}
+              onClick={() => fileInputRef.current?.click()}
+            />
+            <AutoLiaoranBadge
+              pressed={autoLiaoran}
+              onPressedChange={setAutoLiaoran}
+              disabled={submitting}
+            />
+          </div>
 
           {attachments.length > 0 && (
             <div className="flex flex-col gap-1.5">
@@ -386,33 +392,24 @@ export function TaskCreateDialog() {
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
-          <DialogFooter className="items-stretch gap-3 sm:items-center sm:justify-between">
-            <div className="flex justify-start">
-              <AutoLiaoranBadge
-                pressed={autoLiaoran}
-                onPressedChange={setAutoLiaoran}
-                disabled={submitting}
-              />
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={close}
-                disabled={submitting}
-              >
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" size="sm" disabled={!canSubmit}>
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="h-4 w-4" />
-                )}
-                {t("quickAdd.submit")}
-              </Button>
-            </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={close}
+              disabled={submitting}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" size="sm" disabled={!canSubmit}>
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              {t("quickAdd.submit")}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

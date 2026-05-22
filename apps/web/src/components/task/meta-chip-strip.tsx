@@ -257,48 +257,13 @@ export function MetaChipStrip({
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <ChipPopover
-        icon={Calendar}
-        label={dueDate ? formatDateChip(dueDate) : "Add due"}
-        placeholder={dueDate == null}
-        onClear={dueDate ? () => onDueDateChange(null) : undefined}
-        contentClassName="w-64 p-3"
-        content={
-          <InlineCalendar
-            value={dueDate}
-            onChange={onDueDateChange}
-            recurrence={recurrence}
-            onRecurrenceChange={onRecurrenceChange}
-            todayLabel={t("common.today")}
-            clearLabel={t("task.detail.waitingClear")}
-          />
-        }
-      />
-
-      <ChipPopover
-        icon={Folder}
-        label={projectName}
-        placeholder={projectId == null}
-        content={(close) => (
-          <ProjectPickerList
-            projects={projects}
-            selectedId={projectId}
-            onSelect={(id) => {
-              onProjectChange(id);
-              close();
-            }}
-          />
-        )}
-      />
-
-      {recurrence && (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <ChipPopover
-          icon={RotateCw}
-          label={RECURRENCE_LABELS[recurrence]}
-          tone="var(--recurrence)"
-          bg="var(--recurrence-bg)"
-          onClear={() => onRecurrenceChange(null)}
+          icon={Calendar}
+          label={dueDate ? formatDateChip(dueDate) : "Add due"}
+          placeholder={dueDate == null}
+          onClear={dueDate ? () => onDueDateChange(null) : undefined}
           contentClassName="w-64 p-3"
           content={
             <InlineCalendar
@@ -311,71 +276,110 @@ export function MetaChipStrip({
             />
           }
         />
-      )}
 
-      <ChipPopover
-        icon={priorityChip?.icon ?? Minus}
-        label={priorityChip?.label ?? "Priority"}
-        tone={priorityChip?.tone}
-        placeholder={priority == null}
-        onClear={priority ? () => onPriorityChange(null) : undefined}
-        content={(close) => (
-          <OptionsList
-            items={PRIORITY_ORDER.map((p) => ({
-              value: p,
-              label: PRIORITY_DISPLAY[p].label,
-              icon: PRIORITY_DISPLAY[p].icon,
-              tone: PRIORITY_DISPLAY[p].tone,
-            }))}
-            selected={priority}
-            onSelect={(v) => {
-              onPriorityChange(v);
-              close();
-            }}
-            clearLabel="No priority"
+        <ChipPopover
+          icon={Folder}
+          label={projectName}
+          placeholder={projectId == null}
+          content={(close) => (
+            <ProjectPickerList
+              projects={projects}
+              selectedId={projectId}
+              onSelect={(id) => {
+                onProjectChange(id);
+                close();
+              }}
+            />
+          )}
+        />
+
+        {recurrence && (
+          <ChipPopover
+            icon={RotateCw}
+            label={RECURRENCE_LABELS[recurrence]}
+            tone="var(--recurrence)"
+            bg="var(--recurrence-bg)"
+            onClear={() => onRecurrenceChange(null)}
+            contentClassName="w-64 p-3"
+            content={
+              <InlineCalendar
+                value={dueDate}
+                onChange={onDueDateChange}
+                recurrence={recurrence}
+                onRecurrenceChange={onRecurrenceChange}
+                todayLabel={t("common.today")}
+                clearLabel={t("task.detail.waitingClear")}
+              />
+            }
           />
         )}
-      />
 
-      <ChipPopover
-        icon={energyChip?.icon ?? Zap}
-        label={energyChip?.label ?? "Energy"}
-        tone={energyChip?.tone}
-        placeholder={energyLevel == null}
-        onClear={energyLevel ? () => onEnergyChange(null) : undefined}
-        content={(close) => (
-          <OptionsList
-            items={ENERGY_ORDER.map((e) => ({
-              value: e,
-              label: ENERGY_DISPLAY[e].label,
-              icon: ENERGY_DISPLAY[e].icon,
-              tone: ENERGY_DISPLAY[e].tone,
-            }))}
-            selected={energyLevel}
-            onSelect={(v) => {
-              onEnergyChange(v);
-              close();
-            }}
-            clearLabel="No energy"
-          />
-        )}
-      />
+        <ChipPopover
+          icon={priorityChip?.icon ?? Minus}
+          label={priorityChip?.label ?? "Priority"}
+          tone={priorityChip?.tone}
+          placeholder={priority == null}
+          onClear={priority ? () => onPriorityChange(null) : undefined}
+          content={(close) => (
+            <OptionsList
+              items={PRIORITY_ORDER.map((p) => ({
+                value: p,
+                label: PRIORITY_DISPLAY[p].label,
+                icon: PRIORITY_DISPLAY[p].icon,
+                tone: PRIORITY_DISPLAY[p].tone,
+              }))}
+              selected={priority}
+              onSelect={(v) => {
+                onPriorityChange(v);
+                close();
+              }}
+              clearLabel="No priority"
+            />
+          )}
+        />
 
-      <TaskLabelsEditor
-        kind="label"
-        projectId={projectId}
-        hideTitle
-        selectedNames={labelNames}
-        onChange={onLabelNamesChange}
-      />
-      <TaskLabelsEditor
-        kind="context"
-        projectId={projectId}
-        hideTitle
-        selectedNames={contexts}
-        onChange={onContextsChange}
-      />
-      {extraChips}
+        <ChipPopover
+          icon={energyChip?.icon ?? Zap}
+          label={energyChip?.label ?? "Energy"}
+          tone={energyChip?.tone}
+          placeholder={energyLevel == null}
+          onClear={energyLevel ? () => onEnergyChange(null) : undefined}
+          content={(close) => (
+            <OptionsList
+              items={ENERGY_ORDER.map((e) => ({
+                value: e,
+                label: ENERGY_DISPLAY[e].label,
+                icon: ENERGY_DISPLAY[e].icon,
+                tone: ENERGY_DISPLAY[e].tone,
+              }))}
+              selected={energyLevel}
+              onSelect={(v) => {
+                onEnergyChange(v);
+                close();
+              }}
+              clearLabel="No energy"
+            />
+          )}
+        />
+        {extraChips}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <TaskLabelsEditor
+          kind="label"
+          projectId={projectId}
+          hideTitle
+          selectedNames={labelNames}
+          onChange={onLabelNamesChange}
+        />
+        <TaskLabelsEditor
+          kind="context"
+          projectId={projectId}
+          hideTitle
+          selectedNames={contexts}
+          onChange={onContextsChange}
+        />
+      </div>
     </div>
   );
 }

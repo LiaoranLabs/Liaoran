@@ -174,15 +174,16 @@ export function QuickAddBar() {
           {t("capture.submit")}
         </Button>
       </div>
+      <ParsedTokenChips
+        tokens={parsed.tokens}
+        knownProjectsLower={new Set(projectIdByName.keys())}
+        className="px-1"
+      />
       <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1">
         <AutoLiaoranBadge
           pressed={autoLiaoran}
           onPressedChange={setAutoLiaoran}
           disabled={!canSave}
-        />
-        <ParsedTokenChips
-          tokens={parsed.tokens}
-          knownProjectsLower={new Set(projectIdByName.keys())}
         />
       </div>
     </form>

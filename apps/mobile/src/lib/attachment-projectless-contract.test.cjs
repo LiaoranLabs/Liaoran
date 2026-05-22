@@ -15,8 +15,12 @@ test("mobile capture uploads staged attachments without requiring a project", ()
     /capturedAttachments\.length > 0 && capturedProjectId/,
   );
   assert.match(source, /capturedAttachments\.length > 0/);
-  assert.match(source, /extraChips=\{/);
   assert.match(source, /<AttachmentPickerButton/);
+  assert.match(source, /extraChips=\{\s*<AttachmentPickerButton/);
+  assert.match(source, /splitLabelContextRow/);
+  assert.ok(
+    source.indexOf("<TaskMetaRows") < source.indexOf("<AttachmentPickerButton"),
+  );
 });
 
 test("mobile task detail supports projectless attachment upload and in-app open", () => {
@@ -53,5 +57,10 @@ test("mobile attach action uses the task chip visual treatment", () => {
   assert.match(picker, /rounded-full border border-border bg-card/);
   assert.doesNotMatch(picker, /rounded-md border border-border/);
   assert.match(metaRows, /extraChips\?: ReactNode/);
-  assert.match(metaRows, /\{extraChips\}/);
+  assert.match(metaRows, /splitLabelContextRow && extraChips/);
+  assert.match(metaRows, /!splitLabelContextRow && extraChips/);
+  assert.ok(
+    metaRows.indexOf("splitLabelContextRow && extraChips") <
+      metaRows.lastIndexOf("{priorityEnergyChips}"),
+  );
 });
