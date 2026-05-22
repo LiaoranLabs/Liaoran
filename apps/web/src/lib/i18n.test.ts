@@ -29,4 +29,17 @@ describe("i18n", () => {
     expect(translate("en", "inbox.liaoran.cta")).toBe("Clarify inbox");
     expect(translate("zh-CN", "onboarding.loop.delegate.title")).toBe("4. 执行");
   });
+
+  it("translates Auto Liaoran task-create copy without GTD wording", () => {
+    expect(translate("en", "task.create.autoLiaoran.badge")).toBe("✦Liaoran");
+    expect(translate("en", "task.create.autoLiaoran.tooltip")).toBe(
+      "Let Liaoran organize after create",
+    );
+    expect(translate("zh-CN", "task.create.autoLiaoran.tooltip")).toBe(
+      "创建后让 Liaoran 帮你整理",
+    );
+    expect(translate("zh-CN", "task.create.autoLiaoran.tooltip")).not.toContain(
+      "澄清",
+    );
+  });
 });
