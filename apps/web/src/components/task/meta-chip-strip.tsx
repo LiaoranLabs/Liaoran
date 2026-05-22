@@ -226,6 +226,8 @@ export interface MetaChipStripProps {
 
   contexts: string[];
   onContextsChange: (next: string[]) => void;
+
+  extraChips?: React.ReactNode;
 }
 
 export function MetaChipStrip({
@@ -244,6 +246,7 @@ export function MetaChipStrip({
   onLabelNamesChange,
   contexts,
   onContextsChange,
+  extraChips,
 }: MetaChipStripProps) {
   const { t } = useI18n();
   const projectName = useMemo(() => {
@@ -372,6 +375,7 @@ export function MetaChipStrip({
         selectedNames={contexts}
         onChange={onContextsChange}
       />
+      {extraChips}
     </div>
   );
 }

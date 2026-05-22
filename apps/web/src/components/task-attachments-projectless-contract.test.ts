@@ -19,6 +19,18 @@ describe("web task attachment projectless contract", () => {
     expect(source).toContain("attachments.length > 0 && task?.id");
   });
 
+  it("quick add exposes attachment picking from the task chip strip", () => {
+    const createDialog = readComponent("task-create-dialog.tsx");
+    const metaChipStrip = readComponent("task/meta-chip-strip.tsx");
+
+    expect(metaChipStrip).toContain("extraChips?: React.ReactNode");
+    expect(metaChipStrip).toContain("{extraChips}");
+    expect(createDialog).toContain("extraChips={");
+    expect(createDialog).toContain("<AttachTaskChip");
+    expect(createDialog).toContain('aria-label="Attach"');
+    expect(createDialog).not.toContain("task.detail.attachments.upload");
+  });
+
   it("task detail always exposes manual upload controls", () => {
     const source = readComponent("task-detail-dialog.tsx");
 

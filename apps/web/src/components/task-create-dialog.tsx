@@ -32,6 +32,27 @@ function lowerKey(names: readonly string[]): string {
   return [...names].map((n) => n.toLowerCase()).sort().join("\n");
 }
 
+function AttachTaskChip({
+  disabled,
+  onClick,
+}: {
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label="Attach"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-accent/20 px-3 text-sm text-foreground transition hover:bg-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <Paperclip className="size-4 text-muted-foreground" />
+      <span>Attach</span>
+    </button>
+  );
+}
+
 /**
  * Add-task dialog. The title input runs the shared NL parser; every
  * parsed value is mirrored into the form state below so the pickers
@@ -271,6 +292,17 @@ export function TaskCreateDialog() {
             disabled={submitting}
           />
 
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              handleFilesChosen(e.target.files);
+              // Reset so re-picking the same file fires onChange.
+              e.target.value = "";
+            }}
+          />
           <MetaChipStrip
             projects={projects}
             dueDate={dueDate}
@@ -293,36 +325,19 @@ export function TaskCreateDialog() {
             onLabelNamesChange={setLabelNames}
             contexts={contexts}
             onContextsChange={setContexts}
+            extraChips={
+              <AttachTaskChip
+                disabled={submitting}
+                onClick={() => fileInputRef.current?.click()}
+              />
+            }
           />
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
+          {attachments.length > 0 && (
+            <div className="flex flex-col gap-1.5">
               <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {t("task.detail.attachments.title")}
               </span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  handleFilesChosen(e.target.files);
-                  // Reset so re-picking the same file fires onChange.
-                  e.target.value = "";
-                }}
-              />
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={submitting}
-              >
-                <Paperclip className="h-3 w-3" />
-                {t("task.detail.attachments.upload")}
-              </Button>
-            </div>
-            {attachments.length > 0 && (
               <ul className="flex flex-col gap-1">
                 {attachments.map((file, i) => (
                   <li
@@ -346,8 +361,8 @@ export function TaskCreateDialog() {
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
+            </div>
+          )}
 
           {error && <p className="text-xs text-destructive">{error}</p>}
 
