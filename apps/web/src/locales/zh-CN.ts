@@ -589,6 +589,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.attachments.uploading": "上传中…",
   "task.detail.attachments.dropHere": "拖放文件以上传",
   "task.detail.attachments.uploadError": "上传失败：{error}",
+  "task.detail.attachments.delete": "移除附件",
+  "task.detail.attachments.deleteError": "移除失败：{error}",
   "task.list.agentRunning": "智能体运行中",
   "task.detail.agentRuns.empty": "暂无智能体运行。",
   "task.detail.liaoran.dispatchTo": "发送至 {name}",

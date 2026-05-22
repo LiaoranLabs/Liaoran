@@ -312,6 +312,26 @@ export function useUploadTaskAttachments() {
   });
 }
 
+export function useDeleteTaskAttachment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      taskId,
+      attachmentId,
+    }: {
+      taskId: string;
+      attachmentId: string;
+    }): Promise<Task> =>
+      api.delete<Task>(
+        `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
+      ),
+    onSuccess: (task) => {
+      tasksCollection.utils.writeUpsert(task);
+      refreshTaskCaches(qc);
+    },
+  });
+}
+
 export const useDeleteTask = () =>
   useCollectionMutation<string, DeleteTaskResult>({
     run: async (taskId) => {

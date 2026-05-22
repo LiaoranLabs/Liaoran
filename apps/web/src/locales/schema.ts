@@ -618,6 +618,8 @@ export const messageKeys = [
   "task.detail.attachments.uploading",
   "task.detail.attachments.dropHere",
   "task.detail.attachments.uploadError",
+  "task.detail.attachments.delete",
+  "task.detail.attachments.deleteError",
   "task.list.agentRunning",
   "task.detail.agentRuns.empty",
   "task.detail.liaoran.dispatchTo",

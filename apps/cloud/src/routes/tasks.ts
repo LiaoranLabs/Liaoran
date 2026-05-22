@@ -259,6 +259,43 @@ tasksRouter.post("/:taskId/attachments", (c) =>
   }),
 );
 
+// Remove an attachment from the task row. This intentionally detaches
+// the task chip only; the workspace file is left in place because
+// agent-written and manually uploaded files may still be useful from
+// the project/workspace file browser or another task.
+tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
+  withAuthedUserDb(c, async (user, db) => {
+    const taskId = c.req.param("taskId");
+    const attachmentId = c.req.param("attachmentId");
+    const task = await taskService.getTask(db, taskId);
+    if (!task) return c.json({ error: "Not found" }, 404);
+
+    const existing = Array.isArray(task.attachments)
+      ? (task.attachments as Array<Record<string, unknown>>)
+      : [];
+    const nextAttachments = existing.filter((attachment) => {
+      return attachment?.id !== attachmentId;
+    });
+
+    if (nextAttachments.length === existing.length) {
+      return c.json({ error: "Attachment not found" }, 404);
+    }
+
+    const updated = await taskService.updateTask(db, taskId, {
+      attachments: nextAttachments,
+    });
+    if (!updated) return c.json({ error: "Not found" }, 404);
+
+    c.executionCtx.waitUntil(
+      broadcastToUser(c.env.UserRoom, user.id, {
+        type: "task.updated",
+        task: updated,
+      }),
+    );
+    return c.json(updated);
+  }),
+);
+
 // Mark a task's Liaoran activity as reviewed. Updates the row's
 // clarifyReviewedAt and broadcasts so the inbox + dialog refresh.
 tasksRouter.post("/:taskId/ack-review", (c) =>

@@ -591,6 +591,8 @@ export const en: TranslationDictionary = {
   "task.detail.attachments.uploading": "Uploading…",
   "task.detail.attachments.dropHere": "Drop files to upload",
   "task.detail.attachments.uploadError": "Upload failed: {error}",
+  "task.detail.attachments.delete": "Remove attachment",
+  "task.detail.attachments.deleteError": "Remove failed: {error}",
   "task.list.agentRunning": "Agent running",
   "task.detail.agentRuns.empty": "No agent runs on this task yet.",
   "task.detail.liaoran.dispatchTo": "Send to {name}",

@@ -1,5 +1,8 @@
-import { useMutation } from "@tanstack/react-query";
+import type { Task } from "@liaoran/shared";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokens } from "../auth/tokens";
+import { api } from "../api/client";
+import { tasksCollection } from "../collections/tasks";
 import { CLOUD_URL } from "./env";
 
 export interface AttachmentUploadResult {
@@ -24,6 +27,11 @@ export interface UploadAsset {
 interface UploadVars {
   taskId: string;
   assets: UploadAsset[];
+}
+
+interface DeleteAttachmentVars {
+  taskId: string;
+  attachmentId: string;
 }
 
 /**
@@ -72,6 +80,21 @@ export function useUploadTaskAttachments() {
       }
       const task = (await res.json()) as unknown;
       return { task };
+    },
+  });
+}
+
+export function useDeleteTaskAttachment() {
+  const queryClient = useQueryClient();
+  return useMutation<Task, Error, DeleteAttachmentVars>({
+    mutationFn: ({ taskId, attachmentId }) =>
+      api.delete<Task>(
+        `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
+      ),
+    onSuccess: (task) => {
+      tasksCollection.utils.writeUpsert(task);
+      queryClient.invalidateQueries({ queryKey: ["tasks-collection"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });
 }

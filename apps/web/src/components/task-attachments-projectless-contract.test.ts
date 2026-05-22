@@ -38,4 +38,17 @@ describe("web task attachment projectless contract", () => {
     expect(source).not.toContain("if (items.length === 0 && !hasProject)");
     expect(source).not.toContain("const dragProps = hasProject");
   });
+
+  it("task detail exposes attachment delete controls", () => {
+    const detail = readComponent("task-detail-dialog.tsx");
+    const hooks = readFileSync(join(process.cwd(), "src/hooks/use-tasks.ts"), "utf8");
+
+    expect(hooks).toContain("export function useDeleteTaskAttachment");
+    expect(hooks).toContain(
+      "/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}",
+    );
+    expect(detail).toContain("useDeleteTaskAttachment");
+    expect(detail).toContain("deleteAttachment.mutate");
+    expect(detail).toContain("task.detail.attachments.deleteError");
+  });
 });

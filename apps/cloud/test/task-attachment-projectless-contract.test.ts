@@ -38,4 +38,14 @@ describe("task attachment upload route", () => {
       uri: "/projects/project-1?file=%2Fuploads%2Fnotes.pdf",
     });
   });
+
+  it("exposes an attachment delete route that updates the task row", () => {
+    expect(tasksRouteSource).toContain(
+      'tasksRouter.delete("/:taskId/attachments/:attachmentId"',
+    );
+    expect(tasksRouteSource).toContain("attachmentId");
+    expect(tasksRouteSource).toContain("nextAttachments");
+    expect(tasksRouteSource).toContain('type: "task.updated"');
+    expect(tasksRouteSource).toContain("taskService.updateTask(db, taskId, {");
+  });
 });

@@ -66,6 +66,7 @@ import { useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
   useClarifyHistoryForTask,
+  useDeleteTaskAttachment,
   useTask,
   useUpdateTask,
   useUploadTaskAttachments,
@@ -971,6 +972,7 @@ function TaskAttachmentsSection({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const upload = useUploadTaskAttachments();
+  const deleteAttachment = useDeleteTaskAttachment();
   const items = readAttachments(task.attachments) as AttachmentRow[];
 
   function startUpload(files: FileList | File[]) {
@@ -982,6 +984,21 @@ function TaskAttachmentsSection({
         onError: (e) =>
           toast.error(
             interp(t("task.detail.attachments.uploadError"), {
+              error: e instanceof Error ? e.message : String(e),
+            }),
+          ),
+      },
+    );
+  }
+
+  function removeAttachment(att: AttachmentRow) {
+    if (!att.id) return;
+    deleteAttachment.mutate(
+      { taskId: task.id, attachmentId: att.id },
+      {
+        onError: (e) =>
+          toast.error(
+            interp(t("task.detail.attachments.deleteError"), {
               error: e instanceof Error ? e.message : String(e),
             }),
           ),
@@ -1087,8 +1104,14 @@ function TaskAttachmentsSection({
                       name: att.agentName,
                     })
                   : t("task.detail.attachments.byUnknown");
+            const removing =
+              deleteAttachment.isPending &&
+              deleteAttachment.variables?.attachmentId === att.id;
             return (
-              <li key={att.id ?? att.uri}>
+              <li
+                key={att.id ?? att.uri}
+                className="flex items-center gap-1 rounded-md border border-transparent transition hover:border-border hover:bg-accent/40"
+              >
                 <Link
                   to={att.uri}
                   title={t("task.detail.attachments.open")}
@@ -1096,7 +1119,7 @@ function TaskAttachmentsSection({
                   // project file viewer (which takes over the page on
                   // ?file=…) isn't hidden behind the modal.
                   onClick={() => onClose()}
-                  className="flex w-full items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-xs transition hover:border-border hover:bg-accent/40"
+                  className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
                 >
                   <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
@@ -1112,6 +1135,21 @@ function TaskAttachmentsSection({
                   </span>
                   <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" />
                 </Link>
+                {att.id && (
+                  <button
+                    type="button"
+                    disabled={deleteAttachment.isPending}
+                    onClick={() => removeAttachment(att)}
+                    title={t("task.detail.attachments.delete")}
+                    className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                  >
+                    {removing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <X className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                )}
               </li>
             );
           })}

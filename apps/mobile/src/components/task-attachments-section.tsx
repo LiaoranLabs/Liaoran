@@ -1,11 +1,14 @@
 import type { Task } from "@liaoran/shared";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, FileText, Loader2 } from "lucide-react-native";
+import { ExternalLink, FileText, Loader2, X } from "lucide-react-native";
 import { useMemo } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
 import { CLOUD_URL } from "../lib/env";
-import { useUploadTaskAttachments } from "../lib/use-task-attachments";
+import {
+  useDeleteTaskAttachment,
+  useUploadTaskAttachments,
+} from "../lib/use-task-attachments";
 import { AttachmentPickerButton } from "./attachment-pickers";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -60,6 +63,7 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
  */
 export function TaskAttachmentsSection({ task }: { task: Task }) {
   const items = readAttachments(task.attachments);
+  const deleteAttachment = useDeleteTaskAttachment();
 
   const sorted = useMemo(
     () =>
@@ -74,6 +78,28 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
   );
 
   if (sorted.length === 0) return null;
+
+  function confirmDelete(att: AttachmentRow, title: string) {
+    if (!att.id) return;
+    Alert.alert("Remove attachment?", `Remove "${title}" from this task?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () =>
+          deleteAttachment.mutate(
+            { taskId: task.id, attachmentId: att.id as string },
+            {
+              onError: (e) =>
+                Alert.alert(
+                  "Remove failed",
+                  e instanceof Error ? e.message : String(e),
+                ),
+            },
+          ),
+      },
+    ]);
+  }
 
   return (
     <View>
@@ -113,35 +139,57 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
           }
           void handleOpen(uri);
         };
+        const removing =
+          deleteAttachment.isPending &&
+          deleteAttachment.variables?.attachmentId === att.id;
         return (
-          <Pressable
+          <View
             key={att.id ?? uri}
-            onPress={handlePress}
-            className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
+            className="flex-row items-stretch border-b border-border/60"
           >
-            <UiIcon
-              as={FileText}
-              className="text-muted-foreground"
-              size={14}
-            />
-            <View className="flex-1 ml-3 min-w-0">
-              <Text className="text-foreground text-sm" numberOfLines={1}>
-                {displayTitle}
-              </Text>
-              <Text
-                className="text-muted-foreground text-xs"
-                numberOfLines={1}
+            <Pressable
+              onPress={handlePress}
+              className="flex-1 flex-row items-center py-2 pl-4 pr-2 active:bg-muted/20"
+            >
+              <UiIcon
+                as={FileText}
+                className="text-muted-foreground"
+                size={14}
+              />
+              <View className="flex-1 ml-3 min-w-0">
+                <Text className="text-foreground text-sm" numberOfLines={1}>
+                  {displayTitle}
+                </Text>
+                <Text
+                  className="text-muted-foreground text-xs"
+                  numberOfLines={1}
+                >
+                  {byline}
+                  {att.createdAt ? ` · ${relativeTime(att.createdAt)}` : ""}
+                </Text>
+              </View>
+              <UiIcon
+                as={ExternalLink}
+                className="text-muted-foreground"
+                size={12}
+              />
+            </Pressable>
+            {att.id && (
+              <Pressable
+                accessibilityLabel={`Remove ${displayTitle}`}
+                disabled={deleteAttachment.isPending}
+                onPress={() => confirmDelete(att, displayTitle)}
+                className="items-center justify-center px-4 active:bg-muted/20"
+                style={{ opacity: deleteAttachment.isPending ? 0.5 : 1 }}
               >
-                {byline}
-                {att.createdAt ? ` · ${relativeTime(att.createdAt)}` : ""}
-              </Text>
-            </View>
-            <UiIcon
-              as={ExternalLink}
-              className="text-muted-foreground"
-              size={12}
-            />
-          </Pressable>
+                {removing ? (
+                  <ActivityIndicator size="small" />
+                ) : (
+                  <UiIcon as={X} className="text-muted-foreground" size={16} />
+                )}
+              </Pressable>
+            )}
+          </View>
         );
       })}
     </View>

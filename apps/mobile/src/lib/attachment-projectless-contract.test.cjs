@@ -24,12 +24,20 @@ test("mobile task detail supports projectless attachment upload and in-app open"
     resolve(mobileRoot, "src/components/task-attachments-section.tsx"),
     "utf8",
   );
+  const hook = readFileSync(
+    resolve(mobileRoot, "src/lib/use-task-attachments.ts"),
+    "utf8",
+  );
 
   assert.doesNotMatch(source, /Needs a project/);
   assert.doesNotMatch(source, /if \(sorted\.length === 0 && !hasProject\)/);
   assert.doesNotMatch(source, /hasProject \?/);
   assert.match(source, /pathname: "\/workspace\/file"/);
   assert.match(source, /export function TaskAttachmentPickerChip/);
+  assert.match(hook, /export function useDeleteTaskAttachment/);
+  assert.match(hook, /\/tasks\/\$\{taskId\}\/attachments\/\$\{encodeURIComponent\(attachmentId\)\}/);
+  assert.match(source, /useDeleteTaskAttachment/);
+  assert.match(source, /deleteAttachment\.mutate/);
 });
 
 test("mobile attach action uses the task chip visual treatment", () => {
