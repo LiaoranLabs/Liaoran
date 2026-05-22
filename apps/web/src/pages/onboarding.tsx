@@ -9,9 +9,11 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { OnboardingFlow } from "@/components/onboarding-flow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useCaptureTask, useSeedSampleInbox } from "@/hooks/use-tasks";
 import {
   useCurrentUser,
@@ -137,20 +139,37 @@ export default function OnboardingPage() {
 function CaptureHero() {
   const { t } = useI18n();
   const capture = useCaptureTask();
+  const autoLiaoranQueue = useAutoLiaoran();
   const [text, setText] = useState("");
+  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [recentlyCaptured, setRecentlyCaptured] = useState(0);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function maybeQueueAutoLiaoran(taskId: string) {
+    if (!autoLiaoran) return;
+    try {
+      await autoLiaoranQueue.mutateAsync(taskId);
+    } catch {
+      // Non-blocking: the hook already shows localized failure copy.
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const raw = text.trim();
     if (!raw) return;
-    capture.mutate(raw, {
-      onSuccess: () => {
-        setText("");
-        setRecentlyCaptured((n) => n + 1);
-        toast.success(t("onboarding.capture.success"));
-      },
-    });
+    const shouldAutoLiaoran = autoLiaoran;
+    try {
+      const task = await capture.mutateAsync(raw);
+      setText("");
+      setAutoLiaoran(false);
+      setRecentlyCaptured((n) => n + 1);
+      toast.success(t("onboarding.capture.success"));
+      if (shouldAutoLiaoran && task?.id) {
+        await maybeQueueAutoLiaoran(task.id);
+      }
+    } catch {
+      // Non-blocking: useCaptureTask already shows localized failure copy.
+    }
   }
 
   return (
@@ -184,14 +203,21 @@ function CaptureHero() {
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={t("onboarding.capture.placeholder")}
-          disabled={capture.isPending}
+          disabled={capture.isPending || autoLiaoranQueue.isPending}
           className="h-12 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
+        />
+        <AutoLiaoranBadge
+          pressed={autoLiaoran}
+          onPressedChange={setAutoLiaoran}
+          disabled={capture.isPending || !text.trim()}
         />
         <Button
           type="submit"
           size="lg"
           className="h-12 gap-2 px-6"
-          disabled={capture.isPending || !text.trim()}
+          disabled={
+            capture.isPending || autoLiaoranQueue.isPending || !text.trim()
+          }
         >
           {capture.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />

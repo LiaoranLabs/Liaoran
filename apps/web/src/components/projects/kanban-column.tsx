@@ -5,8 +5,10 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { ArchiveRestore, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useCreateTask } from "@/hooks/use-tasks";
 import {
   useArchiveSection,
@@ -39,6 +41,7 @@ export function KanbanColumn({
   const handleRef = useRef<HTMLDivElement>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
+  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [titleDraft, setTitleDraft] = useState(column.title);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -68,17 +71,29 @@ export function KanbanColumn({
   });
 
   const createTask = useCreateTask();
+  const autoLiaoranQueue = useAutoLiaoran();
   const archiveSection = useArchiveSection();
   const unarchiveSection = useUnarchiveSection();
   const isArchived = !!column.section?.archivedAt;
   const updateSection = useUpdateSection();
 
-  function commitNewTask() {
+  async function maybeQueueAutoLiaoran(taskId: string) {
+    if (!autoLiaoran) return;
+    try {
+      await autoLiaoranQueue.mutateAsync(taskId);
+    } catch {
+      // Non-blocking: the hook already shows localized failure copy.
+    }
+  }
+
+  async function commitNewTask() {
     const trimmed = draft.trim();
     if (!trimmed) {
       setAdding(false);
+      setAutoLiaoran(false);
       return;
     }
+    const shouldAutoLiaoran = autoLiaoran;
     // flushSync forces React to render the input-close BEFORE
     // createTask.mutate fires. Without it, React 19's concurrent
     // renderer can batch the setState calls behind the collection's
@@ -89,14 +104,22 @@ export function KanbanColumn({
     // takes its place.
     flushSync(() => {
       setDraft("");
+      setAutoLiaoran(false);
       setAdding(false);
     });
-    createTask.mutate({
-      title: trimmed,
-      status: "next",
-      projectId,
-      sectionId: column.section?.id ?? null,
-    });
+    try {
+      const task = await createTask.mutateAsync({
+        title: trimmed,
+        status: "next",
+        projectId,
+        sectionId: column.section?.id ?? null,
+      });
+      if (shouldAutoLiaoran && task?.id) {
+        await maybeQueueAutoLiaoran(task.id);
+      }
+    } catch {
+      // Non-blocking: useCreateTask already shows localized failure copy.
+    }
   }
 
   function beginRename() {
@@ -293,10 +316,11 @@ export function KanbanColumn({
                 if (isImeComposing(e)) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  commitNewTask();
+                  void commitNewTask();
                 } else if (e.key === "Escape") {
                   e.preventDefault();
                   setDraft("");
+                  setAutoLiaoran(false);
                   setAdding(false);
                 }
               }}
@@ -304,10 +328,23 @@ export function KanbanColumn({
               className="h-8 text-sm"
             />
             <div className="flex gap-2">
+              <AutoLiaoranBadge
+                pressed={autoLiaoran}
+                onPressedChange={setAutoLiaoran}
+                disabled={
+                  !draft.trim() ||
+                  createTask.isPending ||
+                  autoLiaoranQueue.isPending
+                }
+              />
               <Button
                 size="sm"
-                onClick={commitNewTask}
-                disabled={!draft.trim() || createTask.isPending}
+                onClick={() => void commitNewTask()}
+                disabled={
+                  !draft.trim() ||
+                  createTask.isPending ||
+                  autoLiaoranQueue.isPending
+                }
               >
                 {t("kanban.addTask")}
               </Button>
@@ -316,6 +353,7 @@ export function KanbanColumn({
                 variant="ghost"
                 onClick={() => {
                   setDraft("");
+                  setAutoLiaoran(false);
                   setAdding(false);
                 }}
               >

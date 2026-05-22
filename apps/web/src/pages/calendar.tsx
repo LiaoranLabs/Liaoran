@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -484,12 +486,23 @@ function QuickAddRow({
 }: QuickAddRowProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
+  const autoLiaoranQueue = useAutoLiaoran();
+  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const createTask = useCreateTask();
+
+  async function maybeQueueAutoLiaoran(taskId: string) {
+    if (!autoLiaoran) return;
+    try {
+      await autoLiaoranQueue.mutateAsync(taskId);
+    } catch {
+      // Non-blocking: the hook already shows localized failure copy.
+    }
+  }
 
   async function submit() {
     const title = draft.trim();
     if (!title) return;
-    await createTask.mutateAsync({
+    const task = await createTask.mutateAsync({
       title,
       // ISO date string is what CreateTaskBody.dueDate expects; the
       // server stores it as a Date. Use noon local time to avoid DST
@@ -504,7 +517,9 @@ function QuickAddRow({
         0,
       ).toISOString(),
     });
+    if (task?.id) await maybeQueueAutoLiaoran(task.id);
     setDraft("");
+    setAutoLiaoran(false);
     setOpen(false);
   }
 
@@ -533,6 +548,7 @@ function QuickAddRow({
           } else if (e.key === "Escape") {
             e.preventDefault();
             setDraft("");
+            setAutoLiaoran(false);
             setOpen(false);
           }
         }}
@@ -540,10 +556,19 @@ function QuickAddRow({
         className="h-8 rounded-md border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
       />
       <div className="flex gap-2">
+        <AutoLiaoranBadge
+          pressed={autoLiaoran}
+          onPressedChange={setAutoLiaoran}
+          disabled={
+            !draft.trim() || createTask.isPending || autoLiaoranQueue.isPending
+          }
+        />
         <Button
           size="sm"
           onClick={submit}
-          disabled={!draft.trim() || createTask.isPending}
+          disabled={
+            !draft.trim() || createTask.isPending || autoLiaoranQueue.isPending
+          }
         >
           {addLabel}
         </Button>
@@ -552,6 +577,7 @@ function QuickAddRow({
           variant="ghost"
           onClick={() => {
             setDraft("");
+            setAutoLiaoran(false);
             setOpen(false);
           }}
         >

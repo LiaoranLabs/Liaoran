@@ -9,11 +9,13 @@ import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
+import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { projectsCollection } from "@/collections/projects";
 import { tasksCollection } from "@/collections/tasks";
+import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useI18n } from "@/lib/i18n";
 import { randomUUID } from "@/lib/uuid";
 import {
@@ -27,6 +29,8 @@ import {
 // page, not a toolbar widget.
 export function QuickAddBar() {
   const { t } = useI18n();
+  const autoLiaoranQueue = useAutoLiaoran();
+  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [value, setValue] = useState("");
 
   const { data: allProjects = [] } = useLiveQuery((q) =>
@@ -58,6 +62,7 @@ export function QuickAddBar() {
     e.preventDefault();
     const title = parsed.title.trim();
     if (!title) return;
+    const shouldAutoLiaoran = autoLiaoran;
 
     // flushSync forces React to commit the empty input BEFORE this
     // handler returns. Without it, a held Enter / double-click can
@@ -65,7 +70,10 @@ export function QuickAddBar() {
     // still resolves to the old value, generating a fresh UUID and
     // duplicating the task. After flushSync the next event lands on
     // an empty form and the !title guard short-circuits.
-    flushSync(() => setValue(""));
+    flushSync(() => {
+      setValue("");
+      setAutoLiaoran(false);
+    });
 
     const id = randomUUID();
     // Optimistic insert lands in the collection synchronously, so the
@@ -129,6 +137,14 @@ export function QuickAddBar() {
         toast.error(
           err instanceof Error ? err.message : "Couldn't save task",
         );
+        return;
+      }
+      if (shouldAutoLiaoran) {
+        try {
+          await autoLiaoranQueue.mutateAsync(id);
+        } catch {
+          // Non-blocking: the hook already shows localized failure copy.
+        }
       }
     })();
   }
@@ -158,11 +174,17 @@ export function QuickAddBar() {
           {t("capture.submit")}
         </Button>
       </div>
-      <ParsedTokenChips
-        tokens={parsed.tokens}
-        knownProjectsLower={new Set(projectIdByName.keys())}
-        className="px-1 pb-1"
-      />
+      <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1">
+        <AutoLiaoranBadge
+          pressed={autoLiaoran}
+          onPressedChange={setAutoLiaoran}
+          disabled={!canSave}
+        />
+        <ParsedTokenChips
+          tokens={parsed.tokens}
+          knownProjectsLower={new Set(projectIdByName.keys())}
+        />
+      </div>
     </form>
   );
 }
