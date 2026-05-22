@@ -4,6 +4,8 @@ import {
   CreateTaskInput,
   QuickCaptureInput,
   TaskQueryInput,
+  TaskStatus as TaskStatusSchema,
+  type TaskStatus,
   UpdateTaskInput,
 } from "@liaoran/shared";
 import { Hono } from "hono";
@@ -21,8 +23,16 @@ import * as clarifyService from "../services/clarify";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
+import {
+  AskAiInput,
+  taskLiaoranStatusGate,
+} from "./auto-liaoran";
 
 export const tasksRouter = new Hono<{ Bindings: Env }>();
+
+function assertTaskStatus(status: string): asserts status is TaskStatus {
+  TaskStatusSchema.parse(status);
+}
 
 tasksRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
@@ -321,19 +331,19 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
 // Run dispatch is deferred to the run-driver rewrite — for now this
 // endpoint creates the agent_task row in `pending` and returns 201; the
 // new dispatcher will pick it up.
-tasksRouter.post("/:taskId/ask-ai", (c) =>
+tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Task not found" }, 404);
-    // Clarify only makes sense on raw inbox captures — once a task has
-    // been triaged out (next/waiting/done/etc) the Clarify step is
-    // already past per GTD.
-    if (task.status !== "inbox") {
+    const input = c.req.valid("json");
+    assertTaskStatus(task.status);
+    const statusGate = taskLiaoranStatusGate(task.status, input.source);
+    if (!statusGate.ok) {
       return c.json(
         {
-          error: "Clarify is only available on inbox tasks.",
-          code: "not_inbox",
+          error: statusGate.message,
+          code: statusGate.code,
         },
         400,
       );
