@@ -38,10 +38,15 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { tasksCollection } from "../src/collections/tasks";
+import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
+import {
+  autoLiaoranFailedMessage,
+  useAutoLiaoran,
+} from "../src/lib/use-auto-liaoran";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import {
@@ -205,6 +210,8 @@ export default function CaptureRoute() {
     [],
   );
 
+  const autoLiaoranQueue = useAutoLiaoran();
+  const [autoLiaoran, setAutoLiaoran] = useState(false);
   const uploadAttachments = useUploadTaskAttachments();
 
   useEffect(() => {
@@ -277,6 +284,7 @@ export default function CaptureRoute() {
     const title = parsed.title.trim();
     if (!title) return;
     submittingRef.current = true;
+    const shouldAutoLiaoran = autoLiaoran;
 
     const id = Crypto.randomUUID();
     // Optimistic insert lands in the collection synchronously, so the
@@ -298,6 +306,7 @@ export default function CaptureRoute() {
       }),
     );
     router.back();
+    setAutoLiaoran(false);
 
     // Persist labels, server round-trip, and attachments in the
     // background. The user is already on the previous screen with
@@ -352,6 +361,14 @@ export default function CaptureRoute() {
             taskId: id,
             assets: capturedAttachments,
           });
+        }
+
+        if (shouldAutoLiaoran) {
+          try {
+            await autoLiaoranQueue.mutateAsync(id);
+          } catch {
+            Alert.alert("Liaoran", autoLiaoranFailedMessage());
+          }
         }
       } catch (err) {
         // The optimistic row is rolled back by the tx on insert
@@ -471,11 +488,18 @@ export default function CaptureRoute() {
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
             extraChips={
-              <AttachmentPickerButton
-                onAssetsPicked={(assets) =>
-                  setPendingAttachments((prev) => [...prev, ...assets])
-                }
-              />
+              <>
+                <AutoLiaoranBadge
+                  pressed={autoLiaoran}
+                  onPressedChange={setAutoLiaoran}
+                  disabled={!canSave}
+                />
+                <AttachmentPickerButton
+                  onAssetsPicked={(assets) =>
+                    setPendingAttachments((prev) => [...prev, ...assets])
+                  }
+                />
+              </>
             }
           />
 
