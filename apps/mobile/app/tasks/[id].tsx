@@ -248,6 +248,7 @@ export default function TaskDetail() {
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}
             extraChips={<TaskAttachmentPickerChip task={task} />}
+            splitLabelContextRow
           />
 
           <View className="px-4 py-3 border-b border-border">

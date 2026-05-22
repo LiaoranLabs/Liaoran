@@ -77,6 +77,8 @@ test("mobile task detail exposes a localized Liaoran processor button", () => {
   assert.match(detail, /useAutoLiaoranCopy/);
   assert.match(detail, /autoLiaoranCopy\.badge/);
   assert.match(detail, /autoLiaoranCopy\.detailA11y/);
+  assert.match(detail, /extraChips=\{<TaskAttachmentPickerChip task=\{task\} \/>}/);
+  assert.match(detail, /splitLabelContextRow/);
   assert.match(hook, /source: "task-detail"/);
   assert.match(copy, /task\.detail\.askAi\.title/);
   assert.match(copy, /task\.detail\.askAi\.failed/);
