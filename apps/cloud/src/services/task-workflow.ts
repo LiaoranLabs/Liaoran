@@ -597,15 +597,6 @@ export async function queueClarify(
     }
   }
 
-  const activeTasksForAgent = await listActiveTasksForAgent(db, params.agentId);
-  if (activeTasksForAgent.length > 0) {
-    const agentLabel = agent.name || params.agentId;
-    return fail(
-      "agent_has_active_task",
-      `Agent ${agentLabel} already has an active task.`,
-    );
-  }
-
   const [agentTask] = await db
     .insert(schema.agentTasks)
     .values({
@@ -694,18 +685,6 @@ export async function requeueAgentTaskForChat(
     );
   }
 
-  const activeTasksForAgent = await listActiveTasksForAgent(
-    db,
-    existingTask.agentId,
-  );
-  if (activeTasksForAgent.length > 0) {
-    const agentLabel = agent.name || existingTask.agentId;
-    return fail(
-      "agent_has_active_task",
-      `Agent ${agentLabel} already has an active task.`,
-    );
-  }
-
   const nextKind =
     existingTask.kind === "gtd-task-triage" ? "gtd-task-triage" : "chat";
   const now = new Date().toISOString();
@@ -754,8 +733,6 @@ export async function explainQueueAgentTaskForTask(
   if (!agent) {
     return fail("agent_not_found", `Agent not found: ${params.agentId}`);
   }
-  const agentLabel = agent.name || params.agentId;
-
   if (task.assigneeId !== params.agentId) {
     return fail(
       "assignee_mismatch",
@@ -783,14 +760,6 @@ export async function explainQueueAgentTaskForTask(
       isRunning
         ? "Task already has a running agent task."
         : "Task already has a pending agent task queued.",
-    );
-  }
-
-  const activeTasksForAgent = await listActiveTasksForAgent(db, params.agentId);
-  if (activeTasksForAgent.length > 0) {
-    return fail(
-      "agent_has_active_task",
-      `Agent ${agentLabel} already has an active task.`,
     );
   }
 
@@ -930,4 +899,3 @@ export async function syncParentTaskStatus(
       .where(eq(schema.tasks.id, parentTaskId));
   }
 }
-

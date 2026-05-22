@@ -44,9 +44,6 @@ export async function claimNextTask(db: Db): Promise<{
       SELECT at.id FROM agent_tasks at
       LEFT JOIN tasks t ON t.id = at.task_id
       WHERE at.status = 'pending'
-        AND at.agent_id NOT IN (
-          SELECT agent_id FROM agent_tasks WHERE status = 'running'
-        )
         AND (
           (
             at.kind = 'execution'
