@@ -1,7 +1,7 @@
-import type { LabelKind } from "@liaoran/shared";
+import type { Label, LabelKind } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
-import { Check, Plus, Square, Trash2, X } from "lucide-react-native";
+import { Check, Plus, Search, Square, Trash2, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -31,6 +31,40 @@ function normalizeName(name: string, kind: LabelKind): string {
   return stripped ? `@${stripped}` : "";
 }
 
+function labelKey(name: string, kind: LabelKind): string {
+  return normalizeName(name, kind).toLowerCase();
+}
+
+function displayName(name: string, kind: LabelKind): string {
+  return kind === "context" ? normalizeName(name, kind) : name;
+}
+
+function matchesQuery(label: Label, kind: LabelKind, query: string): boolean {
+  const q = query.trim().replace(/^@+/, "").toLowerCase();
+  if (!q) return true;
+  return displayName(label.name, kind)
+    .replace(/^@+/, "")
+    .toLowerCase()
+    .includes(q);
+}
+
+type PickerRow =
+  | { type: "create"; name: string }
+  | { type: "label"; label: Label }
+  | { type: "separator"; id: string };
+
+const LABEL_COLOR_OPTIONS = [
+  "red",
+  "orange",
+  "amber",
+  "yellow",
+  "green",
+  "blue",
+  "violet",
+  "pink",
+  "gray",
+];
+
 export function LabelPickerSheet({
   open,
   selectedNames,
@@ -44,38 +78,72 @@ export function LabelPickerSheet({
   const { data: labelsData } = useLabels(undefined, kind);
   const labels = useMemo(() => labelsData ?? [], [labelsData]);
   const title = kind === "context" ? "Contexts" : "Labels";
-  const newPlaceholder = kind === "context" ? "@context" : "New label";
 
   // Local draft state so the user can toggle multiple labels before
   // committing on Done. Reset draft whenever the sheet opens.
   const [draft, setDraft] = useState<Set<string>>(new Set(selectedNames));
-  const [newName, setNewName] = useState("");
+  const [query, setQuery] = useState("");
+  const [createColor, setCreateColor] = useState("gray");
   useEffect(() => {
     if (open) {
       setDraft(new Set(selectedNames));
-      setNewName("");
+      setQuery("");
+      setCreateColor("gray");
     }
   }, [open, selectedNames]);
 
   function toggle(name: string) {
+    const key = labelKey(name, kind);
     setDraft((prev) => {
       const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
+      const existing = Array.from(next).find((n) => labelKey(n, kind) === key);
+      if (existing) next.delete(existing);
       else next.add(name);
       return next;
     });
   }
 
-  function handleCreate() {
-    const name = normalizeName(newName, kind);
-    if (!name) return;
-    const exists = labels.find(
-      (l) => l.name.toLowerCase() === name.toLowerCase(),
+  const draftKeys = useMemo(
+    () => new Set(Array.from(draft).map((name) => labelKey(name, kind))),
+    [draft, kind],
+  );
+
+  const filteredLabels = useMemo(
+    () => labels.filter((label) => matchesQuery(label, kind, query)),
+    [kind, labels, query],
+  );
+  const selectedLabels = filteredLabels.filter((label) =>
+    draftKeys.has(labelKey(label.name, kind)),
+  );
+  const unselectedLabels = filteredLabels.filter(
+    (label) => !draftKeys.has(labelKey(label.name, kind)),
+  );
+  const normalizedQuery = normalizeName(query, kind);
+  const exactQueryMatch = normalizedQuery
+    ? labels.find((label) => labelKey(label.name, kind) === labelKey(normalizedQuery, kind))
+    : undefined;
+  const canCreate = normalizedQuery.length > 0 && !exactQueryMatch;
+  const rows: PickerRow[] = useMemo(() => {
+    const next: PickerRow[] = [];
+    if (canCreate) next.push({ type: "create", name: normalizedQuery });
+    next.push(
+      ...selectedLabels.map((label): PickerRow => ({ type: "label", label })),
     );
-    if (exists) {
-      // Existing label: just select it.
-      setDraft((prev) => new Set(prev).add(exists.name));
-      setNewName("");
+    if (selectedLabels.length > 0 && unselectedLabels.length > 0) {
+      next.push({ type: "separator", id: "selected-unselected" });
+    }
+    next.push(
+      ...unselectedLabels.map((label): PickerRow => ({ type: "label", label })),
+    );
+    return next;
+  }, [canCreate, normalizedQuery, selectedLabels, unselectedLabels]);
+
+  function handleQuerySubmit() {
+    const name = normalizedQuery;
+    if (!name) return;
+    if (exactQueryMatch) {
+      setDraft((prev) => new Set(prev).add(exactQueryMatch.name));
+      setQuery("");
       return;
     }
     const now = new Date();
@@ -83,19 +151,19 @@ export function LabelPickerSheet({
       name,
       projectId: null,
       kind,
-      color: kind === "context" ? "blue" : null,
+      color: kind === "context" ? "blue" : createColor,
       orderNum: null,
       createdAt: now,
       updatedAt: now,
     });
     setDraft((prev) => new Set(prev).add(name));
-    setNewName("");
+    setQuery("");
   }
 
   function handleDelete(name: string) {
     const noun = kind === "context" ? "context" : "label";
     Alert.alert(
-      `Delete ${noun}?`,
+      `Delete ${noun} permanently?`,
       `“${name}” will be removed from every task that uses it.`,
       [
         { text: "Cancel", style: "cancel" },
@@ -104,10 +172,13 @@ export function LabelPickerSheet({
           style: "destructive",
           onPress: () => {
             labelsCollection.delete(name);
+            const key = labelKey(name, kind);
             setDraft((prev) => {
-              if (!prev.has(name)) return prev;
               const next = new Set(prev);
-              next.delete(name);
+              const existing = Array.from(next).find(
+                (value) => labelKey(value, kind) === key,
+              );
+              if (existing) next.delete(existing);
               return next;
             });
           },
@@ -134,16 +205,106 @@ export function LabelPickerSheet({
         </Pressable>
       </View>
 
+      <View className="px-4 py-3 border-b border-border">
+        <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+          <UiIcon as={Search} className="text-muted-foreground" size={16} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={handleQuerySubmit}
+            placeholder={
+              kind === "context"
+                ? "Change or add contexts…"
+                : "Change or add labels…"
+            }
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            className="ml-2 flex-1 text-foreground"
+            style={{
+              fontSize: 16,
+              lineHeight: 20,
+              paddingVertical: 10,
+              textAlignVertical: "center",
+              includeFontPadding: false,
+            }}
+          />
+        </View>
+      </View>
+
       <FlatList
         style={{ flexShrink: 1 }}
-        data={labels}
-        keyExtractor={(l) => l.name}
+        data={rows}
+        keyExtractor={(item) =>
+          item.type === "label"
+            ? `label:${item.label.name}`
+            : item.type === "create"
+              ? `create:${item.name}`
+              : item.id
+        }
+        ListEmptyComponent={
+          <View className="px-4 py-8">
+            <Text className="text-muted-foreground text-center text-sm">
+              {kind === "context" ? "No contexts found" : "No labels found"}
+            </Text>
+          </View>
+        }
         renderItem={({ item }) => {
-          const isSelected = draft.has(item.name);
-          const dotColor = resolveChipHex(item.color);
+          if (item.type === "separator") {
+            return <View className="h-px bg-border mx-4 my-1" />;
+          }
+          if (item.type === "create") {
+            return (
+              <View className="border-b border-border">
+                <Pressable
+                  onPress={handleQuerySubmit}
+                  className="flex-row items-center px-4 py-3 active:bg-muted/20"
+                >
+                  <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">
+                    <UiIcon as={Plus} className="text-primary" size={14} />
+                  </View>
+                  <Text className="text-foreground text-base ml-3 flex-1">
+                    Create "{item.name}"
+                  </Text>
+                </Pressable>
+                {kind === "label" && (
+                  <View className="flex-row items-center gap-2 px-4 pb-3">
+                    {LABEL_COLOR_OPTIONS.map((color) => {
+                      const hex = resolveChipHex(color);
+                      const selected = createColor === color;
+                      return (
+                        <Pressable
+                          key={color}
+                          onPress={() => setCreateColor(color)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Set label color to ${color}`}
+                          accessibilityState={{ selected }}
+                          className={`w-8 h-8 rounded-full items-center justify-center border ${
+                            selected
+                              ? "border-primary bg-primary/10"
+                              : "border-border"
+                          }`}
+                        >
+                          <View
+                            className="w-4 h-4 rounded-full"
+                            style={{ backgroundColor: hex ?? "#64748b" }}
+                          />
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            );
+          }
+          const { label } = item;
+          const isSelected = draftKeys.has(labelKey(label.name, kind));
+          const dotColor = resolveChipHex(
+            label.color ?? (kind === "context" ? "blue" : "gray"),
+          );
           return (
             <Pressable
-              onPress={() => toggle(item.name)}
+              onPress={() => toggle(label.name)}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
               {isSelected ? (
@@ -164,10 +325,10 @@ export function LabelPickerSheet({
                 <View className="w-2.5 h-2.5 rounded-full bg-muted ml-3" />
               )}
               <Text className="text-foreground text-base ml-3 flex-1">
-                {item.name}
+                {displayName(label.name, kind)}
               </Text>
               <Pressable
-                onPress={() => handleDelete(item.name)}
+                onPress={() => handleDelete(label.name)}
                 hitSlop={8}
                 className="ml-3 p-1"
               >
@@ -176,42 +337,7 @@ export function LabelPickerSheet({
             </Pressable>
           );
         }}
-        ItemSeparatorComponent={() => (
-          <View className="h-px bg-border mx-4" />
-        )}
       />
-
-      <View className="flex-row items-center px-4 py-3 border-t border-border gap-2">
-        <TextInput
-          value={newName}
-          onChangeText={setNewName}
-          onSubmitEditing={handleCreate}
-          placeholder={newPlaceholder}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          className="flex-1 text-foreground bg-muted/20 rounded-md"
-          style={{
-            fontSize: 16,
-            lineHeight: 20,
-            padding: 8,
-            textAlignVertical: "center",
-            includeFontPadding: false,
-          }}
-        />
-        <Pressable
-          onPress={handleCreate}
-          disabled={!newName.trim()}
-          hitSlop={8}
-          className="flex-row items-center justify-center bg-primary rounded-md px-3 active:opacity-80"
-          style={{ paddingVertical: 8, opacity: newName.trim() ? 1 : 0.4 }}
-        >
-          <UiIcon as={Plus} className="text-primary-foreground" size={16}  />
-          <Text className="text-primary-foreground text-sm font-medium ml-1">
-            Add
-          </Text>
-        </Pressable>
-      </View>
     </BottomSheet>
   );
 }

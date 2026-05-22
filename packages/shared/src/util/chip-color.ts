@@ -6,10 +6,12 @@
 const COLOR_KEYWORD_TO_HEX: Record<string, string> = {
   red: "#ef4444",
   orange: "#f97316",
+  amber: "#f59e0b",
   yellow: "#f59e0b",
   green: "#10b981",
   cyan: "#06b6d4",
   blue: "#3b82f6",
+  violet: "#8b5cf6",
   purple: "#8b5cf6",
   pink: "#ec4899",
   gray: "#64748b",

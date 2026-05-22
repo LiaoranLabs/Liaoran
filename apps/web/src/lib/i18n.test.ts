@@ -56,4 +56,25 @@ describe("i18n", () => {
     expect(translate("en", "task.detail.askAi.title")).not.toContain("Clarify");
     expect(translate("zh-CN", "task.detail.askAi.title")).not.toContain("澄清");
   });
+
+  it("translates the label and context picker copy", () => {
+    expect(translate("en", "task.detail.labelPickerPlaceholder")).toBe(
+      "Change or add labels…",
+    );
+    expect(translate("en", "task.detail.contextPickerPlaceholder")).toBe(
+      "Change or add contexts…",
+    );
+    expect(translate("zh-CN", "task.detail.labelPickerPlaceholder")).toBe(
+      "更改或添加标签…",
+    );
+    expect(translate("zh-CN", "task.detail.contextPickerPlaceholder")).toBe(
+      "更改或添加情境…",
+    );
+    expect(translate("en", "labels.delete.permanentConfirm")).toContain(
+      "permanently",
+    );
+    expect(translate("zh-CN", "labels.delete.permanentConfirm")).toContain(
+      "永久删除",
+    );
+  });
 });

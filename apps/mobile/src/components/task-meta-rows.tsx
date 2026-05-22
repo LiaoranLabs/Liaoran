@@ -309,9 +309,6 @@ export function TaskMetaRows({
               bg={hex ? `${hex}26` : undefined}
               label={name}
               onPress={() => setLabelOpen(true)}
-              onClear={() =>
-                onLabelNamesChange(labelNames.filter((n) => n !== name))
-              }
             />
           );
         })}
@@ -327,9 +324,6 @@ export function TaskMetaRows({
             icon={AtSign}
             label={name}
             onPress={() => setContextOpen(true)}
-            onClear={() =>
-              onContextsChange(contexts.filter((n) => n !== name))
-            }
           />
         ))}
         <MetaChip
