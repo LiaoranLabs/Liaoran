@@ -3,6 +3,7 @@ export * from "./ws-types";
 export * from "./constants";
 export * from "./task-review";
 export * from "./theme";
+export * from "./locales/index";
 export * from "./recurrence";
 export * from "./http/index";
 export * from "./util/strip-null-fields";

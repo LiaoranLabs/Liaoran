@@ -1,29 +1,30 @@
-type Locale = "en" | "zh-CN";
+import { useMemo } from "react";
+import type { TranslationKey } from "../locales";
+import { type TranslateFn, useI18n } from "./i18n";
 
-export const AUTO_LIAORAN_COPY = {
-  en: {
-    badge: "Liaoran",
-    a11y: "Ask Liaoran to organize this task after create",
-    detailA11y: "Ask Liaoran to organize this task",
-    queued: "Liaoran is organizing this task",
-    failed: "Task saved, but Liaoran could not start",
-    detailFailed: "Liaoran could not start",
-  },
-  "zh-CN": {
-    badge: "了然",
-    a11y: "创建后让了然帮你整理这个任务",
-    detailA11y: "让了然帮你整理这个任务",
-    queued: "了然正在整理这个任务",
-    failed: "任务已保存，但了然未能启动",
-    detailFailed: "了然未能启动",
-  },
-} as const satisfies Record<Locale, Record<string, string>>;
+const AUTO_LIAORAN_KEYS = {
+  badge: "task.create.autoLiaoran.badge",
+  a11y: "task.create.autoLiaoran.a11y",
+  detailA11y: "task.detail.askAi.title",
+  queued: "task.create.autoLiaoran.queued",
+  failed: "task.create.autoLiaoran.failed",
+  detailFailed: "task.detail.askAi.failed",
+} as const satisfies Record<string, TranslationKey>;
 
-function resolveLocale(tag: string | undefined): Locale {
-  return tag?.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+export type AutoLiaoranCopy = Record<keyof typeof AUTO_LIAORAN_KEYS, string>;
+
+export function getAutoLiaoranCopy(t: TranslateFn): AutoLiaoranCopy {
+  return {
+    badge: t(AUTO_LIAORAN_KEYS.badge),
+    a11y: t(AUTO_LIAORAN_KEYS.a11y),
+    detailA11y: t(AUTO_LIAORAN_KEYS.detailA11y),
+    queued: t(AUTO_LIAORAN_KEYS.queued),
+    failed: t(AUTO_LIAORAN_KEYS.failed),
+    detailFailed: t(AUTO_LIAORAN_KEYS.detailFailed),
+  } satisfies AutoLiaoranCopy;
 }
 
-export function getAutoLiaoranCopy() {
-  const locale = resolveLocale(Intl.DateTimeFormat().resolvedOptions().locale);
-  return AUTO_LIAORAN_COPY[locale];
+export function useAutoLiaoranCopy() {
+  const { t } = useI18n();
+  return useMemo(() => getAutoLiaoranCopy(t), [t]);
 }

@@ -10,6 +10,8 @@
     "./http": "./src/http/index.ts",
     "./collections/*": "./src/collections/*.ts",
     "./hooks/*": "./src/hooks/*.ts",
+    "./locales": "./src/locales/index.ts",
+    "./locales/*": "./src/locales/*.ts",
     "./styles/*": "./src/styles/*",
     "./theme": "./src/theme.ts",
     "./util/*": "./src/util/*.ts",

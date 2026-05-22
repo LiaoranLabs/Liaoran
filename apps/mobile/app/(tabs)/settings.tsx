@@ -5,6 +5,7 @@ import {
   Bot,
   ChevronRight,
   Folder,
+  Languages,
   Mail,
   Palette,
   Server,
@@ -17,6 +18,7 @@ import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
+import { useI18n } from "../../src/lib/i18n";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -88,6 +90,7 @@ const THEME_LABEL_BY_NAME = new Map(
 );
 
 function ThemeSummaryRow() {
+  const { t } = useI18n();
   return (
     <ThemeConsumer>
       {(context) => {
@@ -99,7 +102,7 @@ function ThemeSummaryRow() {
         return (
           <NavRow
             icon={Palette}
-            label="Theme"
+            label={t("settings.theme")}
             value={selectedLabel}
             onPress={() => router.push("/settings/theme")}
           />
@@ -109,8 +112,21 @@ function ThemeSummaryRow() {
   );
 }
 
+function LanguageSummaryRow() {
+  const { locale, localeLabels, t } = useI18n();
+  return (
+    <NavRow
+      icon={Languages}
+      label={t("settings.language")}
+      value={localeLabels[locale]}
+      onPress={() => router.push("/settings/language")}
+    />
+  );
+}
+
 export default function Settings() {
   const qc = useQueryClient();
+  const { t } = useI18n();
   const me = useQuery({
     queryKey: ["me"],
     queryFn: () => api.get<Me>("/users/me"),
@@ -141,30 +157,33 @@ export default function Settings() {
   return (
     <ScrollView className="flex-1 bg-background">
       <View className="px-4 pt-4 pb-2">
-        <Text className="text-foreground text-2xl font-semibold">Settings</Text>
+        <Text className="text-foreground text-2xl font-semibold">
+          {t("settings.title")}
+        </Text>
       </View>
 
-      <Section title="Account">
-        <Row icon={User} label="Name" value={me.data?.name ?? "—"} />
-        <Row icon={Mail} label="Email" value={me.data?.email ?? "—"} />
+      <Section title={t("settings.account")}>
+        <Row icon={User} label={t("auth.name")} value={me.data?.name ?? "—"} />
+        <Row icon={Mail} label={t("auth.email")} value={me.data?.email ?? "—"} />
       </Section>
 
-      <Section title="Appearance">
+      <Section title={t("settings.appearance")}>
         <ThemeSummaryRow />
+        <LanguageSummaryRow />
       </Section>
 
-      <Section title="App">
-        <Row icon={Server} label="Cloud" value={CLOUD_URL} />
+      <Section title={t("settings.mobile.app")}>
+        <Row icon={Server} label={t("settings.mobile.cloud")} value={CLOUD_URL} />
         <NavRow
           icon={Folder}
-          label="Projects"
-          value="Manage"
+          label={t("sidebar.projects")}
+          value={t("settings.mobile.manage")}
           onPress={() => router.push("/manage-projects")}
         />
         <NavRow
           icon={Bot}
-          label="Agents"
-          value="Manage"
+          label={t("sidebar.agents")}
+          value={t("settings.mobile.manage")}
           onPress={() => router.push("/manage-agents")}
         />
       </Section>
@@ -174,7 +193,9 @@ export default function Settings() {
           onPress={() => void handleSignOut()}
           className="border border-border rounded-md px-4 py-3 items-center"
         >
-          <Text className="text-muted-foreground text-sm">Sign out</Text>
+          <Text className="text-muted-foreground text-sm">
+            {t("header.signOut")}
+          </Text>
         </Pressable>
       </View>
     </ScrollView>

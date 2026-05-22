@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useEffect, useMemo, type ReactNode } from "react";
-import { dictionaries, defaultLocale } from "@/locales";
+import { translate as translateMessage } from "@/locales";
 import { localeLabels, supportedLocales, type Locale, type TranslationKey } from "@/locales";
 import { useUiStore } from "@/stores/ui";
 
@@ -14,7 +14,7 @@ type I18nContextValue = {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function translate(locale: Locale, key: TranslationKey) {
-  return dictionaries[locale][key] ?? dictionaries[defaultLocale][key] ?? key;
+  return translateMessage(locale, key);
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {

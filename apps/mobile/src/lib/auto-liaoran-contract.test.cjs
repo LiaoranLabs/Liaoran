@@ -20,10 +20,16 @@ test("mobile capture exposes Auto Liaoran as a localized task chip", () => {
   assert.match(capture, /const \[autoLiaoran, setAutoLiaoran\] = useState\(false\)/);
   assert.match(capture, /await tx\.isPersisted\.promise/);
   assert.match(capture, /await autoLiaoranQueue\.mutateAsync\(id\)/);
+  assert.match(capture, /useAutoLiaoranCopy/);
   assert.match(badge, /accessibilityRole="switch"/);
-  assert.match(badge, /AUTO_LIAORAN_COPY/);
-  assert.match(copy, /badge: "Liaoran"/);
-  assert.match(copy, /badge: "了然"/);
+  assert.match(badge, /useAutoLiaoranCopy/);
+  assert.match(copy, /"\.\.\/locales"/);
+  assert.match(copy, /useI18n/);
+  assert.match(copy, /task\.create\.autoLiaoran\.badge/);
+  assert.doesNotMatch(copy, /AUTO_LIAORAN_COPY/);
+  assert.doesNotMatch(copy, /Intl\.DateTimeFormat/);
+  assert.doesNotMatch(copy, /badge: "Liaoran"/);
+  assert.doesNotMatch(copy, /badge: "了然"/);
   assert.doesNotMatch(copy, /✦Liaoran/);
   assert.doesNotMatch(copy, /澄清|Clarify|GTD/);
 });
@@ -42,10 +48,37 @@ test("mobile task detail exposes a localized Liaoran processor button", () => {
   assert.match(detail, /<TaskDetailLiaoranButton task=\{task\} \/>/);
   assert.match(detail, /!isTerminalStatus\(task\.status\)/);
   assert.match(detail, /useTaskDetailLiaoran/);
-  assert.match(detail, /autoLiaoranLabel\(\)/);
-  assert.match(detail, /autoLiaoranDetailAccessibilityLabel\(\)/);
+  assert.match(detail, /useAutoLiaoranCopy/);
+  assert.match(detail, /autoLiaoranCopy\.badge/);
+  assert.match(detail, /autoLiaoranCopy\.detailA11y/);
   assert.match(hook, /source: "task-detail"/);
-  assert.match(copy, /detailA11y: "Ask Liaoran to organize this task"/);
-  assert.match(copy, /detailA11y: "让了然帮你整理这个任务"/);
+  assert.match(copy, /task\.detail\.askAi\.title/);
+  assert.match(copy, /task\.detail\.askAi\.failed/);
   assert.doesNotMatch(copy, /✦/);
+});
+
+test("mobile has a shared-locale i18n provider and language settings route", () => {
+  const layout = readFileSync(resolve(mobileRoot, "app/_layout.tsx"), "utf8");
+  const i18n = readFileSync(resolve(mobileRoot, "src/lib/i18n.tsx"), "utf8");
+  const locales = readFileSync(
+    resolve(mobileRoot, "src/locales/index.ts"),
+    "utf8",
+  );
+  const settings = readFileSync(
+    resolve(mobileRoot, "app/(tabs)/settings.tsx"),
+    "utf8",
+  );
+  const language = readFileSync(
+    resolve(mobileRoot, "app/settings/language.tsx"),
+    "utf8",
+  );
+
+  assert.match(layout, /<I18nProvider>/);
+  assert.match(locales, /@liaoran\/shared\/locales/);
+  assert.match(i18n, /SecureStore/);
+  assert.match(i18n, /translate\(locale, key\)/);
+  assert.match(settings, /router\.push\("\/settings\/language"\)/);
+  assert.match(settings, /t\("settings\.title"\)/);
+  assert.match(language, /setLocale\(value\)/);
+  assert.match(language, /t\("settings\.mobile\.chooseLanguage"\)/);
 });

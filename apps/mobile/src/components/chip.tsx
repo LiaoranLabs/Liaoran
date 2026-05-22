@@ -1,5 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
+import { cn } from "../lib/utils";
+import type { TokenClassNames } from "../styles/themes/classes";
 import { Icon as UiIcon } from "./ui/icon";
 
 interface ChipProps {
@@ -11,6 +13,8 @@ interface ChipProps {
   /** Optional small numeric suffix rendered after the label, e.g. "Inbox · 3". */
   count?: number;
   active: boolean;
+  /** Optional semantic theme token classes for the selected state. */
+  activeClasses?: TokenClassNames;
   /** Compact variant: no icon padding, smaller text. Used for the
    *  "fine-tune" row beneath presets so it sits visually quieter. */
   compact?: boolean;
@@ -28,19 +32,27 @@ export function Chip({
   dotClassName,
   count,
   active,
+  activeClasses,
   compact = false,
   onPress,
 }: ChipProps) {
   const padY = compact ? "py-1" : "py-2";
   const text = compact ? "text-xs" : "text-sm";
+  const activeTextClassName = activeClasses?.text ?? "text-primary";
+  const inactiveTextClassName = "text-muted-foreground";
+
   return (
     <Pressable
       onPress={onPress}
-      className={
+      className={cn(
+        "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 active:opacity-80",
+        padY,
         active
-          ? `flex-row items-center gap-1.5 rounded-full border border-primary/60 bg-primary/15 px-3 ${padY} active:opacity-80`
-          : `flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 ${padY} active:bg-muted/20`
-      }
+          ? (activeClasses
+              ? `${activeClasses.bg} ${activeClasses.border}`
+              : "border-primary/60 bg-primary/15")
+          : "border-border bg-transparent active:bg-muted/20",
+      )}
     >
       {(dotColor || dotClassName) && (
         <View
@@ -51,26 +63,26 @@ export function Chip({
       {Icon && (
         <UiIcon
           as={Icon}
-          className={active ? "text-primary" : "text-muted-foreground"}
+          className={active ? activeTextClassName : inactiveTextClassName}
           size={14}
         />
       )}
       <Text
-        className={
-          active
-            ? `${text} font-medium text-primary`
-            : `${text} text-foreground`
-        }
+        className={cn(
+          text,
+          "font-medium",
+          active ? activeTextClassName : inactiveTextClassName,
+        )}
       >
         {label}
       </Text>
       {typeof count === "number" && (
         <Text
-          className={
-            active
-              ? `${text} text-primary/60`
-              : `${text} text-muted-foreground`
-          }
+          className={cn(
+            text,
+            "font-medium",
+            active ? activeTextClassName : inactiveTextClassName,
+          )}
         >
           {count}
         </Text>

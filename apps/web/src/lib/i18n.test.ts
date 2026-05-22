@@ -53,6 +53,9 @@ describe("i18n", () => {
     expect(translate("zh-CN", "task.detail.askAi.title")).toBe(
       "让了然帮你整理这个任务",
     );
+    expect(translate("zh-CN", "task.detail.askAi.failed")).toBe(
+      "了然未能启动",
+    );
     expect(translate("en", "task.detail.askAi.title")).not.toContain("Clarify");
     expect(translate("zh-CN", "task.detail.askAi.title")).not.toContain("澄清");
   });

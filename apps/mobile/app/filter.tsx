@@ -31,7 +31,11 @@ import {
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
 import { useFilters } from "../src/stores/filter-store";
-import { PRIORITY_DOT_CLASSES } from "../src/styles/themes/classes";
+import {
+  PRIORITY_CLASSES,
+  PRIORITY_DOT_CLASSES,
+  TASK_STATUS_CLASSES,
+} from "../src/styles/themes/classes";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 
 // Ordered roughly by GTD workflow so users scan left-to-right from
@@ -227,6 +231,7 @@ export default function FilterRoute() {
                   label={s.label}
                   count={statusCounts[s.value] ?? 0}
                   active={draft.statuses.includes(s.value)}
+                  activeClasses={TASK_STATUS_CLASSES[s.value]}
                   onPress={() =>
                     setDraft((d) => ({
                       ...d,
@@ -267,6 +272,7 @@ export default function FilterRoute() {
                   label={p.label}
                   dotClassName={PRIORITY_DOT_CLASSES[p.value]}
                   active={draft.priorities.includes(p.value)}
+                  activeClasses={PRIORITY_CLASSES[p.value]}
                   onPress={() =>
                     setDraft((d) => ({
                       ...d,

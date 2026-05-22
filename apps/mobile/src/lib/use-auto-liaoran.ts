@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { getAutoLiaoranCopy } from "./auto-liaoran-copy";
 
 export interface AutoLiaoranResult {
   taskId: string;
@@ -41,20 +40,4 @@ export function useTaskDetailLiaoran() {
       qc.invalidateQueries({ queryKey: ["tasks-collection"] });
     },
   });
-}
-
-export function autoLiaoranFailedMessage() {
-  return getAutoLiaoranCopy().failed;
-}
-
-export function autoLiaoranLabel() {
-  return getAutoLiaoranCopy().badge;
-}
-
-export function autoLiaoranDetailAccessibilityLabel() {
-  return getAutoLiaoranCopy().detailA11y;
-}
-
-export function autoLiaoranDetailFailedMessage() {
-  return getAutoLiaoranCopy().detailFailed;
 }

@@ -36,12 +36,8 @@ import {
 import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useAgentTasks } from "../../src/lib/use-agents";
-import {
-  autoLiaoranDetailAccessibilityLabel,
-  autoLiaoranDetailFailedMessage,
-  autoLiaoranLabel,
-  useTaskDetailLiaoran,
-} from "../../src/lib/use-auto-liaoran";
+import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
+import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -297,8 +293,9 @@ export default function TaskDetail() {
 
 function TaskDetailLiaoranButton({ task }: { task: Task }) {
   const ask = useTaskDetailLiaoran();
+  const autoLiaoranCopy = useAutoLiaoranCopy();
   const { data: rows = [] } = useAgentTasks(task.id);
-  const label = autoLiaoranLabel();
+  const label = autoLiaoranCopy.badge;
   const activeRun = rows.find(
     (row) =>
       row.kind === "gtd-task-triage" &&
@@ -320,7 +317,7 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
     } catch (err) {
       Alert.alert(
         label,
-        err instanceof Error ? err.message : autoLiaoranDetailFailedMessage(),
+        err instanceof Error ? err.message : autoLiaoranCopy.detailFailed,
       );
     }
   }
@@ -330,7 +327,7 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       onPress={handlePress}
       disabled={ask.isPending}
       accessibilityRole="button"
-      accessibilityLabel={autoLiaoranDetailAccessibilityLabel()}
+      accessibilityLabel={autoLiaoranCopy.detailA11y}
       className="flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 active:opacity-80"
       style={{ opacity: ask.isPending ? 0.6 : 1 }}
     >

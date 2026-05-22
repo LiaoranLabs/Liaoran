@@ -1,9 +1,6 @@
 import { Sparkles } from "lucide-react-native";
 import { Pressable, Text } from "react-native";
-import {
-  AUTO_LIAORAN_COPY,
-  getAutoLiaoranCopy,
-} from "../lib/auto-liaoran-copy";
+import { useAutoLiaoranCopy } from "../lib/auto-liaoran-copy";
 import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -13,15 +10,12 @@ interface AutoLiaoranBadgeProps {
   disabled?: boolean;
 }
 
-type AutoLiaoranCopy =
-  (typeof AUTO_LIAORAN_COPY)[keyof typeof AUTO_LIAORAN_COPY];
-
 export function AutoLiaoranBadge({
   pressed,
   onPressedChange,
   disabled,
 }: AutoLiaoranBadgeProps) {
-  const copy: AutoLiaoranCopy = getAutoLiaoranCopy();
+  const copy = useAutoLiaoranCopy();
   return (
     <Pressable
       accessibilityRole="switch"

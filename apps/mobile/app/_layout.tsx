@@ -23,6 +23,7 @@ import { projectsCollection } from "../src/collections/projects";
 import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
 import { queryClient } from "../src/query-client";
+import { I18nProvider } from "../src/lib/i18n";
 import { useWsConnection } from "../src/lib/use-ws";
 import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
@@ -39,14 +40,16 @@ function RealtimeBridge() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <ThemeConsumer>
-        {(context) => {
-          if (!context) return null;
-          return <ThemedRootLayout theme={context.theme} />;
-        }}
-      </ThemeConsumer>
-    </ThemeProvider>
+    <I18nProvider>
+      <ThemeProvider>
+        <ThemeConsumer>
+          {(context) => {
+            if (!context) return null;
+            return <ThemedRootLayout theme={context.theme} />;
+          }}
+        </ThemeConsumer>
+      </ThemeProvider>
+    </I18nProvider>
   );
 }
 

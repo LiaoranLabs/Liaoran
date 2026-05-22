@@ -43,11 +43,8 @@ import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
-import {
-  autoLiaoranFailedMessage,
-  autoLiaoranLabel,
-  useAutoLiaoran,
-} from "../src/lib/use-auto-liaoran";
+import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
+import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import {
@@ -212,6 +209,7 @@ export default function CaptureRoute() {
   );
 
   const autoLiaoranQueue = useAutoLiaoran();
+  const autoLiaoranCopy = useAutoLiaoranCopy();
   const [autoLiaoran, setAutoLiaoran] = useState(false);
   const uploadAttachments = useUploadTaskAttachments();
 
@@ -368,7 +366,7 @@ export default function CaptureRoute() {
           try {
             await autoLiaoranQueue.mutateAsync(id);
           } catch {
-            Alert.alert(autoLiaoranLabel(), autoLiaoranFailedMessage());
+            Alert.alert(autoLiaoranCopy.badge, autoLiaoranCopy.failed);
           }
         }
       } catch (err) {

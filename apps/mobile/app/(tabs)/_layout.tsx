@@ -8,6 +8,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
+import { useI18n } from "../../src/lib/i18n";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
@@ -44,6 +45,7 @@ export default function TabsLayout() {
 function ThemedTabsLayout({ theme }: { theme: Theme }) {
   const segments = useSegments();
   const activeTab = segments[segments.length - 1];
+  const { t } = useI18n();
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -62,7 +64,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="today"
           options={{
-            title: "Today",
+            title: t("sidebar.today"),
             tabBarIcon: ({ color, size }) => (
               <CalendarCheck color={color} size={size} />
             ),
@@ -71,7 +73,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="tasks"
           options={{
-            title: "Tasks",
+            title: t("command.section.tasks"),
             tabBarIcon: ({ color, size }) => (
               <ListTodo color={color} size={size} />
             ),
@@ -80,7 +82,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="calendar"
           options={{
-            title: "Calendar",
+            title: t("sidebar.calendar"),
             tabBarIcon: ({ color, size }) => (
               <Calendar color={color} size={size} />
             ),
@@ -89,7 +91,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="workspace"
           options={{
-            title: "Files",
+            title: t("sidebar.files"),
             tabBarIcon: ({ color, size }) => (
               <FolderTree color={color} size={size} />
             ),
@@ -98,7 +100,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="settings"
           options={{
-            title: "Settings",
+            title: t("sidebar.settings"),
             tabBarIcon: ({ color, size }) => (
               <SettingsIcon color={color} size={size} />
             ),
