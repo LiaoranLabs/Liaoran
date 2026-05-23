@@ -1,16 +1,29 @@
 import type { Section, Task } from "@liaoran/shared";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanBoard } from "./kanban-board";
 
 const mockState = vi.hoisted(() => ({
   sections: [] as Section[],
+  dragHandlers: null as null | {
+    onDragStart: (event: unknown) => void;
+    onDragOver: (event: unknown) => void;
+  },
 }));
 
 vi.mock("@dnd-kit/react", () => ({
-  DragDropProvider: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
-  ),
+  DragDropProvider: ({
+    children,
+    onDragStart,
+    onDragOver,
+  }: {
+    children: React.ReactNode;
+    onDragStart: (event: unknown) => void;
+    onDragOver: (event: unknown) => void;
+  }) => {
+    mockState.dragHandlers = { onDragStart, onDragOver };
+    return <div>{children}</div>;
+  },
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
@@ -81,6 +94,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("KanbanBoard section columns", () => {
   beforeEach(() => {
     mockState.sections = [makeSection()];
+    mockState.dragHandlers = null;
   });
 
   it("hides the unsorted column when no tasks are unsorted", () => {
@@ -102,6 +116,53 @@ describe("KanbanBoard section columns", () => {
         tasks={[makeTask({ id: "unsorted-task", sectionId: null })]}
       />,
     );
+
+    expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
+  });
+
+  it("keeps the unsorted column mounted while dragging its last task out", () => {
+    const unsortedTask = makeTask({
+      id: "unsorted-task",
+      sectionId: null,
+    });
+
+    render(
+      <KanbanBoard
+        projectId="project-1"
+        tasks={[unsortedTask]}
+      />,
+    );
+
+    expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
+
+    act(() => {
+      mockState.dragHandlers?.onDragStart({
+        operation: {
+          source: {
+            id: unsortedTask.id,
+            data: { type: "task", task: unsortedTask },
+          },
+        },
+      });
+      mockState.dragHandlers?.onDragOver({
+        operation: {
+          source: {
+            id: unsortedTask.id,
+            data: { type: "task", task: unsortedTask },
+            manager: {
+              dragOperation: {
+                position: { current: { x: 0, y: 0 } },
+                shape: { current: { center: { x: 0, y: 0 } } },
+              },
+            },
+          },
+          target: {
+            id: "col:section-1",
+            data: { type: "column" },
+          },
+        },
+      });
+    });
 
     expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
   });

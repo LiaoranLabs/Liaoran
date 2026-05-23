@@ -83,7 +83,12 @@ export function KanbanBoard({
       tasksBySection.get(key)!.push(task);
     }
     const unsortedTasks = tasksBySection.get(null) ?? [];
-    const unsortedColumn: KanbanColumnData[] = unsortedTasks.length
+    const keepUnsortedColumnDuringDrag =
+      dragOriginRef.current?.type === "task" &&
+      dragOriginRef.current.sectionId === null;
+    const shouldShowUnsortedColumn =
+      unsortedTasks.length > 0 || keepUnsortedColumnDuringDrag;
+    const unsortedColumn: KanbanColumnData[] = shouldShowUnsortedColumn
       ? [
           {
             id: UNSORTED_COLUMN_ID,
