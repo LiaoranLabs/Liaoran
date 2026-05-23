@@ -77,19 +77,35 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-function ProjectSections({ projectId }: { projectId: string }) {
+type ProjectSectionTask = {
+  projectId: string | null;
+  sectionId?: string | null;
+};
+
+function ProjectSections({
+  projectId,
+  tasks,
+}: {
+  projectId: string;
+  tasks: ProjectSectionTask[];
+}) {
   const { t } = useI18n();
   const { data: sections = [] } = useSections(projectId);
+  const hasUnsortedTasks = tasks.some(
+    (task) => task.projectId === projectId && !task.sectionId,
+  );
 
   return (
     <div>
-      <Link
-        to={`/projects/${projectId}?view=list&section=unsorted`}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
-      >
-        <Columns3 className="h-3.5 w-3.5" />
-        <span className="flex-1 truncate italic">{t("kanban.unsorted")}</span>
-      </Link>
+      {hasUnsortedTasks && (
+        <Link
+          to={`/projects/${projectId}?view=list&section=unsorted`}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+        >
+          <Columns3 className="h-3.5 w-3.5" />
+          <span className="flex-1 truncate italic">{t("kanban.unsorted")}</span>
+        </Link>
+      )}
       {sections.map((section) => (
         <Link
           key={section.id}
@@ -106,6 +122,7 @@ function ProjectSections({ projectId }: { projectId: string }) {
 
 function ProjectItem({
   project,
+  tasks,
   isExpanded,
   isStalled,
   onToggle,
@@ -115,6 +132,7 @@ function ProjectItem({
   onFileDeleted,
 }: {
   project: { id: string; name: string };
+  tasks: ProjectSectionTask[];
   isExpanded: boolean;
   isStalled: boolean;
   onToggle: () => void;
@@ -192,7 +210,7 @@ function ProjectItem({
       </div>
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
-          <ProjectSections projectId={project.id} />
+          <ProjectSections projectId={project.id} tasks={tasks} />
           {/* Workspace tree only renders for the current project —
               there's no use case for browsing another project's files
               from outside it, and it'd waste D1 reads on every
@@ -534,6 +552,7 @@ export function Sidebar() {
                   <ProjectItem
                     key={project.id}
                     project={project}
+                    tasks={tasks}
                     isExpanded={expandedIds.has(project.id)}
                     isStalled={stalledIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}

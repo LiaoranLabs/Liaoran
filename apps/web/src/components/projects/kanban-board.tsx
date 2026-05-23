@@ -82,13 +82,19 @@ export function KanbanBoard({
       if (!tasksBySection.has(key)) tasksBySection.set(key, []);
       tasksBySection.get(key)!.push(task);
     }
+    const unsortedTasks = tasksBySection.get(null) ?? [];
+    const unsortedColumn: KanbanColumnData[] = unsortedTasks.length
+      ? [
+          {
+            id: UNSORTED_COLUMN_ID,
+            title: t("kanban.unsorted"),
+            section: null,
+            tasks: unsortedTasks,
+          },
+        ]
+      : [];
     return [
-      {
-        id: UNSORTED_COLUMN_ID,
-        title: t("kanban.unsorted"),
-        section: null,
-        tasks: tasksBySection.get(null) ?? [],
-      },
+      ...unsortedColumn,
       ...sortedSections.map<KanbanColumnData>((section) => ({
         id: columnIdForSection(section.id),
         title: section.title,
