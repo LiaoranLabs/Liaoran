@@ -14,7 +14,7 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
-      "ios": { "simulator": true },
+      "ios": { "simulator": false },
       "android": { "buildType": "apk" },
       "env": {
         "LIAORAN_CLOUD_URL": "https://liaoran.com"
