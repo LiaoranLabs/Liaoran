@@ -80,6 +80,7 @@ tasks
 # Expo Router uses these as route directories — allow them.
 !apps/mobile/app/tasks/
 !apps/mobile/app/agents/tasks/
+apps/mobile/build-*.tar.gz
 .claude
 TODOS.md
 DESIGN.md
