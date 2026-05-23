@@ -15,6 +15,8 @@ test("mobile task surfaces use readable text and touch scale", () => {
   const attachments = read("src/components/attachment-pickers.tsx");
   const tabs = read("app/(tabs)/_layout.tsx");
   const capture = read("app/capture.tsx");
+  const calendar = read("app/(tabs)/calendar.tsx");
+  const today = read("app/(tabs)/today.tsx");
   const detail = read("app/tasks/[id].tsx");
   const filterHeader = read("src/components/filterable-list-header.tsx");
 
@@ -22,6 +24,8 @@ test("mobile task surfaces use readable text and touch scale", () => {
   assert.match(taskRow, /text-lg leading-6/);
   assert.match(taskRow, /text-sm font-medium/);
   assert.match(taskRow, /gap-2 mt-2/);
+  assert.doesNotMatch(taskRow, /Overdue ·/);
+  assert.doesNotMatch(taskRow, /function dueDateChipClassName/);
 
   assert.match(metaRows, /min-h-11 flex-row items-center gap-2 rounded-full border px-4 py-2\.5/);
   assert.match(metaRows, /className=\{cn\("text-base"/);
@@ -36,6 +40,16 @@ test("mobile task surfaces use readable text and touch scale", () => {
 
   assert.match(capture, /text-foreground text-xl leading-7/);
   assert.match(detail, /text-foreground text-2xl leading-8 font-semibold/);
+  assert.match(today, /SectionList/);
+  assert.match(today, /OVERDUE_ISO/);
+  assert.match(today, /section\.iso === OVERDUE_ISO/);
+  assert.match(today, /Overdue ·/);
+  assert.match(calendar, /AlertTriangle/);
+  assert.match(calendar, /section\.iso === OVERDUE_ISO/);
+  assert.match(calendar, /min-h-12/);
+  assert.match(calendar, /text-base font-semibold/);
+  assert.match(calendar, /border-danger-border bg-danger/);
+  assert.match(calendar, /text-danger-foreground/);
 
   assert.match(tabs, /tabBarLabelStyle/);
   assert.match(tabs, /fontSize: 12/);

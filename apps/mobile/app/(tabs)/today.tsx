@@ -1,13 +1,14 @@
-import type { Task } from "@liaoran/shared";
+import { startOfDay, type Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
-import { CalendarCheck } from "lucide-react-native";
+import { AlertTriangle, CalendarCheck } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   RefreshControl,
+  SectionList,
+  Text,
   View,
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
@@ -15,6 +16,7 @@ import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
 import { ProjectPager } from "../../src/components/project-pager";
 import { TaskRow } from "../../src/components/task-row";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
   isDefaultFilters,
@@ -24,18 +26,39 @@ import {
   matchesStatus,
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
-import { taskDateTime } from "../../src/lib/task-dates";
+import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
+import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
 const FILTER_KEY = "today";
+const OVERDUE_ISO = "__overdue__";
+const TODAY_ISO = "__today__";
+
+interface TodaySection {
+  iso: string;
+  title: string;
+  data: Task[];
+}
 
 function endOfToday(): Date {
   const d = new Date();
   d.setHours(23, 59, 59, 999);
   return d;
+}
+
+function todayTaskInstance(task: Task): Task | null {
+  if (task.status === "someday") {
+    const reviewAt = coerceTaskDate(task.reviewAt);
+    if (!reviewAt) return null;
+    return { ...task, reviewAt, dueDate: reviewAt };
+  }
+
+  const dueDate = coerceTaskDate(task.dueDate);
+  if (!dueDate) return null;
+  return { ...task, dueDate };
 }
 
 export default function Today() {
@@ -105,23 +128,50 @@ export default function Today() {
         );
       }
       const cutoff = endOfToday().getTime();
-      const tasks = (allTasks ?? []).filter((t) => {
-        if (t.id === pendingId) return false;
-        const dueTime = taskDateTime(t.dueDate);
-        if (dueTime == null) return false;
-        if (dueTime > cutoff) return false;
-        if (!matchesProject(t, pageProject)) return false;
-        return (
-          matchesStatus(t, filters.statuses) &&
-          matchesPriority(t, filters.priorities) &&
-          matchesSearch(t, filters.search)
-        );
-      });
+      const todayStart = startOfDay(new Date()).getTime();
+      const overdue: Task[] = [];
+      const dueToday: Task[] = [];
+
+      for (const t of allTasks ?? []) {
+        if (t.id === pendingId) continue;
+        const task = todayTaskInstance(t);
+        if (!task) continue;
+        const dueTime = taskDateTime(task.dueDate);
+        if (dueTime == null) continue;
+        if (dueTime > cutoff) continue;
+        if (!matchesProject(task, pageProject)) continue;
+        if (!matchesStatus(task, filters.statuses)) continue;
+        if (!matchesPriority(task, filters.priorities)) continue;
+        if (!matchesSearch(task, filters.search)) continue;
+        if (dueTime < todayStart) {
+          overdue.push(task);
+        } else {
+          dueToday.push(task);
+        }
+      }
+
+      const sections: TodaySection[] = [];
+      if (overdue.length > 0) {
+        sections.push({
+          iso: OVERDUE_ISO,
+          title: `Overdue · ${overdue.length}`,
+          data: overdue,
+        });
+      }
+      if (dueToday.length > 0) {
+        sections.push({
+          iso: TODAY_ISO,
+          title: "Today",
+          data: dueToday,
+        });
+      }
+
       return (
-        <FlatList
+        <SectionList
           className="flex-1"
-          data={tasks}
-          keyExtractor={(t) => t.id}
+          sections={sections}
+          keyExtractor={(item) => item.id}
+          stickySectionHeadersEnabled
           {...pullListProps}
           refreshControl={
             <RefreshControl
@@ -137,16 +187,50 @@ export default function Today() {
                 description={
                   filtered
                     ? "Tap Filter to widen the criteria or Clear to reset."
-                    : "Tasks with a due date of today or earlier show up here. Add a due date from Task Detail."
+                    : "Tasks due today or earlier, plus Someday reviews due now, show up here."
                 }
               />
             </View>
           }
+          renderSectionHeader={({ section }) => {
+            const isOverdue = section.iso === OVERDUE_ISO;
+            return (
+              <View
+                className={cn(
+                  "min-h-12 flex-row items-center border-b px-4 py-3",
+                  isOverdue
+                    ? "border-danger-border bg-danger"
+                    : "border-border bg-card",
+                )}
+              >
+                <View className="min-w-0 flex-row items-center gap-2">
+                  {isOverdue && (
+                    <UiIcon
+                      as={AlertTriangle}
+                      className="text-danger-foreground"
+                      size={17}
+                    />
+                  )}
+                  <Text
+                    className={cn(
+                      "text-base font-semibold",
+                      isOverdue
+                        ? "text-danger-foreground"
+                        : "text-foreground",
+                    )}
+                    numberOfLines={1}
+                  >
+                    {section.title}
+                  </Text>
+                </View>
+              </View>
+            );
+          }}
           renderItem={({ item }) => renderRow(item)}
           ItemSeparatorComponent={() => (
             <View className="h-px bg-border mx-4" />
           )}
-          contentContainerClassName="py-2 flex-grow"
+          contentContainerClassName="pb-8 flex-grow"
         />
       );
     },

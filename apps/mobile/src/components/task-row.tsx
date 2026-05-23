@@ -101,13 +101,13 @@ type SwipeProgress = ReturnType<Animated.Value["interpolate"]>;
 type SwipeDrag = ReturnType<Animated.Value["interpolate"]>;
 
 function dueDateClassName(
-  d: Date,
+  d: Date | string,
   closed: boolean,
 ): string {
   if (closed) return "text-muted-foreground";
   switch (getDueDateTier(d)) {
     case "overdue":
-      return "text-due-overdue-foreground";
+      return "text-danger-foreground";
     case "today":
       return "text-due-today-foreground";
     case "this-week":

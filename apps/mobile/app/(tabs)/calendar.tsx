@@ -2,7 +2,7 @@ import type { Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { AlertTriangle, Plus } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
+import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ProjectPager } from "../../src/components/project-pager";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -31,6 +32,7 @@ import {
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
+import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -202,12 +204,37 @@ export default function Calendar() {
             />
           }
           renderSectionHeader={({ section }) => {
-            const canAdd = section.iso !== OVERDUE_ISO;
+            const isOverdue = section.iso === OVERDUE_ISO;
+            const canAdd = !isOverdue;
             return (
-              <View className="bg-background px-4 py-2 border-b border-border flex-row items-center justify-between">
-                <Text className="text-muted-foreground text-xs uppercase tracking-wide">
-                  {section.title}
-                </Text>
+              <View
+                className={cn(
+                  "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
+                  isOverdue
+                    ? "border-danger-border bg-danger"
+                    : "border-border bg-card",
+                )}
+              >
+                <View className="min-w-0 flex-row items-center gap-2">
+                  {isOverdue && (
+                    <UiIcon
+                      as={AlertTriangle}
+                      className="text-danger-foreground"
+                      size={17}
+                    />
+                  )}
+                  <Text
+                    className={cn(
+                      "text-base font-semibold",
+                      isOverdue
+                        ? "text-danger-foreground"
+                        : "text-foreground",
+                    )}
+                    numberOfLines={1}
+                  >
+                    {section.title}
+                  </Text>
+                </View>
                 {canAdd && (
                   <Pressable
                     onPress={() =>

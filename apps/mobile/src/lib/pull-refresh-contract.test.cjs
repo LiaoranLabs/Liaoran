@@ -54,7 +54,11 @@ test("today and calendar tolerate serialized task dates", () => {
   );
 
   assert.match(dateHelper, /value instanceof Date \? value : new Date\(value\)/);
-  assert.match(today, /taskDateTime\(t\.dueDate\)/);
+  assert.match(today, /function todayTaskInstance\(task: Task\): Task \| null/);
+  assert.match(today, /task\.status === "someday"/);
+  assert.match(today, /coerceTaskDate\(task\.reviewAt\)/);
+  assert.match(today, /\.\.\.task, reviewAt, dueDate: reviewAt/);
+  assert.match(today, /taskDateTime\(task\.dueDate\)/);
   assert.match(calendar, /coerceTaskDate\(t\.reviewAt\)/);
   assert.match(calendar, /coerceTaskDate\(t\.dueDate\)/);
   assert.doesNotMatch(today, /t\.dueDate\.getTime\(\)/);
