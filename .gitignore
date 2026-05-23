@@ -75,11 +75,12 @@ workspaces/
 .npm/
 .liaoran/
 linear.app/
-docs
-tasks
-# Expo Router uses these as route directories — allow them.
-!apps/mobile/app/tasks/
-!apps/mobile/app/agents/tasks/
+# Scope to project root only — broad `docs` / `tasks` basename patterns
+# silently dropped Expo Router route files (e.g. apps/mobile/app/tasks/[id].tsx)
+# from EAS uploads, because the `!` un-ignore re-includes the directory entry
+# but not files inside a directory whose basename was already ignored.
+/docs/
+/tasks/
 apps/mobile/build-*.tar.gz
 .claude
 TODOS.md

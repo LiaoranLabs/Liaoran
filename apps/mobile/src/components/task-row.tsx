@@ -308,7 +308,10 @@ export function TaskRow({
       onPress();
       return;
     }
-    router.push(`/tasks/${task.id}`);
+    router.push({
+      pathname: "/tasks/[id]",
+      params: { id: task.id },
+    });
   }
 
   function runSwipeAction(handler: (() => void) | undefined) {
