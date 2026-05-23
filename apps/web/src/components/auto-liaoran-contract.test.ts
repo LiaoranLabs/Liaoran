@@ -96,7 +96,7 @@ describe("web Liaoran action surfaces", () => {
     expect(badgeStart).toBeGreaterThan(headerStart);
     expect(badgeStart).toBeLessThan(taskStateStart);
     expect(source).not.toContain("<DialogFooter");
-    expect(source).toContain("!isTerminalStatus(task.status) &&");
+    expect(source).not.toContain("!isTerminalStatus(task.status) &&");
     expect(hookSource).toContain('source: "task-detail"');
   });
 });

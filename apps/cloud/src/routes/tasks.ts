@@ -340,6 +340,7 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
     const task = await taskService.getTask(db, taskId);
     if (!task) return c.json({ error: "Task not found" }, 404);
     const input = c.req.valid("json");
+    const triggerCommentId = input.triggerCommentId ?? null;
     assertTaskStatus(task.status);
     const statusGate = taskLiaoranStatusGate(task.status, input.source);
     if (!statusGate.ok) {
@@ -377,6 +378,7 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
       kind: "gtd-task-triage",
       targetTaskId: taskId,
       agentId: liaoran.id,
+      triggerCommentId,
     });
     if (!result.ok) {
       const status =
@@ -398,13 +400,16 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
     }
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, result.taskId);
+    const brief = triggerCommentId
+      ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond. Continue the existing Liaoran task activity instead of starting a separate plan.`
+      : `Triage task ${taskId}.`;
     await stub.startTask({
       userId: user.id,
       agentId: liaoran.id,
       agentTaskId: result.taskId,
       taskId,
       kind: "gtd-task-triage",
-      brief: `Triage task ${taskId}.`,
+      brief,
       provider: binding.provider,
       model: binding.model,
       systemPrompt: liaoran.botConfig?.systemPrompt ?? undefined,

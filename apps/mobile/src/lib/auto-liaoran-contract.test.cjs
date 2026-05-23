@@ -45,7 +45,7 @@ test("mobile capture exposes Auto Liaoran as a localized task chip", () => {
   assert.match(capture, /useAutoLiaoranCopy/);
   assert.match(badge, /accessibilityRole="switch"/);
   assert.match(badge, /size = "default"/);
-  assert.match(badge, /min-h-8 gap-1\.5 px-2\.5 py-1/);
+  assert.match(badge, /min-h-10 gap-1\.5 px-3 py-1\.5/);
   assert.match(badge, /border-primary bg-primary/);
   assert.match(badge, /text-primary-foreground/);
   assert.match(badge, /useAutoLiaoranCopy/);
@@ -72,7 +72,7 @@ test("mobile task detail exposes a localized Liaoran processor button", () => {
   );
 
   assert.match(detail, /<TaskDetailLiaoranButton task=\{task\} \/>/);
-  assert.match(detail, /!isTerminalStatus\(task\.status\)/);
+  assert.doesNotMatch(detail, /!isTerminalStatus\(task\.status\)/);
   assert.match(detail, /useTaskDetailLiaoran/);
   assert.match(detail, /useAutoLiaoranCopy/);
   assert.match(detail, /autoLiaoranCopy\.badge/);

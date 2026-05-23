@@ -16,10 +16,14 @@ describe("Auto Liaoran ask-ai source gate", () => {
     });
   });
 
-  it("allows explicit task-detail Liaoran processing on open tasks", () => {
+  it("allows explicit task-detail Liaoran processing on any existing task", () => {
     expect(taskLiaoranStatusGate("inbox", "task-detail")).toEqual({ ok: true });
     expect(taskLiaoranStatusGate("next", "task-detail")).toEqual({ ok: true });
     expect(taskLiaoranStatusGate("in_progress", "task-detail")).toEqual({
+      ok: true,
+    });
+    expect(taskLiaoranStatusGate("done", "task-detail")).toEqual({ ok: true });
+    expect(taskLiaoranStatusGate("archived", "task-detail")).toEqual({
       ok: true,
     });
   });
@@ -52,6 +56,15 @@ describe("Auto Liaoran ask-ai source gate", () => {
     });
     expect(AskAiInput.parse({ source: "task-detail" })).toEqual({
       source: "task-detail",
+    });
+    expect(
+      AskAiInput.parse({
+        source: "task-detail",
+        triggerCommentId: "11111111-1111-4111-8111-111111111111",
+      }),
+    ).toEqual({
+      source: "task-detail",
+      triggerCommentId: "11111111-1111-4111-8111-111111111111",
     });
     expect(() => AskAiInput.parse({ source: "system" })).toThrow();
   });

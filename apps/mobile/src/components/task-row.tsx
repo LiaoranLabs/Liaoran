@@ -38,6 +38,7 @@ import { Animated, Pressable, Text, View } from "react-native";
 import { RectButton, Swipeable } from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
+import type { TranslationKey } from "../locales";
 import { normalizeTaskContexts } from "../lib/normalize-task-contexts";
 import { cn } from "../lib/utils";
 import {
@@ -61,18 +62,6 @@ interface TaskRowProps {
   onDelete?: () => void;
 }
 
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  inbox: "Inbox",
-  next: "Next",
-  in_progress: "In progress",
-  waiting: "Waiting",
-  blocked: "Blocked",
-  someday: "Someday",
-  reference: "Reference",
-  done: "Done",
-  archived: "Archived",
-};
-
 const PRIORITY_DISPLAY: Record<
   TaskPriority,
   { Icon: LucideIcon; label: string }
@@ -90,6 +79,18 @@ const ENERGY_DISPLAY: Record<
   high: { Icon: Zap, label: "High" },
   medium: { Icon: BatteryMedium, label: "Medium" },
   low: { Icon: Battery, label: "Low" },
+};
+
+const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
+  inbox: "task.status.inbox",
+  next: "task.status.next",
+  waiting: "task.status.waiting",
+  in_progress: "task.status.in_progress",
+  blocked: "task.status.blocked",
+  someday: "task.status.someday",
+  reference: "task.status.reference",
+  done: "task.status.done",
+  archived: "task.status.archived",
 };
 
 const ACTION_PANE_WIDTH = 96;
@@ -378,7 +379,7 @@ export function TaskRow({
         <Pressable
           onPress={handleRowPress}
           className={cn(
-            "border-l-4 px-4 py-3 bg-background active:bg-muted/20",
+            "border-l-4 px-4 py-4 bg-background active:bg-muted/20",
             awaitingReview ? "border-l-review" : "border-l-transparent",
           )}
         >
@@ -386,22 +387,22 @@ export function TaskRow({
           <View className="flex-row items-center gap-2">
             <View
               className={cn(
-                "rounded-full border px-2 py-0.5",
+                "rounded-full border px-2.5 py-1",
                 statusClasses.bg,
                 statusClasses.border,
               )}
             >
               <Text
-                className={cn("text-xs font-medium", statusClasses.text)}
+                className={cn("text-sm font-medium", statusClasses.text)}
               >
-                {STATUS_LABEL[status]}
+                {t(STATUS_LABEL_KEYS[status])}
               </Text>
             </View>
             <Text
               className={
                 isClosed
-                  ? "flex-1 text-muted-foreground text-base line-through"
-                  : "flex-1 text-foreground text-base"
+                  ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
+                  : "flex-1 text-foreground text-lg leading-6"
               }
               numberOfLines={1}
             >
@@ -412,10 +413,10 @@ export function TaskRow({
                 <UiIcon
                   as={Calendar}
                   className={dueDateClassName(task.dueDate, isClosed)}
-                  size={12}
+                  size={14}
                 />
                 <Text
-                  className={cn("text-xs", dueDateClassName(task.dueDate, isClosed))}
+                  className={cn("text-sm", dueDateClassName(task.dueDate, isClosed))}
                 >
                   {formatDueDate(task.dueDate)}
                 </Text>
@@ -424,42 +425,42 @@ export function TaskRow({
           </View>
 
           {hasMeta && (
-            <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5">
+            <View className="flex-row flex-wrap items-center gap-2 mt-2">
               {awaitingReview && (
-                <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2 py-0.5">
+                <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2.5 py-1">
                   <UiIcon
                     as={Sparkles}
                     className="text-review-foreground"
-                    size={11}
+                    size={13}
                   />
-                  <Text className="text-review-foreground text-xs font-medium">
+                  <Text className="text-review-foreground text-sm font-medium">
                     {t("task.list.reviewReady")}
                   </Text>
                 </View>
               )}
               {priority && (
-                <View className="flex-row items-center gap-0.5">
+                <View className="flex-row items-center gap-1">
                   <UiIcon
                     as={PRIORITY_DISPLAY[priority].Icon}
                     className={PRIORITY_CLASSES[priority].text}
-                    size={12}
+                    size={14}
                   />
                   <Text
-                    className={cn("text-xs", PRIORITY_CLASSES[priority].text)}
+                    className={cn("text-sm", PRIORITY_CLASSES[priority].text)}
                   >
                     {PRIORITY_DISPLAY[priority].label}
                   </Text>
                 </View>
               )}
               {energy && (
-                <View className="flex-row items-center gap-0.5">
+                <View className="flex-row items-center gap-1">
                   <UiIcon
                     as={ENERGY_DISPLAY[energy].Icon}
                     className={ENERGY_CLASSES[energy].text}
-                    size={12}
+                    size={14}
                   />
                   <Text
-                    className={cn("text-xs", ENERGY_CLASSES[energy].text)}
+                    className={cn("text-sm", ENERGY_CLASSES[energy].text)}
                   >
                     {ENERGY_DISPLAY[energy].label}
                   </Text>
@@ -470,7 +471,7 @@ export function TaskRow({
                 return (
                   <View
                     key={label.name}
-                    className="rounded px-1.5 py-0.5"
+                    className="rounded px-2 py-1"
                     style={
                       hex
                         ? { backgroundColor: `${hex}4d` }
@@ -479,7 +480,7 @@ export function TaskRow({
                   >
                     <Text
                       className={
-                        hex ? "text-xs text-foreground" : "text-xs text-muted-foreground"
+                        hex ? "text-sm text-foreground" : "text-sm text-muted-foreground"
                       }
                     >
                       {label.name}
@@ -490,46 +491,46 @@ export function TaskRow({
               {contexts.map((c) => (
                 <View
                   key={c}
-                  className="rounded bg-info px-1.5 py-0.5"
+                  className="rounded bg-info px-2 py-1"
                 >
-                  <Text className="text-xs text-foreground">{c}</Text>
+                  <Text className="text-sm text-foreground">{c}</Text>
                 </View>
               ))}
               {recurrenceLabel && (
-                <View className="flex-row items-center gap-0.5 rounded bg-recurrence px-1.5 py-0.5">
-                  <UiIcon as={RotateCw} className="text-recurrence-foreground" size={11} />
-                  <Text className="text-recurrence-foreground text-xs">
+                <View className="flex-row items-center gap-1 rounded bg-recurrence px-2 py-1">
+                  <UiIcon as={RotateCw} className="text-recurrence-foreground" size={13} />
+                  <Text className="text-recurrence-foreground text-sm">
                     {recurrenceLabel}
                   </Text>
                 </View>
               )}
               {assignee && (
                 <View
-                  className="flex-row items-center gap-0.5 rounded-full border border-border bg-background px-2 py-0.5"
+                  className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1"
                 >
-                  <UiIcon as={Bot} className="text-muted-foreground" size={11} />
-                  <Text className="text-xs text-muted-foreground">
+                  <UiIcon as={Bot} className="text-muted-foreground" size={13} />
+                  <Text className="text-sm text-muted-foreground">
                     @{assignee.name}
                   </Text>
                 </View>
               )}
               {activeAgentTask && (
                 <View className={cn(
-                  "flex-row items-center gap-1 rounded-full border px-2 py-0.5",
+                  "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
                   TONE_CLASSES.warning.bg,
                   TONE_CLASSES.warning.border,
                 )}>
-                  <UiIcon as={Loader2} className={TONE_CLASSES.warning.text} size={11} />
-                  <Text className={cn("text-xs", TONE_CLASSES.warning.text)}>
+                  <UiIcon as={Loader2} className={TONE_CLASSES.warning.text} size={13} />
+                  <Text className={cn("text-sm", TONE_CLASSES.warning.text)}>
                     Running
                   </Text>
                 </View>
               )}
               {project && (
-                <View className="flex-row items-center gap-0.5 ml-auto">
-                  <UiIcon as={Folder} className="text-muted-foreground" size={11} />
+                <View className="flex-row items-center gap-1 ml-auto">
+                  <UiIcon as={Folder} className="text-muted-foreground" size={13} />
                   <Text
-                    className="text-xs text-muted-foreground"
+                    className="text-sm text-muted-foreground"
                     numberOfLines={1}
                   >
                     {project.name}

@@ -103,8 +103,8 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
 
   return (
     <View>
-      <View className="flex-row items-center justify-between px-4 py-2 border-b border-border">
-        <Text className="text-muted-foreground text-sm">Attachments</Text>
+      <View className="flex-row items-center justify-between px-4 py-2.5 border-b border-border">
+        <Text className="text-muted-foreground text-base">Attachments</Text>
       </View>
 
       {sorted.map((att) => {
@@ -149,19 +149,19 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
           >
             <Pressable
               onPress={handlePress}
-              className="flex-1 flex-row items-center py-2 pl-4 pr-2 active:bg-muted/20"
+              className="flex-1 flex-row items-center py-3 pl-4 pr-2 active:bg-muted/20"
             >
               <UiIcon
                 as={FileText}
                 className="text-muted-foreground"
-                size={14}
+                size={16}
               />
               <View className="flex-1 ml-3 min-w-0">
-                <Text className="text-foreground text-sm" numberOfLines={1}>
+                <Text className="text-foreground text-base" numberOfLines={1}>
                   {displayTitle}
                 </Text>
                 <Text
-                  className="text-muted-foreground text-xs"
+                  className="text-muted-foreground text-sm"
                   numberOfLines={1}
                 >
                   {byline}
@@ -171,7 +171,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
               <UiIcon
                 as={ExternalLink}
                 className="text-muted-foreground"
-                size={12}
+                size={14}
               />
             </Pressable>
             {att.id && (

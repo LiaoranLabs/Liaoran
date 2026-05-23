@@ -76,7 +76,7 @@ export function AgentTerminal() {
     <Sheet open={!!taskId} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col border-l border-border bg-background p-0 sm:max-w-3xl"
+        className="flex w-full flex-col border-l border-border bg-background p-0 data-[side=right]:w-full data-[side=right]:sm:w-[min(92vw,72rem)] data-[side=right]:sm:max-w-none"
         aria-describedby={undefined}
       >
         {taskId ? (

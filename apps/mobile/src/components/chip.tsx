@@ -36,8 +36,10 @@ export function Chip({
   compact = false,
   onPress,
 }: ChipProps) {
-  const padY = compact ? "py-1" : "py-2";
-  const text = compact ? "text-xs" : "text-sm";
+  const padY = compact ? "py-1.5" : "py-2.5";
+  const padX = compact ? "px-3" : "px-3.5";
+  const minHeight = compact ? "min-h-10" : "min-h-11";
+  const text = compact ? "text-sm" : "text-base";
   const activeTextClassName = activeClasses?.text ?? "text-primary";
   const inactiveTextClassName = "text-muted-foreground";
 
@@ -45,7 +47,9 @@ export function Chip({
     <Pressable
       onPress={onPress}
       className={cn(
-        "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 active:opacity-80",
+        "flex-row items-center gap-1.5 rounded-full border active:opacity-80",
+        minHeight,
+        padX,
         padY,
         active
           ? (activeClasses
@@ -64,7 +68,7 @@ export function Chip({
         <UiIcon
           as={Icon}
           className={active ? activeTextClassName : inactiveTextClassName}
-          size={14}
+          size={16}
         />
       )}
       <Text

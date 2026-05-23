@@ -141,15 +141,15 @@ export function AttachmentPickerButton({
         disabled={!!pending}
         hitSlop={8}
         accessibilityLabel="Attach"
-        className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 active:opacity-70"
+        className="min-h-11 flex-row items-center gap-2 rounded-full border border-border bg-card px-4 py-2.5 active:opacity-70"
         style={{ opacity: pending ? 0.5 : 1 }}
       >
         {showSpinner && pending ? (
           <ActivityIndicator size="small" />
         ) : (
-          <UiIcon as={Paperclip} className="text-muted-foreground" size={16} />
+          <UiIcon as={Paperclip} className="text-muted-foreground" size={17} />
         )}
-        <Text className="text-foreground text-sm">Attach</Text>
+        <Text className="text-foreground text-base">Attach</Text>
       </Pressable>
 
       <BottomSheet

@@ -157,14 +157,14 @@ function ParsedChip({
   return (
     <View
       className={cn(
-        "flex-row items-center gap-1 rounded-full border px-2 py-1",
+        "flex-row items-center gap-1.5 rounded-full border px-2.5 py-1.5",
         isUnresolved
           ? `${TONE_CLASSES.danger.bg} ${TONE_CLASSES.danger.border}`
           : `${d.bgClassName} border-transparent`,
       )}
     >
-      <UiIcon as={d.icon} className={textClassName} size={12} />
-      <Text className={cn("text-xs", textClassName)}>
+      <UiIcon as={d.icon} className={textClassName} size={14} />
+      <Text className={cn("text-sm", textClassName)}>
         {d.label}
       </Text>
     </View>
@@ -398,7 +398,7 @@ export default function CaptureRoute() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1 }}
       >
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
           <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
             <Text className="text-muted-foreground text-base">Cancel</Text>
           </Pressable>
@@ -448,11 +448,11 @@ export default function CaptureRoute() {
               multiline
               placeholder="What needs doing? Try 'Call mom tomorrow 3pm #personal @phone p1'"
               autoCorrect
-              className="text-foreground text-lg"
-              style={{ minHeight: 56, textAlignVertical: "top" }}
+              className="text-foreground text-xl leading-7"
+              style={{ minHeight: 72, textAlignVertical: "top" }}
             />
             {parsed.tokens.length > 0 && (
-              <View className="flex-row flex-wrap gap-1.5 mt-3">
+              <View className="flex-row flex-wrap gap-2 mt-3.5">
                 {parsed.tokens.map((token) => {
                   const lower = token.display.toLowerCase();
                   // Projects aren't auto-created — if the name didn't
@@ -471,7 +471,7 @@ export default function CaptureRoute() {
               </View>
             )}
             {parsed.tokens.length === 0 && text.length > 0 && (
-              <Text className="text-muted-foreground/60 text-xs mt-3">
+              <Text className="text-muted-foreground/60 text-sm mt-3">
                 Tip: tomorrow · friday 3pm · #label · @context · +project ·
                 p1–p4 · every monday · 明天 · 每周一
               </Text>
@@ -512,21 +512,21 @@ export default function CaptureRoute() {
               is created because the endpoint needs taskId. */}
           {pendingAttachments.length > 0 && (
             <View className="border-t border-border">
-              <View className="flex-row items-center justify-between px-4 py-2">
-                <Text className="text-muted-foreground text-sm">Attachments</Text>
+              <View className="flex-row items-center justify-between px-4 py-2.5">
+                <Text className="text-muted-foreground text-base">Attachments</Text>
               </View>
               {pendingAttachments.map((a, i) => (
                 <View
                   key={`${a.uri}:${i}`}
-                  className="flex-row items-center px-4 py-2 border-t border-border/60"
+                  className="flex-row items-center px-4 py-3 border-t border-border/60"
                 >
                   <UiIcon
                     as={FileText}
                     className="text-muted-foreground"
-                    size={14}
+                    size={16}
                   />
                   <Text
-                    className="text-foreground text-sm flex-1 ml-3"
+                    className="text-foreground text-base flex-1 ml-3"
                     numberOfLines={1}
                   >
                     {a.name}
@@ -542,7 +542,7 @@ export default function CaptureRoute() {
                     <UiIcon
                       as={X}
                       className="text-muted-foreground"
-                      size={14}
+                      size={16}
                     />
                   </Pressable>
                 </View>
@@ -552,13 +552,13 @@ export default function CaptureRoute() {
 
           {/* Notes — separate field so multi-line content doesn't
               run through the parser. */}
-          <View className="px-4 py-3 border-t border-border">
-            <Text className="text-muted-foreground text-sm mb-2">Notes</Text>
+          <View className="px-4 py-3.5 border-t border-border">
+            <Text className="text-muted-foreground text-base mb-2">Notes</Text>
             <TextInput
               value={description}
               onChangeText={setDescription}
               placeholder="Anything else?"
-              className="text-foreground text-base"
+              className="text-foreground text-lg leading-6"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}
             />

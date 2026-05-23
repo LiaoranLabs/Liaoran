@@ -4,6 +4,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@liaoran/shared";
+import { summarizeMobileStatusSelection } from "./mobile-status-groups";
 
 // Tri-state project filter:
 //   undefined → all projects (no filter)
@@ -40,12 +41,12 @@ export interface StatusPreset {
 }
 
 export const STATUS_PRESETS: StatusPreset[] = [
-  { id: "all-open", label: "All open", statuses: DEFAULT_OPEN_STATUSES },
-  { id: "inbox", label: "Inbox", statuses: ["inbox"] },
-  { id: "actionable", label: "Actionable", statuses: ["next", "in_progress"] },
-  { id: "waiting", label: "Waiting", statuses: ["waiting", "blocked"] },
-  { id: "someday", label: "Someday", statuses: ["someday", "reference"] },
+  { id: "current", label: "Open, Blocked, Reference", statuses: DEFAULT_OPEN_STATUSES },
+  { id: "open", label: "Open", statuses: ["inbox", "next", "in_progress", "someday"] },
+  { id: "blocked", label: "Blocked", statuses: ["waiting", "blocked"] },
+  { id: "reference", label: "Reference", statuses: ["reference"] },
   { id: "done", label: "Done", statuses: ["done"] },
+  { id: "archived", label: "Archived", statuses: ["archived"] },
 ];
 
 export interface PriorityOption {
@@ -131,11 +132,9 @@ export function summarizeFilters(
     parts.push("Status: All");
   } else {
     const preset = findStatusPreset(f.statuses);
-    if (preset) {
-      parts.push(`Status: ${preset.label}`);
-    } else {
-      parts.push(`Status: ${f.statuses.join(", ")}`);
-    }
+    parts.push(
+      `Status: ${preset?.label ?? summarizeMobileStatusSelection(f.statuses)}`,
+    );
   }
   if (f.project === undefined) {
     parts.push("Project: All");

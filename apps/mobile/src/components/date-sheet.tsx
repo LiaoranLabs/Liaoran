@@ -26,6 +26,8 @@ import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 import { cn } from "../lib/utils";
 import { TONE_CLASSES } from "../styles/themes/classes";
+import type { Theme } from "../styles/themes/colors";
+import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 export type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 
@@ -124,14 +126,79 @@ function isQuickPickMatch(pick: QuickPick, value: Date | null): boolean {
   return isSameDay(target, value);
 }
 
-export function DateSheet({
+interface ThemedPickerProps {
+  theme?: Theme;
+  value: Date;
+  mode: "date" | "time";
+  iosDisplay: "inline" | "spinner";
+  androidDisplay?: "default" | "spinner";
+  onChange: (event: unknown, selected?: Date) => void;
+}
+
+function ThemedDateTimePicker({
+  theme,
+  value,
+  mode,
+  iosDisplay,
+  androidDisplay = "default",
+  onChange,
+}: ThemedPickerProps) {
+  const colors = theme?.colors;
+  const pickerStyle = colors
+    ? { backgroundColor: colors.background }
+    : undefined;
+  const pickerKey = `${mode}-${theme?.name ?? "default"}`;
+
+  if (Platform.OS === "ios") {
+    return (
+      <DateTimePicker
+        key={pickerKey}
+        value={value}
+        mode={mode}
+        display={iosDisplay}
+        onChange={onChange}
+        themeVariant={theme?.datePickerVariant}
+        accentColor={colors?.primary}
+        textColor={colors?.foreground}
+        style={pickerStyle}
+      />
+    );
+  }
+
+  return (
+    <DateTimePicker
+      key={pickerKey}
+      value={value}
+      mode={mode}
+      display={androidDisplay}
+      onChange={onChange}
+      positiveButton={{ textColor: colors?.primary }}
+      negativeButton={{ textColor: colors?.mutedForeground }}
+      neutralButton={{ textColor: colors?.mutedForeground }}
+      style={pickerStyle}
+    />
+  );
+}
+
+export function DateSheet(props: DateSheetProps) {
+  return (
+    <ThemeConsumer>
+      {(context) => (
+        <ThemedDateSheet {...props} theme={context?.theme} />
+      )}
+    </ThemeConsumer>
+  );
+}
+
+function ThemedDateSheet({
   open,
   value,
   onCommitDate,
   recurrence,
   onCommitRecurrence,
   onClose,
-}: DateSheetProps) {
+  theme,
+}: DateSheetProps & { theme?: Theme }) {
 
   const [timeOpen, setTimeOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
@@ -246,11 +313,18 @@ export function DateSheet({
           })}
         </View>
 
-        <View className="border-t border-border">
-          <DateTimePicker
+        <View
+          className="border-t border-border"
+          style={
+            theme ? { backgroundColor: theme.colors.background } : undefined
+          }
+        >
+          <ThemedDateTimePicker
+            theme={theme}
             value={value ?? new Date()}
             mode="date"
-            display={Platform.OS === "ios" ? "inline" : "default"}
+            iosDisplay="inline"
+            androidDisplay="default"
             onChange={handleDateChange}
           />
         </View>
@@ -285,11 +359,18 @@ export function DateSheet({
               </View>
             </Pressable>
             {includeTime && timeOpen && (
-              <View className="mt-1">
-                <DateTimePicker
+              <View
+                className="mt-1"
+                style={
+                  theme ? { backgroundColor: theme.colors.background } : undefined
+                }
+              >
+                <ThemedDateTimePicker
+                  theme={theme}
                   value={value}
                   mode="time"
-                  display="spinner"
+                  iosDisplay="spinner"
+                  androidDisplay="spinner"
                   onChange={handleTimeChange}
                 />
               </View>

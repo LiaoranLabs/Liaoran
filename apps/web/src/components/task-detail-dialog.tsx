@@ -1,4 +1,4 @@
-import { isTerminalStatus, type Task, type TaskStatus } from "@liaoran/shared";
+import type { Task, TaskStatus } from "@liaoran/shared";
 import { toast } from "sonner";
 import {
   Battery,
@@ -260,7 +260,7 @@ function TaskDetailBody({
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
             <DispatchButton task={task} />
-            {!isTerminalStatus(task.status) && <TaskAgentRunBadge task={task} />}
+            <TaskAgentRunBadge task={task} />
           </div>
         </div>
       </div>
@@ -580,6 +580,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const { data: agentTasks = [] } = useAgentTasks(taskId);
   const create = useCreateComment();
   const del = useDeleteComment();
+  const ask = useAskAI();
   const runAgent = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [text, setText] = useState("");
@@ -591,8 +592,13 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const assignedAgent = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : undefined;
-  const agentBound = !!(
-    assignedAgent?.botConfig?.provider && assignedAgent?.botConfig?.model
+  const liaoran = findLiaoranAgent(agents);
+  const commentAgent = assignedAgent ?? liaoran;
+  const commentAgentIsLiaoran = commentAgent
+    ? isLiaoranAgent(commentAgent)
+    : false;
+  const commentAgentBound = !!(
+    commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
   );
   const activeRun = agentTasks.find(
     (r) =>
@@ -600,11 +606,12 @@ function TaskCommentsThread({ task }: { task: Task }) {
       r.status === "running" ||
       r.status === "discussion",
   );
-  const canTrigger = !!assignedAgent && agentBound && !activeRun;
+  const canTrigger = !!commentAgent && commentAgentBound && !activeRun;
+  const agentActionPending = ask.isPending || runAgent.isPending;
 
   function submit() {
     const trimmed = text.trim();
-    if (!trimmed || create.isPending || runAgent.isPending) return;
+    if (!trimmed || create.isPending || agentActionPending) return;
     create.mutate(
       { taskId, text: trimmed },
       {
@@ -616,10 +623,21 @@ function TaskCommentsThread({ task }: { task: Task }) {
           // at this." Agent-authored comments come through
           // task_comment with userId=agentId and bypass this hook
           // entirely, so there's no self-trigger loop.
-          if (canTrigger && assignedAgent) {
+          if (canTrigger && commentAgent) {
+            if (commentAgentIsLiaoran) {
+              ask.mutate(
+                { taskId, triggerCommentId: comment.id },
+                {
+                  onSuccess: (res) => {
+                    if (res?.agentTaskId) openAgentTerminal(res.agentTaskId);
+                  },
+                },
+              );
+              return;
+            }
             runAgent.mutate(
               {
-                agentId: assignedAgent.id,
+                agentId: commentAgent.id,
                 taskId,
                 triggerCommentId: comment.id,
               },
@@ -719,7 +737,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
           {canTrigger ? (
             <p className="text-[11px] text-muted-foreground">
               {interp(t("task.detail.commentWakesAgent"), {
-                name: assignedAgent!.name,
+                name: commentAgent!.name,
               })}
             </p>
           ) : (
@@ -728,17 +746,17 @@ function TaskCommentsThread({ task }: { task: Task }) {
           <Button
             size="sm"
             onClick={submit}
-            disabled={!text.trim() || create.isPending || runAgent.isPending}
+            disabled={!text.trim() || create.isPending || agentActionPending}
             className="gap-1.5"
           >
-            {runAgent.isPending ? (
+            {agentActionPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : canTrigger ? (
               <Send className="h-3.5 w-3.5" />
             ) : null}
             {canTrigger
               ? interp(t("task.detail.postAndRun"), {
-                  name: assignedAgent!.name,
+                  name: commentAgent!.name,
                 })
               : t("task.detail.post")}
           </Button>

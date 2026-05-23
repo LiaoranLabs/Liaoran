@@ -211,18 +211,36 @@ export interface AskAiResult {
   liaoranName: string;
 }
 
+type AskAiVars =
+  | string
+  | {
+      taskId: string;
+      triggerCommentId?: string;
+    };
+
+function getAskAiTaskId(vars: AskAiVars): string {
+  return typeof vars === "string" ? vars : vars.taskId;
+}
+
 /** Ask Liaoran to triage a task. Liaoran is never assigned to the
  *  user's task; we queue a Liaoran run and it applies field updates back to the
  *  original. */
 export function useAskAI() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) =>
-      api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {
+    mutationFn: (vars: AskAiVars) => {
+      const taskId = getAskAiTaskId(vars);
+      const triggerCommentId =
+        typeof vars === "string" ? undefined : vars.triggerCommentId;
+      return api.post<AskAiResult>(`/tasks/${taskId}/ask-ai`, {
         source: "task-detail",
-      }),
-    onSuccess: (_data, taskId) =>
-      refreshTaskCaches(qc, ["clarify-history", taskId]),
+        ...(triggerCommentId ? { triggerCommentId } : {}),
+      });
+    },
+    onSuccess: (_data, vars) => {
+      const taskId = getAskAiTaskId(vars);
+      refreshTaskCaches(qc, ["clarify-history", taskId]);
+    },
   });
 }
 

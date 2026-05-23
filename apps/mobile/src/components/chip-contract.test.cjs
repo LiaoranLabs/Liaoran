@@ -16,11 +16,15 @@ test("filter chips use stable sizing and semantic active colors", () => {
   );
 
   assert.match(chipSource, /activeClasses\?: TokenClassNames/);
-  assert.match(chipSource, /min-h-9 flex-row items-center gap-1\.5 rounded-full border px-3/);
+  assert.match(chipSource, /const minHeight = compact \? "min-h-10" : "min-h-11"/);
+  assert.match(chipSource, /const text = compact \? "text-sm" : "text-base"/);
+  assert.match(chipSource, /"flex-row items-center gap-1\.5 rounded-full border active:opacity-80"/);
   assert.match(chipSource, /"font-medium"/);
   assert.match(chipSource, /"border-border bg-transparent active:bg-muted\/20"/);
   assert.doesNotMatch(chipSource, /active\s*\?\s*`\$\{text\} font-medium/);
 
-  assert.match(filterSource, /TASK_STATUS_CLASSES\[s\.value\]/);
+  assert.match(filterSource, /MOBILE_STATUS_GROUPS\.map/);
+  assert.match(filterSource, /TASK_STATUS_CLASSES\[group\.defaultStatus\]/);
+  assert.match(filterSource, /toggleMobileStatusGroup\(d\.statuses, group\)/);
   assert.match(filterSource, /PRIORITY_CLASSES\[p\.value\]/);
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const AskAiInput = z.object({
   source: z.enum(["auto-create", "task-detail"]).optional(),
+  triggerCommentId: z.string().uuid().optional(),
 });
 
 export type AskAiInput = z.infer<typeof AskAiInput>;
@@ -16,7 +17,11 @@ export function taskLiaoranStatusGate(
   status: TaskStatus,
   source: AskAiSource,
 ): TaskLiaoranStatusGate {
-  if (source === "auto-create" || source === "task-detail") {
+  if (source === "task-detail") {
+    return { ok: true };
+  }
+
+  if (source === "auto-create") {
     if (isTerminalStatus(status)) {
       return {
         ok: false,

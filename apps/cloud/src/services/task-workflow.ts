@@ -597,6 +597,37 @@ export async function queueClarify(
     }
   }
 
+  const now = new Date().toISOString();
+  if (params.targetTaskId) {
+    const [existing] = await db
+      .select({ id: schema.agentTasks.id })
+      .from(schema.agentTasks)
+      .where(
+        and(
+          eq(schema.agentTasks.taskId, params.targetTaskId),
+          eq(schema.agentTasks.agentId, params.agentId),
+          eq(schema.agentTasks.kind, params.kind),
+        ),
+      )
+      .orderBy(desc(schema.agentTasks.createdAt))
+      .limit(1);
+
+    if (existing) {
+      await db
+        .update(schema.agentTasks)
+        .set({
+          status: "pending",
+          triggerCommentId: params.triggerCommentId ?? null,
+          resumeFromTaskId: null,
+          startedAt: now,
+          completedAt: null,
+          error: null,
+        })
+        .where(eq(schema.agentTasks.id, existing.id));
+      return { ok: true, taskId: existing.id };
+    }
+  }
+
   const [agentTask] = await db
     .insert(schema.agentTasks)
     .values({
@@ -607,7 +638,7 @@ export async function queueClarify(
       status: "pending",
       triggerCommentId: params.triggerCommentId ?? null,
       resumeFromTaskId: params.resumeFromTaskId ?? null,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     })
     .returning({ id: schema.agentTasks.id });
 

@@ -1,4 +1,4 @@
-import { isTerminalStatus, type Task, type TaskPriority } from "@liaoran/shared";
+import type { Task, TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { router, useLocalSearchParams } from "expo-router";
@@ -37,6 +37,7 @@ import { TaskMetaRows } from "../../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useAgentTasks } from "../../src/lib/use-agents";
 import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
+import { useI18n } from "../../src/lib/i18n";
 import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 
@@ -72,6 +73,7 @@ export default function TaskDetail() {
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
+  const { t } = useI18n();
 
   if (!task) {
     return (
@@ -124,19 +126,15 @@ export default function TaskDetail() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1"
       >
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          {!isTerminalStatus(task.status) ? (
-            <TaskDetailLiaoranButton task={task} />
-          ) : (
-            <View className="w-6" />
-          )}
+          <TaskDetailLiaoranButton task={task} />
         </View>
 
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
-          <View className="px-4 py-3">
+          <View className="px-4 py-4">
             <TextInput
               value={displayTitle}
               onChangeText={setTitleDraft}
@@ -147,29 +145,29 @@ export default function TaskDetail() {
                 setTitleDraft(null);
               }}
               placeholder="Task title"
-              className="text-foreground text-xl font-semibold"
+              className="text-foreground text-2xl leading-8 font-semibold"
               multiline
             />
           </View>
 
           <Pressable
             onPress={() => setStatusSheetOpen(true)}
-            className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+            className="flex-row items-center px-4 py-3.5 border-b border-border active:bg-muted/20"
           >
             <UiIcon
               as={VariantIcon}
               className={variantDisplay.textClassName}
-              size={18}
+              size={20}
             />
-            <Text className="text-muted-foreground text-sm ml-3 w-20">
-              Status
+            <Text className="text-muted-foreground text-base ml-3 w-24">
+              {t("task.detail.status")}
             </Text>
             <Text
-              className="text-foreground text-base flex-1"
+              className="text-foreground text-lg flex-1"
               numberOfLines={1}
             >
               <Text className={`${variantDisplay.textClassName} font-semibold`}>
-                {variantDisplay.label}
+                {t(variantDisplay.labelKey)}
               </Text>
               {suffix}
             </Text>
@@ -251,8 +249,8 @@ export default function TaskDetail() {
             splitLabelContextRow
           />
 
-          <View className="px-4 py-3 border-b border-border">
-            <Text className="text-muted-foreground text-sm mb-2">Notes</Text>
+          <View className="px-4 py-3.5 border-b border-border">
+            <Text className="text-muted-foreground text-base mb-2">Notes</Text>
             <TextInput
               value={displayNotes}
               onChangeText={setNotesDraft}
@@ -265,7 +263,7 @@ export default function TaskDetail() {
                 setNotesDraft(null);
               }}
               placeholder="Anything else?"
-              className="text-foreground text-base"
+              className="text-foreground text-lg leading-6"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}
             />
@@ -275,8 +273,8 @@ export default function TaskDetail() {
 
           <AgentRunsList task={task} />
 
-          <View className="px-4 py-2 border-b border-border">
-            <Text className="text-muted-foreground text-sm">Comments</Text>
+          <View className="px-4 py-2.5 border-b border-border">
+            <Text className="text-muted-foreground text-base">Comments</Text>
           </View>
           <CommentsList taskId={task.id} />
 
@@ -331,15 +329,15 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       disabled={ask.isPending}
       accessibilityRole="button"
       accessibilityLabel={autoLiaoranCopy.detailA11y}
-      className="flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 active:opacity-80"
+      className="min-h-10 flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 active:opacity-80"
       style={{ opacity: ask.isPending ? 0.6 : 1 }}
     >
       {busy ? (
         <ActivityIndicator size="small" />
       ) : (
-        <UiIcon as={Sparkles} className="text-primary" size={14} />
+        <UiIcon as={Sparkles} className="text-primary" size={16} />
       )}
-      <Text className="text-primary text-sm font-medium ml-1.5">{label}</Text>
+      <Text className="text-primary text-base font-medium ml-1.5">{label}</Text>
     </Pressable>
   );
 }
@@ -362,8 +360,8 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   }, [value]);
 
   return (
-    <View className="mx-4 mt-3 mb-1 rounded-lg border border-danger-border bg-danger px-3 py-2">
-      <Text className="text-danger-foreground text-xs font-semibold uppercase mb-1">
+    <View className="mx-4 mt-3 mb-1 rounded-lg border border-danger-border bg-danger px-3.5 py-3">
+      <Text className="text-danger-foreground text-sm font-semibold uppercase mb-1.5">
         Blocked
       </Text>
       <TextInput
@@ -373,10 +371,10 @@ function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
           if (draft !== (value ?? "")) onChange(draft.trim());
         }}
         placeholder="What's blocking this task?"
-        className="text-danger-foreground text-sm"
+        className="text-danger-foreground text-base"
         style={{
-          fontSize: 14,
-          lineHeight: 20,
+          fontSize: 16,
+          lineHeight: 22,
           padding: 0,
           textAlignVertical: "center",
           includeFontPadding: false,

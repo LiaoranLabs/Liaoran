@@ -98,25 +98,25 @@ export function AgentActivityBanner({ task }: { task: Task }) {
       <Pressable
         onPress={openTerminal}
         className={cn(
-          "mx-4 mt-3 flex-row items-center rounded-md border px-3 py-2 active:opacity-80",
+          "mx-4 mt-3 flex-row items-center rounded-md border px-3.5 py-3 active:opacity-80",
           isDiscussion
             ? `${TONE_CLASSES.info.bg} ${TONE_CLASSES.info.border}`
             : `${TONE_CLASSES.warning.bg} ${TONE_CLASSES.warning.border}`,
         )}
       >
         {isDiscussion ? (
-          <UiIcon as={MessageCircle} className={badge.classes.text} size={14} />
+          <UiIcon as={MessageCircle} className={badge.classes.text} size={16} />
         ) : (
           <ActivityIndicator size="small" />
         )}
         <View className="flex-1 ml-2 min-w-0">
           <Text
-            className={cn("text-sm font-medium", badge.classes.text)}
+            className={cn("text-base font-medium", badge.classes.text)}
             numberOfLines={1}
           >
             {active.agentName ? `@${active.agentName}` : "Agent"} · {badge.label}
           </Text>
-          <Text className="text-muted-foreground text-xs">
+          <Text className="text-muted-foreground text-sm">
             started {relativeTime(startedAt)}
           </Text>
         </View>
@@ -129,11 +129,11 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           }}
           disabled={stop.isPending}
           hitSlop={8}
-          className="flex-row items-center rounded-full border border-border bg-background px-2 py-1 active:opacity-70"
+          className="flex-row items-center rounded-full border border-border bg-background px-2.5 py-1.5 active:opacity-70"
           style={{ opacity: stop.isPending ? 0.5 : 1 }}
         >
-          <UiIcon as={Square} className="text-muted-foreground" size={12} />
-          <Text className="text-muted-foreground text-xs ml-1">Stop</Text>
+          <UiIcon as={Square} className="text-muted-foreground" size={14} />
+          <Text className="text-muted-foreground text-sm ml-1">Stop</Text>
         </Pressable>
       </Pressable>
     );
@@ -152,25 +152,25 @@ export function AgentActivityBanner({ task }: { task: Task }) {
     return (
       <Pressable
         onPress={openTerminal}
-        className="mx-4 mt-3 flex-row items-center rounded-md border border-review-border bg-review px-3 py-2 active:opacity-80"
+        className="mx-4 mt-3 flex-row items-center rounded-md border border-review-border bg-review px-3.5 py-3 active:opacity-80"
       >
         <UiIcon
           as={CheckCircle2}
           className="text-review-foreground"
-          size={14}
+          size={16}
         />
         <View className="flex-1 ml-2 min-w-0">
           <Text
-            className="text-review-foreground text-sm font-medium"
+            className="text-review-foreground text-base font-medium"
             numberOfLines={1}
           >
             {t("task.detail.liaoran.reviewReady")}
           </Text>
-          <Text className="text-review-foreground text-xs">
+          <Text className="text-review-foreground text-sm">
             {touchedAt}
           </Text>
         </View>
-        <Text className="text-review-foreground text-xs font-medium underline">
+        <Text className="text-review-foreground text-sm font-medium underline">
           {t("task.detail.liaoran.viewRun")}
         </Text>
       </Pressable>
@@ -186,19 +186,19 @@ export function AgentActivityBanner({ task }: { task: Task }) {
       <Pressable
         onPress={handleRun}
         disabled={!agentBound || run.isPending}
-        className="flex-row items-center mx-4 mt-3 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 active:opacity-80"
+        className="flex-row items-center mx-4 mt-3 rounded-md border border-primary/40 bg-primary/10 px-3.5 py-3 active:opacity-80"
         style={{ opacity: agentBound && !run.isPending ? 1 : 0.5 }}
       >
         {run.isPending ? (
           <ActivityIndicator size="small" />
         ) : (
-          <UiIcon as={Play} className="text-primary" size={14} />
+          <UiIcon as={Play} className="text-primary" size={16} />
         )}
-        <Text className="text-primary text-sm font-medium ml-2">
+        <Text className="text-primary text-base font-medium ml-2">
           Run @{assignee.name}
         </Text>
         {!agentBound && (
-          <Text className="text-muted-foreground text-xs ml-2">
+          <Text className="text-muted-foreground text-sm ml-2">
             (no provider/model)
           </Text>
         )}
@@ -232,8 +232,8 @@ export function AgentRunsList({ task }: { task: Task }) {
 
   return (
     <View>
-      <View className="px-4 py-2 border-b border-border">
-        <Text className="text-muted-foreground text-sm">Agent runs</Text>
+      <View className="px-4 py-2.5 border-b border-border">
+        <Text className="text-muted-foreground text-base">Agent runs</Text>
       </View>
       {sorted.map((row) => {
         const agent = agents.find((a) => a.id === row.agentId);
@@ -251,19 +251,19 @@ export function AgentRunsList({ task }: { task: Task }) {
                 params: { agentTaskId: row.id },
               })
             }
-            className="flex-row items-center px-4 py-2 border-b border-border/60 active:bg-muted/20"
+            className="flex-row items-center px-4 py-3 border-b border-border/60 active:bg-muted/20"
           >
             {isAnimating ? (
               <ActivityIndicator size="small" />
             ) : (
-              <UiIcon as={badge.Icon} className={badge.classes.text} size={14} />
+              <UiIcon as={badge.Icon} className={badge.classes.text} size={16} />
             )}
             <View className="flex-1 ml-3 min-w-0">
-              <Text className="text-foreground text-sm" numberOfLines={1}>
+              <Text className="text-foreground text-base" numberOfLines={1}>
                 {name}
               </Text>
               <Text
-                className="text-muted-foreground text-xs"
+                className="text-muted-foreground text-sm"
                 numberOfLines={1}
               >
                 {badge.label} · {relativeTime(when)}

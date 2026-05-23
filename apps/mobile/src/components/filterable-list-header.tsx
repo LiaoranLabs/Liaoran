@@ -29,15 +29,15 @@ export function FilterableListHeader({
   const summary = summarizeFilters(filters, projects);
   return (
     <View>
-      <View className="px-4 pt-3 pb-1 flex-row items-center justify-between">
-        <Text className="text-muted-foreground text-xs font-medium uppercase tracking-wider">
+      <View className="px-4 pt-3.5 pb-1.5 flex-row items-center justify-between">
+        <Text className="text-muted-foreground text-sm font-medium uppercase tracking-wider">
           {title}
         </Text>
         <Pressable
           onPress={onOpenFilter}
           hitSlop={8}
           accessibilityLabel="Filter"
-          className="flex-row items-center gap-1.5 px-2 py-1 rounded-md active:bg-muted/20"
+          className="min-h-10 flex-row items-center gap-2 px-3 py-2 rounded-md active:bg-muted/20"
         >
           <UiIcon
             as={SlidersHorizontal}
@@ -47,8 +47,8 @@ export function FilterableListHeader({
           <Text
             className={
               filtered
-                ? "text-primary text-sm font-medium"
-                : "text-muted-foreground text-sm"
+                ? "text-primary text-base font-medium"
+                : "text-muted-foreground text-base"
             }
           >
             Filter
@@ -57,11 +57,11 @@ export function FilterableListHeader({
       </View>
       <Pressable
         onPress={onOpenFilter}
-        className="px-4 pb-2"
+        className="px-4 pb-3"
         accessibilityLabel="Edit filters"
       >
         <Text
-          className="text-muted-foreground text-xs"
+          className="text-muted-foreground text-sm"
           numberOfLines={1}
           ellipsizeMode="tail"
         >

@@ -141,7 +141,7 @@ function MetaChip({
     <Pressable
       onPress={onPress}
       className={cn(
-        "flex-row items-center gap-2 rounded-full border px-3.5 py-2 active:opacity-70",
+        "min-h-11 flex-row items-center gap-2 rounded-full border px-4 py-2.5 active:opacity-70",
         tokenClasses
           ? `${tokenClasses.bg} ${tokenClasses.border}`
           : placeholder
@@ -161,10 +161,10 @@ function MetaChip({
         as={icon}
         className={tokenClasses?.text ?? textClassName}
         color={tokenClasses || !iconColor ? undefined : iconColor}
-        size={16}
+        size={17}
       />
       <Text
-        className={cn("text-sm", tokenClasses?.text ?? textClassName)}
+        className={cn("text-base", tokenClasses?.text ?? textClassName)}
         style={tokenClasses || !tone ? undefined : { color: tone }}
       >
         {label}
@@ -175,7 +175,7 @@ function MetaChip({
             as={X}
             className={tokenClasses?.text ?? textClassName}
             color={tokenClasses || !tone ? undefined : tone}
-            size={14}
+            size={16}
           />
         </Pressable>
       )}
@@ -331,7 +331,7 @@ export function TaskMetaRows({
     <View>
       <View
         className={cn(
-          "px-4 pt-3 flex-row flex-wrap gap-2",
+          "px-4 pt-3 flex-row flex-wrap gap-2.5",
           splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
         )}
       >
@@ -356,13 +356,13 @@ export function TaskMetaRows({
       </View>
 
       {splitLabelContextRow && (
-        <View className="px-4 pb-2 flex-row flex-wrap gap-2">
+        <View className="px-4 pb-2 flex-row flex-wrap gap-2.5">
           {priorityEnergyChips}
         </View>
       )}
 
       {splitLabelContextRow && (
-        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
+        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2.5">
           {labelContextChips}
         </View>
       )}
@@ -371,10 +371,10 @@ export function TaskMetaRows({
         <>
           <Pressable
             onPress={() => setMoreOpen((o) => !o)}
-            className="flex-row items-center justify-between px-4 py-3 border-b border-border active:bg-muted/20"
+            className="flex-row items-center justify-between px-4 py-3.5 border-b border-border active:bg-muted/20"
           >
-            <Text className="text-muted-foreground text-sm">More</Text>
-            <UiIcon as={ChevronDown} className="text-muted-foreground" size={14}
+            <Text className="text-muted-foreground text-base">More</Text>
+            <UiIcon as={ChevronDown} className="text-muted-foreground" size={16}
               style={{
                 transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
               }}
@@ -504,15 +504,15 @@ function MetaRow({
   return (
     <Pressable
       onPress={onPress}
-      className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
+      className="flex-row items-center px-4 py-3.5 border-b border-border active:bg-muted/20"
     >
       <UiIcon
         as={icon}
         className="text-muted-foreground"
         color={iconColor}
-        size={18}
+        size={19}
       />
-      <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
+      <Text className="text-muted-foreground text-base ml-3 w-24">{label}</Text>
       <Text
         className={
           dim

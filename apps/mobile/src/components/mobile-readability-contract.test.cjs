@@ -1,0 +1,44 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const test = require("node:test");
+
+const mobileRoot = resolve(__dirname, "../..");
+
+function read(path) {
+  return readFileSync(resolve(mobileRoot, path), "utf8");
+}
+
+test("mobile task surfaces use readable text and touch scale", () => {
+  const taskRow = read("src/components/task-row.tsx");
+  const metaRows = read("src/components/task-meta-rows.tsx");
+  const attachments = read("src/components/attachment-pickers.tsx");
+  const tabs = read("app/(tabs)/_layout.tsx");
+  const capture = read("app/capture.tsx");
+  const detail = read("app/tasks/[id].tsx");
+  const filterHeader = read("src/components/filterable-list-header.tsx");
+
+  assert.match(taskRow, /border-l-4 px-4 py-4/);
+  assert.match(taskRow, /text-lg leading-6/);
+  assert.match(taskRow, /text-sm font-medium/);
+  assert.match(taskRow, /gap-2 mt-2/);
+
+  assert.match(metaRows, /min-h-11 flex-row items-center gap-2 rounded-full border px-4 py-2\.5/);
+  assert.match(metaRows, /className=\{cn\("text-base"/);
+  assert.match(metaRows, /flex-row flex-wrap gap-2\.5/);
+
+  assert.match(attachments, /min-h-11 flex-row items-center gap-2 rounded-full/);
+  assert.match(attachments, /text-foreground text-base/);
+
+  assert.match(filterHeader, /text-muted-foreground text-sm font-medium uppercase/);
+  assert.match(filterHeader, /min-h-10 flex-row items-center gap-2/);
+  assert.match(filterHeader, /text-primary text-base font-medium/);
+
+  assert.match(capture, /text-foreground text-xl leading-7/);
+  assert.match(detail, /text-foreground text-2xl leading-8 font-semibold/);
+
+  assert.match(tabs, /tabBarLabelStyle/);
+  assert.match(tabs, /fontSize: 12/);
+  assert.match(tabs, /minHeight: 64/);
+  assert.match(tabs, /Math\.max\(size, 23\)/);
+});

@@ -55,9 +55,18 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           sceneStyle: { backgroundColor: theme.colors.background },
           tabBarActiveTintColor: theme.colors.primary,
           tabBarInactiveTintColor: theme.colors.mutedForeground,
+          tabBarLabelStyle: {
+            fontSize: 12,
+            fontWeight: "600",
+          },
           tabBarStyle: {
             backgroundColor: theme.colors.card,
             borderTopColor: theme.colors.border,
+            minHeight: 64,
+            paddingTop: 6,
+          },
+          tabBarItemStyle: {
+            paddingVertical: 6,
           },
         }}
       >
@@ -66,7 +75,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           options={{
             title: t("sidebar.today"),
             tabBarIcon: ({ color, size }) => (
-              <CalendarCheck color={color} size={size} />
+              <CalendarCheck color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
@@ -75,7 +84,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           options={{
             title: t("command.section.tasks"),
             tabBarIcon: ({ color, size }) => (
-              <ListTodo color={color} size={size} />
+              <ListTodo color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
@@ -84,7 +93,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           options={{
             title: t("sidebar.calendar"),
             tabBarIcon: ({ color, size }) => (
-              <Calendar color={color} size={size} />
+              <Calendar color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
@@ -93,7 +102,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           options={{
             title: t("sidebar.files"),
             tabBarIcon: ({ color, size }) => (
-              <FolderTree color={color} size={size} />
+              <FolderTree color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
@@ -102,7 +111,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           options={{
             title: t("sidebar.settings"),
             tabBarIcon: ({ color, size }) => (
-              <SettingsIcon color={color} size={size} />
+              <SettingsIcon color={color} size={Math.max(size, 23)} />
             ),
           }}
         />

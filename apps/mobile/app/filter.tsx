@@ -1,4 +1,3 @@
-import type { TaskStatus } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,6 +29,11 @@ import {
   PRIORITY_OPTIONS,
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
+import {
+  MOBILE_STATUS_GROUPS,
+  mobileStatusGroupForStatus,
+  toggleMobileStatusGroup,
+} from "../src/lib/mobile-status-groups";
 import { useFilters } from "../src/stores/filter-store";
 import {
   PRIORITY_CLASSES,
@@ -37,20 +41,6 @@ import {
   TASK_STATUS_CLASSES,
 } from "../src/styles/themes/classes";
 import { Icon as UiIcon } from "../src/components/ui/icon";
-
-// Ordered roughly by GTD workflow so users scan left-to-right from
-// "to triage" through "in progress" to "done / archived".
-const INDIVIDUAL_STATUSES: { value: TaskStatus; label: string }[] = [
-  { value: "inbox", label: "Inbox" },
-  { value: "next", label: "Next" },
-  { value: "in_progress", label: "In progress" },
-  { value: "waiting", label: "Waiting" },
-  { value: "blocked", label: "Blocked" },
-  { value: "someday", label: "Someday" },
-  { value: "reference", label: "Reference" },
-  { value: "done", label: "Done" },
-  { value: "archived", label: "Archived" },
-];
 
 function toggle<T>(arr: T[], v: T): T[] {
   return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
@@ -116,9 +106,10 @@ export default function FilterRoute() {
   // counts globally (no tab-scoping) — gives a "where the volume is"
   // signal that's useful even when the caller is a date-filtered tab.
   const statusCounts = useMemo(() => {
-    const counts: Partial<Record<TaskStatus, number>> = {};
+    const counts: Partial<Record<string, number>> = {};
     for (const t of allTasks ?? []) {
-      counts[t.status] = (counts[t.status] ?? 0) + 1;
+      const group = mobileStatusGroupForStatus(t.status);
+      counts[group.id] = (counts[group.id] ?? 0) + 1;
     }
     return counts;
   }, [allTasks]);
@@ -225,17 +216,19 @@ export default function FilterRoute() {
               Status
             </Text>
             <View className="flex-row flex-wrap gap-2">
-              {INDIVIDUAL_STATUSES.map((s) => (
+              {MOBILE_STATUS_GROUPS.map((group) => (
                 <Chip
-                  key={s.value}
-                  label={s.label}
-                  count={statusCounts[s.value] ?? 0}
-                  active={draft.statuses.includes(s.value)}
-                  activeClasses={TASK_STATUS_CLASSES[s.value]}
+                  key={group.id}
+                  label={group.label}
+                  count={statusCounts[group.id] ?? 0}
+                  active={group.statuses.every((status) =>
+                    draft.statuses.includes(status),
+                  )}
+                  activeClasses={TASK_STATUS_CLASSES[group.defaultStatus]}
                   onPress={() =>
                     setDraft((d) => ({
                       ...d,
-                      statuses: toggle(d.statuses, s.value),
+                      statuses: toggleMobileStatusGroup(d.statuses, group),
                     }))
                   }
                 />
