@@ -10,4 +10,4 @@ allowBuilds:
   protobufjs: true
   sharp: true
   workerd: true
-minimumReleaseAge: 10080
+minimumReleaseAge: 4320
