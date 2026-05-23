@@ -55,14 +55,14 @@ export default function RootLayout() {
 
 function ThemedRootLayout({ theme }: { theme: Theme }) {
   // RN has no document cascade, so CSS variables must be injected on
-  // a React Native node via `vars({...})`. Tailwind utilities like
-  // `bg-background` resolve to `background-color: var(--background)`
-  // and inherit the value from this root view downward.
+  // a regular React Native node via `vars({...})`. Keep RNGH's root
+  // view focused on gesture coordination, and let the inner View own
+  // theme variables for Tailwind descendants.
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   return (
-    <GestureHandlerRootView style={[{ flex: 1 }, themeStyle]}>
-      <View style={{ flex: 1, backgroundColor: bg }}>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <View style={[{ flex: 1, backgroundColor: bg }, themeStyle]}>
         <StatusBar style={theme.statusBarStyle} />
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>
