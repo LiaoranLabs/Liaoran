@@ -21,22 +21,5 @@
     "@tanstack/intent": "^0.0.41",
     "turbo": "^2.9.14",
     "typescript": "^5.9.3"
-  },
-  "pnpm": {
-    "overrides": {
-      "@tanstack/query-core": "^5.100.10",
-      "@tanstack/react-query": "^5.100.10",
-      "@vitest/expect": "^4.1.6",
-      "@vitest/runner": "^4.1.6",
-      "@vitest/snapshot": "^4.1.6",
-      "@vitest/spy": "^4.1.6",
-      "@vitest/utils": "^4.1.6",
-      "@vitest/mocker": "^4.1.6",
-      "@vitest/pretty-format": "^4.1.6",
-      "react": "19.1.0",
-      "react-dom": "19.1.0",
-      "@types/react": "19.1.17",
-      "@types/react-dom": "19.1.5"
-    }
   }
 }
