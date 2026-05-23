@@ -2,7 +2,7 @@ import type { Section, Task } from "@liaoran/shared";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { ArchiveRestore, GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, GripVertical, Pencil, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
@@ -26,6 +26,8 @@ export interface KanbanColumnData {
   /** null for the unsorted virtual column */
   section: Section | null;
   tasks: Task[];
+  /** Order for a newly-created card appended at the bottom of this column. */
+  createTaskOrderNum: number;
 }
 
 export function KanbanColumn({
@@ -113,6 +115,7 @@ export function KanbanColumn({
         status: "next",
         projectId,
         sectionId: column.section?.id ?? null,
+        orderNum: column.createTaskOrderNum,
       });
       if (shouldAutoLiaoran && task?.id) {
         await maybeQueueAutoLiaoran(task.id);
@@ -277,10 +280,10 @@ export function KanbanColumn({
                     type="button"
                     onClick={handleArchiveSection}
                     disabled={archiveSection.isPending}
-                    className="hover:text-destructive disabled:opacity-50"
+                    className="hover:text-foreground disabled:opacity-50"
                     title={t("kanban.archiveSection")}
                   >
-                    <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                    <Archive className="h-3.5 w-3.5 text-muted-foreground" />
                   </button>
                 )}
               </div>

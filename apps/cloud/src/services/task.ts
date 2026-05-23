@@ -37,6 +37,7 @@ export interface CreateTaskParams {
   checklist?: unknown;
   projectId?: string | null;
   sectionId?: string | null;
+  orderNum?: number | null;
   parentTaskId?: string | null;
   assigneeId?: string | null;
 }
@@ -183,6 +184,7 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       checklist: toJsonString(params.checklist),
       projectId: params.projectId ?? null,
       sectionId: params.sectionId ?? null,
+      orderNum: params.orderNum ?? null,
       parentTaskId: params.parentTaskId ?? null,
       assigneeId: params.assigneeId ?? null,
     });
@@ -1090,4 +1092,3 @@ export async function quickCapture(db: Db, params: { raw: string; id?: string })
   }
   return task;
 }
-

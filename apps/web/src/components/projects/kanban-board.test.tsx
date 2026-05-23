@@ -1,13 +1,15 @@
 import type { Section, Task } from "@liaoran/shared";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanBoard } from "./kanban-board";
 
 const mockState = vi.hoisted(() => ({
   sections: [] as Section[],
+  updateTaskMutate: vi.fn(),
   dragHandlers: null as null | {
     onDragStart: (event: unknown) => void;
     onDragOver: (event: unknown) => void;
+    onDragEnd: (event: unknown) => void;
   },
 }));
 
@@ -16,12 +18,14 @@ vi.mock("@dnd-kit/react", () => ({
     children,
     onDragStart,
     onDragOver,
+    onDragEnd,
   }: {
     children: React.ReactNode;
     onDragStart: (event: unknown) => void;
     onDragOver: (event: unknown) => void;
+    onDragEnd: (event: unknown) => void;
   }) => {
-    mockState.dragHandlers = { onDragStart, onDragOver };
+    mockState.dragHandlers = { onDragStart, onDragOver, onDragEnd };
     return <div>{children}</div>;
   },
 }));
@@ -33,7 +37,7 @@ vi.mock("@/hooks/use-sections", () => ({
 }));
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useUpdateTask: () => ({ mutate: vi.fn() }),
+  useUpdateTask: () => ({ mutate: mockState.updateTaskMutate }),
 }));
 
 vi.mock("@/lib/i18n", () => ({
@@ -44,10 +48,24 @@ vi.mock("./kanban-column", () => ({
   KanbanColumn: ({
     column,
   }: {
-    column: { title: string; section: Section | null };
+    column: {
+      title: string;
+      section: Section | null;
+      tasks: Task[];
+      createTaskOrderNum: number;
+    };
   }) => (
-    <section data-section-id={column.section?.id ?? "unsorted"}>
-      {column.title}
+    <section
+      aria-label={column.title}
+      data-section-id={column.section?.id ?? "unsorted"}
+      data-create-task-order-num={column.createTaskOrderNum}
+    >
+      <h2>{column.title}</h2>
+      {column.tasks.map((task) => (
+        <div key={task.id} data-testid="kanban-test-task">
+          {task.id}
+        </div>
+      ))}
     </section>
   ),
 }));
@@ -94,6 +112,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("KanbanBoard section columns", () => {
   beforeEach(() => {
     mockState.sections = [makeSection()];
+    mockState.updateTaskMutate.mockReset();
     mockState.dragHandlers = null;
   });
 
@@ -118,6 +137,23 @@ describe("KanbanBoard section columns", () => {
     );
 
     expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
+  });
+
+  it("computes new task order after the visible bottom card", () => {
+    render(
+      <KanbanBoard
+        projectId="project-1"
+        tasks={[
+          makeTask({ id: "first", orderNum: null }),
+          makeTask({ id: "second", orderNum: null }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByLabelText("Planned")).toHaveAttribute(
+      "data-create-task-order-num",
+      "163840",
+    );
   });
 
   it("keeps the unsorted column mounted while dragging its last task out", () => {
@@ -165,5 +201,164 @@ describe("KanbanBoard section columns", () => {
     });
 
     expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
+  });
+
+  it("persists cross-section drops between null-order tasks at the previewed position", () => {
+    const sourceSection = makeSection({
+      id: "source-section",
+      title: "Source",
+    });
+    const targetSection = makeSection({
+      id: "target-section",
+      title: "Target",
+      orderNum: 2,
+    });
+    const movedTask = makeTask({
+      id: "moved-task",
+      sectionId: sourceSection.id,
+      orderNum: null,
+    });
+    const beforeTask = makeTask({
+      id: "before-task",
+      sectionId: targetSection.id,
+      orderNum: null,
+    });
+    const afterTask = makeTask({
+      id: "after-task",
+      sectionId: targetSection.id,
+      orderNum: null,
+    });
+    mockState.sections = [sourceSection, targetSection];
+
+    render(
+      <KanbanBoard
+        projectId="project-1"
+        tasks={[movedTask, beforeTask, afterTask]}
+      />,
+    );
+
+    act(() => {
+      mockState.dragHandlers?.onDragStart({
+        operation: {
+          source: {
+            id: movedTask.id,
+            data: { type: "task", task: movedTask },
+          },
+        },
+      });
+    });
+    act(() => {
+      mockState.dragHandlers?.onDragOver({
+        operation: {
+          source: {
+            id: movedTask.id,
+            data: { type: "task", task: movedTask },
+            manager: {
+              dragOperation: {
+                position: { current: { x: 0, y: 0 } },
+                shape: { current: { center: { x: 0, y: 0 } } },
+              },
+            },
+          },
+          target: {
+            id: afterTask.id,
+            data: { type: "task", task: afterTask },
+            shape: { center: { x: 0, y: 10 } },
+          },
+        },
+      });
+    });
+    act(() => {
+      mockState.dragHandlers?.onDragEnd({
+        canceled: false,
+      });
+    });
+
+    expect(mockState.updateTaskMutate).toHaveBeenCalledWith({
+      taskId: movedTask.id,
+      sectionId: targetSection.id,
+      orderNum: 98304,
+    });
+  });
+
+  it("keeps unrelated section order stable during drag preview", () => {
+    const sourceSection = makeSection({
+      id: "source-section",
+      title: "Source",
+    });
+    const targetSection = makeSection({
+      id: "target-section",
+      title: "Target",
+      orderNum: 2,
+    });
+    const unrelatedSection = makeSection({
+      id: "unrelated-section",
+      title: "Unrelated",
+      orderNum: 3,
+    });
+    const movedTask = makeTask({
+      id: "moved-task",
+      sectionId: sourceSection.id,
+      orderNum: null,
+    });
+    const unrelatedSecond = makeTask({
+      id: "unrelated-second",
+      sectionId: unrelatedSection.id,
+      orderNum: 2,
+    });
+    const unrelatedFirst = makeTask({
+      id: "unrelated-first",
+      sectionId: unrelatedSection.id,
+      orderNum: 1,
+    });
+    mockState.sections = [sourceSection, targetSection, unrelatedSection];
+
+    render(
+      <KanbanBoard
+        projectId="project-1"
+        tasks={[movedTask, unrelatedSecond, unrelatedFirst]}
+      />,
+    );
+
+    expect(
+      within(screen.getByLabelText("Unrelated"))
+        .getAllByTestId("kanban-test-task")
+        .map((node) => node.textContent),
+    ).toEqual(["unrelated-first", "unrelated-second"]);
+
+    act(() => {
+      mockState.dragHandlers?.onDragStart({
+        operation: {
+          source: {
+            id: movedTask.id,
+            data: { type: "task", task: movedTask },
+          },
+        },
+      });
+      mockState.dragHandlers?.onDragOver({
+        operation: {
+          source: {
+            id: movedTask.id,
+            data: { type: "task", task: movedTask },
+            manager: {
+              dragOperation: {
+                position: { current: { x: 0, y: 0 } },
+                shape: { current: { center: { x: 0, y: 0 } } },
+              },
+            },
+          },
+          target: {
+            id: "col:target-section",
+            data: { type: "column" },
+          },
+        },
+      });
+    });
+
+    expect(
+      within(screen.getByLabelText("Unrelated"))
+        .getAllByTestId("kanban-test-task")
+        .map((node) => node.textContent),
+    ).toEqual(["unrelated-first", "unrelated-second"]);
   });
 });

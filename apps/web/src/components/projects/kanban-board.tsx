@@ -1,5 +1,6 @@
 import {
   getPositionBetween,
+  POSITION_GAP,
   type Section,
   type Task,
 } from "@liaoran/shared";
@@ -25,6 +26,54 @@ const UNSORTED_COLUMN_ID = "col:unsorted";
 
 function columnIdForSection(sectionId: string | null): string {
   return sectionId ? `col:${sectionId}` : UNSORTED_COLUMN_ID;
+}
+
+type KanbanTaskOrderFields = Pick<Task, "id" | "orderNum">;
+
+// Kanban receives null-order tasks in their baseline collection order.
+// Give only those unordered siblings synthetic slots, so explicit orderNums
+// can persist between them and still render in the previewed position.
+function taskOrderKeyById<T extends KanbanTaskOrderFields>(
+  tasks: readonly T[],
+  excludeTaskId?: string,
+): Map<string, number> {
+  const keyById = new Map<string, number>();
+  let unorderedIndex = 0;
+
+  for (const task of tasks) {
+    if (task.id === excludeTaskId) continue;
+    if (task.orderNum != null) {
+      keyById.set(task.id, task.orderNum);
+    } else {
+      unorderedIndex += 1;
+      keyById.set(task.id, unorderedIndex * POSITION_GAP);
+    }
+  }
+
+  return keyById;
+}
+
+function sortKanbanTasksByManualOrder<T extends KanbanTaskOrderFields>(
+  tasks: readonly T[],
+): T[] {
+  const keyById = taskOrderKeyById(tasks);
+  return tasks
+    .map((task, index) => ({
+      task,
+      index,
+      key: keyById.get(task.id) ?? Number.POSITIVE_INFINITY,
+    }))
+    .sort((a, b) => a.key - b.key || a.index - b.index)
+    .map((entry) => entry.task);
+}
+
+function orderNumAfterLastKanbanTask<T extends KanbanTaskOrderFields>(
+  tasks: readonly T[],
+): number {
+  const last = tasks[tasks.length - 1];
+  if (!last) return getPositionBetween(null, null);
+  const keyById = taskOrderKeyById(tasks);
+  return getPositionBetween(keyById.get(last.id) ?? null, null);
 }
 
 type DragOrigin =
@@ -76,6 +125,7 @@ export function KanbanBoard({
     // effectiveSections is in the user's intended visual order during
     // drag (sectionPreview), otherwise the live-query-sorted order.
     const sortedSections = effectiveSections;
+    const sortSettledTasks = taskPreview === null;
     const tasksBySection = new Map<string | null, Task[]>();
     for (const task of effectiveTasks) {
       const key = task.sectionId ?? null;
@@ -88,26 +138,37 @@ export function KanbanBoard({
       dragOriginRef.current.sectionId === null;
     const shouldShowUnsortedColumn =
       unsortedTasks.length > 0 || keepUnsortedColumnDuringDrag;
+    const visibleUnsortedTasks = sortSettledTasks
+      ? sortKanbanTasksByManualOrder(unsortedTasks)
+      : unsortedTasks;
     const unsortedColumn: KanbanColumnData[] = shouldShowUnsortedColumn
       ? [
           {
             id: UNSORTED_COLUMN_ID,
             title: t("kanban.unsorted"),
             section: null,
-            tasks: unsortedTasks,
+            tasks: visibleUnsortedTasks,
+            createTaskOrderNum: orderNumAfterLastKanbanTask(visibleUnsortedTasks),
           },
         ]
       : [];
     return [
       ...unsortedColumn,
-      ...sortedSections.map<KanbanColumnData>((section) => ({
-        id: columnIdForSection(section.id),
-        title: section.title,
-        section,
-        tasks: tasksBySection.get(section.id) ?? [],
-      })),
+      ...sortedSections.map<KanbanColumnData>((section) => {
+        const sectionTasks = tasksBySection.get(section.id) ?? [];
+        const visibleTasks = sortSettledTasks
+          ? sortKanbanTasksByManualOrder(sectionTasks)
+          : sectionTasks;
+        return {
+          id: columnIdForSection(section.id),
+          title: section.title,
+          section,
+          tasks: visibleTasks,
+          createTaskOrderNum: orderNumAfterLastKanbanTask(visibleTasks),
+        };
+      }),
     ];
-  }, [effectiveSections, effectiveTasks, t]);
+  }, [effectiveSections, effectiveTasks, t, taskPreview]);
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
@@ -167,8 +228,13 @@ export function KanbanBoard({
     const base = taskPreview ?? tasks;
 
     const groups: Record<string, Task[]> = {};
-    for (const col of columns) groups[col.id] = [];
+    const groupedIds = new Set<string>();
+    for (const col of columns) {
+      groups[col.id] = [...col.tasks];
+      for (const task of col.tasks) groupedIds.add(task.id);
+    }
     for (const task of base) {
+      if (groupedIds.has(task.id)) continue;
       const colId = columnIdForSection(task.sectionId ?? null);
       if (!groups[colId]) groups[colId] = [];
       groups[colId].push(task);
@@ -222,8 +288,11 @@ export function KanbanBoard({
         setTaskPreview(null);
         return;
       }
-      const before = colTasks[newIndex - 1]?.orderNum ?? null;
-      const after = colTasks[newIndex + 1]?.orderNum ?? null;
+      const keyById = taskOrderKeyById(colTasks, origin.taskId);
+      const beforeTask = colTasks[newIndex - 1];
+      const afterTask = colTasks[newIndex + 1];
+      const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
+      const after = afterTask ? keyById.get(afterTask.id) ?? null : null;
       const newOrderNum = getPositionBetween(before, after);
       // Hand off from the drag-time preview to the collection's
       // optimistic state — updateTask.mutate calls tasksCollection.update

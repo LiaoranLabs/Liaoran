@@ -4,6 +4,7 @@ import type { Section } from "@liaoran/shared";
 import { KanbanColumn } from "./kanban-column";
 
 const mutateSection = vi.fn();
+const createTask = vi.fn();
 
 vi.mock("@dnd-kit/react", () => ({
   useDroppable: () => ({ ref: vi.fn(), isDropTarget: false }),
@@ -28,13 +29,17 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useCreateTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateTask: () => ({ mutateAsync: createTask, isPending: false }),
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
   useArchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
   useUnarchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
   useUpdateSection: () => ({ mutateAsync: mutateSection, isPending: false }),
+}));
+
+vi.mock("@/hooks/use-auto-liaoran", () => ({
+  useAutoLiaoran: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 function makeSection(overrides: Partial<Section> = {}): Section {
@@ -59,6 +64,7 @@ function renderColumn(section = makeSection()) {
         title: section.title,
         section,
         tasks: [],
+        createTaskOrderNum: 98304,
       }}
       index={0}
       projectId="project-1"
@@ -69,6 +75,7 @@ function renderColumn(section = makeSection()) {
 describe("KanbanColumn section rename", () => {
   beforeEach(() => {
     mutateSection.mockReset();
+    createTask.mockReset();
   });
 
   it("persists a renamed section through the update-section mutation", async () => {
@@ -103,5 +110,36 @@ describe("KanbanColumn section rename", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
 
     expect(await screen.findByText("Section is gone")).toBeInTheDocument();
+  });
+
+  it("creates new tasks at the column append order", async () => {
+    createTask.mockResolvedValueOnce({ id: "task-1" });
+
+    renderColumn();
+
+    fireEvent.click(screen.getByRole("button", { name: "kanban.addTask" }));
+    fireEvent.change(screen.getByPlaceholderText("kanban.newTaskPlaceholder"), {
+      target: { value: "New task" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "kanban.addTask" }));
+
+    await waitFor(() => {
+      expect(createTask).toHaveBeenCalledWith({
+        title: "New task",
+        status: "next",
+        projectId: "project-1",
+        sectionId: "section-1",
+        orderNum: 98304,
+      });
+    });
+  });
+
+  it("uses an archive icon for the archive section action", () => {
+    renderColumn();
+
+    const archiveButton = screen.getByTitle("kanban.archiveSection");
+
+    expect(archiveButton.querySelector(".lucide-archive")).toBeInTheDocument();
+    expect(archiveButton.querySelector(".lucide-trash2")).not.toBeInTheDocument();
   });
 });

@@ -461,6 +461,7 @@ export const CreateTaskInput = z.object({
   checklist: z.array(ChecklistItemSchema).optional(),
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
+  orderNum: z.number().nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
 });

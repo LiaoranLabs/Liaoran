@@ -97,6 +97,7 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
       checklist: input.checklist,
       projectId: input.projectId ?? null,
       sectionId: input.sectionId ?? null,
+      orderNum: input.orderNum ?? null,
       parentTaskId: input.parentTaskId ?? null,
       assigneeId: input.assigneeId ?? null,
     });
