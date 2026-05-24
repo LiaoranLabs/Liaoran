@@ -127,8 +127,7 @@ export const en: TranslationDictionary = {
   "auth.signUpError": "Sign up failed. Try a different email.",
 
   "login.logoAlt": "Liaoran logo",
-  "login.title": "Clear your mind, then delegate",
-  "login.subtitle": "Capture work, clarify the next action, and hand off the right tasks to agents.",
+  "login.title": "Liaoran, Get Things Done",
   "login.namePlaceholder": "Your name",
   "login.continue": "Enter Liaoran",
   "login.signingIn": "Entering…",

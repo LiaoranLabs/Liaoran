@@ -135,7 +135,6 @@ export const messageKeys = [
 
   "login.logoAlt",
   "login.title",
-  "login.subtitle",
   "login.namePlaceholder",
   "login.continue",
   "login.signingIn",

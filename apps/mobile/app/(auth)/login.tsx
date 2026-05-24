@@ -62,9 +62,6 @@ export default function Login() {
       edges={["top", "bottom"]}
     >
       <Text className="text-foreground text-2xl font-semibold">Liaoran</Text>
-      <Text className="text-muted-foreground text-sm text-center">
-        Capture and glance. Sign in to your workbench.
-      </Text>
 
       {modes.isLoading && <ActivityIndicator />}
       {modes.error && (

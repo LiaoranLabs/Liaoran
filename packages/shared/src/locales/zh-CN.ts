@@ -127,8 +127,7 @@ export const zhCN: TranslationDictionary = {
   "auth.signUpError": "注册失败。请尝试其他邮箱。",
 
   "login.logoAlt": "Liaoran 标志",
-  "login.title": "清空大脑，然后交给智能体",
-  "login.subtitle": "捕获工作，澄清下一步行动，再把合适的任务交给智能体。",
+  "login.title": "Liaoran, Get Things Done",
   "login.namePlaceholder": "你的名字",
   "login.continue": "进入 Liaoran",
   "login.signingIn": "进入中…",
