@@ -3,6 +3,7 @@ import type { TranslationKey } from "@/locales/schema";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 import { QuickAddBar } from "./quick-add-bar";
 import { TaskDetailDialog } from "./task-detail-dialog";
 
@@ -63,6 +64,7 @@ export function TaskListPage({
             filtered={tasks}
             isLoading={isLoading}
             emptyMessage={t(emptyKey)}
+            orderScope={taskOrderScope.status(status)}
           />
         )}
       </div>

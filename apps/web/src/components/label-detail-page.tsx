@@ -3,6 +3,7 @@ import { Navigate, useParams } from "react-router";
 import { FilteredTaskListView } from "@/components/filters/filtered-task-list-view";
 import { useLabel, useLabelTasks } from "@/hooks/use-labels";
 import { useProjects } from "@/hooks/use-projects";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 
 export function LabelDetailPage() {
   const { labelName } = useParams<{ labelName: string }>();
@@ -31,6 +32,7 @@ export function LabelDetailPage() {
       isLoading={tasksLoading}
       projects={projects}
       lockedScope={{ labelName }}
+      orderScope={taskOrderScope.label(labelName)}
     />
   );
 }

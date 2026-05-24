@@ -52,12 +52,14 @@ vi.mock("./kanban-column", () => ({
       title: string;
       section: Section | null;
       tasks: Task[];
+      taskOrderScope: string;
       createTaskOrderNum: number;
     };
   }) => (
     <section
       aria-label={column.title}
       data-section-id={column.section?.id ?? "unsorted"}
+      data-task-order-scope={column.taskOrderScope}
       data-create-task-order-num={column.createTaskOrderNum}
     >
       <h2>{column.title}</h2>
@@ -100,6 +102,8 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
+    orderNum: null,
+    orderNums: null,
     clarifyLastRunId: null,
     clarifyLastTouchedAt: null,
     clarifyReviewedAt: null,
@@ -139,13 +143,13 @@ describe("KanbanBoard section columns", () => {
     expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
   });
 
-  it("computes new task order after the visible bottom card", () => {
+  it("computes new task order in the column's dynamic scope after the visible bottom card", () => {
     render(
       <KanbanBoard
         projectId="project-1"
         tasks={[
-          makeTask({ id: "first", orderNum: null }),
-          makeTask({ id: "second", orderNum: null }),
+          makeTask({ id: "first", orderNum: 10, orderNums: null }),
+          makeTask({ id: "second", orderNum: 20, orderNums: null }),
         ]}
       />,
     );
@@ -154,6 +158,36 @@ describe("KanbanBoard section columns", () => {
       "data-create-task-order-num",
       "163840",
     );
+    expect(screen.getByLabelText("Planned")).toHaveAttribute(
+      "data-task-order-scope",
+      "project:project-1:kanban:section-1",
+    );
+  });
+
+  it("orders cards by scoped kanban order independently from legacy task-list order", () => {
+    render(
+      <KanbanBoard
+        projectId="project-1"
+        tasks={[
+          makeTask({
+            id: "task-list-first",
+            orderNum: 1,
+            orderNums: { "project:project-1:kanban:section-1": 131072 },
+          }),
+          makeTask({
+            id: "kanban-first",
+            orderNum: 2,
+            orderNums: { "project:project-1:kanban:section-1": 65536 },
+          }),
+        ]}
+      />,
+    );
+
+    expect(
+      within(screen.getByLabelText("Planned"))
+        .getAllByTestId("kanban-test-task")
+        .map((node) => node.textContent),
+    ).toEqual(["kanban-first", "task-list-first"]);
   });
 
   it("keeps the unsorted column mounted while dragging its last task out", () => {
@@ -203,7 +237,7 @@ describe("KanbanBoard section columns", () => {
     expect(screen.getByText("kanban.unsorted")).toBeInTheDocument();
   });
 
-  it("persists cross-section drops between null-order tasks at the previewed position", () => {
+  it("persists cross-section drops in the target column's dynamic order scope", () => {
     const sourceSection = makeSection({
       id: "source-section",
       title: "Source",
@@ -216,17 +250,22 @@ describe("KanbanBoard section columns", () => {
     const movedTask = makeTask({
       id: "moved-task",
       sectionId: sourceSection.id,
-      orderNum: null,
+      orderNum: 1,
+      orderNums: null,
     });
     const beforeTask = makeTask({
       id: "before-task",
       sectionId: targetSection.id,
-      orderNum: null,
+      orderNum: 2,
+      orderNums: null,
+      createdAt: new Date("2026-01-01T00:00:00Z"),
     });
     const afterTask = makeTask({
       id: "after-task",
       sectionId: targetSection.id,
-      orderNum: null,
+      orderNum: 3,
+      orderNums: null,
+      createdAt: new Date("2026-01-02T00:00:00Z"),
     });
     mockState.sections = [sourceSection, targetSection];
 
@@ -277,7 +316,9 @@ describe("KanbanBoard section columns", () => {
     expect(mockState.updateTaskMutate).toHaveBeenCalledWith({
       taskId: movedTask.id,
       sectionId: targetSection.id,
-      orderNum: 98304,
+      orderNums: {
+        "project:project-1:kanban:target-section": 98304,
+      },
     });
   });
 
@@ -300,16 +341,23 @@ describe("KanbanBoard section columns", () => {
       id: "moved-task",
       sectionId: sourceSection.id,
       orderNum: null,
+      orderNums: null,
     });
     const unrelatedSecond = makeTask({
       id: "unrelated-second",
       sectionId: unrelatedSection.id,
-      orderNum: 2,
+      orderNum: 1,
+      orderNums: {
+        "project:project-1:kanban:unrelated-section": 2,
+      },
     });
     const unrelatedFirst = makeTask({
       id: "unrelated-first",
       sectionId: unrelatedSection.id,
-      orderNum: 1,
+      orderNum: 2,
+      orderNums: {
+        "project:project-1:kanban:unrelated-section": 1,
+      },
     });
     mockState.sections = [sourceSection, targetSection, unrelatedSection];
 

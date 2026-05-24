@@ -36,6 +36,11 @@ import {
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import {
+  taskOrderPatch,
+  taskOrderValue,
+} from "@/lib/task-order";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 
@@ -122,7 +127,7 @@ const priorityRank = (p: Task["priority"]): number => {
   }
 };
 
-// Within-day sort: priority+title baseline, then orderNum overrides.
+// Within-day sort: priority+title baseline, then dynamic day-order overrides.
 // Mirrors the synthetic-key approach in lib/task-order so dragged
 // tasks land at their absolute position without snapping to the top.
 function baselineSortDayTasks(tasks: Task[]): Task[] {
@@ -133,22 +138,25 @@ function baselineSortDayTasks(tasks: Task[]): Task[] {
   });
 }
 
-function sortDayTasksByManualOrder(tasks: Task[]): Task[] {
+function sortDayTasksByManualOrder(tasks: Task[], scope: string): Task[] {
   const baseline = baselineSortDayTasks(tasks);
   const keyed = baseline.map((task, idx) => ({
     task,
-    key: task.orderNum ?? (idx + 1) * POSITION_GAP,
+    key: taskOrderValue(task, scope) ?? (idx + 1) * POSITION_GAP,
   }));
   return keyed.sort((a, b) => a.key - b.key).map((k) => k.task);
 }
 
-// Stable per-task sort key (real orderNum or baseline-derived synthetic).
-// Used at drag-end to compute the new orderNum from visible neighbors.
-function keyDayTasks(tasks: Task[]): Map<string, number> {
+// Stable per-task sort key (scoped value or baseline-derived synthetic).
+// Used at drag-end to compute the new day-order value from visible neighbors.
+function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
   const baseline = baselineSortDayTasks(tasks);
   const keyById = new Map<string, number>();
   baseline.forEach((task, idx) => {
-    keyById.set(task.id, task.orderNum ?? (idx + 1) * POSITION_GAP);
+    keyById.set(
+      task.id,
+      taskOrderValue(task, scope) ?? (idx + 1) * POSITION_GAP,
+    );
   });
   return keyById;
 }
@@ -257,7 +265,10 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     days.push({
       iso,
       date: d,
-      tasks: sortDayTasksByManualOrder(taskList),
+      tasks: sortDayTasksByManualOrder(
+        taskList,
+        taskOrderScope.calendarDay(iso),
+      ),
     });
   }
 
@@ -788,9 +799,11 @@ export default function CalendarPage() {
   const [dayPreview, setDayPreview] = useState<
     { iso: string; tasks: Task[] } | null
   >(null);
-  const pendingReorderRef = useRef<{ taskId: string; orderNum: number } | null>(
-    null,
-  );
+  const pendingReorderRef = useRef<{
+    taskId: string;
+    orderScope: string;
+    orderNum: number;
+  } | null>(null);
 
   const resolveTargetIso = useCallback(
     (target: DragOverEvent["operation"]["target"]): string | null => {
@@ -874,9 +887,9 @@ export default function CalendarPage() {
       }
       const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
 
-      // Same-day → reorder by orderNum. Compute the new orderNum from
-      // the preview neighbors' stable keys (the synthetic-key trick so
-      // null-orderNum siblings don't snap the dragged task to the top).
+      // Same-day → reorder this date's dynamic order scope. Compute the new
+      // value from preview neighbors' stable keys so unordered siblings don't
+      // snap the dragged task to the top.
       if (currentIso === targetIso) {
         const preview =
           dayPreview?.iso === currentIso ? dayPreview.tasks : null;
@@ -889,21 +902,29 @@ export default function CalendarPage() {
           setDayPreview(null);
           return;
         }
-        const keyById = keyDayTasks(preview);
+        const orderScope = taskOrderScope.calendarDay(targetIso);
+        const keyById = keyDayTasks(preview, orderScope);
         const before = preview[idx - 1];
         const after = preview[idx + 1];
         const beforeKey = before ? keyById.get(before.id) ?? null : null;
         const afterKey = after ? keyById.get(after.id) ?? null : null;
         const orderNum = getPositionBetween(beforeKey, afterKey);
-        if (orderNum === task.orderNum) {
+        if (orderNum === taskOrderValue(task, orderScope)) {
           setDayPreview(null);
           return;
         }
-        // Hold the preview until the live data reflects the new orderNum
+        // Hold the preview until the live data reflects the new scoped order
         // — the useEffect below clears it. Same anti-flicker pattern as
         // the filter list view.
-        pendingReorderRef.current = { taskId: task.id, orderNum };
-        updateTask.mutate({ taskId: task.id, orderNum });
+        pendingReorderRef.current = {
+          taskId: task.id,
+          orderScope,
+          orderNum,
+        };
+        updateTask.mutate({
+          taskId: task.id,
+          ...taskOrderPatch(task, orderScope, orderNum),
+        });
         return;
       }
 
@@ -938,14 +959,14 @@ export default function CalendarPage() {
     [resolveTargetIso, dayPreview, updateTask, t, locale],
   );
 
-  // Drop the day preview once the optimistic orderNum lands in `tasks`.
+  // Drop the day preview once the optimistic scoped order lands in `tasks`.
   // Without this hold, clearing preview on drop renders the pre-mutation
   // order for one frame before the live query catches up.
   useEffect(() => {
     const pending = pendingReorderRef.current;
     if (!pending) return;
     const task = tasks.find((tt) => tt.id === pending.taskId);
-    if (task && task.orderNum === pending.orderNum) {
+    if (task && taskOrderValue(task, pending.orderScope) === pending.orderNum) {
       pendingReorderRef.current = null;
       setDayPreview(null);
     }

@@ -23,7 +23,13 @@ import {
   type UseTaskFiltersResult,
   useTaskFilters,
 } from "@/hooks/use-task-filters";
-import { keyedTasksByManualOrder, sortTasksByManualOrder } from "@/lib/task-order";
+import {
+  keyedTasksByManualOrder,
+  sortTasksByManualOrder,
+  taskOrderPatch,
+  taskOrderValue,
+} from "@/lib/task-order";
+import { taskOrderScope as taskOrderScopes } from "@/lib/task-order-scopes";
 import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
@@ -37,13 +43,14 @@ export interface FilteredTaskListBodyProps {
   emptyMessage?: React.ReactNode;
   /** Surface forwarded to each TaskItem so to-review can remap keys. */
   taskSurface?: TaskItemSurface;
+  orderScope: string;
 }
 
-function useTaskDragHandlers(initial: Task[]) {
+function useTaskDragHandlers(initial: Task[], orderScope: string) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Task[] | null>(null);
   // Pending optimistic write — we keep `preview` visible until the
-  // dragged task's orderNum in `initial` matches what we just wrote.
+  // dragged task's scoped order in `initial` matches what we just wrote.
   // This avoids the flicker where clearing the preview on drop renders
   // the pre-mutation order for one frame before the optimistic state
   // lands via the live query.
@@ -54,11 +61,11 @@ function useTaskDragHandlers(initial: Task[]) {
     const pending = pendingRef.current;
     if (!pending) return;
     const task = initial.find((t) => t.id === pending.taskId);
-    if (task && task.orderNum === pending.orderNum) {
+    if (task && taskOrderValue(task, orderScope) === pending.orderNum) {
       pendingRef.current = null;
       setPreview(null);
     }
-  }, [initial]);
+  }, [initial, orderScope]);
 
   function handleDragOver(event: DragOverEvent) {
     const sd = event.operation.source?.data as
@@ -85,12 +92,10 @@ function useTaskDragHandlers(initial: Task[]) {
       setPreview(null);
       return;
     }
-    // Compute neighbor SYNTHETIC keys (real orderNum, or date-derived
-    // synthetic for null-orderNum tasks) so the new orderNum lands the
-    // task at the right absolute position in the sorted list. Using raw
-    // orderNum here would snap the task to the top of any list where
-    // its neighbors don't have explicit orderNums yet.
-    const keyed = keyedTasksByManualOrder(effective);
+    // Compute neighbor SYNTHETIC keys (real scoped order, or date-derived
+    // synthetic for unordered tasks) so the new order lands the task at the
+    // right absolute position in this list without affecting other lists.
+    const keyed = keyedTasksByManualOrder(effective, orderScope);
     const keyById = new Map<string, number>();
     for (const k of keyed) keyById.set(k.task.id, k.key);
     const before = effective[idx - 1];
@@ -98,14 +103,17 @@ function useTaskDragHandlers(initial: Task[]) {
     const beforeKey = before ? keyById.get(before.id) ?? null : null;
     const afterKey = after ? keyById.get(after.id) ?? null : null;
     const orderNum = getPositionBetween(beforeKey, afterKey);
-    if (orderNum === source.orderNum) {
+    if (orderNum === taskOrderValue(source, orderScope)) {
       setPreview(null);
       return;
     }
     // Keep the preview visible — the effect above clears it once the
     // optimistic state lands in `initial`.
     pendingRef.current = { taskId: source.id, orderNum };
-    updateTask.mutate({ taskId: source.id, orderNum });
+    updateTask.mutate({
+      taskId: source.id,
+      ...taskOrderPatch(source, orderScope, orderNum),
+    });
   }
 
   return { effective, handleDragOver, handleDragEnd };
@@ -117,25 +125,32 @@ export function FilteredTaskListBody({
   groupBy,
   emptyMessage,
   taskSurface,
+  orderScope,
 }: FilteredTaskListBodyProps) {
   const { t } = useI18n();
 
   const sortedFlat = useMemo(
-    () => (groupBy ? [] : sortTasksByManualOrder(filtered)),
-    [filtered, groupBy],
+    () => (groupBy ? [] : sortTasksByManualOrder(filtered, orderScope)),
+    [filtered, groupBy, orderScope],
   );
-  const flatDnd = useTaskDragHandlers(sortedFlat);
+  const flatDnd = useTaskDragHandlers(sortedFlat, orderScope);
 
   const grouped = useMemo(() => {
     if (groupBy !== "overdueVsToday") return null;
     const { overdue, today } = groupOverdueVsToday(filtered, new Date());
     return {
-      overdue: sortTasksByManualOrder(overdue),
-      today: sortTasksByManualOrder(today),
+      overdue: sortTasksByManualOrder(overdue, `${orderScope}:overdue`),
+      today: sortTasksByManualOrder(today, `${orderScope}:today`),
     };
-  }, [filtered, groupBy]);
-  const overdueDnd = useTaskDragHandlers(grouped?.overdue ?? []);
-  const todayDnd = useTaskDragHandlers(grouped?.today ?? []);
+  }, [filtered, groupBy, orderScope]);
+  const overdueDnd = useTaskDragHandlers(
+    grouped?.overdue ?? [],
+    `${orderScope}:overdue`,
+  );
+  const todayDnd = useTaskDragHandlers(
+    grouped?.today ?? [],
+    `${orderScope}:today`,
+  );
 
   if (isLoading) {
     return <div className="text-sm text-muted-foreground">{t("common.loading")}</div>;
@@ -245,6 +260,7 @@ export function FilteredTaskListShell({
   chipRows,
   totalCount,
   taskSurface,
+  orderScope,
 }: {
   title: React.ReactNode;
   backTo?: string;
@@ -259,8 +275,11 @@ export function FilteredTaskListShell({
   chipRows?: TaskFilterChipRowConfig[];
   totalCount?: number;
   taskSurface?: TaskItemSurface;
+  orderScope?: string;
 }) {
   const { t } = useI18n();
+  const resolvedOrderScope =
+    orderScope ?? taskOrderScopes.filterState(filters.user);
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-1 border-b border-border px-6 py-4">
@@ -307,6 +326,7 @@ export function FilteredTaskListShell({
           groupBy={groupBy}
           emptyMessage={emptyMessage}
           taskSurface={taskSurface}
+          orderScope={resolvedOrderScope}
         />
       </div>
       <TaskDetailDialog />
@@ -330,6 +350,7 @@ export interface FilteredTaskListViewProps {
   chipRows?: TaskFilterChipRowConfig[];
   totalCount?: number;
   taskSurface?: TaskItemSurface;
+  orderScope?: string;
 }
 
 /**
@@ -360,6 +381,7 @@ export function FilteredTaskListView(props: FilteredTaskListViewProps) {
       chipRows={props.chipRows}
       totalCount={props.totalCount}
       taskSurface={props.taskSurface}
+      orderScope={props.orderScope}
     />
   );
 }

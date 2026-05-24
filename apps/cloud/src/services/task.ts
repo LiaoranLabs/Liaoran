@@ -38,6 +38,7 @@ export interface CreateTaskParams {
   projectId?: string | null;
   sectionId?: string | null;
   orderNum?: number | null;
+  orderNums?: Record<string, number> | null;
   parentTaskId?: string | null;
   assigneeId?: string | null;
 }
@@ -47,10 +48,14 @@ export interface CreateTaskParams {
 // parse the client gets `recurrence: '{"rule":"daily",…}'` (a string)
 // and `task.recurrence?.rule` reads back as undefined — the UI picker
 // shows None, calendar projection no-ops. Apply on every read site.
-type WireTaskRow<R> = Omit<R, "recurrence" | "attachments" | "contexts"> & {
+type WireTaskRow<R> = Omit<
+  R,
+  "recurrence" | "attachments" | "contexts" | "orderNums"
+> & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
   contexts: string[] | null;
+  orderNums: Record<string, number> | null;
 };
 function parseRecurrenceForWire(
   raw: unknown,
@@ -96,14 +101,55 @@ function parseContextsForWire(raw: unknown): string[] | null {
   }
 }
 
+function parseOrderNumsForWire(raw: unknown): Record<string, number> | null {
+  if (raw == null) return null;
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const entries = Object.entries(parsed).filter(
+    (entry): entry is [string, number] =>
+      typeof entry[1] === "number" && Number.isFinite(entry[1]),
+  );
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
+async function mergeStoredOrderNums(
+  db: Db,
+  id: string,
+  patch: Record<string, number> | null,
+): Promise<string | null> {
+  if (patch === null) return null;
+  const [current] = await db
+    .select({ orderNums: schema.tasks.orderNums })
+    .from(schema.tasks)
+    .where(eq(schema.tasks.id, id))
+    .limit(1);
+  return toJsonString({
+    ...(parseOrderNumsForWire(current?.orderNums) ?? {}),
+    ...patch,
+  });
+}
+
 function toWireTask<
-  R extends { recurrence?: unknown; attachments?: unknown; contexts?: unknown },
+  R extends {
+    recurrence?: unknown;
+    attachments?: unknown;
+    contexts?: unknown;
+    orderNums?: unknown;
+  },
 >(row: R): WireTaskRow<R> {
   return {
     ...row,
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
     contexts: parseContextsForWire(row.contexts),
+    orderNums: parseOrderNumsForWire(row.orderNums),
   } as WireTaskRow<R>;
 }
 
@@ -185,6 +231,7 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       projectId: params.projectId ?? null,
       sectionId: params.sectionId ?? null,
       orderNum: params.orderNum ?? null,
+      orderNums: toJsonString(params.orderNums),
       parentTaskId: params.parentTaskId ?? null,
       assigneeId: params.assigneeId ?? null,
     });
@@ -243,8 +290,8 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
   if (params.assigneeId)
     conditions.push(eq(schema.tasks.assigneeId, params.assigneeId));
   const where = conditions.length > 1 ? and(...conditions) : conditions[0];
-  // Order by orderNum so the client cache array matches kanban display order.
-  // createdAt breaks ties (e.g. legacy rows where orderNum is null).
+  // Collection baseline only. Surface-specific task order is stored in
+  // tasks.order_nums and applied by each view's own comparator.
   const rows = await db
     .select()
     .from(schema.tasks)
@@ -775,6 +822,7 @@ export interface UpdateTaskParams {
   blockedBy?: string[] | null;
   blocks?: string[] | null;
   orderNum?: number | null;
+  orderNums?: Record<string, number> | null;
   archivedAt?: Date | null;
 }
 
@@ -925,6 +973,8 @@ export async function updateTask(
     updates.blockedBy = toJsonString(params.blockedBy);
   if (params.blocks !== undefined) updates.blocks = toJsonString(params.blocks);
   if (params.orderNum !== undefined) updates.orderNum = params.orderNum;
+  if (params.orderNums !== undefined)
+    updates.orderNums = await mergeStoredOrderNums(db, id, params.orderNums);
   if (params.status !== undefined) {
     updates.status = params.status;
     if (params.status === "done" && params.completedAt === undefined) {

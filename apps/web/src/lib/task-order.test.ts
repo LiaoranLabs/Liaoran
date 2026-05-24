@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@liaoran/shared";
-import { sortTasksByDueOrCreatedDesc } from "./task-order";
+import {
+  sortTasksByDueOrCreatedDesc,
+  sortTasksByManualOrder,
+  taskOrderPatch,
+} from "./task-order";
 
 function task(
   id: string,
   createdAt: string,
   dueDate?: string | null,
-): Pick<Task, "id" | "createdAt" | "dueDate"> {
+): Pick<Task, "id" | "createdAt" | "dueDate" | "orderNum" | "orderNums"> {
   return {
     id,
     createdAt: new Date(createdAt),
     dueDate: dueDate ? new Date(dueDate) : null,
+    orderNum: null,
+    orderNums: null,
   };
 }
 
@@ -42,5 +48,41 @@ describe("sortTasksByDueOrCreatedDesc", () => {
     sortTasksByDueOrCreatedDesc(rows);
 
     expect(rows.map((row) => row.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("sortTasksByManualOrder", () => {
+  it("uses the requested dynamic order scope independently from legacy orderNum", () => {
+    const rows = [
+      {
+        ...task("legacy-first", "2026-05-02T09:00:00Z"),
+        orderNum: 1,
+        orderNums: { "filter:blocked": 131072 },
+      },
+      {
+        ...task("scope-first", "2026-05-01T09:00:00Z"),
+        orderNum: 2,
+        orderNums: { "filter:blocked": 65536 },
+      },
+    ];
+
+    expect(
+      sortTasksByManualOrder(rows, "filter:blocked").map((row) => row.id),
+    ).toEqual(["scope-first", "legacy-first"]);
+  });
+
+  it("patches one scope without dropping other scoped order values", () => {
+    expect(
+      taskOrderPatch(
+        { orderNums: { "today:today": 65536 } },
+        "project:p1:list",
+        131072,
+      ),
+    ).toEqual({
+      orderNums: {
+        "today:today": 65536,
+        "project:p1:list": 131072,
+      },
+    });
   });
 });

@@ -119,6 +119,7 @@ export interface CreateTaskBody {
   projectId?: string | null;
   sectionId?: string | null;
   orderNum?: number | null;
+  orderNums?: Record<string, number> | null;
   /**
    * GTD contexts (`@phone`, `@home`, …). The server normalizes —
    * stripping/re-adding the leading `@` — so callers may pass either
@@ -145,6 +146,7 @@ export const useCreateTask = () =>
           projectId: body.projectId,
           sectionId: body.sectionId,
           orderNum: body.orderNum,
+          orderNums: body.orderNums,
           recurrence: body.recurrence,
         }),
       );

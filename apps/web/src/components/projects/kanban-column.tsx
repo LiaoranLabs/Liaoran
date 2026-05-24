@@ -26,6 +26,8 @@ export interface KanbanColumnData {
   /** null for the unsorted virtual column */
   section: Section | null;
   tasks: Task[];
+  /** Dynamic order scope used by cards in this column. */
+  taskOrderScope: string;
   /** Order for a newly-created card appended at the bottom of this column. */
   createTaskOrderNum: number;
 }
@@ -115,7 +117,9 @@ export function KanbanColumn({
         status: "next",
         projectId,
         sectionId: column.section?.id ?? null,
-        orderNum: column.createTaskOrderNum,
+        orderNums: {
+          [column.taskOrderScope]: column.createTaskOrderNum,
+        },
       });
       if (shouldAutoLiaoran && task?.id) {
         await maybeQueueAutoLiaoran(task.id);

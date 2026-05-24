@@ -20,6 +20,11 @@ import { useUpdateTask } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
+import {
+  taskOrderPatch,
+  taskOrderValue,
+} from "@/lib/task-order";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 import { KanbanColumn, type KanbanColumnData } from "./kanban-column";
 
 const UNSORTED_COLUMN_ID = "col:unsorted";
@@ -28,13 +33,33 @@ function columnIdForSection(sectionId: string | null): string {
   return sectionId ? `col:${sectionId}` : UNSORTED_COLUMN_ID;
 }
 
-type KanbanTaskOrderFields = Pick<Task, "id" | "orderNum">;
+type KanbanTaskOrderFields = Pick<
+  Task,
+  "id" | "createdAt" | "orderNums"
+>;
 
-// Kanban receives null-order tasks in their baseline collection order.
-// Give only those unordered siblings synthetic slots, so explicit orderNums
-// can persist between them and still render in the previewed position.
-function taskOrderKeyById<T extends KanbanTaskOrderFields>(
+function timeValue(value: Date | string | null | undefined): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : Number.NEGATIVE_INFINITY;
+}
+
+function sortKanbanTasksByBaseline<T extends KanbanTaskOrderFields>(
   tasks: readonly T[],
+): T[] {
+  return [...tasks].sort(
+    (a, b) =>
+      timeValue(a.createdAt) - timeValue(b.createdAt) ||
+      a.id.localeCompare(b.id),
+  );
+}
+
+// Kanban has its own per-column order scope. Give unordered siblings synthetic
+// slots in the provided visual/baseline order, so scoped order values can
+// persist between them without touching other task-list surfaces.
+function scopedOrderKeyById<T extends KanbanTaskOrderFields>(
+  tasks: readonly T[],
+  scope: string,
   excludeTaskId?: string,
 ): Map<string, number> {
   const keyById = new Map<string, number>();
@@ -42,8 +67,9 @@ function taskOrderKeyById<T extends KanbanTaskOrderFields>(
 
   for (const task of tasks) {
     if (task.id === excludeTaskId) continue;
-    if (task.orderNum != null) {
-      keyById.set(task.id, task.orderNum);
+    const orderNum = taskOrderValue(task, scope);
+    if (orderNum != null) {
+      keyById.set(task.id, orderNum);
     } else {
       unorderedIndex += 1;
       keyById.set(task.id, unorderedIndex * POSITION_GAP);
@@ -53,14 +79,19 @@ function taskOrderKeyById<T extends KanbanTaskOrderFields>(
   return keyById;
 }
 
-function sortKanbanTasksByManualOrder<T extends KanbanTaskOrderFields>(
+function sortKanbanTasksByScopedOrder<T extends KanbanTaskOrderFields>(
   tasks: readonly T[],
+  scope: string,
 ): T[] {
-  const keyById = taskOrderKeyById(tasks);
+  const baseline = sortKanbanTasksByBaseline(tasks);
+  const baselineIndexById = new Map(
+    baseline.map((task, index) => [task.id, index]),
+  );
+  const keyById = scopedOrderKeyById(baseline, scope);
   return tasks
-    .map((task, index) => ({
+    .map((task) => ({
       task,
-      index,
+      index: baselineIndexById.get(task.id) ?? Number.POSITIVE_INFINITY,
       key: keyById.get(task.id) ?? Number.POSITIVE_INFINITY,
     }))
     .sort((a, b) => a.key - b.key || a.index - b.index)
@@ -69,10 +100,11 @@ function sortKanbanTasksByManualOrder<T extends KanbanTaskOrderFields>(
 
 function orderNumAfterLastKanbanTask<T extends KanbanTaskOrderFields>(
   tasks: readonly T[],
+  scope: string,
 ): number {
   const last = tasks[tasks.length - 1];
   if (!last) return getPositionBetween(null, null);
-  const keyById = taskOrderKeyById(tasks);
+  const keyById = scopedOrderKeyById(tasks, scope);
   return getPositionBetween(keyById.get(last.id) ?? null, null);
 }
 
@@ -138,8 +170,9 @@ export function KanbanBoard({
       dragOriginRef.current.sectionId === null;
     const shouldShowUnsortedColumn =
       unsortedTasks.length > 0 || keepUnsortedColumnDuringDrag;
+    const unsortedOrderScope = taskOrderScope.projectKanban(projectId, null);
     const visibleUnsortedTasks = sortSettledTasks
-      ? sortKanbanTasksByManualOrder(unsortedTasks)
+      ? sortKanbanTasksByScopedOrder(unsortedTasks, unsortedOrderScope)
       : unsortedTasks;
     const unsortedColumn: KanbanColumnData[] = shouldShowUnsortedColumn
       ? [
@@ -148,7 +181,12 @@ export function KanbanBoard({
             title: t("kanban.unsorted"),
             section: null,
             tasks: visibleUnsortedTasks,
-            createTaskOrderNum: orderNumAfterLastKanbanTask(visibleUnsortedTasks),
+            taskOrderScope: unsortedOrderScope,
+            createTaskOrderNum:
+              orderNumAfterLastKanbanTask(
+                visibleUnsortedTasks,
+                unsortedOrderScope,
+              ),
           },
         ]
       : [];
@@ -156,19 +194,25 @@ export function KanbanBoard({
       ...unsortedColumn,
       ...sortedSections.map<KanbanColumnData>((section) => {
         const sectionTasks = tasksBySection.get(section.id) ?? [];
+        const sectionOrderScope = taskOrderScope.projectKanban(
+          projectId,
+          section.id,
+        );
         const visibleTasks = sortSettledTasks
-          ? sortKanbanTasksByManualOrder(sectionTasks)
+          ? sortKanbanTasksByScopedOrder(sectionTasks, sectionOrderScope)
           : sectionTasks;
         return {
           id: columnIdForSection(section.id),
           title: section.title,
           section,
           tasks: visibleTasks,
-          createTaskOrderNum: orderNumAfterLastKanbanTask(visibleTasks),
+          taskOrderScope: sectionOrderScope,
+          createTaskOrderNum:
+            orderNumAfterLastKanbanTask(visibleTasks, sectionOrderScope),
         };
       }),
     ];
-  }, [effectiveSections, effectiveTasks, t, taskPreview]);
+  }, [effectiveSections, effectiveTasks, projectId, t, taskPreview]);
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
@@ -221,8 +265,8 @@ export function KanbanBoard({
     }
 
     // Task move — build per-column groups, run move() from @dnd-kit/helpers,
-    // flatten back. Don't touch orderNum — dragEnd computes a single
-    // getPositionBetween value for the moved task.
+    // flatten back. Don't touch any stored order value here — dragEnd writes
+    // only this column's dynamic order scope for the moved task.
     if (sd?.type !== "task" || !sd.task) return;
     const sourceTaskId = sd.task.id;
     const base = taskPreview ?? tasks;
@@ -281,6 +325,7 @@ export function KanbanBoard({
       const colTasks = preview.filter(
         (t) => columnIdForSection(t.sectionId ?? null) === newColId,
       );
+      const orderScope = taskOrderScope.projectKanban(projectId, newSectionId);
       const newIndex = colTasks.findIndex((t) => t.id === origin.taskId);
       const sameSection = newSectionId === origin.sectionId;
       const sameIndex = newIndex === origin.index;
@@ -288,7 +333,11 @@ export function KanbanBoard({
         setTaskPreview(null);
         return;
       }
-      const keyById = taskOrderKeyById(colTasks, origin.taskId);
+      const keyById = scopedOrderKeyById(
+        colTasks,
+        orderScope,
+        origin.taskId,
+      );
       const beforeTask = colTasks[newIndex - 1];
       const afterTask = colTasks[newIndex + 1];
       const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
@@ -302,7 +351,7 @@ export function KanbanBoard({
       updateTask.mutate({
         taskId: origin.taskId,
         sectionId: newSectionId,
-        orderNum: newOrderNum,
+        ...taskOrderPatch(next, orderScope, newOrderNum),
       });
       return;
     }

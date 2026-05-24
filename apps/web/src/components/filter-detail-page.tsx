@@ -5,6 +5,7 @@ import { FilteredTaskListView } from "@/components/filters/filtered-task-list-vi
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 import { FILTERS_BY_KEY, isKnownFilterKey } from "@/lib/task-filter-defs";
 
 export function FilterDetailPage() {
@@ -35,6 +36,7 @@ export function FilterDetailPage() {
         def.key === "to-review" ? <AwaitingReviewEmptyState /> : undefined
       }
       taskSurface={def.key === "to-review" ? "to-review" : undefined}
+      orderScope={taskOrderScope.filter(def.key)}
     />
   );
 }

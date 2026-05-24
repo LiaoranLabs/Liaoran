@@ -28,9 +28,8 @@ export function useTasks(filter?: {
       if (!filter?.includeArchived) {
         chain = chain.where(({ tasks }) => not(eq(tasks.status, "archived")));
       }
-      // Sort by orderNum (kanban / section ordering), createdAt as
-      // tiebreaker for tasks with no orderNum. Live queries re-emit
-      // by entity key, so we re-establish the order explicitly.
+      // Collection baseline only. Surface-specific task order is stored in
+      // tasks.orderNums and applied by each view's own comparator.
       return chain
         .orderBy(({ tasks }) => tasks.orderNum)
         .orderBy(({ tasks }) => tasks.createdAt);

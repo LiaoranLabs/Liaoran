@@ -200,6 +200,7 @@ export const TaskSchema = z.object({
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
   orderNum: z.number().nullable().optional(),
+  orderNums: z.record(z.string(), z.number()).nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
   labels: z.array(LabelSchema).optional(),
@@ -462,6 +463,7 @@ export const CreateTaskInput = z.object({
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
   orderNum: z.number().nullable().optional(),
+  orderNums: z.record(z.string(), z.number()).nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
 });
@@ -489,6 +491,7 @@ export const UpdateTaskInput = z.object({
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
   orderNum: z.number().nullable().optional(),
+  orderNums: z.record(z.string(), z.number()).nullable().optional(),
 });
 
 export const QuickCaptureInput = z.object({

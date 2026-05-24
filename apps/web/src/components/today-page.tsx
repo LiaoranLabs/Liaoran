@@ -5,6 +5,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { isStuckWaiting } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 
 export function TodayPage() {
   const { t } = useI18n();
@@ -39,6 +40,7 @@ export function TodayPage() {
       projects={projects}
       lockedScope={{ dueDateBefore: "endOfToday" }}
       groupBy="overdueVsToday"
+      orderScope={taskOrderScope.today()}
       emptyMessage={t("today.empty")}
       beforeList={stuckStrip}
     />

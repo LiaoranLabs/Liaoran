@@ -42,6 +42,16 @@ function parseJsonString(value: string): unknown {
   }
 }
 
+function coerceNumberRecord(value: unknown): Record<string, number> | null {
+  const raw = typeof value === "string" ? parseJsonString(value) : value;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw).filter(
+    (entry): entry is [string, number] =>
+      typeof entry[1] === "number" && Number.isFinite(entry[1]),
+  );
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
 function coerceTaskWireFields<T extends object>(task: T): T {
   const next = { ...task };
   const record = next as Record<string, unknown>;
@@ -64,6 +74,9 @@ function coerceTaskWireFields<T extends object>(task: T): T {
       parsed && typeof parsed === "object" && !Array.isArray(parsed)
         ? parsed
         : null;
+  }
+  if ("orderNums" in record) {
+    record.orderNums = coerceNumberRecord(record.orderNums);
   }
   return next;
 }
@@ -122,7 +135,10 @@ export function applyRealtimeUpdate(
           ...existing,
           projectId: msg.projectId,
           sectionId: msg.sectionId,
-          orderNum: msg.orderNum,
+          ...(msg.orderNum !== undefined ? { orderNum: msg.orderNum } : {}),
+          ...(msg.orderNums !== undefined
+            ? { orderNums: msg.orderNums }
+            : {}),
         }));
       }
       handled.add("tasks");

@@ -64,6 +64,7 @@ function renderColumn(section = makeSection()) {
         title: section.title,
         section,
         tasks: [],
+        taskOrderScope: "project:project-1:kanban:section-1",
         createTaskOrderNum: 98304,
       }}
       index={0}
@@ -129,7 +130,9 @@ describe("KanbanColumn section rename", () => {
         status: "next",
         projectId: "project-1",
         sectionId: "section-1",
-        orderNum: 98304,
+        orderNums: {
+          "project:project-1:kanban:section-1": 98304,
+        },
       });
     });
   });

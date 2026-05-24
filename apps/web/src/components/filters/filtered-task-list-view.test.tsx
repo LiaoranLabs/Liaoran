@@ -32,6 +32,8 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
+    orderNum: null,
+    orderNums: null,
     clarifyLastRunId: null,
     clarifyLastTouchedAt: null,
     clarifyReviewedAt: null,
@@ -77,6 +79,36 @@ describe("FilteredTaskListView", () => {
       ),
     );
     expect(screen.getByText("custom-empty")).toBeInTheDocument();
+  });
+
+  it("sorts with the supplied dynamic order scope", () => {
+    render(
+      withWrappers(
+        <FilteredTaskListView
+          title="T"
+          tasks={[
+            makeTask({
+              id: "legacy-first",
+              title: "Legacy first",
+              orderNum: 1,
+              orderNums: { "filter:test": 131072 },
+            }),
+            makeTask({
+              id: "scope-first",
+              title: "Scope first",
+              orderNum: 2,
+              orderNums: { "filter:test": 65536 },
+            }),
+          ]}
+          projects={[]}
+          orderScope="filter:test"
+        />,
+      ),
+    );
+
+    expect(
+      screen.getAllByTestId(/^task-/).map((node) => node.textContent),
+    ).toEqual(["Scope first", "Legacy first"]);
   });
 
   it("groupBy='overdueVsToday' renders Overdue and Today sections", () => {

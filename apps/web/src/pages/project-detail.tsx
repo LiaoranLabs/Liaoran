@@ -26,6 +26,7 @@ import { useProject, useProjects } from "@/hooks/use-projects";
 import { DEFAULT_OPEN_STATUSES, useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { taskOrderScope } from "@/lib/task-order-scopes";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
 
@@ -279,6 +280,7 @@ export default function ProjectDetailPage() {
             <FilteredTaskListBody
               filtered={sectionFilteredTasks}
               emptyMessage={t("project.list.empty")}
+              orderScope={taskOrderScope.projectList(projectId)}
             />
           </div>
         )}
