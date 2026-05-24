@@ -32,6 +32,7 @@ import {
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
+import { captureRoute } from "../../src/lib/capture-route";
 import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
@@ -239,7 +240,10 @@ export default function Calendar() {
                   <Pressable
                     onPress={() =>
                       router.push(
-                        `/capture?dueDate=${encodeURIComponent(endOfDay(section.date).toISOString())}`,
+                        captureRoute({
+                          dueDate: endOfDay(section.date),
+                          project: pageProject,
+                        }),
                       )
                     }
                     hitSlop={8}

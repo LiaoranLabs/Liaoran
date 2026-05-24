@@ -177,13 +177,20 @@ function parseDueDate(value: string | string[] | undefined): Date | null {
   return Number.isFinite(d.getTime()) ? d : null;
 }
 
+function parseProjectId(value: string | string[] | undefined): string | null {
+  if (typeof value !== "string") return null;
+  return value.length > 0 ? value : null;
+}
+
 export default function CaptureRoute() {
-  const params = useLocalSearchParams<{ dueDate?: string }>();
+  const params = useLocalSearchParams<{ dueDate?: string; projectId?: string }>();
   const seedDue = parseDueDate(params.dueDate);
+  const seedProjectId = parseProjectId(params.projectId);
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
   const inputRef = useRef<TextInput>(null);
+  const lastParsedProjectKeyRef = useRef<string | null>(null);
   // Guards against a double Save tap during the router.back() transition.
   // Pressable can fire onPress again while the screen is unmounting if
   // the user taps fast; without this each tap would generate a fresh
@@ -195,7 +202,7 @@ export default function CaptureRoute() {
   // parsed value while a manual picker tweak survives until the
   // corresponding token in the title changes again.
   const [priority, setPriority] = useState<TaskPriority | null>(null);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(seedProjectId);
   const [sectionId, setSectionId] = useState<string | null>(null);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel | null>(null);
   const [dueDate, setDueDate] = useState<Date | null>(seedDue);
@@ -249,14 +256,21 @@ export default function CaptureRoute() {
   const parsedProjectId = parsed.projectName
     ? (projectByName.get(parsed.projectName.toLowerCase()) ?? null)
     : null;
+  const parsedProjectKey = parsed.projectName?.toLowerCase() ?? null;
   const parsedDueMs = parsed.dueDate ? parsed.dueDate.getTime() : null;
   const parsedLabelKey = lowerKey(parsed.labelNames);
   const parsedContextKey = lowerKey(parsed.contextNames);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: project map is read fresh from latest render
   useEffect(() => {
+    if (
+      parsedProjectKey === null &&
+      lastParsedProjectKeyRef.current === null
+    ) {
+      return;
+    }
+    lastParsedProjectKeyRef.current = parsedProjectKey;
     setProjectId(parsedProjectId);
-  }, [parsedProjectId]);
+  }, [parsedProjectKey, parsedProjectId]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: parsedDueMs is the stable signature for parsed.dueDate
   useEffect(() => {
     if (parsed.dueDate) setDueDate(parsed.dueDate);

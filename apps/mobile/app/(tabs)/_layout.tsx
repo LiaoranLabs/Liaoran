@@ -8,7 +8,10 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
+import { captureRoute } from "../../src/lib/capture-route";
 import { useI18n } from "../../src/lib/i18n";
+import type { ProjectFilterValue } from "../../src/lib/task-filters";
+import { useGlobalProject } from "../../src/stores/project-store";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
@@ -18,13 +21,20 @@ function endOfToday(): Date {
   return d;
 }
 
-function fabRouteForTab(tab: string | undefined): string {
+function isProjectTaskTab(tab: string | undefined): boolean {
+  return tab === "tasks" || tab === "today";
+}
+
+function fabRouteForTab(
+  tab: string | undefined,
+  currentProject: ProjectFilterValue,
+): string {
   // Today's FAB pre-fills dueDate=end-of-today so the new task lands
   // in Today's filter without a trip to the detail view.
-  if (tab === "today") {
-    return `/capture?dueDate=${encodeURIComponent(endOfToday().toISOString())}`;
-  }
-  return "/capture";
+  return captureRoute({
+    dueDate: tab === "today" ? endOfToday() : null,
+    project: isProjectTaskTab(tab) ? currentProject : undefined,
+  });
 }
 
 // FAB is hidden on tabs without a task-create affordance (Calendar
@@ -45,6 +55,7 @@ export default function TabsLayout() {
 function ThemedTabsLayout({ theme }: { theme: Theme }) {
   const segments = useSegments();
   const activeTab = segments[segments.length - 1];
+  const currentProject = useGlobalProject();
   const { t } = useI18n();
 
   return (
@@ -117,7 +128,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         />
       </Tabs>
       {!TABS_WITHOUT_FAB.has(activeTab ?? "") && (
-        <Fab onPress={() => router.push(fabRouteForTab(activeTab))} />
+        <Fab onPress={() => router.push(fabRouteForTab(activeTab, currentProject))} />
       )}
     </SafeAreaView>
   );
