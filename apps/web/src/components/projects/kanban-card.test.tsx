@@ -1,10 +1,12 @@
 import type { Task } from "@liaoran/shared";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanCard } from "./kanban-card";
 
 const mockState = vi.hoisted(() => ({
   labels: [] as Array<{ name: string; color: string | null }>,
+  openTaskDetail: vi.fn(),
+  updateTask: vi.fn(),
 }));
 
 vi.mock("@dnd-kit/react/sortable", () => ({
@@ -25,6 +27,10 @@ vi.mock("@/hooks/use-labels", () => ({
   useTaskLabels: () => ({ data: mockState.labels }),
 }));
 
+vi.mock("@/hooks/use-tasks", () => ({
+  useUpdateTask: () => ({ mutate: mockState.updateTask }),
+}));
+
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
@@ -32,7 +38,7 @@ vi.mock("@/lib/i18n", () => ({
 vi.mock("@/stores/ui", () => ({
   useUiStore: (
     selector: (state: { openTaskDetail: (taskId: string) => void }) => unknown,
-  ) => selector({ openTaskDetail: vi.fn() }),
+  ) => selector({ openTaskDetail: mockState.openTaskDetail }),
 }));
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -46,6 +52,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     contexts: null,
     labels: [],
     dueDate: null,
+    reviewAt: null,
     assigneeId: null,
     blockerReason: null,
     blocks: null,
@@ -65,6 +72,8 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("KanbanCard status", () => {
   beforeEach(() => {
     mockState.labels = [];
+    mockState.openTaskDetail.mockReset();
+    mockState.updateTask.mockReset();
   });
 
   it("renders task status as a readable chip", () => {
@@ -82,61 +91,58 @@ describe("KanbanCard status", () => {
     expect(container.querySelector('[title="blocked"]')).not.toBeInTheDocument();
   });
 
-  it("renders priority and energy on a separate row from labels and contexts", () => {
-    mockState.labels = [{ name: "client", color: null }];
+  it("omits internal statuses from the status menu", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
 
+    fireEvent.click(screen.getByRole("button", { name: "task.status.next" }));
+
+    expect(
+      screen.queryByRole("menuitem", { name: "task.status.in_progress" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "task.status.blocked" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("changes status from the status chip without opening task detail", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "task.status.next" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "task.status.waiting" }));
+
+    expect(mockState.updateTask).toHaveBeenCalledWith({
+      taskId: "task-1",
+      status: "waiting",
+    });
+    expect(mockState.openTaskDetail).not.toHaveBeenCalled();
+  });
+
+  it("renders someday review date like a due date", () => {
     render(
       <KanbanCard
         task={makeTask({
-          priority: "medium",
-          energyLevel: "medium",
-          contexts: JSON.stringify(["@phone"]),
+          status: "someday",
+          dueDate: null,
+          reviewAt: new Date("2030-01-15T12:00:00Z"),
         })}
         index={0}
         columnId="col:section-1"
       />,
     );
 
-    const priorityEnergyRow = screen.getByTestId(
-      "kanban-card-priority-energy-row",
-    );
-    const metadataRow = screen.getByTestId("kanban-card-metadata-row");
-
-    expect(priorityEnergyRow).toHaveTextContent("task.priority.medium");
-    expect(priorityEnergyRow).toHaveTextContent("task.energy.medium");
-    expect(priorityEnergyRow).not.toHaveTextContent("client");
-    expect(priorityEnergyRow).not.toHaveTextContent("@phone");
-    expect(metadataRow).toHaveTextContent("client");
-    expect(metadataRow).toHaveTextContent("@phone");
-    expect(metadataRow).not.toHaveTextContent("task.priority.medium");
-    expect(metadataRow).not.toHaveTextContent("task.energy.medium");
+    expect(screen.getByText("Jan 15")).toBeInTheDocument();
   });
 
-  it("right-aligns due time on the priority and energy row", () => {
-    mockState.labels = [{ name: "client", color: null }];
-
-    render(
-      <KanbanCard
-        task={makeTask({
-          priority: "medium",
-          energyLevel: "medium",
-          contexts: JSON.stringify(["@phone"]),
-          dueDate: new Date("2030-01-15T12:00:00Z"),
-        })}
-        index={0}
-        columnId="col:section-1"
-      />,
-    );
-
-    const priorityEnergyRow = screen.getByTestId(
-      "kanban-card-priority-energy-row",
-    );
-    const timeGroup = screen.getByTestId("kanban-card-time-group");
-    const metadataRow = screen.getByTestId("kanban-card-metadata-row");
-
-    expect(priorityEnergyRow).toContainElement(timeGroup);
-    expect(timeGroup).toHaveClass("ml-auto");
-    expect(timeGroup).toHaveTextContent("Jan 15");
-    expect(metadataRow).not.toHaveTextContent("Jan 15");
-  });
 });

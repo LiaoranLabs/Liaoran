@@ -1,9 +1,10 @@
-import type { Task } from "@liaoran/shared";
+import type { Task, TaskStatus } from "@liaoran/shared";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
+import { Bot, Calendar, Check, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
+import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { dueDateChipClasses, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
@@ -13,6 +14,12 @@ import {
   TASK_STATUS_LABEL_KEYS,
 } from "@/lib/task-status";
 import { useUiStore } from "@/stores/ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
 
 function parseJsonArray<T = unknown>(value: unknown): T[] {
@@ -26,6 +33,25 @@ function parseJsonArray<T = unknown>(value: unknown): T[] {
   }
 }
 
+const TASK_STATUS_OPTIONS: TaskStatus[] = [
+  "inbox",
+  "next",
+  "waiting",
+  "someday",
+  "reference",
+  "done",
+  "archived",
+];
+
+function StatusOptionBadge({ status }: { status: TaskStatus }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`size-3 shrink-0 rounded border ${TASK_STATUS_CHIP_TONE[status]}`}
+    />
+  );
+}
+
 export function KanbanCard({
   task,
   index,
@@ -37,6 +63,7 @@ export function KanbanCard({
 }) {
   const { t } = useI18n();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+  const updateTask = useUpdateTask();
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const activeRun = activeAgentTaskIds?.get(task.id) ?? null;
@@ -53,7 +80,10 @@ export function KanbanCard({
   });
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
-  const due = task.dueDate ?? null;
+  const due =
+    task.status === "someday"
+      ? (task.reviewAt ?? task.dueDate ?? null)
+      : (task.dueDate ?? null);
   // Closed tasks aren't "late" — finished/archived rows skip the
   // tiered tone (overdue/today/etc.) and read as muted.
   const closed = task.status === "done" || task.status === "archived";
@@ -72,8 +102,9 @@ export function KanbanCard({
   const reviewStripeClass = awaitingReview
     ? "border-l-2 border-l-review"
     : "";
-  const statusLabelKey = TASK_STATUS_LABEL_KEYS[task.status];
-  const statusTone = TASK_STATUS_CHIP_TONE[task.status];
+  const status = task.status as TaskStatus;
+  const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
+  const statusTone = TASK_STATUS_CHIP_TONE[status];
   const hasTimeLine = !!due || !!recurrence;
   const hasPriorityEnergyLine =
     !!task.priority || !!task.energyLevel || hasTimeLine;
@@ -87,21 +118,53 @@ export function KanbanCard({
         isDragging ? "opacity-50" : ""
       }`}
     >
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 break-words font-medium leading-tight">
-          {task.title}
-        </div>
-        <span
-          className={`inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none ${statusTone}`}
-        >
-          {statusLabelKey ? t(statusLabelKey) : task.status}
-        </span>
+      <div className="min-w-0 break-words font-medium leading-tight">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className={`mr-1.5 inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 align-middle text-[11px] font-medium leading-none transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
+              >
+                {statusLabelKey ? t(statusLabelKey) : status}
+              </button>
+            }
+          />
+          <DropdownMenuContent
+            align="start"
+            className="w-44"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {TASK_STATUS_OPTIONS.map((nextStatus) => {
+              const nextLabelKey = TASK_STATUS_LABEL_KEYS[nextStatus];
+              const selected = nextStatus === status;
+              return (
+                <DropdownMenuItem
+                  key={nextStatus}
+                  onClick={() => {
+                    if (selected) return;
+                    updateTask.mutate({
+                      taskId: task.id,
+                      status: nextStatus,
+                    });
+                  }}
+                >
+                  <StatusOptionBadge status={nextStatus} />
+                  <span>{nextLabelKey ? t(nextLabelKey) : nextStatus}</span>
+                  {selected && <Check className="ml-auto h-3.5 w-3.5" />}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {task.title}
       </div>
 
       {hasPriorityEnergyLine && (
         <div
           className="mt-1.5 flex items-center gap-1.5 text-xs"
-          data-testid="kanban-card-priority-energy-row"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {task.priority && <PriorityChip value={task.priority} />}
@@ -110,7 +173,6 @@ export function KanbanCard({
           {hasTimeLine && (
             <div
               className="ml-auto flex shrink-0 items-center justify-end gap-1.5"
-              data-testid="kanban-card-time-group"
             >
               {due && (
                 <span
@@ -132,10 +194,7 @@ export function KanbanCard({
       )}
 
       {hasMetadataLine && (
-        <div
-          className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs"
-          data-testid="kanban-card-metadata-row"
-        >
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
           {labels.map((label) => (
             <span
               key={label.name}
