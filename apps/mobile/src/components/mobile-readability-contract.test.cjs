@@ -19,6 +19,7 @@ test("mobile task surfaces use readable text and touch scale", () => {
   const today = read("app/(tabs)/today.tsx");
   const detail = read("app/tasks/[id].tsx");
   const filterHeader = read("src/components/filterable-list-header.tsx");
+  const theme = read("../../packages/shared/src/theme.ts");
 
   assert.match(taskRow, /border-l-4 px-4 py-4/);
   assert.match(taskRow, /text-lg leading-6/);
@@ -48,8 +49,21 @@ test("mobile task surfaces use readable text and touch scale", () => {
   assert.match(calendar, /section\.iso === OVERDUE_ISO/);
   assert.match(calendar, /min-h-12/);
   assert.match(calendar, /text-base font-semibold/);
-  assert.match(calendar, /border-danger-border bg-danger/);
-  assert.match(calendar, /text-danger-foreground/);
+  for (const overdueSurface of [today, calendar]) {
+    assert.match(overdueSurface, /border-due-overdue-border bg-due-overdue/);
+    assert.match(overdueSurface, /text-due-overdue-foreground/);
+    assert.doesNotMatch(overdueSurface, /border-danger-border bg-danger/);
+    assert.doesNotMatch(overdueSurface, /text-danger-foreground/);
+    assert.doesNotMatch(overdueSurface, /bg-danger-solid/);
+  }
+  assert.match(theme, /--due-overdue-border/);
+  assert.doesNotMatch(theme, /overdue: \w+Status\.danger/);
+  for (const [, , bg, border] of theme.matchAll(
+    /const \w+DueOverdue = tone\("([^"]+)", "([^"]+)", "([^"]+)"\)/g,
+  )) {
+    assert.doesNotMatch(bg, /rgba|transparent/);
+    assert.doesNotMatch(border, /rgba|transparent/);
+  }
   assert.match(calendar, /<UiIcon\s+as=\{Plus\}\s+className="text-foreground"\s+size=\{16\}/);
   assert.doesNotMatch(calendar, /<Plus\s+size=\{16\}\s*\/>/);
 

@@ -187,10 +187,12 @@ module.exports = {
           overdue: {
             DEFAULT: "var(--due-overdue-bg)",
             foreground: "var(--due-overdue-foreground)",
+            border: "var(--due-overdue-border)",
           },
           today: {
             DEFAULT: "var(--due-today-bg)",
             foreground: "var(--due-today-foreground)",
+            border: "var(--due-today-border)",
           },
         },
         recurrence: {

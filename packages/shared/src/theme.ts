@@ -219,9 +219,11 @@ function buildNativeVars(
     "--due-overdue": due.overdue.bg,
     "--due-overdue-bg": due.overdue.bg,
     "--due-overdue-foreground": due.overdue.fg,
+    "--due-overdue-border": due.overdue.border,
     "--due-today": due.today.bg,
     "--due-today-bg": due.today.bg,
     "--due-today-foreground": due.today.fg,
+    "--due-today-border": due.today.border,
     "--recurrence": recurrence.fg,
     "--recurrence-bg": recurrence.bg,
     "--recurrence-border": recurrence.border,
@@ -305,6 +307,11 @@ const forestStatus: ThemeStatus = {
   neutral: tone("#3c493f", "rgba(101, 118, 107, 0.10)", "rgba(101, 118, 107, 0.30)"),
 };
 
+const daylightDueOverdue = tone("#991b1b", "#fef2f2", "#fecaca");
+const midnightDueOverdue = tone("#fca5a5", "#2a1517", "#7f1d1d");
+const sepiaDueOverdue = tone("#9a3412", "#f6e2d6", "#dda891");
+const forestDueOverdue = tone("#a02323", "#f3dddd", "#d89a9a");
+
 export const themes: Record<AppThemeName, Theme> = {
   daylight: createTheme({
     name: "daylight",
@@ -342,7 +349,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: daylightStatus.neutral,
     },
     due: {
-      overdue: daylightStatus.danger,
+      overdue: daylightDueOverdue,
       today: daylightStatus.warning,
     },
     recurrence: daylightStatus.success,
@@ -396,7 +403,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: midnightStatus.neutral,
     },
     due: {
-      overdue: midnightStatus.danger,
+      overdue: midnightDueOverdue,
       today: midnightStatus.warning,
     },
     recurrence: midnightStatus.success,
@@ -450,7 +457,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: sepiaStatus.neutral,
     },
     due: {
-      overdue: sepiaStatus.danger,
+      overdue: sepiaDueOverdue,
       today: sepiaStatus.warning,
     },
     recurrence: sepiaStatus.success,
@@ -504,7 +511,7 @@ export const themes: Record<AppThemeName, Theme> = {
       low: forestStatus.neutral,
     },
     due: {
-      overdue: forestStatus.danger,
+      overdue: forestDueOverdue,
       today: forestStatus.warning,
     },
     recurrence: forestStatus.success,

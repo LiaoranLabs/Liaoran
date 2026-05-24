@@ -199,7 +199,7 @@ export default function Today() {
                 className={cn(
                   "min-h-12 flex-row items-center border-b px-4 py-3",
                   isOverdue
-                    ? "border-danger-border bg-danger"
+                    ? "border-due-overdue-border bg-due-overdue"
                     : "border-border bg-card",
                 )}
               >
@@ -207,7 +207,7 @@ export default function Today() {
                   {isOverdue && (
                     <UiIcon
                       as={AlertTriangle}
-                      className="text-danger-foreground"
+                      className="text-due-overdue-foreground"
                       size={17}
                     />
                   )}
@@ -215,7 +215,7 @@ export default function Today() {
                     className={cn(
                       "text-base font-semibold",
                       isOverdue
-                        ? "text-danger-foreground"
+                        ? "text-due-overdue-foreground"
                         : "text-foreground",
                     )}
                     numberOfLines={1}
