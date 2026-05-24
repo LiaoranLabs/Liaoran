@@ -246,7 +246,7 @@ export default function Calendar() {
                     accessibilityLabel={`Add task on ${section.title}`}
                     className="p-1 rounded active:bg-muted/20"
                   >
-                    <Plus size={16} />
+                    <UiIcon as={Plus} className="text-foreground" size={16} />
                   </Pressable>
                 )}
               </View>

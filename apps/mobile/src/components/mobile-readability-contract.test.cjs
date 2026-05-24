@@ -50,6 +50,8 @@ test("mobile task surfaces use readable text and touch scale", () => {
   assert.match(calendar, /text-base font-semibold/);
   assert.match(calendar, /border-danger-border bg-danger/);
   assert.match(calendar, /text-danger-foreground/);
+  assert.match(calendar, /<UiIcon\s+as=\{Plus\}\s+className="text-foreground"\s+size=\{16\}/);
+  assert.doesNotMatch(calendar, /<Plus\s+size=\{16\}\s*\/>/);
 
   assert.match(tabs, /tabBarLabelStyle/);
   assert.match(tabs, /fontSize: 12/);
