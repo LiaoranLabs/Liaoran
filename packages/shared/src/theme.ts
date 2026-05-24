@@ -79,7 +79,6 @@ export interface Theme {
   recurrence: StatusColor;
   review: StatusColor;
   completeAction: StatusColor;
-  noNextAction: string;
   terminal: {
     prompt: string;
     command: string;
@@ -140,7 +139,6 @@ function buildNativeVars(
     completeAction,
     due,
     energy,
-    noNextAction,
     priority,
     recurrence,
     review,
@@ -233,7 +231,6 @@ function buildNativeVars(
     "--complete-action": completeAction.fg,
     "--complete-action-foreground": colors.completeActionForeground,
     "--complete-action-hover": completeAction.fg,
-    "--no-next-action": noNextAction,
 
     "--terminal-prompt": terminal.prompt,
     "--terminal-command": terminal.command,
@@ -351,7 +348,6 @@ export const themes: Record<AppThemeName, Theme> = {
     recurrence: daylightStatus.success,
     review: daylightStatus.success,
     completeAction: daylightStatus.success,
-    noNextAction: "#f59e0b",
     terminal: {
       prompt: "#15803d",
       command: "#1d4ed8",
@@ -406,7 +402,6 @@ export const themes: Record<AppThemeName, Theme> = {
     recurrence: midnightStatus.success,
     review: midnightStatus.success,
     completeAction: midnightStatus.success,
-    noNextAction: "#fbbf24",
     terminal: {
       prompt: "#22c55e",
       command: midnightStatus.info.fg,
@@ -461,7 +456,6 @@ export const themes: Record<AppThemeName, Theme> = {
     recurrence: sepiaStatus.success,
     review: sepiaStatus.success,
     completeAction: sepiaStatus.success,
-    noNextAction: "#b9702b",
     terminal: {
       prompt: sepiaStatus.success.fg,
       command: sepiaStatus.info.fg,
@@ -516,7 +510,6 @@ export const themes: Record<AppThemeName, Theme> = {
     recurrence: forestStatus.success,
     review: forestStatus.success,
     completeAction: forestStatus.success,
-    noNextAction: "#a56a18",
     terminal: {
       prompt: forestStatus.success.fg,
       command: forestStatus.info.fg,

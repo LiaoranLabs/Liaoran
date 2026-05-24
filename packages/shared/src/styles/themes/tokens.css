@@ -134,7 +134,6 @@
   --color-complete-action: var(--complete-action);
   --color-complete-action-foreground: var(--complete-action-foreground);
   --color-complete-action-hover: var(--complete-action-hover);
-  --color-no-next-action: var(--no-next-action);
 
   /* General semantic tones */
   --color-success: var(--success-bg);

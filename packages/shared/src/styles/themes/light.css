@@ -184,7 +184,6 @@
   --complete-action: var(--success);
   --complete-action-foreground: #ffffff;
   --complete-action-hover: color-mix(in oklab, var(--success) 90%, black);
-  --no-next-action: var(--warning);
 
   --token-date-bg: var(--warning-bg);
   --token-date-foreground: var(--warning-foreground);

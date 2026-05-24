@@ -205,7 +205,6 @@ export const messageKeys = [
 
   "today.attention.stuckWaiting",
   "inbox.attention.staleCaptures",
-  "projects.attention.noNextAction",
 
   "login.continueWithGithub",
   "login.continueWithGoogle",

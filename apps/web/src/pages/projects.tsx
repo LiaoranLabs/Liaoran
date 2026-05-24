@@ -19,10 +19,7 @@ import {
   SORTABLE_PLUGINS,
 } from "@/components/projects/dnd";
 import { Button } from "@/components/ui/button";
-import { NoNextActionDot } from "@/components/no-next-action-dot";
 import { useProjects, useUpdateProject } from "@/hooks/use-projects";
-import { useTasks } from "@/hooks/use-tasks";
-import { isStalledProject } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
 
 /**
@@ -104,11 +101,9 @@ function useProjectDragHandlers(initial: Project[]) {
 function ProjectRow({
   project,
   index,
-  isStalled,
 }: {
   project: Project;
   index: number;
-  isStalled: boolean;
 }) {
   const navigate = useNavigate();
   const { ref, isDragging } = useSortable({
@@ -155,7 +150,6 @@ function ProjectRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 text-sm font-medium">
           <span className="min-w-0 truncate">{project.name}</span>
-          {isStalled && <NoNextActionDot />}
         </div>
         {project.description && (
           <div className="mt-0.5 text-xs text-muted-foreground line-clamp-2">
@@ -173,15 +167,6 @@ function ProjectRow({
 export default function ProjectsPage() {
   const { t } = useI18n();
   const { data: projects = [], isLoading } = useProjects();
-  const { data: tasks = [] } = useTasks({ includeArchived: false });
-  const stalledIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const project of projects) {
-      if (project.status !== "active") continue;
-      if (isStalledProject(project.id, tasks)) set.add(project.id);
-    }
-    return set;
-  }, [projects, tasks]);
   const [createOpen, setCreateOpen] = useState(false);
 
   const sortedProjects = useMemo(() => sortProjectsByOrder(projects), [projects]);
@@ -217,7 +202,6 @@ export default function ProjectsPage() {
                   key={project.id}
                   project={project}
                   index={index}
-                  isStalled={stalledIds.has(project.id)}
                 />
               ))}
             </div>

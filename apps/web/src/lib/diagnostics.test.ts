@@ -3,7 +3,6 @@ import {
   STALE_INBOX_DAYS,
   STUCK_WAITING_DAYS,
   isStaleCapture,
-  isStalledProject,
   isStuckWaiting,
 } from "./diagnostics";
 
@@ -81,47 +80,5 @@ describe("isStuckWaiting", () => {
       updatedAt: new Date(now.getTime() - 30 * DAY),
     });
     expect(isStuckWaiting(task, now)).toBe(false);
-  });
-});
-
-describe("isStalledProject", () => {
-  it("returns true when project has open tasks but none have status='next'", () => {
-    const tasks = [
-      makeTask({ projectId: "p1", status: "waiting" }),
-      makeTask({ projectId: "p1", status: "blocked" }),
-    ];
-    expect(isStalledProject("p1", tasks)).toBe(true);
-  });
-
-  it("returns false when project has at least one 'next' task", () => {
-    const tasks = [
-      makeTask({ projectId: "p1", status: "next" }),
-      makeTask({ projectId: "p1", status: "waiting" }),
-    ];
-    expect(isStalledProject("p1", tasks)).toBe(false);
-  });
-
-  it("returns false for a project with zero open tasks (empty != stalled)", () => {
-    const tasks = [
-      makeTask({ projectId: "p1", status: "done" }),
-      makeTask({ projectId: "p1", status: "archived" }),
-    ];
-    expect(isStalledProject("p1", tasks)).toBe(false);
-  });
-
-  it("ignores tasks belonging to other projects", () => {
-    const tasks = [
-      makeTask({ projectId: "p2", status: "next" }),
-      makeTask({ projectId: "p1", status: "waiting" }),
-    ];
-    expect(isStalledProject("p1", tasks)).toBe(true);
-  });
-
-  it("treats tasks with null projectId as not part of any project", () => {
-    const tasks = [
-      makeTask({ projectId: null, status: "next" }),
-      makeTask({ projectId: "p1", status: "waiting" }),
-    ];
-    expect(isStalledProject("p1", tasks)).toBe(true);
   });
 });

@@ -34,7 +34,6 @@ export const zhCN: TranslationDictionary = {
   "projects.title": "项目",
   "projects.add": "新增项目",
   "projects.empty": "还没有项目。创建一个来承接多步骤的工作。",
-  "projects.attention.noNextAction": "没有 next 任务",
   "project.create.title": "新增项目",
   "project.create.name": "名称",
   "project.create.namePlaceholder": "你想完成的目标",

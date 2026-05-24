@@ -49,10 +49,6 @@ vi.mock("@/hooks/use-tasks", () => ({
   useTasks: () => ({ data: mockState.tasks }),
 }));
 
-vi.mock("@/lib/diagnostics", () => ({
-  isStalledProject: () => false,
-}));
-
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
@@ -166,5 +162,15 @@ describe("Sidebar project sections", () => {
     expect(
       screen.getByRole("link", { name: /kanban\.unsorted/ }),
     ).toBeInTheDocument();
+  });
+
+  it("does not flag projects that have no next task", () => {
+    mockState.tasks = [
+      makeTask({ id: "waiting-task", status: "waiting", sectionId: null }),
+    ];
+
+    renderSidebar();
+
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 });

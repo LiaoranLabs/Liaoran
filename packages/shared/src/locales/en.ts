@@ -34,7 +34,6 @@ export const en: TranslationDictionary = {
   "projects.title": "Projects",
   "projects.add": "New project",
   "projects.empty": "No projects yet. Create one to give multi-step work a workspace.",
-  "projects.attention.noNextAction": "No next action",
   "project.create.title": "New project",
   "project.create.name": "Name",
   "project.create.namePlaceholder": "Outcome you want to land",
