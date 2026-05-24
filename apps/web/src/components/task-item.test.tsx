@@ -281,3 +281,39 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
     expect(screen.queryByTestId("liaoran-diff-pills")).not.toBeInTheDocument();
   });
 });
+
+describe("TaskItem — metadata layout", () => {
+  it("renders priority, energy, labels, and contexts on one metadata row", () => {
+    render(
+      <TaskItem
+        task={makeTask({
+          priority: "high",
+          energyLevel: "low",
+          contexts: JSON.stringify(["phone"]),
+          labels: [
+            {
+              id: "label-1",
+              name: "client",
+              kind: "label",
+              color: null,
+              projectId: null,
+              createdAt: new Date("2026-05-01T00:00:00Z"),
+              updatedAt: new Date("2026-05-01T00:00:00Z"),
+            },
+          ],
+        })}
+      />,
+    );
+
+    const metadataRow = screen.getByTestId("task-metadata-row");
+
+    expect(metadataRow).toHaveTextContent("task.priority.high");
+    expect(metadataRow).toHaveTextContent("task.energy.low");
+    expect(metadataRow).toHaveTextContent("client");
+    expect(metadataRow).toHaveTextContent("phone");
+    expect(
+      screen.queryByTestId("task-priority-energy-row"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("task-label-context-row")).not.toBeInTheDocument();
+  });
+});

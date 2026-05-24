@@ -19,38 +19,15 @@ import { useI18n } from "@/lib/i18n";
 import { buildMarkDonePatch } from "@/lib/recurring-task";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
-import { useTaskOverridesStore } from "@/stores/task-overrides";
+import {
+  TASK_STATUS_CHIP_TONE,
+  TASK_STATUS_LABEL_KEYS,
+} from "@/lib/task-status";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
+import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { useUiStore } from "@/stores/ui";
 import { InlineMarkdown } from "./ui/inline-markdown";
-
-const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
-  inbox: "task.status.inbox",
-  next: "task.status.next",
-  in_progress: "task.status.in_progress",
-  waiting: "task.status.waiting",
-  blocked: "task.status.blocked",
-  someday: "task.status.someday",
-  reference: "task.status.reference",
-  done: "task.status.done",
-  archived: "task.status.archived",
-};
-
-// Pill styling for the status chip. Keep palette aligned with kanban-card's
-// STATUS_DOT (same hue per status) so the same task reads the same in every
-// surface. Tones lean muted — the chip is metadata, not the primary content.
-const STATUS_TONE: Record<TaskStatus, string> = {
-  inbox: "border-status-inbox-border bg-status-inbox text-status-inbox-foreground",
-  next: "border-status-next-border bg-status-next text-status-next-foreground",
-  in_progress: "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground",
-  waiting: "border-status-waiting-border bg-status-waiting text-status-waiting-foreground",
-  blocked: "border-status-blocked-border bg-status-blocked text-status-blocked-foreground",
-  someday: "border-status-someday-border bg-status-someday text-status-someday-foreground",
-  reference: "border-status-reference-border bg-status-reference text-status-reference-foreground",
-  done: "border-status-done-border bg-status-done text-status-done-foreground",
-  archived: "border-status-archived-border bg-status-archived text-status-archived-foreground",
-};
 
 function parseJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value as string[];
@@ -143,8 +120,8 @@ export function TaskItem({
   // "label" so context-kind rows don't double-render.
   const labels = filterLabelsByKind(task.labels, "label");
   const status = task.status as TaskStatus;
-  const currentLabelKey = STATUS_LABEL_KEYS[status];
-  const statusTone = STATUS_TONE[status];
+  const currentLabelKey = TASK_STATUS_LABEL_KEYS[status];
+  const statusTone = TASK_STATUS_CHIP_TONE[status];
   const isDone = status === "done";
   const isArchived = status === "archived";
   const { data: projects = [] } = useProjects();
@@ -166,10 +143,10 @@ export function TaskItem({
   const recurrenceLabelKey = recurrence
     ? (`task.detail.recurrence.${recurrence.rule}` as TranslationKey)
     : null;
-  const hasSubLine =
-    contexts.length > 0 ||
+  const hasMetadataLine =
     priority !== null ||
     energy !== null ||
+    contexts.length > 0 ||
     labels.length > 0;
 
   const awaitingReview = isAwaitingReviewTask(task);
@@ -274,8 +251,11 @@ export function TaskItem({
             <InlineMarkdown content={task.title} />
           </span>
         </div>
-        {hasSubLine && (
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        {hasMetadataLine && (
+          <div
+            className="mt-1 flex flex-wrap items-center gap-1.5 text-xs"
+            data-testid="task-metadata-row"
+          >
             {priority && <PriorityChip value={priority} />}
             {energy && <EnergyChip value={energy} />}
             {labels.map((label) => {

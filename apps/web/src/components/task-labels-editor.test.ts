@@ -29,4 +29,19 @@ describe("TaskLabelsEditor picker", () => {
     expect(source).not.toContain("aria-label={t(copy.remove)}");
     expect(source).not.toContain("task.detail.newLabelPlaceholder");
   });
+
+  it("puts label color choices before the create action", () => {
+    const source = read("src/components/task-labels-editor.tsx");
+    const panel = source.slice(
+      source.indexOf("function CreatePickerPanel"),
+      source.indexOf("function PickerRow"),
+    );
+
+    const colorPickerIndex = panel.indexOf("{withColor && (");
+    const createActionIndex = panel.indexOf("onClick={onCreate}");
+
+    expect(colorPickerIndex).toBeGreaterThan(-1);
+    expect(createActionIndex).toBeGreaterThan(-1);
+    expect(colorPickerIndex).toBeLessThan(createActionIndex);
+  });
 });

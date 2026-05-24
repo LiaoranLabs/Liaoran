@@ -385,19 +385,8 @@ function CreatePickerPanel({
 }) {
   return (
     <div className="border-b border-border p-1">
-      <button
-        type="button"
-        onClick={onCreate}
-        disabled={disabled}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-          <Plus className="h-3.5 w-3.5" />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-      </button>
       {withColor && (
-        <div className="flex items-center gap-1 px-2 pb-2 pt-1">
+        <div className="flex items-center gap-1 px-2 pb-1 pt-2">
           {LABEL_COLOR_OPTIONS.map((option) => (
             <button
               key={option}
@@ -420,6 +409,17 @@ function CreatePickerPanel({
           ))}
         </div>
       )}
+      <button
+        type="button"
+        onClick={onCreate}
+        disabled={disabled}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+          <Plus className="h-3.5 w-3.5" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      </button>
     </div>
   );
 }

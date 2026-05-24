@@ -1,12 +1,17 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
+import type { Task } from "@liaoran/shared";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
+import { useI18n } from "@/lib/i18n";
 import { dueDateChipClasses, formatDueDate } from "@/lib/task-due";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
+import {
+  TASK_STATUS_CHIP_TONE,
+  TASK_STATUS_LABEL_KEYS,
+} from "@/lib/task-status";
 import { useUiStore } from "@/stores/ui";
 import { SORTABLE_PLUGINS } from "./dnd";
 
@@ -21,18 +26,6 @@ function parseJsonArray<T = unknown>(value: unknown): T[] {
   }
 }
 
-const STATUS_DOT: Partial<Record<TaskStatus, string>> = {
-  inbox: "bg-muted-foreground",
-  next: "bg-status-next-solid",
-  in_progress: "bg-status-in-progress-solid",
-  waiting: "bg-status-waiting-solid",
-  blocked: "bg-status-blocked-solid",
-  someday: "bg-status-someday-solid",
-  reference: "bg-status-reference-solid",
-  done: "bg-status-done-solid",
-  archived: "bg-status-archived-solid",
-};
-
 export function KanbanCard({
   task,
   index,
@@ -42,6 +35,7 @@ export function KanbanCard({
   index: number;
   columnId: string;
 }) {
+  const { t } = useI18n();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
@@ -78,6 +72,12 @@ export function KanbanCard({
   const reviewStripeClass = awaitingReview
     ? "border-l-2 border-l-review"
     : "";
+  const statusLabelKey = TASK_STATUS_LABEL_KEYS[task.status];
+  const statusTone = TASK_STATUS_CHIP_TONE[task.status];
+  const hasTimeLine = !!due || !!recurrence;
+  const hasPriorityEnergyLine =
+    !!task.priority || !!task.energyLevel || hasTimeLine;
+  const hasMetadataLine = labels.length > 0 || contexts.length > 0;
 
   return (
     <div
@@ -88,24 +88,54 @@ export function KanbanCard({
       }`}
     >
       <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1 break-words font-medium leading-tight">
+          {task.title}
+        </div>
         <span
-          className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-            STATUS_DOT[task.status as TaskStatus] ?? "bg-muted-foreground"
-          }`}
-          title={task.status}
-        />
-        <div className="min-w-0 flex-1 font-medium leading-tight">{task.title}</div>
+          className={`inline-flex shrink-0 items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium leading-none ${statusTone}`}
+        >
+          {statusLabelKey ? t(statusLabelKey) : task.status}
+        </span>
       </div>
 
-      {(task.priority ||
-        task.energyLevel ||
-        labels.length > 0 ||
-        contexts.length > 0 ||
-        due ||
-        recurrence) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-          {task.priority && <PriorityChip value={task.priority} />}
-          {task.energyLevel && <EnergyChip value={task.energyLevel} />}
+      {hasPriorityEnergyLine && (
+        <div
+          className="mt-1.5 flex items-center gap-1.5 text-xs"
+          data-testid="kanban-card-priority-energy-row"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {task.priority && <PriorityChip value={task.priority} />}
+            {task.energyLevel && <EnergyChip value={task.energyLevel} />}
+          </div>
+          {hasTimeLine && (
+            <div
+              className="ml-auto flex shrink-0 items-center justify-end gap-1.5"
+              data-testid="kanban-card-time-group"
+            >
+              {due && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${dueChipClasses}`}
+                >
+                  <Calendar className="h-3 w-3" />
+                  {formatDueDate(due)}
+                </span>
+              )}
+              {recurrence && (
+                <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
+                  <RotateCw className="h-3 w-3" />
+                  {recurrence.rule}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {hasMetadataLine && (
+        <div
+          className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs"
+          data-testid="kanban-card-metadata-row"
+        >
           {labels.map((label) => (
             <span
               key={label.name}
@@ -124,20 +154,6 @@ export function KanbanCard({
               {c}
             </span>
           ))}
-          {due && (
-            <span
-              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${dueChipClasses}`}
-            >
-              <Calendar className="h-3 w-3" />
-              {formatDueDate(due)}
-            </span>
-          )}
-          {recurrence && (
-            <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
-              <RotateCw className="h-3 w-3" />
-              {recurrence.rule}
-            </span>
-          )}
         </div>
       )}
 
