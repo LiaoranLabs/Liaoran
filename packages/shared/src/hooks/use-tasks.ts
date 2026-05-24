@@ -30,9 +30,7 @@ export function useTasks(filter?: {
       }
       // Collection baseline only. Surface-specific task order is stored in
       // tasks.orderNums and applied by each view's own comparator.
-      return chain
-        .orderBy(({ tasks }) => tasks.orderNum)
-        .orderBy(({ tasks }) => tasks.createdAt);
+      return chain.orderBy(({ tasks }) => tasks.createdAt);
     },
     [
       filter?.status,

@@ -516,7 +516,7 @@ export async function findNextAssignedCardForAgent(
         )`,
       ),
     )
-    .orderBy(asc(schema.tasks.createdAt), asc(schema.tasks.orderNum));
+    .orderBy(asc(schema.tasks.createdAt));
 
   for (const candidate of candidates) {
     if (candidate.taskId && (await isCardUnblocked(db, candidate.taskId))) {

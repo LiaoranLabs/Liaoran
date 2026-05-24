@@ -19,7 +19,6 @@ export function buildOptimisticTask(
     contexts?: string[] | null;
     projectId?: string | null;
     sectionId?: string | null;
-    orderNum?: number | null;
     orderNums?: Record<string, number> | null;
     recurrence?: TaskRecurrence | null;
   },
@@ -52,7 +51,6 @@ export function buildOptimisticTask(
     blockerReason: null,
     blockedBy: null,
     blocks: null,
-    orderNum: overrides.orderNum ?? null,
     orderNums: overrides.orderNums ?? null,
     createdAt: now,
     updatedAt: now,

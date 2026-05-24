@@ -38,14 +38,27 @@ export class UserNotProvisionedError extends Error {
 // would create the "Cannot perform I/O on behalf of a different
 // request" footgun the Workers runtime warns about.
 const migratedDbs = new Set<string>();
+const migratingDbs = new Map<string, Promise<void>>();
 
 async function ensureMigratedOnce(
   d1: D1Manager,
   databaseId: string,
 ): Promise<void> {
   if (migratedDbs.has(databaseId)) return;
-  await ensureUserDbCurrent(d1, databaseId);
-  migratedDbs.add(databaseId);
+  const existing = migratingDbs.get(databaseId);
+  if (existing) {
+    await existing;
+    return;
+  }
+  const migration = ensureUserDbCurrent(d1, databaseId)
+    .then(() => {
+      migratedDbs.add(databaseId);
+    })
+    .finally(() => {
+      migratingDbs.delete(databaseId);
+    });
+  migratingDbs.set(databaseId, migration);
+  await migration;
 }
 
 // Routes a request to the authenticated user's D1 by looking up the

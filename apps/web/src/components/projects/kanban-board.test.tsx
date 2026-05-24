@@ -102,7 +102,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
-    orderNum: null,
     orderNums: null,
     clarifyLastRunId: null,
     clarifyLastTouchedAt: null,
@@ -148,8 +147,8 @@ describe("KanbanBoard section columns", () => {
       <KanbanBoard
         projectId="project-1"
         tasks={[
-          makeTask({ id: "first", orderNum: 10, orderNums: null }),
-          makeTask({ id: "second", orderNum: 20, orderNums: null }),
+          makeTask({ id: "first", orderNums: null }),
+          makeTask({ id: "second", orderNums: null }),
         ]}
       />,
     );
@@ -164,19 +163,17 @@ describe("KanbanBoard section columns", () => {
     );
   });
 
-  it("orders cards by scoped kanban order independently from legacy task-list order", () => {
+  it("orders cards by scoped kanban order", () => {
     render(
       <KanbanBoard
         projectId="project-1"
         tasks={[
           makeTask({
-            id: "task-list-first",
-            orderNum: 1,
+            id: "created-later",
             orderNums: { "project:project-1:kanban:section-1": 131072 },
           }),
           makeTask({
             id: "kanban-first",
-            orderNum: 2,
             orderNums: { "project:project-1:kanban:section-1": 65536 },
           }),
         ]}
@@ -187,7 +184,7 @@ describe("KanbanBoard section columns", () => {
       within(screen.getByLabelText("Planned"))
         .getAllByTestId("kanban-test-task")
         .map((node) => node.textContent),
-    ).toEqual(["kanban-first", "task-list-first"]);
+    ).toEqual(["kanban-first", "created-later"]);
   });
 
   it("keeps the unsorted column mounted while dragging its last task out", () => {
@@ -250,20 +247,17 @@ describe("KanbanBoard section columns", () => {
     const movedTask = makeTask({
       id: "moved-task",
       sectionId: sourceSection.id,
-      orderNum: 1,
       orderNums: null,
     });
     const beforeTask = makeTask({
       id: "before-task",
       sectionId: targetSection.id,
-      orderNum: 2,
       orderNums: null,
       createdAt: new Date("2026-01-01T00:00:00Z"),
     });
     const afterTask = makeTask({
       id: "after-task",
       sectionId: targetSection.id,
-      orderNum: 3,
       orderNums: null,
       createdAt: new Date("2026-01-02T00:00:00Z"),
     });
@@ -340,13 +334,11 @@ describe("KanbanBoard section columns", () => {
     const movedTask = makeTask({
       id: "moved-task",
       sectionId: sourceSection.id,
-      orderNum: null,
       orderNums: null,
     });
     const unrelatedSecond = makeTask({
       id: "unrelated-second",
       sectionId: unrelatedSection.id,
-      orderNum: 1,
       orderNums: {
         "project:project-1:kanban:unrelated-section": 2,
       },
@@ -354,7 +346,6 @@ describe("KanbanBoard section columns", () => {
     const unrelatedFirst = makeTask({
       id: "unrelated-first",
       sectionId: unrelatedSection.id,
-      orderNum: 2,
       orderNums: {
         "project:project-1:kanban:unrelated-section": 1,
       },

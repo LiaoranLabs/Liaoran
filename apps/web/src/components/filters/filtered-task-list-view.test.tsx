@@ -32,7 +32,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
-    orderNum: null,
     orderNums: null,
     clarifyLastRunId: null,
     clarifyLastTouchedAt: null,
@@ -88,15 +87,13 @@ describe("FilteredTaskListView", () => {
           title="T"
           tasks={[
             makeTask({
-              id: "legacy-first",
-              title: "Legacy first",
-              orderNum: 1,
+              id: "created-later",
+              title: "Created later",
               orderNums: { "filter:test": 131072 },
             }),
             makeTask({
               id: "scope-first",
               title: "Scope first",
-              orderNum: 2,
               orderNums: { "filter:test": 65536 },
             }),
           ]}
@@ -108,7 +105,7 @@ describe("FilteredTaskListView", () => {
 
     expect(
       screen.getAllByTestId(/^task-/).map((node) => node.textContent),
-    ).toEqual(["Scope first", "Legacy first"]);
+    ).toEqual(["Scope first", "Created later"]);
   });
 
   it("groupBy='overdueVsToday' renders Overdue and Today sections", () => {

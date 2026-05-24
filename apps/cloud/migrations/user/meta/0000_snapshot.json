@@ -267,13 +267,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "avatar_url": {
           "name": "avatar_url",
           "type": "text",
@@ -895,6 +888,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "order_num": {
+          "name": "order_num",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "rev": {
           "name": "rev",
           "type": "integer",
@@ -1355,9 +1355,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "order_num": {
-          "name": "order_num",
-          "type": "integer",
+        "order_nums": {
+          "name": "order_nums",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

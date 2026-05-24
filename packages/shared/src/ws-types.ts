@@ -14,7 +14,6 @@ export type WsServerMessage =
       taskId: string;
       projectId: string | null;
       sectionId: string | null;
-      orderNum?: number;
       orderNums?: Record<string, number> | null;
     }
   | { type: "task.deleted"; taskId: string }

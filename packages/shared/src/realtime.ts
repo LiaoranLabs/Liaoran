@@ -135,7 +135,6 @@ export function applyRealtimeUpdate(
           ...existing,
           projectId: msg.projectId,
           sectionId: msg.sectionId,
-          ...(msg.orderNum !== undefined ? { orderNum: msg.orderNum } : {}),
           ...(msg.orderNums !== undefined
             ? { orderNums: msg.orderNums }
             : {}),

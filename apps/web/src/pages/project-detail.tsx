@@ -108,7 +108,7 @@ export default function ProjectDetailPage() {
       contexts: filters.user.contexts,
       includeArchived: true,
       includeFacets: true,
-      sort: view === "kanban" ? ("order" as const) : ("due-desc" as const),
+      sort: "due-desc" as const,
       limit: view === "kanban" ? 0 : undefined,
     }),
     [filters.user, projectId, view],

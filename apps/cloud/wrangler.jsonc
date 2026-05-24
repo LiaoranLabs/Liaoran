@@ -57,16 +57,8 @@
 				"LocalD1Vault",
 				"UserRoom",
 				"LiaoranTaskAgent",
-				"ProjectWorkspace"
+				"UserWorkspace"
 			]
-		},
-		{
-			"tag": "v2",
-			"new_sqlite_classes": ["UserWorkspace"]
-		},
-		{
-			"tag": "v3",
-			"deleted_classes": ["ProjectWorkspace"]
 		}
 	],
 	"d1_databases": [

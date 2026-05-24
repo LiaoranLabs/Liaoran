@@ -446,7 +446,7 @@ export async function listTasksForLabel(db: Db, labelName: string) {
         isNull(schema.tasks.archivedAt),
       ),
     )
-    .orderBy(schema.tasks.orderNum, schema.tasks.createdAt);
+    .orderBy(schema.tasks.createdAt);
   const labelsByTaskId = await listLabelsForTasks(
     db,
     rows.map((r: typeof schema.tasks.$inferSelect) => r.id),

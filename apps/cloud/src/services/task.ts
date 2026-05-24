@@ -37,7 +37,6 @@ export interface CreateTaskParams {
   checklist?: unknown;
   projectId?: string | null;
   sectionId?: string | null;
-  orderNum?: number | null;
   orderNums?: Record<string, number> | null;
   parentTaskId?: string | null;
   assigneeId?: string | null;
@@ -230,7 +229,6 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       checklist: toJsonString(params.checklist),
       projectId: params.projectId ?? null,
       sectionId: params.sectionId ?? null,
-      orderNum: params.orderNum ?? null,
       orderNums: toJsonString(params.orderNums),
       parentTaskId: params.parentTaskId ?? null,
       assigneeId: params.assigneeId ?? null,
@@ -296,7 +294,7 @@ export async function listTasks(db: Db, params: ListTasksParams = {}) {
     .select()
     .from(schema.tasks)
     .where(where)
-    .orderBy(schema.tasks.orderNum, schema.tasks.createdAt);
+    .orderBy(schema.tasks.createdAt);
 
   const { listLabelsForTasks } = await import("./label");
   const labelsByTaskId = await listLabelsForTasks(
@@ -437,13 +435,6 @@ function sortQueriedTasks(
         (a, b) =>
           dueTime(b) - dueTime(a) ||
           dateTime(b.createdAt) - dateTime(a.createdAt),
-      );
-    case "order":
-      return copy.sort(
-        (a, b) =>
-          (a.orderNum ?? Number.MAX_SAFE_INTEGER) -
-            (b.orderNum ?? Number.MAX_SAFE_INTEGER) ||
-          dateTime(a.createdAt) - dateTime(b.createdAt),
       );
   }
 }
@@ -760,7 +751,7 @@ export async function queryTasks(
     .select()
     .from(schema.tasks)
     .where(resultWhere)
-    .orderBy(schema.tasks.orderNum, desc(schema.tasks.createdAt));
+    .orderBy(desc(schema.tasks.createdAt));
 
   const { enriched, projectNames } = await enrichTaskRows(db, baseRows);
   const filtered = enriched.filter((row) =>
@@ -821,7 +812,6 @@ export interface UpdateTaskParams {
   blockerReason?: string | null;
   blockedBy?: string[] | null;
   blocks?: string[] | null;
-  orderNum?: number | null;
   orderNums?: Record<string, number> | null;
   archivedAt?: Date | null;
 }
@@ -972,7 +962,6 @@ export async function updateTask(
   if (params.blockedBy !== undefined)
     updates.blockedBy = toJsonString(params.blockedBy);
   if (params.blocks !== undefined) updates.blocks = toJsonString(params.blocks);
-  if (params.orderNum !== undefined) updates.orderNum = params.orderNum;
   if (params.orderNums !== undefined)
     updates.orderNums = await mergeStoredOrderNums(db, id, params.orderNums);
   if (params.status !== undefined) {

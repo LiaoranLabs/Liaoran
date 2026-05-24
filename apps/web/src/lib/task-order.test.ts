@@ -10,12 +10,11 @@ function task(
   id: string,
   createdAt: string,
   dueDate?: string | null,
-): Pick<Task, "id" | "createdAt" | "dueDate" | "orderNum" | "orderNums"> {
+): Pick<Task, "id" | "createdAt" | "dueDate" | "orderNums"> {
   return {
     id,
     createdAt: new Date(createdAt),
     dueDate: dueDate ? new Date(dueDate) : null,
-    orderNum: null,
     orderNums: null,
   };
 }
@@ -52,23 +51,21 @@ describe("sortTasksByDueOrCreatedDesc", () => {
 });
 
 describe("sortTasksByManualOrder", () => {
-  it("uses the requested dynamic order scope independently from legacy orderNum", () => {
+  it("uses the requested dynamic order scope", () => {
     const rows = [
       {
-        ...task("legacy-first", "2026-05-02T09:00:00Z"),
-        orderNum: 1,
+        ...task("created-later", "2026-05-02T09:00:00Z"),
         orderNums: { "filter:blocked": 131072 },
       },
       {
         ...task("scope-first", "2026-05-01T09:00:00Z"),
-        orderNum: 2,
         orderNums: { "filter:blocked": 65536 },
       },
     ];
 
     expect(
       sortTasksByManualOrder(rows, "filter:blocked").map((row) => row.id),
-    ).toEqual(["scope-first", "legacy-first"]);
+    ).toEqual(["scope-first", "created-later"]);
   });
 
   it("patches one scope without dropping other scoped order values", () => {

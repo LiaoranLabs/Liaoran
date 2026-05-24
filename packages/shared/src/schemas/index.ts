@@ -199,7 +199,6 @@ export const TaskSchema = z.object({
   blockerReason: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
-  orderNum: z.number().nullable().optional(),
   orderNums: z.record(z.string(), z.number()).nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
@@ -217,7 +216,6 @@ export const BuiltInTaskFilterKey = z.enum([
 export type BuiltInTaskFilterKey = z.infer<typeof BuiltInTaskFilterKey>;
 
 export const TaskQuerySort = z.enum([
-  "order",
   "created-desc",
   "due-desc",
   "updated-desc",
@@ -462,7 +460,6 @@ export const CreateTaskInput = z.object({
   checklist: z.array(ChecklistItemSchema).optional(),
   projectId: z.string().nullable().optional(),
   sectionId: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
   orderNums: z.record(z.string(), z.number()).nullable().optional(),
   parentTaskId: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
@@ -490,7 +487,6 @@ export const UpdateTaskInput = z.object({
   blockerReason: z.string().nullable().optional(),
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
-  orderNum: z.number().nullable().optional(),
   orderNums: z.record(z.string(), z.number()).nullable().optional(),
 });
 

@@ -160,7 +160,6 @@ export const tasks = sqliteTable("tasks", {
   blockerReason: text("blocker_reason"),
   blockedBy: text("blocked_by"),
   blocks: text("blocks"),
-  orderNum: integer("order_num"),
   orderNums: text("order_nums"),
   clarifyLastRunId: text("clarify_last_run_id"),
   clarifyLastTouchedAt: timestamp("clarify_last_touched_at"),

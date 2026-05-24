@@ -62,7 +62,7 @@ function task(overrides: Partial<Task>): Task {
     blockerReason: null,
     blockedBy: null,
     blocks: null,
-    orderNum: null,
+    orderNums: null,
     createdAt: new Date("2026-05-01T00:00:00.000Z"),
     updatedAt: new Date("2026-05-01T00:00:00.000Z"),
     ...overrides,

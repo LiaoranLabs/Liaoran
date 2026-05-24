@@ -47,7 +47,7 @@ function task(over: Partial<Task> = {}): Task {
     blockerReason: null,
     blockedBy: null,
     blocks: null,
-    orderNum: 0,
+    orderNums: null,
     createdAt: now,
     updatedAt: now,
     labels: [],

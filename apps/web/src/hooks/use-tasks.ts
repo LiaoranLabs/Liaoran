@@ -118,7 +118,6 @@ export interface CreateTaskBody {
   startDate?: Date | string | null;
   projectId?: string | null;
   sectionId?: string | null;
-  orderNum?: number | null;
   orderNums?: Record<string, number> | null;
   /**
    * GTD contexts (`@phone`, `@home`, …). The server normalizes —
@@ -145,7 +144,6 @@ export const useCreateTask = () =>
           contexts: body.contexts,
           projectId: body.projectId,
           sectionId: body.sectionId,
-          orderNum: body.orderNum,
           orderNums: body.orderNums,
           recurrence: body.recurrence,
         }),
