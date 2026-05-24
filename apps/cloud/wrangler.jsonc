@@ -65,7 +65,7 @@
 		{
 			"binding": "liaoran_control",
 			"database_name": "liaoran-control",
-			"database_id": "8111a39a-6d79-4b43-bcc9-f4f67a3ee18f",
+			"database_id": "5c7cb384-bb08-4226-8c8d-11534d9a00b5",
 			"migrations_dir": "./migrations/control"
 		}
 	],
