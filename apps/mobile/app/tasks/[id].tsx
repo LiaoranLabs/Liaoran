@@ -202,7 +202,11 @@ export default function TaskDetail() {
             // calendar UI edits `reviewAt` while the status sits in
             // someday (mirrors web's separate "Someday…" popover that
             // binds InlineCalendar to reviewAt).
-            dueLabel={task.status === "someday" ? "Someday" : "Due"}
+            duePlaceholder={
+              task.status === "someday"
+                ? t("task.status.someday")
+                : t("mobile.meta.addDue")
+            }
             dueDate={
               task.status === "someday"
                 ? task.reviewAt ?? null
@@ -329,15 +333,16 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       disabled={ask.isPending}
       accessibilityRole="button"
       accessibilityLabel={autoLiaoranCopy.detailA11y}
-      className="min-h-10 flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3.5 py-2 active:opacity-80"
+      hitSlop={6}
+      className="min-h-9 flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 active:opacity-80"
       style={{ opacity: ask.isPending ? 0.6 : 1 }}
     >
       {busy ? (
         <ActivityIndicator size="small" />
       ) : (
-        <UiIcon as={Sparkles} className="text-primary" size={16} />
+        <UiIcon as={Sparkles} className="text-primary" size={15} />
       )}
-      <Text className="text-primary text-base font-medium ml-1.5">{label}</Text>
+      <Text className="text-primary text-sm font-medium ml-1.5">{label}</Text>
     </Pressable>
   );
 }

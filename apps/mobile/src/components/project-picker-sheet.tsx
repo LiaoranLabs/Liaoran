@@ -4,6 +4,7 @@ import { Check, Folder, Inbox, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useI18n } from "../lib/i18n";
 
 interface ProjectPickerSheetProps {
   open: boolean;
@@ -18,6 +19,7 @@ export function ProjectPickerSheet({
   onSelect,
   onClose,
 }: ProjectPickerSheetProps) {
+  const { t } = useI18n();
   // Picker excludes archived projects — assigning a task to one is
   // unusual enough that the default exclude is fine.
   const { data: projects } = useProjects();
@@ -28,7 +30,9 @@ export function ProjectPickerSheet({
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold">Project</Text>
+        <Text className="text-foreground text-base font-semibold">
+          {t("mobile.sheet.project")}
+        </Text>
         <View className="w-6" />
       </View>
 
@@ -55,7 +59,7 @@ export function ProjectPickerSheet({
                 <UiIcon as={Folder} className="text-muted-foreground" size={18}  />
               )}
               <Text className="text-foreground text-base ml-3 flex-1">
-                {item?.name ?? "Inbox (no project)"}
+                {item?.name ?? t("mobile.project.inboxNoProject")}
               </Text>
               {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>

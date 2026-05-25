@@ -4,7 +4,10 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@liaoran/shared";
+import type { TranslationKey } from "../locales";
 import { summarizeMobileStatusSelection } from "./mobile-status-groups";
+
+type Translate = (key: TranslationKey) => string;
 
 // Tri-state project filter:
 //   undefined → all projects (no filter)
@@ -37,28 +40,60 @@ export const DEFAULT_TASK_FILTERS: TaskFilters = {
 export interface StatusPreset {
   id: string;
   label: string;
+  labelKey: TranslationKey;
   statuses: TaskStatus[];
 }
 
 export const STATUS_PRESETS: StatusPreset[] = [
-  { id: "current", label: "Open, Blocked, Reference", statuses: DEFAULT_OPEN_STATUSES },
-  { id: "open", label: "Open", statuses: ["inbox", "next", "in_progress", "someday"] },
-  { id: "blocked", label: "Blocked", statuses: ["waiting", "blocked"] },
-  { id: "reference", label: "Reference", statuses: ["reference"] },
-  { id: "done", label: "Done", statuses: ["done"] },
-  { id: "archived", label: "Archived", statuses: ["archived"] },
+  {
+    id: "current",
+    label: "Open, Blocked, Reference",
+    labelKey: "mobile.status.openBlockedReference",
+    statuses: DEFAULT_OPEN_STATUSES,
+  },
+  {
+    id: "open",
+    label: "Open",
+    labelKey: "mobile.status.open",
+    statuses: ["inbox", "next", "in_progress", "someday"],
+  },
+  {
+    id: "blocked",
+    label: "Blocked",
+    labelKey: "task.status.blocked",
+    statuses: ["waiting", "blocked"],
+  },
+  {
+    id: "reference",
+    label: "Reference",
+    labelKey: "task.status.reference",
+    statuses: ["reference"],
+  },
+  {
+    id: "done",
+    label: "Done",
+    labelKey: "task.status.done",
+    statuses: ["done"],
+  },
+  {
+    id: "archived",
+    label: "Archived",
+    labelKey: "task.status.archived",
+    statuses: ["archived"],
+  },
 ];
 
 export interface PriorityOption {
   value: TaskPriority;
   label: string;
+  labelKey: TranslationKey;
 }
 
 export const PRIORITY_OPTIONS: PriorityOption[] = [
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "urgent", label: "Urgent" },
+  { value: "low", label: "Low", labelKey: "task.priority.low" },
+  { value: "medium", label: "Medium", labelKey: "task.priority.medium" },
+  { value: "high", label: "High", labelKey: "task.priority.high" },
+  { value: "urgent", label: "Urgent", labelKey: "task.priority.urgent" },
 ];
 
 export function sameStatuses(a: TaskStatus[], b: TaskStatus[]): boolean {
@@ -126,34 +161,51 @@ export function isDefaultFilters(f: TaskFilters): boolean {
 export function summarizeFilters(
   f: TaskFilters,
   projects: { id: string; name: string }[] | undefined,
+  t?: Translate,
 ): string {
   const parts: string[] = [];
+  const label = (key: TranslationKey, fallback: string) =>
+    t ? t(key) : fallback;
   if (f.statuses.length === 0) {
-    parts.push("Status: All");
+    parts.push(
+      `${label("mobile.filters.status", "Status")}: ${label("mobile.filters.statusAll", "All")}`,
+    );
   } else {
     const preset = findStatusPreset(f.statuses);
+    const statusSummary = preset
+      ? label(preset.labelKey, preset.label)
+      : summarizeMobileStatusSelection(f.statuses, t);
     parts.push(
-      `Status: ${preset?.label ?? summarizeMobileStatusSelection(f.statuses)}`,
+      `${label("mobile.filters.status", "Status")}: ${statusSummary}`,
     );
   }
   if (f.project === undefined) {
-    parts.push("Project: All");
+    parts.push(
+      `${label("mobile.filters.project", "Project")}: ${label("mobile.filters.projectAll", "All")}`,
+    );
   } else if (f.project === null) {
-    parts.push("Project: None");
+    parts.push(
+      `${label("mobile.filters.project", "Project")}: ${label("mobile.filters.projectNone", "None")}`,
+    );
   } else {
-    const name = projects?.find((p) => p.id === f.project)?.name ?? "Project";
-    parts.push(`Project: ${name}`);
+    const name =
+      projects?.find((p) => p.id === f.project)?.name ??
+      label("mobile.filters.projectFallback", "Project");
+    parts.push(`${label("mobile.filters.project", "Project")}: ${name}`);
   }
   if (f.priorities.length > 0) {
     const labels = f.priorities
       .map(
-        (p) => PRIORITY_OPTIONS.find((o) => o.value === p)?.label ?? p,
+        (p) => {
+          const option = PRIORITY_OPTIONS.find((o) => o.value === p);
+          return option ? label(option.labelKey, option.label) : p;
+        },
       )
       .join(", ");
-    parts.push(`Priority: ${labels}`);
+    parts.push(`${label("mobile.filters.prioritySummary", "Priority")}: ${labels}`);
   }
   if (f.search.length > 0) {
-    parts.push(`Search: "${f.search}"`);
+    parts.push(`${label("mobile.filters.searchSummary", "Search")}: "${f.search}"`);
   }
   return parts.join(" · ");
 }

@@ -6,7 +6,6 @@ import { resolveChipHex } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
-import { RECURRENCE_LABELS } from "@liaoran/shared/task-input/parse-task-input";
 import {
   AtSign,
   Battery,
@@ -30,6 +29,8 @@ import {
 import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useAgents } from "../lib/use-agents";
+import { useI18n } from "../lib/i18n";
+import type { TranslationKey } from "../locales";
 import { AssigneePickerSheet } from "./assignee-picker-sheet";
 import { BottomSheet } from "./bottom-sheet";
 import { DateSheet, type RecurrenceRule } from "./date-sheet";
@@ -49,25 +50,63 @@ type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 interface EnergyOption {
   value: EnergyLevel;
-  label: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
   classes: TokenClassNames;
 }
 
 const ENERGY_OPTIONS: EnergyOption[] = [
-  { value: "low", label: "Low", icon: Battery, classes: ENERGY_CLASSES.low },
-  { value: "medium", label: "Medium", icon: BatteryMedium, classes: ENERGY_CLASSES.medium },
-  { value: "high", label: "High", icon: Zap, classes: ENERGY_CLASSES.high },
+  {
+    value: "low",
+    labelKey: "task.energy.low",
+    icon: Battery,
+    classes: ENERGY_CLASSES.low,
+  },
+  {
+    value: "medium",
+    labelKey: "task.energy.medium",
+    icon: BatteryMedium,
+    classes: ENERGY_CLASSES.medium,
+  },
+  {
+    value: "high",
+    labelKey: "task.energy.high",
+    icon: Zap,
+    classes: ENERGY_CLASSES.high,
+  },
 ];
 
 const PRIORITY_ICON: Record<
   TaskPriority,
-  { icon: LucideIcon; classes: TokenClassNames; label: string }
+  { icon: LucideIcon; classes: TokenClassNames; labelKey: TranslationKey }
 > = {
-  urgent: { icon: ChevronsUp, classes: PRIORITY_CLASSES.urgent, label: "Urgent" },
-  high: { icon: ChevronUp, classes: PRIORITY_CLASSES.high, label: "High" },
-  medium: { icon: Minus, classes: PRIORITY_CLASSES.medium, label: "Medium" },
-  low: { icon: ChevronDown, classes: PRIORITY_CLASSES.low, label: "Low" },
+  urgent: {
+    icon: ChevronsUp,
+    classes: PRIORITY_CLASSES.urgent,
+    labelKey: "task.priority.urgent",
+  },
+  high: {
+    icon: ChevronUp,
+    classes: PRIORITY_CLASSES.high,
+    labelKey: "task.priority.high",
+  },
+  medium: {
+    icon: Minus,
+    classes: PRIORITY_CLASSES.medium,
+    labelKey: "task.priority.medium",
+  },
+  low: {
+    icon: ChevronDown,
+    classes: PRIORITY_CLASSES.low,
+    labelKey: "task.priority.low",
+  },
+};
+
+const RECURRENCE_LABEL_KEYS: Record<RecurrenceRule, TranslationKey> = {
+  daily: "task.detail.recurrence.daily",
+  weekly: "task.detail.recurrence.weekly",
+  monthly: "task.detail.recurrence.monthly",
+  yearly: "task.detail.recurrence.yearly",
 };
 
 export interface TaskMetaRowsProps {
@@ -85,10 +124,7 @@ export interface TaskMetaRowsProps {
 
   dueDate: Date | null;
   onDueDateChange: (next: Date | null) => void;
-  /** Row label for the date field. Defaults to "Due". Detail screens
-   *  swap this to "Someday" when the task is in someday status so the
-   *  row reads as the review-at picker instead of a due-date one. */
-  dueLabel?: string;
+  duePlaceholder?: string;
 
   recurrence: RecurrenceRule | null;
   onRecurrenceChange: (next: RecurrenceRule | null) => void;
@@ -114,7 +150,7 @@ interface MetaChipProps {
   icon: LucideIcon;
   iconColor?: string;
   label: string;
-  /** Faded styling for placeholder chips ("Add date", "Inbox"). */
+  /** Faded styling for placeholder chips such as empty date/project. */
   placeholder?: boolean;
   /** Tinted background, e.g. due-date highlight or label color. */
   bg?: string;
@@ -140,8 +176,9 @@ function MetaChip({
   return (
     <Pressable
       onPress={onPress}
+      hitSlop={6}
       className={cn(
-        "min-h-11 flex-row items-center gap-2 rounded-full border px-4 py-2.5 active:opacity-70",
+        "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70",
         tokenClasses
           ? `${tokenClasses.bg} ${tokenClasses.border}`
           : placeholder
@@ -161,21 +198,21 @@ function MetaChip({
         as={icon}
         className={tokenClasses?.text ?? textClassName}
         color={tokenClasses || !iconColor ? undefined : iconColor}
-        size={17}
+        size={15}
       />
       <Text
-        className={cn("text-base", tokenClasses?.text ?? textClassName)}
+        className={cn("text-sm", tokenClasses?.text ?? textClassName)}
         style={tokenClasses || !tone ? undefined : { color: tone }}
       >
         {label}
       </Text>
       {onClear && (
-        <Pressable onPress={onClear} hitSlop={8}>
+        <Pressable onPress={onClear} hitSlop={6}>
           <UiIcon
             as={X}
             className={tokenClasses?.text ?? textClassName}
             color={tokenClasses || !tone ? undefined : tone}
-            size={16}
+            size={14}
           />
         </Pressable>
       )}
@@ -194,7 +231,7 @@ export function TaskMetaRows({
   onEnergyChange,
   dueDate,
   onDueDateChange,
-  dueLabel = "Due",
+  duePlaceholder,
   recurrence,
   onRecurrenceChange,
   contexts,
@@ -206,6 +243,7 @@ export function TaskMetaRows({
   extraChips,
   splitLabelContextRow,
 }: TaskMetaRowsProps) {
+  const { t } = useI18n();
   const [dateOpen, setDateOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -242,7 +280,7 @@ export function TaskMetaRows({
 
   const projectName =
     projectId == null
-      ? "Inbox"
+      ? t("mobile.meta.inbox")
       : projects?.find((p) => p.id === projectId)?.name ?? "—";
   const sectionTitle =
     sectionId == null
@@ -253,7 +291,9 @@ export function TaskMetaRows({
     : null;
 
   const dueChipLabel =
-    dueDate != null ? formatChipDate(dueDate) : `Add ${dueLabel.toLowerCase()}`;
+    dueDate != null
+      ? formatChipDate(dueDate)
+      : (duePlaceholder ?? t("mobile.meta.addDue"));
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
   const recurrenceChip = recurrence ? (
     <MetaChip
@@ -263,7 +303,7 @@ export function TaskMetaRows({
         bg: "bg-recurrence",
         border: "border-recurrence-border",
       }}
-      label={RECURRENCE_LABELS[recurrence]}
+      label={t(RECURRENCE_LABEL_KEYS[recurrence])}
       onPress={() => setDateOpen(true)}
       onClear={() => onRecurrenceChange(null)}
     />
@@ -273,7 +313,7 @@ export function TaskMetaRows({
       <MetaChip
         icon={priorityChip?.icon ?? Minus}
         tokenClasses={priorityChip?.classes}
-        label={priorityChip?.label ?? "Priority"}
+        label={priorityChip ? t(priorityChip.labelKey) : t("task.detail.priority")}
         placeholder={priority == null}
         onPress={() => setPriorityOpen(true)}
         onClear={priority ? () => onPriorityChange(null) : undefined}
@@ -281,7 +321,7 @@ export function TaskMetaRows({
       <MetaChip
         icon={energyOpt?.icon ?? Zap}
         tokenClasses={energyOpt?.classes}
-        label={energyOpt?.label ?? "Energy"}
+        label={energyOpt ? t(energyOpt.labelKey) : t("task.detail.energy")}
         placeholder={energyLevel == null}
         onPress={() => setEnergyOpen(true)}
         onClear={energyLevel ? () => onEnergyChange(null) : undefined}
@@ -306,7 +346,11 @@ export function TaskMetaRows({
       })}
       <MetaChip
         icon={Plus}
-        label={labelNames.length > 0 ? "Label" : "Add label"}
+        label={
+          labelNames.length > 0
+            ? t("mobile.meta.label")
+            : t("mobile.meta.addLabel")
+        }
         placeholder
         onPress={() => setLabelOpen(true)}
       />
@@ -320,7 +364,11 @@ export function TaskMetaRows({
       ))}
       <MetaChip
         icon={Plus}
-        label={contexts.length > 0 ? "Context" : "Add context"}
+        label={
+          contexts.length > 0
+            ? t("mobile.meta.context")
+            : t("mobile.meta.addContext")
+        }
         placeholder
         onPress={() => setContextOpen(true)}
       />
@@ -331,7 +379,7 @@ export function TaskMetaRows({
     <View>
       <View
         className={cn(
-          "px-4 pt-3 flex-row flex-wrap gap-2.5",
+          "px-4 pt-2.5 flex-row flex-wrap gap-2",
           splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
         )}
       >
@@ -356,13 +404,13 @@ export function TaskMetaRows({
       </View>
 
       {splitLabelContextRow && (
-        <View className="px-4 pb-2 flex-row flex-wrap gap-2.5">
+        <View className="px-4 pb-2 flex-row flex-wrap gap-2">
           {priorityEnergyChips}
         </View>
       )}
 
       {splitLabelContextRow && (
-        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2.5">
+        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
           {labelContextChips}
         </View>
       )}
@@ -373,7 +421,9 @@ export function TaskMetaRows({
             onPress={() => setMoreOpen((o) => !o)}
             className="flex-row items-center justify-between px-4 py-3.5 border-b border-border active:bg-muted/20"
           >
-            <Text className="text-muted-foreground text-base">More</Text>
+            <Text className="text-muted-foreground text-base">
+              {t("mobile.meta.more")}
+            </Text>
             <UiIcon as={ChevronDown} className="text-muted-foreground" size={16}
               style={{
                 transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
@@ -386,8 +436,8 @@ export function TaskMetaRows({
               {projectId != null && (
                 <MetaRow
                   icon={Layers}
-                  label="Section"
-                  value={sectionTitle ?? "No section"}
+                  label={t("mobile.sheet.section")}
+                  value={sectionTitle ?? t("mobile.meta.noSection")}
                   dim={sectionTitle == null}
                   onPress={() => setSectionOpen(true)}
                 />
@@ -395,7 +445,7 @@ export function TaskMetaRows({
               {showAssignee && (
                 <MetaRow
                   icon={Bot}
-                  label="Assignee"
+                  label={t("mobile.sheet.assignee")}
                   value={assigneeName ?? "—"}
                   dim={assigneeName == null}
                   onPress={() => setAssigneeOpen(true)}
@@ -540,6 +590,7 @@ function EnergyPickerSheet({
   onSelect,
   onClose,
 }: EnergyPickerSheetProps) {
+  const { t } = useI18n();
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
@@ -547,7 +598,9 @@ function EnergyPickerSheet({
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold">Energy</Text>
+        <Text className="text-foreground text-base font-semibold">
+          {t("task.detail.energy")}
+        </Text>
         <View className="w-6" />
       </View>
 
@@ -571,7 +624,7 @@ function EnergyPickerSheet({
                 size={18}
               />
               <Text className="text-foreground text-base ml-3 flex-1">
-                {item?.label ?? "No preference"}
+                {item ? t(item.labelKey) : t("mobile.energy.noPreference")}
               </Text>
               {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>

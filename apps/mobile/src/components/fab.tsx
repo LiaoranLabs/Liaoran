@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react-native";
 import { Pressable, View } from "react-native";
+import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
 
 interface FabProps {
@@ -13,6 +14,7 @@ interface FabProps {
  * whatever sheet/modal it manages.
  */
 export function Fab({ onPress }: FabProps) {
+  const { t } = useI18n();
 
   return (
     <View
@@ -22,7 +24,7 @@ export function Fab({ onPress }: FabProps) {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Capture"
+        accessibilityLabel={t("mobile.fab.capture")}
         onPress={onPress}
         className="bg-primary rounded-full w-14 h-14 items-center justify-center shadow-lg active:opacity-80"
       >

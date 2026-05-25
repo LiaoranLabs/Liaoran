@@ -12,6 +12,8 @@ import {
   View,
 } from "react-native";
 import { labelsCollection } from "../collections/labels";
+import { formatCopy } from "../lib/i18n-format";
+import { useI18n } from "../lib/i18n";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -72,12 +74,14 @@ export function LabelPickerSheet({
   onClose,
   kind = "label",
 }: LabelPickerSheetProps) {
+  const { t } = useI18n();
   // useLabels(undefined, kind) → all labels of this kind across every
   // project (no projectId restriction). Matches the inline query's
   // "give me everything, then filter by kind" pattern.
   const { data: labelsData } = useLabels(undefined, kind);
   const labels = useMemo(() => labelsData ?? [], [labelsData]);
-  const title = kind === "context" ? "Contexts" : "Labels";
+  const title =
+    kind === "context" ? t("mobile.label.contexts") : t("mobile.label.labels");
 
   // Local draft state so the user can toggle multiple labels before
   // committing on Done. Reset draft whenever the sheet opens.
@@ -161,14 +165,17 @@ export function LabelPickerSheet({
   }
 
   function handleDelete(name: string) {
-    const noun = kind === "context" ? "context" : "label";
     Alert.alert(
-      `Delete ${noun} permanently?`,
-      `“${name}” will be removed from every task that uses it.`,
+      kind === "context"
+        ? t("mobile.label.deleteContextTitle")
+        : t("mobile.label.deleteLabelTitle"),
+      formatCopy(t("mobile.label.deleteMessage"), {
+        name: displayName(name, kind),
+      }),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("common.cancel"), style: "cancel" },
         {
-          text: "Delete",
+          text: t("common.delete"),
           style: "destructive",
           onPress: () => {
             labelsCollection.delete(name);
@@ -201,7 +208,9 @@ export function LabelPickerSheet({
           }}
           hitSlop={8}
         >
-          <Text className="text-primary text-base font-medium">Done</Text>
+          <Text className="text-primary text-base font-medium">
+            {t("mobile.common.done")}
+          </Text>
         </Pressable>
       </View>
 
@@ -214,8 +223,8 @@ export function LabelPickerSheet({
             onSubmitEditing={handleQuerySubmit}
             placeholder={
               kind === "context"
-                ? "Change or add contexts…"
-                : "Change or add labels…"
+                ? t("task.detail.contextPickerPlaceholder")
+                : t("task.detail.labelPickerPlaceholder")
             }
             autoCapitalize="none"
             autoCorrect={false}
@@ -245,7 +254,9 @@ export function LabelPickerSheet({
         ListEmptyComponent={
           <View className="px-4 py-8">
             <Text className="text-muted-foreground text-center text-sm">
-              {kind === "context" ? "No contexts found" : "No labels found"}
+              {kind === "context"
+                ? t("task.detail.noContextMatches")
+                : t("task.detail.noLabelMatches")}
             </Text>
           </View>
         }
@@ -264,7 +275,14 @@ export function LabelPickerSheet({
                     <UiIcon as={Plus} className="text-primary" size={14} />
                   </View>
                   <Text className="text-foreground text-base ml-3 flex-1">
-                    Create "{item.name}"
+                    {formatCopy(
+                      t(
+                        kind === "context"
+                          ? "task.detail.createContextFromQuery"
+                          : "task.detail.createLabelFromQuery",
+                      ),
+                      { name: item.name },
+                    )}
                   </Text>
                 </Pressable>
                 {kind === "label" && (
@@ -277,7 +295,10 @@ export function LabelPickerSheet({
                           key={color}
                           onPress={() => setCreateColor(color)}
                           accessibilityRole="button"
-                          accessibilityLabel={`Set label color to ${color}`}
+                          accessibilityLabel={formatCopy(
+                            t("mobile.label.setColor"),
+                            { color },
+                          )}
                           accessibilityState={{ selected }}
                           className={`w-8 h-8 rounded-full items-center justify-center border ${
                             selected

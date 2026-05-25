@@ -27,6 +27,8 @@ import {
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
+import { formatCopy } from "../../src/lib/i18n-format";
+import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
@@ -62,6 +64,7 @@ function todayTaskInstance(task: Task): Task | null {
 }
 
 export default function Today() {
+  const { t } = useI18n();
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
@@ -154,14 +157,16 @@ export default function Today() {
       if (overdue.length > 0) {
         sections.push({
           iso: OVERDUE_ISO,
-          title: `Overdue · ${overdue.length}`,
+          title: formatCopy(t("mobile.filters.overdueCount"), {
+            count: overdue.length,
+          }),
           data: overdue,
         });
       }
       if (dueToday.length > 0) {
         sections.push({
           iso: TODAY_ISO,
-          title: "Today",
+          title: t("common.today"),
           data: dueToday,
         });
       }
@@ -183,11 +188,15 @@ export default function Today() {
             <View className="px-4 pt-4">
               <EmptyState
                 icon={CalendarCheck}
-                title={filtered ? "No matches today" : "Nothing on Today"}
+                title={
+                  filtered
+                    ? t("mobile.filters.noMatchesToday")
+                    : t("mobile.filters.nothingToday")
+                }
                 description={
                   filtered
-                    ? "Tap Filter to widen the criteria or Clear to reset."
-                    : "Tasks due today or earlier, plus Someday reviews due now, show up here."
+                    ? t("mobile.filters.noMatchesTodayDescription")
+                    : t("mobile.filters.nothingTodayDescription")
                 }
               />
             </View>
@@ -242,6 +251,7 @@ export default function Today() {
       filters.priorities,
       filters.search,
       filtered,
+      t,
       pullListProps,
       refreshing,
       onPullRefresh,
@@ -252,7 +262,7 @@ export default function Today() {
   return (
     <View className="flex-1 bg-background">
       <FilterableListHeader
-        title="Today"
+        title={t("common.today")}
         filters={filters}
         onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
         projects={projects}
@@ -266,7 +276,9 @@ export default function Today() {
         renderPage={renderPage}
       />
 
-      {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
+      {pendingId && (
+        <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />
+      )}
     </View>
   );
 }

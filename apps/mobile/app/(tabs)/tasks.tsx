@@ -29,17 +29,19 @@ import {
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
+import { useI18n } from "../../src/lib/i18n";
 import { useFilters } from "../../src/stores/filter-store";
 
 const FILTER_KEY = "tasks";
 
 interface ProjectSection {
-  /** null = the "No project" bucket. */
+  /** null = the unprojected bucket. */
   project: Project | null;
   data: Task[];
 }
 
 export default function Tasks() {
+  const { t } = useI18n();
   const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
@@ -132,11 +134,15 @@ export default function Tasks() {
         <View className="px-4 pt-6">
           <EmptyState
             icon={ListTodo}
-            title={filtered ? "No matches" : "No tasks"}
+            title={
+              filtered
+                ? t("mobile.filters.noMatches")
+                : t("mobile.filters.noTasks")
+            }
             description={
               filtered
-                ? "Tap Filter to widen the criteria or Clear to reset."
-                : "Capture something with the + button. New items land here for triage."
+                ? t("mobile.filters.noMatchesDescription")
+                : t("mobile.filters.noTasksDescription")
             }
           />
         </View>
@@ -185,7 +191,7 @@ export default function Tasks() {
                 <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
                   <Icon size={14} />
                   <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
-                    {project?.name ?? "No project"}
+                    {project?.name ?? t("mobile.project.noProject")}
                   </Text>
                   <Text className="text-muted-foreground text-xs">
                     {section.data.length}
@@ -229,6 +235,7 @@ export default function Tasks() {
       projects,
       filterForPage,
       filtered,
+      t,
       pullListProps,
       refreshing,
       onPullRefresh,
@@ -239,7 +246,7 @@ export default function Tasks() {
   return (
     <View className="flex-1 bg-background">
       <FilterableListHeader
-        title="Tasks"
+        title={t("filters.section.tasks")}
         filters={filters}
         onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
         projects={projects}
@@ -253,7 +260,9 @@ export default function Tasks() {
         renderPage={renderPage}
       />
 
-      {pendingId && <UndoToast message="Task deleted" onUndo={undo} />}
+      {pendingId && (
+        <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />
+      )}
     </View>
   );
 }

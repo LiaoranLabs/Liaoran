@@ -29,12 +29,14 @@ test("mobile task surfaces use readable text and touch scale", () => {
   assert.doesNotMatch(taskRow, /Overdue ·/);
   assert.doesNotMatch(taskRow, /function dueDateChipClassName/);
 
-  assert.match(metaRows, /min-h-11 flex-row items-center gap-2 rounded-full border px-4 py-2\.5/);
-  assert.match(metaRows, /className=\{cn\("text-base"/);
-  assert.match(metaRows, /flex-row flex-wrap gap-2\.5/);
+  assert.match(metaRows, /min-h-9 flex-row items-center gap-1\.5 rounded-full border px-3 py-1\.5/);
+  assert.match(metaRows, /hitSlop=\{6\}/);
+  assert.match(metaRows, /className=\{cn\("text-sm"/);
+  assert.match(metaRows, /flex-row flex-wrap gap-2/);
 
-  assert.match(attachments, /min-h-11 flex-row items-center gap-2 rounded-full/);
-  assert.match(attachments, /text-foreground text-base/);
+  assert.match(attachments, /min-h-9 flex-row items-center gap-1\.5 rounded-full/);
+  assert.match(attachments, /hitSlop=\{6\}/);
+  assert.match(attachments, /text-foreground text-sm/);
 
   assert.match(filterHeader, /text-muted-foreground text-sm font-medium uppercase/);
   assert.match(filterHeader, /min-h-10 flex-row items-center gap-2/);
@@ -45,7 +47,7 @@ test("mobile task surfaces use readable text and touch scale", () => {
   assert.match(today, /SectionList/);
   assert.match(today, /OVERDUE_ISO/);
   assert.match(today, /section\.iso === OVERDUE_ISO/);
-  assert.match(today, /Overdue ·/);
+  assert.match(today, /mobile\.filters\.overdueCount/);
   assert.match(calendar, /AlertTriangle/);
   assert.match(calendar, /section\.iso === OVERDUE_ISO/);
   assert.match(calendar, /min-h-12/);

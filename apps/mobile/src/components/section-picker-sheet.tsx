@@ -4,6 +4,7 @@ import { Check, Layers, X } from "lucide-react-native";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useI18n } from "../lib/i18n";
 
 interface SectionPickerSheetProps {
   open: boolean;
@@ -20,6 +21,7 @@ export function SectionPickerSheet({
   onSelect,
   onClose,
 }: SectionPickerSheetProps) {
+  const { t } = useI18n();
   // useSections handles both filters (projectId match + archivedAt
   // is null) server-side via TanStack DB — drops the JS post-filter.
   const { data: sectionsData } = useSections(projectId);
@@ -31,7 +33,9 @@ export function SectionPickerSheet({
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold">Section</Text>
+        <Text className="text-foreground text-base font-semibold">
+          {t("mobile.sheet.section")}
+        </Text>
         <View className="w-6" />
       </View>
 
@@ -54,7 +58,7 @@ export function SectionPickerSheet({
             >
               <UiIcon as={Layers} className="text-muted-foreground" size={18}  />
               <Text className="text-foreground text-base ml-3 flex-1">
-                {item?.title ?? "No section"}
+                {item?.title ?? t("mobile.meta.noSection")}
               </Text>
               {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
@@ -64,8 +68,8 @@ export function SectionPickerSheet({
           <View className="px-4 py-6">
             <Text className="text-muted-foreground text-sm text-center">
               {projectId
-                ? "This project has no sections."
-                : "Pick a project first to choose a section."}
+                ? t("mobile.sheet.noSections")
+                : t("mobile.sheet.pickProjectFirst")}
             </Text>
           </View>
         }

@@ -13,6 +13,7 @@ import PagerView, {
 import type { Project } from "@liaoran/shared";
 import { sortProjectsByOrder } from "@liaoran/shared";
 import type { ProjectFilterValue } from "../lib/task-filters";
+import { useI18n } from "../lib/i18n";
 import { consumeLastSetter } from "../stores/project-store";
 
 interface ProjectPagerProps {
@@ -29,10 +30,11 @@ interface ProjectPagerProps {
 function projectLabel(
   value: ProjectFilterValue,
   projects: Project[],
+  t: ReturnType<typeof useI18n>["t"],
 ): string {
-  if (value === undefined) return "All Tasks";
-  if (value === null) return "No Project";
-  return projects.find((p) => p.id === value)?.name ?? "Project";
+  if (value === undefined) return t("mobile.project.allTasks");
+  if (value === null) return t("mobile.project.noProjectTitle");
+  return projects.find((p) => p.id === value)?.name ?? t("mobile.project.fallback");
 }
 
 /**
@@ -55,6 +57,7 @@ export function ProjectPager({
   onSelectProject,
   renderPage,
 }: ProjectPagerProps) {
+  const { t } = useI18n();
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects ?? []),
     [projects],
@@ -188,7 +191,7 @@ export function ProjectPager({
               numberOfLines={1}
               ellipsizeMode="tail"
             >
-              {projectLabel(value, sortedProjects)}
+              {projectLabel(value, sortedProjects, t)}
             </Text>
           </View>
           <View style={{ flex: 1 }}>{renderPage(value)}</View>

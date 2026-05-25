@@ -45,12 +45,14 @@ import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
 import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
+import { useI18n } from "../src/lib/i18n";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import {
   useUploadTaskAttachments,
   type UploadAsset,
 } from "../src/lib/use-task-attachments";
+import type { TranslationKey } from "../src/locales";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -65,40 +67,46 @@ interface ChipDisplay {
   label: string;
 }
 
-function priorityChip(display: string): ChipDisplay {
+function priorityChip(
+  display: string,
+  t: (key: TranslationKey) => string,
+): ChipDisplay {
   switch (display) {
     case "Urgent":
       return {
         icon: ChevronsUp,
         textClassName: PRIORITY_CLASSES.urgent.text,
         bgClassName: PRIORITY_CLASSES.urgent.bg,
-        label: "Urgent",
+        label: t("task.priority.urgent"),
       };
     case "High":
       return {
         icon: ChevronUp,
         textClassName: PRIORITY_CLASSES.high.text,
         bgClassName: PRIORITY_CLASSES.high.bg,
-        label: "High",
+        label: t("task.priority.high"),
       };
     case "Medium":
       return {
         icon: Minus,
         textClassName: PRIORITY_CLASSES.medium.text,
         bgClassName: PRIORITY_CLASSES.medium.bg,
-        label: "Medium",
+        label: t("task.priority.medium"),
       };
     default:
       return {
         icon: ChevronDown,
         textClassName: PRIORITY_CLASSES.low.text,
         bgClassName: PRIORITY_CLASSES.low.bg,
-        label: "Low",
+        label: t("task.priority.low"),
       };
   }
 }
 
-function chipFor(token: ParsedToken): ChipDisplay {
+function chipFor(
+  token: ParsedToken,
+  t: (key: TranslationKey) => string,
+): ChipDisplay {
   if (token.kind === "date") {
     return {
       icon: Calendar,
@@ -139,7 +147,7 @@ function chipFor(token: ParsedToken): ChipDisplay {
       label: token.display,
     };
   }
-  return priorityChip(token.display);
+  return priorityChip(token.display, t);
 }
 
 function ParsedChip({
@@ -152,7 +160,8 @@ function ParsedChip({
    *  on save. */
   isUnresolved: boolean;
 }) {
-  const d = chipFor(token);
+  const { t } = useI18n();
+  const d = chipFor(token, t);
   const textClassName = isUnresolved ? TONE_CLASSES.danger.text : d.textClassName;
   return (
     <View
@@ -183,6 +192,7 @@ function parseProjectId(value: string | string[] | undefined): string | null {
 }
 
 export default function CaptureRoute() {
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ dueDate?: string; projectId?: string }>();
   const seedDue = parseDueDate(params.dueDate);
   const seedProjectId = parseProjectId(params.projectId);
@@ -388,7 +398,7 @@ export default function CaptureRoute() {
         // failure; for label/attachment failures the task itself is
         // saved either way. Either way, surface a non-blocking alert.
         Alert.alert(
-          "Couldn't finish saving",
+          t("mobile.capture.saveFailed"),
           err instanceof Error ? err.message : String(err),
         );
       }
@@ -397,9 +407,13 @@ export default function CaptureRoute() {
 
   function handleCancel() {
     if (text.trim().length > 0) {
-      Alert.alert("Discard?", "Your draft will be lost.", [
-        { text: "Keep editing", style: "cancel" },
-        { text: "Discard", style: "destructive", onPress: () => router.back() },
+      Alert.alert(t("mobile.capture.discardTitle"), t("mobile.capture.discardMessage"), [
+        { text: t("mobile.capture.keepEditing"), style: "cancel" },
+        {
+          text: t("mobile.common.discard"),
+          style: "destructive",
+          onPress: () => router.back(),
+        },
       ]);
       return;
     }
@@ -414,14 +428,16 @@ export default function CaptureRoute() {
       >
         <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
           <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
-            <Text className="text-muted-foreground text-base">Cancel</Text>
+            <Text className="text-muted-foreground text-base">
+              {t("common.cancel")}
+            </Text>
           </Pressable>
           <View className="flex-1 items-center px-2">
             <Text
               className="text-foreground text-base font-semibold"
               numberOfLines={1}
             >
-              New task
+              {t("mobile.capture.title")}
             </Text>
           </View>
           <View className="flex-row items-center justify-end gap-2">
@@ -442,7 +458,7 @@ export default function CaptureRoute() {
                     : "text-muted text-base"
                 }
               >
-                Save
+                {t("common.save")}
               </Text>
             </Pressable>
           </View>
@@ -460,7 +476,7 @@ export default function CaptureRoute() {
               value={text}
               onChangeText={setText}
               multiline
-              placeholder="What needs doing? Try 'Call mom tomorrow 3pm #personal @phone p1'"
+              placeholder={t("mobile.capture.placeholder")}
               autoCorrect
               className="text-foreground text-xl leading-7"
               style={{ minHeight: 72, textAlignVertical: "top" }}
@@ -486,8 +502,7 @@ export default function CaptureRoute() {
             )}
             {parsed.tokens.length === 0 && text.length > 0 && (
               <Text className="text-muted-foreground/60 text-sm mt-3">
-                Tip: tomorrow · friday 3pm · #label · @context · +project ·
-                p1–p4 · every monday · 明天 · 每周一
+                {t("mobile.capture.tip")}
               </Text>
             )}
           </View>
@@ -527,7 +542,9 @@ export default function CaptureRoute() {
           {pendingAttachments.length > 0 && (
             <View className="border-t border-border">
               <View className="flex-row items-center justify-between px-4 py-2.5">
-                <Text className="text-muted-foreground text-base">Attachments</Text>
+                <Text className="text-muted-foreground text-base">
+                  {t("mobile.capture.attachments")}
+                </Text>
               </View>
               {pendingAttachments.map((a, i) => (
                 <View
@@ -567,11 +584,13 @@ export default function CaptureRoute() {
           {/* Notes — separate field so multi-line content doesn't
               run through the parser. */}
           <View className="px-4 py-3.5 border-t border-border">
-            <Text className="text-muted-foreground text-base mb-2">Notes</Text>
+            <Text className="text-muted-foreground text-base mb-2">
+              {t("mobile.capture.notes")}
+            </Text>
             <TextInput
               value={description}
               onChangeText={setDescription}
-              placeholder="Anything else?"
+              placeholder={t("mobile.capture.notesPlaceholder")}
               className="text-foreground text-lg leading-6"
               multiline
               style={{ minHeight: 80, textAlignVertical: "top" }}

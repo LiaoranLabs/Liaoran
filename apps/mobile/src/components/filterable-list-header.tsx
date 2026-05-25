@@ -5,6 +5,7 @@ import {
   summarizeFilters,
   type TaskFilters,
 } from "../lib/task-filters";
+import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
 
 interface FilterableListHeaderProps {
@@ -25,8 +26,9 @@ export function FilterableListHeader({
   onOpenFilter,
   projects,
 }: FilterableListHeaderProps) {
+  const { t } = useI18n();
   const filtered = !isDefaultFilters(filters);
-  const summary = summarizeFilters(filters, projects);
+  const summary = summarizeFilters(filters, projects, t);
   return (
     <View>
       <View className="px-4 pt-3.5 pb-1.5 flex-row items-center justify-between">
@@ -36,7 +38,7 @@ export function FilterableListHeader({
         <Pressable
           onPress={onOpenFilter}
           hitSlop={8}
-          accessibilityLabel="Filter"
+          accessibilityLabel={t("mobile.filters.filter")}
           className="min-h-10 flex-row items-center gap-2 px-3 py-2 rounded-md active:bg-muted/20"
         >
           <UiIcon
@@ -51,14 +53,14 @@ export function FilterableListHeader({
                 : "text-muted-foreground text-base"
             }
           >
-            Filter
+            {t("mobile.filters.filter")}
           </Text>
         </Pressable>
       </View>
       <Pressable
         onPress={onOpenFilter}
         className="px-4 pb-3"
-        accessibilityLabel="Edit filters"
+        accessibilityLabel={t("mobile.filters.editFilters")}
       >
         <Text
           className="text-muted-foreground text-sm"

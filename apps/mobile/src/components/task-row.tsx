@@ -69,21 +69,21 @@ interface TaskRowProps {
 
 const PRIORITY_DISPLAY: Record<
   TaskPriority,
-  { Icon: LucideIcon; label: string }
+  { Icon: LucideIcon; labelKey: TranslationKey }
 > = {
-  urgent: { Icon: ChevronsUp, label: "Urgent" },
-  high: { Icon: ChevronUp, label: "High" },
-  medium: { Icon: Minus, label: "Medium" },
-  low: { Icon: ChevronDown, label: "Low" },
+  urgent: { Icon: ChevronsUp, labelKey: "task.priority.urgent" },
+  high: { Icon: ChevronUp, labelKey: "task.priority.high" },
+  medium: { Icon: Minus, labelKey: "task.priority.medium" },
+  low: { Icon: ChevronDown, labelKey: "task.priority.low" },
 };
 
 const ENERGY_DISPLAY: Record<
   NonNullable<Task["energyLevel"]>,
-  { Icon: LucideIcon; label: string }
+  { Icon: LucideIcon; labelKey: TranslationKey }
 > = {
-  high: { Icon: Zap, label: "High" },
-  medium: { Icon: BatteryMedium, label: "Medium" },
-  low: { Icon: Battery, label: "Low" },
+  high: { Icon: Zap, labelKey: "task.energy.high" },
+  medium: { Icon: BatteryMedium, labelKey: "task.energy.medium" },
+  low: { Icon: Battery, labelKey: "task.energy.low" },
 };
 
 const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
@@ -96,6 +96,16 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
   reference: "task.status.reference",
   done: "task.status.done",
   archived: "task.status.archived",
+};
+
+const RECURRENCE_LABEL_KEYS: Record<
+  NonNullable<Task["recurrence"]>["rule"],
+  TranslationKey
+> = {
+  daily: "task.detail.recurrence.daily",
+  weekly: "task.detail.recurrence.weekly",
+  monthly: "task.detail.recurrence.monthly",
+  yearly: "task.detail.recurrence.yearly",
 };
 
 const ACTION_PANE_WIDTH = 96;
@@ -290,8 +300,7 @@ export function TaskRow({
   );
   const activeAgentTask = activeAgentTaskIds?.get(task.id) ?? null;
   const recurrenceLabel = task.recurrence
-    ? task.recurrence.rule.charAt(0).toUpperCase() +
-      task.recurrence.rule.slice(1)
+    ? t(RECURRENCE_LABEL_KEYS[task.recurrence.rule])
     : null;
 
   const hasMeta =
@@ -567,7 +576,7 @@ export function TaskRow({
                           PRIORITY_CLASSES[priority].text,
                         )}
                       >
-                        {PRIORITY_DISPLAY[priority].label}
+                        {t(PRIORITY_DISPLAY[priority].labelKey)}
                       </Text>
                     </View>
                   )}
@@ -581,7 +590,7 @@ export function TaskRow({
                       <Text
                         className={cn("text-sm", ENERGY_CLASSES[energy].text)}
                       >
-                        {ENERGY_DISPLAY[energy].label}
+                        {t(ENERGY_DISPLAY[energy].labelKey)}
                       </Text>
                     </View>
                   )}
@@ -652,7 +661,7 @@ export function TaskRow({
                       <Text
                         className={cn("text-sm", TONE_CLASSES.warning.text)}
                       >
-                        Running
+                        {t("mobile.task.agentRunning")}
                       </Text>
                     </View>
                   )}

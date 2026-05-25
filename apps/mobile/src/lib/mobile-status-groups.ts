@@ -1,4 +1,7 @@
 import type { TaskStatus } from "@liaoran/shared";
+import type { TranslationKey } from "../locales";
+
+type Translate = (key: TranslationKey) => string;
 
 export type MobileStatusGroupId =
   | "open"
@@ -10,6 +13,7 @@ export type MobileStatusGroupId =
 export interface MobileStatusGroup {
   id: MobileStatusGroupId;
   label: string;
+  labelKey: TranslationKey;
   statuses: TaskStatus[];
   /** Raw status written when the user chooses this grouped status. */
   defaultStatus: TaskStatus;
@@ -19,30 +23,35 @@ export const MOBILE_STATUS_GROUPS: MobileStatusGroup[] = [
   {
     id: "open",
     label: "Open",
+    labelKey: "mobile.status.open",
     statuses: ["inbox", "next", "in_progress", "someday"],
     defaultStatus: "next",
   },
   {
     id: "blocked",
     label: "Blocked",
+    labelKey: "task.status.blocked",
     statuses: ["waiting", "blocked"],
     defaultStatus: "blocked",
   },
   {
     id: "reference",
     label: "Reference",
+    labelKey: "task.status.reference",
     statuses: ["reference"],
     defaultStatus: "reference",
   },
   {
     id: "done",
     label: "Done",
+    labelKey: "task.status.done",
     statuses: ["done"],
     defaultStatus: "done",
   },
   {
     id: "archived",
     label: "Archived",
+    labelKey: "task.status.archived",
     statuses: ["archived"],
     defaultStatus: "archived",
   },
@@ -88,15 +97,18 @@ export function toggleMobileStatusGroup(
   );
 }
 
-export function summarizeMobileStatusSelection(statuses: TaskStatus[]): string {
-  if (statuses.length === 0) return "All";
+export function summarizeMobileStatusSelection(
+  statuses: TaskStatus[],
+  t?: Translate,
+): string {
+  if (statuses.length === 0) return t ? t("mobile.filters.statusAll") : "All";
 
   const selectedSet = new Set(statuses);
   const labels: string[] = [];
 
   for (const group of MOBILE_STATUS_GROUPS) {
     if (group.statuses.every((status) => selectedSet.has(status))) {
-      labels.push(group.label);
+      labels.push(t ? t(group.labelKey) : group.label);
       for (const status of group.statuses) selectedSet.delete(status);
     }
   }

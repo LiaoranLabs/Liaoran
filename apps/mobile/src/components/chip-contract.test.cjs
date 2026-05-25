@@ -16,8 +16,9 @@ test("filter chips use stable sizing and semantic active colors", () => {
   );
 
   assert.match(chipSource, /activeClasses\?: TokenClassNames/);
-  assert.match(chipSource, /const minHeight = compact \? "min-h-10" : "min-h-11"/);
-  assert.match(chipSource, /const text = compact \? "text-sm" : "text-base"/);
+  assert.match(chipSource, /const minHeight = compact \? "min-h-9" : "min-h-10"/);
+  assert.match(chipSource, /const text = "text-sm"/);
+  assert.match(chipSource, /hitSlop=\{6\}/);
   assert.match(chipSource, /"flex-row items-center gap-1\.5 rounded-full border active:opacity-80"/);
   assert.match(chipSource, /"font-medium"/);
   assert.match(chipSource, /"border-border bg-transparent active:bg-muted\/20"/);

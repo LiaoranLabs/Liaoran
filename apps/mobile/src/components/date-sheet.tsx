@@ -1,7 +1,4 @@
-import {
-  RECURRENCE_LABELS,
-  type RecurrenceRule,
-} from "@liaoran/shared/task-input/parse-task-input";
+import type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
 import {
   addDays,
   endOfDay,
@@ -24,6 +21,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useI18n } from "../lib/i18n";
+import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
 import { TONE_CLASSES } from "../styles/themes/classes";
 import type { Theme } from "../styles/themes/colors";
@@ -40,12 +39,12 @@ interface DateSheetProps {
   onClose: () => void;
 }
 
-const RECURRENCE_OPTIONS: { value: RecurrenceRule | null; label: string }[] = [
-  { value: null, label: "None" },
-  ...(Object.entries(RECURRENCE_LABELS) as [RecurrenceRule, string][]).map(
-    ([value, label]) => ({ value, label }),
-  ),
-];
+const RECURRENCE_LABEL_KEYS: Record<RecurrenceRule, TranslationKey> = {
+  daily: "task.detail.recurrence.daily",
+  weekly: "task.detail.recurrence.weekly",
+  monthly: "task.detail.recurrence.monthly",
+  yearly: "task.detail.recurrence.yearly",
+};
 
 function isSameDay(a: Date | null, b: Date | null): boolean {
   if (!a || !b) return false;
@@ -65,7 +64,7 @@ function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
 
 interface QuickPick {
   key: string;
-  label: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
   tone: keyof typeof TONE_CLASSES;
   date: () => Date | null;
@@ -74,44 +73,40 @@ interface QuickPick {
 const QUICK_PICKS: QuickPick[] = [
   {
     key: "today",
-    label: "Today",
+    labelKey: "mobile.date.today",
     icon: Calendar,
     tone: "success",
     date: () => endOfDay(new Date()),
   },
   {
     key: "tomorrow",
-    label: "Tomorrow",
+    labelKey: "mobile.date.tomorrow",
     icon: Sunrise,
     tone: "warning",
     date: () => endOfDay(addDays(new Date(), 1)),
   },
   {
     key: "weekend",
-    label: "This weekend",
+    labelKey: "mobile.date.thisWeekend",
     icon: Sun,
     tone: "thinking",
     date: () => nextWeekday(new Date(), 6, true),
   },
   {
     key: "nextweek",
-    label: "Next week",
+    labelKey: "mobile.date.nextWeek",
     icon: Calendar,
     tone: "info",
     date: () => nextWeekday(new Date(), 1, false),
   },
   {
     key: "none",
-    label: "No date",
+    labelKey: "mobile.date.noDate",
     icon: X,
     tone: "neutral",
     date: () => null,
   },
 ];
-
-function recurrenceLabel(rule: RecurrenceRule | null): string {
-  return RECURRENCE_OPTIONS.find((o) => o.value === rule)?.label ?? "None";
-}
 
 function formatTime(d: Date): string {
   return d.toLocaleTimeString(undefined, {
@@ -199,6 +194,7 @@ function ThemedDateSheet({
   onClose,
   theme,
 }: DateSheetProps & { theme?: Theme }) {
+  const { t } = useI18n();
 
   const [timeOpen, setTimeOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
@@ -221,6 +217,21 @@ function ThemedDateSheet({
 
   const includeTime = value ? !isEndOfDay(value) : false;
   const showRecurrence = onCommitRecurrence != null;
+  const recurrenceOptions = useMemo(
+    () => [
+      { value: null, label: t("mobile.date.none") },
+      ...(Object.keys(RECURRENCE_LABEL_KEYS) as RecurrenceRule[]).map(
+        (rule) => ({
+          value: rule,
+          label: t(RECURRENCE_LABEL_KEYS[rule]),
+        }),
+      ),
+    ],
+    [t],
+  );
+  const selectedRecurrenceLabel =
+    recurrenceOptions.find((o) => o.value === (recurrence ?? null))?.label ??
+    t("mobile.date.none");
 
   function pick(p: QuickPick) {
     onCommitDate(p.date());
@@ -270,9 +281,13 @@ function ThemedDateSheet({
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold">Date</Text>
+        <Text className="text-foreground text-base font-semibold">
+          {t("mobile.date.title")}
+        </Text>
         <Pressable onPress={onClose} hitSlop={8}>
-          <Text className="text-primary text-base font-medium">Done</Text>
+          <Text className="text-primary text-base font-medium">
+            {t("mobile.common.done")}
+          </Text>
         </Pressable>
       </View>
 
@@ -306,7 +321,7 @@ function ThemedDateSheet({
                     active ? tokenClasses.text : "text-foreground",
                   )}
                 >
-                  {p.label}
+                  {t(p.labelKey)}
                 </Text>
               </Pressable>
             );
@@ -337,7 +352,9 @@ function ThemedDateSheet({
             >
               <View className="flex-row items-center gap-2">
                 <UiIcon as={Clock} className="text-muted-foreground" size={16} />
-                <Text className="text-muted-foreground text-sm">Time</Text>
+                <Text className="text-muted-foreground text-sm">
+                  {t("mobile.date.time")}
+                </Text>
               </View>
               <View className="flex-row items-center gap-2">
                 <Text
@@ -347,7 +364,7 @@ function ThemedDateSheet({
                       : "text-muted-foreground text-sm"
                   }
                 >
-                  {includeTime ? formatTime(value) : "None"}
+                  {includeTime ? formatTime(value) : t("mobile.date.none")}
                 </Text>
                 {includeTime ? (
                   <Pressable onPress={clearTime} hitSlop={8}>
@@ -386,11 +403,13 @@ function ThemedDateSheet({
             >
               <View className="flex-row items-center gap-2">
                 <UiIcon as={Repeat} className="text-muted-foreground" size={16} />
-                <Text className="text-muted-foreground text-sm">Repeat</Text>
+                <Text className="text-muted-foreground text-sm">
+                  {t("mobile.date.repeat")}
+                </Text>
               </View>
               <View className="flex-row items-center gap-2">
                 <Text className="text-foreground text-sm">
-                  {recurrenceLabel(recurrence ?? null)}
+                  {selectedRecurrenceLabel}
                 </Text>
                 {repeatOpen ? (
                   <UiIcon as={ChevronDown} className="text-muted-foreground" size={14} />
@@ -401,7 +420,7 @@ function ThemedDateSheet({
             </Pressable>
             {repeatOpen && (
               <View className="border-t border-border">
-                {RECURRENCE_OPTIONS.map((opt) => {
+                {recurrenceOptions.map((opt) => {
                   const selected = (recurrence ?? null) === opt.value;
                   return (
                     <Pressable

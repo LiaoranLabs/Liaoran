@@ -29,6 +29,7 @@ import {
   PRIORITY_OPTIONS,
   type ProjectFilterValue,
 } from "../src/lib/task-filters";
+import { useI18n } from "../src/lib/i18n";
 import {
   MOBILE_STATUS_GROUPS,
   mobileStatusGroupForStatus,
@@ -41,6 +42,7 @@ import {
   TASK_STATUS_CLASSES,
 } from "../src/styles/themes/classes";
 import { Icon as UiIcon } from "../src/components/ui/icon";
+import type { TranslationKey } from "../src/locales";
 
 function toggle<T>(arr: T[], v: T): T[] {
   return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
@@ -72,13 +74,17 @@ function projectRowMatches(
   return value === row.id;
 }
 
-function projectRowLabel(row: ProjectRow): string {
-  if (row.kind === "all") return "All projects";
-  if (row.kind === "none") return "No project";
+function projectRowLabel(
+  row: ProjectRow,
+  t: (key: TranslationKey) => string,
+): string {
+  if (row.kind === "all") return t("mobile.project.allProjects");
+  if (row.kind === "none") return t("mobile.project.noProject");
   return row.name;
 }
 
 export default function FilterRoute() {
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ tab?: string }>();
   // Default to "tasks" so opening the route directly (e.g. deep link)
   // still finds a valid filter slice.
@@ -116,10 +122,11 @@ export default function FilterRoute() {
 
   const projectName =
     draft.project === undefined
-      ? "All projects"
+      ? t("mobile.project.allProjects")
       : draft.project === null
-        ? "No project"
-        : (projects?.find((p) => p.id === draft.project)?.name ?? "Project");
+        ? t("mobile.project.noProject")
+        : (projects?.find((p) => p.id === draft.project)?.name ??
+          t("mobile.project.fallback"));
 
   function clear() {
     setDraft(DEFAULT_TASK_FILTERS);
@@ -141,12 +148,12 @@ export default function FilterRoute() {
           <Pressable
             onPress={() => setMode("main")}
             hitSlop={8}
-            accessibilityLabel="Back to filters"
+            accessibilityLabel={t("mobile.filters.editFilters")}
           >
             <UiIcon as={ArrowLeft} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
-            Project
+            {t("mobile.filters.project")}
           </Text>
           <View className="w-6" />
         </View>
@@ -172,7 +179,7 @@ export default function FilterRoute() {
               >
                 <UiIcon as={Icon} className="text-muted-foreground" size={18}  />
                 <Text className="text-foreground text-base ml-3 flex-1">
-                  {projectRowLabel(item)}
+                  {projectRowLabel(item, t)}
                 </Text>
                 {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
               </Pressable>
@@ -196,12 +203,12 @@ export default function FilterRoute() {
           <Pressable
             onPress={() => router.back()}
             hitSlop={8}
-            accessibilityLabel="Close"
+            accessibilityLabel={t("mobile.common.close")}
           >
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
-            Filter
+            {t("mobile.filters.title")}
           </Text>
           <View className="w-6" />
         </View>
@@ -213,13 +220,13 @@ export default function FilterRoute() {
         >
           <View className="gap-2">
             <Text className="text-muted-foreground text-xs uppercase tracking-wide">
-              Status
+              {t("mobile.filters.status")}
             </Text>
             <View className="flex-row flex-wrap gap-2">
               {MOBILE_STATUS_GROUPS.map((group) => (
                 <Chip
                   key={group.id}
-                  label={group.label}
+                  label={t(group.labelKey)}
                   count={statusCounts[group.id] ?? 0}
                   active={group.statuses.every((status) =>
                     draft.statuses.includes(status),
@@ -236,14 +243,14 @@ export default function FilterRoute() {
             </View>
             {draft.statuses.length === 0 && (
               <Text className="text-muted-foreground text-xs">
-                None selected = no status filter (matches every task).
+                {t("mobile.filters.noStatusHint")}
               </Text>
             )}
           </View>
 
           <View className="gap-2">
             <Text className="text-muted-foreground text-xs uppercase tracking-wide">
-              Project
+              {t("mobile.filters.project")}
             </Text>
             <Pressable
               onPress={() => setMode("project")}
@@ -256,13 +263,13 @@ export default function FilterRoute() {
 
           <View className="gap-2">
             <Text className="text-muted-foreground text-xs uppercase tracking-wide">
-              Priority
+              {t("mobile.filters.priority")}
             </Text>
             <View className="flex-row flex-wrap gap-2">
               {PRIORITY_OPTIONS.map((p) => (
                 <Chip
                   key={p.value}
-                  label={p.label}
+                  label={t(p.labelKey)}
                   dotClassName={PRIORITY_DOT_CLASSES[p.value]}
                   active={draft.priorities.includes(p.value)}
                   activeClasses={PRIORITY_CLASSES[p.value]}
@@ -279,14 +286,14 @@ export default function FilterRoute() {
 
           <View className="gap-2">
             <Text className="text-muted-foreground text-xs uppercase tracking-wide">
-              Search
+              {t("mobile.filters.search")}
             </Text>
             <View className="flex-row items-center bg-secondary rounded-md px-3 py-2.5">
               <UiIcon as={Search} className="text-muted-foreground" size={16}  />
               <TextInput
                 value={draft.search}
                 onChangeText={(s) => setDraft((d) => ({ ...d, search: s }))}
-                placeholder="Title or description"
+                placeholder={t("mobile.filters.searchPlaceholder")}
                 className="flex-1 text-foreground ml-2"
                 returnKeyType="done"
                 onSubmitEditing={() => router.back()}
@@ -322,7 +329,7 @@ export default function FilterRoute() {
             className="items-center justify-center rounded-md px-6 py-2 active:bg-muted/20"
           >
             <Text className="text-muted-foreground text-base font-medium">
-              Reset to default
+              {t("mobile.filters.resetToDefault")}
             </Text>
           </Pressable>
         </View>

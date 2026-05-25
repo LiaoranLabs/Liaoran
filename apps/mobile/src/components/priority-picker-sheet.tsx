@@ -11,20 +11,42 @@ import {
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useI18n } from "../lib/i18n";
+import type { TranslationKey } from "../locales";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../styles/themes/classes";
 
 interface PriorityOption {
   value: TaskPriority | null;
-  label: string;
+  labelKey: TranslationKey;
   icon: LucideIcon;
 }
 
 export const PRIORITY_PICKER_OPTIONS: PriorityOption[] = [
-  { value: "urgent", label: "Urgent", icon: ChevronsUp },
-  { value: "high", label: "High", icon: ChevronUp },
-  { value: "medium", label: "Medium", icon: Minus },
-  { value: "low", label: "Low", icon: ChevronDown },
-  { value: null, label: "No priority", icon: X },
+  {
+    value: "urgent",
+    labelKey: "task.priority.urgent",
+    icon: ChevronsUp,
+  },
+  {
+    value: "high",
+    labelKey: "task.priority.high",
+    icon: ChevronUp,
+  },
+  {
+    value: "medium",
+    labelKey: "task.priority.medium",
+    icon: Minus,
+  },
+  {
+    value: "low",
+    labelKey: "task.priority.low",
+    icon: ChevronDown,
+  },
+  {
+    value: null,
+    labelKey: "mobile.priority.noPriority",
+    icon: X,
+  },
 ];
 
 interface PriorityPickerSheetProps {
@@ -40,13 +62,16 @@ export function PriorityPickerSheet({
   onSelect,
   onClose,
 }: PriorityPickerSheetProps) {
+  const { t } = useI18n();
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.5}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
           <UiIcon as={X} className="text-muted-foreground" size={22}  />
         </Pressable>
-        <Text className="text-foreground text-base font-semibold">Priority</Text>
+        <Text className="text-foreground text-base font-semibold">
+          {t("task.detail.priority")}
+        </Text>
         <View className="w-6" />
       </View>
 
@@ -70,7 +95,7 @@ export function PriorityPickerSheet({
             >
               <UiIcon as={item.icon} className={tokenClasses.text} size={18} />
               <Text className="text-foreground text-base ml-3 flex-1">
-                {item.label}
+                {t(item.labelKey)}
               </Text>
               {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
             </Pressable>
