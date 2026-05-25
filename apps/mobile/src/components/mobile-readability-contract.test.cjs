@@ -22,6 +22,7 @@ test("mobile task surfaces use readable text and touch scale", () => {
   const theme = read("../../packages/shared/src/theme.ts");
 
   assert.match(taskRow, /border-l-4 px-4 py-4/);
+  assert.match(taskRow, /TASK_ROW_DIMMED_OPACITY/);
   assert.match(taskRow, /text-lg leading-6/);
   assert.match(taskRow, /text-sm font-medium/);
   assert.match(taskRow, /gap-2 mt-2/);

@@ -33,9 +33,14 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
-import { RectButton, Swipeable } from "react-native-gesture-handler";
+import {
+  PanGestureHandler,
+  State,
+  type PanGestureHandlerGestureEvent,
+  type PanGestureHandlerStateChangeEvent,
+} from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
@@ -94,11 +99,42 @@ const STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
 };
 
 const ACTION_PANE_WIDTH = 96;
+const SWIPE_ACTION_THRESHOLD = 56;
 const SWIPE_FADE_OUT_MS = 150;
 const SWIPE_FADE_IN_MS = 120;
+const TASK_ROW_SWIPE_ARM_DELAY_MS = 450;
+const TASK_ROW_DIMMED_OPACITY = 0.34;
 
-type SwipeProgress = ReturnType<Animated.Value["interpolate"]>;
-type SwipeDrag = ReturnType<Animated.Value["interpolate"]>;
+let taskRowSwipeArmedTaskId: string | null = null;
+const taskRowSwipeArmedListeners = new Set<() => void>();
+
+function getTaskRowSwipeArmedTaskId() {
+  return taskRowSwipeArmedTaskId;
+}
+
+function subscribeTaskRowSwipeArmedTask(listener: () => void) {
+  taskRowSwipeArmedListeners.add(listener);
+  return () => taskRowSwipeArmedListeners.delete(listener);
+}
+
+function setTaskRowSwipeArmedTaskId(taskId: string | null) {
+  if (taskRowSwipeArmedTaskId === taskId) return;
+  taskRowSwipeArmedTaskId = taskId;
+  for (const listener of taskRowSwipeArmedListeners) listener();
+}
+
+function clearTaskRowSwipeArmedTaskId(taskId: string) {
+  if (taskRowSwipeArmedTaskId !== taskId) return;
+  setTaskRowSwipeArmedTaskId(null);
+}
+
+function useTaskRowSwipeArmedTaskId() {
+  return useSyncExternalStore(
+    subscribeTaskRowSwipeArmedTask,
+    getTaskRowSwipeArmedTaskId,
+    getTaskRowSwipeArmedTaskId,
+  );
+}
 
 function dueDateClassName(
   d: Date | string,
@@ -118,74 +154,38 @@ function dueDateClassName(
 }
 
 function ActionPane({
-  progress,
-  dragX,
   side,
   toneClassName,
   Icon,
 }: {
-  progress: SwipeProgress;
-  dragX: SwipeDrag;
   side: "left" | "right";
   toneClassName: string;
   Icon: LucideIcon;
 }) {
-  const iconOpacity = progress.interpolate({
-    inputRange: [0, 0.55, 1],
-    outputRange: [0.35, 0.82, 1],
-    extrapolate: "clamp",
-  });
-  const iconScale = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.82, 1],
-    extrapolate: "clamp",
-  });
-  const iconTranslateX = dragX.interpolate({
-    inputRange:
-      side === "left" ? [0, ACTION_PANE_WIDTH] : [-ACTION_PANE_WIDTH, 0],
-    outputRange: side === "left" ? [-12, 0] : [0, 12],
-    extrapolate: "clamp",
-  });
-
   return (
     <View
-      className={cn("justify-center", toneClassName)}
+      pointerEvents="none"
+      className={cn(
+        "absolute inset-y-0 justify-center",
+        side === "left"
+          ? "left-0 items-start pl-6"
+          : "right-0 items-end pr-6",
+        toneClassName,
+      )}
       style={{ width: ACTION_PANE_WIDTH }}
     >
-      <RectButton
-        style={{
-          alignItems: side === "left" ? "flex-start" : "flex-end",
-          flex: 1,
-          justifyContent: "center",
-          paddingLeft: side === "left" ? 24 : 0,
-          paddingRight: side === "right" ? 24 : 0,
-        }}
-      >
-        <Animated.View
-          style={{
-            opacity: iconOpacity,
-            transform: [
-              { translateX: iconTranslateX },
-              { scale: iconScale },
-            ],
-          }}
-        >
-          <UiIcon
-            as={Icon}
-            className="text-complete-action-foreground"
-            size={22}
-          />
-        </Animated.View>
-      </RectButton>
+      <UiIcon
+        as={Icon}
+        className="text-complete-action-foreground"
+        size={22}
+      />
     </View>
   );
 }
 
-function CompleteAction(progress: SwipeProgress, dragX: SwipeDrag) {
+function CompleteAction() {
   return (
     <ActionPane
-      progress={progress}
-      dragX={dragX}
       side="left"
       toneClassName="bg-complete-action"
       Icon={Check}
@@ -193,11 +193,9 @@ function CompleteAction(progress: SwipeProgress, dragX: SwipeDrag) {
   );
 }
 
-function UncompleteAction(progress: SwipeProgress, dragX: SwipeDrag) {
+function UncompleteAction() {
   return (
     <ActionPane
-      progress={progress}
-      dragX={dragX}
       side="left"
       toneClassName="bg-info-solid"
       Icon={Inbox}
@@ -205,11 +203,9 @@ function UncompleteAction(progress: SwipeProgress, dragX: SwipeDrag) {
   );
 }
 
-function ArchiveAction(progress: SwipeProgress, dragX: SwipeDrag) {
+function ArchiveAction() {
   return (
     <ActionPane
-      progress={progress}
-      dragX={dragX}
       side="right"
       toneClassName="bg-warning-solid"
       Icon={Archive}
@@ -217,11 +213,9 @@ function ArchiveAction(progress: SwipeProgress, dragX: SwipeDrag) {
   );
 }
 
-function DeleteAction(progress: SwipeProgress, dragX: SwipeDrag) {
+function DeleteAction() {
   return (
     <ActionPane
-      progress={progress}
-      dragX={dragX}
       side="right"
       toneClassName="bg-destructive"
       Icon={Trash2}
@@ -237,9 +231,17 @@ export function TaskRow({
   onArchive,
   onDelete,
 }: TaskRowProps) {
-  const swipeRef = useRef<Swipeable | null>(null);
   const rowOpacity = useRef(new Animated.Value(1)).current;
+  const swipeTranslateX = useRef(new Animated.Value(0)).current;
   const swipeActionInFlightRef = useRef(false);
+  const swipePointerHeldRef = useRef(false);
+  const swipePanTrackingRef = useRef(false);
+  const longPressJustArmedRef = useRef(false);
+  const swipeArmedRef = useRef(false);
+  const armedTaskRowId = useTaskRowSwipeArmedTaskId();
+  const swipeArmed = armedTaskRowId === task.id;
+  const isDimmedByArmedTask =
+    armedTaskRowId !== null && armedTaskRowId !== task.id;
   // Two-stage destructive (left swipe): open → archive;
   // archived → delete.
   const swipeLeftHandler = task.status === "archived" ? onDelete : onArchive;
@@ -302,8 +304,61 @@ export function TaskRow({
     !!assignee ||
     !!activeAgentTask ||
     awaitingReview;
+  const clampedSwipeTranslateX = swipeTranslateX.interpolate({
+    inputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
+    outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
+    extrapolate: "clamp",
+  });
+  const handleSwipeGesture = Animated.event<PanGestureHandlerGestureEvent>(
+    [{ nativeEvent: { translationX: swipeTranslateX } }],
+    { useNativeDriver: true },
+  );
+
+  function resetSwipeTranslation() {
+    Animated.spring(swipeTranslateX, {
+      toValue: 0,
+      friction: 8,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  }
+
+  function setSwipeArmedState(next: boolean) {
+    swipeArmedRef.current = next;
+    if (next) {
+      setTaskRowSwipeArmedTaskId(task.id);
+      return;
+    }
+    clearTaskRowSwipeArmedTaskId(task.id);
+  }
+
+  function disarmSwipeGestures() {
+    swipePointerHeldRef.current = false;
+    swipePanTrackingRef.current = false;
+    longPressJustArmedRef.current = false;
+    setSwipeArmedState(false);
+    resetSwipeTranslation();
+  }
+
+  function scheduleSwipeDisarm() {
+    if (!swipeArmedRef.current) return;
+    if (swipePointerHeldRef.current || swipePanTrackingRef.current) return;
+    disarmSwipeGestures();
+  }
 
   function handleRowPress() {
+    if (isDimmedByArmedTask) {
+      setTaskRowSwipeArmedTaskId(null);
+      return;
+    }
+    if (longPressJustArmedRef.current) {
+      longPressJustArmedRef.current = false;
+      return;
+    }
+    if (swipeArmed) {
+      disarmSwipeGestures();
+      return;
+    }
     if (onPress) {
       onPress();
       return;
@@ -314,8 +369,56 @@ export function TaskRow({
     });
   }
 
+  function armSwipeGestures() {
+    longPressJustArmedRef.current = true;
+    setSwipeArmedState(true);
+  }
+
+  function handleRowPressIn() {
+    swipePointerHeldRef.current = true;
+  }
+
+  function handleRowPressOut() {
+    if (swipePanTrackingRef.current) return;
+    swipePointerHeldRef.current = false;
+    scheduleSwipeDisarm();
+  }
+
+  function handleSwipeStateChange(e: PanGestureHandlerStateChangeEvent) {
+    const { oldState, state, translationX } = e.nativeEvent;
+    if (state === State.BEGAN) {
+      swipePointerHeldRef.current = true;
+      swipePanTrackingRef.current = true;
+      return;
+    }
+    if (state === State.ACTIVE) {
+      swipePointerHeldRef.current = true;
+      swipePanTrackingRef.current = true;
+      setSwipeArmedState(true);
+      return;
+    }
+    if (oldState !== State.ACTIVE) {
+      swipePointerHeldRef.current = false;
+      swipePanTrackingRef.current = false;
+      return;
+    }
+    swipePointerHeldRef.current = false;
+    swipePanTrackingRef.current = false;
+    resetSwipeTranslation();
+    if (translationX >= SWIPE_ACTION_THRESHOLD) {
+      runSwipeAction(swipeRightHandler);
+      return;
+    }
+    if (translationX <= -SWIPE_ACTION_THRESHOLD) {
+      runSwipeAction(swipeLeftHandler);
+      return;
+    }
+    scheduleSwipeDisarm();
+  }
+
   function runSwipeAction(handler: (() => void) | undefined) {
     if (!handler) return;
+    if (!swipeArmedRef.current) return;
     if (swipeActionInFlightRef.current) return;
     swipeActionInFlightRef.current = true;
     Animated.timing(rowOpacity, {
@@ -327,9 +430,10 @@ export function TaskRow({
         swipeActionInFlightRef.current = false;
         return;
       }
+      setSwipeArmedState(false);
       handler();
       requestAnimationFrame(() => {
-        swipeRef.current?.reset();
+        resetSwipeTranslation();
         Animated.timing(rowOpacity, {
           toValue: 1,
           duration: SWIPE_FADE_IN_MS,
@@ -343,207 +447,236 @@ export function TaskRow({
 
   useEffect(() => {
     return () => {
+      clearTaskRowSwipeArmedTaskId(task.id);
       rowOpacity.stopAnimation();
     };
-  }, [rowOpacity]);
+  }, [rowOpacity, task.id]);
+
+  useEffect(() => {
+    swipeArmedRef.current = swipeArmed;
+    if (swipeArmed) return;
+    swipePointerHeldRef.current = false;
+    swipePanTrackingRef.current = false;
+    longPressJustArmedRef.current = false;
+    resetSwipeTranslation();
+  }, [swipeArmed]);
+
+  useEffect(() => {
+    disarmSwipeGestures();
+  }, [task.id, task.status]);
 
   return (
-    <Animated.View style={{ opacity: rowOpacity }}>
-      <Swipeable
-        ref={swipeRef}
-        friction={1.35}
-        leftThreshold={56}
-        rightThreshold={56}
-        dragOffsetFromLeftEdge={12}
-        dragOffsetFromRightEdge={12}
-        overshootLeft={false}
-        overshootRight={false}
-        useNativeAnimations
-        animationOptions={{
-          restDisplacementThreshold: 0.6,
-          restSpeedThreshold: 2,
-        }}
-        renderLeftActions={
-          swipeRightHandler
-            ? (progress, dragX) => renderSwipeRight(progress, dragX)
-            : undefined
-        }
-        renderRightActions={
-          swipeLeftHandler
-            ? (progress, dragX) => renderSwipeLeft(progress, dragX)
-            : undefined
-        }
-        onSwipeableOpen={(direction) => {
-          runSwipeAction(
-            direction === "left" ? swipeRightHandler : swipeLeftHandler,
-          );
-        }}
-      >
-        <Pressable
-          onPress={handleRowPress}
-          className={cn(
-            "border-l-4 px-4 py-4 bg-background active:bg-muted/20",
-            awaitingReview ? "border-l-review" : "border-l-transparent",
-          )}
+    <View
+      style={{ opacity: isDimmedByArmedTask ? TASK_ROW_DIMMED_OPACITY : 1 }}
+    >
+      <View className="relative overflow-hidden">
+        {swipeRightHandler && renderSwipeRight()}
+        {swipeLeftHandler && renderSwipeLeft()}
+        <PanGestureHandler
+          activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
+          activeOffsetX={[-8, 8]}
+          failOffsetY={[-16, 16]}
+          onGestureEvent={handleSwipeGesture}
+          onHandlerStateChange={handleSwipeStateChange}
         >
-          {/* Top line: status pill · title (truncated) · due chip */}
-          <View className="flex-row items-center gap-2">
-            <View
+          <Animated.View
+            style={{
+              opacity: rowOpacity,
+              transform: [{ translateX: clampedSwipeTranslateX }],
+            }}
+          >
+            <Pressable
+              onPress={handleRowPress}
+              onPressIn={handleRowPressIn}
+              onLongPress={armSwipeGestures}
+              onPressOut={handleRowPressOut}
+              delayLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
               className={cn(
-                "rounded-full border px-2.5 py-1",
-                statusClasses.bg,
-                statusClasses.border,
+                "border-l-4 px-4 py-4 bg-background active:bg-muted/20",
+                awaitingReview ? "border-l-review" : "border-l-transparent",
               )}
             >
-              <Text
-                className={cn("text-sm font-medium", statusClasses.text)}
-              >
-                {t(STATUS_LABEL_KEYS[status])}
-              </Text>
-            </View>
-            <Text
-              className={
-                isClosed
-                  ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
-                  : "flex-1 text-foreground text-lg leading-6"
-              }
-              numberOfLines={1}
-            >
-              {task.title}
-            </Text>
-            {task.dueDate && (
-              <View className="flex-row items-center gap-1">
-                <UiIcon
-                  as={Calendar}
-                  className={dueDateClassName(task.dueDate, isClosed)}
-                  size={14}
-                />
-                <Text
-                  className={cn("text-sm", dueDateClassName(task.dueDate, isClosed))}
+              {/* Top line: status pill · title (truncated) · due chip */}
+              <View className="flex-row items-center gap-2">
+                <View
+                  className={cn(
+                    "rounded-full border px-2.5 py-1",
+                    statusClasses.bg,
+                    statusClasses.border,
+                  )}
                 >
-                  {formatDueDate(task.dueDate)}
+                  <Text
+                    className={cn("text-sm font-medium", statusClasses.text)}
+                  >
+                    {t(STATUS_LABEL_KEYS[status])}
+                  </Text>
+                </View>
+                <Text
+                  className={
+                    isClosed
+                      ? "flex-1 text-muted-foreground text-lg leading-6 line-through"
+                      : "flex-1 text-foreground text-lg leading-6"
+                  }
+                  numberOfLines={1}
+                >
+                  {task.title}
                 </Text>
-              </View>
-            )}
-          </View>
-
-          {hasMeta && (
-            <View className="flex-row flex-wrap items-center gap-2 mt-2">
-              {awaitingReview && (
-                <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2.5 py-1">
-                  <UiIcon
-                    as={Sparkles}
-                    className="text-review-foreground"
-                    size={13}
-                  />
-                  <Text className="text-review-foreground text-sm font-medium">
-                    {t("task.list.reviewReady")}
-                  </Text>
-                </View>
-              )}
-              {priority && (
-                <View className="flex-row items-center gap-1">
-                  <UiIcon
-                    as={PRIORITY_DISPLAY[priority].Icon}
-                    className={PRIORITY_CLASSES[priority].text}
-                    size={14}
-                  />
-                  <Text
-                    className={cn("text-sm", PRIORITY_CLASSES[priority].text)}
-                  >
-                    {PRIORITY_DISPLAY[priority].label}
-                  </Text>
-                </View>
-              )}
-              {energy && (
-                <View className="flex-row items-center gap-1">
-                  <UiIcon
-                    as={ENERGY_DISPLAY[energy].Icon}
-                    className={ENERGY_CLASSES[energy].text}
-                    size={14}
-                  />
-                  <Text
-                    className={cn("text-sm", ENERGY_CLASSES[energy].text)}
-                  >
-                    {ENERGY_DISPLAY[energy].label}
-                  </Text>
-                </View>
-              )}
-              {labels.map((label) => {
-                const hex = resolveChipHex(label.color);
-                return (
-                  <View
-                    key={label.name}
-                    className="rounded px-2 py-1"
-                    style={
-                      hex
-                        ? { backgroundColor: `${hex}4d` }
-                        : undefined
-                    }
-                  >
+                {task.dueDate && (
+                  <View className="flex-row items-center gap-1">
+                    <UiIcon
+                      as={Calendar}
+                      className={dueDateClassName(task.dueDate, isClosed)}
+                      size={14}
+                    />
                     <Text
-                      className={
-                        hex ? "text-sm text-foreground" : "text-sm text-muted-foreground"
-                      }
+                      className={cn(
+                        "text-sm",
+                        dueDateClassName(task.dueDate, isClosed),
+                      )}
                     >
-                      {label.name}
+                      {formatDueDate(task.dueDate)}
                     </Text>
                   </View>
-                );
-              })}
-              {contexts.map((c) => (
-                <View
-                  key={c}
-                  className="rounded bg-info px-2 py-1"
-                >
-                  <Text className="text-sm text-foreground">{c}</Text>
-                </View>
-              ))}
-              {recurrenceLabel && (
-                <View className="flex-row items-center gap-1 rounded bg-recurrence px-2 py-1">
-                  <UiIcon as={RotateCw} className="text-recurrence-foreground" size={13} />
-                  <Text className="text-recurrence-foreground text-sm">
-                    {recurrenceLabel}
-                  </Text>
+                )}
+              </View>
+
+              {hasMeta && (
+                <View className="flex-row flex-wrap items-center gap-2 mt-2">
+                  {awaitingReview && (
+                    <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2.5 py-1">
+                      <UiIcon
+                        as={Sparkles}
+                        className="text-review-foreground"
+                        size={13}
+                      />
+                      <Text className="text-review-foreground text-sm font-medium">
+                        {t("task.list.reviewReady")}
+                      </Text>
+                    </View>
+                  )}
+                  {priority && (
+                    <View className="flex-row items-center gap-1">
+                      <UiIcon
+                        as={PRIORITY_DISPLAY[priority].Icon}
+                        className={PRIORITY_CLASSES[priority].text}
+                        size={14}
+                      />
+                      <Text
+                        className={cn(
+                          "text-sm",
+                          PRIORITY_CLASSES[priority].text,
+                        )}
+                      >
+                        {PRIORITY_DISPLAY[priority].label}
+                      </Text>
+                    </View>
+                  )}
+                  {energy && (
+                    <View className="flex-row items-center gap-1">
+                      <UiIcon
+                        as={ENERGY_DISPLAY[energy].Icon}
+                        className={ENERGY_CLASSES[energy].text}
+                        size={14}
+                      />
+                      <Text
+                        className={cn("text-sm", ENERGY_CLASSES[energy].text)}
+                      >
+                        {ENERGY_DISPLAY[energy].label}
+                      </Text>
+                    </View>
+                  )}
+                  {labels.map((label) => {
+                    const hex = resolveChipHex(label.color);
+                    return (
+                      <View
+                        key={label.name}
+                        className="rounded px-2 py-1"
+                        style={
+                          hex ? { backgroundColor: `${hex}4d` } : undefined
+                        }
+                      >
+                        <Text
+                          className={
+                            hex
+                              ? "text-sm text-foreground"
+                              : "text-sm text-muted-foreground"
+                          }
+                        >
+                          {label.name}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                  {contexts.map((c) => (
+                    <View key={c} className="rounded bg-info px-2 py-1">
+                      <Text className="text-sm text-foreground">{c}</Text>
+                    </View>
+                  ))}
+                  {recurrenceLabel && (
+                    <View className="flex-row items-center gap-1 rounded bg-recurrence px-2 py-1">
+                      <UiIcon
+                        as={RotateCw}
+                        className="text-recurrence-foreground"
+                        size={13}
+                      />
+                      <Text className="text-recurrence-foreground text-sm">
+                        {recurrenceLabel}
+                      </Text>
+                    </View>
+                  )}
+                  {assignee && (
+                    <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
+                      <UiIcon
+                        as={Bot}
+                        className="text-muted-foreground"
+                        size={13}
+                      />
+                      <Text className="text-sm text-muted-foreground">
+                        @{assignee.name}
+                      </Text>
+                    </View>
+                  )}
+                  {activeAgentTask && (
+                    <View
+                      className={cn(
+                        "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                        TONE_CLASSES.warning.bg,
+                        TONE_CLASSES.warning.border,
+                      )}
+                    >
+                      <UiIcon
+                        as={Loader2}
+                        className={TONE_CLASSES.warning.text}
+                        size={13}
+                      />
+                      <Text
+                        className={cn("text-sm", TONE_CLASSES.warning.text)}
+                      >
+                        Running
+                      </Text>
+                    </View>
+                  )}
+                  {project && (
+                    <View className="flex-row items-center gap-1 ml-auto">
+                      <UiIcon
+                        as={Folder}
+                        className="text-muted-foreground"
+                        size={13}
+                      />
+                      <Text
+                        className="text-sm text-muted-foreground"
+                        numberOfLines={1}
+                      >
+                        {project.name}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               )}
-              {assignee && (
-                <View
-                  className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1"
-                >
-                  <UiIcon as={Bot} className="text-muted-foreground" size={13} />
-                  <Text className="text-sm text-muted-foreground">
-                    @{assignee.name}
-                  </Text>
-                </View>
-              )}
-              {activeAgentTask && (
-                <View className={cn(
-                  "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                  TONE_CLASSES.warning.bg,
-                  TONE_CLASSES.warning.border,
-                )}>
-                  <UiIcon as={Loader2} className={TONE_CLASSES.warning.text} size={13} />
-                  <Text className={cn("text-sm", TONE_CLASSES.warning.text)}>
-                    Running
-                  </Text>
-                </View>
-              )}
-              {project && (
-                <View className="flex-row items-center gap-1 ml-auto">
-                  <UiIcon as={Folder} className="text-muted-foreground" size={13} />
-                  <Text
-                    className="text-sm text-muted-foreground"
-                    numberOfLines={1}
-                  >
-                    {project.name}
-                  </Text>
-                </View>
-              )}
-            </View>
-          )}
-        </Pressable>
-      </Swipeable>
-    </Animated.View>
+            </Pressable>
+          </Animated.View>
+        </PanGestureHandler>
+      </View>
+    </View>
   );
 }
