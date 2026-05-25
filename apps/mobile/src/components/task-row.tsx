@@ -33,7 +33,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Animated, Pressable, Text, View } from "react-native";
 import {
   PanGestureHandler,
@@ -110,10 +110,10 @@ const RECURRENCE_LABEL_KEYS: Record<
 
 const ACTION_PANE_WIDTH = 96;
 const SWIPE_ACTION_THRESHOLD = 56;
-const SWIPE_FADE_OUT_MS = 150;
-const SWIPE_FADE_IN_MS = 120;
+const SWIPE_SETTLE_MS = 90;
 const TASK_ROW_SWIPE_ARM_DELAY_MS = 450;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
+type SwipeActionSide = "left" | "right";
 
 let taskRowSwipeArmedTaskId: string | null = null;
 const taskRowSwipeArmedListeners = new Set<() => void>();
@@ -241,28 +241,39 @@ export function TaskRow({
   onArchive,
   onDelete,
 }: TaskRowProps) {
-  const rowOpacity = useRef(new Animated.Value(1)).current;
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
   const swipeActionInFlightRef = useRef(false);
   const swipePointerHeldRef = useRef(false);
   const swipePanTrackingRef = useRef(false);
   const longPressJustArmedRef = useRef(false);
   const swipeArmedRef = useRef(false);
+  const [swipeVisualStatus, setSwipeVisualStatus] =
+    useState<TaskStatus | null>(null);
+  const [confirmingSwipeSide, setConfirmingSwipeSide] =
+    useState<SwipeActionSide | null>(null);
+  const rawStatus = task.status as TaskStatus;
+  const status = swipeVisualStatus ?? rawStatus;
   const armedTaskRowId = useTaskRowSwipeArmedTaskId();
   const swipeArmed = armedTaskRowId === task.id;
   const isDimmedByArmedTask =
     armedTaskRowId !== null && armedTaskRowId !== task.id;
   // Two-stage destructive (left swipe): open → archive;
   // archived → delete.
-  const swipeLeftHandler = task.status === "archived" ? onDelete : onArchive;
+  const swipeLeftHandler = rawStatus === "archived" ? onDelete : onArchive;
   const renderSwipeLeft =
-    task.status === "archived" ? DeleteAction : ArchiveAction;
+    rawStatus === "archived" ? DeleteAction : ArchiveAction;
   // Two-stage complete (right swipe): non-done → done;
   // done → back to inbox.
   const swipeRightHandler =
-    task.status === "done" ? onUncomplete : onComplete;
+    rawStatus === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
-    task.status === "done" ? UncompleteAction : CompleteAction;
+    rawStatus === "done" ? UncompleteAction : CompleteAction;
+  const showSwipeRightAction =
+    swipeRightHandler != null &&
+    (confirmingSwipeSide === null || confirmingSwipeSide === "right");
+  const showSwipeLeftAction =
+    swipeLeftHandler != null &&
+    (confirmingSwipeSide === null || confirmingSwipeSide === "left");
   // Rows can render tasks bound to archived projects (e.g. surfaced
   // by Today/Tasks "all" filters), so include archived projects in
   // the lookup map.
@@ -274,7 +285,6 @@ export function TaskRow({
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const { t } = useI18n();
 
-  const status = task.status as TaskStatus;
   const isClosed = status === "done" || status === "archived";
   const awaitingReview = isAwaitingReviewTask(task);
   const statusClasses = TASK_STATUS_CLASSES[status];
@@ -323,13 +333,15 @@ export function TaskRow({
     { useNativeDriver: true },
   );
 
-  function resetSwipeTranslation() {
+  function resetSwipeTranslation(onComplete?: () => void) {
     Animated.spring(swipeTranslateX, {
       toValue: 0,
       friction: 8,
       tension: 90,
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => {
+      if (finished) onComplete?.();
+    });
   }
 
   function setSwipeArmedState(next: boolean) {
@@ -346,6 +358,7 @@ export function TaskRow({
     swipePanTrackingRef.current = false;
     longPressJustArmedRef.current = false;
     setSwipeArmedState(false);
+    if (!swipeActionInFlightRef.current) setConfirmingSwipeSide(null);
     resetSwipeTranslation();
   }
 
@@ -413,43 +426,62 @@ export function TaskRow({
     }
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    resetSwipeTranslation();
     if (translationX >= SWIPE_ACTION_THRESHOLD) {
-      runSwipeAction(swipeRightHandler);
+      runSwipeAction(swipeRightHandler, "right");
       return;
     }
     if (translationX <= -SWIPE_ACTION_THRESHOLD) {
-      runSwipeAction(swipeLeftHandler);
+      runSwipeAction(swipeLeftHandler, "left");
       return;
     }
+    resetSwipeTranslation();
     scheduleSwipeDisarm();
   }
 
-  function runSwipeAction(handler: (() => void) | undefined) {
-    if (!handler) return;
-    if (!swipeArmedRef.current) return;
+  function getSwipeActionPreviewStatus(
+    side: SwipeActionSide,
+  ): TaskStatus | null {
+    if (side === "right") {
+      return rawStatus === "done" ? "inbox" : "done";
+    }
+    if (rawStatus === "archived") return null;
+    return "archived";
+  }
+
+  function runSwipeAction(
+    handler: (() => void) | undefined,
+    side: SwipeActionSide,
+  ) {
+    if (!handler) {
+      resetSwipeTranslation();
+      scheduleSwipeDisarm();
+      return;
+    }
+    if (!swipeArmedRef.current) {
+      resetSwipeTranslation();
+      return;
+    }
     if (swipeActionInFlightRef.current) return;
+    const previewStatus = getSwipeActionPreviewStatus(side);
     swipeActionInFlightRef.current = true;
-    Animated.timing(rowOpacity, {
-      toValue: 0,
-      duration: SWIPE_FADE_OUT_MS,
+    setConfirmingSwipeSide(side);
+    Animated.timing(swipeTranslateX, {
+      toValue: side === "right" ? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH,
+      duration: SWIPE_SETTLE_MS,
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (!finished) {
         swipeActionInFlightRef.current = false;
+        setConfirmingSwipeSide(null);
+        resetSwipeTranslation();
         return;
       }
+      if (previewStatus) setSwipeVisualStatus(previewStatus);
       setSwipeArmedState(false);
-      handler();
-      requestAnimationFrame(() => {
-        resetSwipeTranslation();
-        Animated.timing(rowOpacity, {
-          toValue: 1,
-          duration: SWIPE_FADE_IN_MS,
-          useNativeDriver: true,
-        }).start(() => {
-          swipeActionInFlightRef.current = false;
-        });
+      resetSwipeTranslation(() => {
+        swipeActionInFlightRef.current = false;
+        setConfirmingSwipeSide(null);
+        handler();
       });
     });
   }
@@ -457,9 +489,19 @@ export function TaskRow({
   useEffect(() => {
     return () => {
       clearTaskRowSwipeArmedTaskId(task.id);
-      rowOpacity.stopAnimation();
+      swipeTranslateX.stopAnimation();
     };
-  }, [rowOpacity, task.id]);
+  }, [swipeTranslateX, task.id]);
+
+  useEffect(() => {
+    setSwipeVisualStatus(null);
+  }, [task.id]);
+
+  useEffect(() => {
+    if (swipeVisualStatus !== null && rawStatus === swipeVisualStatus) {
+      setSwipeVisualStatus(null);
+    }
+  }, [rawStatus, swipeVisualStatus]);
 
   useEffect(() => {
     swipeArmedRef.current = swipeArmed;
@@ -467,6 +509,7 @@ export function TaskRow({
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
     longPressJustArmedRef.current = false;
+    if (swipeActionInFlightRef.current) return;
     resetSwipeTranslation();
   }, [swipeArmed]);
 
@@ -479,8 +522,8 @@ export function TaskRow({
       style={{ opacity: isDimmedByArmedTask ? TASK_ROW_DIMMED_OPACITY : 1 }}
     >
       <View className="relative overflow-hidden">
-        {swipeRightHandler && renderSwipeRight()}
-        {swipeLeftHandler && renderSwipeLeft()}
+        {showSwipeRightAction && renderSwipeRight()}
+        {showSwipeLeftAction && renderSwipeLeft()}
         <PanGestureHandler
           activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
           activeOffsetX={[-8, 8]}
@@ -490,7 +533,6 @@ export function TaskRow({
         >
           <Animated.View
             style={{
-              opacity: rowOpacity,
               transform: [{ translateX: clampedSwipeTranslateX }],
             }}
           >

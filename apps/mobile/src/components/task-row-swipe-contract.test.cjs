@@ -13,8 +13,7 @@ test("task row swipe actions use progressive fixed-width motion", () => {
 
   assert.match(source, /const ACTION_PANE_WIDTH = 96/);
   assert.match(source, /const SWIPE_ACTION_THRESHOLD = 56/);
-  assert.match(source, /const SWIPE_FADE_OUT_MS = 150/);
-  assert.match(source, /const SWIPE_FADE_IN_MS = 120/);
+  assert.match(source, /const SWIPE_SETTLE_MS = 90/);
   assert.match(source, /const TASK_ROW_SWIPE_ARM_DELAY_MS = 450/);
   assert.match(source, /const TASK_ROW_DIMMED_OPACITY = 0\.34/);
   assert.match(source, /PanGestureHandler/);
@@ -30,16 +29,51 @@ test("task row swipe actions use progressive fixed-width motion", () => {
   assert.match(source, /state === State\.ACTIVE/);
   assert.match(source, /translationX >= SWIPE_ACTION_THRESHOLD/);
   assert.match(source, /translationX <= -SWIPE_ACTION_THRESHOLD/);
-  assert.match(source, /Animated\.timing\(rowOpacity/);
-  assert.match(source, /toValue: 0/);
-  assert.match(source, /SWIPE_FADE_OUT_MS/);
-  assert.match(source, /resetSwipeTranslation\(\)/);
-  assert.match(source, /toValue: 1/);
-  assert.match(source, /SWIPE_FADE_IN_MS/);
+  assert.match(source, /Animated\.timing\(swipeTranslateX/);
+  assert.match(source, /toValue: side === "right" \? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH/);
+  assert.match(source, /duration: SWIPE_SETTLE_MS/);
+  assert.match(source, /type SwipeActionSide = "left" \| "right"/);
+  assert.match(source, /const \[swipeVisualStatus, setSwipeVisualStatus\] =\s*useState<TaskStatus \| null>\(null\)/);
+  assert.match(source, /const rawStatus = task\.status as TaskStatus/);
+  assert.match(source, /const status = swipeVisualStatus \?\? rawStatus/);
+  assert.match(source, /rawStatus === "archived" \? onDelete : onArchive/);
+  assert.match(source, /rawStatus === "done" \? onUncomplete : onComplete/);
+  assert.match(source, /const \[confirmingSwipeSide, setConfirmingSwipeSide\] =\s*useState<SwipeActionSide \| null>\(null\)/);
+  assert.match(source, /function getSwipeActionPreviewStatus/);
+  assert.match(source, /return rawStatus === "done" \? "inbox" : "done"/);
+  assert.match(source, /return "archived"/);
+  assert.match(source, /function runSwipeAction\(\s*handler: \(\(\) => void\) \| undefined,\s*side: SwipeActionSide,\s*\)/);
+  assert.match(source, /const previewStatus = getSwipeActionPreviewStatus\(side\)/);
+  assert.match(source, /setConfirmingSwipeSide\(side\)/);
+  assert.match(source, /if \(previewStatus\) setSwipeVisualStatus\(previewStatus\)/);
+  assert.match(source, /if \(swipeActionInFlightRef\.current\) return;\s*resetSwipeTranslation\(\);/);
+  assert.match(source, /setConfirmingSwipeSide\(null\)/);
+  assert.match(source, /runSwipeAction\(swipeRightHandler, "right"\)/);
+  assert.match(source, /runSwipeAction\(swipeLeftHandler, "left"\)/);
+  assert.match(source, /const showSwipeRightAction =\s*swipeRightHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "right"\)/);
+  assert.match(source, /const showSwipeLeftAction =\s*swipeLeftHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "left"\)/);
+  assert.match(source, /\{showSwipeRightAction && renderSwipeRight\(\)\}/);
+  assert.match(source, /\{showSwipeLeftAction && renderSwipeLeft\(\)\}/);
+  assert.match(source, /resetSwipeTranslation\(\(\) => \{/);
+  assert.match(source, /handler\(\)/);
+  assert.match(source, /if \(swipeVisualStatus !== null && rawStatus === swipeVisualStatus\)/);
+  assert.match(source, /if \(!handler\) \{\s*resetSwipeTranslation\(\);\s*scheduleSwipeDisarm\(\);\s*return;\s*\}/);
+  assert.doesNotMatch(source, /resetSwipeTranslation\(\);\n    if \(translationX >= SWIPE_ACTION_THRESHOLD\)/);
+  assert.doesNotMatch(source, /rowOpacity/);
+  assert.doesNotMatch(source, /SWIPE_FADE_/);
   assert.doesNotMatch(source, /setTimeout/);
   assert.doesNotMatch(source, /SWIPE_ACTION_DELAY_MS/);
   assert.doesNotMatch(source, /TASK_ROW_SWIPE_IDLE_DISARM_MS/);
   assert.doesNotMatch(source, /Swipeable/);
+
+  const previewIndex = source.indexOf(
+    "if (previewStatus) setSwipeVisualStatus(previewStatus);",
+  );
+  const disarmIndex = source.indexOf("setSwipeArmedState(false);", previewIndex);
+  const resetIndex = source.indexOf("resetSwipeTranslation(() => {", previewIndex);
+  assert.ok(previewIndex >= 0);
+  assert.ok(disarmIndex > previewIndex);
+  assert.ok(resetIndex > disarmIndex);
 });
 
 test("task row status swipes require a deliberate long-press arm", () => {
