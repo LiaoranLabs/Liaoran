@@ -90,6 +90,16 @@ export default function Tasks() {
     (item: Task) => (
       <TaskRow
         task={item}
+        animateCompleteExit={
+          !matchesStatus({ ...item, status: "done" }, filters.statuses)
+        }
+        animateUncompleteExit={
+          !matchesStatus({ ...item, status: "inbox" }, filters.statuses)
+        }
+        animateArchiveExit={
+          !matchesStatus({ ...item, status: "archived" }, filters.statuses)
+        }
+        animateDeleteExit
         onComplete={() => {
           tasksCollection.update(item.id, (draft) => {
             draft.status = "done";
@@ -110,7 +120,7 @@ export default function Tasks() {
         }}
       />
     ),
-    [queue],
+    [filters.statuses, queue],
   );
 
   const renderPage = useCallback(
