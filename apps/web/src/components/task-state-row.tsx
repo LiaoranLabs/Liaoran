@@ -11,7 +11,6 @@ import {
   MoreHorizontal,
   Pause,
   Play,
-  RotateCcw,
   Sparkles,
   Trash2,
   User,
@@ -117,6 +116,10 @@ export function TaskStateRow({
   const Icon = PILL_ICON[variant];
   const isDone = task.status === "done";
   const isArchived = task.status === "archived";
+  const isClosed = isDone || isArchived;
+  const canMoveToNext = task.status !== "next";
+  const canMoveToInbox = task.status !== "inbox";
+  const canMarkReference = task.status !== "reference";
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
@@ -142,6 +145,15 @@ export function TaskStateRow({
   function handleMoveToInbox() {
     patch({
       status: "inbox",
+      blockerReason: null,
+      reviewAt: null,
+      completedAt: null,
+    });
+  }
+
+  function handleMoveToNext() {
+    patch({
+      status: "next",
       blockerReason: null,
       reviewAt: null,
       completedAt: null,
@@ -428,27 +440,16 @@ export function TaskStateRow({
           </div>
         </PopoverContent>
       </Popover>
-      <button
-        type="button"
-        onClick={handleDoneToggle}
-        className={
-          isDone
-            ? CHIP_BUTTON_CLASS
-            : "inline-flex items-center gap-1.5 rounded-md border border-success-border-strong bg-success px-2.5 py-1 text-xs font-medium text-success-foreground hover:bg-success-hover"
-        }
-      >
-        {isDone ? (
-          <>
-            <RotateCcw className="h-3.5 w-3.5" />
-            {t("task.markUndone")}
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t("task.markDone")}
-          </>
-        )}
-      </button>
+      {!isClosed && (
+        <button
+          type="button"
+          onClick={handleDoneToggle}
+          className="inline-flex items-center gap-1.5 rounded-md border border-success-border-strong bg-success px-2.5 py-1 text-xs font-medium text-success-foreground hover:bg-success-hover"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5" />
+          {t("task.markDone")}
+        </button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -462,14 +463,24 @@ export function TaskStateRow({
           <MoreHorizontal className="h-4 w-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuItem onClick={handleMoveToInbox}>
-            <Inbox className="h-4 w-4" />
-            {t("task.detail.state.inbox")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleMarkReference}>
-            <BookOpen className="h-4 w-4" />
-            {t("task.detail.state.reference")}
-          </DropdownMenuItem>
+          {canMoveToNext && (
+            <DropdownMenuItem onClick={handleMoveToNext}>
+              <Play className="h-4 w-4" />
+              {t("task.detail.state.next")}
+            </DropdownMenuItem>
+          )}
+          {canMoveToInbox && (
+            <DropdownMenuItem onClick={handleMoveToInbox}>
+              <Inbox className="h-4 w-4" />
+              {t("task.detail.state.inbox")}
+            </DropdownMenuItem>
+          )}
+          {canMarkReference && (
+            <DropdownMenuItem onClick={handleMarkReference}>
+              <BookOpen className="h-4 w-4" />
+              {t("task.detail.state.reference")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           {isArchived ? (
             <DropdownMenuItem onClick={handleDelete}>
