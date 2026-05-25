@@ -79,23 +79,29 @@ describe("parseTaskInput — priority", () => {
 });
 
 describe("parseTaskInput — English dates", () => {
+  it("keeps the parsed date phrase in the title", () => {
+    const out = summary("Call mom tomorrow 3pm #personal @phone p1");
+    expect(out.title).toBe("Call mom tomorrow 3pm");
+    expect(out.due).toBe("2026-05-20T15:00:00.000Z");
+  });
+
   it("parses 'tomorrow 3pm' with explicit time", () => {
     const out = summary("Call mom tomorrow 3pm");
-    expect(out.title).toBe("Call mom");
+    expect(out.title).toBe("Call mom tomorrow 3pm");
     expect(out.due).toBe("2026-05-20T15:00:00.000Z");
   });
 
   it("zeros the time when no time was given", () => {
     const out = summary("Plan trip in 3 weeks");
-    expect(out.title).toBe("Plan trip");
+    expect(out.title).toBe("Plan trip in 3 weeks");
     expect(out.due).toBe("2026-06-09T00:00:00.000Z");
   });
 
-  it("strips leading prepositions from the title", () => {
+  it("keeps leading date prepositions in the title", () => {
     expect(summary("Submit expense report by friday").title).toBe(
-      "Submit expense report",
+      "Submit expense report by friday",
     );
-    expect(summary("Meet team on monday").title).toBe("Meet team");
+    expect(summary("Meet team on monday").title).toBe("Meet team on monday");
   });
 
   it("returns null when no date phrase is present", () => {
@@ -132,7 +138,7 @@ describe("parseTaskInput — English recurrence", () => {
 describe("parseTaskInput — Chinese", () => {
   it("parses Chinese dates via chrono.zh", () => {
     const out = summary("给妈妈打电话 明天下午三点");
-    expect(out.title).toBe("给妈妈打电话");
+    expect(out.title).toBe("给妈妈打电话 明天下午三点");
     expect(out.due).toBe("2026-05-20T15:00:00.000Z");
   });
 
@@ -156,7 +162,7 @@ describe("parseTaskInput — Chinese", () => {
 
   it("handles mixed Chinese + English tokens", () => {
     const out = parseTaskInput("买牛奶 明天 #购物 @超市 p1", { refDate: REF });
-    expect(out.title).toBe("买牛奶");
+    expect(out.title).toBe("买牛奶 明天");
     expect(out.labelNames).toEqual(["购物"]);
     expect(out.contextNames).toEqual(["超市"]);
     expect(out.priority).toBe("urgent");
@@ -178,9 +184,10 @@ describe("parseTaskInput — Chinese", () => {
   });
 });
 
-describe("parseTaskInput — title is fully stripped (display invariant)", () => {
+describe("parseTaskInput — title strips metadata except dates", () => {
   // The capture screen saves `parsed.title` as `task.title` and stores
-  // labels/contexts/date/priority/recurrence in their own fields. The
+  // labels/contexts/priority/recurrence in their own fields. Dates are
+  // parsed into `dueDate` but intentionally remain in the title. The
   // task list and detail screens read those fields directly — they
   // never re-parse the title. These cases pin the strip behaviour so
   // a regression here would otherwise only surface as "the user's
@@ -188,12 +195,12 @@ describe("parseTaskInput — title is fully stripped (display invariant)", () =>
   const cases: { input: string; expected: string }[] = [
     {
       input: "Call mom tomorrow 3pm #personal @phone p1",
-      expected: "Call mom",
+      expected: "Call mom tomorrow 3pm",
     },
-    { input: "买牛奶 明天 #购物 @超市 p1", expected: "买牛奶" },
+    { input: "买牛奶 明天 #购物 @超市 p1", expected: "买牛奶 明天" },
     {
       input: "Plan trip in 3 weeks #vacation @planning @research",
-      expected: "Plan trip",
+      expected: "Plan trip in 3 weeks",
     },
     { input: "团队站会 每周一 #工作", expected: "团队站会" },
     { input: "  #only-tags  @here  p2  ", expected: "" },
@@ -203,8 +210,9 @@ describe("parseTaskInput — title is fully stripped (display invariant)", () =>
     it(`'${input}' → title '${expected}'`, () => {
       const out = parseTaskInput(input, { refDate: REF });
       expect(out.title).toBe(expected);
-      // No raw token text leaks back into the title.
+      // No raw non-date token text leaks back into the title.
       for (const t of out.tokens) {
+        if (t.kind === "date") continue;
         assert.ok(
           !out.title.includes(t.text),
           `title '${out.title}' still contains token text '${t.text}'`,
@@ -219,7 +227,7 @@ describe("parseTaskInput — +project", () => {
     const out = parseTaskInput("+Work meeting tomorrow", { refDate: REF });
     expect(out.projectName).toBe("Work");
     // The project name stays in the title — only the marker is stripped.
-    expect(out.title).toBe("Work meeting");
+    expect(out.title).toBe("Work meeting tomorrow");
     expect(out.dueDate?.toISOString()).toBe("2026-05-20T00:00:00.000Z");
   });
 
@@ -334,7 +342,7 @@ describe("parseTaskInput — fuzzy project match", () => {
     expect(out.priority).toBe("urgent");
     expect(out.labelNames).toEqual(["release"]);
     expect(out.dueDate?.toISOString()).toBe("2026-05-20T00:00:00.000Z");
-    expect(out.title).toBe("ship the Work doc");
+    expect(out.title).toBe("ship the Work doc tomorrow");
   });
 });
 
@@ -367,7 +375,7 @@ describe("parseTaskInput — new-name detection (capture autocreate)", () => {
 describe("parseTaskInput — combined cases", () => {
   it("handles the full canonical Todoist-style input", () => {
     const out = summary("Call mom tomorrow 3pm #personal @phone p1");
-    expect(out.title).toBe("Call mom");
+    expect(out.title).toBe("Call mom tomorrow 3pm");
     expect(out.due).toBe("2026-05-20T15:00:00.000Z");
     expect(out.priority).toBe("urgent");
     expect(out.labels).toEqual(["personal"]);

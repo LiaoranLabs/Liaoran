@@ -463,6 +463,9 @@ export function parseTaskInput(
     m.apply(out);
     out.tokens.push(m.token);
   }
-  out.title = stripSpans(input, matches);
+  out.title = stripSpans(
+    input,
+    matches.filter((m) => m.token.kind !== "date"),
+  );
   return out;
 }

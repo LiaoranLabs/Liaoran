@@ -1,9 +1,10 @@
 import type { Section, Task } from "@liaoran/shared";
+import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { useDroppable } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Archive, ArchiveRestore, GripVertical, Pencil, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
+import { attachLabelToTask, ensureLabel } from "@/lib/task-labels";
 import { KanbanCard } from "./kanban-card";
 import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
 
@@ -80,6 +82,8 @@ export function KanbanColumn({
   const unarchiveSection = useUnarchiveSection();
   const isArchived = !!column.section?.archivedAt;
   const updateSection = useUpdateSection();
+  const parsedDraft = useMemo(() => parseTaskInput(draft), [draft]);
+  const canCreateTask = parsedDraft.title.trim().length > 0;
 
   async function maybeQueueAutoLiaoran(taskId: string) {
     if (!autoLiaoran) return;
@@ -91,8 +95,9 @@ export function KanbanColumn({
   }
 
   async function commitNewTask() {
-    const trimmed = draft.trim();
-    if (!trimmed) {
+    const parsed = parseTaskInput(draft);
+    const title = parsed.title.trim();
+    if (!title) {
       setAdding(false);
       setAutoLiaoran(false);
       return;
@@ -113,14 +118,33 @@ export function KanbanColumn({
     });
     try {
       const task = await createTask.mutateAsync({
-        title: trimmed,
+        title,
         status: "next",
         projectId,
         sectionId: column.section?.id ?? null,
+        ...(parsed.priority && { priority: parsed.priority }),
+        ...(parsed.dueDate && { dueDate: parsed.dueDate }),
+        ...(parsed.contextNames.length > 0 && {
+          contexts: parsed.contextNames,
+        }),
+        ...(parsed.recurrence && {
+          recurrence: {
+            rule: parsed.recurrence,
+            strategy: "fluid" as const,
+          },
+        }),
         orderNums: {
           [column.taskOrderScope]: column.createTaskOrderNum,
         },
       });
+      if (task?.id && parsed.labelNames.length > 0) {
+        const labels = await Promise.all(
+          parsed.labelNames.map((name) => ensureLabel(name, "label")),
+        );
+        await Promise.all(
+          labels.map((label) => attachLabelToTask(task.id, label.name)),
+        );
+      }
       if (shouldAutoLiaoran && task?.id) {
         await maybeQueueAutoLiaoran(task.id);
       }
@@ -339,7 +363,7 @@ export function KanbanColumn({
                 pressed={autoLiaoran}
                 onPressedChange={setAutoLiaoran}
                 disabled={
-                  !draft.trim() ||
+                  !canCreateTask ||
                   createTask.isPending ||
                   autoLiaoranQueue.isPending
                 }
@@ -348,7 +372,7 @@ export function KanbanColumn({
                 size="sm"
                 onClick={() => void commitNewTask()}
                 disabled={
-                  !draft.trim() ||
+                  !canCreateTask ||
                   createTask.isPending ||
                   autoLiaoranQueue.isPending
                 }

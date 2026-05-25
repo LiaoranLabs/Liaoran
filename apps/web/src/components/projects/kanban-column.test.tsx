@@ -3,8 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Section } from "@liaoran/shared";
 import { KanbanColumn } from "./kanban-column";
 
-const mutateSection = vi.fn();
-const createTask = vi.fn();
+const mocks = vi.hoisted(() => ({
+  mutateSection: vi.fn(),
+  createTask: vi.fn(),
+  ensureLabel: vi.fn(),
+  attachLabelToTask: vi.fn(),
+}));
+const { mutateSection, createTask, ensureLabel, attachLabelToTask } = mocks;
 
 vi.mock("@dnd-kit/react", () => ({
   useDroppable: () => ({ ref: vi.fn(), isDropTarget: false }),
@@ -29,17 +34,25 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("@/hooks/use-tasks", () => ({
-  useCreateTask: () => ({ mutateAsync: createTask, isPending: false }),
+  useCreateTask: () => ({ mutateAsync: mocks.createTask, isPending: false }),
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
   useArchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
   useUnarchiveSection: () => ({ mutate: vi.fn(), isPending: false }),
-  useUpdateSection: () => ({ mutateAsync: mutateSection, isPending: false }),
+  useUpdateSection: () => ({
+    mutateAsync: mocks.mutateSection,
+    isPending: false,
+  }),
 }));
 
 vi.mock("@/hooks/use-auto-liaoran", () => ({
   useAutoLiaoran: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+vi.mock("@/lib/task-labels", () => ({
+  ensureLabel: mocks.ensureLabel,
+  attachLabelToTask: mocks.attachLabelToTask,
 }));
 
 function makeSection(overrides: Partial<Section> = {}): Section {
@@ -77,6 +90,8 @@ describe("KanbanColumn section rename", () => {
   beforeEach(() => {
     mutateSection.mockReset();
     createTask.mockReset();
+    ensureLabel.mockReset();
+    attachLabelToTask.mockReset();
   });
 
   it("persists a renamed section through the update-section mutation", async () => {
@@ -134,6 +149,39 @@ describe("KanbanColumn section rename", () => {
           "project:project-1:kanban:section-1": 98304,
         },
       });
+    });
+  });
+
+  it("parses inline task input before creating a kanban task", async () => {
+    createTask.mockResolvedValueOnce({ id: "task-1" });
+    ensureLabel.mockResolvedValueOnce({ name: "release" });
+
+    renderColumn();
+
+    fireEvent.click(screen.getByRole("button", { name: "kanban.addTask" }));
+    fireEvent.change(screen.getByPlaceholderText("kanban.newTaskPlaceholder"), {
+      target: { value: "Ship tomorrow #release @computer p1 every week" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "kanban.addTask" }));
+
+    await waitFor(() => {
+      expect(createTask).toHaveBeenCalledWith({
+        title: "Ship tomorrow",
+        status: "next",
+        projectId: "project-1",
+        sectionId: "section-1",
+        priority: "urgent",
+        dueDate: expect.any(Date),
+        contexts: ["computer"],
+        recurrence: { rule: "weekly", strategy: "fluid" },
+        orderNums: {
+          "project:project-1:kanban:section-1": 98304,
+        },
+      });
+    });
+    await waitFor(() => {
+      expect(ensureLabel).toHaveBeenCalledWith("release", "label");
+      expect(attachLabelToTask).toHaveBeenCalledWith("task-1", "release");
     });
   });
 
