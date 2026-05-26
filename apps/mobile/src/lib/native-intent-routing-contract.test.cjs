@@ -67,6 +67,14 @@ test("native intent leaves development-client URLs untouched", () => {
   assert.equal(redirectSystemPath({ path: url, initial: true }), url);
 });
 
+test("native intent keeps app-scheme development-client launch URLs out of app routes", () => {
+  const { redirectSystemPath } = loadNativeIntent();
+  const url =
+    "liaoran://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081";
+
+  assert.equal(redirectSystemPath({ path: url, initial: true }), "/");
+});
+
 test("native intent leaves already-normalized app paths untouched", () => {
   const { redirectSystemPath } = loadNativeIntent();
   const path = "/tasks/5b986158-0a8b-48eb-bc4e-0b297a9d280f";

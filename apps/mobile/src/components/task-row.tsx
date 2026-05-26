@@ -290,10 +290,14 @@ export function TaskRow({
     rawStatus === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
     rawStatus === "done" ? UncompleteAction : CompleteAction;
+  const showSwipeActionPanes =
+    !isDimmedByArmedTask && (swipeArmed || confirmingSwipeSide !== null);
   const showSwipeRightAction =
+    showSwipeActionPanes &&
     swipeRightHandler != null &&
     (confirmingSwipeSide === null || confirmingSwipeSide === "right");
   const showSwipeLeftAction =
+    showSwipeActionPanes &&
     swipeLeftHandler != null &&
     (confirmingSwipeSide === null || confirmingSwipeSide === "left");
   // Rows can render tasks bound to archived projects (e.g. surfaced

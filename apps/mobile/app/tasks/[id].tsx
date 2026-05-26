@@ -1,7 +1,7 @@
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
-import { router, useLocalSearchParams } from "expo-router";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { Sparkles, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
@@ -66,14 +66,27 @@ function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>)
 
 export default function TaskDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const taskId = typeof id === "string" ? id : undefined;
 
-  const { data: task } = useTask(id as string);
+  const { data: task, isLoading } = useTask(taskId);
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t } = useI18n();
+
+  if (!taskId) {
+    return <Redirect href="/" />;
+  }
+
+  if (isLoading) {
+    return (
+      <View className="flex-1 bg-background items-center justify-center">
+        <ActivityIndicator />
+      </View>
+    );
+  }
 
   if (!task) {
     return (

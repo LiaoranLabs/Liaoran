@@ -4,6 +4,7 @@ interface RedirectSystemPathOptions {
 }
 
 const APP_PROTOCOL = "liaoran:";
+const DEV_CLIENT_ROUTE = "expo-development-client";
 const OAUTH_CALLBACK_ROUTE = "auth/callback";
 
 export function redirectSystemPath({
@@ -31,6 +32,7 @@ function normalizeLiaoranSystemPath(rawPath: string): string | null {
     .join("/");
 
   if (!route) return "/";
+  if (route === DEV_CLIENT_ROUTE) return "/";
   if (route === OAUTH_CALLBACK_ROUTE) return "/";
 
   return `/${route}${url.search}${url.hash}`;

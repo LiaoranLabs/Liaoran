@@ -50,8 +50,9 @@ test("task row swipe actions use progressive fixed-width motion", () => {
   assert.match(source, /setConfirmingSwipeSide\(null\)/);
   assert.match(source, /runSwipeAction\(swipeRightHandler, "right"\)/);
   assert.match(source, /runSwipeAction\(swipeLeftHandler, "left"\)/);
-  assert.match(source, /const showSwipeRightAction =\s*swipeRightHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "right"\)/);
-  assert.match(source, /const showSwipeLeftAction =\s*swipeLeftHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "left"\)/);
+  assert.match(source, /const showSwipeActionPanes =\s*!isDimmedByArmedTask &&\s*\(swipeArmed \|\| confirmingSwipeSide !== null\)/);
+  assert.match(source, /const showSwipeRightAction =\s*showSwipeActionPanes &&\s*swipeRightHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "right"\)/);
+  assert.match(source, /const showSwipeLeftAction =\s*showSwipeActionPanes &&\s*swipeLeftHandler != null &&\s*\(confirmingSwipeSide === null \|\| confirmingSwipeSide === "left"\)/);
   assert.match(source, /\{showSwipeRightAction && renderSwipeRight\(\)\}/);
   assert.match(source, /\{showSwipeLeftAction && renderSwipeLeft\(\)\}/);
   assert.match(source, /resetSwipeTranslation\(\(\) => \{/);
@@ -87,6 +88,9 @@ test("task row status swipes require a deliberate long-press arm", () => {
   assert.match(source, /const armedTaskRowId = useTaskRowSwipeArmedTaskId\(\)/);
   assert.match(source, /const swipeArmed = armedTaskRowId === task\.id/);
   assert.match(source, /const isDimmedByArmedTask =\s*armedTaskRowId !== null && armedTaskRowId !== task\.id/);
+  assert.match(source, /const showSwipeActionPanes =\s*!isDimmedByArmedTask &&\s*\(swipeArmed \|\| confirmingSwipeSide !== null\)/);
+  assert.match(source, /const showSwipeRightAction =\s*showSwipeActionPanes &&\s*swipeRightHandler != null/);
+  assert.match(source, /const showSwipeLeftAction =\s*showSwipeActionPanes &&\s*swipeLeftHandler != null/);
   assert.match(source, /delayLongPress=\{TASK_ROW_SWIPE_ARM_DELAY_MS\}/);
   assert.match(source, /onLongPress=\{armSwipeGestures\}/);
   assert.match(source, /onPressIn=\{handleRowPressIn\}/);
