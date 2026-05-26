@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import * as schema from "../db/user/schema";
 import { resolveDispatchBinding } from "../lib/ai-providers";
+import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -91,6 +92,7 @@ inboxExtraRouter.post("/process", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: liaoran.botConfig?.systemPrompt ?? undefined,
+      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
     });
 
     c.executionCtx.waitUntil(

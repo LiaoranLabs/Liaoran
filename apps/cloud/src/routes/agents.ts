@@ -10,6 +10,7 @@ import {
   applyProviderFallback,
   resolveDispatchBinding,
 } from "../lib/ai-providers";
+import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -311,6 +312,7 @@ agentsRouter.post("/:agentId/run", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
+      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
     });
 
     return c.json({ id: agentTaskId }, 201);
@@ -377,6 +379,7 @@ agentsRouter.post("/:agentId/chats", (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: agent.botConfig?.systemPrompt ?? undefined,
+      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
     });
 
     return c.json(

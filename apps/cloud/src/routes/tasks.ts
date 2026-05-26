@@ -10,6 +10,7 @@ import {
 } from "@liaoran/shared";
 import { Hono } from "hono";
 import { resolveDispatchBinding } from "../lib/ai-providers";
+import { responseLanguageFromHeaders } from "../lib/agent-language";
 import { broadcastToUser } from "../lib/broadcast";
 import { sanitizeUploadFilename } from "../lib/filename";
 import {
@@ -414,6 +415,7 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
       provider: binding.provider,
       model: binding.model,
       systemPrompt: liaoran.botConfig?.systemPrompt ?? undefined,
+      responseLanguage: responseLanguageFromHeaders(c.req.raw.headers),
     });
 
     return c.json(

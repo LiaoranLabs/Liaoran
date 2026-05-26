@@ -10,13 +10,22 @@
  * subsequent turns (recovery, chat-again, etc.) re-resolve from that.
  */
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
-import { Think, type StepContext } from "@cloudflare/think";
+import {
+  Think,
+  type StepContext,
+  type TurnConfig,
+  type TurnContext,
+} from "@cloudflare/think";
 import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
 
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
+import {
+  buildAgentSystemPrompt,
+  resolveResponseLanguage,
+} from "../lib/agent-language";
 import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
@@ -52,6 +61,7 @@ export interface TaskMeta {
   provider: string;
   model: string;
   systemPrompt?: string;
+  responseLanguage?: string;
   startedAt: number;
 }
 
@@ -242,7 +252,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     return {};
   }
 
-  override async beforeTurn() {
+  override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) {
       throw new Error("LiaoranTaskAgent.beforeTurn ran before startTask");
@@ -363,10 +373,19 @@ export class LiaoranTaskAgent extends Think<Env> {
     const baseSystem =
       meta.systemPrompt ??
       "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.";
+    const responseLanguage = resolveResponseLanguage({
+      responseLanguage: meta.responseLanguage,
+      messages: ctx.messages,
+      fallbackText: meta.brief,
+    });
 
     return {
       model,
-      system: baseSystem + workspacePrimer,
+      system: buildAgentSystemPrompt({
+        baseSystem,
+        workspacePrimer,
+        responseLanguage,
+      }),
       tools: buildToolSet(deps),
       ...(activeTools ? { activeTools } : {}),
     };

@@ -1,6 +1,10 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
+import { getPreferredLocale, isLocale } from "@liaoran/shared/locales";
+import * as SecureStore from "expo-secure-store";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
+
+const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
 
 // Paths whose response is a collection (Array<T>). Pre-login GETs to
 // these short-circuit to [] so the TanStack DB collections that fire
@@ -13,6 +17,18 @@ function isCollectionGet(path: string): boolean {
   return COLLECTION_GET_PATHS.includes(base);
 }
 
+async function getRequestLocale(): Promise<string> {
+  const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY).catch(
+    () => null,
+  );
+  if (stored && isLocale(stored)) return stored;
+  try {
+    return getPreferredLocale(Intl.DateTimeFormat().resolvedOptions().locale);
+  } catch {
+    return "en";
+  }
+}
+
 // baseUrl includes /api so callers use root-relative paths
 // (`/tasks`, `/users/me`) matching apps/web's convention and the
 // shared collection factories. The cloud's worker mounts every
@@ -20,7 +36,10 @@ function isCollectionGet(path: string): boolean {
 const rawApi = createHttpClient({
   baseUrl: `${CLOUD_URL}/api`,
   requestInterceptor: async (init) => {
-    const bearer = await tokens.getBearer();
+    const [bearer, locale] = await Promise.all([
+      tokens.getBearer(),
+      getRequestLocale(),
+    ]);
     return {
       ...init,
       headers: {
@@ -35,6 +54,7 @@ const rawApi = createHttpClient({
         // check without weakening web's protections.
         Origin: "liaoran://",
         ...init.headers,
+        "x-liaoran-locale": locale,
         ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
       },
     };
@@ -54,4 +74,3 @@ export const api: HttpClient = {
   put: <T>(path: string, data?: unknown) => rawApi.put<T>(path, data),
   delete: <T>(path: string) => rawApi.delete<T>(path),
 };
-
