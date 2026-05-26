@@ -8,6 +8,7 @@ const mockState = vi.hoisted(() => ({
   projects: [] as Project[],
   tasks: [] as Task[],
   sectionsByProject: {} as Record<string, Section[]>,
+  filesByProject: {} as Record<string, unknown[]>,
 }));
 
 vi.mock("@/components/projects/project-create-dialog", () => ({
@@ -15,7 +16,7 @@ vi.mock("@/components/projects/project-create-dialog", () => ({
 }));
 
 vi.mock("@/components/projects/project-file-tree", () => ({
-  ProjectFileTree: () => null,
+  ProjectFileTree: () => <div data-testid="project-files-tree">sidebar.files</div>,
 }));
 
 vi.mock("@/components/settings/agent-form-dialog", () => ({
@@ -37,6 +38,17 @@ vi.mock("@/hooks/use-clarify", () => ({
 
 vi.mock("@/hooks/use-projects", () => ({
   useProjects: () => ({ data: mockState.projects }),
+}));
+
+vi.mock("@/hooks/use-project-files", () => ({
+  useProjectFiles: (projectId: string | null | undefined) => ({
+    data: {
+      dir: "/",
+      entries: projectId ? (mockState.filesByProject[projectId] ?? []) : [],
+    },
+    isLoading: false,
+    isError: false,
+  }),
 }));
 
 vi.mock("@/hooks/use-sections", () => ({
@@ -139,6 +151,7 @@ describe("Sidebar project sections", () => {
     mockState.projects = [makeProject()];
     mockState.sectionsByProject = { "project-1": [makeSection()] };
     mockState.tasks = [];
+    mockState.filesByProject = {};
   });
 
   it("hides the unsorted project section link when no project tasks are unsorted", () => {
@@ -172,5 +185,35 @@ describe("Sidebar project sections", () => {
     renderSidebar();
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("hides the project files tree when the current project has no files", () => {
+    mockState.filesByProject = { "project-1": [] };
+
+    renderSidebar();
+
+    expect(screen.queryByTestId("project-files-tree")).not.toBeInTheDocument();
+    expect(screen.queryByText("sidebar.files")).not.toBeInTheDocument();
+  });
+
+  it("shows the project files tree when the current project has files", () => {
+    mockState.filesByProject = {
+      "project-1": [
+        {
+          path: "/notes.md",
+          name: "notes.md",
+          type: "file",
+          mimeType: "text/markdown",
+          size: 12,
+          createdAt: 0,
+          updatedAt: 0,
+        },
+      ],
+    };
+
+    renderSidebar();
+
+    expect(screen.getByTestId("project-files-tree")).toBeInTheDocument();
+    expect(screen.getByText("sidebar.files")).toBeInTheDocument();
   });
 });

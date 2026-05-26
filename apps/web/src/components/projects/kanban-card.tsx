@@ -86,7 +86,14 @@ export function KanbanCard({
       : (task.dueDate ?? null);
   // Closed tasks aren't "late" — finished/archived rows skip the
   // tiered tone (overdue/today/etc.) and read as muted.
-  const closed = task.status === "done" || task.status === "archived";
+  const isDone = task.status === "done";
+  const isArchived = task.status === "archived";
+  const closed = isDone || isArchived;
+  const closedOpacityClass = isDone
+    ? "opacity-70"
+    : isArchived
+      ? "opacity-60"
+      : "";
   const dueChipClasses = closed
     ? "bg-muted text-muted-foreground"
     : dueDateChipClasses(due);
@@ -114,7 +121,7 @@ export function KanbanCard({
     <div
       ref={ref}
       onClick={() => openTaskDetail(task.id)}
-      className={`cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${
+      className={`cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
         isDragging ? "opacity-50" : ""
       }`}
     >
@@ -159,7 +166,15 @@ export function KanbanCard({
             })}
           </DropdownMenuContent>
         </DropdownMenu>
-        {task.title}
+        <span
+          className={
+            closed
+              ? "text-muted-foreground line-through decoration-muted-foreground/40 decoration-1"
+              : ""
+          }
+        >
+          {task.title}
+        </span>
       </div>
 
       {hasPriorityEnergyLine && (

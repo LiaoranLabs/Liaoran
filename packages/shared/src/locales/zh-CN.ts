@@ -734,7 +734,7 @@ export const zhCN: TranslationDictionary = {
   "projectFiles.openExternally": "在新标签中打开",
   "project.list.empty": "该项目没有匹配筛选条件的任务。",
 
-  "sidebar.workspace": "工作区",
+  "sidebar.workspace": "文件",
   "workspace.title": "工作区",
   "workspace.description": "浏览所有项目和智能体任务下的全部文件。",
   "workspace.search.placeholder": "按名称搜索，或使用 glob（如 **/*.md）…",

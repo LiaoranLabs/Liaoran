@@ -737,7 +737,7 @@ export const en: TranslationDictionary = {
   "projectFiles.openExternally": "Open in new tab",
   "project.list.empty": "No tasks match these filters in this project.",
 
-  "sidebar.workspace": "Workspace",
+  "sidebar.workspace": "Files",
   "workspace.title": "Workspace",
   "workspace.description": "Browse every file across all your projects and agent tasks.",
   "workspace.search.placeholder": "Search by name, or glob (e.g. **/*.md)…",

@@ -28,6 +28,7 @@ interface FileResponse {
 export function useProjectFiles(
   projectId: string | null | undefined,
   dir: string,
+  opts?: { enabled?: boolean },
 ) {
   return useQuery({
     queryKey: ["project-files", projectId, dir],
@@ -35,7 +36,7 @@ export function useProjectFiles(
       api.get<ListResponse>(
         `/projects/${projectId}/files?dir=${encodeURIComponent(dir)}`,
       ),
-    enabled: !!projectId,
+    enabled: !!projectId && (opts?.enabled ?? true),
   });
 }
 

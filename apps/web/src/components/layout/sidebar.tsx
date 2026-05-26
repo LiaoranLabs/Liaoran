@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
+import { useProjectFiles } from "@/hooks/use-project-files";
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
@@ -145,6 +146,11 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
+  const rootFiles = useProjectFiles(project.id, "/", {
+    enabled: isExpanded && isCurrent,
+  });
+  const showFilesTree =
+    isCurrent && (rootFiles.data?.entries.length ?? 0) > 0;
 
   return (
     <div>
@@ -210,7 +216,7 @@ function ProjectItem({
               there's no use case for browsing another project's files
               from outside it, and it'd waste D1 reads on every
               expand. */}
-          {isCurrent && (
+          {showFilesTree && (
             <ProjectFileTree
               projectId={project.id}
               selectedPath={fileSelectedPath}
