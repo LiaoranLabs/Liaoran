@@ -52,4 +52,12 @@ describe("SettingsPage appearance settings", () => {
     expect(source).not.toContain("common.language");
     expect(source).not.toContain("setLocale");
   });
+
+  it("keeps settings inside the user menu instead of the header chrome", () => {
+    const source = readWeb("components/layout/header.tsx");
+
+    expect(source).toContain('DropdownMenuItem render={<Link to="/settings" />}');
+    expect(source).not.toContain("useLocation");
+    expect(source).not.toContain("location.pathname ===");
+  });
 });

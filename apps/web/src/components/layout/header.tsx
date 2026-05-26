@@ -18,14 +18,13 @@ import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
 import { LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import { ClarifyBell } from "@/components/clarify-bell";
 
 export function Header() {
   const { data: session } = useSession();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const { t } = useI18n();
-  const location = useLocation();
 
   async function handleSignOut() {
     try {
@@ -59,13 +58,6 @@ export function Header() {
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <ClarifyBell />
-        <Button
-          variant={location.pathname === "/settings" ? "secondary" : "ghost"}
-          render={<Link to="/settings" />}
-        >
-          <Settings className="h-4 w-4" />
-          <span>{t("header.settings")}</span>
-        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button variant="ghost" className="gap-2 px-2" />}
@@ -83,6 +75,11 @@ export function Header() {
             <DropdownMenuLabel>
               <p className="text-sm font-medium">{session?.user.name}</p>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link to="/settings" />}>
+              <Settings className="h-4 w-4" />
+              {t("header.settings")}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => void handleSignOut()}
