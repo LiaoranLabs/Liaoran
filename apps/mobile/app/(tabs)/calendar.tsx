@@ -1,4 +1,4 @@
-import type { Task } from "@liaoran/shared";
+import { expandRecurrenceInRange, type Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
@@ -56,6 +56,11 @@ function endOfDay(d: Date): Date {
   return out;
 }
 
+function calendarTaskKey(item: Task): string {
+  const dueTime = taskDateTime(item.dueDate);
+  return dueTime == null ? item.id : `${item.id}:${dueTime}`;
+}
+
 export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
@@ -89,6 +94,7 @@ export default function Calendar() {
       if (!allTasks) return [];
       const todayMs = today.getTime();
       const windowEnd = addDays(today, windowDays).getTime();
+      const recurrenceRangeEnd = new Date(windowEnd - 1);
 
       const overdue: Task[] = [];
       const inRange: Task[] = [];
@@ -103,23 +109,36 @@ export default function Calendar() {
         // calendar. Mirror it onto dueDate on a rendered instance so
         // the existing TaskRow / overdue split logic works unchanged;
         // matches apps/web/src/pages/calendar.tsx's buildAgenda branch.
-        let slotMs: number;
-        let instance: Task;
         if (t.status === "someday") {
           const reviewAt = coerceTaskDate(t.reviewAt);
           if (!reviewAt) continue;
-          slotMs = reviewAt.getTime();
-          instance = { ...t, reviewAt, dueDate: reviewAt };
-        } else {
-          const dueDate = coerceTaskDate(t.dueDate);
-          if (!dueDate) continue;
-          slotMs = dueDate.getTime();
-          instance = { ...t, dueDate };
+          const slotMs = reviewAt.getTime();
+          const instance: Task = { ...t, reviewAt, dueDate: reviewAt };
+          if (slotMs < todayMs) {
+            overdue.push(instance);
+          } else if (slotMs < windowEnd) {
+            inRange.push(instance);
+          }
+          continue;
         }
-        if (slotMs < todayMs) {
-          overdue.push(instance);
-        } else if (slotMs < windowEnd) {
-          inRange.push(instance);
+
+        const dueDate = coerceTaskDate(t.dueDate);
+        if (!dueDate) continue;
+        const occurrences = t.recurrence
+          ? expandRecurrenceInRange(t.recurrence, dueDate, recurrenceRangeEnd)
+          : [dueDate];
+
+        for (const occurrence of occurrences) {
+          const slotMs = occurrence.getTime();
+          const isMaster = occurrence.getTime() === dueDate.getTime();
+          const instance: Task = isMaster
+            ? { ...t, dueDate }
+            : { ...t, dueDate: occurrence };
+          if (slotMs < todayMs) {
+            if (isMaster) overdue.push(instance);
+          } else if (slotMs < windowEnd) {
+            inRange.push(instance);
+          }
         }
       }
 
@@ -205,7 +224,7 @@ export default function Calendar() {
         <SectionList
           className="flex-1"
           sections={sections}
-          keyExtractor={(item) => item.id}
+          keyExtractor={calendarTaskKey}
           stickySectionHeadersEnabled
           {...pullListProps}
           refreshControl={
