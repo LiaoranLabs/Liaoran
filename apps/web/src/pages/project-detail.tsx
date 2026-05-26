@@ -272,24 +272,14 @@ export default function ProjectDetailPage() {
             }}
           />
         ) : view === "kanban" ? (
-          <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-2 border-b border-border px-6 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t("project.view.kanban")}
-              <Badge variant="secondary">{sectionFilteredTasks.length}</Badge>
-            </div>
-            <KanbanBoard
-              projectId={projectId}
-              tasks={sectionFilteredTasks}
-              includeArchivedSections={filters.user.statuses.includes("archived")}
-              sortKeys={taskSortKeys}
-            />
-          </div>
+          <KanbanBoard
+            projectId={projectId}
+            tasks={sectionFilteredTasks}
+            includeArchivedSections={filters.user.statuses.includes("archived")}
+            sortKeys={taskSortKeys}
+          />
         ) : (
           <div className="h-full overflow-y-auto px-6 py-4">
-            <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {t("filters.section.tasks")}
-              <Badge variant="secondary">{sectionFilteredTasks.length}</Badge>
-            </div>
             <FilteredTaskListBody
               filtered={sectionFilteredTasks}
               emptyMessage={t("project.list.empty")}

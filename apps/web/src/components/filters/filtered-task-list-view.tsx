@@ -8,7 +8,6 @@ import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Badge } from "@/components/ui/badge";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
@@ -337,10 +336,6 @@ export function FilteredTaskListShell({
       />
       {beforeList}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {t("filters.section.tasks")}
-          <Badge variant="secondary">{totalCount ?? filters.filtered.length}</Badge>
-        </div>
         <FilteredTaskListBody
           filtered={filters.filtered}
           isLoading={isLoading}
