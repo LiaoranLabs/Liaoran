@@ -1,3 +1,4 @@
+import { AppearanceCard } from "@/components/settings/appearance-card";
 import { AgentsCard } from "@/components/settings/agents-card";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -28,6 +29,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      <AppearanceCard />
       <AgentsCard />
 
       <div className="flex justify-end">

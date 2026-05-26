@@ -16,16 +16,15 @@ import {
 import { signOut, useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
-import { Check, Languages, LogOut, Menu, Settings, User } from "lucide-react";
+import { LogOut, Menu, Settings, User } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link, useLocation } from "react-router";
 import { ClarifyBell } from "@/components/clarify-bell";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export function Header() {
   const { data: session } = useSession();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
-  const { locale, localeLabels, locales, setLocale, t } = useI18n();
+  const { t } = useI18n();
   const location = useLocation();
 
   async function handleSignOut() {
@@ -60,7 +59,6 @@ export function Header() {
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
         <ClarifyBell />
-        <ThemeToggle />
         <Button
           variant={location.pathname === "/settings" ? "secondary" : "ghost"}
           render={<Link to="/settings" />}
@@ -68,26 +66,6 @@ export function Header() {
           <Settings className="h-4 w-4" />
           <span>{t("header.settings")}</span>
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" className="gap-2 px-2 text-xs font-medium" />
-            }
-          >
-            <Languages className="h-4 w-4" />
-            <span>{localeLabels[locale]}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuLabel>{t("common.language")}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {locales.map((value) => (
-              <DropdownMenuItem key={value} onClick={() => setLocale(value)}>
-                <span className="flex-1">{localeLabels[value]}</span>
-                {locale === value && <Check className="h-4 w-4" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button variant="ghost" className="gap-2 px-2" />}

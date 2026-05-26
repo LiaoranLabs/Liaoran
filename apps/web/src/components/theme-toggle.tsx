@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import type { ComponentProps } from "react";
 
 import { ThemeConsumer } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,23 @@ import {
   THEME_OPTIONS,
   getThemeOption,
 } from "@/lib/themes";
+import { cn } from "@/lib/utils";
 
-export function ThemeToggle() {
+interface ThemeToggleProps {
+  align?: "start" | "center" | "end";
+  className?: string;
+  showLabel?: boolean;
+  triggerSize?: ComponentProps<typeof Button>["size"];
+  triggerVariant?: ComponentProps<typeof Button>["variant"];
+}
+
+export function ThemeToggle({
+  align = "end",
+  className,
+  showLabel = false,
+  triggerSize = "icon",
+  triggerVariant = "ghost",
+}: ThemeToggleProps = {}) {
   return (
     <ThemeConsumer>
       {(theme) => {
@@ -28,16 +44,17 @@ export function ThemeToggle() {
             <DropdownMenuTrigger
               render={
                 <Button
-                  variant="ghost"
-                  size="icon"
+                  variant={triggerVariant}
+                  size={triggerSize}
                   aria-label={`Theme: ${activeThemeOption?.label ?? "Theme"}`}
-                  className="gap-2 px-2"
+                  className={cn("gap-2 px-2", className)}
                 />
               }
             >
               {Icon ? <Icon data-icon="inline-start" /> : null}
+              {showLabel && <span>{activeThemeOption?.label}</span>}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-32">
+            <DropdownMenuContent align={align} className="w-32">
               {THEME_OPTIONS.map(({ value, label, icon: OptionIcon }) => (
                 <DropdownMenuItem
                   key={value}
