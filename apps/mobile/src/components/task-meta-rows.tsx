@@ -128,6 +128,7 @@ export interface TaskMetaRowsProps {
 
   recurrence: RecurrenceRule | null;
   onRecurrenceChange: (next: RecurrenceRule | null) => void;
+  supportsRecurrence?: boolean;
 
   contexts: string[];
   onContextsChange: (next: string[]) => void;
@@ -234,6 +235,7 @@ export function TaskMetaRows({
   duePlaceholder,
   recurrence,
   onRecurrenceChange,
+  supportsRecurrence = true,
   contexts,
   onContextsChange,
   labelNames,
@@ -295,7 +297,7 @@ export function TaskMetaRows({
       ? formatChipDate(dueDate)
       : (duePlaceholder ?? t("mobile.meta.addDue"));
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
-  const recurrenceChip = recurrence ? (
+  const recurrenceChip = supportsRecurrence && recurrence ? (
     <MetaChip
       icon={RotateCw}
       tokenClasses={{
@@ -460,8 +462,10 @@ export function TaskMetaRows({
         open={dateOpen}
         value={dueDate}
         onCommitDate={onDueDateChange}
-        recurrence={recurrence}
-        onCommitRecurrence={onRecurrenceChange}
+        recurrence={supportsRecurrence ? recurrence : null}
+        onCommitRecurrence={
+          supportsRecurrence ? onRecurrenceChange : undefined
+        }
         onClose={() => setDateOpen(false)}
       />
       <PriorityPickerSheet

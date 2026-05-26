@@ -119,6 +119,7 @@ export default function TaskDetail() {
   const variantDisplay = getVariantDisplay(variant);
   const VariantIcon = variantDisplay.icon;
   const suffix = buildSuffix(task, variant);
+  const supportsDueRecurrence = task.status !== "someday";
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
@@ -214,7 +215,7 @@ export default function TaskDetail() {
             }
             onDueDateChange={(next) => {
               if (task.status === "someday") {
-                patch({ reviewAt: next });
+                patch({ reviewAt: next, recurrence: null });
                 return;
               }
               const body: Partial<Task> = { dueDate: next };
@@ -227,13 +228,16 @@ export default function TaskDetail() {
               }
               patch(body);
             }}
-            recurrence={task.recurrence?.rule ?? null}
+            recurrence={
+              supportsDueRecurrence ? (task.recurrence?.rule ?? null) : null
+            }
             onRecurrenceChange={(rule) =>
               patch({
                 recurrence:
                   rule === null ? null : { rule, strategy: "fluid" },
               })
             }
+            supportsRecurrence={supportsDueRecurrence}
             contexts={taskContexts}
             onContextsChange={(names) => {
               // The label JOIN is the canonical source for both

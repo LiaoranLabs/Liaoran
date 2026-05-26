@@ -143,6 +143,8 @@ export function buildStatusPatch(
     case "someday":
       return {
         status: "someday",
+        dueDate: null,
+        recurrence: null,
         blockerReason: null,
         completedAt: null,
       };

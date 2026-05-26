@@ -331,8 +331,9 @@ export function TaskRow({
     [task.assigneeId, agents],
   );
   const activeAgentTask = activeAgentTaskIds?.get(task.id) ?? null;
-  const recurrenceLabel = task.recurrence
-    ? t(RECURRENCE_LABEL_KEYS[task.recurrence.rule])
+  const recurrence = status === "someday" ? null : task.recurrence;
+  const recurrenceLabel = recurrence
+    ? t(RECURRENCE_LABEL_KEYS[recurrence.rule])
     : null;
 
   const hasMeta =
