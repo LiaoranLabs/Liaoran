@@ -63,18 +63,22 @@ export function ToolMultiSelect({
     visibleToolNames.length > 0 && visibleSelectedCount === visibleToolNames.length;
 
   function handleToggle(toolName: string) {
+    if (disabled) return;
     onChange(toggleToolSelection(selectedTools, toolName));
   }
 
   function handleToggleGroup(group: (typeof groups)[number]) {
+    if (disabled) return;
     onChange(toggleGroupSelection(selectedTools, getGroupToolNames(group)));
   }
 
   function handleSelectAll() {
+    if (disabled) return;
     onChange(Array.from(new Set([...selectedTools, ...visibleToolNames])));
   }
 
   function handleClear() {
+    if (disabled) return;
     if (!query.trim()) {
       onChange([]);
       return;
@@ -94,7 +98,9 @@ export function ToolMultiSelect({
         variant="outline"
         disabled={disabled}
         className="h-auto min-h-10 w-full justify-between px-3 py-2"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!disabled) setOpen(!open);
+        }}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left">
           <Wrench className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -125,7 +131,7 @@ export function ToolMultiSelect({
         )}
       </Button>
 
-      {open && (
+      {open && !disabled && (
         <div className="rounded-md border border-border bg-background">
           <div className="flex flex-col gap-3 p-3">
             <div className="relative">

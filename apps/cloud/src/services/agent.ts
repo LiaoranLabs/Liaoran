@@ -9,6 +9,7 @@
  */
 
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
@@ -38,12 +39,34 @@ export function parseBotConfig(
   }
 }
 
+export function isSystemDefaultPersonaKey(
+  persona: string | null | undefined,
+): persona is string {
+  return !!persona && Object.hasOwn(DEFAULT_PERSONAS, persona);
+}
+
+export function normalizeDefaultPersonaBotConfig(
+  config: BotConfig | null,
+): BotConfig | null {
+  if (!config) return null;
+  const persona = config.persona;
+  if (!isSystemDefaultPersonaKey(persona)) return config;
+  const preset = DEFAULT_PERSONAS[persona];
+  if (!preset) return config;
+  return {
+    ...config,
+    persona,
+    systemPrompt: preset.systemPrompt,
+    tools: [...preset.tools],
+  };
+}
+
 function rowToAgent(row: typeof schema.agents.$inferSelect) {
   return {
     id: row.id,
     name: row.name,
     avatarUrl: row.avatarUrl,
-    botConfig: parseBotConfig(row.botConfig),
+    botConfig: normalizeDefaultPersonaBotConfig(parseBotConfig(row.botConfig)),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -61,7 +84,7 @@ export async function listAgents(db: Db, filters: ListAgentsFilters = {}) {
     .from(schema.agents)) as Array<typeof schema.agents.$inferSelect>;
   if (filters.persona) {
     rows = rows.filter((r) => {
-      const cfg = parseBotConfig(r.botConfig);
+      const cfg = normalizeDefaultPersonaBotConfig(parseBotConfig(r.botConfig));
       return cfg?.persona === filters.persona;
     });
   }
@@ -95,7 +118,7 @@ export async function listAgentsByIds(db: Db, agentIds: string[]) {
 
   return rows.map((row) => ({
     ...row,
-    botConfig: parseBotConfig(row.botConfig),
+    botConfig: normalizeDefaultPersonaBotConfig(parseBotConfig(row.botConfig)),
   }));
 }
 
@@ -129,7 +152,7 @@ export interface CreateAgentParams {
 export async function createAgent(db: Db, params: CreateAgentParams) {
   const id = crypto.randomUUID();
 
-  const botConfig = JSON.stringify({
+  const rawConfig: BotConfig = {
     persona: params.persona,
     systemPrompt: params.systemPrompt,
     tools: params.tools,
@@ -137,7 +160,10 @@ export async function createAgent(db: Db, params: CreateAgentParams) {
     ...(params.model ? { model: params.model } : {}),
     ...(params.ollamaBaseUrl ? { ollamaBaseUrl: params.ollamaBaseUrl } : {}),
     ...(params.thinkingLevel ? { thinkingLevel: params.thinkingLevel } : {}),
-  });
+  };
+  const normalizedConfig =
+    normalizeDefaultPersonaBotConfig(rawConfig) ?? rawConfig;
+  const botConfig = JSON.stringify(normalizedConfig);
 
   const [row] = (await db
     .insert(schema.agents)
@@ -193,9 +219,11 @@ export async function updateAgent(
       ? { thinkingLevel: params.thinkingLevel }
       : {}),
   };
+  const normalizedConfig =
+    normalizeDefaultPersonaBotConfig(mergedConfig) ?? mergedConfig;
 
   const updates: Record<string, unknown> = {
-    botConfig: JSON.stringify(mergedConfig),
+    botConfig: JSON.stringify(normalizedConfig),
     updatedAt: sqliteNow(),
   };
   if (params.name !== undefined) updates.name = params.name;

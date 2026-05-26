@@ -64,6 +64,13 @@ export function AgentFormDialog({
   // treated as "using default" — clicking Customize reveals the picker.
   const [customizeProvider, setCustomizeProvider] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const defaultPersonaKeys = new Set([
+    "liaoran",
+    "developer",
+    "manager",
+    ...personas.map((p) => p.key),
+  ]);
+  const isSystemDefaultPersona = defaultPersonaKeys.has(persona);
 
   useEffect(() => {
     if (!open) return;
@@ -115,14 +122,19 @@ export function AgentFormDialog({
       ? (provider || undefined)
       : undefined;
     const modelOut = customizeProvider ? (model || undefined) : undefined;
+    const promptToolsPayload = isSystemDefaultPersona
+      ? {}
+      : {
+          systemPrompt,
+          tools: selectedTools,
+        };
 
     if (mode === "create") {
       create.mutate(
         {
           name: name.trim(),
           persona: persona.trim(),
-          systemPrompt,
-          tools: selectedTools,
+          ...promptToolsPayload,
           provider: providerOut as BotConfig["provider"],
           model: modelOut,
         },
@@ -141,8 +153,7 @@ export function AgentFormDialog({
           agentId: agent.id,
           name: name.trim(),
           persona: persona.trim(),
-          systemPrompt,
-          tools: selectedTools,
+          ...promptToolsPayload,
           provider: providerOut as BotConfig["provider"],
           model: modelOut,
         },
@@ -268,13 +279,20 @@ export function AgentFormDialog({
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}
               rows={6}
+              disabled={isSystemDefaultPersona}
             />
+            {isSystemDefaultPersona && (
+              <p className="text-xs text-muted-foreground">
+                {t("settings.agent.defaultPersonaManaged")}
+              </p>
+            )}
           </div>
 
           <ToolMultiSelect
             selectedTools={selectedTools}
             onChange={setSelectedTools}
             availableTools={availableTools}
+            disabled={isSystemDefaultPersona}
           />
 
           {mode === "edit" && agent && (

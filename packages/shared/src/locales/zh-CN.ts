@@ -343,6 +343,7 @@ export const zhCN: TranslationDictionary = {
   "settings.agent.deleteConfirm": "确定删除该智能体？此操作无法撤销。",
   "settings.agent.systemPrompt": "系统提示词",
   "settings.agent.loadPreset": "加载预设",
+  "settings.agent.defaultPersonaManaged": "此默认 persona 的提示词和工具由系统发布版本管理。",
 
   "toolSelect.tools": "工具",
   "toolSelect.toolsSelected": "个工具已选",

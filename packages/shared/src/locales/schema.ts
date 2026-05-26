@@ -336,6 +336,7 @@ export const messageKeys = [
   "settings.agent.deleteConfirm",
   "settings.agent.systemPrompt",
   "settings.agent.loadPreset",
+  "settings.agent.defaultPersonaManaged",
 
   "toolSelect.tools",
   "toolSelect.toolsSelected",

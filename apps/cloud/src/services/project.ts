@@ -20,7 +20,10 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import * as schema from "../db/user/schema";
-import { parseBotConfig } from "./agent";
+import {
+  normalizeDefaultPersonaBotConfig,
+  parseBotConfig,
+} from "./agent";
 
 import type { UserDb as Db } from "../lib/user-db";
 
@@ -189,13 +192,16 @@ export async function createProject(
     if (!preset) continue;
     const tools = preset.tools ?? [];
     const id = crypto.randomUUID();
-    const botConfig = JSON.stringify({
+    const rawConfig = {
       provider,
       model,
       persona: key,
       systemPrompt: preset.systemPrompt,
       tools,
-    });
+    };
+    const botConfig = JSON.stringify(
+      normalizeDefaultPersonaBotConfig(rawConfig) ?? rawConfig,
+    );
 
     await db.insert(schema.agents).values({
       id,
@@ -358,7 +364,9 @@ export async function listProjectAgents(db: Db, projectId: string) {
       createdAt: entry.createdAt,
       agent: {
         ...entry.agent,
-        botConfig: parseBotConfig(entry.agent.botConfig),
+        botConfig: normalizeDefaultPersonaBotConfig(
+          parseBotConfig(entry.agent.botConfig),
+        ),
       },
     }))
     .sort((a, b) => a.agent.name.localeCompare(b.agent.name));

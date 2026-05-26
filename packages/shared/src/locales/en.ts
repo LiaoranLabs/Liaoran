@@ -345,6 +345,7 @@ export const en: TranslationDictionary = {
   "settings.agent.deleteConfirm": "Delete this agent? This cannot be undone.",
   "settings.agent.systemPrompt": "System prompt",
   "settings.agent.loadPreset": "Load preset",
+  "settings.agent.defaultPersonaManaged": "Prompt and tools for this default persona are managed by the system release.",
 
   "toolSelect.tools": "Tools",
   "toolSelect.toolsSelected": "tools selected",
