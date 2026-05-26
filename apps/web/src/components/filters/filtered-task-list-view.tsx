@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { SortableTaskItem } from "@/components/sortable-task-item";
+import { TaskSortMenu } from "@/components/task-sort-menu";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -30,6 +31,11 @@ import {
   taskOrderValue,
 } from "@/lib/task-order";
 import { taskOrderScope as taskOrderScopes } from "@/lib/task-order-scopes";
+import {
+  hasTaskSort,
+  sortTasksByKeys,
+  type TaskSortKey,
+} from "@/lib/task-sort";
 import { TaskFilterPanel, type TaskFilterChipRowConfig } from "./task-filter-panel";
 
 export type GroupingKey = "overdueVsToday";
@@ -44,6 +50,7 @@ export interface FilteredTaskListBodyProps {
   /** Surface forwarded to each TaskItem so to-review can remap keys. */
   taskSurface?: TaskItemSurface;
   orderScope: string;
+  sortKeys?: TaskSortKey[];
 }
 
 function useTaskDragHandlers(initial: Task[], orderScope: string) {
@@ -126,23 +133,30 @@ export function FilteredTaskListBody({
   emptyMessage,
   taskSurface,
   orderScope,
+  sortKeys = [],
 }: FilteredTaskListBodyProps) {
   const { t } = useI18n();
+  const sortActive = hasTaskSort(sortKeys);
 
-  const sortedFlat = useMemo(
-    () => (groupBy ? [] : sortTasksByManualOrder(filtered, orderScope)),
-    [filtered, groupBy, orderScope],
-  );
+  const sortedFlat = useMemo(() => {
+    if (groupBy) return [];
+    const ordered = sortTasksByManualOrder(filtered, orderScope);
+    return sortActive ? sortTasksByKeys(ordered, sortKeys) : ordered;
+  }, [filtered, groupBy, orderScope, sortActive, sortKeys]);
   const flatDnd = useTaskDragHandlers(sortedFlat, orderScope);
 
   const grouped = useMemo(() => {
     if (groupBy !== "overdueVsToday") return null;
     const { overdue, today } = groupOverdueVsToday(filtered, new Date());
+    const orderedOverdue = sortTasksByManualOrder(overdue, `${orderScope}:overdue`);
+    const orderedToday = sortTasksByManualOrder(today, `${orderScope}:today`);
     return {
-      overdue: sortTasksByManualOrder(overdue, `${orderScope}:overdue`),
-      today: sortTasksByManualOrder(today, `${orderScope}:today`),
+      overdue: sortActive
+        ? sortTasksByKeys(orderedOverdue, sortKeys)
+        : orderedOverdue,
+      today: sortActive ? sortTasksByKeys(orderedToday, sortKeys) : orderedToday,
     };
-  }, [filtered, groupBy, orderScope]);
+  }, [filtered, groupBy, orderScope, sortActive, sortKeys]);
   const overdueDnd = useTaskDragHandlers(
     grouped?.overdue ?? [],
     `${orderScope}:overdue`,
@@ -187,6 +201,7 @@ export function FilteredTaskListBody({
                     index={i}
                     group="list-overdue"
                     surface={taskSurface}
+                    dragDisabled={sortActive}
                   />
                 ))}
               </div>
@@ -212,6 +227,7 @@ export function FilteredTaskListBody({
                   index={i}
                   group="list-today"
                   surface={taskSurface}
+                  dragDisabled={sortActive}
                 />
               ))}
             </div>
@@ -234,6 +250,7 @@ export function FilteredTaskListBody({
             index={i}
             group="list-flat"
             surface={taskSurface}
+            dragDisabled={sortActive}
           />
         ))}
       </div>
@@ -278,6 +295,7 @@ export function FilteredTaskListShell({
   orderScope?: string;
 }) {
   const { t } = useI18n();
+  const [sortKeys, setSortKeys] = useState<TaskSortKey[]>([]);
   const resolvedOrderScope =
     orderScope ?? taskOrderScopes.filterState(filters.user);
   return (
@@ -313,6 +331,9 @@ export function FilteredTaskListShell({
         hiddenAxes={hiddenAxes}
         projects={projects}
         chipRows={chipRows}
+        searchAccessory={
+          <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
+        }
       />
       {beforeList}
       <div className="flex-1 overflow-y-auto px-6 py-4">
@@ -327,6 +348,7 @@ export function FilteredTaskListShell({
           emptyMessage={emptyMessage}
           taskSurface={taskSurface}
           orderScope={resolvedOrderScope}
+          sortKeys={sortKeys}
         />
       </div>
       <TaskDetailDialog />

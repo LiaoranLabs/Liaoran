@@ -56,10 +56,12 @@ export function KanbanCard({
   task,
   index,
   columnId,
+  dragDisabled,
 }: {
   task: Task;
   index: number;
   columnId: string;
+  dragDisabled?: boolean;
 }) {
   const { t } = useI18n();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
@@ -76,6 +78,7 @@ export function KanbanCard({
     accept: "task",
     group: columnId,
     data: { type: "task", task, columnId },
+    disabled: dragDisabled,
     plugins: SORTABLE_PLUGINS,
   });
 

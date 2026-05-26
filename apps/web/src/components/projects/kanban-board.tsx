@@ -25,6 +25,11 @@ import {
   taskOrderValue,
 } from "@/lib/task-order";
 import { taskOrderScope } from "@/lib/task-order-scopes";
+import {
+  hasTaskSort,
+  sortTasksByKeys,
+  type TaskSortKey,
+} from "@/lib/task-sort";
 import { KanbanColumn, type KanbanColumnData } from "./kanban-column";
 
 const UNSORTED_COLUMN_ID = "col:unsorted";
@@ -125,12 +130,14 @@ export interface KanbanBoardProps {
   // otherwise archived tasks (which keep their sectionId) would be
   // orphaned with no column to land in.
   includeArchivedSections?: boolean;
+  sortKeys?: TaskSortKey[];
 }
 
 export function KanbanBoard({
   projectId,
   tasks,
   includeArchivedSections = false,
+  sortKeys = [],
 }: KanbanBoardProps) {
   const { t } = useI18n();
   const { data: sections = [] } = useSections(projectId, {
@@ -152,6 +159,7 @@ export function KanbanBoard({
 
   const effectiveTasks = taskPreview ?? tasks;
   const effectiveSections = sectionPreview ?? sections;
+  const sortActive = hasTaskSort(sortKeys);
 
   const columns = useMemo<KanbanColumnData[]>(() => {
     // effectiveSections is in the user's intended visual order during
@@ -171,9 +179,12 @@ export function KanbanBoard({
     const shouldShowUnsortedColumn =
       unsortedTasks.length > 0 || keepUnsortedColumnDuringDrag;
     const unsortedOrderScope = taskOrderScope.projectKanban(projectId, null);
-    const visibleUnsortedTasks = sortSettledTasks
+    const orderedUnsortedTasks = sortSettledTasks
       ? sortKanbanTasksByScopedOrder(unsortedTasks, unsortedOrderScope)
       : unsortedTasks;
+    const visibleUnsortedTasks = sortActive
+      ? sortTasksByKeys(orderedUnsortedTasks, sortKeys)
+      : orderedUnsortedTasks;
     const unsortedColumn: KanbanColumnData[] = shouldShowUnsortedColumn
       ? [
           {
@@ -184,7 +195,7 @@ export function KanbanBoard({
             taskOrderScope: unsortedOrderScope,
             createTaskOrderNum:
               orderNumAfterLastKanbanTask(
-                visibleUnsortedTasks,
+                orderedUnsortedTasks,
                 unsortedOrderScope,
               ),
           },
@@ -198,9 +209,12 @@ export function KanbanBoard({
           projectId,
           section.id,
         );
-        const visibleTasks = sortSettledTasks
+        const orderedTasks = sortSettledTasks
           ? sortKanbanTasksByScopedOrder(sectionTasks, sectionOrderScope)
           : sectionTasks;
+        const visibleTasks = sortActive
+          ? sortTasksByKeys(orderedTasks, sortKeys)
+          : orderedTasks;
         return {
           id: columnIdForSection(section.id),
           title: section.title,
@@ -208,11 +222,19 @@ export function KanbanBoard({
           tasks: visibleTasks,
           taskOrderScope: sectionOrderScope,
           createTaskOrderNum:
-            orderNumAfterLastKanbanTask(visibleTasks, sectionOrderScope),
+            orderNumAfterLastKanbanTask(orderedTasks, sectionOrderScope),
         };
       }),
     ];
-  }, [effectiveSections, effectiveTasks, projectId, t, taskPreview]);
+  }, [
+    effectiveSections,
+    effectiveTasks,
+    projectId,
+    t,
+    taskPreview,
+    sortActive,
+    sortKeys,
+  ]);
 
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
@@ -406,6 +428,7 @@ export function KanbanBoard({
               column={column}
               index={idx}
               projectId={projectId}
+              taskDragDisabled={sortActive}
             />
           ))}
           <div className="flex w-72 shrink-0 flex-col gap-2">

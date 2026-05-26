@@ -38,10 +38,12 @@ export function KanbanColumn({
   column,
   index,
   projectId,
+  taskDragDisabled,
 }: {
   column: KanbanColumnData;
   index: number;
   projectId: string;
+  taskDragDisabled?: boolean;
 }) {
   const { t } = useI18n();
   const handleRef = useRef<HTMLDivElement>(null);
@@ -327,7 +329,13 @@ export function KanbanColumn({
         }`}
       >
         {column.tasks.map((task, i) => (
-          <KanbanCard key={task.id} task={task} index={i} columnId={column.id} />
+          <KanbanCard
+            key={task.id}
+            task={task}
+            index={i}
+            columnId={column.id}
+            dragDisabled={taskDragDisabled}
+          />
         ))}
         {column.tasks.length === 0 && !adding && (
           <p className="px-2 py-3 text-center text-xs text-muted-foreground">

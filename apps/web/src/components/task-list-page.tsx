@@ -1,9 +1,12 @@
 import type { TaskStatus } from "@liaoran/shared";
+import { useState } from "react";
 import type { TranslationKey } from "@/locales/schema";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
+import { TaskSortMenu } from "@/components/task-sort-menu";
 import { useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
+import type { TaskSortKey } from "@/lib/task-sort";
 import { QuickAddBar } from "./quick-add-bar";
 import { TaskDetailDialog } from "./task-detail-dialog";
 
@@ -35,6 +38,7 @@ export function TaskListPage({
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
+  const [sortKeys, setSortKeys] = useState<TaskSortKey[]>([]);
 
   return (
     <div className="flex h-full flex-col">
@@ -57,6 +61,9 @@ export function TaskListPage({
           </div>
         )}
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
+        <div className="mb-2 flex justify-end">
+          <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
+        </div>
         {tasks.length === 0 && !isLoading && emptyState ? (
           emptyState
         ) : (
@@ -65,6 +72,7 @@ export function TaskListPage({
             isLoading={isLoading}
             emptyMessage={t(emptyKey)}
             orderScope={taskOrderScope.status(status)}
+            sortKeys={sortKeys}
           />
         )}
       </div>

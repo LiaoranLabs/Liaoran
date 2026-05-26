@@ -1,6 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
 import { Search, X } from "lucide-react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -57,6 +57,7 @@ export interface TaskFilterToolbarProps {
    * their own set; everything else uses the open-only default.
    */
   defaultStatuses?: TaskStatus[];
+  searchAccessory?: ReactNode;
   className?: string;
 }
 
@@ -75,6 +76,7 @@ export function TaskFilterToolbar({
   labelOptions,
   contextOptions,
   defaultStatuses = DEFAULT_OPEN_STATUSES,
+  searchAccessory,
   className,
 }: TaskFilterToolbarProps) {
   const { t } = useI18n();
@@ -179,6 +181,7 @@ export function TaskFilterToolbar({
           />
         </div>
       )}
+      {searchAccessory}
       {!hidden.has("status") && (
         <MultiCheckFilter
           title={t("task.detail.status")}

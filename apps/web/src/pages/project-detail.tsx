@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
 import { ProjectFileViewer } from "@/components/projects/project-file-viewer";
+import { TaskSortMenu } from "@/components/task-sort-menu";
 import { useSections } from "@/hooks/use-sections";
 import { LabelRenamePopover } from "@/components/label-rename-popover";
 import {
@@ -27,6 +28,7 @@ import { DEFAULT_OPEN_STATUSES, useTaskFilters } from "@/hooks/use-task-filters"
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
+import type { TaskSortKey } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
 
@@ -41,6 +43,7 @@ export default function ProjectDetailPage() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = viewFromParams(searchParams);
+  const [taskSortKeys, setTaskSortKeys] = useState<TaskSortKey[]>([]);
 
   const { data: project, isLoading } = useProject(projectId ?? "");
   const { data: projects = [] } = useProjects();
@@ -230,6 +233,9 @@ export default function ProjectDetailPage() {
             projects={projects}
             chipRows={chipRows}
             defaultStatuses={projectStatuses.statuses}
+            searchAccessory={
+              <TaskSortMenu value={taskSortKeys} onChange={setTaskSortKeys} />
+            }
           />
           {sectionFilter && (
             <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
@@ -266,11 +272,18 @@ export default function ProjectDetailPage() {
             }}
           />
         ) : view === "kanban" ? (
-          <KanbanBoard
-            projectId={projectId}
-            tasks={sectionFilteredTasks}
-            includeArchivedSections={filters.user.statuses.includes("archived")}
-          />
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="flex items-center gap-2 border-b border-border px-6 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t("project.view.kanban")}
+              <Badge variant="secondary">{sectionFilteredTasks.length}</Badge>
+            </div>
+            <KanbanBoard
+              projectId={projectId}
+              tasks={sectionFilteredTasks}
+              includeArchivedSections={filters.user.statuses.includes("archived")}
+              sortKeys={taskSortKeys}
+            />
+          </div>
         ) : (
           <div className="h-full overflow-y-auto px-6 py-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -281,6 +294,7 @@ export default function ProjectDetailPage() {
               filtered={sectionFilteredTasks}
               emptyMessage={t("project.list.empty")}
               orderScope={taskOrderScope.projectList(projectId)}
+              sortKeys={taskSortKeys}
             />
           </div>
         )}

@@ -11,6 +11,7 @@ export interface SortableTaskItemProps {
   surface?: TaskItemSurface;
   /** Extra data attached to the drag source; merged with { type, task, group }. */
   data?: Record<string, unknown>;
+  dragDisabled?: boolean;
 }
 
 /**
@@ -24,6 +25,7 @@ export function SortableTaskItem({
   group,
   surface,
   data,
+  dragDisabled,
 }: SortableTaskItemProps) {
   const { ref, isDragging } = useSortable({
     id: task.id,
@@ -32,6 +34,7 @@ export function SortableTaskItem({
     accept: "task",
     group,
     data: { type: "task", task, group, ...data },
+    disabled: dragDisabled,
     plugins: SORTABLE_PLUGINS,
   });
   return (
@@ -39,13 +42,15 @@ export function SortableTaskItem({
       ref={ref}
       className={`group relative pl-5 ${isDragging ? "opacity-60" : ""}`}
     >
-      <button
-        type="button"
-        aria-label="Drag to reorder"
-        className="absolute left-0 top-1/2 flex h-6 w-5 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
-      >
-        <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
-      </button>
+      {!dragDisabled && (
+        <button
+          type="button"
+          aria-label="Drag to reorder"
+          className="absolute left-0 top-1/2 flex h-6 w-5 -translate-y-1/2 cursor-grab items-center justify-center opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+        >
+          <GripVertical className="h-3.5 w-3.5 text-muted-foreground" />
+        </button>
+      )}
       <TaskItem task={task} surface={surface} />
     </div>
   );
