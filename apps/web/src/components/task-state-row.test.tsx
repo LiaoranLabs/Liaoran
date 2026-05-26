@@ -174,4 +174,24 @@ describe("TaskStateRow closed task actions", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("shows recurrence controls inside the schedule picker", () => {
+    render(
+      <TaskStateRow
+        task={makeTask({
+          dueDate: new Date("2026-05-10T00:00:00Z"),
+          recurrence: { rule: "weekly", strategy: "fluid" },
+        })}
+        patch={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /task\.detail\.scheduleFor/ }),
+    );
+
+    expect(screen.getByText("Repeat")).toBeInTheDocument();
+    expect(screen.getByRole("combobox")).toHaveValue("weekly");
+  });
 });

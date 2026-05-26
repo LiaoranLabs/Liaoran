@@ -211,7 +211,7 @@ export function TaskStateRow({
 
   function clearSchedule() {
     setScheduleDate(null);
-    patch({ dueDate: null });
+    patch({ dueDate: null, recurrence: null });
     setScheduleOpen(false);
   }
 
@@ -359,6 +359,13 @@ export function TaskStateRow({
               }
               patch(patchBody);
             }}
+            recurrence={task.recurrence?.rule ?? null}
+            onRecurrenceChange={(rule) =>
+              patch({
+                recurrence:
+                  rule === null ? null : { rule, strategy: "fluid" },
+              })
+            }
             todayLabel={t("common.today")}
             clearLabel={t("task.detail.waitingClear")}
           />
