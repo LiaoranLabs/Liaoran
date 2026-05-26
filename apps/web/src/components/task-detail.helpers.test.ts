@@ -13,7 +13,7 @@ describe("Liaoran agent helpers", () => {
   };
   const developer = {
     id: "dev",
-    botConfig: { persona: "full-stack-developer", systemPrompt: "", tools: [] },
+    botConfig: { persona: "developer", systemPrompt: "", tools: [] },
   };
   const human = { id: "human", botConfig: null };
 

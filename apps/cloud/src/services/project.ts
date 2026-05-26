@@ -206,7 +206,7 @@ export async function createProject(
   }
 
   let pmAgentId: string | null = null;
-  const pm = createdAgents.find((a) => a.persona === "project-manager");
+  const pm = createdAgents.find((a) => a.persona === "manager");
   if (pm) {
     pmAgentId = pm.id;
     await db

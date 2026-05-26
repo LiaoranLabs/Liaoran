@@ -78,6 +78,9 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
         supportNotes: input.supportNotes,
         isSequential: input.isSequential,
         isFocused: input.isFocused,
+        provider: input.provider,
+        model: input.model,
+        personas: input.personas,
       });
       broadcastProjectChange(c, user.id, project.id);
       return c.json(
