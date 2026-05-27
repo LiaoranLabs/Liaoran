@@ -3,10 +3,8 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import {
-  ActivityIndicator,
-  RefreshControl,
   SectionList,
   Text,
   View,
@@ -15,6 +13,7 @@ import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
 import { ProjectPager } from "../../src/components/project-pager";
+import { PullToFilterSurface } from "../../src/components/pull-to-filter-surface";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -31,7 +30,6 @@ import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
-import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -65,19 +63,11 @@ function todayTaskInstance(task: Task): Task | null {
 
 export default function Today() {
   const { t } = useI18n();
-  const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await tasksCollection.utils.refetch();
-    } finally {
-      setRefreshing(false);
-    }
+    await tasksCollection.utils.refetch();
   }, []);
-  const { listProps: pullListProps, onRefresh: onPullRefresh } =
-    usePullToFilter(FILTER_KEY, { onRefresh });
 
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
@@ -134,11 +124,7 @@ export default function Today() {
   const renderPage = useCallback(
     (pageProject: ProjectFilterValue) => {
       if (isLoading) {
-        return (
-          <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
-          </View>
-        );
+        return <View className="flex-1" />;
       }
       const cutoff = endOfToday().getTime();
       const todayStart = startOfDay(new Date()).getTime();
@@ -182,75 +168,73 @@ export default function Today() {
       }
 
       return (
-        <SectionList
-          className="flex-1"
-          sections={sections}
-          keyExtractor={(item) => item.id}
-          stickySectionHeadersEnabled
-          {...pullListProps}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onPullRefresh}
-            />
-          }
-          ListEmptyComponent={
-            <View className="px-4 pt-4">
-              <EmptyState
-                icon={CalendarCheck}
-                title={
-                  filtered
-                    ? t("mobile.filters.noMatchesToday")
-                    : t("mobile.filters.nothingToday")
-                }
-                description={
-                  filtered
-                    ? t("mobile.filters.noMatchesTodayDescription")
-                    : t("mobile.filters.nothingTodayDescription")
-                }
-              />
-            </View>
-          }
-          renderSectionHeader={({ section }) => {
-            const isOverdue = section.iso === OVERDUE_ISO;
-            return (
-              <View
-                className={cn(
-                  "min-h-12 flex-row items-center border-b px-4 py-3",
-                  isOverdue
-                    ? "border-due-overdue-border bg-due-overdue"
-                    : "border-border bg-card",
-                )}
-              >
-                <View className="min-w-0 flex-row items-center gap-2">
-                  {isOverdue && (
-                    <UiIcon
-                      as={AlertTriangle}
-                      className="text-due-overdue-foreground"
-                      size={17}
-                    />
-                  )}
-                  <Text
-                    className={cn(
-                      "text-base font-semibold",
-                      isOverdue
-                        ? "text-due-overdue-foreground"
-                        : "text-foreground",
-                    )}
-                    numberOfLines={1}
-                  >
-                    {section.title}
-                  </Text>
+        <PullToFilterSurface filterKey={FILTER_KEY} onRefresh={onRefresh}>
+          {({ listProps }) => (
+            <SectionList
+              className="flex-1"
+              sections={sections}
+              keyExtractor={(item) => item.id}
+              stickySectionHeadersEnabled
+              {...listProps}
+              ListEmptyComponent={
+                <View className="px-4 pt-4">
+                  <EmptyState
+                    icon={CalendarCheck}
+                    title={
+                      filtered
+                        ? t("mobile.filters.noMatchesToday")
+                        : t("mobile.filters.nothingToday")
+                    }
+                    description={
+                      filtered
+                        ? t("mobile.filters.noMatchesTodayDescription")
+                        : t("mobile.filters.nothingTodayDescription")
+                    }
+                  />
                 </View>
-              </View>
-            );
-          }}
-          renderItem={({ item }) => renderRow(item)}
-          ItemSeparatorComponent={() => (
-            <View className="h-px bg-border mx-4" />
+              }
+              renderSectionHeader={({ section }) => {
+                const isOverdue = section.iso === OVERDUE_ISO;
+                return (
+                  <View
+                    className={cn(
+                      "min-h-12 flex-row items-center border-b px-4 py-3",
+                      isOverdue
+                        ? "border-due-overdue-border bg-due-overdue"
+                        : "border-border bg-card",
+                    )}
+                  >
+                    <View className="min-w-0 flex-row items-center gap-2">
+                      {isOverdue && (
+                        <UiIcon
+                          as={AlertTriangle}
+                          className="text-due-overdue-foreground"
+                          size={17}
+                        />
+                      )}
+                      <Text
+                        className={cn(
+                          "text-base font-semibold",
+                          isOverdue
+                            ? "text-due-overdue-foreground"
+                            : "text-foreground",
+                        )}
+                        numberOfLines={1}
+                      >
+                        {section.title}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              }}
+              renderItem={({ item }) => renderRow(item)}
+              ItemSeparatorComponent={() => (
+                <View className="h-px bg-border mx-4" />
+              )}
+              contentContainerClassName="pb-8 flex-grow"
+            />
           )}
-          contentContainerClassName="pb-8 flex-grow"
-        />
+        </PullToFilterSurface>
       );
     },
     [
@@ -262,9 +246,7 @@ export default function Today() {
       filters.search,
       filtered,
       t,
-      pullListProps,
-      refreshing,
-      onPullRefresh,
+      onRefresh,
       renderRow,
     ],
   );

@@ -237,6 +237,7 @@ export const messageKeys = [
   "mobile.project.noProject",
   "mobile.project.inboxNoProject",
   "mobile.filters.filter",
+  "mobile.filters.pullHint",
   "mobile.filters.editFilters",
   "mobile.filters.title",
   "mobile.filters.status",

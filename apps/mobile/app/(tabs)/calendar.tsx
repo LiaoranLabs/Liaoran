@@ -7,7 +7,6 @@ import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   SectionList,
   Text,
   View,
@@ -16,6 +15,7 @@ import { tasksCollection } from "../../src/collections/tasks";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ProjectPager } from "../../src/components/project-pager";
+import { PullToFilterSurface } from "../../src/components/pull-to-filter-surface";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -35,7 +35,6 @@ import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { captureRoute } from "../../src/lib/capture-route";
 import { cn } from "../../src/lib/utils";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
-import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -64,19 +63,11 @@ function calendarTaskKey(item: Task): string {
 export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
-  const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await tasksCollection.utils.refetch();
-    } finally {
-      setRefreshing(false);
-    }
+    await tasksCollection.utils.refetch();
   }, []);
-  const { listProps: pullListProps, onRefresh: onPullRefresh } =
-    usePullToFilter(FILTER_KEY, { onRefresh });
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
@@ -221,81 +212,83 @@ export default function Calendar() {
       }
       const sections = buildSections(pageProject);
       return (
-        <SectionList
-          className="flex-1"
-          sections={sections}
-          keyExtractor={calendarTaskKey}
-          stickySectionHeadersEnabled
-          {...pullListProps}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onPullRefresh}
-            />
-          }
-          renderSectionHeader={({ section }) => {
-            const isOverdue = section.iso === OVERDUE_ISO;
-            const canAdd = !isOverdue;
-            return (
-              <View
-                className={cn(
-                  "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
-                  isOverdue
-                    ? "border-due-overdue-border bg-due-overdue"
-                    : "border-border bg-card",
-                )}
-              >
-                <View className="min-w-0 flex-row items-center gap-2">
-                  {isOverdue && (
-                    <UiIcon
-                      as={AlertTriangle}
-                      className="text-due-overdue-foreground"
-                      size={17}
-                    />
-                  )}
-                  <Text
+        <PullToFilterSurface filterKey={FILTER_KEY} onRefresh={onRefresh}>
+          {({ listProps }) => (
+            <SectionList
+              className="flex-1"
+              sections={sections}
+              keyExtractor={calendarTaskKey}
+              stickySectionHeadersEnabled
+              {...listProps}
+              renderSectionHeader={({ section }) => {
+                const isOverdue = section.iso === OVERDUE_ISO;
+                const canAdd = !isOverdue;
+                return (
+                  <View
                     className={cn(
-                      "text-base font-semibold",
+                      "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
                       isOverdue
-                        ? "text-due-overdue-foreground"
-                        : "text-foreground",
+                        ? "border-due-overdue-border bg-due-overdue"
+                        : "border-border bg-card",
                     )}
-                    numberOfLines={1}
                   >
-                    {section.title}
-                  </Text>
-                </View>
-                {canAdd && (
-                  <Pressable
-                    onPress={() =>
-                      router.push(
-                        captureRoute({
-                          dueDate: endOfDay(section.date),
-                          project: pageProject,
-                        }),
-                      )
-                    }
-                    hitSlop={8}
-                    accessibilityLabel={`Add task on ${section.title}`}
-                    className="p-1 rounded active:bg-muted/20"
-                  >
-                    <UiIcon as={Plus} className="text-foreground" size={16} />
-                  </Pressable>
-                )}
-              </View>
-            );
-          }}
-          renderItem={({ item }) => renderRow(item)}
-          ItemSeparatorComponent={() => (
-            <View className="h-px bg-border mx-4" />
+                    <View className="min-w-0 flex-row items-center gap-2">
+                      {isOverdue && (
+                        <UiIcon
+                          as={AlertTriangle}
+                          className="text-due-overdue-foreground"
+                          size={17}
+                        />
+                      )}
+                      <Text
+                        className={cn(
+                          "text-base font-semibold",
+                          isOverdue
+                            ? "text-due-overdue-foreground"
+                            : "text-foreground",
+                        )}
+                        numberOfLines={1}
+                      >
+                        {section.title}
+                      </Text>
+                    </View>
+                    {canAdd && (
+                      <Pressable
+                        onPress={() =>
+                          router.push(
+                            captureRoute({
+                              dueDate: endOfDay(section.date),
+                              project: pageProject,
+                            }),
+                          )
+                        }
+                        hitSlop={8}
+                        accessibilityLabel={`Add task on ${section.title}`}
+                        className="p-1 rounded active:bg-muted/20"
+                      >
+                        <UiIcon
+                          as={Plus}
+                          className="text-foreground"
+                          size={16}
+                        />
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              }}
+              renderItem={({ item }) => renderRow(item)}
+              ItemSeparatorComponent={() => (
+                <View className="h-px bg-border mx-4" />
+              )}
+              onEndReached={() => setWindowDays((d) => d + WINDOW_STEP)}
+              onEndReachedThreshold={0.5}
+              contentContainerClassName="pb-8"
+            />
           )}
-          onEndReached={() => setWindowDays((d) => d + WINDOW_STEP)}
-          onEndReachedThreshold={0.5}
-          contentContainerClassName="pb-8"
-        />
+        </PullToFilterSurface>
       );
     },
-    [allTasks, buildSections, pullListProps, refreshing, onPullRefresh, renderRow],
+    [allTasks, buildSections, onRefresh, renderRow],
   );
 
   return (

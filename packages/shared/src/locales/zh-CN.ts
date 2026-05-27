@@ -244,6 +244,7 @@ export const zhCN: TranslationDictionary = {
   "mobile.project.noProject": "无项目",
   "mobile.project.inboxNoProject": "收件箱（无项目）",
   "mobile.filters.filter": "筛选",
+  "mobile.filters.pullHint": "筛选",
   "mobile.filters.editFilters": "编辑筛选",
   "mobile.filters.title": "筛选",
   "mobile.filters.status": "状态",

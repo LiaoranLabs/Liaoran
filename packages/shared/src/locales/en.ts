@@ -246,6 +246,7 @@ export const en: TranslationDictionary = {
   "mobile.project.noProject": "No project",
   "mobile.project.inboxNoProject": "Inbox (no project)",
   "mobile.filters.filter": "Filter",
+  "mobile.filters.pullHint": "Filters",
   "mobile.filters.editFilters": "Edit filters",
   "mobile.filters.title": "Filter",
   "mobile.filters.status": "Status",

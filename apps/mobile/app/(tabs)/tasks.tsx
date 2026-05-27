@@ -3,11 +3,9 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { Folder, Inbox, ListTodo } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import {
-  ActivityIndicator,
   FlatList,
-  RefreshControl,
   SectionList,
   Text,
   View,
@@ -16,6 +14,7 @@ import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
 import { ProjectPager } from "../../src/components/project-pager";
+import { PullToFilterSurface } from "../../src/components/pull-to-filter-surface";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -27,7 +26,6 @@ import {
   type ProjectFilterValue,
 } from "../../src/lib/task-filters";
 import { useProjectCycle } from "../../src/lib/use-project-cycle";
-import { usePullToFilter } from "../../src/lib/use-pull-to-filter";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useI18n } from "../../src/lib/i18n";
 import { useFilters } from "../../src/stores/filter-store";
@@ -42,19 +40,11 @@ interface ProjectSection {
 
 export default function Tasks() {
   const { t } = useI18n();
-  const [refreshing, setRefreshing] = useState(false);
   const [filters] = useFilters(FILTER_KEY);
 
   const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await tasksCollection.utils.refetch();
-    } finally {
-      setRefreshing(false);
-    }
+    await tasksCollection.utils.refetch();
   }, []);
-  const { listProps: pullListProps, onRefresh: onPullRefresh } =
-    usePullToFilter(FILTER_KEY, { onRefresh });
 
   // Tasks tab shows every task (page filters narrow it down). The
   // original inline query had no filters — preserve that by setting
@@ -126,20 +116,14 @@ export default function Tasks() {
   const renderPage = useCallback(
     (pageProject: ProjectFilterValue) => {
       if (isLoading) {
-        return (
-          <View className="flex-1 items-center justify-center">
-            <ActivityIndicator />
-          </View>
-        );
+        return <View className="flex-1" />;
       }
       const tasks = (allTasks ?? []).filter((t) =>
         filterForPage(pageProject, t),
       );
 
-      // Empty state must live INSIDE the list (as ListEmptyComponent
-      // with flex-grow) so RefreshControl can still trigger on empty
-      // pages. flex-grow + py-2 makes the empty list fill the screen
-      // so the user has somewhere to pull from.
+      // Empty state must live inside the list with flex-grow so empty
+      // pages still fill the screen and have enough space to pull from.
       const emptyComponent = (
         <View className="px-4 pt-6">
           <EmptyState
@@ -181,62 +165,58 @@ export default function Tasks() {
           if (data?.length) sections.push({ project: p, data });
         }
         return (
-          <SectionList
-            className="flex-1"
-            sections={sections}
-            keyExtractor={(item) => item.id}
-            stickySectionHeadersEnabled
-            {...pullListProps}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onPullRefresh}
+          <PullToFilterSurface filterKey={FILTER_KEY} onRefresh={onRefresh}>
+            {({ listProps }) => (
+              <SectionList
+                className="flex-1"
+                sections={sections}
+                keyExtractor={(item) => item.id}
+                stickySectionHeadersEnabled
+                {...listProps}
+                ListEmptyComponent={emptyComponent}
+                renderSectionHeader={({ section }) => {
+                  const project = (section as unknown as ProjectSection).project;
+                  const Icon = project ? Folder : Inbox;
+                  return (
+                    <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
+                      <Icon size={14} />
+                      <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
+                        {project?.name ?? t("mobile.project.noProject")}
+                      </Text>
+                      <Text className="text-muted-foreground text-xs">
+                        {section.data.length}
+                      </Text>
+                    </View>
+                  );
+                }}
+                renderItem={({ item }) => renderRow(item)}
+                ItemSeparatorComponent={() => (
+                  <View className="h-px bg-border mx-4" />
+                )}
+                contentContainerClassName="pb-8 flex-grow"
               />
-            }
-            ListEmptyComponent={emptyComponent}
-            renderSectionHeader={({ section }) => {
-              const project = (section as unknown as ProjectSection).project;
-              const Icon = project ? Folder : Inbox;
-              return (
-                <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
-                  <Icon size={14} />
-                  <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
-                    {project?.name ?? t("mobile.project.noProject")}
-                  </Text>
-                  <Text className="text-muted-foreground text-xs">
-                    {section.data.length}
-                  </Text>
-                </View>
-              );
-            }}
-            renderItem={({ item }) => renderRow(item)}
-            ItemSeparatorComponent={() => (
-              <View className="h-px bg-border mx-4" />
             )}
-            contentContainerClassName="pb-8 flex-grow"
-          />
+          </PullToFilterSurface>
         );
       }
 
       return (
-        <FlatList
-          className="flex-1"
-          data={tasks}
-          keyExtractor={(item) => item.id}
-          {...pullListProps}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onPullRefresh}
+        <PullToFilterSurface filterKey={FILTER_KEY} onRefresh={onRefresh}>
+          {({ listProps }) => (
+            <FlatList
+              className="flex-1"
+              data={tasks}
+              keyExtractor={(item) => item.id}
+              {...listProps}
+              ListEmptyComponent={emptyComponent}
+              renderItem={({ item }) => renderRow(item)}
+              ItemSeparatorComponent={() => (
+                <View className="h-px bg-border mx-4" />
+              )}
+              contentContainerClassName="pb-8 flex-grow"
             />
-          }
-          ListEmptyComponent={emptyComponent}
-          renderItem={({ item }) => renderRow(item)}
-          ItemSeparatorComponent={() => (
-            <View className="h-px bg-border mx-4" />
           )}
-          contentContainerClassName="pb-8 flex-grow"
-        />
+        </PullToFilterSurface>
       );
     },
     [
@@ -246,9 +226,7 @@ export default function Tasks() {
       filterForPage,
       filtered,
       t,
-      pullListProps,
-      refreshing,
-      onPullRefresh,
+      onRefresh,
       renderRow,
     ],
   );
