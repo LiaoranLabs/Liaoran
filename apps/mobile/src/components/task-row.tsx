@@ -10,6 +10,7 @@ import {
   resolveChipHex,
 } from "@liaoran/shared";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
+import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import {
   Archive,
@@ -256,6 +257,9 @@ export function TaskRow({
   animateDeleteExit,
 }: TaskRowProps) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
+  // Brief left/right wobble played when a long-press arms the row, on
+  // top of any swipe translation. Summed into the row transform below.
+  const armShakeTranslateX = useRef(new Animated.Value(0)).current;
   const rowExitContentProgress = useRef(new Animated.Value(1)).current;
   const rowExitProgress = useRef(new Animated.Value(1)).current;
   const swipeActionInFlightRef = useRef(false);
@@ -340,6 +344,7 @@ export function TaskRow({
     outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
     extrapolate: "clamp",
   });
+  const rowTranslateX = Animated.add(clampedSwipeTranslateX, armShakeTranslateX);
   const handleSwipeGesture = Animated.event<PanGestureHandlerGestureEvent>(
     [{ nativeEvent: { translationX: swipeTranslateX } }],
     { useNativeDriver: true },
@@ -376,8 +381,15 @@ export function TaskRow({
   }
 
   function setSwipeArmedState(next: boolean) {
+    const wasArmed = swipeArmedRef.current;
     swipeArmedRef.current = next;
     if (next) {
+      // Fire on the not-armed -> armed transition regardless of which
+      // path armed the row. The long-press hold usually arms via the
+      // pan's activateAfterLongPress timer (ACTIVE), which preempts the
+      // inner Pressable's onLongPress — so keying off onLongPress alone
+      // would miss the common case.
+      if (!wasArmed) playArmFeedback();
       setTaskRowSwipeArmedTaskId(task.id);
       return;
     }
@@ -420,6 +432,25 @@ export function TaskRow({
       pathname: "/tasks/[id]",
       params: { id: task.id },
     });
+  }
+
+  function playArmFeedback() {
+    // Haptics can reject on simulators / unsupported hardware — the
+    // wobble is the visible fallback, so swallow the rejection.
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+      () => {},
+    );
+    armShakeTranslateX.stopAnimation();
+    armShakeTranslateX.setValue(0);
+    Animated.sequence(
+      [5, -5, 3, -3, 0].map((toValue) =>
+        Animated.timing(armShakeTranslateX, {
+          toValue,
+          duration: 45,
+          useNativeDriver: true,
+        }),
+      ),
+    ).start();
   }
 
   function armSwipeGestures() {
@@ -575,10 +606,17 @@ export function TaskRow({
     return () => {
       clearTaskRowSwipeArmedTaskId(task.id);
       swipeTranslateX.stopAnimation();
+      armShakeTranslateX.stopAnimation();
       rowExitContentProgress.stopAnimation();
       rowExitProgress.stopAnimation();
     };
-  }, [rowExitContentProgress, rowExitProgress, swipeTranslateX, task.id]);
+  }, [
+    armShakeTranslateX,
+    rowExitContentProgress,
+    rowExitProgress,
+    swipeTranslateX,
+    task.id,
+  ]);
 
   useEffect(() => {
     setSwipeVisualStatus(null);
@@ -651,7 +689,7 @@ export function TaskRow({
             >
               <Animated.View
                 style={{
-                  transform: [{ translateX: clampedSwipeTranslateX }],
+                  transform: [{ translateX: rowTranslateX }],
                 }}
               >
                 <Pressable
