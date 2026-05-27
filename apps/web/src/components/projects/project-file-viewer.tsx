@@ -9,6 +9,10 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
+import {
+  classifyFilePreview,
+  patchHtmlAnchors,
+} from "@liaoran/shared/files/file-preview";
 import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
@@ -24,114 +28,11 @@ import {
 } from "@/components/projects/project-file-tree";
 
 type ViewerMode = "preview" | "source";
-type PreviewKind = "html" | "markdown" | "image" | "pdf" | "text" | "none";
 
 interface FileResponse {
   path: string;
   content: string | null;
   stat: ProjectFileEntry;
-}
-
-const IMAGE_EXTS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "avif",
-  "bmp",
-  "ico",
-  "svg",
-  // iOS camera roll default. Safari renders it natively in <img>;
-  // Chrome/Firefox don't, so we classify it as image and let the
-  // browser surface the broken-image fallback rather than treating it
-  // as binary.
-  "heic",
-  "heif",
-]);
-
-// Path/mime hints that mean "render this as readable text". The cloud
-// returns UTF-8 decoded `content` for anything readFile() didn't drop —
-// some binary files decode without error and produce garbage replacement
-// chars (乱码). Gating on a known-text signal avoids that footgun.
-const TEXT_EXTS = new Set([
-  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
-  "csv", "tsv", "xml", "rst",
-  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
-  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
-  "sh", "bash", "zsh", "fish", "ps1", "bat",
-  "css", "scss", "sass", "less",
-  "sql", "graphql", "proto", "lua", "vim", "el",
-  "dockerfile", "makefile", "gitignore", "env",
-  // Beancount + similar plain-text domain formats — agents drop these
-  // into project workspaces frequently.
-  "beancount", "ledger", "diff", "patch",
-]);
-
-function isLikelyText(mimeType: string | undefined, path: string): boolean {
-  if (mimeType?.startsWith("text/")) return true;
-  if (mimeType?.includes("json")) return true;
-  if (mimeType?.includes("xml")) return true;
-  if (mimeType?.includes("yaml")) return true;
-  if (mimeType?.includes("javascript")) return true;
-  if (mimeType === "application/sql") return true;
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return ext.length > 0 && TEXT_EXTS.has(ext);
-}
-
-function previewKind(path: string, mimeType?: string): PreviewKind {
-  if (mimeType?.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  if (ext === "html" || ext === "htm") return "html";
-  if (ext === "md" || ext === "mdx" || ext === "markdown") return "markdown";
-  if (ext === "pdf") return "pdf";
-  if (IMAGE_EXTS.has(ext)) return "image";
-  if (isLikelyText(mimeType, path)) return "text";
-  return "none";
-}
-
-// Patch an HTML document so in-page anchor links scroll inside the
-// preview iframe instead of leaking to the parent or reloading the
-// iframe's about:srcdoc URL.
-//
-// Why this is needed: `srcDoc` iframes don't have a real URL —
-// they're served from `about:srcdoc`. When a user clicks
-// `<a href="#section">` inside, Chromium navigates the iframe to
-// `about:srcdoc#section`, which (depending on the build) either does
-// nothing visible or wipes the document. The robust fix is a tiny
-// capture-phase click listener that converts `#anchor` clicks into
-// `element.scrollIntoView()`.
-//
-// We inject the script just before `</body>` so it runs after the
-// rest of the document is parsed. If no `</body>` exists (which is
-// allowed in HTML5), we append at the end and the browser inserts an
-// implicit one around our script.
-const ANCHOR_FIX_SCRIPT = `
-<script>
-(function () {
-  document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
-    var href = a.getAttribute('href');
-    if (!href || href === '#') return;
-    e.preventDefault();
-    var id = decodeURIComponent(href.slice(1));
-    var target =
-      document.getElementById(id) ||
-      document.querySelector('a[name="' + id.replace(/"/g, '\\\\"') + '"]');
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, true);
-})();
-</script>`;
-
-function patchHtmlForAnchors(html: string): string {
-  // Case-insensitive lastIndexOf without rebuilding the string.
-  const m = html.match(/<\/body\s*>/i);
-  if (m && typeof m.index === "number") {
-    return html.slice(0, m.index) + ANCHOR_FIX_SCRIPT + html.slice(m.index);
-  }
-  return html + ANCHOR_FIX_SCRIPT;
 }
 
 // Inline file viewer. HTML files default to a rendered iframe preview
@@ -166,8 +67,8 @@ export function FileViewer({
   const Icon = iconForFile(path.split("/").pop() ?? "");
 
   const stat = query.data?.stat;
-  const kind = previewKind(path, stat?.mimeType);
-  const hasPreview = kind !== "none";
+  const kind = classifyFilePreview(path, stat?.mimeType, { platform: "web" });
+  const hasPreview = kind !== "unsupported";
   // Source toggle is only meaningful when the source itself is
   // text-decodable. Image source view would dump base64 / binary noise.
   // PDFs and images don't have a meaningful "source" view — their
@@ -177,7 +78,12 @@ export function FileViewer({
   // Reset mode when switching files so opening an HTML after a .ts
   // doesn't leave us stuck in source view (and vice versa).
   useEffect(() => {
-    setMode(previewKind(path, stat?.mimeType) !== "none" ? "preview" : "source");
+    setMode(
+      classifyFilePreview(path, stat?.mimeType, { platform: "web" }) !==
+        "unsupported"
+        ? "preview"
+        : "source",
+    );
   }, [path, stat?.mimeType]);
 
   const content = query.data?.content ?? "";
@@ -264,14 +170,14 @@ export function FileViewer({
         // shouldn't reach into our origin's cookies, storage, or DOM.
         // No `allow-forms` either; previews are read-only.
         //
-        // `patchHtmlForAnchors` injects a small click handler so
+        // `patchHtmlAnchors` injects a small click handler so
         // `<a href="#section">` links scroll within the iframe
         // instead of getting tangled with the parent SPA's router /
         // Chrome's `about:srcdoc#…` reload behavior.
         <iframe
           key={path}
           title={path}
-          srcDoc={patchHtmlForAnchors(content)}
+          srcDoc={patchHtmlAnchors(content)}
           sandbox="allow-scripts allow-popups"
           className="min-h-0 flex-1 border-0 bg-html-preview"
         />
@@ -300,7 +206,7 @@ export function FileViewer({
           src={bytesSrc}
           className="min-h-0 flex-1 border-0 bg-file-preview"
         />
-      ) : kind === "none" ? (
+      ) : kind === "unsupported" ? (
         // Unsupported file type. We deliberately don't render
         // `content` here — the cloud's /file route returns UTF-8
         // decoded bytes, and binary files that happen to decode

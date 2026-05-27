@@ -4,6 +4,7 @@ import {
   type AgentActivityItem,
   type AgentActivitySourceEntry,
 } from "@liaoran/shared/agent/activity";
+import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import {
   formatCommand,
   shouldFoldByDefault,
@@ -26,6 +27,7 @@ import {
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useI18n } from "../lib/i18n";
+import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 
 type ActivityLogEntry = Extract<AgentActivitySourceEntry, { type: "log" }>["entry"];
@@ -48,9 +50,36 @@ function Timestamp({
   );
 }
 
+function MessageBody({
+  text,
+  textClassName,
+  markdownClassName,
+}: {
+  text: string;
+  textClassName: string;
+  markdownClassName?: string;
+}) {
+  if (looksLikeMarkdown(text)) {
+    return (
+      <MarkdownViewer
+        text={text}
+        className={markdownClassName}
+        textClassName={textClassName}
+      />
+    );
+  }
+
+  return (
+    <Text className={textClassName} selectable>
+      {text}
+    </Text>
+  );
+}
+
 function LogRow({ entry }: { entry: ActivityLogEntry }) {
   const { t } = useI18n();
   const ts = formatStepTimestamp(entry.timestamp);
+  const text = entry.text ?? "";
   if (entry.type === "text") {
     return (
       <View className="mt-2 ml-3 pl-2 border-l-2 border-warning-border">
@@ -60,9 +89,11 @@ function LogRow({ entry }: { entry: ActivityLogEntry }) {
             {t("task.create.autoLiaoran.badge")}
           </Text>
         </View>
-        <Text className="text-warning-foreground text-sm mt-0.5" selectable>
-          {entry.text ?? ""}
-        </Text>
+        <MessageBody
+          text={text}
+          textClassName="text-warning-foreground text-sm leading-5"
+          markdownClassName="mt-1"
+        />
       </View>
     );
   }
@@ -389,9 +420,11 @@ export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
             )}
           </View>
           {!isSubtleActivity && entry.description && (
-            <Text className={descriptionClassName} selectable>
-              {entry.description}
-            </Text>
+            <MessageBody
+              text={entry.description}
+              textClassName={descriptionClassName}
+              markdownClassName="mt-1"
+            />
           )}
         </View>
       </View>

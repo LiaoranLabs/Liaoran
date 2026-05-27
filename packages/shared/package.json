@@ -15,6 +15,7 @@
     "./styles/*": "./src/styles/*",
     "./theme": "./src/theme.ts",
     "./util/*": "./src/util/*.ts",
+    "./files/*": "./src/files/*.ts",
     "./agent/*": "./src/agent/*.ts",
     "./task-input/*": "./src/task-input/*.ts"
   },

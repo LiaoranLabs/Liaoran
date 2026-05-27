@@ -4,6 +4,10 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
+import {
+  classifyFilePreview,
+  patchHtmlAnchors,
+} from "@liaoran/shared/files/file-preview";
 import { ArrowLeft, Code2, Eye, File, Share2, Trash2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -18,100 +22,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { tokens } from "../../../src/auth/tokens";
+import { MarkdownViewer } from "../../../src/components/markdown-viewer";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { CLOUD_URL } from "../../../src/lib/env";
 import {
   useDeleteProjectFile,
   useProjectFile,
 } from "../../../src/lib/use-project-files";
-
-const IMAGE_EXTS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "avif",
-  "bmp",
-  "ico",
-  // iOS camera roll default. RN's <Image> renders HEIC natively on
-  // iOS; Android falls back to the unsupported-file UI.
-  "heic",
-  "heif",
-]);
-
-// Mirrors the web viewer's text whitelist. The cloud returns UTF-8
-// decoded `content` for anything its readFile() didn't drop, and some
-// binary files decode without throwing yet produce replacement-char
-// garbage (乱码). Gating text rendering on a known-text signal stops
-// the viewer from showing that garbage.
-const TEXT_EXTS = new Set([
-  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
-  "csv", "tsv", "xml", "rst", "md", "markdown", "mdx",
-  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
-  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
-  "sh", "bash", "zsh", "fish", "ps1", "bat",
-  "html", "htm", "css", "scss", "sass", "less",
-  "sql", "graphql", "proto", "lua", "vim", "el",
-  "dockerfile", "makefile", "gitignore", "env",
-  "beancount", "ledger", "diff", "patch",
-]);
-
-function isLikelyText(mimeType: string | null | undefined, path: string): boolean {
-  if (mimeType?.startsWith("text/")) return true;
-  if (mimeType?.includes("json")) return true;
-  if (mimeType?.includes("xml")) return true;
-  if (mimeType?.includes("yaml")) return true;
-  if (mimeType?.includes("javascript")) return true;
-  if (mimeType === "application/sql") return true;
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return ext.length > 0 && TEXT_EXTS.has(ext);
-}
-
-type ViewKind = "image" | "pdf" | "html" | "text" | "unsupported";
-
-function classify(
-  path: string,
-  mimeType: string | null | undefined,
-): ViewKind {
-  if (mimeType?.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-  const ext = path.split(".").pop()?.toLowerCase();
-  if (ext && IMAGE_EXTS.has(ext)) return "image";
-  if (ext === "pdf") return "pdf";
-  if (ext === "html" || ext === "htm") return "html";
-  if (isLikelyText(mimeType, path)) return "text";
-  return "unsupported";
-}
-
-// Mirrors apps/web/src/components/projects/project-file-viewer.tsx:
-// patch the HTML so in-page anchor clicks scroll inside the WebView
-// instead of navigating its inline data:URI document away.
-const ANCHOR_FIX_SCRIPT = `
-<script>
-(function () {
-  document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
-    var href = a.getAttribute('href');
-    if (!href || href === '#') return;
-    e.preventDefault();
-    var id = decodeURIComponent(href.slice(1));
-    var target =
-      document.getElementById(id) ||
-      document.querySelector('a[name="' + id.replace(/"/g, '\\\\"') + '"]');
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, true);
-})();
-</script>`;
-
-function patchHtmlForAnchors(html: string): string {
-  const m = html.match(/<\/body\s*>/i);
-  if (m && typeof m.index === "number") {
-    return html.slice(0, m.index) + ANCHOR_FIX_SCRIPT + html.slice(m.index);
-  }
-  return html + ANCHOR_FIX_SCRIPT;
-}
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -150,7 +67,7 @@ export default function ProjectFileView() {
   }, []);
 
   const stat = data?.stat;
-  const kind = classify(path, stat?.mimeType);
+  const kind = classifyFilePreview(path, stat?.mimeType);
   const bytesUrl = `${CLOUD_URL}/api/projects/${projectId}/file/bytes?path=${encodeURIComponent(path)}`;
   const authHeaders = useMemo(
     () => (bearer ? { Authorization: `Bearer ${bearer}` } : undefined),
@@ -340,7 +257,7 @@ export default function ProjectFileView() {
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
         <WebView
           key={path}
-          source={{ html: patchHtmlForAnchors(data.content) }}
+          source={{ html: patchHtmlAnchors(data.content) }}
           style={{ flex: 1 }}
           originWhitelist={["*"]}
           javaScriptEnabled
@@ -392,6 +309,15 @@ export default function ProjectFileView() {
             from the web app to view it.
           </Text>
         </View>
+      ) : kind === "markdown" ? (
+        <ScrollView className="flex-1 bg-background">
+          <View className="px-4 py-3">
+            <MarkdownViewer
+              text={data.content}
+              textClassName="text-foreground text-sm leading-6"
+            />
+          </View>
+        </ScrollView>
       ) : (
         <ScrollView className="flex-1">
           <View className="px-4 py-3">

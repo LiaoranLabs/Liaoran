@@ -19,8 +19,10 @@ import {
   buildActivityTimeline,
   type AgentActivityItem,
 } from "@liaoran/shared/agent/activity";
+import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   formatCommand,
   getResultFormat,
@@ -237,14 +239,42 @@ function ThinkingLine({ entry }: { entry: AgentStepLog }) {
   );
 }
 
+function AgentOutputText({
+  text,
+  plainClassName,
+  markdownClassName,
+}: {
+  text: string;
+  plainClassName: string;
+  markdownClassName: string;
+}) {
+  if (looksLikeMarkdown(text)) {
+    return (
+      <MarkdownViewer
+        content={text}
+        compact
+        className={markdownClassName}
+      />
+    );
+  }
+
+  return <div className={plainClassName}>{text}</div>;
+}
+
 function TerminalLine({ entry }: { entry: AgentStepLog }) {
   const ts = formatStepTimestamp(entry.timestamp);
 
   if (entry.type === "text") {
     return (
-      <div className="mt-3 mb-1 flex items-baseline gap-2 border-l-2 border-warning-border pl-3">
-        <span className="select-none text-tool-muted">{ts}</span>
-        <span className="whitespace-pre-wrap text-warning-foreground/90">{entry.text}</span>
+      <div className="mt-3 mb-1 flex items-start gap-2 border-l-2 border-warning-border pl-3">
+        <span className="select-none pt-0.5 text-tool-muted">{ts}</span>
+        <div className="min-w-0 flex-1">
+          <AgentOutputText
+            text={entry.text ?? ""}
+            plainClassName="whitespace-pre-wrap text-warning-foreground/90"
+            markdownClassName="font-sans text-warning-foreground/90"
+          />
+        </div>
       </div>
     );
   }
@@ -371,6 +401,31 @@ function ActivityDetails({
   );
 }
 
+function ActivityDescription({
+  activity,
+  className,
+}: {
+  activity: AgentActivityItem;
+  className: string;
+}) {
+  if (!activity.description) return null;
+
+  if (
+    activity.kind === "agent-message" &&
+    looksLikeMarkdown(activity.description)
+  ) {
+    return (
+      <MarkdownViewer
+        content={activity.description}
+        compact
+        className="mt-0.5 font-sans text-tool-muted"
+      />
+    );
+  }
+
+  return <div className={className}>{activity.description}</div>;
+}
+
 export function ActivityTimelineRow({
   activity,
   defaultToolExpanded = true,
@@ -439,7 +494,10 @@ export function ActivityTimelineRow({
             )}
           </div>
           {!isSubtleActivity && activity.description && (
-            <div className={descriptionClassName}>{activity.description}</div>
+            <ActivityDescription
+              activity={activity}
+              className={descriptionClassName}
+            />
           )}
         </div>
       </div>
@@ -550,6 +608,7 @@ export function AgentTaskLogFeed({
     () =>
       buildActivityTimeline(timelineEntries, {
         agentName: detail?.agentName ?? undefined,
+        fullAgentMessages: true,
       }),
     [detail?.agentName, timelineEntries],
   );

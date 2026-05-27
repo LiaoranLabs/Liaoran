@@ -1,8 +1,45 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AgentActivityItem } from "@liaoran/shared/agent/activity";
 import { I18nProvider } from "@/lib/i18n";
-import { ActivityTimelineRow } from "./agent-task-log-feed";
+import {
+  ActivityTimelineRow,
+  AgentTaskLogFeed,
+} from "./agent-task-log-feed";
+
+const hookState = vi.hoisted(() => ({
+  messages: [] as Array<{
+    id: string;
+    role: "assistant";
+    parts: Array<{ type: "text"; text: string }>;
+    metadata?: { createdAt?: string };
+  }>,
+}));
+
+vi.mock("@/hooks/use-agent-task-chat", () => ({
+  useAgentTaskChat: () => ({
+    messages: hookState.messages,
+    isStreaming: false,
+    sendMessage: vi.fn(),
+    stop: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/use-agents", () => ({
+  useAgentTaskDetail: () => ({
+    data: {
+      agentName: "Liaoran",
+      status: "completed",
+      taskId: "task-1",
+      workspaceProjectId: null,
+      workspaceProjectName: null,
+    },
+  }),
+  useStopAgentTask: () => ({
+    isPending: false,
+    mutate: vi.fn(),
+  }),
+}));
 
 function activity(overrides: Partial<AgentActivityItem>): AgentActivityItem {
   return {
@@ -176,5 +213,81 @@ describe("ActivityTimelineRow", () => {
     fireEvent.click(screen.getAllByRole("button")[1]);
 
     expect(screen.queryAllByText(/task notes/).length).toBeLessThanOrEqual(1);
+  });
+
+  it("renders agent markdown descriptions as rich content", () => {
+    renderActivityRow(
+      activity({
+        kind: "agent-message",
+        tone: "discussion",
+        title: "Liaoran",
+        description: "# Terminal Plan\n\n- Confirm markdown rendering",
+        isExpandable: false,
+        entries: [],
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Terminal Plan" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Confirm markdown rendering")).toBeInTheDocument();
+  });
+});
+
+describe("AgentTaskLogFeed", () => {
+  it("shows complete assistant text instead of compacting it", () => {
+    const longText = [
+      "I checked the relevant notes and found three concrete follow-up items.",
+      "First, confirm the design owner before starting implementation.",
+      "Second, update the implementation checklist with the mobile terminal behavior.",
+      "Third, keep the task open until the user explicitly signs off.",
+      "This final sentence must remain visible in the web agent terminal.",
+    ].join("\n");
+
+    hookState.messages = [
+      {
+        id: "assistant-long",
+        role: "assistant",
+        metadata: { createdAt: "2026-05-27T00:00:00.000Z" },
+        parts: [{ type: "text", text: longText }],
+      },
+    ];
+
+    render(
+      <I18nProvider>
+        <AgentTaskLogFeed agentTaskId="agent-task-1" />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByText(/This final sentence must remain visible/),
+    ).toBeInTheDocument();
+  });
+
+  it("renders assistant markdown output in the web terminal", () => {
+    hookState.messages = [
+      {
+        id: "assistant-markdown",
+        role: "assistant",
+        metadata: { createdAt: "2026-05-27T00:00:00.000Z" },
+        parts: [
+          {
+            type: "text",
+            text: "# Terminal Plan\n\n- Confirm markdown rendering",
+          },
+        ],
+      },
+    ];
+
+    render(
+      <I18nProvider>
+        <AgentTaskLogFeed agentTaskId="agent-task-1" />
+      </I18nProvider>,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Terminal Plan" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Confirm markdown rendering")).toBeInTheDocument();
   });
 });

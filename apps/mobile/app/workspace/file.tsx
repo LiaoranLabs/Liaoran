@@ -1,6 +1,10 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
+import {
+  classifyFilePreview,
+  patchHtmlAnchors,
+} from "@liaoran/shared/files/file-preview";
 import { ArrowLeft, Code2, Eye, File, Share2, Trash2 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -15,94 +19,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { tokens } from "../../src/auth/tokens";
+import { MarkdownViewer } from "../../src/components/markdown-viewer";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { CLOUD_URL } from "../../src/lib/env";
 import {
   useDeleteWorkspaceFile,
   useWorkspaceFile,
 } from "../../src/lib/use-workspace-files";
-
-const IMAGE_EXTS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "avif",
-  "bmp",
-  "ico",
-  "heic",
-  "heif",
-]);
-
-const TEXT_EXTS = new Set([
-  "txt", "log", "json", "jsonc", "json5", "yaml", "yml", "toml", "ini", "conf",
-  "csv", "tsv", "xml", "rst", "md", "markdown", "mdx",
-  "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "rb", "go", "rs", "java",
-  "c", "cpp", "h", "hpp", "cs", "swift", "kt",
-  "sh", "bash", "zsh", "fish", "ps1", "bat",
-  "html", "htm", "css", "scss", "sass", "less",
-  "sql", "graphql", "proto", "lua", "vim", "el",
-  "dockerfile", "makefile", "gitignore", "env",
-  "beancount", "ledger", "diff", "patch",
-]);
-
-function isLikelyText(mimeType: string | null | undefined, path: string): boolean {
-  if (mimeType?.startsWith("text/")) return true;
-  if (mimeType?.includes("json")) return true;
-  if (mimeType?.includes("xml")) return true;
-  if (mimeType?.includes("yaml")) return true;
-  if (mimeType?.includes("javascript")) return true;
-  if (mimeType === "application/sql") return true;
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
-  return ext.length > 0 && TEXT_EXTS.has(ext);
-}
-
-type ViewKind = "image" | "pdf" | "html" | "text" | "unsupported";
-
-function classify(
-  path: string,
-  mimeType: string | null | undefined,
-): ViewKind {
-  if (mimeType?.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-  const ext = path.split(".").pop()?.toLowerCase();
-  if (ext && IMAGE_EXTS.has(ext)) return "image";
-  if (ext === "pdf") return "pdf";
-  if (ext === "html" || ext === "htm") return "html";
-  if (isLikelyText(mimeType, path)) return "text";
-  return "unsupported";
-}
-
-// Mirrors the web viewer's anchor patch: inject a tiny click handler
-// before `</body>` so in-page `<a href="#section">` clicks call
-// scrollIntoView instead of navigating the WebView's URL away from
-// the inline `data:` document (which on RN drops the content).
-const ANCHOR_FIX_SCRIPT = `
-<script>
-(function () {
-  document.addEventListener('click', function (e) {
-    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a) return;
-    var href = a.getAttribute('href');
-    if (!href || href === '#') return;
-    e.preventDefault();
-    var id = decodeURIComponent(href.slice(1));
-    var target =
-      document.getElementById(id) ||
-      document.querySelector('a[name="' + id.replace(/"/g, '\\\\"') + '"]');
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, true);
-})();
-</script>`;
-
-function patchHtmlForAnchors(html: string): string {
-  const m = html.match(/<\/body\s*>/i);
-  if (m && typeof m.index === "number") {
-    return html.slice(0, m.index) + ANCHOR_FIX_SCRIPT + html.slice(m.index);
-  }
-  return html + ANCHOR_FIX_SCRIPT;
-}
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -142,7 +65,7 @@ export default function WorkspaceFileView() {
   }, []);
 
   const stat = data?.stat;
-  const kind = classify(path, stat?.mimeType);
+  const kind = classifyFilePreview(path, stat?.mimeType);
   const bytesUrl = `${CLOUD_URL}/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
   const authHeaders = useMemo(
     () => (bearer ? { Authorization: `Bearer ${bearer}` } : undefined),
@@ -327,7 +250,7 @@ export default function WorkspaceFileView() {
         // matches the web's srcdoc fix.
         <WebView
           key={path}
-          source={{ html: patchHtmlForAnchors(data.content) }}
+          source={{ html: patchHtmlAnchors(data.content) }}
           style={{ flex: 1 }}
           originWhitelist={["*"]}
           javaScriptEnabled
@@ -379,6 +302,15 @@ export default function WorkspaceFileView() {
             from the web app to view it.
           </Text>
         </View>
+      ) : kind === "markdown" ? (
+        <ScrollView className="flex-1 bg-background">
+          <View className="px-4 py-3">
+            <MarkdownViewer
+              text={data.content}
+              textClassName="text-foreground text-sm leading-6"
+            />
+          </View>
+        </ScrollView>
       ) : (
         <ScrollView className="flex-1">
           <View className="px-4 py-3">
