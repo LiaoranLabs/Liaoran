@@ -1,5 +1,4 @@
 import type {
-  Project,
   Task,
   TaskPriority,
   TaskStatus,
@@ -10,7 +9,6 @@ import {
   isAwaitingReviewTask,
   resolveChipHex,
 } from "@liaoran/shared";
-import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { router } from "expo-router";
 import {
@@ -23,7 +21,6 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
-  Folder,
   Inbox,
   Loader2,
   Minus,
@@ -300,10 +297,6 @@ export function TaskRow({
     showSwipeActionPanes &&
     swipeLeftHandler != null &&
     (confirmingSwipeSide === null || confirmingSwipeSide === "left");
-  // Rows can render tasks bound to archived projects (e.g. surfaced
-  // by Today/Tasks "all" filters), so include archived projects in
-  // the lookup map.
-  const { data: projects } = useProjects(true);
   // Both queries are React-Query cached + WS-invalidated; the cost of
   // calling them per row is one Map lookup. See the bulk-fetch note on
   // useActiveAgentTaskIds.
@@ -320,13 +313,6 @@ export function TaskRow({
   // task.contexts so filter the labels strip to "label" only.
   const labels = filterLabelsByKind(task.labels, "label");
   const contexts = normalizeTaskContexts(task.contexts);
-  const project = useMemo<Project | undefined>(
-    () =>
-      task.projectId
-        ? projects?.find((p) => p.id === task.projectId)
-        : undefined,
-    [task.projectId, projects],
-  );
   const assignee = useMemo(
     () =>
       task.assigneeId
@@ -346,7 +332,6 @@ export function TaskRow({
     labels.length > 0 ||
     contexts.length > 0 ||
     !!recurrenceLabel ||
-    !!project ||
     !!assignee ||
     !!activeAgentTask ||
     awaitingReview;
@@ -830,21 +815,6 @@ export function TaskRow({
                             className={cn("text-sm", TONE_CLASSES.warning.text)}
                           >
                             {t("mobile.task.agentRunning")}
-                          </Text>
-                        </View>
-                      )}
-                      {project && (
-                        <View className="flex-row items-center gap-1 ml-auto">
-                          <UiIcon
-                            as={Folder}
-                            className="text-muted-foreground"
-                            size={13}
-                          />
-                          <Text
-                            className="text-sm text-muted-foreground"
-                            numberOfLines={1}
-                          >
-                            {project.name}
                           </Text>
                         </View>
                       )}

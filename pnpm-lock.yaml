@@ -9767,7 +9767,7 @@ snapshots:
   '@cloudflare/ai-chat@0.7.0(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(agents@0.12.4)(ai@6.0.184(zod@4.4.3))(react@19.1.0)(zod@4.4.3)':
     dependencies:
       '@ai-sdk/react': 3.0.177(react@19.1.0)(zod@4.4.3)
-      agents: 0.12.4(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/ai-chat@0.7.0)(@cloudflare/codemode@0.3.6(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(ai@6.0.184(zod@4.4.3))(zod@4.4.3))(@cloudflare/workers-types@4.20260506.1)(ai@6.0.184(zod@4.4.3))(react@19.1.0)(rolldown@1.0.1)(vite@8.0.13(@types/node@25.8.0)(esbuild@0.28.0)(jiti@1.21.7)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))(zod@4.4.3)
+      agents: 0.12.4(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/ai-chat@0.7.0)(@cloudflare/codemode@0.3.6(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(ai@6.0.184(zod@4.4.3))(zod@4.4.3))(@cloudflare/workers-types@4.20260506.1)(ai@6.0.184(zod@4.4.3))(react@19.1.0)(rolldown@1.0.1)(vite@8.0.13(@types/node@25.8.0)(esbuild@0.28.0)(jiti@2.6.1)(terser@5.47.1)(tsx@4.22.0)(yaml@2.8.3))(zod@4.4.3)
       ai: 6.0.184(zod@4.4.3)
       nanoid: 5.1.11
       react: 19.1.0

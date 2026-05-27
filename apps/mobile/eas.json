@@ -38,6 +38,9 @@
             "distribution": "internal",
             "android": {
                 "buildType": "apk"
+            },
+            "env": {
+                "LIAORAN_CLOUD_URL": "https://liaoran.com"
             }
         }
     },

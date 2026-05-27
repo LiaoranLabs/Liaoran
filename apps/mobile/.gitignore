@@ -6,3 +6,6 @@ ios/
 *.log
 *.tsbuildinfo
 .env*.local
+*.aab
+*.apk
+*.apks
