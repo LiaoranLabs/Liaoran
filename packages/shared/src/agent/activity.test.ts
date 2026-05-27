@@ -3,15 +3,15 @@ import assert from "node:assert/strict";
 import {
   buildActivityTimeline,
   type AgentActivityItem,
-} from "./activity";
-import type { TimelineEntry } from "./timeline";
+  type AgentActivitySourceEntry,
+} from "./activity.ts";
 
 function tool(
   key: string,
   toolName: string,
   args: Record<string, unknown>,
   result = "ok",
-): TimelineEntry {
+): AgentActivitySourceEntry {
   return {
     type: "tool",
     key,
@@ -167,7 +167,7 @@ describe("buildActivityTimeline", () => {
         key: "log:thinking",
         entry: {
           step: 2,
-          type: "thinking" as never,
+          type: "thinking",
           text: "private reasoning",
           timestamp: "2026-05-27T00:00:01.000Z",
         },
