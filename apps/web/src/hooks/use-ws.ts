@@ -156,8 +156,15 @@ export function useWsConnection() {
     connect();
     return () => {
       clearTimeout(reconnectTimer.current);
-      ws?.close();
-      ws = null;
+      if (ws) {
+        // Detach onclose before closing: close() fires it asynchronously and
+        // the handler schedules a 2s reconnect, so without this an unmount
+        // (or a StrictMode remount) leaves an orphaned socket reconnecting
+        // after the component is gone.
+        ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
     };
   }, [connect]);
 }

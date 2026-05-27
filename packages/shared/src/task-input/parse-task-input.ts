@@ -441,13 +441,16 @@ export function parseTaskInput(
   if (priority) matches.push(priority);
   const projectMarkers = findProjects(input);
   matches.push(...projectMarkers);
-  // Fuzzy fallback — only when no explicit +marker claimed the project.
-  if (projectMarkers.length === 0) {
-    const fuzzy = findProjectFuzzy(input, knownProjects, []);
-    if (fuzzy) matches.push(fuzzy);
-  }
   matches.push(...findTagged(input, "#", "label", "labelNames"));
   matches.push(...findTagged(input, "@", "context", "contextNames"));
+  // Fuzzy fallback — only when no explicit +marker claimed the project, and
+  // skipping any name that sits inside a span already claimed by
+  // recurrence/priority/#label/@context so e.g. "review #work item" can't
+  // fuzzy-pick the "Work" project out of the label text.
+  if (projectMarkers.length === 0) {
+    const fuzzy = findProjectFuzzy(input, knownProjects, matches);
+    if (fuzzy) matches.push(fuzzy);
+  }
   // Mask the recurrence span before running chrono so "every monday"
   // or "每周一" doesn't double-claim as a date.
   const inputForDate = recurrence

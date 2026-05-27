@@ -52,12 +52,21 @@ export async function provisionUser(
   // getUserDb expects; no bootstrap path needed for fresh provisions).
   await ensureUserDbCurrent(d1, databaseId);
 
-  await db.insert(control.userDatabases).values({
-    userId: input.userId,
-    databaseId,
-    databaseName,
-    createdAt: now,
-  });
+  // onConflictDoNothing so two concurrent first requests for the same new
+  // user (an SPA fires several protected calls at once on first load) don't
+  // collide on the userId primary key and 500 the loser. The loser's
+  // freshly-created D1 is then orphaned — with-auth re-reads the winning row
+  // via getUserDb, so the request still succeeds — which is a cost leak to
+  // reclaim once provisioning moves behind a serialized signup hook.
+  await db
+    .insert(control.userDatabases)
+    .values({
+      userId: input.userId,
+      databaseId,
+      databaseName,
+      createdAt: now,
+    })
+    .onConflictDoNothing();
 
   // Seed a Liaoran agent so a brand-new user has a teammate ready to
   // chat the moment they land in the app — matches the "team of one"

@@ -1,4 +1,4 @@
-import { daysBetween, startOfDay } from "./date";
+import { daysBetween } from "./date";
 
 export type DueTier = "overdue" | "today" | "this-week" | "later";
 
@@ -27,8 +27,10 @@ export function getDueDateTier(
 ): DueTier | null {
   const d = toDate(value);
   if (!d) return null;
-  const todayMs = startOfDay(now).getTime();
-  const diffDays = (d.getTime() - todayMs) / 86_400_000;
+  // daysBetween normalizes both ends to local midnight and rounds, so the
+  // today/this-week boundary stays correct across DST; a raw
+  // ms / 86_400_000 division shifts it by an hour twice a year.
+  const diffDays = daysBetween(now, d);
   if (diffDays < 0) return "overdue";
   if (diffDays < 1) return "today";
   if (diffDays < 7) return "this-week";

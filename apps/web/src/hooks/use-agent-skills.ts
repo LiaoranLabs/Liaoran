@@ -36,7 +36,7 @@ export function useAgentSkill(
     queryKey: ["agent-skill", agentId, name],
     queryFn: () =>
       api.get<AgentSkillFull>(
-        `/agents/${agentId}/skills/${name}${qs}`
+        `/agents/${agentId}/skills/${encodeURIComponent(name)}${qs}`
       ),
     enabled: !!agentId && !!name,
   });
@@ -73,7 +73,7 @@ export function useDeleteAgentSkill(agentId: string, projectId?: string) {
   const qs = projectId ? `?projectId=${projectId}` : "";
   return useMutation({
     mutationFn: (name: string) =>
-      api.delete(`/agents/${agentId}/skills/${name}${qs}`),
+      api.delete(`/agents/${agentId}/skills/${encodeURIComponent(name)}${qs}`),
     onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: ["agent-skills", agentId],

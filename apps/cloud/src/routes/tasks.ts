@@ -445,10 +445,13 @@ tasksRouter.delete("/:taskId", (c) =>
     const result = await taskService.deleteTask(db, taskId);
     if (!result) return c.json({ error: "Not found" }, 404);
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
-        type: "task.updated",
-        task: { id: taskId, ...result },
-      }),
+      broadcastToUser(
+        c.env.UserRoom,
+        user.id,
+        result.action === "deleted"
+          ? { type: "task.deleted", taskId }
+          : { type: "task.updated", task: result.task },
+      ),
     );
     return c.json({ ok: true, ...result });
   }),

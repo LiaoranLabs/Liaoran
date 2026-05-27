@@ -3,6 +3,7 @@
 // share that strip or move to their own row for add-task rhythm.
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared";
+import { isEndOfDay } from "@liaoran/shared/util/date";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
@@ -529,8 +530,7 @@ function formatChipDate(d: Date): string {
     day: "numeric",
     year: sameYear ? undefined : "numeric",
   });
-  const hasTime =
-    d.getHours() !== 23 || d.getMinutes() !== 59 || d.getSeconds() !== 59;
+  const hasTime = !isEndOfDay(d);
   if (!hasTime) return datePart;
   return `${datePart} · ${d.toLocaleTimeString(undefined, {
     hour: "numeric",

@@ -862,13 +862,21 @@ async function resolveClarifyReviewedAtUpdate(
     .select({ clarifySummary: schema.agentTasks.clarifySummary })
     .from(schema.agentTasks)
     .where(eq(schema.agentTasks.id, existing.clarifyLastRunId));
-  const summary = run?.clarifySummary
-    ? (JSON.parse(run.clarifySummary) as {
-        touchedTasks: Array<{ taskId: string; fields: string[] }>;
-      })
-    : null;
-  const touchedFields =
-    summary?.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
+  let touchedFields: string[] = [];
+  if (run?.clarifySummary) {
+    try {
+      const summary = JSON.parse(run.clarifySummary) as {
+        touchedTasks?: Array<{ taskId: string; fields: string[] }>;
+      };
+      if (Array.isArray(summary?.touchedTasks)) {
+        touchedFields =
+          summary.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
+      }
+    } catch {
+      // Malformed clarifySummary JSON — treat as nothing touched rather
+      // than 500-ing the (human) task edit that triggered this lookup.
+    }
+  }
   if (!editedFields.some((f) => touchedFields.includes(f))) return null;
 
   return new Date().toISOString();

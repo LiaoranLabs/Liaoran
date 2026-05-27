@@ -168,10 +168,10 @@ export function useStartAgentChat() {
         `/agents/${agentId}/chats`,
         {},
       ),
-    onSuccess: (_data, agentId) => {
-      qc.invalidateQueries({
-        queryKey: ["agent-tasks-by-agent", { agentId }],
-      });
+    onSuccess: () => {
+      // ["agent-tasks"] is a prefix of the by-agent query keys
+      // (["agent-tasks", { agentId }] / ["agent-tasks", "agent-history", …]),
+      // so this broad invalidate already refreshes them.
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
     },
   });
@@ -188,7 +188,6 @@ export function useEndAgentChat() {
     onSuccess: (_data, agentTaskId) => {
       qc.invalidateQueries({ queryKey: ["agent-task", agentTaskId] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-      qc.invalidateQueries({ queryKey: ["agent-tasks-by-agent"] });
     },
   });
 }
@@ -206,7 +205,6 @@ export function useDeleteAgentTask() {
     onSuccess: (_data, agentTaskId) => {
       qc.invalidateQueries({ queryKey: ["agent-task", agentTaskId] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-      qc.invalidateQueries({ queryKey: ["agent-tasks-by-agent"] });
     },
   });
 }

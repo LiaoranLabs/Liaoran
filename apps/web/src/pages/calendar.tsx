@@ -225,7 +225,20 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     // projecting past instances back into overdue would flood the
     // bucket with synthetic stale rows the user can't act on.
     const occurrences = task.recurrence
-      ? expandRecurrenceInRange(task.recurrence, due, horizon)
+      ? expandRecurrenceInRange(
+          task.recurrence,
+          due,
+          horizon,
+          // Cap must span the whole visible window (due → horizon); the
+          // default 90 silently drops daily recurring tasks once infinite
+          // scroll pushes the horizon past ~90 days (sooner when the master
+          // due date is in the past and eats into the budget). Still bounded
+          // — the horizon is finite — and never below the original 90.
+          Math.max(
+            90,
+            Math.ceil((horizonMs - startOfDay(due).getTime()) / DAY_MS) + 2,
+          ),
+        )
       : [due];
 
     for (const occurrence of occurrences) {
@@ -608,10 +621,17 @@ export default function CalendarPage() {
   const updateTask = useUpdateTask();
 
   const [now, setNow] = useState(() => new Date());
-  // Refresh `now` once per minute so day boundaries stay live without forcing
-  // a refetch.
+  // Tick every minute but only re-render when the calendar day actually rolls
+  // over: `now` feeds startOfDay() only, so refreshing it mid-day would
+  // rebuild the whole agenda and re-render every visible row for nothing.
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    const id = window.setInterval(() => {
+      setNow((prev) =>
+        startOfDay(prev).getTime() === startOfDay(new Date()).getTime()
+          ? prev
+          : new Date(),
+      );
+    }, 60_000);
     return () => window.clearInterval(id);
   }, []);
 

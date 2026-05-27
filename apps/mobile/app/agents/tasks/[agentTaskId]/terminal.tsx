@@ -163,7 +163,10 @@ function AgentTerminal({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 32);
     return () => clearTimeout(t);
-  }, [activityEntries.length, isStreaming]);
+    // Depend on activityEntries (not just .length) so the feed keeps
+    // following a streaming reply that grows the last entry's text without
+    // adding new entries.
+  }, [activityEntries, isStreaming]);
 
   function handleSend() {
     const text = draft.trim();

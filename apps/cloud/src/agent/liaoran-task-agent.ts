@@ -576,6 +576,14 @@ export class LiaoranTaskAgent extends Think<Env> {
     db: UserDb,
     summary: string,
   ): Promise<void> {
+    // Both onStepFinish (fires first, per-step, while the stream is still
+    // resolving) and onChatResponse (fires after it resolves) reach this for
+    // a normal turn. Re-read the row and only settle while it's still
+    // "running" so whichever fires first wins and the second is a true
+    // no-op — otherwise completeAgentTask re-stamps the parent task and we
+    // broadcast agent.completed / agent.discussion twice per turn.
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (!row || row.status !== "running") return;
     if (meta.kind === "agent-chat") {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
@@ -604,12 +612,14 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
-   * Belt-and-suspender for @cloudflare/think v0.2.5: when the assistant
-   * emits zero content parts (only a `finish: stop` chunk), its
-   * _streamResult skips _fireResponseHook and onChatResponse never
-   * fires, leaving the agent_task stuck in "running" forever. The
-   * `row.status === "running"` guard makes this a no-op in the happy
-   * path where onChatResponse already settled the row.
+   * Fires per-step while the stream is still resolving, so for a normal
+   * turn the final step (finishReason other than "tool-calls") lands here
+   * before onChatResponse runs — this is what settles the row in the happy
+   * path. It also covers @cloudflare/think emitting zero content parts
+   * (only a `finish: stop` chunk), where _fireResponseHook is skipped and
+   * onChatResponse never fires; without this the row would stay "running"
+   * forever. settleTurn's status guard keeps the later onChatResponse from
+   * settling a second time.
    */
   override async onStepFinish(ctx: StepContext): Promise<void> {
     if (ctx.finishReason === "tool-calls") return;
@@ -617,12 +627,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return;
     const d1 = getD1Manager(this.env);
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
-    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
-    if (!row || row.status !== "running") return;
-    log.warn("LiaoranTaskAgent", "completing stuck run from onStepFinish", {
-      agentTaskId: meta.agentTaskId,
-      finishReason: ctx.finishReason,
-    });
     await this.settleTurn(meta, db, ctx.text);
   }
 

@@ -131,18 +131,7 @@ function formatStoredContexts(value: unknown): string {
   return String(value);
 }
 
-function formatExistingValue(
-  task: Record<string, unknown>,
-  field: string,
-): string {
-  if (field === "dueDate" || field === "reviewAt")
-    return formatStoredDate(task[field]);
-  if (field === "contexts") return formatStoredContexts(task.contexts);
-  if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
-  return formatNullable(task[field]);
-}
-
-function formatUpdatedValue(
+function formatTaskField(
   task: Record<string, unknown>,
   field: string,
 ): string {
@@ -276,10 +265,10 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       const changedFields = Object.keys(patch);
       const changeLines = changedFields.map((field) => {
         const before = formatChangeValue(
-          formatExistingValue(existing as Record<string, unknown>, field),
+          formatTaskField(existing as Record<string, unknown>, field),
         );
         const after = formatChangeValue(
-          formatUpdatedValue(updated as Record<string, unknown>, field),
+          formatTaskField(updated as Record<string, unknown>, field),
         );
         return `- ${labelForField(field)}: ${before} → ${after}`;
       });

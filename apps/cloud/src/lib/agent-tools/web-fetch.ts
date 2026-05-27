@@ -118,14 +118,25 @@ export function createWebFetchTool(_deps: ToolDeps) {
             : `web_fetch failed: ${err instanceof Error ? err.message : String(err)}`;
         return message;
       }
-      clearTimeout(timeout);
-
       if (!response.ok) {
+        clearTimeout(timeout);
         return `web_fetch: ${parsed.toString()} returned HTTP ${response.status}.`;
       }
 
       const contentType = response.headers.get("content-type") ?? "";
-      const raw = await response.text();
+      // Keep the timeout armed through the body read: clearing it the
+      // moment headers arrive lets a server that dribbles the body hang
+      // the agent turn far past FETCH_TIMEOUT_MS.
+      let raw: string;
+      try {
+        raw = await response.text();
+      } catch (err) {
+        clearTimeout(timeout);
+        return err instanceof Error && err.name === "AbortError"
+          ? `web_fetch: ${parsed.host} took longer than ${FETCH_TIMEOUT_MS}ms.`
+          : `web_fetch failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
+      clearTimeout(timeout);
 
       let body: string;
       if (contentType.includes("text/html")) {

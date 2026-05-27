@@ -201,28 +201,12 @@ export function applyRealtimeUpdate(
 
       const projectMatch = msg.path.match(/^\/projects\/([^/]+)/);
       if (projectMatch) {
-        const slug = projectMatch[1];
-        // Project rows from the collection cache. We avoid pulling in
-        // useProjects here (no React hook in a plain fn) and read from
-        // the query cache directly.
-        const collectionCache =
-          (queryClient.getQueryData(["projects-collection"]) as
-            | Array<{ id: string; slug?: string }>
-            | undefined) ?? [];
-        const hit = collectionCache.find((p) => p.slug === slug);
-        if (hit) {
-          queryClient.invalidateQueries({
-            queryKey: ["project-files", hit.id],
-          });
-          queryClient.invalidateQueries({
-            queryKey: ["project-file", hit.id],
-          });
-        } else {
-          // Fallback — broad invalidate; cheap since the trees only
-          // mount for the currently-open project.
-          queryClient.invalidateQueries({ queryKey: ["project-files"] });
-          queryClient.invalidateQueries({ queryKey: ["project-file"] });
-        }
+        // The "/projects/<name>/" path segment can't be mapped back to a
+        // project id from the collection cache (Project rows carry no
+        // slug/path), so broad-invalidate the file-tree queries. Cheap:
+        // these trees only mount for the currently-open project.
+        queryClient.invalidateQueries({ queryKey: ["project-files"] });
+        queryClient.invalidateQueries({ queryKey: ["project-file"] });
         handled.add("project-files");
         handled.add("project-file");
         handled.add("projects");

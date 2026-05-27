@@ -240,7 +240,10 @@ function TaskDetailBody({
       effective.status === undefined &&
       task!.status === "someday"
     ) {
-      effective = { ...effective, status: "next" as TaskStatus };
+      // Promoting someday → next via a due date: clear the someday reviewAt
+      // so the row isn't left with both a review date and a due date (same
+      // rule the calendar drag and TaskStateRow's move-to-next apply).
+      effective = { ...effective, status: "next" as TaskStatus, reviewAt: null };
     }
     update.mutate({ taskId: task!.id, ...effective });
     if (promotedFromInbox) {
