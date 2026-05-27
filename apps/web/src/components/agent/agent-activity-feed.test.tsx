@@ -170,7 +170,11 @@ describe("ActivityTimelineRow", () => {
     expect(screen.getAllByText(/\bgrep\b/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(rawPathArgMatcher).length).toBeGreaterThan(0);
     expect(screen.getAllByText(rawQueryArgMatcher).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/task notes/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/deadline found/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/task notes/)).toHaveLength(1);
+    expect(screen.getAllByText(/deadline found/)).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole("button")[1]);
+
+    expect(screen.queryAllByText(/task notes/).length).toBeLessThanOrEqual(1);
   });
 });

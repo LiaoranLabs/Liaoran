@@ -80,18 +80,22 @@ function ToolCallBlock({
   result,
   defaultExpanded,
   workspaceBinding,
+  respectFoldByDefault = true,
 }: {
   call: AgentStepLog;
   result?: AgentStepLog;
   defaultExpanded: boolean;
   workspaceBinding: WorkspaceBinding;
+  respectFoldByDefault?: boolean;
 }) {
   const { t } = useI18n();
   const customView = renderCustomResult(call, result);
   const resultText = result?.result ?? "";
   const hasResultOutput = Boolean(resultText && resultText !== "(no output)");
   const [expanded, setExpanded] = useState(
-    shouldFoldByDefault(call.toolName) ? false : defaultExpanded,
+    respectFoldByDefault && shouldFoldByDefault(call.toolName)
+      ? false
+      : defaultExpanded,
   );
   const ts = formatStepTimestamp(call.timestamp);
   const hasDetails = hasResultOutput || !!customView;
@@ -326,17 +330,6 @@ function RawToolArgs({ args }: { args?: Record<string, unknown> }) {
   );
 }
 
-function RawToolResult({ result }: { result?: AgentStepLog }) {
-  const resultText = result?.result;
-  if (!resultText || resultText === "(no output)") return null;
-
-  return (
-    <pre className="ml-18 mt-1 whitespace-pre-wrap break-words rounded border border-tool-border bg-tool-surface px-2 py-1.5 text-xs text-tool-muted">
-      {resultText}
-    </pre>
-  );
-}
-
 function ActivityDetails({
   activity,
   defaultToolExpanded,
@@ -348,9 +341,6 @@ function ActivityDetails({
     <div className="mt-2 space-y-2 pl-8">
       {activity.entries.map((entry) => {
         if (entry.type === "tool") {
-          const toolShowsResult =
-            defaultToolExpanded && !shouldFoldByDefault(entry.call.toolName);
-
           return (
             <div key={entry.key}>
               <ToolCallBlock
@@ -358,9 +348,9 @@ function ActivityDetails({
                 result={entry.result}
                 defaultExpanded={defaultToolExpanded}
                 workspaceBinding={entry.workspaceBinding}
+                respectFoldByDefault={false}
               />
               <RawToolArgs args={entry.call.args} />
-              {!toolShowsResult && <RawToolResult result={entry.result} />}
             </div>
           );
         }
@@ -419,7 +409,7 @@ export function ActivityTimelineRow({
       {expanded && canExpand && (
         <ActivityDetails
           activity={activity}
-          defaultToolExpanded={defaultToolExpanded}
+          defaultToolExpanded={defaultToolExpanded || expanded}
         />
       )}
     </div>
