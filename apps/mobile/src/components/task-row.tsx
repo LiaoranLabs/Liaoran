@@ -634,9 +634,17 @@ export function TaskRow({
           <View className="relative overflow-hidden">
             {showSwipeRightAction && renderSwipeRight()}
             {showSwipeLeftAction && renderSwipeLeft()}
+            {/* No activeOffsetX: the swipe must arm via the long-press
+                hold, never via horizontal distance. RNGH activates the
+                pan as soon as movement crosses activeOffsetX (8pt), which
+                is *below* the long-press fail distance (~10pt) — so a
+                deliberate horizontal drag could activate (and self-arm)
+                before the 450ms timer, changing status without the
+                highlight. Dropping it leaves the long-press timer as the
+                only activation path; any earlier movement fails the pan
+                and falls through to the ProjectPager (switch project). */}
             <PanGestureHandler
               activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
-              activeOffsetX={[-8, 8]}
               failOffsetY={[-16, 16]}
               onGestureEvent={handleSwipeGesture}
               onHandlerStateChange={handleSwipeStateChange}
