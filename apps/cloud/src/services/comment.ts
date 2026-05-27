@@ -114,6 +114,24 @@ export async function listComments(db: Db, taskId: string) {
   return rows;
 }
 
+/**
+ * Whether this agent run already produced a comment (its tool comments
+ * are stamped with the run's agentTaskId). Lets the run's completion
+ * hook skip auto-posting a closing summary when the agent already
+ * commented during the run.
+ */
+export async function hasAgentTaskComment(
+  db: Db,
+  agentTaskId: string,
+): Promise<boolean> {
+  const rows = await db
+    .select({ id: schema.comments.id })
+    .from(schema.comments)
+    .where(eq(schema.comments.agentTaskId, agentTaskId))
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function listCommentsWithAuthors(
   db: Db,
   taskId: string,

@@ -4,18 +4,8 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
-import * as commentService from "../../services/comment";
-import * as notificationService from "../../services/notification";
-import * as taskService from "../../services/task";
+import { postAgentComment } from "../agent-comment";
 import type { ToolDeps } from "./types";
-
-// Match `@<token>` where token is the DB-owner's user id (UUID-ish).
-// Per-user D1 has exactly one human (the owner), so a mention IS a
-// reference to them. Cross-user mentions aren't a thing here.
-function mentionsOwner(text: string, ownerUserId: string): boolean {
-  if (!ownerUserId) return false;
-  return new RegExp(`@${ownerUserId}\\b`).test(text);
-}
 
 const Parameters = Type.Object({
   taskId: Type.Optional(
@@ -50,96 +40,36 @@ export function createTaskCommentTool(deps: ToolDeps) {
       if (!taskId) {
         return "Task ID required. This run has no current task; pass taskId explicitly.";
       }
-      const text = args.text.trim();
-      if (!text) {
-        return "Refusing to post empty comment.";
-      }
 
-      const task = (await taskService.getTask(deps.db, taskId)) as
-        | { title: string; projectId?: string | null }
-        | null;
-      if (!task) {
-        return `Task ${taskId} not found.`;
-      }
-
-      const comment = (await commentService.createComment(deps.db, {
-        taskId,
-        userId: deps.agentId,
-        text,
-        agentTaskId: deps.agentTaskId,
-      })) as
-        | { id: string; createdAt: string | Date; updatedAt?: string | Date }
-        | undefined;
-
-      const author = await commentService
-        .getUserNameAndBotStatus(deps.db, deps.agentId)
-        .catch(() => null);
-
-      if (comment?.id) {
-        await deps.broadcast({
-          type: "comment.created",
-          comment: {
-            id: comment.id,
-            taskId,
-            userId: deps.agentId,
-            text,
-            createdAt: comment.createdAt,
-            updatedAt: comment.updatedAt ?? comment.createdAt,
-            author: author
-              ? {
-                  id: deps.agentId,
-                  name: author.name,
-                  avatarUrl: null,
-                  isBot: Boolean(author.isBot),
-                }
-              : null,
-          },
-        });
-
-        const preview = text.slice(0, 200);
-        const agentName = author?.name ?? "Agent";
-        await notificationService.createNotification(deps.db, {
-          kind: "agent_comment",
+      const result = await postAgentComment(
+        deps.db,
+        {
           taskId,
-          entityId: comment.id,
-          actorId: deps.agentId,
-          payload: {
-            agentName,
-            taskTitle: task.title,
-            preview,
-            commentId: comment.id,
-          },
-        });
-        if (mentionsOwner(text, deps.userId)) {
-          await notificationService.createNotification(deps.db, {
-            kind: "mention",
-            taskId,
-            entityId: comment.id,
-            actorId: deps.agentId,
-            payload: {
-              agentName,
-              taskTitle: task.title,
-              preview,
-              commentId: comment.id,
-            },
-          });
-        }
-      }
+          agentId: deps.agentId,
+          agentTaskId: deps.agentTaskId,
+          ownerUserId: deps.userId,
+          text: args.text,
+        },
+        deps.broadcast,
+      );
 
-      const createdAt = formatDate(comment?.createdAt);
-      const commentId = comment?.id ?? "(unknown)";
+      if (!result.ok) {
+        return result.reason === "empty"
+          ? "Refusing to post empty comment."
+          : `Task ${taskId} not found.`;
+      }
 
       return [
         "# Comment posted",
         `taskId: ${taskId}`,
-        `title: ${task.title}`,
-        `commentId: ${commentId}`,
-        `author: ${author?.name ?? deps.agentId}`,
+        `title: ${result.taskTitle}`,
+        `commentId: ${result.id}`,
+        `author: ${result.authorName}`,
         `authorId: ${deps.agentId}`,
-        `createdAt: ${createdAt}`,
+        `createdAt: ${formatDate(result.createdAt)}`,
         "",
         "## Comment",
-        text,
+        args.text.trim(),
       ].join("\n");
     },
   });

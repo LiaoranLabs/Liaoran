@@ -21,6 +21,7 @@ import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
 
+import { postAgentComment } from "../lib/agent-comment";
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
 import {
   buildAgentSystemPrompt,
@@ -37,6 +38,7 @@ import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as commentService from "../services/comment";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
@@ -609,6 +611,39 @@ export class LiaoranTaskAgent extends Think<Env> {
         taskId: meta.taskId,
       }),
     );
+
+    // Post the agent's closing summary as a task comment so the result
+    // lands on the task. Skipped when the run produced no summary, or
+    // when the agent already commented during the run (its tool comments
+    // carry this agentTaskId) — don't echo it.
+    const taskId = meta.taskId;
+    if (taskId && summary.trim()) {
+      this.ctx.waitUntil(
+        (async () => {
+          try {
+            if (await commentService.hasAgentTaskComment(db, meta.agentTaskId)) {
+              return;
+            }
+            await postAgentComment(
+              db,
+              {
+                taskId,
+                agentId: meta.agentId,
+                agentTaskId: meta.agentTaskId,
+                ownerUserId: meta.userId,
+                text: summary,
+              },
+              (event) => broadcastToUser(this.env.UserRoom, meta.userId, event),
+            );
+          } catch (err) {
+            log.warn("LiaoranTaskAgent", "auto task comment failed", {
+              agentTaskId: meta.agentTaskId,
+              err,
+            });
+          }
+        })(),
+      );
+    }
   }
 
   /**

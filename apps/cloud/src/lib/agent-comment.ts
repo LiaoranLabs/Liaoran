@@ -1,0 +1,124 @@
+/**
+ * Shared "agent posts a task comment" path: create the comment,
+ * broadcast `comment.created` so apps/web refreshes, and fan out the
+ * `agent_comment` (+ `mention`) notifications. Used by the `task_comment`
+ * tool (agent-initiated) and by the agent run's completion hook
+ * (auto-post the closing summary).
+ */
+import * as commentService from "../services/comment";
+import * as notificationService from "../services/notification";
+import * as taskService from "../services/task";
+import type { UserDb } from "./user-db";
+
+// Match `@<token>` where token is the DB-owner's user id (UUID-ish).
+// Per-user D1 has exactly one human (the owner), so a mention IS a
+// reference to them. Cross-user mentions aren't a thing here.
+function mentionsOwner(text: string, ownerUserId: string): boolean {
+  if (!ownerUserId) return false;
+  return new RegExp(`@${ownerUserId}\\b`).test(text);
+}
+
+export interface PostAgentCommentParams {
+  taskId: string;
+  /** Author — the agent's (bot) user id. */
+  agentId: string;
+  agentTaskId?: string;
+  /** Owner user id, for `@mention` detection. */
+  ownerUserId: string;
+  text: string;
+}
+
+export type PostAgentCommentResult =
+  | {
+      ok: true;
+      id: string;
+      taskTitle: string;
+      authorName: string;
+      createdAt: string | Date;
+    }
+  | { ok: false; reason: "empty" | "task-not-found" };
+
+export async function postAgentComment(
+  db: UserDb,
+  params: PostAgentCommentParams,
+  broadcast: (event: Record<string, unknown>) => Promise<void>,
+): Promise<PostAgentCommentResult> {
+  const text = params.text.trim();
+  if (!text) return { ok: false, reason: "empty" };
+
+  const task = (await taskService.getTask(db, params.taskId)) as
+    | { title: string }
+    | null;
+  if (!task) return { ok: false, reason: "task-not-found" };
+
+  const comment = (await commentService.createComment(db, {
+    taskId: params.taskId,
+    userId: params.agentId,
+    text,
+    agentTaskId: params.agentTaskId,
+  })) as
+    | { id: string; createdAt: string | Date; updatedAt?: string | Date }
+    | undefined;
+  if (!comment?.id) return { ok: false, reason: "task-not-found" };
+
+  const author = await commentService
+    .getUserNameAndBotStatus(db, params.agentId)
+    .catch(() => null);
+
+  await broadcast({
+    type: "comment.created",
+    comment: {
+      id: comment.id,
+      taskId: params.taskId,
+      userId: params.agentId,
+      text,
+      createdAt: comment.createdAt,
+      updatedAt: comment.updatedAt ?? comment.createdAt,
+      author: author
+        ? {
+            id: params.agentId,
+            name: author.name,
+            avatarUrl: null,
+            isBot: Boolean(author.isBot),
+          }
+        : null,
+    },
+  });
+
+  const preview = text.slice(0, 200);
+  const agentName = author?.name ?? "Agent";
+  await notificationService.createNotification(db, {
+    kind: "agent_comment",
+    taskId: params.taskId,
+    entityId: comment.id,
+    actorId: params.agentId,
+    payload: {
+      agentName,
+      taskTitle: task.title,
+      preview,
+      commentId: comment.id,
+    },
+  });
+  if (mentionsOwner(text, params.ownerUserId)) {
+    await notificationService.createNotification(db, {
+      kind: "mention",
+      taskId: params.taskId,
+      entityId: comment.id,
+      actorId: params.agentId,
+      payload: {
+        agentName,
+        taskTitle: task.title,
+        preview,
+        commentId: comment.id,
+      },
+    });
+  }
+
+  return {
+    ok: true,
+    id: comment.id,
+    taskTitle: task.title,
+    authorName: author?.name ?? params.agentId,
+    createdAt: comment.createdAt,
+  };
+}
