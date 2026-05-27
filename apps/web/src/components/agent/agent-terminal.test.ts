@@ -23,8 +23,10 @@ describe("AgentTerminal sheet layout", () => {
 
     expect(source).toContain("Loading activity");
     expect(source).toContain("Agent activity");
+    expect(source).toContain('detail?.agentName ?? "Agent activity"');
     expect(source).toContain("defaultToolExpanded={false}");
     expect(source).not.toContain("Loading transcript");
+    expect(source).not.toContain('detail?.agentName ?? t("terminal.title")');
     expect(source).not.toContain("defaultToolExpanded\n");
   });
 });

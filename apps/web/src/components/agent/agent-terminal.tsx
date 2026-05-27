@@ -121,7 +121,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
         <SheetTitle className="flex min-w-0 flex-1 items-center gap-3 text-foreground">
           <Terminal className="h-4 w-4 shrink-0 text-terminal-prompt" />
           <span className="truncate font-mono text-sm">
-            {detail?.agentName ?? t("terminal.title")}
+            {detail?.agentName ?? "Agent activity"}
           </span>
           {statusBadge(detail?.status, t("terminal.discussion"))}
         </SheetTitle>
