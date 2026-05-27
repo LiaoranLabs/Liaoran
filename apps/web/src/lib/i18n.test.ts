@@ -80,4 +80,27 @@ describe("i18n", () => {
       "永久删除",
     );
   });
+
+  it("uses ordinary-user activity copy for AgentTerminal surfaces", () => {
+    expect(translate("en", "terminal.title")).toBe("Agent activity");
+    expect(translate("zh-CN", "terminal.title")).toBe("智能体活动");
+    expect(translate("en", "terminal.open")).toBe("Open activity");
+    expect(translate("zh-CN", "terminal.open")).toBe("打开活动记录");
+    expect(translate("en", "terminal.waiting")).toBe("Waiting for activity…");
+    expect(translate("zh-CN", "terminal.waiting")).toBe("等待活动更新…");
+    expect(translate("en", "terminal.completed")).toBe("Finished.");
+    expect(translate("zh-CN", "terminal.completed")).toBe("已完成。");
+    expect(translate("en", "task.liaoran.openTerminal")).toBe(
+      "View Liaoran activity",
+    );
+    expect(translate("zh-CN", "task.liaoran.openTerminal")).toBe(
+      "查看了然活动",
+    );
+    expect(translate("en", "task.detail.agentActivity.openTerminal")).toBe(
+      "View activity",
+    );
+    expect(translate("zh-CN", "task.detail.agentActivity.openTerminal")).toBe(
+      "查看活动",
+    );
+  });
 });
