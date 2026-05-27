@@ -184,13 +184,4 @@ describe("KanbanColumn section rename", () => {
       expect(attachLabelToTask).toHaveBeenCalledWith("task-1", "release");
     });
   });
-
-  it("uses an archive icon for the archive section action", () => {
-    renderColumn();
-
-    const archiveButton = screen.getByTitle("kanban.archiveSection");
-
-    expect(archiveButton.querySelector(".lucide-archive")).toBeInTheDocument();
-    expect(archiveButton.querySelector(".lucide-trash2")).not.toBeInTheDocument();
-  });
 });

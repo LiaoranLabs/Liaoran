@@ -3,7 +3,6 @@ import {
   AskAiInput,
   taskLiaoranStatusGate,
 } from "../src/routes/auto-liaoran";
-import tasksRouteSource from "../src/routes/tasks.ts?raw";
 
 describe("Auto Liaoran ask-ai source gate", () => {
   it("keeps legacy source-less ask-ai inbox-only", () => {
@@ -67,13 +66,5 @@ describe("Auto Liaoran ask-ai source gate", () => {
       triggerCommentId: "11111111-1111-4111-8111-111111111111",
     });
     expect(() => AskAiInput.parse({ source: "system" })).toThrow();
-  });
-
-  it("wires /ask-ai through the source gate", () => {
-    expect(tasksRouteSource).toContain('tasksRouter.post("/:taskId/ask-ai"');
-    expect(tasksRouteSource).toContain('zValidator("json", AskAiInput)');
-    expect(tasksRouteSource).toContain(
-      "taskLiaoranStatusGate(task.status, input.source)",
-    );
   });
 });

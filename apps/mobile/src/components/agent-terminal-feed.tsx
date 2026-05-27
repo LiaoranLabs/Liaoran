@@ -236,31 +236,48 @@ function activityToneClass(tone: AgentActivityItem["tone"]) {
   }
 }
 
-function ActivityIcon({ activity }: { activity: AgentActivityItem }) {
-  const iconClass =
-    activity.tone === "danger"
-      ? "text-danger-foreground"
-      : activity.tone === "success"
-        ? "text-success-foreground"
-        : activity.tone === "discussion"
-          ? "text-discussion-foreground"
-          : "text-muted-foreground";
+function activityIconClass(
+  activity: AgentActivityItem,
+  subtle: boolean,
+): string {
+  if (subtle) return "text-muted-foreground";
+  switch (activity.tone) {
+    case "danger":
+      return "text-danger-foreground";
+    case "success":
+      return "text-success-foreground";
+    case "discussion":
+      return "text-discussion-foreground";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
+function ActivityIcon({
+  activity,
+  subtle = false,
+}: {
+  activity: AgentActivityItem;
+  subtle?: boolean;
+}) {
+  const iconClass = activityIconClass(activity, subtle);
+  const size = subtle ? 12 : 14;
   switch (activity.kind) {
     case "user-message":
-      return <UiIcon as={UserRound} className={iconClass} size={14} />;
+      return <UiIcon as={UserRound} className={iconClass} size={size} />;
     case "agent-message":
-      return <UiIcon as={MessageCircle} className={iconClass} size={14} />;
+      return <UiIcon as={MessageCircle} className={iconClass} size={size} />;
     case "context":
-      return <UiIcon as={Search} className={iconClass} size={14} />;
+      return <UiIcon as={Search} className={iconClass} size={size} />;
     case "file-action":
-      return <UiIcon as={FileText} className={iconClass} size={14} />;
+      return <UiIcon as={FileText} className={iconClass} size={size} />;
     case "task-action":
     case "comment-action":
-      return <UiIcon as={PencilLine} className={iconClass} size={14} />;
+      return <UiIcon as={PencilLine} className={iconClass} size={size} />;
     case "error":
-      return <UiIcon as={XCircle} className={iconClass} size={14} />;
+      return <UiIcon as={XCircle} className={iconClass} size={size} />;
     default:
-      return <UiIcon as={CircleDashed} className={iconClass} size={14} />;
+      return <UiIcon as={CircleDashed} className={iconClass} size={size} />;
   }
 }
 
@@ -290,41 +307,73 @@ function ActivityDetails({ activity }: { activity: AgentActivityItem }) {
 export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = entry.isExpandable && entry.entries.length > 0;
+  const isSubtleActivity =
+    canExpand && entry.tone !== "danger" && entry.tone !== "warning";
+  const rowToneClass = isSubtleActivity
+    ? "border-border/60"
+    : activityToneClass(entry.tone);
+  const titleClassName = isSubtleActivity
+    ? "text-muted-foreground text-[11px] font-normal opacity-80 flex-1 min-w-0"
+    : "text-foreground text-sm font-medium flex-1 min-w-0";
+  const descriptionClassName = isSubtleActivity
+    ? "text-muted-foreground text-[11px] leading-4 opacity-60 shrink-0"
+    : "text-muted-foreground text-sm mt-0.5 leading-5";
+  const detailsButtonClassName = isSubtleActivity
+    ? "flex-row items-center gap-0.5 active:opacity-70 opacity-70 shrink-0"
+    : "flex-row items-center gap-1 active:opacity-70 shrink-0";
+  const detailsLabelClassName = isSubtleActivity
+    ? "text-muted-foreground text-[11px] font-normal"
+    : "text-muted-foreground text-xs font-medium";
+  const detailsIconSize = isSubtleActivity ? 12 : 14;
 
   return (
-    <View className={`mt-3 ml-3 pl-3 border-l-2 ${activityToneClass(entry.tone)}`}>
+    <View className={`mt-3 ml-3 pl-3 border-l-2 ${rowToneClass}`}>
       <View className="flex-row items-start gap-2">
         <Timestamp ts={formatStepTimestamp(entry.timestamp)} />
-        <View className="mt-0.5">
-          <ActivityIcon activity={entry} />
+        <View className={`mt-0.5 ${isSubtleActivity ? "opacity-70" : ""}`}>
+          <ActivityIcon activity={entry} subtle={isSubtleActivity} />
         </View>
         <View className="flex-1 min-w-0">
-          <Text className="text-foreground text-sm font-medium" selectable>
-            {entry.title}
-          </Text>
-          {entry.description && (
+          <View className="flex-row items-center gap-2">
             <Text
-              className="text-muted-foreground text-sm mt-0.5 leading-5"
+              className={titleClassName}
               selectable
+              numberOfLines={isSubtleActivity ? 1 : undefined}
+              ellipsizeMode="tail"
             >
+              {entry.title}
+            </Text>
+            {isSubtleActivity && entry.description && (
+              <>
+                <Text className="text-muted-foreground text-[10px] leading-4 opacity-50">
+                  ·
+                </Text>
+                <Text className={descriptionClassName} selectable>
+                  {entry.description}
+                </Text>
+              </>
+            )}
+            {canExpand && (
+              <Pressable
+                onPress={() => setExpanded((v) => !v)}
+                hitSlop={6}
+                className={detailsButtonClassName}
+              >
+                <UiIcon
+                  as={expanded ? ChevronDown : ChevronRight}
+                  className="text-muted-foreground"
+                  size={detailsIconSize}
+                />
+                <Text className={detailsLabelClassName}>
+                  {expanded ? "Hide details" : "View details"}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          {!isSubtleActivity && entry.description && (
+            <Text className={descriptionClassName} selectable>
               {entry.description}
             </Text>
-          )}
-          {canExpand && (
-            <Pressable
-              onPress={() => setExpanded((v) => !v)}
-              hitSlop={6}
-              className="mt-1 flex-row items-center gap-1 active:opacity-70"
-            >
-              <UiIcon
-                as={expanded ? ChevronDown : ChevronRight}
-                className="text-muted-foreground"
-                size={14}
-              />
-              <Text className="text-muted-foreground text-xs font-medium">
-                {expanded ? "Hide details" : "View details"}
-              </Text>
-            </Pressable>
           )}
         </View>
       </View>

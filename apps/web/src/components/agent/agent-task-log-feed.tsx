@@ -285,8 +285,16 @@ function activityToneClass(tone: AgentActivityItem["tone"]) {
   }
 }
 
-function ActivityIcon({ activity }: { activity: AgentActivityItem }) {
-  const className = "mt-0.5 h-3.5 w-3.5 shrink-0";
+function ActivityIcon({
+  activity,
+  subtle = false,
+}: {
+  activity: AgentActivityItem;
+  subtle?: boolean;
+}) {
+  const className = subtle
+    ? "mt-0.5 h-3 w-3 shrink-0 text-tool-muted opacity-70"
+    : "mt-0.5 h-3.5 w-3.5 shrink-0";
   switch (activity.kind) {
     case "user-message":
       return <UserRound className={className} />;
@@ -374,35 +382,64 @@ export function ActivityTimelineRow({
   const toneClass = activityToneClass(activity.tone);
   const ts = formatStepTimestamp(activity.timestamp);
   const canExpand = activity.isExpandable && activity.entries.length > 0;
+  const isSubtleActivity =
+    canExpand && activity.tone !== "danger" && activity.tone !== "warning";
+  const rowToneClass = isSubtleActivity ? "border-border/60" : toneClass;
+  const titleClassName = isSubtleActivity
+    ? "min-w-0 truncate text-[11px] font-normal leading-4 text-tool-muted opacity-80"
+    : "min-w-0 truncate text-sm font-medium text-foreground";
+  const descriptionClassName = isSubtleActivity
+    ? "shrink-0 whitespace-nowrap text-[11px] leading-4 text-tool-muted opacity-60"
+    : "mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-tool-muted";
+  const detailsButtonClassName = isSubtleActivity
+    ? "inline-flex shrink-0 items-center gap-0.5 text-[11px] font-normal leading-4 text-tool-muted opacity-70 hover:opacity-100"
+    : "inline-flex shrink-0 items-center gap-1 text-xs font-medium text-tool-muted hover:text-foreground";
+  const detailsIconClassName = isSubtleActivity ? "h-3 w-3" : "h-3.5 w-3.5";
+  const timestampClassName = isSubtleActivity
+    ? "select-none pt-0.5 text-[10px] leading-4 text-tool-muted opacity-60"
+    : "select-none pt-0.5 text-xs text-tool-muted";
 
   return (
-    <div className={`mt-3 border-l-2 pl-3 ${toneClass}`}>
+    <div className={`mt-3 border-l-2 pl-3 ${rowToneClass}`}>
       <div className="flex items-start gap-2">
-        <span className="select-none pt-0.5 text-xs text-tool-muted">{ts}</span>
-        <ActivityIcon activity={activity} />
+        <span className={timestampClassName}>{ts}</span>
+        <ActivityIcon activity={activity} subtle={isSubtleActivity} />
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-foreground">
-            {activity.title}
+          <div className="flex min-w-0 items-center gap-2">
+            <div className={titleClassName}>{activity.title}</div>
+            {isSubtleActivity && activity.description && (
+              <>
+                <span
+                  className="shrink-0 text-[10px] leading-4 text-tool-muted opacity-50"
+                  aria-hidden="true"
+                >
+                  ·
+                </span>
+                <span className={descriptionClassName}>
+                  {activity.description}
+                </span>
+              </>
+            )}
+            {canExpand && (
+              <button
+                type="button"
+                className={detailsButtonClassName}
+                onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
+              >
+                {expanded ? (
+                  <ChevronDown className={detailsIconClassName} />
+                ) : (
+                  <ChevronRight className={detailsIconClassName} />
+                )}
+                <span className="whitespace-nowrap">
+                  {expanded ? "Hide details" : "View details"}
+                </span>
+              </button>
+            )}
           </div>
-          {activity.description && (
-            <div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-tool-muted">
-              {activity.description}
-            </div>
-          )}
-          {canExpand && (
-            <button
-              type="button"
-              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-tool-muted hover:text-foreground"
-              onClick={() => setExpanded((v) => !v)}
-              aria-expanded={expanded}
-            >
-              {expanded ? (
-                <ChevronDown className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5" />
-              )}
-              {expanded ? "Hide details" : "View details"}
-            </button>
+          {!isSubtleActivity && activity.description && (
+            <div className={descriptionClassName}>{activity.description}</div>
           )}
         </div>
       </div>

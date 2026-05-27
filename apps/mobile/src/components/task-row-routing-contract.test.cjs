@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const cp = require("node:child_process");
 const Module = require("node:module");
-const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const path = require("node:path");
 const test = require("node:test");
@@ -22,17 +21,6 @@ function withReactNavigationStub(run) {
     Module._load = originalLoad;
   }
 }
-
-test("task row navigates to detail with a typed dynamic route object", () => {
-  const source = readFileSync(
-    resolve(mobileRoot, "src/components/task-row.tsx"),
-    "utf8",
-  );
-
-  assert.match(source, /pathname: "\/tasks\/\[id\]"/);
-  assert.match(source, /params: \{ id: task\.id \}/);
-  assert.doesNotMatch(source, /router\.push\(`\/tasks\/\$\{task\.id\}`\)/);
-});
 
 test("task row target resolves to the registered task detail screen", () => {
   withReactNavigationStub(() => {

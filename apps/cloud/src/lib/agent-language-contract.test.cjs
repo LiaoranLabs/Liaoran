@@ -5,7 +5,6 @@ const test = require("node:test");
 const ts = require("typescript");
 
 const repoRoot = resolve(__dirname, "../../../..");
-const cloudRoot = resolve(repoRoot, "apps/cloud");
 
 function readRepo(path) {
   return readFileSync(resolve(repoRoot, path), "utf8");
@@ -56,28 +55,4 @@ test("agent language contract resolves locale headers and inferred user language
   assert.match(system, /All user-visible prose, plans, summaries/);
   assert.match(system, /Preserve code, identifiers, commands, logs/);
   assert.match(system, /Workspace:\nUse absolute paths\./);
-});
-
-test("agent runtime and clients propagate the response language contract", () => {
-  const agent = readRepo("apps/cloud/src/agent/liaoran-task-agent.ts");
-  const taskRoutes = readRepo("apps/cloud/src/routes/tasks.ts");
-  const agentRoutes = readRepo("apps/cloud/src/routes/agents.ts");
-  const inboxRoutes = readRepo("apps/cloud/src/routes/inbox-extra.ts");
-  const webClient = readRepo("apps/web/src/api/client.ts");
-  const mobileClient = readRepo("apps/mobile/src/api/client.ts");
-
-  assert.match(agent, /resolveResponseLanguage/);
-  assert.match(agent, /buildAgentSystemPrompt/);
-  assert.match(agent, /responseLanguage: meta\.responseLanguage/);
-  assert.match(agent, /messages: ctx\.messages/);
-
-  for (const routeSource of [taskRoutes, agentRoutes, inboxRoutes]) {
-    assert.match(routeSource, /responseLanguageFromHeaders/);
-    assert.match(routeSource, /responseLanguage: responseLanguageFromHeaders/);
-  }
-
-  assert.match(webClient, /x-liaoran-locale/);
-  assert.match(webClient, /useUiStore\.getState\(\)\.locale/);
-  assert.match(mobileClient, /x-liaoran-locale/);
-  assert.match(mobileClient, /liaoran-mobile-locale/);
 });

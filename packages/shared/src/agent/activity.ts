@@ -92,6 +92,8 @@ const TOOL_ACTIVITY: Record<
   },
 };
 
+const BACKGROUND_STEP_TITLE = "Ran a background step";
+
 function compactText(text: string): string {
   const compacted = text.replace(/\s+/g, " ").trim();
   if (compacted.length <= 180) return compacted;
@@ -138,6 +140,74 @@ function contextDescription(count: number): string {
   return count === 1 ? "Checked 1 source." : `Checked ${count} sources.`;
 }
 
+function backgroundStepTitle(count: number): string {
+  return count === 1
+    ? BACKGROUND_STEP_TITLE
+    : `Ran ${count} background steps`;
+}
+
+function pluralize(count: number, singular: string, plural = `${singular}s`) {
+  return count === 1 ? singular : plural;
+}
+
+function activityMergeTitle(item: AgentActivityItem): string {
+  return item.kind === "background" && item.tone === "neutral"
+    ? BACKGROUND_STEP_TITLE
+    : item.title;
+}
+
+function isMergeableActivity(item: AgentActivityItem): boolean {
+  return (
+    item.kind !== "context" &&
+    item.tone !== "danger" &&
+    item.isExpandable &&
+    (item.description === undefined || item.entries.length > 1) &&
+    item.entries.every((entry) => entry.type === "tool")
+  );
+}
+
+function hasSameMergeGroup(
+  a: AgentActivityItem,
+  b: AgentActivityItem,
+): boolean {
+  return (
+    a.kind === b.kind &&
+    a.tone === b.tone &&
+    activityMergeTitle(a) === activityMergeTitle(b)
+  );
+}
+
+function mergedActivityDescription(item: AgentActivityItem): string | undefined {
+  const count = item.entries.length;
+  switch (activityMergeTitle(item)) {
+    case BACKGROUND_STEP_TITLE:
+      return undefined;
+    case "Updated task details":
+      return `${count} ${pluralize(count, "update")}.`;
+    case "Created a task":
+      return `Created ${count} ${pluralize(count, "task")}.`;
+    case "Added a comment":
+      return `Added ${count} ${pluralize(count, "comment")}.`;
+    case "Assigned a task":
+      return `Assigned ${count} ${pluralize(count, "task")}.`;
+    case "Generated a file":
+      return `Generated ${count} ${pluralize(count, "file")}.`;
+    case "Updated a file":
+      return `Updated ${count} ${pluralize(count, "file")}.`;
+    default:
+      return `${count} ${pluralize(count, "action")}.`;
+  }
+}
+
+function applyMergedActivitySummary(item: AgentActivityItem): void {
+  if (activityMergeTitle(item) === BACKGROUND_STEP_TITLE) {
+    item.title = backgroundStepTitle(item.entries.length);
+    item.description = undefined;
+    return;
+  }
+  item.description = mergedActivityDescription(item);
+}
+
 export function buildActivityTimeline(
   entries: AgentActivitySourceEntry[],
   opts?: BuildActivityTimelineOptions,
@@ -164,6 +234,17 @@ export function buildActivityTimeline(
 
   function pushItem(item: AgentActivityItem): void {
     flushContextGroup();
+    const previous = items.at(-1);
+    if (
+      previous &&
+      isMergeableActivity(previous) &&
+      isMergeableActivity(item) &&
+      hasSameMergeGroup(previous, item)
+    ) {
+      previous.entries.push(...item.entries);
+      applyMergedActivitySummary(previous);
+      return;
+    }
     items.push(item);
   }
 
@@ -254,7 +335,7 @@ export function buildActivityTimeline(
       key: entry.key,
       kind: activity?.kind ?? "background",
       tone: activity?.tone ?? "neutral",
-      title: activity?.title ?? "Ran a background step",
+      title: activity?.title ?? BACKGROUND_STEP_TITLE,
       timestamp: toolTimestamp(entry),
       entries: [entry],
       isExpandable: true,

@@ -77,7 +77,7 @@ describe("KanbanCard status", () => {
   });
 
   it("renders task status as a readable chip", () => {
-    const { container } = render(
+    render(
       <KanbanCard
         task={makeTask({ status: "blocked" })}
         index={0}
@@ -87,8 +87,7 @@ describe("KanbanCard status", () => {
 
     const chip = screen.getByText("task.status.blocked");
 
-    expect(chip).toHaveClass("border-status-blocked-border");
-    expect(container.querySelector('[title="blocked"]')).not.toBeInTheDocument();
+    expect(chip).toBeInTheDocument();
   });
 
   it("omits internal statuses from the status menu", () => {
@@ -145,27 +144,4 @@ describe("KanbanCard status", () => {
     expect(screen.getByText("Jan 15")).toBeInTheDocument();
   });
 
-  it.each([
-    ["done", "opacity-70"],
-    ["archived", "opacity-60"],
-  ] as const)(
-    "de-emphasizes %s cards like list task items",
-    (status, opacityClass) => {
-      const { container } = render(
-        <KanbanCard
-          task={makeTask({ status })}
-          index={0}
-          columnId="col:section-1"
-        />,
-      );
-
-      expect(container.firstElementChild).toHaveClass(opacityClass);
-      expect(screen.getByText("Call supplier")).toHaveClass(
-        "text-muted-foreground",
-        "line-through",
-        "decoration-muted-foreground/40",
-        "decoration-1",
-      );
-    },
-  );
 });

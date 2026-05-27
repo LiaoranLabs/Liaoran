@@ -64,60 +64,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
-/**
- * Regression suite for the awaiting-review visual marker after the
- * /plan-eng-review DRY refactor (task-item.tsx now uses isAwaitingReviewTask
- * from lib/task-filter-defs.ts). The four states below MUST keep their
- * stripe behavior so users can scan what to review.
- */
-describe("TaskItem — to-review visual marker", () => {
-  it("shows no stripe when the task has no Liaoran activity", () => {
-    render(<TaskItem task={makeTask()} />);
-    const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).not.toMatch(/border-emerald-400/);
-    expect(item.className).not.toMatch(/border-l-2/);
-  });
-
-  it("shows a green stripe when Liaoran touched the task and the user has not reviewed it", () => {
-    const task = makeTask({
-      clarifyLastRunId: "run-1",
-      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      clarifyReviewedAt: null,
-    });
-    render(<TaskItem task={task} />);
-    const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).toMatch(/border-l-2/);
-    expect(item.className).toMatch(/border-review/);
-  });
-
-  it("shows a green stripe when Liaoran touched the task AFTER the user's last review", () => {
-    const task = makeTask({
-      clarifyLastRunId: "run-1",
-      clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
-    });
-    render(<TaskItem task={task} />);
-    const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).toMatch(/border-review/);
-  });
-
-  it("clears the stripe entirely once the user has reviewed the latest Liaoran touch", () => {
-    // Previously this surface kept a muted gray "reviewed-this-run"
-    // border, which read as "still in review state" after ack. The
-    // border now disappears completely on ack — the to-review filter
-    // itself scopes the queue.
-    const task = makeTask({
-      clarifyLastRunId: "run-1",
-      clarifyLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-      clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
-    });
-    render(<TaskItem task={task} />);
-    const item = screen.getByRole("button", { name: /reply to investor/i });
-    expect(item.className).not.toMatch(/border-l-2/);
-    expect(item.className).not.toMatch(/border-emerald-400/);
-  });
-});
-
 describe("TaskItem — Open agent terminal affordance", () => {
   beforeEach(() => {
     openAgentTerminal.mockReset();

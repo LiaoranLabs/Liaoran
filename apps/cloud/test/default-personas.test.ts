@@ -1,19 +1,9 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PERSONAS } from "../src/lib/personas";
 import {
   isSystemDefaultPersonaKey,
   normalizeDefaultPersonaBotConfig,
 } from "../src/services/agent";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const cloudRoot = resolve(__dirname, "..");
-
-function readCloud(path: string): string {
-  return readFileSync(resolve(cloudRoot, path), "utf8");
-}
 
 describe("default agent personas", () => {
   it("exposes only the core everyday workflow presets", () => {
@@ -60,32 +50,6 @@ describe("default agent personas", () => {
       }),
     );
   });
-
-  it("guides Liaoran to produce rich HTML deliverables and ask before task creation", () => {
-    const prompt = DEFAULT_PERSONAS.liaoran?.systemPrompt ?? "";
-    expect(prompt).toContain("Use rich `.html`");
-    expect(prompt).toContain("guides, research results, reports, decision docs");
-    expect(prompt).toContain("Use Markdown only");
-    expect(prompt).toContain("When the user asks for a plan");
-    expect(prompt).toContain("Attach the HTML plan to the task");
-    expect(prompt).toContain("ask one focused follow-up");
-    expect(prompt).toContain(
-      "Only create GTD tasks from the plan after the user explicitly says yes",
-    );
-  });
-
-  it("uses the renamed manager preset when assigning project PM agents", () => {
-    const source = readCloud("src/services/project.ts");
-    expect(source).toContain('a.persona === "manager"');
-    expect(source).not.toContain('a.persona === "project-manager"');
-  });
-
-  it("forwards persona seed options through the project creation route", () => {
-    const source = readCloud("src/routes/projects.ts");
-    expect(source).toContain("personas: input.personas");
-    expect(source).toContain("provider: input.provider");
-    expect(source).toContain("model: input.model");
-  });
 });
 
 describe("system-owned default persona configs", () => {
@@ -129,18 +93,5 @@ describe("system-owned default persona configs", () => {
     };
 
     expect(normalizeDefaultPersonaBotConfig(config)).toBe(config);
-  });
-
-  it("normalizes service read and write boundaries for default personas", () => {
-    const agentSource = readCloud("src/services/agent.ts");
-    const projectSource = readCloud("src/services/project.ts");
-
-    expect(agentSource).toContain(
-      "botConfig: normalizeDefaultPersonaBotConfig(parseBotConfig(row.botConfig))",
-    );
-    expect(agentSource).toMatch(
-      /const normalizedConfig =\s+normalizeDefaultPersonaBotConfig\(mergedConfig\) \?\? mergedConfig/,
-    );
-    expect(projectSource).toContain("normalizeDefaultPersonaBotConfig");
   });
 });

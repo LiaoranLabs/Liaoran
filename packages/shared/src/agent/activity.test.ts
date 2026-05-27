@@ -150,6 +150,55 @@ describe("buildActivityTimeline", () => {
     assert.equal(items[0].entries[0].key, "tool:unknown");
   });
 
+  it("merges consecutive identical background steps into one expandable activity", () => {
+    const items = buildActivityTimeline([
+      tool("tool:unknown-1", "calendar_lookup", { date: "2026-05-27" }),
+      tool("tool:unknown-2", "weather_lookup", { city: "Seattle" }),
+      tool("tool:unknown-3", "clock_lookup", { zone: "UTC" }),
+    ]);
+
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, "background");
+    assert.equal(items[0].title, "Ran 3 background steps");
+    assert.equal(items[0].isExpandable, true);
+    assert.deepEqual(
+      items[0].entries.map((entry) => entry.key),
+      ["tool:unknown-1", "tool:unknown-2", "tool:unknown-3"],
+    );
+  });
+
+  it("does not merge background steps across visible activity boundaries", () => {
+    const items = buildActivityTimeline([
+      tool("tool:unknown-1", "calendar_lookup", { date: "2026-05-27" }),
+      tool("tool:read", "read", { path: "/tmp/task.md" }),
+      tool("tool:unknown-2", "weather_lookup", { city: "Seattle" }),
+    ]);
+
+    assert.deepEqual(titles(items), [
+      "Ran a background step",
+      "Reviewed related context",
+      "Ran a background step",
+    ]);
+  });
+
+  it("merges consecutive identical task updates into one expandable activity", () => {
+    const items = buildActivityTimeline([
+      tool("tool:update-1", "task_update", { status: "next" }),
+      tool("tool:update-2", "task_update", { priority: "high" }),
+      tool("tool:update-3", "task_update", { assignee: "agent-1" }),
+    ]);
+
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, "task-action");
+    assert.equal(items[0].title, "Updated task details");
+    assert.equal(items[0].description, "3 updates.");
+    assert.equal(items[0].isExpandable, true);
+    assert.deepEqual(
+      items[0].entries.map((entry) => entry.key),
+      ["tool:update-1", "tool:update-2", "tool:update-3"],
+    );
+  });
+
   it("turns assistant log text into visible activity and hides thinking text", () => {
     const entries: AgentActivitySourceEntry[] = [
       {
