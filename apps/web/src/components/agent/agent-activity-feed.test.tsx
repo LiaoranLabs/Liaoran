@@ -38,14 +38,26 @@ function activity(overrides: Partial<AgentActivityItem>): AgentActivityItem {
 }
 
 function terminalPromptMatcher(_text: string, element: Element | null): boolean {
-  return /\$\s*(?:$|\b(?:task_update|read|grep)\b)/.test(
-    element?.textContent ?? "",
+  return isSmallestTextContentMatch(
+    /\$\s*(?:$|\b(?:task_update|read|grep)\b)/,
+    element,
   );
 }
 
 function textContentMatcher(pattern: RegExp) {
   return (_text: string, element: Element | null): boolean =>
-    pattern.test(element?.textContent ?? "");
+    isSmallestTextContentMatch(pattern, element);
+}
+
+function isSmallestTextContentMatch(
+  pattern: RegExp,
+  element: Element | null,
+): boolean {
+  if (!element || !pattern.test(element.textContent ?? "")) return false;
+
+  return Array.from(element.children).every(
+    (child) => !pattern.test(child.textContent ?? ""),
+  );
 }
 
 const rawStatusArgMatcher = textContentMatcher(
