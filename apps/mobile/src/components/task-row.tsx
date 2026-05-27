@@ -257,9 +257,10 @@ export function TaskRow({
   animateDeleteExit,
 }: TaskRowProps) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
-  // Brief left/right wobble played when a long-press arms the row, on
-  // top of any swipe translation. Summed into the row transform below.
-  const armShakeTranslateX = useRef(new Animated.Value(0)).current;
+  // Brief scale "pop" played when a long-press arms the row. A scale
+  // (not a sideways shake) keeps the feedback off the swipe axis so it
+  // never reads as an accidental swipe.
+  const armPulseScale = useRef(new Animated.Value(1)).current;
   const rowExitContentProgress = useRef(new Animated.Value(1)).current;
   const rowExitProgress = useRef(new Animated.Value(1)).current;
   const swipeActionInFlightRef = useRef(false);
@@ -274,6 +275,9 @@ export function TaskRow({
     useState<SwipeActionSide | null>(null);
   const [rowMeasuredHeight, setRowMeasuredHeight] = useState(0);
   const [rowExiting, setRowExiting] = useState(false);
+  // Immediate touch-down highlight, set/cleared from the Pressable's
+  // onPressIn/onPressOut (see handleRowPressIn).
+  const [pressed, setPressed] = useState(false);
   const rawStatus = task.status as TaskStatus;
   const status = swipeVisualStatus ?? rawStatus;
   const armedTaskRowId = useTaskRowSwipeArmedTaskId();
@@ -344,7 +348,6 @@ export function TaskRow({
     outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
     extrapolate: "clamp",
   });
-  const rowTranslateX = Animated.add(clampedSwipeTranslateX, armShakeTranslateX);
   const handleSwipeGesture = Animated.event<PanGestureHandlerGestureEvent>(
     [{ nativeEvent: { translationX: swipeTranslateX } }],
     { useNativeDriver: true },
@@ -436,21 +439,26 @@ export function TaskRow({
 
   function playArmFeedback() {
     // Haptics can reject on simulators / unsupported hardware — the
-    // wobble is the visible fallback, so swallow the rejection.
+    // scale pop is the visible fallback, so swallow the rejection.
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
       () => {},
     );
-    armShakeTranslateX.stopAnimation();
-    armShakeTranslateX.setValue(0);
-    Animated.sequence(
-      [5, -5, 3, -3, 0].map((toValue) =>
-        Animated.timing(armShakeTranslateX, {
-          toValue,
-          duration: 45,
-          useNativeDriver: true,
-        }),
-      ),
-    ).start();
+    armPulseScale.stopAnimation();
+    armPulseScale.setValue(1);
+    Animated.sequence([
+      Animated.timing(armPulseScale, {
+        toValue: 1.03,
+        duration: 80,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.timing(armPulseScale, {
+        toValue: 1,
+        duration: 110,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]).start();
   }
 
   function armSwipeGestures() {
@@ -459,10 +467,17 @@ export function TaskRow({
   }
 
   function handleRowPressIn() {
+    // Immediate touch-down highlight, bracketed reliably by onPressOut.
+    // Not driven off the pan handler's BEGAN: it emits a spurious
+    // trailing BEGAN *after* release (FAILED -> BEGAN) which would
+    // re-stick the highlight once the finger is already up.
+    setPressed(true);
     swipePointerHeldRef.current = true;
   }
 
   function handleRowPressOut() {
+    // Clear the touch-down highlight the instant the finger lifts.
+    setPressed(false);
     if (swipePanTrackingRef.current) return;
     swipePointerHeldRef.current = false;
     scheduleSwipeDisarm();
@@ -606,12 +621,12 @@ export function TaskRow({
     return () => {
       clearTaskRowSwipeArmedTaskId(task.id);
       swipeTranslateX.stopAnimation();
-      armShakeTranslateX.stopAnimation();
+      armPulseScale.stopAnimation();
       rowExitContentProgress.stopAnimation();
       rowExitProgress.stopAnimation();
     };
   }, [
-    armShakeTranslateX,
+    armPulseScale,
     rowExitContentProgress,
     rowExitProgress,
     swipeTranslateX,
@@ -687,9 +702,16 @@ export function TaskRow({
               onGestureEvent={handleSwipeGesture}
               onHandlerStateChange={handleSwipeStateChange}
             >
+              {/* Opaque base so the (translucent) highlight tint never
+                  reveals the action panes behind it. This is also the
+                  layer that slides on swipe to expose those panes. */}
               <Animated.View
+                className="bg-background"
                 style={{
-                  transform: [{ translateX: rowTranslateX }],
+                  transform: [
+                    { translateX: clampedSwipeTranslateX },
+                    { scale: armPulseScale },
+                  ],
                 }}
               >
                 <Pressable
@@ -700,7 +722,12 @@ export function TaskRow({
                   onPressOut={handleRowPressOut}
                   delayLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
                   className={cn(
-                    "border-l-4 px-4 py-4 bg-background active:bg-muted/20",
+                    "border-l-4 px-4 py-4",
+                    // Stay highlighted while armed too: the long-press
+                    // hold cancels the Pressable when it arms (clearing
+                    // `pressed`), so `swipeArmed` carries the highlight
+                    // through the hold and keeps the armed row marked.
+                    pressed || swipeArmed ? "bg-muted" : "bg-background",
                     awaitingReview ? "border-l-review" : "border-l-transparent",
                   )}
                 >
