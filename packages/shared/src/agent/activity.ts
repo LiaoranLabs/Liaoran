@@ -37,6 +37,10 @@ export interface AgentActivityItem {
   isExpandable: boolean;
 }
 
+export interface BuildActivityTimelineOptions {
+  agentName?: string;
+}
+
 const CONTEXT_TOOLS = new Set([
   "read",
   "grep",
@@ -136,6 +140,7 @@ function contextDescription(count: number): string {
 
 export function buildActivityTimeline(
   entries: AgentActivitySourceEntry[],
+  opts?: BuildActivityTimelineOptions,
 ): AgentActivityItem[] {
   const items: AgentActivityItem[] = [];
   let contextGroup: AgentActivitySourceEntry[] = [];
@@ -213,7 +218,7 @@ export function buildActivityTimeline(
           key: entry.key,
           kind: "agent-message",
           tone: "success",
-          title: "Liaoran",
+          title: opts?.agentName ?? "Assistant",
           description: logDescription(entry.entry),
           timestamp: entry.entry.timestamp,
           entries: [entry],

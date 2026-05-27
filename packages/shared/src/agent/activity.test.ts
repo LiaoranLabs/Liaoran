@@ -150,8 +150,8 @@ describe("buildActivityTimeline", () => {
     assert.equal(items[0].entries[0].key, "tool:unknown");
   });
 
-  it("turns assistant log text into visible Liaoran activity and hides thinking text", () => {
-    const items = buildActivityTimeline([
+  it("turns assistant log text into visible activity and hides thinking text", () => {
+    const entries: AgentActivitySourceEntry[] = [
       {
         type: "log",
         key: "log:text",
@@ -172,9 +172,36 @@ describe("buildActivityTimeline", () => {
           timestamp: "2026-05-27T00:00:01.000Z",
         },
       },
+    ];
+
+    const defaultItems = buildActivityTimeline(entries);
+    const namedItems = buildActivityTimeline(entries, { agentName: "Liaoran" });
+
+    assert.deepEqual(titles(defaultItems), ["Assistant"]);
+    assert.deepEqual(titles(namedItems), ["Liaoran"]);
+    assert.equal(defaultItems[0].description, "I found the next action.");
+  });
+
+  it("turns direct log errors into expandable run error activity", () => {
+    const items = buildActivityTimeline([
+      {
+        type: "log",
+        key: "log:error",
+        entry: {
+          step: 1,
+          type: "error",
+          text: "Failed\n\n  to run the step.",
+          timestamp: "2026-05-27T00:00:00.000Z",
+        },
+      },
     ]);
 
-    assert.deepEqual(titles(items), ["Liaoran"]);
-    assert.equal(items[0].description, "I found the next action.");
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, "error");
+    assert.equal(items[0].tone, "danger");
+    assert.equal(items[0].title, "Run error");
+    assert.equal(items[0].description, "Failed to run the step.");
+    assert.equal(items[0].isExpandable, true);
+    assert.equal(items[0].entries[0].key, "log:error");
   });
 });
