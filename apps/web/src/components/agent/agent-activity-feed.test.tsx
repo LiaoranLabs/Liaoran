@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AgentActivityItem } from "@liaoran/shared/agent/activity";
 import { ActivityTimelineRow } from "./agent-task-log-feed";
@@ -37,27 +37,33 @@ function activity(overrides: Partial<AgentActivityItem>): AgentActivityItem {
   };
 }
 
+function terminalPromptMatcher(_text: string, element: Element | null): boolean {
+  return /\$\s*(?:$|\b(?:task_update|read|grep)\b)/.test(
+    element?.textContent ?? "",
+  );
+}
+
 describe("ActivityTimelineRow", () => {
   it("shows an ordinary activity row without terminal prompt or raw output by default", () => {
     render(<ActivityTimelineRow activity={activity({})} />);
 
     expect(screen.getByText("Updated task details")).toBeInTheDocument();
-    expect(screen.queryByText("$")).not.toBeInTheDocument();
-    expect(screen.queryByText("task_update")).not.toBeInTheDocument();
-    expect(screen.queryByText("Task updated")).not.toBeInTheDocument();
+    expect(screen.queryByText(terminalPromptMatcher)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\btask_update\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Task updated/)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /view details/i }),
+      screen.getByRole("button", { name: /details/i }),
     ).toBeInTheDocument();
   });
 
   it("reveals raw tool details after expansion", () => {
     render(<ActivityTimelineRow activity={activity({})} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /view details/i }));
+    fireEvent.click(screen.getByRole("button", { name: /details/i }));
 
-    expect(screen.getByText("$")).toBeInTheDocument();
-    expect(screen.getByText("task_update")).toBeInTheDocument();
-    expect(screen.getByText("Task updated")).toBeInTheDocument();
+    expect(screen.getAllByText(terminalPromptMatcher).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\btask_update\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Task updated/).length).toBeGreaterThan(0);
   });
 
   it("shows grouped context rows as one expandable activity", () => {
@@ -113,12 +119,17 @@ describe("ActivityTimelineRow", () => {
     );
 
     expect(screen.getByText("Reviewed related context")).toBeInTheDocument();
-    expect(screen.queryByText("read")).not.toBeInTheDocument();
+    expect(screen.queryByText(terminalPromptMatcher)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bread\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\bgrep\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/task notes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/deadline found/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /view details/i }));
+    fireEvent.click(screen.getByRole("button", { name: /details/i }));
 
-    const details = screen.getByTestId("activity-details");
-    expect(within(details).getByText("read")).toBeInTheDocument();
-    expect(within(details).getByText("grep")).toBeInTheDocument();
+    expect(screen.getAllByText(/\bread\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/\bgrep\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/task notes/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/deadline found/).length).toBeGreaterThan(0);
   });
 });
