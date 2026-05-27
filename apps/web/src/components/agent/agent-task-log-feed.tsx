@@ -600,9 +600,9 @@ export function AgentTaskLogFeed({
               />
             ))}
             {status === "running" && (
-              <div className="mt-2 flex items-baseline gap-2">
-                <span className="animate-pulse text-terminal-prompt">$</span>
-                <span className="animate-pulse text-terminal-prompt/50">_</span>
+              <div className="mt-3 flex items-center gap-2 pl-3 text-xs text-tool-muted">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Working…</span>
               </div>
             )}
             {status === "completed" && (

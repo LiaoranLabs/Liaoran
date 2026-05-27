@@ -119,7 +119,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
     <>
       <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
         <SheetTitle className="flex min-w-0 flex-1 items-center gap-3 text-foreground">
-          <Terminal className="h-4 w-4 shrink-0 text-terminal-prompt" />
+          <Terminal className="h-4 w-4 shrink-0 text-success-foreground" />
           <span className="truncate font-mono text-sm">
             {detail?.agentName ?? "Agent activity"}
           </span>
