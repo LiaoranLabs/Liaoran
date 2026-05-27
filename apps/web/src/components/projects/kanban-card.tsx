@@ -43,6 +43,8 @@ const TASK_STATUS_OPTIONS: TaskStatus[] = [
   "archived",
 ];
 
+const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
+
 function StatusOptionBadge({ status }: { status: TaskStatus }) {
   return (
     <span
@@ -136,7 +138,7 @@ export function KanbanCard({
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className={`mr-1.5 inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 align-middle text-[11px] font-medium leading-none transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusTone}`}
+                className={`mr-1.5 inline-flex items-center whitespace-nowrap align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${KANBAN_CHIP_SIZE_CLASS} ${statusTone}`}
               >
                 {statusLabelKey ? t(statusLabelKey) : status}
               </button>
@@ -216,7 +218,7 @@ export function KanbanCard({
           {labels.map((label) => (
             <span
               key={label.name}
-              className={`rounded border px-1.5 py-0.5 text-xs ${getLabelClasses(
+              className={`${KANBAN_CHIP_SIZE_CLASS} ${getLabelClasses(
                 label.color,
               )}`}
             >
