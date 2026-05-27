@@ -43,6 +43,21 @@ function terminalPromptMatcher(_text: string, element: Element | null): boolean 
   );
 }
 
+function textContentMatcher(pattern: RegExp) {
+  return (_text: string, element: Element | null): boolean =>
+    pattern.test(element?.textContent ?? "");
+}
+
+const rawStatusArgMatcher = textContentMatcher(
+  /["']?status["']?\s*[:=]\s*["']?next["']?/i,
+);
+const rawPathArgMatcher = textContentMatcher(
+  /["']?path["']?\s*[:=]\s*["']?\/tmp\/task\.md["']?/,
+);
+const rawQueryArgMatcher = textContentMatcher(
+  /["']?query["']?\s*[:=]\s*["']?deadline["']?/i,
+);
+
 describe("ActivityTimelineRow", () => {
   it("shows an ordinary activity row without terminal prompt or raw output by default", () => {
     render(<ActivityTimelineRow activity={activity({})} />);
@@ -50,6 +65,7 @@ describe("ActivityTimelineRow", () => {
     expect(screen.getByText("Updated task details")).toBeInTheDocument();
     expect(screen.queryByText(terminalPromptMatcher)).not.toBeInTheDocument();
     expect(screen.queryByText(/\btask_update\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(rawStatusArgMatcher)).not.toBeInTheDocument();
     expect(screen.queryByText(/Task updated/)).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /details/i }),
@@ -63,6 +79,7 @@ describe("ActivityTimelineRow", () => {
 
     expect(screen.getAllByText(terminalPromptMatcher).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/\btask_update\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(rawStatusArgMatcher).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Task updated/).length).toBeGreaterThan(0);
   });
 
@@ -122,6 +139,8 @@ describe("ActivityTimelineRow", () => {
     expect(screen.queryByText(terminalPromptMatcher)).not.toBeInTheDocument();
     expect(screen.queryByText(/\bread\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\bgrep\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(rawPathArgMatcher)).not.toBeInTheDocument();
+    expect(screen.queryByText(rawQueryArgMatcher)).not.toBeInTheDocument();
     expect(screen.queryByText(/task notes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/deadline found/)).not.toBeInTheDocument();
 
@@ -129,6 +148,8 @@ describe("ActivityTimelineRow", () => {
 
     expect(screen.getAllByText(/\bread\b/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/\bgrep\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(rawPathArgMatcher).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(rawQueryArgMatcher).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/task notes/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/deadline found/).length).toBeGreaterThan(0);
   });
