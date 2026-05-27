@@ -25,27 +25,39 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
 
 type ActivityLogEntry = Extract<AgentActivitySourceEntry, { type: "log" }>["entry"];
 
-function Timestamp({ ts }: { ts: string }) {
+function compactTimestamp(ts: string): string {
+  return ts.length >= 5 ? ts.slice(0, 5) : ts;
+}
+
+function Timestamp({
+  ts,
+  className = "",
+}: {
+  ts: string;
+  className?: string;
+}) {
   return (
-    <Text className="text-muted-foreground/60 text-[10px] font-mono">
-      {ts}
+    <Text className={`text-terminal-muted text-[10px] font-mono ${className}`}>
+      {compactTimestamp(ts)}
     </Text>
   );
 }
 
 function LogRow({ entry }: { entry: ActivityLogEntry }) {
+  const { t } = useI18n();
   const ts = formatStepTimestamp(entry.timestamp);
   if (entry.type === "text") {
     return (
       <View className="mt-2 ml-3 pl-2 border-l-2 border-warning-border">
         <View className="flex-row items-baseline gap-2 mt-1">
           <Timestamp ts={ts} />
-          <Text className="text-warning-foreground text-[10px] uppercase tracking-widest">
-            assistant
+          <Text className="text-warning-foreground text-[10px] font-medium tracking-wide">
+            {t("task.create.autoLiaoran.badge")}
           </Text>
         </View>
         <Text className="text-warning-foreground text-sm mt-0.5" selectable>
@@ -182,18 +194,21 @@ function ToolCallDetail({
         }}
         className="flex-row items-start gap-2 pl-3 border-l-2 border-border active:opacity-80"
       >
-        <Text className="text-muted-foreground/60 text-[10px] font-mono mt-1">
-          {formatStepTimestamp(call.timestamp)}
-        </Text>
         <Text className="text-muted-foreground text-xs font-mono mt-0.5">
           {call.toolName ?? "tool"}
         </Text>
         <Text
           className="text-muted-foreground text-xs font-mono mt-0.5 flex-1"
           selectable
+          numberOfLines={1}
+          ellipsizeMode="tail"
         >
           {command}
         </Text>
+        <Timestamp
+          ts={formatStepTimestamp(call.timestamp)}
+          className="mt-1 shrink-0"
+        />
         {hasResultOutput &&
           (expanded ? (
             <UiIcon
@@ -329,7 +344,6 @@ export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
   return (
     <View className={`mt-3 ml-3 pl-3 border-l-2 ${rowToneClass}`}>
       <View className="flex-row items-start gap-2">
-        <Timestamp ts={formatStepTimestamp(entry.timestamp)} />
         <View className={`mt-0.5 ${isSubtleActivity ? "opacity-70" : ""}`}>
           <ActivityIcon activity={entry} subtle={isSubtleActivity} />
         </View>
@@ -353,6 +367,10 @@ export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
                 </Text>
               </>
             )}
+            <Timestamp
+              ts={formatStepTimestamp(entry.timestamp)}
+              className="shrink-0"
+            />
             {canExpand && (
               <Pressable
                 onPress={() => setExpanded((v) => !v)}

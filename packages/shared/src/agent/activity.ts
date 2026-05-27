@@ -39,6 +39,7 @@ export interface AgentActivityItem {
 
 export interface BuildActivityTimelineOptions {
   agentName?: string;
+  fullAgentMessages?: boolean;
 }
 
 const CONTEXT_TOOLS = new Set([
@@ -132,8 +133,22 @@ function isToolError(
   );
 }
 
-function logDescription(entry: AgentStepLog | ThinkingLogEntry["entry"]): string {
-  return compactText(entry.text ?? entry.result ?? "");
+function agentMessageDescription(
+  text: string,
+  opts?: BuildActivityTimelineOptions,
+): string {
+  return opts?.fullAgentMessages ? text.trim() : compactText(text);
+}
+
+function logDescription(
+  entry: AgentStepLog | ThinkingLogEntry["entry"],
+  opts?: BuildActivityTimelineOptions,
+): string {
+  const text = entry.text ?? entry.result ?? "";
+  if (opts?.fullAgentMessages && entry.type === "text") {
+    return text.trim();
+  }
+  return compactText(text);
 }
 
 function contextDescription(count: number): string {
@@ -269,7 +284,7 @@ export function buildActivityTimeline(
         kind: "agent-message",
         tone: "success",
         title: entry.authorName,
-        description: compactText(entry.text),
+        description: agentMessageDescription(entry.text, opts),
         timestamp: entry.timestamp,
         entries: [entry],
         isExpandable: false,
@@ -300,7 +315,7 @@ export function buildActivityTimeline(
           kind: "agent-message",
           tone: "success",
           title: opts?.agentName ?? "Assistant",
-          description: logDescription(entry.entry),
+          description: logDescription(entry.entry, opts),
           timestamp: entry.entry.timestamp,
           entries: [entry],
           isExpandable: false,

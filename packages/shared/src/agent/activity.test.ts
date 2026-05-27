@@ -231,6 +231,60 @@ describe("buildActivityTimeline", () => {
     assert.equal(defaultItems[0].description, "I found the next action.");
   });
 
+  it("can preserve full agent message text for terminal feeds", () => {
+    const longText = [
+      "I checked the relevant notes and found three concrete follow-up items.",
+      "1. Confirm the design owner.",
+      "2. Update the implementation checklist.",
+      "3. Keep the task open until the user explicitly signs off.",
+      "This final sentence must remain visible instead of being truncated.",
+    ].join("\n");
+
+    const [defaultItem] = buildActivityTimeline([
+      {
+        type: "log",
+        key: "log:long-text",
+        entry: {
+          step: 1,
+          type: "text",
+          text: longText,
+          timestamp: "2026-05-27T00:00:00.000Z",
+        },
+      },
+    ]);
+    const [fullItem] = buildActivityTimeline(
+      [
+        {
+          type: "log",
+          key: "log:long-text",
+          entry: {
+            step: 1,
+            type: "text",
+            text: longText,
+            timestamp: "2026-05-27T00:00:00.000Z",
+          },
+        },
+      ],
+      { fullAgentMessages: true },
+    );
+    const [bubbleItem] = buildActivityTimeline(
+      [
+        {
+          type: "agent-bubble",
+          key: "bubble:long-text",
+          text: longText,
+          authorName: "Liaoran",
+          timestamp: "2026-05-27T00:00:00.000Z",
+        },
+      ],
+      { fullAgentMessages: true },
+    );
+
+    assert.notEqual(defaultItem.description, longText);
+    assert.equal(fullItem.description, longText);
+    assert.equal(bubbleItem.description, longText);
+  });
+
   it("turns direct log errors into expandable run error activity", () => {
     const items = buildActivityTimeline([
       {

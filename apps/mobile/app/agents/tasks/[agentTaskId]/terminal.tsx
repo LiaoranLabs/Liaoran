@@ -29,6 +29,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { tokens } from "../../../../src/auth/tokens";
 import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
+import { useI18n } from "../../../../src/lib/i18n";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
 import { useAutoAckTaskOnMount } from "../../../../src/lib/use-clarify-review";
 import { cn } from "../../../../src/lib/utils";
@@ -108,8 +109,10 @@ function AgentTerminal({
   const chat = useAgentTaskChat(agentTaskId, bearer);
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
+  const { t } = useI18n();
   useAutoAckTaskOnMount(row?.taskId);
 
+  const agentDisplayName = row?.agentName ?? t("task.create.autoLiaoran.badge");
   const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
   const isStreaming =
     chat?.status === "streaming" || chat?.status === "submitted";
@@ -134,7 +137,7 @@ function AgentTerminal({
   const timelineEntries = useMemo(
     () =>
       buildTimeline(messages, stamp, {
-        agentName: row?.agentName ?? "agent",
+        agentName: agentDisplayName,
         taskId: row?.taskId ?? null,
         initialWorkspaceBinding: {
           projectId: row?.workspaceProjectId ?? null,
@@ -142,8 +145,8 @@ function AgentTerminal({
         },
       }),
     [
+      agentDisplayName,
       messages,
-      row?.agentName,
       row?.taskId,
       row?.workspaceProjectId,
       row?.workspaceProjectName,
@@ -151,8 +154,12 @@ function AgentTerminal({
     ],
   );
   const activityEntries = useMemo(
-    () => buildActivityTimeline(timelineEntries),
-    [timelineEntries],
+    () =>
+      buildActivityTimeline(timelineEntries, {
+        agentName: agentDisplayName,
+        fullAgentMessages: true,
+      }),
+    [agentDisplayName, timelineEntries],
   );
 
   const [draft, setDraft] = useState("");
@@ -207,7 +214,7 @@ function AgentTerminal({
               className="text-foreground text-base font-mono"
               numberOfLines={1}
             >
-              {row?.agentName ?? "Activity"}
+              {agentDisplayName}
             </Text>
             {badge &&
               (badge.animate ? (
