@@ -23,6 +23,8 @@ interface TaskListPageProps {
   belowCapture?: React.ReactNode;
   /** Optional custom zero-state for surfaces that need stronger onboarding. */
   emptyState?: React.ReactNode;
+  /** Hide sorting on capture-first pages where manual inbox order is the UI. */
+  showSort?: boolean;
 }
 
 export function TaskListPage({
@@ -35,6 +37,7 @@ export function TaskListPage({
   intro,
   belowCapture,
   emptyState,
+  showSort = true,
 }: TaskListPageProps) {
   const { t } = useI18n();
   const { data: tasks = [], isLoading } = useTasks({ status });
@@ -61,9 +64,11 @@ export function TaskListPage({
           </div>
         )}
         {belowCapture && <div className="mb-4">{belowCapture}</div>}
-        <div className="mb-2 flex justify-end">
-          <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
-        </div>
+        {showSort && (
+          <div className="mb-2 flex justify-end">
+            <TaskSortMenu value={sortKeys} onChange={setSortKeys} />
+          </div>
+        )}
         {tasks.length === 0 && !isLoading && emptyState ? (
           emptyState
         ) : (

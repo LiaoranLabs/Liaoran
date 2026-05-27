@@ -17,7 +17,6 @@ describe("i18n", () => {
         "login.title",
         "login.continue",
         "onboarding.flow.title",
-        "inbox.liaoran.cta",
         "onboarding.loop.delegate.title",
       ] as const) {
         const value = translate(locale, key);

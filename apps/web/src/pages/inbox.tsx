@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { InboxClarifyBar } from "@/components/inbox-clarify-bar";
 import { InboxEmptyState } from "@/components/inbox-empty-state";
 import { InboxSampleBar } from "@/components/inbox-sample-bar";
 import { TaskListPage } from "@/components/task-list-page";
@@ -33,13 +32,9 @@ export default function InboxPage() {
       subtitleKey="inbox.subtitle"
       emptyKey="inbox.empty"
       showCapture
+      showSort={false}
       headerExtras={<StaleCapturesChip />}
-      belowCapture={
-        <div className="flex flex-col gap-2">
-          <InboxClarifyBar />
-          <InboxSampleBar />
-        </div>
-      }
+      belowCapture={<InboxSampleBar />}
       emptyState={<InboxEmptyState />}
     />
   );

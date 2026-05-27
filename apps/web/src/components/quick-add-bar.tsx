@@ -164,6 +164,12 @@ export function QuickAddBar() {
           className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
           autoFocus
         />
+        <AutoLiaoranBadge
+          pressed={autoLiaoran}
+          onPressedChange={setAutoLiaoran}
+          disabled={!canSave}
+          className="h-9 shrink-0"
+        />
         <Button
           type="submit"
           size="lg"
@@ -179,13 +185,6 @@ export function QuickAddBar() {
         knownProjectsLower={new Set(projectIdByName.keys())}
         className="px-1"
       />
-      <div className="flex flex-wrap items-center gap-1.5 px-1 pb-1">
-        <AutoLiaoranBadge
-          pressed={autoLiaoran}
-          onPressedChange={setAutoLiaoran}
-          disabled={!canSave}
-        />
-      </div>
     </form>
   );
 }
