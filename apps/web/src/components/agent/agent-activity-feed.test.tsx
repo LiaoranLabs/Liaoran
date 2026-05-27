@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AgentActivityItem } from "@liaoran/shared/agent/activity";
+import { I18nProvider } from "@/lib/i18n";
 import { ActivityTimelineRow } from "./agent-task-log-feed";
 
 function activity(overrides: Partial<AgentActivityItem>): AgentActivityItem {
@@ -70,9 +71,17 @@ const rawQueryArgMatcher = textContentMatcher(
   /["']?query["']?\s*[:=]\s*["']?deadline["']?/i,
 );
 
+function renderActivityRow(activityItem: AgentActivityItem) {
+  return render(
+    <I18nProvider>
+      <ActivityTimelineRow activity={activityItem} />
+    </I18nProvider>,
+  );
+}
+
 describe("ActivityTimelineRow", () => {
   it("shows an ordinary activity row without terminal prompt or raw output by default", () => {
-    render(<ActivityTimelineRow activity={activity({})} />);
+    renderActivityRow(activity({}));
 
     expect(screen.getByText("Updated task details")).toBeInTheDocument();
     expect(screen.getByText("Status changed to Next.")).toBeInTheDocument();
@@ -86,7 +95,7 @@ describe("ActivityTimelineRow", () => {
   });
 
   it("reveals raw tool details after expansion", () => {
-    render(<ActivityTimelineRow activity={activity({})} />);
+    renderActivityRow(activity({}));
 
     fireEvent.click(screen.getByRole("button", { name: /details/i }));
 
@@ -97,55 +106,53 @@ describe("ActivityTimelineRow", () => {
   });
 
   it("shows grouped context rows as one expandable activity", () => {
-    render(
-      <ActivityTimelineRow
-        activity={activity({
-          kind: "context",
-          tone: "neutral",
-          title: "Reviewed related context",
-          description: "Checked 2 sources.",
-          entries: [
-            {
-              type: "tool",
-              key: "tool:read",
-              workspaceBinding: { projectId: null, projectName: null },
-              call: {
-                step: 1,
-                type: "tool_call",
-                toolName: "read",
-                args: { path: "/tmp/task.md" },
-                timestamp: "2026-05-27T00:00:00.000Z",
-              },
-              result: {
-                step: 1,
-                type: "tool_result",
-                toolName: "read",
-                result: "task notes",
-                timestamp: "2026-05-27T00:00:01.000Z",
-              },
+    renderActivityRow(
+      activity({
+        kind: "context",
+        tone: "neutral",
+        title: "Reviewed related context",
+        description: "Checked 2 sources.",
+        entries: [
+          {
+            type: "tool",
+            key: "tool:read",
+            workspaceBinding: { projectId: null, projectName: null },
+            call: {
+              step: 1,
+              type: "tool_call",
+              toolName: "read",
+              args: { path: "/tmp/task.md" },
+              timestamp: "2026-05-27T00:00:00.000Z",
             },
-            {
-              type: "tool",
-              key: "tool:grep",
-              workspaceBinding: { projectId: null, projectName: null },
-              call: {
-                step: 2,
-                type: "tool_call",
-                toolName: "grep",
-                args: { query: "deadline" },
-                timestamp: "2026-05-27T00:00:02.000Z",
-              },
-              result: {
-                step: 2,
-                type: "tool_result",
-                toolName: "grep",
-                result: "deadline found",
-                timestamp: "2026-05-27T00:00:03.000Z",
-              },
+            result: {
+              step: 1,
+              type: "tool_result",
+              toolName: "read",
+              result: "task notes",
+              timestamp: "2026-05-27T00:00:01.000Z",
             },
-          ],
-        })}
-      />,
+          },
+          {
+            type: "tool",
+            key: "tool:grep",
+            workspaceBinding: { projectId: null, projectName: null },
+            call: {
+              step: 2,
+              type: "tool_call",
+              toolName: "grep",
+              args: { query: "deadline" },
+              timestamp: "2026-05-27T00:00:02.000Z",
+            },
+            result: {
+              step: 2,
+              type: "tool_result",
+              toolName: "grep",
+              result: "deadline found",
+              timestamp: "2026-05-27T00:00:03.000Z",
+            },
+          },
+        ],
+      }),
     );
 
     expect(screen.getByText("Reviewed related context")).toBeInTheDocument();

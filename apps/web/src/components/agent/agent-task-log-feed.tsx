@@ -2,14 +2,23 @@ import {
   ArrowDown,
   ChevronDown,
   ChevronRight,
+  CircleDashed,
   FileText,
   Loader2,
+  MessageCircle,
+  PencilLine,
+  Search,
   SendHorizonal,
   Square,
   Terminal,
+  UserRound,
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildActivityTimeline,
+  type AgentActivityItem,
+} from "@liaoran/shared/agent/activity";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -253,48 +262,169 @@ function TerminalLine({ entry }: { entry: AgentStepLog }) {
   return null;
 }
 
-function ChatMessageLine({
-  text,
-  timestamp,
-  authorName,
-  isBot,
-}: {
-  text: string;
-  timestamp: string;
-  authorName: string;
-  isBot: boolean;
-}) {
-  const ts = formatStepTimestamp(timestamp);
+// The legacy LLM-IO/transcript panel was deleted along with the
+// run-driver. Think persists messages in DO sqlite; useAgentChat
+// streams them through buildTimeline into the activity feed below.
+
+function activityToneClass(tone: AgentActivityItem["tone"]) {
+  switch (tone) {
+    case "discussion":
+      return "border-discussion-border text-discussion-foreground";
+    case "success":
+      return "border-success-border text-success-foreground";
+    case "warning":
+      return "border-warning-border text-warning-foreground";
+    case "danger":
+      return "border-danger-border text-priority-urgent";
+    default:
+      return "border-border text-foreground";
+  }
+}
+
+function ActivityIcon({ activity }: { activity: AgentActivityItem }) {
+  const className = "mt-0.5 h-3.5 w-3.5 shrink-0";
+  switch (activity.kind) {
+    case "user-message":
+      return <UserRound className={className} />;
+    case "agent-message":
+      return <MessageCircle className={className} />;
+    case "context":
+      return <Search className={className} />;
+    case "file-action":
+      return <FileText className={className} />;
+    case "task-action":
+    case "comment-action":
+      return <PencilLine className={className} />;
+    case "error":
+      return <XCircle className={className} />;
+    default:
+      return <CircleDashed className={className} />;
+  }
+}
+
+function formatRawArgValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null) return "null";
+  if (Array.isArray(value)) return value.map(formatRawArgValue).join(", ");
+  if (typeof value === "object") return JSON.stringify(value) ?? "";
+  return String(value);
+}
+
+function RawToolArgs({ args }: { args?: Record<string, unknown> }) {
+  const entries = Object.entries(args ?? {}).filter(
+    ([, value]) => value !== undefined,
+  );
+
+  if (entries.length === 0) return null;
+
   return (
-    <div
-      className={`mt-3 flex items-baseline gap-2 border-l-2 pl-3 ${
-        isBot
-          ? "border-success-border"
-          : "border-discussion-border"
-      }`}
-    >
-      <span className="select-none text-tool-muted">{ts}</span>
-      <span
-        className={`font-medium ${
-          isBot ? "text-success-foreground" : "text-discussion-foreground"
-        }`}
-      >
-        {isBot ? `${authorName}:` : "you:"}
-      </span>
-      <span
-        className={`whitespace-pre-wrap ${
-          isBot ? "text-success-foreground" : "text-discussion-foreground"
-        }`}
-      >
-        {text}
-      </span>
+    <pre className="ml-18 mt-1 whitespace-pre-wrap break-words rounded border border-tool-border bg-tool-surface px-2 py-1.5 text-xs text-tool-muted">
+      {entries
+        .map(([key, value]) => `${key}: ${formatRawArgValue(value)}`)
+        .join("\n")}
+    </pre>
+  );
+}
+
+function RawToolResult({ result }: { result?: AgentStepLog }) {
+  const resultText = result?.result;
+  if (!resultText || resultText === "(no output)") return null;
+
+  return (
+    <pre className="ml-18 mt-1 whitespace-pre-wrap break-words rounded border border-tool-border bg-tool-surface px-2 py-1.5 text-xs text-tool-muted">
+      {resultText}
+    </pre>
+  );
+}
+
+function ActivityDetails({
+  activity,
+  defaultToolExpanded,
+}: {
+  activity: AgentActivityItem;
+  defaultToolExpanded: boolean;
+}) {
+  return (
+    <div className="mt-2 space-y-2 pl-8">
+      {activity.entries.map((entry) => {
+        if (entry.type === "tool") {
+          const toolShowsResult =
+            defaultToolExpanded && !shouldFoldByDefault(entry.call.toolName);
+
+          return (
+            <div key={entry.key}>
+              <ToolCallBlock
+                call={entry.call}
+                result={entry.result}
+                defaultExpanded={defaultToolExpanded}
+                workspaceBinding={entry.workspaceBinding}
+              />
+              <RawToolArgs args={entry.call.args} />
+              {!toolShowsResult && <RawToolResult result={entry.result} />}
+            </div>
+          );
+        }
+        if (entry.type === "log") {
+          return <TerminalLine key={entry.key} entry={entry.entry} />;
+        }
+        return null;
+      })}
     </div>
   );
 }
 
-// The legacy LLM-IO/transcript panel was deleted along with the
-// run-driver. Think persists messages in DO sqlite; useAgentChat
-// streams them through buildTimeline into the activity feed below.
+export function ActivityTimelineRow({
+  activity,
+  defaultToolExpanded = true,
+}: {
+  activity: AgentActivityItem;
+  defaultToolExpanded?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const toneClass = activityToneClass(activity.tone);
+  const ts = formatStepTimestamp(activity.timestamp);
+  const canExpand = activity.isExpandable && activity.entries.length > 0;
+
+  return (
+    <div className={`mt-3 border-l-2 pl-3 ${toneClass}`}>
+      <div className="flex items-start gap-2">
+        <span className="select-none pt-0.5 text-xs text-tool-muted">{ts}</span>
+        <ActivityIcon activity={activity} />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-foreground">
+            {activity.title}
+          </div>
+          {activity.description && (
+            <div className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-tool-muted">
+              {activity.description}
+            </div>
+          )}
+          {canExpand && (
+            <button
+              type="button"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-tool-muted hover:text-foreground"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+            >
+              {expanded ? (
+                <ChevronDown className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5" />
+              )}
+              {expanded ? "Hide details" : "View details"}
+            </button>
+          )}
+        </div>
+      </div>
+      {expanded && canExpand && (
+        <ActivityDetails
+          activity={activity}
+          defaultToolExpanded={defaultToolExpanded}
+        />
+      )}
+    </div>
+  );
+}
 
 interface AgentTaskLogFeedProps {
   agentTaskId: string;
@@ -312,7 +442,7 @@ export function AgentTaskLogFeed({
   showInput = false,
   allowChatAgain = false,
   className = "",
-  defaultToolExpanded = true,
+  defaultToolExpanded = false,
   showJumpToEnd = false,
 }: AgentTaskLogFeedProps) {
   const { t } = useI18n();
@@ -389,7 +519,14 @@ export function AgentTaskLogFeed({
       taskId,
     ],
   );
-  const totalCount = timelineEntries.length;
+  const activityEntries = useMemo(
+    () =>
+      buildActivityTimeline(timelineEntries, {
+        agentName: detail?.agentName ?? undefined,
+      }),
+    [detail?.agentName, timelineEntries],
+  );
+  const totalCount = activityEntries.length;
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
     const el = scrollRef.current;
@@ -444,7 +581,7 @@ export function AgentTaskLogFeed({
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto bg-background px-4 py-3 font-mono text-sm leading-relaxed"
       >
-        {timelineEntries.length === 0 ? (
+        {activityEntries.length === 0 ? (
           <div className="flex h-full min-h-28 items-center justify-center">
             <div className="text-center">
               <Terminal className="mx-auto mb-3 h-10 w-10 text-tool-muted" />
@@ -465,42 +602,13 @@ export function AgentTaskLogFeed({
           </div>
         ) : (
           <div>
-            {timelineEntries.map((entry) => {
-              if (entry.type === "user-bubble") {
-                return (
-                  <ChatMessageLine
-                    key={entry.key}
-                    text={entry.text}
-                    timestamp={entry.timestamp}
-                    authorName="you"
-                    isBot={false}
-                  />
-                );
-              }
-              if (entry.type === "agent-bubble") {
-                return (
-                  <ChatMessageLine
-                    key={entry.key}
-                    text={entry.text}
-                    timestamp={entry.timestamp}
-                    authorName={entry.authorName}
-                    isBot
-                  />
-                );
-              }
-              if (entry.type === "tool") {
-                return (
-                  <ToolCallBlock
-                    key={entry.key}
-                    call={entry.call}
-                    result={entry.result}
-                    defaultExpanded={defaultToolExpanded}
-                    workspaceBinding={entry.workspaceBinding}
-                  />
-                );
-              }
-              return <TerminalLine key={entry.key} entry={entry.entry} />;
-            })}
+            {activityEntries.map((activity) => (
+              <ActivityTimelineRow
+                key={activity.key}
+                activity={activity}
+                defaultToolExpanded={defaultToolExpanded}
+              />
+            ))}
             {status === "running" && (
               <div className="mt-2 flex items-baseline gap-2">
                 <span className="animate-pulse text-terminal-prompt">$</span>

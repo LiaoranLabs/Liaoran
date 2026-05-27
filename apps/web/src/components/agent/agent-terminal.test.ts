@@ -14,4 +14,17 @@ describe("AgentTerminal sheet layout", () => {
     expect(source).toContain("data-[side=right]:sm:max-w-none");
     expect(source).not.toContain("sm:max-w-3xl");
   });
+
+  it("keeps terminal details collapsed and activity copy visible by default", () => {
+    const source = readFileSync(
+      join(process.cwd(), "src/components/agent/agent-terminal.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain("Loading activity");
+    expect(source).toContain("Agent activity");
+    expect(source).toContain("defaultToolExpanded={false}");
+    expect(source).not.toContain("Loading transcript");
+    expect(source).not.toContain("defaultToolExpanded\n");
+  });
 });

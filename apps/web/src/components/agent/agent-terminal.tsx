@@ -22,7 +22,7 @@ function TerminalLoading() {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-background text-xs text-tool-muted">
       <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-      Loading transcript…
+      Loading activity…
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function AgentTerminal() {
           <TerminalBody key={taskId} agentTaskId={taskId} />
         ) : (
           <SheetHeader className="sr-only">
-            <SheetTitle>Agent Terminal</SheetTitle>
+            <SheetTitle>Agent activity</SheetTitle>
           </SheetHeader>
         )}
       </SheetContent>
@@ -151,7 +151,7 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
             showInput
             allowChatAgain
             showJumpToEnd
-            defaultToolExpanded
+            defaultToolExpanded={false}
             className="min-h-0 flex-1"
           />
         </Suspense>
