@@ -63,6 +63,7 @@ describe("ActivityTimelineRow", () => {
     render(<ActivityTimelineRow activity={activity({})} />);
 
     expect(screen.getByText("Updated task details")).toBeInTheDocument();
+    expect(screen.getByText("Status changed to Next.")).toBeInTheDocument();
     expect(screen.queryByText(terminalPromptMatcher)).not.toBeInTheDocument();
     expect(screen.queryByText(/\btask_update\b/)).not.toBeInTheDocument();
     expect(screen.queryByText(rawStatusArgMatcher)).not.toBeInTheDocument();
