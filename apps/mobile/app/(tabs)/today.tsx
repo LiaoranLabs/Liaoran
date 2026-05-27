@@ -81,7 +81,10 @@ export default function Today() {
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  const filtered = !isDefaultFilters(filters);
+  const contentFiltered = !isDefaultFilters({
+    ...filters,
+    project: undefined,
+  });
   const isLoading = allTasks === undefined;
 
   const renderRow = useCallback(
@@ -181,12 +184,12 @@ export default function Today() {
                   <EmptyState
                     icon={CalendarCheck}
                     title={
-                      filtered
+                      contentFiltered
                         ? t("mobile.filters.noMatchesToday")
                         : t("mobile.filters.nothingToday")
                     }
                     description={
-                      filtered
+                      contentFiltered
                         ? t("mobile.filters.noMatchesTodayDescription")
                         : t("mobile.filters.nothingTodayDescription")
                     }
@@ -244,7 +247,7 @@ export default function Today() {
       filters.statuses,
       filters.priorities,
       filters.search,
-      filtered,
+      contentFiltered,
       t,
       onRefresh,
       renderRow,
@@ -257,7 +260,6 @@ export default function Today() {
         title={t("common.today")}
         filters={filters}
         onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
-        projects={projects}
       />
 
       <ProjectPager

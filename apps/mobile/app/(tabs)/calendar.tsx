@@ -297,7 +297,6 @@ export default function Calendar() {
         title="Calendar"
         filters={filters}
         onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
-        projects={projects}
       />
 
       <ProjectPager

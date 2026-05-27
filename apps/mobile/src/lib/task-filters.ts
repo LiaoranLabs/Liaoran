@@ -5,9 +5,6 @@ import {
   type TaskStatus,
 } from "@liaoran/shared";
 import type { TranslationKey } from "../locales";
-import { summarizeMobileStatusSelection } from "./mobile-status-groups";
-
-type Translate = (key: TranslationKey) => string;
 
 // Tri-state project filter:
 //   undefined → all projects (no filter)
@@ -156,56 +153,4 @@ export function isDefaultFilters(f: TaskFilters): boolean {
     f.priorities.length === 0 &&
     f.search.length === 0
   );
-}
-
-export function summarizeFilters(
-  f: TaskFilters,
-  projects: { id: string; name: string }[] | undefined,
-  t?: Translate,
-): string {
-  const parts: string[] = [];
-  const label = (key: TranslationKey, fallback: string) =>
-    t ? t(key) : fallback;
-  if (f.statuses.length === 0) {
-    parts.push(
-      `${label("mobile.filters.status", "Status")}: ${label("mobile.filters.statusAll", "All")}`,
-    );
-  } else {
-    const preset = findStatusPreset(f.statuses);
-    const statusSummary = preset
-      ? label(preset.labelKey, preset.label)
-      : summarizeMobileStatusSelection(f.statuses, t);
-    parts.push(
-      `${label("mobile.filters.status", "Status")}: ${statusSummary}`,
-    );
-  }
-  if (f.project === undefined) {
-    parts.push(
-      `${label("mobile.filters.project", "Project")}: ${label("mobile.filters.projectAll", "All")}`,
-    );
-  } else if (f.project === null) {
-    parts.push(
-      `${label("mobile.filters.project", "Project")}: ${label("mobile.filters.projectNone", "None")}`,
-    );
-  } else {
-    const name =
-      projects?.find((p) => p.id === f.project)?.name ??
-      label("mobile.filters.projectFallback", "Project");
-    parts.push(`${label("mobile.filters.project", "Project")}: ${name}`);
-  }
-  if (f.priorities.length > 0) {
-    const labels = f.priorities
-      .map(
-        (p) => {
-          const option = PRIORITY_OPTIONS.find((o) => o.value === p);
-          return option ? label(option.labelKey, option.label) : p;
-        },
-      )
-      .join(", ");
-    parts.push(`${label("mobile.filters.prioritySummary", "Priority")}: ${labels}`);
-  }
-  if (f.search.length > 0) {
-    parts.push(`${label("mobile.filters.searchSummary", "Search")}: "${f.search}"`);
-  }
-  return parts.join(" · ");
 }

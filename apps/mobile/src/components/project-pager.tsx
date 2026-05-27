@@ -175,19 +175,13 @@ export function ProjectPager({
     if (next !== currentProject) onSelectProject(next);
   };
 
-  return (
-    <PagerView
-      ref={pagerRef}
-      style={{ flex: 1 }}
-      initialPage={initialPagedIdx}
-      onPageSelected={handlePageSelected}
-      offscreenPageLimit={1}
-    >
-      {pagedCycle.map((value, pagedI) => (
+  const pages = useMemo(
+    () =>
+      pagedCycle.map((value, pagedI) => (
         <View key={pagedI} style={{ flex: 1 }}>
-          <View className="px-4 pt-2 pb-3">
+          <View className="px-4 pt-1 pb-2">
             <Text
-              className="text-foreground text-3xl font-semibold"
+              className="text-foreground text-xl font-semibold"
               numberOfLines={1}
               ellipsizeMode="tail"
             >
@@ -196,7 +190,19 @@ export function ProjectPager({
           </View>
           <View style={{ flex: 1 }}>{renderPage(value)}</View>
         </View>
-      ))}
+      )),
+    [pagedCycle, renderPage, sortedProjects, t],
+  );
+
+  return (
+    <PagerView
+      ref={pagerRef}
+      style={{ flex: 1 }}
+      initialPage={initialPagedIdx}
+      onPageSelected={handlePageSelected}
+      offscreenPageLimit={1}
+    >
+      {pages}
     </PagerView>
   );
 }

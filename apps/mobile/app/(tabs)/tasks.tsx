@@ -57,7 +57,10 @@ export default function Tasks() {
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  const filtered = !isDefaultFilters(filters);
+  const contentFiltered = !isDefaultFilters({
+    ...filters,
+    project: undefined,
+  });
   const isLoading = allTasks === undefined;
 
   // Applies the store filters except `project`, which the pager owns
@@ -129,12 +132,12 @@ export default function Tasks() {
           <EmptyState
             icon={ListTodo}
             title={
-              filtered
+              contentFiltered
                 ? t("mobile.filters.noMatches")
                 : t("mobile.filters.noTasks")
             }
             description={
-              filtered
+              contentFiltered
                 ? t("mobile.filters.noMatchesDescription")
                 : t("mobile.filters.noTasksDescription")
             }
@@ -224,7 +227,7 @@ export default function Tasks() {
       allTasks,
       projects,
       filterForPage,
-      filtered,
+      contentFiltered,
       t,
       onRefresh,
       renderRow,
@@ -237,7 +240,6 @@ export default function Tasks() {
         title={t("filters.section.tasks")}
         filters={filters}
         onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
-        projects={projects}
       />
 
       <ProjectPager

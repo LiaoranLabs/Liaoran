@@ -1,8 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
 import type { TranslationKey } from "../locales";
 
-type Translate = (key: TranslationKey) => string;
-
 export type MobileStatusGroupId =
   | "open"
   | "blocked"
@@ -95,24 +93,4 @@ export function toggleMobileStatusGroup(
   return MOBILE_STATUS_GROUPS.flatMap((g) => g.statuses).filter((status) =>
     selectedSet.has(status),
   );
-}
-
-export function summarizeMobileStatusSelection(
-  statuses: TaskStatus[],
-  t?: Translate,
-): string {
-  if (statuses.length === 0) return t ? t("mobile.filters.statusAll") : "All";
-
-  const selectedSet = new Set(statuses);
-  const labels: string[] = [];
-
-  for (const group of MOBILE_STATUS_GROUPS) {
-    if (group.statuses.every((status) => selectedSet.has(status))) {
-      labels.push(t ? t(group.labelKey) : group.label);
-      for (const status of group.statuses) selectedSet.delete(status);
-    }
-  }
-
-  labels.push(...selectedSet);
-  return labels.join(", ");
 }
