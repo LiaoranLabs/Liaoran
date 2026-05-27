@@ -1,19 +1,33 @@
-// Mobile renderer for the TimelineEntry[] produced by buildTimeline.
-// Web has rich per-tool renderers (DiffView, FileReadView, GtdPanel,
-// etc.) on top of the same data; mobile shows the raw result text.
+// Mobile renderer for AgentActivityItem[] produced by buildActivityTimeline.
+// Raw tool calls remain available inside per-row details.
+import {
+  type AgentActivityItem,
+  type AgentActivitySourceEntry,
+} from "@liaoran/shared/agent/activity";
 import {
   formatCommand,
   shouldFoldByDefault,
 } from "@liaoran/shared/agent/tool-format";
 import {
   type AgentStepLog,
-  type TimelineEntry,
   formatStepTimestamp,
 } from "@liaoran/shared/agent/timeline";
-import { ChevronDown, ChevronRight, XCircle } from "lucide-react-native";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleDashed,
+  FileText,
+  MessageCircle,
+  PencilLine,
+  Search,
+  UserRound,
+  XCircle,
+} from "lucide-react-native";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Icon as UiIcon } from "./ui/icon";
+
+type ActivityLogEntry = Extract<AgentActivitySourceEntry, { type: "log" }>["entry"];
 
 function Timestamp({ ts }: { ts: string }) {
   return (
@@ -23,51 +37,7 @@ function Timestamp({ ts }: { ts: string }) {
   );
 }
 
-function UserBubbleRow({
-  text,
-  timestamp,
-}: {
-  text: string;
-  timestamp: string;
-}) {
-  return (
-    <View className="mt-2 ml-3 pl-2 border-l-2 border-discussion-border">
-      <View className="flex-row items-baseline gap-2 mt-1">
-        <Timestamp ts={formatStepTimestamp(timestamp)} />
-        <Text className="text-discussion-foreground text-xs font-medium">you:</Text>
-      </View>
-      <Text className="text-discussion-foreground text-sm mt-0.5" selectable>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
-function AgentBubbleRow({
-  text,
-  timestamp,
-  authorName,
-}: {
-  text: string;
-  timestamp: string;
-  authorName: string;
-}) {
-  return (
-    <View className="mt-2 ml-3 pl-2 border-l-2 border-success-border">
-      <View className="flex-row items-baseline gap-2 mt-1">
-        <Timestamp ts={formatStepTimestamp(timestamp)} />
-        <Text className="text-success-foreground text-xs font-medium">
-          {authorName}:
-        </Text>
-      </View>
-      <Text className="text-success-foreground text-sm mt-0.5" selectable>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
-function LogRow({ entry }: { entry: AgentStepLog }) {
+function LogRow({ entry }: { entry: ActivityLogEntry }) {
   const ts = formatStepTimestamp(entry.timestamp);
   if (entry.type === "text") {
     return (
@@ -185,7 +155,7 @@ const ToolResultBody = memo(function ToolResultBody({
   );
 });
 
-function ToolCallRow({
+function ToolCallDetail({
   call,
   result,
   defaultExpanded,
@@ -194,7 +164,6 @@ function ToolCallRow({
   result?: AgentStepLog;
   defaultExpanded: boolean;
 }) {
-
   const resultText = result?.result ?? "";
   const hasResultOutput =
     Boolean(resultText) && resultText !== "(no output)";
@@ -211,17 +180,16 @@ function ToolCallRow({
           if (!hasResultOutput) return;
           setExpanded((v) => !v);
         }}
-        className="flex-row items-start gap-2 pl-3 border-l-2 border-transparent active:opacity-80"
+        className="flex-row items-start gap-2 pl-3 border-l-2 border-border active:opacity-80"
       >
         <Text className="text-muted-foreground/60 text-[10px] font-mono mt-1">
           {formatStepTimestamp(call.timestamp)}
         </Text>
-        <Text className="text-terminal-prompt text-xs font-mono mt-0.5">$</Text>
-        <Text className="text-terminal-command text-xs font-mono mt-0.5">
+        <Text className="text-muted-foreground text-xs font-mono mt-0.5">
           {call.toolName ?? "tool"}
         </Text>
         <Text
-          className="text-terminal-output text-xs font-mono mt-0.5 flex-1"
+          className="text-muted-foreground text-xs font-mono mt-0.5 flex-1"
           selectable
         >
           {command}
@@ -253,30 +221,114 @@ function ToolCallRow({
   );
 }
 
-export function TimelineRow({ entry }: { entry: TimelineEntry }) {
-  if (entry.type === "user-bubble") {
-    return <UserBubbleRow text={entry.text} timestamp={entry.timestamp} />;
+function activityToneClass(tone: AgentActivityItem["tone"]) {
+  switch (tone) {
+    case "discussion":
+      return "border-discussion-border";
+    case "success":
+      return "border-success-border";
+    case "warning":
+      return "border-warning-border";
+    case "danger":
+      return "border-danger-border";
+    default:
+      return "border-border";
   }
-  if (entry.type === "agent-bubble") {
-    return (
-      <AgentBubbleRow
-        text={entry.text}
-        timestamp={entry.timestamp}
-        authorName={entry.authorName}
-      />
-    );
+}
+
+function ActivityIcon({ activity }: { activity: AgentActivityItem }) {
+  const iconClass =
+    activity.tone === "danger"
+      ? "text-danger-foreground"
+      : activity.tone === "success"
+        ? "text-success-foreground"
+        : activity.tone === "discussion"
+          ? "text-discussion-foreground"
+          : "text-muted-foreground";
+  switch (activity.kind) {
+    case "user-message":
+      return <UiIcon as={UserRound} className={iconClass} size={14} />;
+    case "agent-message":
+      return <UiIcon as={MessageCircle} className={iconClass} size={14} />;
+    case "context":
+      return <UiIcon as={Search} className={iconClass} size={14} />;
+    case "file-action":
+      return <UiIcon as={FileText} className={iconClass} size={14} />;
+    case "task-action":
+    case "comment-action":
+      return <UiIcon as={PencilLine} className={iconClass} size={14} />;
+    case "error":
+      return <UiIcon as={XCircle} className={iconClass} size={14} />;
+    default:
+      return <UiIcon as={CircleDashed} className={iconClass} size={14} />;
   }
-  if (entry.type === "log") {
-    return <LogRow entry={entry.entry} />;
-  }
-  if (entry.type === "tool") {
-    return (
-      <ToolCallRow
-        call={entry.call}
-        result={entry.result}
-        defaultExpanded
-      />
-    );
-  }
-  return null;
+}
+
+function ActivityDetails({ activity }: { activity: AgentActivityItem }) {
+  return (
+    <View className="mt-2 gap-2">
+      {activity.entries.map((entry) => {
+        if (entry.type === "tool") {
+          return (
+            <ToolCallDetail
+              key={entry.key}
+              call={entry.call}
+              result={entry.result}
+              defaultExpanded={false}
+            />
+          );
+        }
+        if (entry.type === "log") {
+          return <LogRow key={entry.key} entry={entry.entry} />;
+        }
+        return null;
+      })}
+    </View>
+  );
+}
+
+export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
+  const [expanded, setExpanded] = useState(false);
+  const canExpand = entry.isExpandable && entry.entries.length > 0;
+
+  return (
+    <View className={`mt-3 ml-3 pl-3 border-l-2 ${activityToneClass(entry.tone)}`}>
+      <View className="flex-row items-start gap-2">
+        <Timestamp ts={formatStepTimestamp(entry.timestamp)} />
+        <View className="mt-0.5">
+          <ActivityIcon activity={entry} />
+        </View>
+        <View className="flex-1 min-w-0">
+          <Text className="text-foreground text-sm font-medium" selectable>
+            {entry.title}
+          </Text>
+          {entry.description && (
+            <Text
+              className="text-muted-foreground text-sm mt-0.5 leading-5"
+              selectable
+            >
+              {entry.description}
+            </Text>
+          )}
+          {canExpand && (
+            <Pressable
+              onPress={() => setExpanded((v) => !v)}
+              hitSlop={6}
+              className="mt-1 flex-row items-center gap-1 active:opacity-70"
+            >
+              <UiIcon
+                as={expanded ? ChevronDown : ChevronRight}
+                className="text-muted-foreground"
+                size={14}
+              />
+              <Text className="text-muted-foreground text-xs font-medium">
+                {expanded ? "Hide details" : "View details"}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+      {expanded && canExpand && <ActivityDetails activity={entry} />}
+    </View>
+  );
 }

@@ -1,3 +1,4 @@
+import { buildActivityTimeline } from "@liaoran/shared/agent/activity";
 import { buildTimeline } from "@liaoran/shared/agent/timeline";
 import type { UIMessage } from "ai";
 import { router, useLocalSearchParams } from "expo-router";
@@ -149,6 +150,10 @@ function AgentTerminal({
       stamp,
     ],
   );
+  const activityEntries = useMemo(
+    () => buildActivityTimeline(timelineEntries),
+    [timelineEntries],
+  );
 
   const [draft, setDraft] = useState("");
   const scrollRef = useRef<ScrollView | null>(null);
@@ -158,7 +163,7 @@ function AgentTerminal({
       scrollRef.current?.scrollToEnd({ animated: true });
     }, 32);
     return () => clearTimeout(t);
-  }, [timelineEntries.length, isStreaming]);
+  }, [activityEntries.length, isStreaming]);
 
   function handleSend() {
     const text = draft.trim();
@@ -199,7 +204,7 @@ function AgentTerminal({
               className="text-foreground text-base font-mono"
               numberOfLines={1}
             >
-              {row?.agentName ?? "Terminal"}
+              {row?.agentName ?? "Activity"}
             </Text>
             {badge &&
               (badge.animate ? (
@@ -243,20 +248,20 @@ function AgentTerminal({
           className="flex-1"
           contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
         >
-          {timelineEntries.length === 0 ? (
+          {activityEntries.length === 0 ? (
             <View className="px-4 py-12 items-center">
               <Text className="text-muted-foreground text-sm text-center">
                 {isStreaming
-                  ? "Waiting for the agent…"
-                  : "No messages yet. Send a message to begin."}
+                  ? "Waiting for activity…"
+                  : "No activity yet. Send a message to begin."}
               </Text>
             </View>
           ) : (
-            timelineEntries.map((entry) => (
+            activityEntries.map((entry) => (
               <TimelineRow key={entry.key} entry={entry} />
             ))
           )}
-          {isStreaming && timelineEntries.length > 0 && (
+          {isStreaming && activityEntries.length > 0 && (
             <View className="px-4 py-2 flex-row items-center gap-2">
               <ActivityIndicator size="small" />
               <Text className="text-muted-foreground text-xs">streaming…</Text>
