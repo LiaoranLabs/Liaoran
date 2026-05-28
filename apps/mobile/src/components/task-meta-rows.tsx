@@ -159,6 +159,7 @@ interface MetaChipProps {
   /** Tinted border + text color. */
   tone?: string;
   tokenClasses?: TokenClassNames;
+  trailing?: ReactNode;
   onPress: () => void;
   onClear?: () => void;
 }
@@ -171,6 +172,7 @@ function MetaChip({
   bg,
   tone,
   tokenClasses,
+  trailing,
   onPress,
   onClear,
 }: MetaChipProps) {
@@ -208,6 +210,7 @@ function MetaChip({
       >
         {label}
       </Text>
+      {trailing}
       {onClear && (
         <Pressable onPress={onClear} hitSlop={6}>
           <UiIcon
@@ -297,20 +300,15 @@ export function TaskMetaRows({
     dueDate != null
       ? formatChipDate(dueDate)
       : (duePlaceholder ?? t("mobile.meta.addDue"));
+  const recurrenceLabel =
+    dueDate != null && supportsRecurrence && recurrence
+      ? t(RECURRENCE_LABEL_KEYS[recurrence])
+      : null;
   const priorityChip = priority ? PRIORITY_ICON[priority] : null;
-  const recurrenceChip = supportsRecurrence && recurrence ? (
-    <MetaChip
-      icon={RotateCw}
-      tokenClasses={{
-        text: "text-recurrence-foreground",
-        bg: "bg-recurrence",
-        border: "border-recurrence-border",
-      }}
-      label={t(RECURRENCE_LABEL_KEYS[recurrence])}
-      onPress={() => setDateOpen(true)}
-      onClear={() => onRecurrenceChange(null)}
-    />
-  ) : null;
+  function clearDueDate() {
+    onDueDateChange(null);
+    if (supportsRecurrence && recurrence) onRecurrenceChange(null);
+  }
   const priorityEnergyChips = (
     <>
       <MetaChip
@@ -391,7 +389,22 @@ export function TaskMetaRows({
           label={dueChipLabel}
           placeholder={dueDate == null}
           onPress={() => setDateOpen(true)}
-          onClear={dueDate ? () => onDueDateChange(null) : undefined}
+          trailing={
+            recurrenceLabel ? (
+              <View className="ml-0.5 flex-row items-center gap-1">
+                <View className="h-4 w-px bg-border" />
+                <UiIcon
+                  as={RotateCw}
+                  className="text-recurrence-foreground"
+                  size={13}
+                />
+                <Text className="text-recurrence-foreground text-sm">
+                  {recurrenceLabel}
+                </Text>
+              </View>
+            ) : undefined
+          }
+          onClear={dueDate ? clearDueDate : undefined}
         />
         <MetaChip
           icon={Folder}
@@ -400,7 +413,6 @@ export function TaskMetaRows({
           onPress={() => setProjectOpen(true)}
         />
         {splitLabelContextRow && extraChips}
-        {recurrenceChip}
         {!splitLabelContextRow && priorityEnergyChips}
         {!splitLabelContextRow && labelContextChips}
         {!splitLabelContextRow && extraChips}
