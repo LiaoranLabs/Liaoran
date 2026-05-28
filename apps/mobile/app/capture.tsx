@@ -28,14 +28,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { tasksCollection } from "../src/collections/tasks";
 import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
@@ -450,10 +449,6 @@ export default function CaptureRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
-      >
         <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
           <Pressable onPress={handleCancel} hitSlop={8} className="w-16">
             <Text className="text-muted-foreground text-base">
@@ -492,10 +487,13 @@ export default function CaptureRoute() {
           </View>
         </View>
 
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
-          contentContainerClassName="flex-grow"
+          keyboardDismissMode="interactive"
+          onScrollBeginDrag={Keyboard.dismiss}
+          contentContainerStyle={{ flexGrow: 1 }}
         >
 
           <View className="px-4 py-3">
@@ -506,6 +504,9 @@ export default function CaptureRoute() {
               multiline
               placeholder={t("mobile.capture.placeholder")}
               autoCorrect
+              returnKeyType="done"
+              submitBehavior="blurAndSubmit"
+              onSubmitEditing={Keyboard.dismiss}
               className="text-foreground text-xl leading-7"
               style={{ minHeight: 72, textAlignVertical: "top" }}
             />
@@ -626,8 +627,7 @@ export default function CaptureRoute() {
               />
             </View>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

@@ -8,14 +8,12 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { tasksCollection } from "../../src/collections/tasks";
@@ -93,6 +91,9 @@ function AutoGrowingTitleInput({
       }}
       onBlur={onBlur}
       placeholder="Task title"
+      returnKeyType="done"
+      submitBehavior="blurAndSubmit"
+      onSubmitEditing={Keyboard.dismiss}
       className="text-foreground text-2xl leading-8 font-semibold"
       multiline
       scrollEnabled={false}
@@ -193,21 +194,16 @@ export default function TaskDetail() {
   }
 
   function handleSave() {
-    if (!hasDraftChanges) return;
     Keyboard.dismiss();
     commitTitleDraft();
     commitDescriptionDraft();
+    router.back();
   }
 
   function handleStatusSelect(next: Task["status"]) {
     patch(buildStatusPatch(task!, next));
   }
 
-  const hasTitleDraftChange =
-    titleDraft != null && titleDraft.trim() !== task.title;
-  const hasDescriptionDraftChange =
-    descriptionDraft != null && descriptionDraft !== (task.description ?? "");
-  const hasDraftChanges = hasTitleDraftChange || hasDescriptionDraftChange;
   const displayTitle = titleDraft ?? task.title;
   const taskMetaExtraChips = [
     <DescriptionChip
@@ -234,10 +230,6 @@ export default function TaskDetail() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
-      >
         <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
@@ -246,25 +238,24 @@ export default function TaskDetail() {
             <TaskDetailLiaoranButton task={task} />
             <Pressable
               onPress={handleSave}
-              disabled={!hasDraftChanges}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={t("common.save")}
             >
-              <Text
-                className={
-                  hasDraftChanges
-                    ? "text-primary text-base font-medium"
-                    : "text-muted text-base"
-                }
-              >
+              <Text className="text-primary text-base font-medium">
                 {t("common.save")}
               </Text>
             </Pressable>
           </View>
         </View>
 
-        <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView
+          bottomOffset={24}
+          style={{ flex: 1 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          onScrollBeginDrag={Keyboard.dismiss}
+        >
           <View className="px-4 py-4">
             <AutoGrowingTitleInput
               value={displayTitle}
@@ -408,7 +399,7 @@ export default function TaskDetail() {
           <CommentsList taskId={task.id} />
 
           <View className="h-12" />
-        </ScrollView>
+        </KeyboardAwareScrollView>
 
         <StatusPickerSheet
           open={statusSheetOpen}
@@ -416,7 +407,6 @@ export default function TaskDetail() {
           onSelect={handleStatusSelect}
           onClose={() => setStatusSheetOpen(false)}
         />
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
