@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
 import { captureRoute } from "../../src/lib/capture-route";
 import { useI18n } from "../../src/lib/i18n";
+import { platformMetrics } from "../../src/styles/platform-metrics";
 import {
   projectIdsToCreateProject,
   type ProjectFilterSelection,
@@ -62,6 +63,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
   const activeTab = segments[segments.length - 1];
   const currentProjectIds = useGlobalProjectIds();
   const { t } = useI18n();
+  const tabBar = platformMetrics.tabBar;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -71,6 +73,8 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           sceneStyle: { backgroundColor: theme.colors.background },
           tabBarActiveTintColor: theme.colors.primary,
           tabBarInactiveTintColor: theme.colors.mutedForeground,
+          tabBarLabelPosition: "below-icon",
+          tabBarShowLabel: true,
           tabBarLabelStyle: {
             fontSize: 12,
             fontWeight: "600",
@@ -78,12 +82,9 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           tabBarStyle: {
             backgroundColor: theme.colors.card,
             borderTopColor: theme.colors.border,
-            minHeight: 64,
-            paddingTop: 6,
+            ...tabBar.style,
           },
-          tabBarItemStyle: {
-            paddingVertical: 6,
-          },
+          tabBarItemStyle: tabBar.itemStyle,
         }}
       >
         <Tabs.Screen
