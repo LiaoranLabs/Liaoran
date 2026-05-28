@@ -31,10 +31,18 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   Animated,
   Easing,
+  Platform,
   Pressable,
   Text,
   View,
@@ -43,7 +51,7 @@ import {
 import {
   PanGestureHandler,
   State,
-  type PanGestureHandlerGestureEvent,
+  type PanGestureHandlerEventPayload,
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
@@ -125,6 +133,9 @@ const TASK_ROW_EXIT_COLLAPSE_MS = 260;
 const TASK_ROW_SWIPE_ARM_DELAY_MS = 450;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
 type SwipeActionSide = "left" | "right";
+type SwipeActionRevealMode = "clipped" | "native";
+const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
+  Platform.OS === "web" ? "clipped" : "native";
 
 let taskRowSwipeArmedTaskId: string | null = null;
 const taskRowSwipeArmedListeners = new Set<() => void>();
@@ -244,6 +255,90 @@ function DeleteAction() {
   );
 }
 
+function getSwipeActionVisibility({
+  isDimmedByArmedTask,
+  swipeArmed,
+  confirmingSwipeSide,
+  clippedSwipeActionSide,
+  hasRightAction,
+  hasLeftAction,
+}: {
+  isDimmedByArmedTask: boolean;
+  swipeArmed: boolean;
+  confirmingSwipeSide: SwipeActionSide | null;
+  clippedSwipeActionSide: SwipeActionSide | null;
+  hasRightAction: boolean;
+  hasLeftAction: boolean;
+}) {
+  if (isDimmedByArmedTask) return { left: false, right: false };
+  if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") {
+    const showNativePanes = swipeArmed || confirmingSwipeSide !== null;
+    return {
+      right:
+        hasRightAction &&
+        showNativePanes &&
+        (confirmingSwipeSide === null || confirmingSwipeSide === "right"),
+      left:
+        hasLeftAction &&
+        showNativePanes &&
+        (confirmingSwipeSide === null || confirmingSwipeSide === "left"),
+    };
+  }
+
+  const visibleSide = confirmingSwipeSide ?? clippedSwipeActionSide;
+  return {
+    right: hasRightAction && visibleSide === "right",
+    left: hasLeftAction && visibleSide === "left",
+  };
+}
+
+function createSwipeActionRevealGestureListener(
+  setRevealTranslation: (translationX: number) => void,
+) {
+  if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return undefined;
+  return (e: { nativeEvent: PanGestureHandlerEventPayload }) => {
+    setRevealTranslation(e.nativeEvent.translationX);
+  };
+}
+
+function resetSwipeActionReveal(
+  setRevealTranslation: (translationX: number) => void,
+) {
+  if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return;
+  setRevealTranslation(0);
+}
+
+function previewConfirmedSwipeActionReveal(
+  side: SwipeActionSide,
+  setRevealTranslation: (translationX: number) => void,
+) {
+  if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return;
+  const revealTranslation =
+    side === "right" ? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH;
+  setRevealTranslation(revealTranslation);
+}
+
+function renderSwipeActionReveal(
+  side: SwipeActionSide,
+  revealWidth: number,
+  renderAction: () => ReactNode,
+) {
+  if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return renderAction();
+  return (
+    <View
+      pointerEvents="none"
+      className={
+        side === "right"
+          ? "absolute inset-y-0 left-0 overflow-hidden"
+          : "absolute inset-y-0 right-0 overflow-hidden"
+      }
+      style={{ width: revealWidth }}
+    >
+      {renderAction()}
+    </View>
+  );
+}
+
 export function TaskRow({
   task,
   onPress,
@@ -269,10 +364,15 @@ export function TaskRow({
   const swipePanTrackingRef = useRef(false);
   const longPressJustArmedRef = useRef(false);
   const swipeArmedRef = useRef(false);
+  const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
+  const swipeRevealWidthRef = useRef(0);
   const [swipeVisualStatus, setSwipeVisualStatus] =
     useState<TaskStatus | null>(null);
   const [confirmingSwipeSide, setConfirmingSwipeSide] =
     useState<SwipeActionSide | null>(null);
+  const [swipeRevealSide, setSwipeRevealSide] =
+    useState<SwipeActionSide | null>(null);
+  const [swipeActionRevealWidth, setSwipeActionRevealWidth] = useState(0);
   const [rowMeasuredHeight, setRowMeasuredHeight] = useState(0);
   const [rowExiting, setRowExiting] = useState(false);
   // Immediate touch-down highlight, set/cleared from the Pressable's
@@ -295,16 +395,14 @@ export function TaskRow({
     rawStatus === "done" ? onUncomplete : onComplete;
   const renderSwipeRight =
     rawStatus === "done" ? UncompleteAction : CompleteAction;
-  const showSwipeActionPanes =
-    !isDimmedByArmedTask && (swipeArmed || confirmingSwipeSide !== null);
-  const showSwipeRightAction =
-    showSwipeActionPanes &&
-    swipeRightHandler != null &&
-    (confirmingSwipeSide === null || confirmingSwipeSide === "right");
-  const showSwipeLeftAction =
-    showSwipeActionPanes &&
-    swipeLeftHandler != null &&
-    (confirmingSwipeSide === null || confirmingSwipeSide === "left");
+  const swipeActionVisibility = getSwipeActionVisibility({
+    isDimmedByArmedTask,
+    swipeArmed,
+    confirmingSwipeSide,
+    clippedSwipeActionSide: swipeRevealSide,
+    hasRightAction: swipeRightHandler != null,
+    hasLeftAction: swipeLeftHandler != null,
+  });
   // Agent lookups are React-Query cached + WS-invalidated.
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
@@ -352,9 +450,14 @@ export function TaskRow({
     outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
     extrapolate: "clamp",
   });
-  const handleSwipeGesture = Animated.event<PanGestureHandlerGestureEvent>(
+  const handleSwipeGesture = Animated.event<PanGestureHandlerEventPayload>(
     [{ nativeEvent: { translationX: swipeTranslateX } }],
-    { useNativeDriver: true },
+    {
+      listener: createSwipeActionRevealGestureListener(
+        setSwipeActionRevealState,
+      ),
+      useNativeDriver: true,
+    },
   );
   const rowExitHeight =
     rowMeasuredHeight > 0
@@ -377,6 +480,7 @@ export function TaskRow({
   }
 
   function resetSwipeTranslation(onComplete?: () => void) {
+    resetSwipeActionReveal(setSwipeActionRevealState);
     Animated.spring(swipeTranslateX, {
       toValue: 0,
       friction: 8,
@@ -410,6 +514,25 @@ export function TaskRow({
     setSwipeArmedState(false);
     if (!swipeActionInFlightRef.current) setConfirmingSwipeSide(null);
     resetSwipeTranslation();
+  }
+
+  function setSwipeActionRevealState(translationX: number) {
+    const nextSide =
+      translationX > 0 ? "right" : translationX < 0 ? "left" : null;
+    const nextWidth =
+      nextSide === null
+        ? 0
+        : Math.min(ACTION_PANE_WIDTH, Math.round(Math.abs(translationX)));
+    if (
+      swipeRevealSideRef.current === nextSide &&
+      swipeRevealWidthRef.current === nextWidth
+    ) {
+      return;
+    }
+    swipeRevealSideRef.current = nextSide;
+    swipeRevealWidthRef.current = nextWidth;
+    setSwipeRevealSide(nextSide);
+    setSwipeActionRevealWidth(nextWidth);
   }
 
   function scheduleSwipeDisarm() {
@@ -592,6 +715,7 @@ export function TaskRow({
     const shouldExit = getSwipeActionShouldExit(side);
     swipeActionInFlightRef.current = true;
     setConfirmingSwipeSide(side);
+    previewConfirmedSwipeActionReveal(side, setSwipeActionRevealState);
     Animated.timing(swipeTranslateX, {
       toValue: side === "right" ? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH,
       duration: SWIPE_SETTLE_MS,
@@ -689,8 +813,18 @@ export function TaskRow({
           style={{ opacity: isDimmedByArmedTask ? TASK_ROW_DIMMED_OPACITY : 1 }}
         >
           <View className="relative overflow-hidden">
-            {showSwipeRightAction && renderSwipeRight()}
-            {showSwipeLeftAction && renderSwipeLeft()}
+            {swipeActionVisibility.right &&
+              renderSwipeActionReveal(
+                "right",
+                swipeActionRevealWidth,
+                renderSwipeRight,
+              )}
+            {swipeActionVisibility.left &&
+              renderSwipeActionReveal(
+                "left",
+                swipeActionRevealWidth,
+                renderSwipeLeft,
+              )}
             {/* No activeOffsetX: the swipe must arm via the long-press
                 hold, never via horizontal distance. RNGH activates the
                 pan as soon as movement crosses activeOffsetX (8pt), which

@@ -24,6 +24,40 @@ test("RNW task row swipe leaves vertical scrolling under browser control", () =>
   assert.match(source, /<PanGestureHandler[\s\S]*touchAction="pan-y"/);
 });
 
+test("RNW task row swipe actions reveal progressively with a clipped pane", () => {
+  const source = readMobileSource("src/components/task-row.tsx");
+
+  assert.doesNotMatch(source, /\bisWeb\b/);
+  assert.match(source, /TASK_ROW_SWIPE_ACTION_REVEAL_MODE/);
+  assert.match(source, /function renderSwipeActionReveal/);
+  assert.match(source, /swipeActionRevealWidth/);
+  assert.match(
+    source,
+    /Math\.min\(ACTION_PANE_WIDTH,\s*Math\.round\(Math\.abs\(translationX\)\)\)/,
+  );
+  assert.match(source, /"absolute inset-y-0 left-0 overflow-hidden"/);
+  assert.match(source, /"absolute inset-y-0 right-0 overflow-hidden"/);
+  assert.match(source, /style=\{\{ width: revealWidth \}\}/);
+  assert.match(source, /function previewConfirmedSwipeActionReveal/);
+  assert.match(source, /const revealTranslation =/);
+  assert.match(source, /setRevealTranslation\(revealTranslation\)/);
+  const actionPaneSource = source.slice(
+    source.indexOf("function ActionPane"),
+    source.indexOf("function CompleteAction"),
+  );
+  assert.doesNotMatch(actionPaneSource, /<Animated\.View/);
+});
+
+test("Expo task row keeps native swipe actions on the native driver path", () => {
+  const source = readMobileSource("src/components/task-row.tsx");
+
+  assert.match(source, /function getSwipeActionVisibility/);
+  assert.match(source, /function createSwipeActionRevealGestureListener/);
+  assert.match(source, /TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native"/);
+  assert.match(source, /renderSwipeActionReveal\(\s*"right"/);
+  assert.match(source, /renderSwipeActionReveal\(\s*"left"/);
+});
+
 test("RNW text inputs keep at least a 16px focus size", () => {
   const files = [
     "app/(auth)/login.tsx",
