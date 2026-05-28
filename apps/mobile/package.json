@@ -5,7 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "build:rnw": "expo export --platform web",
+    "build:rnw": "expo export --platform web --clear",
     "ios": "expo run:ios",
     "android": "expo run:android",
     "lint": "tsc --noEmit",

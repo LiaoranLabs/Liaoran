@@ -4,6 +4,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
+import { isDevHttpOrigin, originOf } from "./origin";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
 // — without it, anyone hitting /api/auth/sign-up/email could mint an
@@ -27,6 +28,36 @@ export type AuthEnv = Pick<
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 };
+
+type TrustedOriginsEnv = {
+  BETTER_AUTH_URL?: string;
+  IS_DEV?: string;
+};
+
+export function getTrustedAuthOrigins(
+  request: Request | undefined,
+  env: TrustedOriginsEnv,
+): string[] {
+  const origins = new Set<string>(["liaoran://"]);
+  const configuredAuthOrigin = originOf(env.BETTER_AUTH_URL);
+  if (configuredAuthOrigin) origins.add(configuredAuthOrigin);
+  if (request) {
+    try {
+      origins.add(new URL(request.url).origin);
+    } catch {
+      /* ignore malformed request URLs */
+    }
+    const requestOrigin = request.headers.get("Origin");
+    if (
+      requestOrigin &&
+      env.IS_DEV === "1" &&
+      isDevHttpOrigin(requestOrigin)
+    ) {
+      origins.add(requestOrigin);
+    }
+  }
+  return [...origins];
+}
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
 // adapter. Schema reuses the canonical user/session/account/verification
@@ -52,27 +83,16 @@ export function createAuth(env: AuthEnv) {
     // Bearer lets the mobile client send the session token via the
     // Authorization header (no cookie). Cookie sessions stay unchanged.
     plugins: [bearer()],
-    // Auto-trust the host the worker is actually being hit at. Better-Auth's
-    // CSRF check compares the browser's Origin header against trustedOrigins;
-    // a forged third-party request still has the attacker's origin in that
-    // header, so this stays safe — but it removes the deploy footgun where
-    // BETTER_AUTH_URL is unset / stale and every auth call rejects with
-    // "Invalid origin".
+    // Trust the configured auth URL, the host the worker is actually being hit
+    // at, and dev-only private/loopback browser origins such as RNW preview on
+    // http://192.168.x.x:4174. Better-Auth's CSRF check compares the browser's
+    // Origin header against trustedOrigins; production never trusts arbitrary
+    // private-network origins.
     //
     // `liaoran://` is the mobile deep-link scheme; the OAuth callback
     // redirects there after sign-in. Custom-scheme origins cannot be
     // spoofed by a browser, so trusting it unconditionally is safe.
-    trustedOrigins: (request) => {
-      const origins = new Set<string>(["liaoran://"]);
-      if (request) {
-        try {
-          origins.add(new URL(request.url).origin);
-        } catch {
-          /* ignore malformed request URLs */
-        }
-      }
-      return [...origins];
-    },
+    trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
     // When the OAuth callback would redirect to a liaoran:// URL, the
     // mobile client can't read the session cookie — instead it picks up
     // the session token from the URL. Inject ?token=…&userId=… here so
