@@ -32,6 +32,7 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | ---------------------- | ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
 | `BETTER_AUTH_SECRET`   | yes               | secret                      | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                             |
 | `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | when static frontends use a different origin | secret / dashboard var | Comma-separated frontend origins trusted by Better-Auth and CORS, e.g. `https://liaoran-mobile.pages.dev`. |
 | `GITHUB_CLIENT_ID`     | for GitHub signin | secret                      | OAuth app client id.                                                                             |
 | `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
 | `GOOGLE_CLIENT_ID`     | for Google signin | secret                      | OAuth 2.0 client id from Google Cloud Console.                                                   |
@@ -96,6 +97,9 @@ pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 # push every secret (one-time, then again whenever a value changes)
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
+# Optional: only needed when a deployed static frontend uses a different origin
+# from the API Worker, for example Cloudflare Pages mobile RNW.
+pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_TRUSTED_ORIGINS
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 # Optional — only needed for Google signin.
@@ -120,6 +124,20 @@ After the first deploy:
 2. In the GitHub OAuth app settings, register the production callback: `${BETTER_AUTH_URL}/api/auth/callback/github`.
 3. If Google signin is on, add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client and publish the consent screen (or keep yourself on the test-user list while unverified).
 4. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
+
+### Deploy mobile RNW to Cloudflare Pages
+
+`apps/mobile/wrangler.jsonc` is a Pages config for the static RNW export. It points Wrangler at `apps/mobile/dist/` via `pages_build_output_dir`.
+
+```bash
+# one-time, if the Pages project does not exist yet
+pnpm --dir apps/cloud exec wrangler pages project create liaoran-mobile --production-branch main
+
+# build apps/mobile/dist and upload it to Pages
+LIAORAN_CLOUD_URL=https://liaoran.example.com pnpm --dir apps/mobile run deploy:rnw
+```
+
+Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is static and still talks to the Cloud Worker for auth and data. If the resulting Pages URL is `https://liaoran-mobile.pages.dev` while the API is `https://liaoran.example.com`, set `BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev` on the Cloud Worker. Multiple frontend origins are comma-separated.
 
 ### Pitfalls
 

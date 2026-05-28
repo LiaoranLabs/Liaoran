@@ -6,6 +6,7 @@
   "scripts": {
     "start": "expo start",
     "build:rnw": "expo export --platform web --clear",
+    "deploy:rnw": "pnpm run build:rnw && pnpm --dir ../cloud exec wrangler pages deploy --cwd ../mobile ./dist --project-name liaoran-mobile",
     "ios": "expo run:ios",
     "android": "expo run:android",
     "lint": "tsc --noEmit",

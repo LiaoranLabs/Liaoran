@@ -1,10 +1,19 @@
 export function originOf(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
-    return new URL(value).origin;
+    return new URL(value.trim()).origin;
   } catch {
     return undefined;
   }
+}
+
+export function originsOfCsv(value: string | undefined): string[] {
+  const origins = new Set<string>();
+  for (const candidate of value?.split(",") ?? []) {
+    const origin = originOf(candidate);
+    if (origin) origins.add(origin);
+  }
+  return [...origins];
 }
 
 function isPrivateOrLoopbackHost(hostname: string): boolean {

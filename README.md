@@ -100,6 +100,7 @@ pnpm --dir apps/cloud test
 
 pnpm --dir apps/mobile start
 pnpm --dir apps/mobile build:rnw
+pnpm --dir apps/mobile deploy:rnw
 pnpm --dir apps/mobile ios
 pnpm --dir apps/mobile android
 pnpm --dir apps/mobile lint
@@ -109,7 +110,7 @@ pnpm --dir apps/desktop start
 pnpm --dir apps/desktop build
 ```
 
-`apps/mobile build:rnw` 会生成 `apps/mobile/dist/` 静态 RNW 产物，可用任意静态服务器、CDN 或静态托管平台发布；构建前用 `LIAORAN_CLOUD_URL=...` 指向目标 Cloud/API。构建阶段只嵌入这个地址，不会主动请求 API；脚本会清 Metro cache，确保每次 env 变化都会进入产物。请求发生在浏览器打开 `dist` 之后，本地 LAN 预览需要 Cloud 端以 `IS_DEV=1` 运行来信任类似 `http://192.168.1.5:4174` 的前端 Origin。
+`apps/mobile build:rnw` 会生成 `apps/mobile/dist/` 静态 RNW 产物，可用任意静态服务器、CDN 或静态托管平台发布；`apps/mobile deploy:rnw` 会先构建，再把这个目录发布到 Cloudflare Pages 项目 `liaoran-mobile`。构建前用 `LIAORAN_CLOUD_URL=...` 指向目标 Cloud/API。构建阶段只嵌入这个地址，不会主动请求 API；脚本会清 Metro cache，确保每次 env 变化都会进入产物。请求发生在浏览器打开 `dist` 之后，本地 LAN 预览需要 Cloud 端以 `IS_DEV=1` 运行来信任类似 `http://192.168.1.5:4174` 的前端 Origin。生产 Cloudflare Pages 域名和 API Worker 域名不同时，把 Pages origin 加到 Cloud Worker 的 `BETTER_AUTH_TRUSTED_ORIGINS`。
 
 ## 开发约定
 

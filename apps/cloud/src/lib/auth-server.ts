@@ -4,7 +4,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
-import { isDevHttpOrigin, originOf } from "./origin";
+import { isDevHttpOrigin, originOf, originsOfCsv } from "./origin";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
 // — without it, anyone hitting /api/auth/sign-up/email could mint an
@@ -25,12 +25,14 @@ export type AuthEnv = Pick<
   | "GITHUB_CLIENT_SECRET"
   | "IS_DEV"
 > & {
+  BETTER_AUTH_TRUSTED_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
 };
 
 type TrustedOriginsEnv = {
   BETTER_AUTH_URL?: string;
+  BETTER_AUTH_TRUSTED_ORIGINS?: string;
   IS_DEV?: string;
 };
 
@@ -41,6 +43,9 @@ export function getTrustedAuthOrigins(
   const origins = new Set<string>(["liaoran://"]);
   const configuredAuthOrigin = originOf(env.BETTER_AUTH_URL);
   if (configuredAuthOrigin) origins.add(configuredAuthOrigin);
+  for (const origin of originsOfCsv(env.BETTER_AUTH_TRUSTED_ORIGINS)) {
+    origins.add(origin);
+  }
   if (request) {
     try {
       origins.add(new URL(request.url).origin);
@@ -83,11 +88,11 @@ export function createAuth(env: AuthEnv) {
     // Bearer lets the mobile client send the session token via the
     // Authorization header (no cookie). Cookie sessions stay unchanged.
     plugins: [bearer()],
-    // Trust the configured auth URL, the host the worker is actually being hit
-    // at, and dev-only private/loopback browser origins such as RNW preview on
-    // http://192.168.x.x:4174. Better-Auth's CSRF check compares the browser's
-    // Origin header against trustedOrigins; production never trusts arbitrary
-    // private-network origins.
+    // Trust the configured auth URL, explicit static frontend origins, the host
+    // the worker is actually being hit at, and dev-only private/loopback browser
+    // origins such as RNW preview on http://192.168.x.x:4174. Better-Auth's CSRF
+    // check compares the browser's Origin header against trustedOrigins;
+    // production never trusts arbitrary private-network origins.
     //
     // `liaoran://` is the mobile deep-link scheme; the OAuth callback
     // redirects there after sign-in. Custom-scheme origins cannot be

@@ -49,4 +49,27 @@ describe("getAllowedCorsOrigin", () => {
       ),
     ).toBe("liaoran://");
   });
+
+  it("allows explicitly trusted deployed frontend origins", () => {
+    expect(
+      getAllowedCorsOrigin(
+        "https://liaoran-mobile.pages.dev",
+        "https://api.liaoran.com/api/auth/session",
+        {
+          BETTER_AUTH_TRUSTED_ORIGINS:
+            "https://liaoran-mobile.pages.dev, https://preview.liaoran.pages.dev/app",
+        },
+      ),
+    ).toBe("https://liaoran-mobile.pages.dev");
+    expect(
+      getAllowedCorsOrigin(
+        "https://preview.liaoran.pages.dev",
+        "https://api.liaoran.com/api/auth/session",
+        {
+          BETTER_AUTH_TRUSTED_ORIGINS:
+            "https://liaoran-mobile.pages.dev, https://preview.liaoran.pages.dev/app",
+        },
+      ),
+    ).toBe("https://preview.liaoran.pages.dev");
+  });
 });

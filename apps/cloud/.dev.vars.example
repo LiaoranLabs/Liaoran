@@ -17,6 +17,10 @@ BETTER_AUTH_SECRET=
 # the deployed worker URL (or omit and let Better-Auth derive it).
 BETTER_AUTH_URL=http://localhost:8787
 
+# Optional comma-separated deployed frontend origins that call this Worker
+# from a different origin, such as the mobile RNW Cloudflare Pages site.
+# BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev
+
 # --- GitHub OAuth (optional in dev, required for GitHub signin) ---
 # Register an OAuth app at https://github.com/settings/developers
 # with callback URL: http://localhost:8787/api/auth/callback/github

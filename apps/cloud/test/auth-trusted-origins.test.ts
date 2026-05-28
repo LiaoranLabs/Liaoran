@@ -20,4 +20,19 @@ describe("getTrustedAuthOrigins", () => {
       }),
     ).not.toContain("http://192.168.1.5:4174");
   });
+
+  it("includes explicitly trusted deployed frontend origins", () => {
+    const request = new Request("https://api.liaoran.com/api/auth/session", {
+      headers: { Origin: "https://liaoran-mobile.pages.dev" },
+    });
+    const origins = getTrustedAuthOrigins(request, {
+      BETTER_AUTH_URL: "https://api.liaoran.com",
+      BETTER_AUTH_TRUSTED_ORIGINS:
+        "https://liaoran-mobile.pages.dev, invalid, https://preview.liaoran.pages.dev/app",
+    });
+
+    expect(origins).toContain("https://liaoran-mobile.pages.dev");
+    expect(origins).toContain("https://preview.liaoran.pages.dev");
+    expect(origins).not.toContain("invalid");
+  });
 });
