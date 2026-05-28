@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task } from "@liaoran/shared";
 import { TaskItem } from "./task-item";
 
+const hookState = vi.hoisted(() => ({
+  projects: [] as Array<{ id: string; name: string }>,
+  sections: [] as Array<{ id: string; projectId: string; title: string }>,
+}));
+
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
@@ -13,7 +18,11 @@ vi.mock("@/hooks/use-tasks", () => ({
 }));
 
 vi.mock("@/hooks/use-projects", () => ({
-  useProjects: () => ({ data: [] }),
+  useProjects: () => ({ data: hookState.projects }),
+}));
+
+vi.mock("@/hooks/use-sections", () => ({
+  useSections: () => ({ data: hookState.sections }),
 }));
 
 vi.mock("@/hooks/use-agents", () => ({
@@ -38,6 +47,11 @@ vi.mock("@/stores/ui", () => ({
   useUiStore: (selector: (s: { openTaskDetail: () => void; openAgentTerminal: (id: string) => void }) => unknown) =>
     selector({ openTaskDetail: () => {}, openAgentTerminal }),
 }));
+
+beforeEach(() => {
+  hookState.projects = [];
+  hookState.sections = [];
+});
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -229,6 +243,34 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
 });
 
 describe("TaskItem — metadata layout", () => {
+  it("renders project and section as one scope label in list mode", () => {
+    hookState.projects = [
+      {
+        id: "project-1",
+        name: "Roadmap",
+      },
+    ];
+    hookState.sections = [
+      {
+        id: "section-1",
+        projectId: "project-1",
+        title: "Backlog",
+      },
+    ];
+
+    render(
+      <TaskItem
+        task={makeTask({
+          projectId: "project-1",
+          sectionId: "section-1",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Roadmap/Backlog")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-metadata-row")).not.toBeInTheDocument();
+  });
+
   it("renders priority, energy, labels, and contexts on one metadata row", () => {
     render(
       <TaskItem

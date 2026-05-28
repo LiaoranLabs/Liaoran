@@ -294,7 +294,11 @@ export function TaskLabelsEditor({
             {t(copy.addButton)}
           </PopoverTrigger>
         </div>
-        <PopoverContent align="start" className="w-72 gap-0 overflow-hidden p-0">
+        <PopoverContent
+          align="start"
+          disableAnchorTracking
+          className="w-72 gap-0 overflow-hidden p-0"
+        >
           <div className="flex items-center gap-2 border-b border-border px-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <Input

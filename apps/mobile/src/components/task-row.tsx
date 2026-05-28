@@ -9,6 +9,8 @@ import {
   isAwaitingReviewTask,
   resolveChipHex,
 } from "@liaoran/shared";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useSections } from "@liaoran/shared/hooks/use-sections";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -305,11 +307,15 @@ export function TaskRow({
     showSwipeActionPanes &&
     swipeLeftHandler != null &&
     (confirmingSwipeSide === null || confirmingSwipeSide === "left");
-  // Both queries are React-Query cached + WS-invalidated; the cost of
-  // calling them per row is one Map lookup. See the bulk-fetch note on
-  // useActiveAgentTaskIds.
+  // Agent lookups are React-Query cached + WS-invalidated; project
+  // and section names come from local collections so list rows can
+  // resolve project/section without a server round-trip.
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const { data: projects } = useProjects(true);
+  const { data: sections } = useSections(task.projectId, {
+    includeArchived: true,
+  });
   const { t } = useI18n();
 
   const isClosed = status === "done" || status === "archived";
@@ -321,6 +327,23 @@ export function TaskRow({
   // task.contexts so filter the labels strip to "label" only.
   const labels = filterLabelsByKind(task.labels, "label");
   const contexts = normalizeTaskContexts(task.contexts);
+  const section = useMemo(
+    () =>
+      task.sectionId
+        ? sections?.find((s) => s.id === task.sectionId)
+        : undefined,
+    [task.sectionId, sections],
+  );
+  const project = useMemo(
+    () =>
+      task.projectId
+        ? projects?.find((p) => p.id === task.projectId)
+        : undefined,
+    [task.projectId, projects],
+  );
+  const projectScopeLabel = project
+    ? `${project.name}${section ? `/${section.title}` : ""}`
+    : null;
   const assignee = useMemo(
     () =>
       task.assigneeId
@@ -337,6 +360,7 @@ export function TaskRow({
   const hasMeta =
     priority !== null ||
     energy !== null ||
+    projectScopeLabel !== null ||
     labels.length > 0 ||
     contexts.length > 0 ||
     !!recurrenceLabel ||
@@ -817,6 +841,16 @@ export function TaskRow({
                             className={cn("text-sm", ENERGY_CLASSES[energy].text)}
                           >
                             {t(ENERGY_DISPLAY[energy].labelKey)}
+                          </Text>
+                        </View>
+                      )}
+                      {projectScopeLabel && (
+                        <View className="rounded border border-border bg-background px-2 py-1">
+                          <Text
+                            className="text-sm text-muted-foreground"
+                            numberOfLines={1}
+                          >
+                            {projectScopeLabel}
                           </Text>
                         </View>
                       )}

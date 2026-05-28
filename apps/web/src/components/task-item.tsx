@@ -13,6 +13,7 @@ import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
 import { useProjects } from "@/hooks/use-projects";
+import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
 import { useI18n } from "@/lib/i18n";
@@ -124,12 +125,21 @@ export function TaskItem({
   const statusTone = TASK_STATUS_CHIP_TONE[status];
   const isDone = status === "done";
   const isArchived = status === "archived";
-  const { data: projects = [] } = useProjects();
+  const { data: projects = [] } = useProjects(true);
+  const { data: sections = [] } = useSections(task.projectId ?? null, {
+    includeArchived: true,
+  });
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
   const activeAgentTaskId = activeAgentTaskIds?.get(task.id)?.id ?? null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
+    : null;
+  const section = task.sectionId
+    ? sections.find((s) => s.id === task.sectionId)
+    : null;
+  const projectScopeLabel = project
+    ? `${project.name}${section ? `/${section.title}` : ""}`
     : null;
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
@@ -321,9 +331,12 @@ export function TaskItem({
           {t(recurrenceLabelKey)}
         </span>
       )}
-      {project && (
-        <span className="inline-flex max-w-[120px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
-          {project.name}
+      {projectScopeLabel && (
+        <span
+          className="inline-flex max-w-[180px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+          title={projectScopeLabel}
+        >
+          {projectScopeLabel}
         </span>
       )}
       {assignee && (
