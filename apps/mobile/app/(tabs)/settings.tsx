@@ -161,8 +161,11 @@ export default function Settings() {
 
   return (
     <ScrollView className="flex-1 bg-background">
-      <View className="px-4 pt-4 pb-2">
-        <Text className="text-foreground text-2xl font-semibold">
+      <View className="px-4 pb-2 items-center justify-center">
+        <Text
+          className="text-foreground text-2xl font-semibold text-center"
+          numberOfLines={1}
+        >
           {t("settings.title")}
         </Text>
       </View>

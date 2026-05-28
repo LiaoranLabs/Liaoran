@@ -62,7 +62,7 @@ export default function WorkspaceRoute() {
 
   const sorted = useMemo(() => {
     const entries = listing?.entries ?? [];
-    return [...entries].sort((a, b) => {
+    return entries.toSorted((a, b) => {
       if (a.type === "directory" && b.type !== "directory") return -1;
       if (a.type !== "directory" && b.type === "directory") return 1;
       return a.name.localeCompare(b.name);
@@ -122,27 +122,32 @@ export default function WorkspaceRoute() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={navigateBack} hitSlop={8}>
-          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
-        </Pressable>
+      <View className="relative px-4 pb-2 items-center justify-center border-b border-border">
+        <View className="absolute left-2 top-0 bottom-2 justify-center">
+          <Pressable onPress={navigateBack} hitSlop={8} className="p-2">
+            <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
+          </Pressable>
+        </View>
         <Text
-          className="text-foreground text-base font-semibold"
+          className="text-foreground text-2xl font-semibold text-center"
           numberOfLines={1}
         >
-          Workspace
+          Files
         </Text>
-        <Pressable
-          onPress={() => void refetch()}
-          disabled={isFetching}
-          hitSlop={8}
-        >
-          {isFetching ? (
-            <ActivityIndicator size="small" />
-          ) : (
-            <UiIcon as={RefreshCw} className="text-muted-foreground" size={20} />
-          )}
-        </Pressable>
+        <View className="absolute right-2 top-0 bottom-2 justify-center items-end">
+          <Pressable
+            onPress={() => void refetch()}
+            disabled={isFetching}
+            hitSlop={8}
+            className="p-2"
+          >
+            {isFetching ? (
+              <ActivityIndicator size="small" />
+            ) : (
+              <UiIcon as={RefreshCw} className="text-muted-foreground" size={20} />
+            )}
+          </Pressable>
+        </View>
       </View>
 
       <View className="flex-row items-center flex-wrap px-4 py-2 border-b border-border gap-1">

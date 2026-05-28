@@ -37,18 +37,27 @@ export default function ManageAgents() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
-        </Pressable>
-        <Text className="text-foreground text-base font-semibold">Agents</Text>
-        <Pressable
-          onPress={() => router.push("/agents/new")}
-          hitSlop={8}
-          className="flex-row items-center"
+      <View className="relative px-4 pb-2 items-center justify-center border-b border-border">
+        <View className="absolute left-2 top-0 bottom-2 justify-center">
+          <Pressable onPress={() => router.back()} hitSlop={8} className="p-2">
+            <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
+          </Pressable>
+        </View>
+        <Text
+          className="text-foreground text-2xl font-semibold text-center"
+          numberOfLines={1}
         >
-          <UiIcon as={Plus} className="text-primary" size={20} />
-        </Pressable>
+          Agents
+        </Text>
+        <View className="absolute right-2 top-0 bottom-2 justify-center items-end">
+          <Pressable
+            onPress={() => router.push("/agents/new")}
+            hitSlop={8}
+            className="p-2 flex-row items-center"
+          >
+            <UiIcon as={Plus} className="text-primary" size={20} />
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView className="flex-1">

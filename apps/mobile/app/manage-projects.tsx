@@ -328,8 +328,8 @@ export default function ManageProjects() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <View className="flex-row items-center px-2 py-3 border-b border-border">
-        <View className="w-20 items-start">
+      <View className="relative px-4 pb-2 items-center justify-center border-b border-border">
+        <View className="absolute left-2 top-0 bottom-2 justify-center">
           <Pressable
             onPress={() => router.back()}
             hitSlop={8}
@@ -340,12 +340,12 @@ export default function ManageProjects() {
           </Pressable>
         </View>
         <Text
-          className="text-foreground text-base font-semibold flex-1 text-center"
+          className="text-foreground text-2xl font-semibold text-center"
           numberOfLines={1}
         >
           Projects
         </Text>
-        <View className="w-20 items-end">
+        <View className="absolute right-2 top-0 bottom-2 justify-center items-end">
           {!adding && (
             <Pressable
               onPress={() => {
