@@ -62,10 +62,14 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: bg }}>
       <View style={[{ flex: 1, backgroundColor: bg }, themeStyle]}>
-        <StatusBar style={theme.statusBarStyle} />
-        <SafeAreaProvider>
+        <StatusBar
+          backgroundColor={bg}
+          style={theme.statusBarStyle}
+          translucent={false}
+        />
+        <SafeAreaProvider style={{ flex: 1, backgroundColor: bg }}>
           <KeyboardProvider>
             <QueryClientProvider client={queryClient}>
               <CollectionProvider

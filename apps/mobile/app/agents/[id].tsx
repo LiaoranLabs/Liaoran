@@ -358,7 +358,7 @@ export default function AgentForm() {
               multiline
               className="text-foreground bg-muted/10 border border-border rounded-md"
               style={{
-                fontSize: 14,
+                fontSize: 16,
                 lineHeight: 20,
                 padding: 10,
                 minHeight: 140,
