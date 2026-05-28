@@ -99,6 +99,7 @@ pnpm --dir apps/cloud lint
 pnpm --dir apps/cloud test
 
 pnpm --dir apps/mobile start
+pnpm --dir apps/mobile build:rnw
 pnpm --dir apps/mobile ios
 pnpm --dir apps/mobile android
 pnpm --dir apps/mobile lint
@@ -107,6 +108,8 @@ pnpm --dir apps/mobile test
 pnpm --dir apps/desktop start
 pnpm --dir apps/desktop build
 ```
+
+`apps/mobile build:rnw` 会生成 `apps/mobile/dist/` 静态 RNW 产物，可用任意静态服务器、CDN 或静态托管平台发布；构建前用 `LIAORAN_CLOUD_URL=...` 指向目标 Cloud/API。
 
 ## 开发约定
 
