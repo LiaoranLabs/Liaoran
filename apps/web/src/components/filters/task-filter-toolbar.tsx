@@ -20,7 +20,7 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
-import { PRIORITY_DISPLAY } from "@/lib/task-meta";
+import { PRIORITY_DISPLAY } from "@/lib/task-meta-display";
 import {
   type FilterAxis,
   type Priority,
@@ -31,11 +31,13 @@ import type { TranslationKey } from "@/locales/schema";
 import { cn } from "@/lib/utils";
 import {
   MultiCheckFilter,
+  type MultiCheckOption,
+} from "./multi-check-filter";
+import {
   hasSameItems,
   summarizeSelection,
   toggleSelected,
-  type MultiCheckOption,
-} from "./multi-check-filter";
+} from "./multi-check-filter.helpers";
 
 const STATUS_OPTIONS: TaskStatus[] = [
   "inbox",

@@ -95,6 +95,17 @@ function DraggableRow({
     }
   }, [index, project.id, draggingId, dragStartIndex, pointerIndex, translationY]);
 
+  const rowStyle = useMemo(
+    () => ({
+      height: ROW_H,
+      position: "absolute" as const,
+      left: 0,
+      right: 0,
+      top: index * ROW_H,
+    }),
+    [index],
+  );
+
   const pan = Gesture.Pan()
     .activateAfterLongPress(200)
     .onStart(() => {
@@ -156,10 +167,6 @@ function DraggableRow({
         slotShift = ROW_H;
     }
     return {
-      position: "absolute",
-      left: 0,
-      right: 0,
-      top: index * ROW_H,
       zIndex: isDragging ? 10 : 0,
       transform: [
         { translateY: isDragging ? translationY.value : slotShift },
@@ -176,7 +183,7 @@ function DraggableRow({
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
-        style={[{ height: ROW_H }, style]}
+        style={[rowStyle, style]}
         className="border-b border-border bg-background"
       >
         <View className="flex-row items-center px-4 h-full">

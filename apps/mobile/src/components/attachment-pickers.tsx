@@ -34,7 +34,7 @@ function defaultPhotoName(asset: ImagePicker.ImagePickerAsset): string {
   return asset.type === "video" ? `clip-${stamp}.${ext}` : `photo-${stamp}.${ext}`;
 }
 
-export function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
+function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadAsset {
   return {
     uri: asset.uri,
     name: defaultPhotoName(asset),
@@ -46,7 +46,7 @@ export function imageAssetToUpload(asset: ImagePicker.ImagePickerAsset): UploadA
   };
 }
 
-export async function pickDocuments(): Promise<UploadAsset[]> {
+async function pickDocuments(): Promise<UploadAsset[]> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
     copyToCacheDirectory: true,
@@ -59,7 +59,7 @@ export async function pickDocuments(): Promise<UploadAsset[]> {
   }));
 }
 
-export async function pickFromLibrary(): Promise<UploadAsset[]> {
+async function pickFromLibrary(): Promise<UploadAsset[]> {
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) {
     Alert.alert(
@@ -77,7 +77,7 @@ export async function pickFromLibrary(): Promise<UploadAsset[]> {
   return result.assets.map(imageAssetToUpload);
 }
 
-export async function takePhoto(): Promise<UploadAsset[]> {
+async function takePhoto(): Promise<UploadAsset[]> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
   if (!perm.granted) {
     Alert.alert(

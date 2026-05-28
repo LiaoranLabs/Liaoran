@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import {
   formatSize,
   iconForFile,
-} from "@/components/projects/project-file-tree";
+} from "@/components/projects/project-file-tree.helpers";
 
 type ViewerMode = "preview" | "source";
 

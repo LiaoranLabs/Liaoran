@@ -21,7 +21,7 @@ interface PriorityOption {
   icon: LucideIcon;
 }
 
-export const PRIORITY_PICKER_OPTIONS: PriorityOption[] = [
+const PRIORITY_PICKER_OPTIONS: PriorityOption[] = [
   {
     value: "urgent",
     labelKey: "task.priority.urgent",

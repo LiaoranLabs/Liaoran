@@ -1,29 +1,28 @@
-import { useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import {
   ChevronRight,
-  File,
-  FileCode,
-  FileJson,
-  FileText,
   FolderClosed,
   FolderOpen,
-  Image as ImageIcon,
   Loader2,
   RefreshCw,
   Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import {
   useDeleteProjectFile,
-  useProjectFiles,
   type ProjectFileEntry,
 } from "@/hooks/use-project-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { formatSize, iconForFile } from "./project-file-tree.helpers";
 
 // Lazy-loading file tree for a workspace-shaped backend. Each
 // directory is fetched on demand the first time the user expands it;
@@ -37,12 +36,8 @@ interface ListResponse {
 }
 
 interface FileTreeProps {
-  // Hook factory: same shape as `useProjectFiles` / `useAgentTaskFiles`.
-  // Called once per (mounted) directory in the tree — rules of hooks
-  // are satisfied because each `FileTreeChildren` instance corresponds
-  // to one stable directory and the prop reference is stable across
-  // renders of the same component.
-  useFiles: (dir: string) => UseQueryResult<ListResponse, unknown>;
+  queryKey: (dir: string) => QueryKey;
+  queryFn: (dir: string) => Promise<ListResponse>;
   // Bumps the React Query keys this tree depends on. Wired to the
   // header refresh button.
   onRefresh: () => void;
@@ -66,7 +61,8 @@ interface FileTreeProps {
 }
 
 export function FileTree({
-  useFiles,
+  queryKey,
+  queryFn,
   onRefresh,
   selectedPath,
   onSelectFile,
@@ -109,7 +105,8 @@ export function FileTree({
         </div>
       )}
       <FileTreeChildren
-        useFiles={useFiles}
+        queryKey={queryKey}
+        queryFn={queryFn}
         dir={rootDir}
         depth={0}
         expanded={expanded}
@@ -147,7 +144,12 @@ export function ProjectFileTree({
   const del = useDeleteProjectFile();
   return (
     <FileTree
-      useFiles={(dir) => useProjectFiles(projectId, dir)}
+      queryKey={(dir) => ["project-files", projectId, dir]}
+      queryFn={(dir) =>
+        api.get<ListResponse>(
+          `/projects/${projectId}/files?dir=${encodeURIComponent(dir)}`,
+        )
+      }
       onRefresh={() => {
         qc.invalidateQueries({ queryKey: ["project-files", projectId] });
         qc.invalidateQueries({ queryKey: ["project-file", projectId] });
@@ -187,7 +189,8 @@ export function ProjectFileTree({
 }
 
 interface ChildrenProps {
-  useFiles: FileTreeProps["useFiles"];
+  queryKey: FileTreeProps["queryKey"];
+  queryFn: FileTreeProps["queryFn"];
   dir: string;
   depth: number;
   expanded: Set<string>;
@@ -201,7 +204,10 @@ interface ChildrenProps {
 
 function FileTreeChildren(props: ChildrenProps) {
   const { t } = useI18n();
-  const filesQuery = props.useFiles(props.dir);
+  const filesQuery = useQuery({
+    queryKey: props.queryKey(props.dir),
+    queryFn: () => props.queryFn(props.dir),
+  });
   const indent = Math.max(props.depth * 12 + 8, 8);
 
   if (filesQuery.isLoading) {
@@ -251,7 +257,8 @@ function FileTreeChildren(props: ChildrenProps) {
         <FileTreeNode
           key={entry.path}
           entry={entry}
-          useFiles={props.useFiles}
+          queryKey={props.queryKey}
+          queryFn={props.queryFn}
           depth={props.depth}
           expanded={props.expanded}
           toggleExpanded={props.toggleExpanded}
@@ -266,7 +273,8 @@ function FileTreeChildren(props: ChildrenProps) {
 
 interface NodeProps {
   entry: ProjectFileEntry;
-  useFiles: FileTreeProps["useFiles"];
+  queryKey: FileTreeProps["queryKey"];
+  queryFn: FileTreeProps["queryFn"];
   depth: number;
   expanded: Set<string>;
   toggleExpanded: (path: string) => void;
@@ -354,7 +362,8 @@ function FileTreeNode(props: NodeProps) {
       </div>
       {isOpen && (
         <FileTreeChildren
-          useFiles={props.useFiles}
+          queryKey={props.queryKey}
+          queryFn={props.queryFn}
           dir={entry.path}
           depth={depth + 1}
           expanded={props.expanded}
@@ -366,51 +375,4 @@ function FileTreeNode(props: NodeProps) {
       )}
     </li>
   );
-}
-
-// ── Helpers (also used by ProjectFileViewer + AgentTaskFileViewer) ──
-
-export function iconForFile(name: string): LucideIcon {
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  if (
-    [
-      "ts",
-      "tsx",
-      "js",
-      "jsx",
-      "mjs",
-      "cjs",
-      "py",
-      "rb",
-      "go",
-      "rs",
-      "java",
-      "c",
-      "cpp",
-      "h",
-      "hpp",
-      "html",
-      "htm",
-      "css",
-      "scss",
-      "sass",
-      "vue",
-      "svelte",
-      "sh",
-      "bash",
-      "zsh",
-    ].includes(ext)
-  )
-    return FileCode;
-  if (["json", "yaml", "yml", "toml", "xml"].includes(ext)) return FileJson;
-  if (["md", "mdx", "txt", "rst", "log"].includes(ext)) return FileText;
-  if (["png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp"].includes(ext))
-    return ImageIcon;
-  return File;
-}
-
-export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

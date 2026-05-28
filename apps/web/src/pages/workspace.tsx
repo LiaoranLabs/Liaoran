@@ -24,7 +24,7 @@ import {
 import {
   formatSize,
   iconForFile,
-} from "@/components/projects/project-file-tree";
+} from "@/components/projects/project-file-tree.helpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

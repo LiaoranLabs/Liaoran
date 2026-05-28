@@ -20,11 +20,11 @@ import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { tasksCollection } from "../../src/collections/tasks";
 import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
+import { StatusPickerSheet } from "../../src/components/status-picker-sheet";
 import {
-  StatusPickerSheet,
   buildStatusPatch,
   getVariantDisplay,
-} from "../../src/components/status-picker-sheet";
+} from "../../src/components/status-picker-sheet.helpers";
 import {
   AgentActivityBanner,
   AgentRunsList,

@@ -18,24 +18,21 @@ import {
 } from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
+import { NONE } from "./meta-field.helpers";
 
-// Sentinel used to round-trip "no selection" through the underlying
-// shadcn Select (which can't accept an empty string as a value).
-export const NONE = "__none__";
-
-export function toDateValue(value: Date | string | null | undefined): Date | null {
+function toDateValue(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-export function hasExplicitTime(d: Date): boolean {
+function hasExplicitTime(d: Date): boolean {
   // End-of-day is the sentinel InlineCalendar emits when "Add time"
   // is off. Anything else means the user picked a specific time.
   return !(d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59);
 }
 
-export function formatDateValue(d: Date): string {
+function formatDateValue(d: Date): string {
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return d.toLocaleString(undefined, {
     month: "short",

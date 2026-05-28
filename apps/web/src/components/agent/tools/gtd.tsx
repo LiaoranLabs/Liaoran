@@ -5,16 +5,25 @@ import {
   getAgentName,
   getProjectName,
   getTaskTitle,
-  resolveCommentAuthor,
 } from "./resolve-names";
-
-type Tone = "neutral" | "success" | "warning" | "danger";
-
-interface MetaItem {
-  key: string;
-  label: string;
-  value: string;
-}
+import {
+  BodySection,
+  ChangeRows,
+  Comments,
+  GtdPanel,
+  MetaGrid,
+  ProjectRows,
+  ShortCode,
+  StatusBadge,
+  TaskRows,
+} from "./gtd-view-components";
+import {
+  shortId,
+  type ChangeRow,
+  type MetaItem,
+  type ProjectRow,
+  type TaskRow,
+} from "./gtd-view-model";
 
 interface ParsedDoc {
   title: string;
@@ -23,35 +32,8 @@ interface ParsedDoc {
   sections: Array<{ heading: string; lines: string[] }>;
 }
 
-interface TaskRow {
-  status: string;
-  id: string;
-  title: string;
-  meta: MetaItem[];
-  note?: string;
-}
-
-interface ProjectRow {
-  id: string;
-  name: string;
-  archived: boolean;
-  description?: string;
-}
-
-interface ChangeRow {
-  label: string;
-  before?: string;
-  after?: string;
-}
-
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
-}
-
-function shortId(value: unknown): string {
-  const raw = text(value);
-  if (!raw) return "";
-  return raw.length > 12 ? raw.slice(0, 8) : raw;
 }
 
 function quoted(value: unknown): string {
@@ -166,26 +148,6 @@ function getMeta(meta: MetaItem[], key: string): MetaItem | undefined {
   return meta.find((item) => item.key.toLowerCase() === key.toLowerCase());
 }
 
-function compactMetaValue(item: MetaItem): string {
-  const k = item.key.toLowerCase();
-  // task-view emits lowercase keys (project, assignee) for human reads;
-  // the action result parsers emit the field names (projectId, assigneeId).
-  // Resolve both forms.
-  if (k === "project" || k === "projectid") {
-    return getProjectName(item.value) ?? shortId(item.value) ?? item.value;
-  }
-  if (k === "assignee" || k === "assigneeid") {
-    return getAgentName(item.value) ?? shortId(item.value) ?? item.value;
-  }
-  if (k === "taskid" || k === "parenttaskid" || k === "parent") {
-    return getTaskTitle(item.value) ?? shortId(item.value) ?? item.value;
-  }
-  if (k.endsWith("id") || k === "id") {
-    return shortId(item.value) || item.value;
-  }
-  return item.value;
-}
-
 function callArgs(call: unknown): Record<string, unknown> {
   if (!call || typeof call !== "object") return {};
   const args = (call as { args?: unknown }).args;
@@ -201,121 +163,6 @@ function formatArgValue(value: unknown): string {
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "string") return value;
   return String(value);
-}
-
-function statusTone(status: string): string {
-  switch (status) {
-    case "done":
-      return "border-success-border bg-success text-success-foreground";
-    case "in_progress":
-      return "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground";
-    case "next":
-      return "border-status-next-border bg-status-next text-status-next-foreground";
-    case "blocked":
-      return "border-status-blocked-border bg-status-blocked text-status-blocked-foreground";
-    case "waiting":
-      return "border-status-waiting-border bg-status-waiting text-status-waiting-foreground";
-    case "someday":
-      return "border-status-next-border bg-status-next text-status-next-foreground";
-    default:
-      return "border-neutral-border-strong bg-neutral-strong text-tool-foreground";
-  }
-}
-
-function panelTone(tone: Tone): string {
-  switch (tone) {
-    case "success":
-      return "border-success-border bg-success-subtle";
-    case "warning":
-      return "border-warning-border bg-warning-subtle";
-    case "danger":
-      return "border-danger-border bg-danger-subtle";
-    default:
-      return "border-tool-border-strong bg-tool-surface-strong";
-  }
-}
-
-function StatusBadge({ status }: { status: string }) {
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${statusTone(status)}`}>
-      {status.replace(/_/g, " ")}
-    </span>
-  );
-}
-
-function ShortCode({ value }: { value: string }) {
-  return (
-    <code className="rounded border border-tool-border-strong bg-tool-surface-strong px-1.5 py-0.5 font-mono text-xs text-tool-foreground">
-      {shortId(value) || value}
-    </code>
-  );
-}
-
-function GtdPanel({
-  eyebrow,
-  title,
-  subtitle,
-  tone = "neutral",
-  children,
-  actions,
-}: {
-  eyebrow: string;
-  title: string;
-  subtitle?: ReactNode;
-  tone?: Tone;
-  children?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <section className={`overflow-hidden rounded-lg border text-xs shadow-sm ${panelTone(tone)}`}>
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-tool-border-strong px-3 py-2.5 font-sans">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-widest text-tool-muted">
-            {eyebrow}
-          </div>
-          <div className="mt-1 truncate text-sm font-semibold text-tool-foreground">{title}</div>
-          {subtitle && <div className="mt-1 text-xs text-tool-muted">{subtitle}</div>}
-        </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
-      </header>
-      {children && <div className="px-3 py-3 font-sans">{children}</div>}
-    </section>
-  );
-}
-
-function MetaGrid({ items }: { items: MetaItem[] }) {
-  const visible = items.filter((item) => item.value !== "" && item.value !== "null");
-  if (visible.length === 0) return null;
-
-  return (
-    <dl className="grid gap-2 sm:grid-cols-2">
-      {visible.map((item) => (
-        <div key={`${item.key}-${item.value}`} className="rounded-md border border-tool-border-strong bg-tool-surface px-2.5 py-2">
-          <dt className="text-xs font-medium uppercase tracking-wide text-tool-muted">
-            {item.label}
-          </dt>
-          <dd className="mt-0.5 break-words text-xs text-tool-foreground">
-            {compactMetaValue(item)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function BodySection({ title, lines }: { title: string; lines: string[] }) {
-  const body = lines.join("\n").trim();
-  if (!body) return null;
-  return (
-    <section className="space-y-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-tool-muted">
-        {title}
-      </h4>
-      <div className="whitespace-pre-wrap rounded-md border border-tool-border bg-tool-surface px-3 py-2 text-sm leading-6 text-tool-foreground">
-        {body}
-      </div>
-    </section>
-  );
 }
 
 function parseChangeRows(lines: string[]): ChangeRow[] {
@@ -334,80 +181,6 @@ function parseChangeRows(lines: string[]): ChangeRow[] {
         after: decodeValue(value.slice(arrowIndex + 3)),
       };
     });
-}
-
-function ChangeRows({ rows }: { rows: ChangeRow[] }) {
-  if (rows.length === 0) {
-    return <p className="text-sm text-tool-muted">No fields changed.</p>;
-  }
-
-  return (
-    <div className="space-y-2">
-      {rows.map((row) => (
-        <div
-          key={`${row.label}-${row.before ?? ""}-${row.after ?? ""}`}
-          className="rounded-md border border-tool-border bg-tool-surface px-3 py-2"
-        >
-          <div className="text-xs font-semibold uppercase tracking-wide text-tool-muted">
-            {row.label}
-          </div>
-          {row.before !== undefined ? (
-            <div className="mt-1 grid gap-1 text-xs leading-5 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
-              <span className="whitespace-pre-wrap break-words text-tool-muted">{row.before}</span>
-              <span className="hidden text-tool-muted sm:inline">→</span>
-              <span className="whitespace-pre-wrap break-words font-medium text-tool-foreground">
-                {row.after}
-              </span>
-            </div>
-          ) : (
-            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium leading-5 text-tool-foreground">
-              {row.after}
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function parseComments(lines: string[]): Array<{ time: string; author: string; text: string }> {
-  return lines
-    .map((line) => line.match(/^\s*-\s+\[([^\]]+)]\s+([^:]+):\s*(.*)$/))
-    .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => ({
-      time: match[1],
-      // Last-chance resolution for transcripts authored before the
-      // server-side getUserNameAndBotStatus fallback landed — see
-      // resolveCommentAuthor for the lookup chain.
-      author: resolveCommentAuthor(match[2]),
-      text: match[3],
-    }));
-}
-
-function Comments({ lines }: { lines: string[] }) {
-  const comments = parseComments(lines);
-  if (comments.length === 0) return <BodySection title="Comments" lines={lines} />;
-
-  return (
-    <section className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-widest text-tool-muted">
-        Comments
-      </h4>
-      <div className="divide-y divide-tool-border rounded-md border border-tool-border bg-tool-surface-muted">
-        {comments.map((comment, index) => (
-          <article key={`${comment.time}-${comment.author}-${index}`} className="px-3 py-2">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="text-xs font-semibold text-tool-foreground">{comment.author}</span>
-              <time className="text-xs text-tool-muted">{comment.time}</time>
-            </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-tool-foreground">
-              {comment.text}
-            </p>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
 }
 
 function parseTaskTitleAndMeta(raw: string): Pick<TaskRow, "title" | "meta" | "note"> {
@@ -449,46 +222,6 @@ function parseTaskRows(lines: string[]): TaskRow[] {
     }));
 }
 
-function TaskRows({ rows }: { rows: TaskRow[] }) {
-  if (rows.length === 0) {
-    return (
-      <div className="rounded-md border border-tool-border bg-tool-surface-muted px-3 py-4 text-center text-sm text-tool-muted">
-        No tasks to show.
-      </div>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-tool-border overflow-hidden rounded-md border border-tool-border bg-tool-surface-muted">
-      {rows.map((row) => (
-        <article key={row.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-start">
-          <div className="shrink-0">
-            <StatusBadge status={row.status} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="break-words text-sm font-medium leading-5 text-tool-foreground">
-              {row.title}
-            </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-tool-muted">
-              <ShortCode value={row.id} />
-              {row.meta.map((item) => (
-                <span key={`${row.id}-${item.key}-${item.value}`} className="rounded-full border border-tool-border-strong bg-tool-chip px-2 py-0.5">
-                  {item.label}: {compactMetaValue(item)}
-                </span>
-              ))}
-            </div>
-            {row.note && (
-              <div className="mt-2 rounded-md border border-warning-border bg-warning-subtle px-2 py-1.5 text-xs leading-5 text-warning-foreground">
-                {row.note}
-              </div>
-            )}
-          </div>
-        </article>
-      ))}
-    </div>
-  );
-}
-
 function parseProjectRows(lines: string[]): ProjectRow[] {
   return lines
     .map((line) => line.match(/^\s*-\s+([^\s]+)\s+—\s+(.+)$/))
@@ -503,35 +236,6 @@ function parseProjectRows(lines: string[]): ProjectRow[] {
         description: descriptionParts.join(" — ").trim() || undefined,
       };
     });
-}
-
-function ProjectRows({ rows }: { rows: ProjectRow[] }) {
-  if (rows.length === 0) {
-    return (
-      <div className="rounded-md border border-tool-border bg-tool-surface-muted px-3 py-4 text-center text-sm text-tool-muted">
-        No projects to show.
-      </div>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-tool-border overflow-hidden rounded-md border border-tool-border bg-tool-surface-muted">
-      {rows.map((row) => (
-        <article key={row.id} className="px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 truncate text-sm font-medium text-tool-foreground">
-              {row.name}
-            </div>
-            {row.archived && <StatusBadge status="archived" />}
-            <ShortCode value={row.id} />
-          </div>
-          {row.description && (
-            <p className="mt-1.5 text-xs leading-5 text-tool-muted">{row.description}</p>
-          )}
-        </article>
-      ))}
-    </div>
-  );
 }
 
 function renderNotice(raw: string, fallbackTitle: string) {

@@ -79,8 +79,8 @@ import { TaskLabelsEditor } from "@/components/task-labels-editor";
 import {
   DateField,
   MetaSelect,
-  NONE,
 } from "@/components/task/meta-field";
+import { NONE } from "@/components/task/meta-field.helpers";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
