@@ -10,23 +10,26 @@ interface PullToFilterSurfaceProps {
   children: (state: {
     listProps: PullToFilterState["listProps"];
   }) => ReactNode;
-  filterKey: string;
-  onRefresh: () => void | Promise<void>;
+  onRevealSearch: () => void;
+  onRefresh?: () => void | Promise<void>;
 }
 
 export function PullToFilterSurface({
   children,
-  filterKey,
+  onRevealSearch,
   onRefresh,
 }: PullToFilterSurfaceProps) {
   const { t } = useI18n();
-  const { hintVisible, listProps } = usePullToFilter(filterKey, { onRefresh });
+  const { hintVisible, listProps } = usePullToFilter({
+    onRefresh,
+    onRevealSearch,
+  });
 
   return (
     <View className="flex-1">
       <PullToFilterHint
         visible={hintVisible}
-        label={t("mobile.filters.pullHint")}
+        label={t("mobile.filters.pullSearchHint")}
       />
       {children({ listProps })}
     </View>

@@ -16,7 +16,11 @@ type TabFilters = Omit<TaskFilters, "project">;
 const DEFAULT_TAB_FILTERS: TabFilters = {
   statuses: DEFAULT_TASK_FILTERS.statuses,
   priorities: DEFAULT_TASK_FILTERS.priorities,
+  energyLevels: DEFAULT_TASK_FILTERS.energyLevels,
+  contexts: DEFAULT_TASK_FILTERS.contexts,
+  labels: DEFAULT_TASK_FILTERS.labels,
   search: DEFAULT_TASK_FILTERS.search,
+  sort: DEFAULT_TASK_FILTERS.sort,
 };
 
 const state = new Map<string, TabFilters>();
@@ -39,7 +43,7 @@ function ensureBucket(key: string): Set<() => void> {
 // a normal TaskFilters shape and don't need to know the field is
 // stored separately.
 export function getFilters(key: string): TaskFilters {
-  const tab = state.get(key) ?? DEFAULT_TAB_FILTERS;
+  const tab = { ...DEFAULT_TAB_FILTERS, ...(state.get(key) ?? {}) };
   return { ...tab, project: getGlobalProject() };
 }
 
@@ -50,11 +54,9 @@ export function setFilters(key: string, next: FiltersUpdater): void {
   const resolved = typeof next === "function" ? next(prev) : next;
   const { project, ...tabPart } = resolved;
   state.set(key, tabPart);
-  // Writes to project flow into the global store, tagged with the
-  // calling tab key so the matching ProjectPager can sync its pager
-  // even when its tab isn't focused (filter sheet is the typical
-  // example — formSheet leaves the underlying tab unfocused).
-  setGlobalProject(project, key);
+  // Writes to project flow into the global store so the same project
+  // select is shared across Tasks / Today / Calendar.
+  setGlobalProject(project);
   notify(key);
 }
 

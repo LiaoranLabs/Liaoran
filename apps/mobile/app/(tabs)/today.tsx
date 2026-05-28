@@ -1,9 +1,8 @@
 import { startOfDay, type Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { router } from "expo-router";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   SectionList,
   Text,
@@ -12,24 +11,20 @@ import {
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
-import { ProjectPager } from "../../src/components/project-pager";
 import { PullToFilterSurface } from "../../src/components/pull-to-filter-surface";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
   isDefaultFilters,
-  matchesPriority,
-  matchesProject,
-  matchesSearch,
+  matchesAllFilters,
   matchesStatus,
-  type ProjectFilterValue,
+  sortTasks,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
-import { useProjectCycle } from "../../src/lib/use-project-cycle";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 
@@ -63,7 +58,8 @@ function todayTaskInstance(task: Task): Task | null {
 
 export default function Today() {
   const { t } = useI18n();
-  const [filters] = useFilters(FILTER_KEY);
+  const [filters, setFilters] = useFilters(FILTER_KEY);
+  const [searchVisible, setSearchVisible] = useState(false);
 
   const onRefresh = useCallback(async () => {
     await tasksCollection.utils.refetch();
@@ -72,19 +68,17 @@ export default function Today() {
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
   // pulled the whole tasks collection by passing kind:"all" +
-  // includeArchived; the page-level filter chain (matchesStatus etc.)
-  // already narrows to the visible set.
+  // includeArchived; the inline header filters narrow it locally.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
 
-  const cycleProjectFilter = useProjectCycle(FILTER_KEY);
-
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  const contentFiltered = !isDefaultFilters({
-    ...filters,
-    project: undefined,
-  });
+  useEffect(() => {
+    if (filters.search.length > 0) setSearchVisible(true);
+  }, [filters.search]);
+
+  const contentFiltered = !isDefaultFilters({ ...filters, sort: "default" });
   const isLoading = allTasks === undefined;
 
   const renderRow = useCallback(
@@ -124,134 +118,82 @@ export default function Today() {
     [filters.statuses, queue],
   );
 
-  const renderPage = useCallback(
-    (pageProject: ProjectFilterValue) => {
-      if (isLoading) {
-        return <View className="flex-1" />;
-      }
-      const cutoff = endOfToday().getTime();
-      const todayStart = startOfDay(new Date()).getTime();
-      const overdue: Task[] = [];
-      const dueToday: Task[] = [];
+  const sections = useMemo<TodaySection[]>(() => {
+    if (!allTasks) return [];
+    const cutoff = endOfToday().getTime();
+    const todayStart = startOfDay(new Date()).getTime();
+    const overdue: Task[] = [];
+    const dueToday: Task[] = [];
 
-      for (const t of allTasks ?? []) {
-        if (t.id === pendingId) continue;
-        const task = todayTaskInstance(t);
-        if (!task) continue;
-        const dueTime = taskDateTime(task.dueDate);
-        if (dueTime == null) continue;
-        if (dueTime > cutoff) continue;
-        if (!matchesProject(task, pageProject)) continue;
-        if (!matchesStatus(task, filters.statuses)) continue;
-        if (!matchesPriority(task, filters.priorities)) continue;
-        if (!matchesSearch(task, filters.search)) continue;
-        if (dueTime < todayStart) {
-          overdue.push(task);
-        } else {
-          dueToday.push(task);
+    for (const t of allTasks) {
+      if (t.id === pendingId) continue;
+      const task = todayTaskInstance(t);
+      if (!task) continue;
+      const dueTime = taskDateTime(task.dueDate);
+      if (dueTime == null) continue;
+      if (dueTime > cutoff) continue;
+      if (!matchesAllFilters(task, filters)) continue;
+      if (dueTime < todayStart) {
+        overdue.push(task);
+      } else {
+        dueToday.push(task);
+      }
+    }
+
+    const next: TodaySection[] = [];
+    const sortedOverdue = sortTasks(overdue, filters.sort);
+    const sortedDueToday = sortTasks(dueToday, filters.sort);
+    if (sortedOverdue.length > 0) {
+      next.push({
+        iso: OVERDUE_ISO,
+        title: formatCopy(t("mobile.filters.overdueCount"), {
+          count: sortedOverdue.length,
+        }),
+        data: sortedOverdue,
+      });
+    }
+    if (sortedDueToday.length > 0) {
+      next.push({
+        iso: TODAY_ISO,
+        title: t("common.today"),
+        data: sortedDueToday,
+      });
+    }
+    return next;
+  }, [allTasks, pendingId, filters, t]);
+
+  if (isLoading) {
+    return (
+      <View className="flex-1 bg-background">
+        <FilterableListHeader
+          title={t("common.today")}
+          filters={filters}
+          projects={projects}
+          searchVisible={searchVisible}
+          onFiltersChange={setFilters}
+          onSearchVisibleChange={setSearchVisible}
+        />
+        <View className="flex-1" />
+      </View>
+    );
+  }
+
+  const emptyComponent = (
+    <View className="px-4 pt-4">
+      <EmptyState
+        icon={CalendarCheck}
+        title={
+          contentFiltered
+            ? t("mobile.filters.noMatchesToday")
+            : t("mobile.filters.nothingToday")
         }
-      }
-
-      const sections: TodaySection[] = [];
-      if (overdue.length > 0) {
-        sections.push({
-          iso: OVERDUE_ISO,
-          title: formatCopy(t("mobile.filters.overdueCount"), {
-            count: overdue.length,
-          }),
-          data: overdue,
-        });
-      }
-      if (dueToday.length > 0) {
-        sections.push({
-          iso: TODAY_ISO,
-          title: t("common.today"),
-          data: dueToday,
-        });
-      }
-
-      return (
-        <PullToFilterSurface filterKey={FILTER_KEY} onRefresh={onRefresh}>
-          {({ listProps }) => (
-            <SectionList
-              className="flex-1"
-              sections={sections}
-              keyExtractor={(item) => item.id}
-              stickySectionHeadersEnabled
-              {...listProps}
-              ListEmptyComponent={
-                <View className="px-4 pt-4">
-                  <EmptyState
-                    icon={CalendarCheck}
-                    title={
-                      contentFiltered
-                        ? t("mobile.filters.noMatchesToday")
-                        : t("mobile.filters.nothingToday")
-                    }
-                    description={
-                      contentFiltered
-                        ? t("mobile.filters.noMatchesTodayDescription")
-                        : t("mobile.filters.nothingTodayDescription")
-                    }
-                  />
-                </View>
-              }
-              renderSectionHeader={({ section }) => {
-                const isOverdue = section.iso === OVERDUE_ISO;
-                return (
-                  <View
-                    className={cn(
-                      "min-h-12 flex-row items-center border-b px-4 py-3",
-                      isOverdue
-                        ? "border-due-overdue-border bg-due-overdue"
-                        : "border-border bg-card",
-                    )}
-                  >
-                    <View className="min-w-0 flex-row items-center gap-2">
-                      {isOverdue && (
-                        <UiIcon
-                          as={AlertTriangle}
-                          className="text-due-overdue-foreground"
-                          size={17}
-                        />
-                      )}
-                      <Text
-                        className={cn(
-                          "text-base font-semibold",
-                          isOverdue
-                            ? "text-due-overdue-foreground"
-                            : "text-foreground",
-                        )}
-                        numberOfLines={1}
-                      >
-                        {section.title}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              }}
-              renderItem={({ item }) => renderRow(item)}
-              ItemSeparatorComponent={() => (
-                <View className="h-px bg-border mx-4" />
-              )}
-              contentContainerClassName="pb-8 flex-grow"
-            />
-          )}
-        </PullToFilterSurface>
-      );
-    },
-    [
-      isLoading,
-      allTasks,
-      pendingId,
-      filters.statuses,
-      filters.priorities,
-      filters.search,
-      contentFiltered,
-      t,
-      onRefresh,
-      renderRow,
-    ],
+        description={
+          contentFiltered
+            ? t("mobile.filters.noMatchesTodayDescription")
+            : t("mobile.filters.nothingTodayDescription")
+        }
+      />
+    </View>
   );
 
   return (
@@ -259,16 +201,65 @@ export default function Today() {
       <FilterableListHeader
         title={t("common.today")}
         filters={filters}
-        onOpenFilter={() => router.push(`/filter?tab=${FILTER_KEY}`)}
-      />
-
-      <ProjectPager
-        filterKey={FILTER_KEY}
         projects={projects}
-        currentProject={filters.project}
-        onSelectProject={cycleProjectFilter}
-        renderPage={renderPage}
+        searchVisible={searchVisible}
+        onFiltersChange={setFilters}
+        onSearchVisibleChange={setSearchVisible}
       />
+      <PullToFilterSurface
+        onRefresh={onRefresh}
+        onRevealSearch={() => setSearchVisible(true)}
+      >
+        {({ listProps }) => (
+          <SectionList
+            className="flex-1"
+            sections={sections}
+            keyExtractor={(item) => item.id}
+            stickySectionHeadersEnabled
+            {...listProps}
+            ListEmptyComponent={emptyComponent}
+            renderSectionHeader={({ section }) => {
+              const isOverdue = section.iso === OVERDUE_ISO;
+              return (
+                <View
+                  className={cn(
+                    "min-h-12 flex-row items-center border-b px-4 py-3",
+                    isOverdue
+                      ? "border-due-overdue-border bg-due-overdue"
+                      : "border-border bg-card",
+                  )}
+                >
+                  <View className="min-w-0 flex-row items-center gap-2">
+                    {isOverdue && (
+                      <UiIcon
+                        as={AlertTriangle}
+                        className="text-due-overdue-foreground"
+                        size={17}
+                      />
+                    )}
+                    <Text
+                      className={cn(
+                        "text-base font-semibold",
+                        isOverdue
+                          ? "text-due-overdue-foreground"
+                          : "text-foreground",
+                      )}
+                      numberOfLines={1}
+                    >
+                      {section.title}
+                    </Text>
+                  </View>
+                </View>
+              );
+            }}
+            renderItem={({ item }) => renderRow(item)}
+            ItemSeparatorComponent={() => (
+              <View className="h-px bg-border mx-4" />
+            )}
+            contentContainerClassName="pb-8 flex-grow"
+          />
+        )}
+      </PullToFilterSurface>
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

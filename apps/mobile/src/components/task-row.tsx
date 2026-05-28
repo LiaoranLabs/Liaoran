@@ -719,7 +719,7 @@ export function TaskRow({
                 before the 450ms timer, changing status without the
                 highlight. Dropping it leaves the long-press timer as the
                 only activation path; any earlier movement fails the pan
-                and falls through to the ProjectPager (switch project). */}
+                and falls through to the parent gesture stack. */}
             <PanGestureHandler
               activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
               failOffsetY={[-16, 16]}

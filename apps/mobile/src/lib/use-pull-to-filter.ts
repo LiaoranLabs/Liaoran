@@ -1,4 +1,3 @@
-import { router } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
@@ -6,24 +5,28 @@ const PULL_HINT = -12;
 const PULL_TRIGGER = -100;
 
 /**
- * Pull-down on a tab list opens the matching filter sheet immediately.
- * A caller may kick off a background collection refresh, but opening
- * Filters must not wait on network.
+ * Pull-down on a tab list reveals the inline search field immediately.
+ * A caller may kick off a background collection refresh, but search
+ * visibility must not wait on network.
  */
 export function usePullToFilter(
-  tabKey: string,
-  opts?: { onRefresh?: () => void | Promise<void> },
+  opts?: {
+    onRefresh?: () => void | Promise<void>;
+    onRevealSearch: () => void;
+  },
 ) {
+  const onRefresh = opts?.onRefresh;
+  const onRevealSearch = opts?.onRevealSearch;
   const peak = useRef(0);
   const inFlight = useRef<Promise<void> | null>(null);
   const [hintVisible, setHintVisible] = useState(false);
 
-  const openFilter = useCallback(() => {
+  const revealSearch = useCallback(() => {
     if (inFlight.current) return inFlight.current;
 
-    router.push(`/filter?tab=${tabKey}`);
+    onRevealSearch?.();
     try {
-      const refresh = opts?.onRefresh?.();
+      const refresh = onRefresh?.();
       void Promise.resolve(refresh).catch((error) => {
         console.error("Pull refresh failed", error);
       });
@@ -35,7 +38,7 @@ export function usePullToFilter(
       inFlight.current = null;
     });
     return inFlight.current;
-  }, [tabKey, opts?.onRefresh]);
+  }, [onRefresh, onRevealSearch]);
 
   const listProps = useMemo(
     () => ({
@@ -56,11 +59,11 @@ export function usePullToFilter(
         peak.current = 0;
         setHintVisible(false);
         if (p <= PULL_TRIGGER) {
-          void openFilter();
+          void revealSearch();
         }
       },
     }),
-    [openFilter],
+    [revealSearch],
   );
 
   return { hintVisible, listProps };
