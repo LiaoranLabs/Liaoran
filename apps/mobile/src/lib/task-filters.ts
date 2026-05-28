@@ -1,18 +1,20 @@
 import {
   OPEN_TASK_STATUSES,
+  taskMatchesSearch,
   type Task,
   type TaskPriority,
+  type TaskSearchOptions,
   type TaskStatus,
 } from "@liaoran/shared";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import type { TranslationKey } from "../locales";
 import { normalizeTaskContexts } from "./normalize-task-contexts";
 
-// Tri-state project filter:
-//   undefined → all projects (no filter)
-//   null      → tasks with no project (inbox-style)
-//   string    → specific project id
+// Single-project value used only when pre-filling create routes.
 export type ProjectFilterValue = string | null | undefined;
+// Multi-project filter selection. Empty means "Any project"; "none"
+// matches tasks without a project, mirroring web's filter model.
+export type ProjectFilterSelection = string[];
 export type EnergyLevel = NonNullable<Task["energyLevel"]>;
 export type TaskSortKey =
   | "default"
@@ -24,7 +26,7 @@ export type TaskSortKey =
 
 export interface TaskFilters {
   statuses: TaskStatus[];
-  project: ProjectFilterValue;
+  projectIds: ProjectFilterSelection;
   priorities: TaskPriority[];
   energyLevels: EnergyLevel[];
   contexts: string[];
@@ -41,7 +43,7 @@ export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 export const DEFAULT_TASK_FILTERS: TaskFilters = {
   statuses: DEFAULT_OPEN_STATUSES,
-  project: undefined,
+  projectIds: [],
   priorities: [],
   energyLevels: [],
   contexts: [],
@@ -50,52 +52,16 @@ export const DEFAULT_TASK_FILTERS: TaskFilters = {
   sort: "default",
 };
 
-// GTD-flavored preset combinations. Each preset replaces the current
-// status selection wholesale — one tap, no per-status fiddling.
-export interface StatusPreset {
-  id: string;
-  label: string;
-  labelKey: TranslationKey;
-  statuses: TaskStatus[];
-}
-
-export const STATUS_PRESETS: StatusPreset[] = [
-  {
-    id: "current",
-    label: "Open, Blocked, Reference",
-    labelKey: "mobile.status.openBlockedReference",
-    statuses: DEFAULT_OPEN_STATUSES,
-  },
-  {
-    id: "open",
-    label: "Open",
-    labelKey: "mobile.status.open",
-    statuses: ["inbox", "next", "in_progress", "someday"],
-  },
-  {
-    id: "blocked",
-    label: "Blocked",
-    labelKey: "task.status.blocked",
-    statuses: ["waiting", "blocked"],
-  },
-  {
-    id: "reference",
-    label: "Reference",
-    labelKey: "task.status.reference",
-    statuses: ["reference"],
-  },
-  {
-    id: "done",
-    label: "Done",
-    labelKey: "task.status.done",
-    statuses: ["done"],
-  },
-  {
-    id: "archived",
-    label: "Archived",
-    labelKey: "task.status.archived",
-    statuses: ["archived"],
-  },
+export const STATUS_OPTIONS: TaskStatus[] = [
+  "inbox",
+  "next",
+  "in_progress",
+  "waiting",
+  "blocked",
+  "someday",
+  "reference",
+  "done",
+  "archived",
 ];
 
 export interface PriorityOption {
@@ -144,12 +110,6 @@ export function sameStatuses(a: TaskStatus[], b: TaskStatus[]): boolean {
   return a.every((s) => setB.has(s));
 }
 
-export function findStatusPreset(
-  statuses: TaskStatus[],
-): StatusPreset | undefined {
-  return STATUS_PRESETS.find((p) => sameStatuses(p.statuses, statuses));
-}
-
 export function matchesStatus(task: Task, statuses: TaskStatus[]): boolean {
   // Empty array = no status filter at all (matches every task,
   // including Done/Archived). Matches web's applyFilters convention.
@@ -157,13 +117,21 @@ export function matchesStatus(task: Task, statuses: TaskStatus[]): boolean {
   return statuses.includes(task.status);
 }
 
-export function matchesProject(
+export function matchesProjects(
   task: Task,
-  value: ProjectFilterValue,
+  projectIds: ProjectFilterSelection,
 ): boolean {
-  if (value === undefined) return true;
-  if (value === null) return task.projectId == null;
-  return task.projectId === value;
+  if (projectIds.length === 0) return true;
+  if (!task.projectId) return projectIds.includes("none");
+  return projectIds.includes(task.projectId);
+}
+
+export function projectIdsToCreateProject(
+  projectIds: ProjectFilterSelection,
+): ProjectFilterValue {
+  return projectIds.length === 1 && projectIds[0] !== "none"
+    ? projectIds[0]
+    : undefined;
 }
 
 export function matchesPriority(
@@ -200,23 +168,27 @@ export function matchesLabels(task: Task, labels: string[]): boolean {
   return labels.some((name) => taskLabels.has(name.toLowerCase()));
 }
 
-export function matchesSearch(task: Task, q: string): boolean {
-  if (!q) return true;
-  const needle = q.toLowerCase();
-  if (task.title.toLowerCase().includes(needle)) return true;
-  if (task.description?.toLowerCase().includes(needle)) return true;
-  return false;
+export function matchesSearch(
+  task: Task,
+  q: string,
+  options: TaskSearchOptions = {},
+): boolean {
+  return taskMatchesSearch(task, q, options);
 }
 
-export function matchesAllFilters(task: Task, f: TaskFilters): boolean {
+export function matchesAllFilters(
+  task: Task,
+  f: TaskFilters,
+  options: TaskSearchOptions = {},
+): boolean {
   return (
     matchesStatus(task, f.statuses) &&
-    matchesProject(task, f.project) &&
+    matchesProjects(task, f.projectIds) &&
     matchesPriority(task, f.priorities) &&
     matchesEnergy(task, f.energyLevels) &&
     matchesContexts(task, f.contexts) &&
     matchesLabels(task, f.labels) &&
-    matchesSearch(task, f.search)
+    matchesSearch(task, f.search, options)
   );
 }
 
@@ -270,7 +242,7 @@ export function sortTasks(tasks: readonly Task[], sort: TaskSortKey): Task[] {
 export function isDefaultFilters(f: TaskFilters): boolean {
   return (
     sameStatuses(f.statuses, DEFAULT_OPEN_STATUSES) &&
-    f.project === undefined &&
+    f.projectIds.length === 0 &&
     f.priorities.length === 0 &&
     f.energyLevels.length === 0 &&
     f.contexts.length === 0 &&

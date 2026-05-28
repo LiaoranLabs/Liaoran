@@ -10,8 +10,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Fab } from "../../src/components/fab";
 import { captureRoute } from "../../src/lib/capture-route";
 import { useI18n } from "../../src/lib/i18n";
-import type { ProjectFilterValue } from "../../src/lib/task-filters";
-import { useGlobalProject } from "../../src/stores/project-store";
+import {
+  projectIdsToCreateProject,
+  type ProjectFilterSelection,
+} from "../../src/lib/task-filters";
+import { useGlobalProjectIds } from "../../src/stores/project-store";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
@@ -27,13 +30,15 @@ function isProjectTaskTab(tab: string | undefined): boolean {
 
 function fabRouteForTab(
   tab: string | undefined,
-  currentProject: ProjectFilterValue,
+  currentProjectIds: ProjectFilterSelection,
 ): string {
   // Today's FAB pre-fills dueDate=end-of-today so the new task lands
   // in Today's filter without a trip to the detail view.
   return captureRoute({
     dueDate: tab === "today" ? endOfToday() : null,
-    project: isProjectTaskTab(tab) ? currentProject : undefined,
+    project: isProjectTaskTab(tab)
+      ? projectIdsToCreateProject(currentProjectIds)
+      : undefined,
   });
 }
 
@@ -55,7 +60,7 @@ export default function TabsLayout() {
 function ThemedTabsLayout({ theme }: { theme: Theme }) {
   const segments = useSegments();
   const activeTab = segments[segments.length - 1];
-  const currentProject = useGlobalProject();
+  const currentProjectIds = useGlobalProjectIds();
   const { t } = useI18n();
 
   return (
@@ -128,7 +133,11 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         />
       </Tabs>
       {!TABS_WITHOUT_FAB.has(activeTab ?? "") && (
-        <Fab onPress={() => router.push(fabRouteForTab(activeTab, currentProject))} />
+        <Fab
+          onPress={() =>
+            router.push(fabRouteForTab(activeTab, currentProjectIds))
+          }
+        />
       )}
     </SafeAreaView>
   );

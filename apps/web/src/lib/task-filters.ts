@@ -1,4 +1,8 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
+import {
+  taskMatchesSearch,
+  type Task,
+  type TaskStatus,
+} from "@liaoran/shared";
 import {
   FILTERS_BY_KEY,
   isAwaitingReviewTask,
@@ -145,19 +149,7 @@ function matchesUserFilters(
     if (!hasAny) return false;
   }
   if (user.search && user.search.trim() !== "") {
-    const q = user.search.trim().toLowerCase();
-    const titleHit = task.title.toLowerCase().includes(q);
-    const projectName = task.projectId
-      ? options.projectsById?.get(task.projectId)?.name.toLowerCase() ?? null
-      : null;
-    const projectHit = projectName ? projectName.includes(q) : false;
-    const contextHit = parseContexts(task.contexts).some((c) =>
-      c.toLowerCase().includes(q),
-    );
-    const labelHit = (task.labels ?? []).some((l) =>
-      l.name.toLowerCase().includes(q),
-    );
-    if (!titleHit && !projectHit && !contextHit && !labelHit) return false;
+    if (!taskMatchesSearch(task, user.search, options)) return false;
   }
   return true;
 }

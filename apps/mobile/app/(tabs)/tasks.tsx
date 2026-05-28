@@ -2,7 +2,7 @@ import type { Project, Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { Folder, Inbox, ListTodo } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import {
   FlatList,
   SectionList,
@@ -12,7 +12,6 @@ import {
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
-import { PullToFilterSurface } from "../../src/components/pull-to-filter-surface";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
@@ -24,6 +23,7 @@ import {
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useI18n } from "../../src/lib/i18n";
 import { useFilters } from "../../src/stores/filter-store";
+import { useHeaderSearchReveal } from "../../src/lib/use-header-search-reveal";
 
 const FILTER_KEY = "tasks";
 
@@ -36,22 +36,20 @@ interface ProjectSection {
 export default function Tasks() {
   const { t } = useI18n();
   const [filters, setFilters] = useFilters(FILTER_KEY);
-  const [searchVisible, setSearchVisible] = useState(false);
-
-  const onRefresh = useCallback(async () => {
-    await tasksCollection.utils.refetch();
-  }, []);
+  const searchReveal = useHeaderSearchReveal({
+    searchActive: filters.search.length > 0,
+  });
 
   // Tasks tab keeps the whole local collection available; the inline
   // header filters narrow it at render time without a server query.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
+  const projectsById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project])),
+    [projects],
+  );
 
   const { pendingId, queue, undo } = useUndoableDelete();
-
-  useEffect(() => {
-    if (filters.search.length > 0) setSearchVisible(true);
-  }, [filters.search]);
 
   const contentFiltered = !isDefaultFilters({ ...filters, sort: "default" });
   const isLoading = allTasks === undefined;
@@ -60,10 +58,10 @@ export default function Tasks() {
     if (!allTasks) return [];
     const filtered = allTasks.filter((task) => {
       if (task.id === pendingId) return false;
-      return matchesAllFilters(task, filters);
+      return matchesAllFilters(task, filters, { projectsById });
     });
     return sortTasks(filtered, filters.sort);
-  }, [allTasks, filters, pendingId]);
+  }, [allTasks, filters, pendingId, projectsById]);
 
   const renderRow = useCallback(
     (item: Task) => (
@@ -109,9 +107,9 @@ export default function Tasks() {
           title={t("filters.section.tasks")}
           filters={filters}
           projects={projects}
-          searchVisible={searchVisible}
+          searchRevealProgress={searchReveal.progress}
           onFiltersChange={setFilters}
-          onSearchVisibleChange={setSearchVisible}
+          onSearchOpenChange={searchReveal.setOpen}
         />
         <View className="flex-1" />
       </View>
@@ -160,60 +158,55 @@ export default function Tasks() {
         title={t("filters.section.tasks")}
         filters={filters}
         projects={projects}
-        searchVisible={searchVisible}
+        searchRevealProgress={searchReveal.progress}
         onFiltersChange={setFilters}
-        onSearchVisibleChange={setSearchVisible}
+        onSearchOpenChange={searchReveal.setOpen}
       />
-      <PullToFilterSurface
-        onRefresh={onRefresh}
-        onRevealSearch={() => setSearchVisible(true)}
-      >
-        {({ listProps }) =>
-          filters.project === undefined ? (
-            <SectionList
-              className="flex-1"
-              sections={sections}
-              keyExtractor={(item) => item.id}
-              stickySectionHeadersEnabled
-              {...listProps}
-              ListEmptyComponent={emptyComponent}
-              renderSectionHeader={({ section }) => {
-                const project = (section as unknown as ProjectSection).project;
-                const Icon = project ? Folder : Inbox;
-                return (
-                  <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
-                    <Icon size={14} />
-                    <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
-                      {project?.name ?? t("mobile.project.noProject")}
-                    </Text>
-                    <Text className="text-muted-foreground text-xs">
-                      {section.data.length}
-                    </Text>
-                  </View>
-                );
-              }}
-              renderItem={({ item }) => renderRow(item)}
-              ItemSeparatorComponent={() => (
-                <View className="h-px bg-border mx-4" />
-              )}
-              contentContainerClassName="pb-8 flex-grow"
-            />
-          ) : (
-            <FlatList
-              className="flex-1"
-              data={visibleTasks}
-              keyExtractor={(item) => item.id}
-              {...listProps}
-              ListEmptyComponent={emptyComponent}
-              renderItem={({ item }) => renderRow(item)}
-              ItemSeparatorComponent={() => (
-                <View className="h-px bg-border mx-4" />
-              )}
-              contentContainerClassName="pb-8 flex-grow"
-            />
-          )
-        }
-      </PullToFilterSurface>
+      <View className="flex-1" {...searchReveal.panHandlers}>
+        {filters.projectIds.length !== 1 ? (
+          <SectionList
+            className="flex-1"
+            sections={sections}
+            keyExtractor={(item) => item.id}
+            stickySectionHeadersEnabled
+            {...searchReveal.listProps}
+            ListEmptyComponent={emptyComponent}
+            renderSectionHeader={({ section }) => {
+              const project = (section as unknown as ProjectSection).project;
+              const Icon = project ? Folder : Inbox;
+              return (
+                <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
+                  <Icon size={14} />
+                  <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
+                    {project?.name ?? t("mobile.project.noProject")}
+                  </Text>
+                  <Text className="text-muted-foreground text-xs">
+                    {section.data.length}
+                  </Text>
+                </View>
+              );
+            }}
+            renderItem={({ item }) => renderRow(item)}
+            ItemSeparatorComponent={() => (
+              <View className="h-px bg-border mx-4" />
+            )}
+            contentContainerClassName="pb-8 flex-grow"
+          />
+        ) : (
+          <FlatList
+            className="flex-1"
+            data={visibleTasks}
+            keyExtractor={(item) => item.id}
+            {...searchReveal.listProps}
+            ListEmptyComponent={emptyComponent}
+            renderItem={({ item }) => renderRow(item)}
+            ItemSeparatorComponent={() => (
+              <View className="h-px bg-border mx-4" />
+            )}
+            contentContainerClassName="pb-8 flex-grow"
+          />
+        )}
+      </View>
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

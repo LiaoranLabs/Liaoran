@@ -11,6 +11,7 @@ import {
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
+  Animated,
   FlatList,
   Pressable,
   ScrollView,
@@ -23,50 +24,45 @@ import {
   ENERGY_OPTIONS,
   PRIORITY_OPTIONS,
   SORT_OPTIONS,
-  STATUS_PRESETS,
-  findStatusPreset,
+  STATUS_OPTIONS,
   sameStatuses,
-  type EnergyLevel,
-  type ProjectFilterValue,
   type TaskFilters,
   type TaskSortKey,
 } from "../lib/task-filters";
 import { useI18n } from "../lib/i18n";
+import type { TranslationKey } from "../locales";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
 type SheetKind = "project" | "status" | "priority" | "energy" | "sort";
-type SelectValue =
-  | ProjectFilterValue
-  | TaskFilters["statuses"]
-  | TaskFilters["priorities"]
-  | EnergyLevel[]
-  | TaskSortKey;
-type AnySelectRow = SelectRow<SelectValue>;
+type SelectActionRow = {
+  key: string;
+  label: string;
+  selected: boolean;
+  icon?: LucideIcon;
+  onPress: () => void;
+};
+interface SheetAction {
+  label: string;
+  onPress: () => void;
+}
+const SEARCH_REVEAL_HEIGHT = 56;
 
 interface FilterableListHeaderProps {
   title: string;
   filters: TaskFilters;
   projects: Project[] | undefined;
-  searchVisible: boolean;
+  searchRevealProgress: Animated.Value;
   onFiltersChange: (next: FiltersUpdater) => void;
-  onSearchVisibleChange: (visible: boolean) => void;
+  onSearchOpenChange: (open: boolean) => void;
 }
 
 interface SelectChipProps {
   label: string;
   active?: boolean;
   onPress: () => void;
-}
-
-interface SelectRow<T> {
-  key: string;
-  label: string;
-  value: T;
-  selected: boolean;
-  icon?: LucideIcon;
 }
 
 function SelectChip({ label, active = false, onPress }: SelectChipProps) {
@@ -99,54 +95,69 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
   );
 }
 
+function toggleSelected<T extends string>(values: T[], value: T): T[] {
+  return values.includes(value)
+    ? values.filter((item) => item !== value)
+    : [...values, value];
+}
+
 function summarizeNames(
   names: string[],
   fallback: string,
 ): { label: string; active: boolean } {
   if (names.length === 0) return { label: fallback, active: false };
-  if (names.length === 1) return { label: names[0], active: true };
-  return { label: `${names[0]} +${names.length - 1}`, active: true };
+  if (names.length <= 2) return { label: names.join(", "), active: true };
+  return {
+    label: `${names.slice(0, 2).join(", ")} +${names.length - 2}`,
+    active: true,
+  };
 }
 
 function projectLabel(
-  value: ProjectFilterValue,
-  projects: Project[],
+  projectIds: string[],
+  projectsById: Map<string, Project>,
   t: ReturnType<typeof useI18n>["t"],
 ) {
-  if (value === undefined) return t("mobile.project.allTasks");
-  if (value === null) return t("mobile.project.noProjectTitle");
-  return (
-    projects.find((project) => project.id === value)?.name ??
-    t("mobile.project.fallback")
+  const labels = projectIds.map((projectId) =>
+    projectId === "none"
+      ? t("filters.projectNone")
+      : (projectsById.get(projectId)?.name ?? projectId),
   );
+  return summarizeNames(labels, t("filters.projectAll")).label;
 }
 
 function statusLabel(
   filters: TaskFilters,
   t: ReturnType<typeof useI18n>["t"],
 ) {
-  if (filters.statuses.length === 0) return t("mobile.filters.statusAll");
-  const preset = findStatusPreset(filters.statuses);
-  if (preset) return t(preset.labelKey);
-  return `${t("mobile.filters.status")} ${filters.statuses.length}`;
+  if (sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)) {
+    return t("filters.statusDefault");
+  }
+  if (filters.statuses.length === 0) return t("filters.statusAll");
+  const labels = filters.statuses.map((status) =>
+    t(`task.status.${status}` as TranslationKey),
+  );
+  return summarizeNames(labels, t("filters.statusAll")).label;
 }
 
 function priorityLabel(
   filters: TaskFilters,
   t: ReturnType<typeof useI18n>["t"],
 ) {
-  if (filters.priorities.length !== 1) return t("mobile.filters.priority");
-  const option = PRIORITY_OPTIONS.find((item) => item.value === filters.priorities[0]);
-  return option ? t(option.labelKey) : t("mobile.filters.priority");
+  const labels = filters.priorities.map((priority) =>
+    t(`task.priority.${priority}` as TranslationKey),
+  );
+  return summarizeNames(labels, t("filters.priorityAll")).label;
 }
 
 function energyLabel(
   filters: TaskFilters,
   t: ReturnType<typeof useI18n>["t"],
 ) {
-  if (filters.energyLevels.length !== 1) return t("mobile.filters.energy");
-  const option = ENERGY_OPTIONS.find((item) => item.value === filters.energyLevels[0]);
-  return option ? t(option.labelKey) : t("mobile.filters.energy");
+  const labels = filters.energyLevels.map((energy) =>
+    t(`task.energy.${energy}` as TranslationKey),
+  );
+  return summarizeNames(labels, t("filters.energyAll")).label;
 }
 
 function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
@@ -159,9 +170,9 @@ export function FilterableListHeader({
   title,
   filters,
   projects,
-  searchVisible,
+  searchRevealProgress,
   onFiltersChange,
-  onSearchVisibleChange,
+  onSearchOpenChange,
 }: FilterableListHeaderProps) {
   const { t } = useI18n();
   const [sheet, setSheet] = useState<SheetKind | null>(null);
@@ -170,105 +181,126 @@ export function FilterableListHeader({
     () => sortProjectsByOrder(projects ?? []),
     [projects],
   );
-  const contexts = summarizeNames(filters.contexts, t("mobile.filters.context"));
-  const labels = summarizeNames(filters.labels, t("mobile.filters.label"));
+  const projectsById = useMemo(() => {
+    const map = new Map<string, Project>();
+    for (const project of sortedProjects) map.set(project.id, project);
+    return map;
+  }, [sortedProjects]);
+  const contexts = summarizeNames(filters.contexts, t("filters.allContexts"));
+  const labels = summarizeNames(filters.labels, t("filters.allLabels"));
 
   function patchFilters(patch: Partial<TaskFilters>) {
     onFiltersChange((prev) => ({ ...prev, ...patch }));
   }
 
-  const projectRows: SelectRow<ProjectFilterValue>[] = [
-    {
-      key: "all",
-      label: t("mobile.project.allTasks"),
-      value: undefined,
-      selected: filters.project === undefined,
-      icon: Folder,
-    },
+  const projectRows: SelectActionRow[] = [
     {
       key: "none",
-      label: t("mobile.project.noProjectTitle"),
-      value: null,
-      selected: filters.project === null,
+      label: t("filters.projectNone"),
+      selected: filters.projectIds.includes("none"),
       icon: Inbox,
+      onPress: () =>
+        patchFilters({ projectIds: toggleSelected(filters.projectIds, "none") }),
     },
     ...sortedProjects.map((project) => ({
       key: project.id,
       label: project.name,
-      value: project.id,
-      selected: filters.project === project.id,
+      selected: filters.projectIds.includes(project.id),
       icon: Folder,
+      onPress: () =>
+        patchFilters({
+          projectIds: toggleSelected(filters.projectIds, project.id),
+        }),
     })),
   ];
 
-  const statusRows: SelectRow<TaskFilters["statuses"]>[] = [
-    {
-      key: "all",
-      label: t("mobile.filters.statusAll"),
-      value: [],
-      selected: filters.statuses.length === 0,
-    },
-    ...STATUS_PRESETS.map((preset) => ({
-      key: preset.id,
-      label: t(preset.labelKey),
-      value: preset.statuses,
-      selected: sameStatuses(filters.statuses, preset.statuses),
+  const statusRows: SelectActionRow[] = [
+    ...STATUS_OPTIONS.map((status) => ({
+      key: status,
+      label: t(`task.status.${status}` as TranslationKey),
+      selected: filters.statuses.includes(status),
+      onPress: () =>
+        patchFilters({
+          statuses: toggleSelected(filters.statuses, status),
+        }),
     })),
   ];
 
-  const priorityRows: SelectRow<TaskFilters["priorities"]>[] = [
-    {
-      key: "all",
-      label: t("filters.priorityAll"),
-      value: [],
-      selected: filters.priorities.length === 0,
-    },
+  const priorityRows: SelectActionRow[] = [
     ...PRIORITY_OPTIONS.map((option) => ({
       key: option.value,
       label: t(option.labelKey),
-      value: [option.value],
-      selected:
-        filters.priorities.length === 1 &&
-        filters.priorities[0] === option.value,
+      selected: filters.priorities.includes(option.value),
+      onPress: () =>
+        patchFilters({
+          priorities: toggleSelected(filters.priorities, option.value),
+        }),
     })),
   ];
 
-  const energyRows: SelectRow<EnergyLevel[]>[] = [
-    {
-      key: "all",
-      label: t("mobile.energy.noPreference"),
-      value: [],
-      selected: filters.energyLevels.length === 0,
-    },
+  const energyRows: SelectActionRow[] = [
     ...ENERGY_OPTIONS.map((option) => ({
       key: option.value,
       label: t(option.labelKey),
-      value: [option.value],
-      selected:
-        filters.energyLevels.length === 1 &&
-        filters.energyLevels[0] === option.value,
+      selected: filters.energyLevels.includes(option.value),
+      onPress: () =>
+        patchFilters({
+          energyLevels: toggleSelected(filters.energyLevels, option.value),
+        }),
     })),
   ];
 
-  const sortRows: SelectRow<TaskSortKey>[] = SORT_OPTIONS.map((option) => ({
+  const sortRows: SelectActionRow[] = SORT_OPTIONS.map((option) => ({
     key: option.value,
     label: t(option.labelKey),
-    value: option.value,
     selected: filters.sort === option.value,
+    onPress: () => {
+      patchFilters({ sort: option.value as TaskSortKey });
+      setSheet(null);
+    },
   }));
 
-  const activeSheetRows: AnySelectRow[] =
+  const activeSheetRows: SelectActionRow[] =
     sheet === "project"
-      ? (projectRows as AnySelectRow[])
+      ? projectRows
       : sheet === "status"
-        ? (statusRows as AnySelectRow[])
+        ? statusRows
         : sheet === "priority"
-          ? (priorityRows as AnySelectRow[])
+          ? priorityRows
           : sheet === "energy"
-            ? (energyRows as AnySelectRow[])
+            ? energyRows
             : sheet === "sort"
-              ? (sortRows as AnySelectRow[])
+              ? sortRows
               : [];
+  const activeSheetAction: SheetAction | null =
+    sheet === "status"
+      ? {
+          label:
+            filters.statuses.length === 0
+              ? t("filters.statusDefault")
+              : t("filters.statusAll"),
+          onPress: () =>
+            patchFilters({
+              statuses:
+                filters.statuses.length === 0 ? DEFAULT_OPEN_STATUSES : [],
+            }),
+        }
+      : sheet === "project" && filters.projectIds.length > 0
+        ? {
+            label: t("filters.projectAll"),
+            onPress: () => patchFilters({ projectIds: [] }),
+          }
+        : sheet === "priority" && filters.priorities.length > 0
+          ? {
+              label: t("filters.priorityAll"),
+              onPress: () => patchFilters({ priorities: [] }),
+            }
+          : sheet === "energy" && filters.energyLevels.length > 0
+            ? {
+                label: t("filters.energyAll"),
+                onPress: () => patchFilters({ energyLevels: [] }),
+              }
+            : null;
   const activeSheetTitle =
     sheet === "project"
       ? t("mobile.filters.project")
@@ -282,19 +314,15 @@ export function FilterableListHeader({
               ? t("mobile.filters.sort")
               : "";
 
-  function selectActiveRow(value: SelectValue) {
-    if (sheet === "project") patchFilters({ project: value as ProjectFilterValue });
-    if (sheet === "status") patchFilters({ statuses: value as TaskFilters["statuses"] });
-    if (sheet === "priority") patchFilters({ priorities: value as TaskFilters["priorities"] });
-    if (sheet === "energy") patchFilters({ energyLevels: value as EnergyLevel[] });
-    if (sheet === "sort") patchFilters({ sort: value as TaskSortKey });
-    setSheet(null);
-  }
-
   function clearSearchAndHide() {
     patchFilters({ search: "" });
-    onSearchVisibleChange(false);
+    onSearchOpenChange(false);
   }
+
+  const searchHeight = searchRevealProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, SEARCH_REVEAL_HEIGHT],
+  });
 
   return (
     <View className="border-b border-border/50 bg-background">
@@ -308,14 +336,51 @@ export function FilterableListHeader({
         </Text>
       </View>
 
+      <Animated.View
+        style={{
+          height: searchHeight,
+          opacity: searchRevealProgress,
+          overflow: "hidden",
+        }}
+      >
+        <View className="px-4 pb-3">
+          <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
+            <UiIcon as={Search} className="text-muted-foreground" size={16} />
+            <TextInput
+              value={filters.search}
+              onChangeText={(search) => patchFilters({ search })}
+              placeholder={t("mobile.filters.searchPlaceholder")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+              className="ml-2 flex-1 text-foreground"
+              style={{
+                fontSize: 16,
+                lineHeight: 20,
+                paddingVertical: 10,
+                textAlignVertical: "center",
+                includeFontPadding: false,
+              }}
+            />
+            <Pressable
+              onPress={clearSearchAndHide}
+              hitSlop={8}
+              className="ml-2 rounded-full p-1 active:bg-muted/30"
+            >
+              <UiIcon as={X} className="text-muted-foreground" size={16} />
+            </Pressable>
+          </View>
+        </View>
+      </Animated.View>
+
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerClassName="gap-2 px-4 pb-3"
       >
         <SelectChip
-          label={projectLabel(filters.project, sortedProjects, t)}
-          active={filters.project !== undefined}
+          label={projectLabel(filters.projectIds, projectsById, t)}
+          active={filters.projectIds.length > 0}
           onPress={() => setSheet("project")}
         />
         <SelectChip
@@ -350,50 +415,32 @@ export function FilterableListHeader({
         />
       </ScrollView>
 
-      {(searchVisible || filters.search.length > 0) && (
-        <View className="px-4 pb-3">
-          <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
-            <UiIcon as={Search} className="text-muted-foreground" size={16} />
-            <TextInput
-              value={filters.search}
-              onChangeText={(search) => patchFilters({ search })}
-              placeholder={t("mobile.filters.searchPlaceholder")}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              className="ml-2 flex-1 text-foreground"
-              style={{
-                fontSize: 16,
-                lineHeight: 20,
-                paddingVertical: 10,
-                textAlignVertical: "center",
-                includeFontPadding: false,
-              }}
-            />
-            <Pressable
-              onPress={clearSearchAndHide}
-              hitSlop={8}
-              className="ml-2 rounded-full p-1 active:bg-muted/30"
-            >
-              <UiIcon as={X} className="text-muted-foreground" size={16} />
-            </Pressable>
-          </View>
-        </View>
-      )}
-
       <BottomSheet
         open={sheet !== null}
         onClose={() => setSheet(null)}
         maxHeightRatio={0.75}
       >
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-          <View className="w-6" />
+        <View className="flex-row items-center justify-between gap-2 px-4 py-3 border-b border-border">
+          <View className="w-24 items-start">
+            {activeSheetAction && (
+              <Pressable onPress={activeSheetAction.onPress} hitSlop={8}>
+                <Text
+                  className="text-primary text-sm font-medium"
+                  numberOfLines={1}
+                >
+                  {activeSheetAction.label}
+                </Text>
+              </Pressable>
+            )}
+          </View>
           <Text className="text-foreground text-base font-semibold">
             {activeSheetTitle}
           </Text>
-          <Pressable onPress={() => setSheet(null)} hitSlop={8}>
-            <UiIcon as={X} className="text-muted-foreground" size={22} />
-          </Pressable>
+          <View className="w-24 items-end">
+            <Pressable onPress={() => setSheet(null)} hitSlop={8}>
+              <UiIcon as={X} className="text-muted-foreground" size={22} />
+            </Pressable>
+          </View>
         </View>
         <FlatList
           style={{ flexShrink: 1 }}
@@ -403,7 +450,7 @@ export function FilterableListHeader({
             const Icon = item.icon;
             return (
               <Pressable
-                onPress={() => selectActiveRow(item.value)}
+                onPress={item.onPress}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
                 {Icon ? (

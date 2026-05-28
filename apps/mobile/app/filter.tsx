@@ -6,7 +6,6 @@ import {
   Check,
   ChevronRight,
   Folder,
-  Globe,
   Inbox,
   Search,
   X,
@@ -27,7 +26,7 @@ import { Chip } from "../src/components/chip";
 import {
   DEFAULT_TASK_FILTERS,
   PRIORITY_OPTIONS,
-  type ProjectFilterValue,
+  type ProjectFilterSelection,
 } from "../src/lib/task-filters";
 import { useI18n } from "../src/lib/i18n";
 import {
@@ -49,49 +48,56 @@ function toggle<T>(arr: T[], v: T): T[] {
 }
 
 type ProjectRow =
-  | { kind: "all" }
   | { kind: "none" }
   | { kind: "project"; id: string; name: string };
 
 function projectRowKey(row: ProjectRow): string {
-  if (row.kind === "all") return "__all__";
   if (row.kind === "none") return "__none__";
-  return row.id;
-}
-
-function projectRowValue(row: ProjectRow): ProjectFilterValue {
-  if (row.kind === "all") return undefined;
-  if (row.kind === "none") return null;
   return row.id;
 }
 
 function projectRowMatches(
   row: ProjectRow,
-  value: ProjectFilterValue,
+  projectIds: ProjectFilterSelection,
 ): boolean {
-  if (row.kind === "all") return value === undefined;
-  if (row.kind === "none") return value === null;
-  return value === row.id;
+  if (row.kind === "none") return projectIds.includes("none");
+  return projectIds.includes(row.id);
 }
 
 function projectRowLabel(
   row: ProjectRow,
   t: (key: TranslationKey) => string,
 ): string {
-  if (row.kind === "all") return t("mobile.project.allProjects");
-  if (row.kind === "none") return t("mobile.project.noProject");
+  if (row.kind === "none") return t("filters.projectNone");
   return row.name;
+}
+
+function projectSummary(
+  projectIds: ProjectFilterSelection,
+  projects: Array<{ id: string; name: string }> | undefined,
+  t: (key: TranslationKey) => string,
+): string {
+  if (projectIds.length === 0) return t("filters.projectAll");
+  const projectsById = new Map((projects ?? []).map((p) => [p.id, p]));
+  const labels = projectIds.map((id) =>
+    id === "none"
+      ? t("filters.projectNone")
+      : (projectsById.get(id)?.name ?? id),
+  );
+  if (labels.length <= 2) return labels.join(", ");
+  return `${labels.slice(0, 2).join(", ")} +${labels.length - 2}`;
 }
 
 export default function FilterRoute() {
   const { t } = useI18n();
   const params = useLocalSearchParams<{ tab?: string }>();
-  // Default to "tasks" so opening the route directly (e.g. deep link)
-  // still finds a valid filter slice.
+  // The mobile task filters are shared across Tasks / Today / Calendar.
+  // Keep the tab param for route compatibility; useFilters ignores the
+  // key beyond API shape.
   const tabKey = typeof params.tab === "string" ? params.tab : "tasks";
 
-  // Live filter: every change writes straight to the store so the
-  // calling tab updates as the user edits. No Apply needed.
+  // Live filter: every change writes straight to the shared store so
+  // every task tab updates as the user edits. No Apply needed.
   const [draft, setDraft] = useFilters(tabKey);
   const [mode, setMode] = useState<"main" | "project">("main");
 
@@ -120,13 +126,7 @@ export default function FilterRoute() {
     return counts;
   }, [allTasks]);
 
-  const projectName =
-    draft.project === undefined
-      ? t("mobile.project.allProjects")
-      : draft.project === null
-        ? t("mobile.project.noProject")
-        : (projects?.find((p) => p.id === draft.project)?.name ??
-          t("mobile.project.fallback"));
+  const projectName = projectSummary(draft.projectIds, projects, t);
 
   function clear() {
     setDraft(DEFAULT_TASK_FILTERS);
@@ -134,7 +134,6 @@ export default function FilterRoute() {
 
   if (mode === "project") {
     const rows: ProjectRow[] = [
-      { kind: "all" },
       { kind: "none" },
       ...(projects ?? []).map((p) => ({
         kind: "project" as const,
@@ -149,31 +148,46 @@ export default function FilterRoute() {
             onPress={() => setMode("main")}
             hitSlop={8}
             accessibilityLabel={t("mobile.filters.editFilters")}
+            className="w-24 items-start"
           >
             <UiIcon as={ArrowLeft} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">
             {t("mobile.filters.project")}
           </Text>
-          <View className="w-6" />
+          <View className="w-24 items-end">
+            {draft.projectIds.length > 0 && (
+              <Pressable
+                onPress={() => setDraft((d) => ({ ...d, projectIds: [] }))}
+                hitSlop={8}
+              >
+                <Text
+                  className="text-primary text-sm font-medium"
+                  numberOfLines={1}
+                >
+                  {t("filters.projectAll")}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         <FlatList
           data={rows}
           keyExtractor={projectRowKey}
           renderItem={({ item }) => {
-            const selected = projectRowMatches(item, draft.project);
-            const Icon =
-              item.kind === "all"
-                ? Globe
-                : item.kind === "none"
-                  ? Inbox
-                  : Folder;
+            const selected = projectRowMatches(item, draft.projectIds);
+            const Icon = item.kind === "none" ? Inbox : Folder;
             return (
               <Pressable
                 onPress={() => {
-                  setDraft((d) => ({ ...d, project: projectRowValue(item) }));
-                  setMode("main");
+                  setDraft((d) => {
+                    const id = item.kind === "none" ? "none" : item.id;
+                    return {
+                      ...d,
+                      projectIds: toggle(d.projectIds, id),
+                    };
+                  });
                 }}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
