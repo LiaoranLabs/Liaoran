@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { vars } from "nativewind";
 import {
   Animated,
   KeyboardAvoidingView,
@@ -6,9 +7,12 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  StyleSheet,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ThemeConsumer } from "../styles/themes/theme-provider";
+import type { Theme } from "../styles/themes/colors";
 
 interface BottomSheetProps {
   open: boolean;
@@ -48,9 +52,35 @@ export function BottomSheet({
   maxHeightRatio = 0.9,
   children,
 }: BottomSheetProps) {
+  return (
+    <ThemeConsumer>
+      {(context) => (
+        <ThemedBottomSheet
+          open={open}
+          onClose={onClose}
+          onDismiss={onDismiss}
+          maxHeightRatio={maxHeightRatio}
+          theme={context?.theme}
+        >
+          {children}
+        </ThemedBottomSheet>
+      )}
+    </ThemeConsumer>
+  );
+}
+
+function ThemedBottomSheet({
+  open,
+  onClose,
+  onDismiss,
+  maxHeightRatio = 0.9,
+  children,
+  theme,
+}: BottomSheetProps & { theme?: Theme }) {
   const insets = useSafeAreaInsets();
   const maxHeight = `${Math.round(maxHeightRatio * 100)}%` as const;
   const translateY = useRef(new Animated.Value(0)).current;
+  const themeStyle = theme ? vars(theme.nativeVars) : undefined;
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -99,26 +129,31 @@ export function BottomSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={{ flex: 1 }}
+        style={styles.root}
       >
-        <View style={{ flex: 1 }}>
+        <View style={[styles.root, themeStyle]}>
           {/* Backdrop sibling — covers screen, dismisses on tap. */}
           <Pressable
             onPress={onClose}
             className="absolute inset-0 bg-overlay"
+            style={[
+              styles.backdrop,
+              theme ? { backgroundColor: theme.colors.overlay } : undefined,
+            ]}
           />
           {/* Sheet is absolute-positioned at the bottom so it sits
               over the backdrop without nesting Pressables. */}
           <Animated.View
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              maxHeight,
-              paddingBottom: insets.bottom,
-              transform: [{ translateY }],
-            }}
+            style={[
+              styles.sheet,
+              {
+                maxHeight,
+                paddingBottom: insets.bottom,
+                backgroundColor: theme?.colors.background,
+                borderTopColor: theme?.colors.border,
+                transform: [{ translateY }],
+              },
+            ]}
             className="bg-background rounded-t-2xl border-t border-border overflow-hidden"
           >
             <View
@@ -134,3 +169,22 @@ export function BottomSheet({
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+  backdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  sheet: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+});
