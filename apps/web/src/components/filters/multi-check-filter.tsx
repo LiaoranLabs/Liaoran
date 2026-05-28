@@ -1,4 +1,5 @@
 import { ChevronDown } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -11,6 +12,8 @@ import { cn } from "@/lib/utils";
 export interface MultiCheckOption<T extends string> {
   value: T;
   label: string;
+  icon?: LucideIcon;
+  iconClassName?: string;
   muted?: boolean;
 }
 
@@ -98,6 +101,7 @@ export function MultiCheckFilter<T extends string>(props: {
         <div className="max-h-72 overflow-y-auto">
           {options.map((option) => {
             const checked = selected.includes(option.value);
+            const Icon = option.icon;
             return (
               <div
                 key={option.value}
@@ -117,6 +121,15 @@ export function MultiCheckFilter<T extends string>(props: {
                   onCheckedChange={() => onToggle(option.value)}
                   aria-label={option.label}
                 />
+                {Icon && (
+                  <Icon
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 text-muted-foreground",
+                      option.iconClassName,
+                    )}
+                    aria-hidden="true"
+                  />
+                )}
                 <span
                   className={cn(
                     "min-w-0 flex-1 truncate",

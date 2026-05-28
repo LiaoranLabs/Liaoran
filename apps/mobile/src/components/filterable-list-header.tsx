@@ -5,14 +5,34 @@ import {
   type Project,
 } from "@liaoran/shared";
 import {
+  Archive,
   ArrowUpDown,
+  Battery,
+  BatteryMedium,
+  BookOpen,
+  CalendarClock,
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronUp,
+  ChevronsUp,
+  Circle,
+  Clock,
   Folder,
   Inbox,
+  ListFilter,
+  Minus,
+  Moon,
+  Pause,
+  Pencil,
+  Play,
+  Sparkles,
   type LucideIcon,
   Search,
+  Type,
   X,
+  XCircle,
+  Zap,
 } from "lucide-react-native";
 import { useMemo, useState } from "react";
 import {
@@ -31,6 +51,7 @@ import {
   STATUS_OPTIONS,
   sameStatuses,
   type TaskFilters,
+  type TaskSortKey,
 } from "../lib/task-filters";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
@@ -53,6 +74,41 @@ interface SheetAction {
   onPress: () => void;
 }
 const SEARCH_REVEAL_HEIGHT = 56;
+
+const STATUS_ICON = {
+  inbox: Circle,
+  next: Play,
+  in_progress: Sparkles,
+  waiting: Pause,
+  blocked: XCircle,
+  someday: Moon,
+  reference: BookOpen,
+  done: CheckCircle2,
+  archived: Archive,
+} satisfies Record<string, LucideIcon>;
+
+const PRIORITY_ICON = {
+  urgent: ChevronsUp,
+  high: ChevronUp,
+  medium: Minus,
+  low: ChevronDown,
+} satisfies Record<string, LucideIcon>;
+
+const ENERGY_ICON = {
+  high: Zap,
+  medium: BatteryMedium,
+  low: Battery,
+} satisfies Record<string, LucideIcon>;
+
+const SORT_ICON = {
+  priority: ChevronsUp,
+  due: CalendarClock,
+  status: ListFilter,
+  energy: Zap,
+  updated: Clock,
+  created: Pencil,
+  title: Type,
+} satisfies Record<TaskSortKey, LucideIcon>;
 
 interface FilterableListHeaderProps {
   title: string;
@@ -126,6 +182,27 @@ function SortIconButton({
         size={16}
       />
     </Pressable>
+  );
+}
+
+function CheckboxIndicator({ checked }: { checked: boolean }) {
+  return (
+    <View
+      className={
+        checked
+          ? "h-5 w-5 items-center justify-center rounded border border-primary bg-primary"
+          : "h-5 w-5 rounded border border-border bg-background"
+      }
+    >
+      {checked && (
+        <UiIcon
+          as={Check}
+          className="text-primary-foreground"
+          size={14}
+          strokeWidth={3}
+        />
+      )}
+    </View>
   );
 }
 
@@ -257,6 +334,7 @@ export function FilterableListHeader({
       key: status,
       label: t(`task.status.${status}` as TranslationKey),
       selected: filters.statuses.includes(status),
+      icon: STATUS_ICON[status],
       onPress: () =>
         patchFilters({
           statuses: toggleSelected(filters.statuses, status),
@@ -269,6 +347,7 @@ export function FilterableListHeader({
       key: option.value,
       label: t(option.labelKey),
       selected: filters.priorities.includes(option.value),
+      icon: PRIORITY_ICON[option.value],
       onPress: () =>
         patchFilters({
           priorities: toggleSelected(filters.priorities, option.value),
@@ -281,6 +360,7 @@ export function FilterableListHeader({
       key: option.value,
       label: t(option.labelKey),
       selected: filters.energyLevels.includes(option.value),
+      icon: ENERGY_ICON[option.value],
       onPress: () =>
         patchFilters({
           energyLevels: toggleSelected(filters.energyLevels, option.value),
@@ -292,6 +372,7 @@ export function FilterableListHeader({
     key: option.key,
     label: t(option.labelKey),
     selected: filters.sortKeys.includes(option.key),
+    icon: SORT_ICON[option.key],
     order: filters.sortKeys.includes(option.key)
       ? filters.sortKeys.indexOf(option.key) + 1
       : undefined,
@@ -497,16 +578,19 @@ export function FilterableListHeader({
             return (
               <Pressable
                 onPress={item.onPress}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: item.selected }}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
+                <CheckboxIndicator checked={item.selected} />
                 {Icon ? (
                   <UiIcon
                     as={Icon}
-                    className="text-muted-foreground"
+                    className="ml-3 text-muted-foreground"
                     size={18}
                   />
                 ) : (
-                  <View className="w-[18px]" />
+                  <View className="ml-3 w-[18px]" />
                 )}
                 <Text className="text-foreground text-base ml-3 flex-1">
                   {item.label}
@@ -515,9 +599,6 @@ export function FilterableListHeader({
                   <Text className="mr-3 text-xs tabular-nums text-muted-foreground">
                     {item.order}
                   </Text>
-                )}
-                {item.selected && (
-                  <UiIcon as={Check} className="text-primary" size={18} />
                 )}
               </Pressable>
             );
@@ -531,6 +612,8 @@ export function FilterableListHeader({
       <LabelPickerSheet
         open={labelSheet === "context"}
         kind="context"
+        allowManageLabels={false}
+        showSearch={false}
         selectedNames={filters.contexts}
         onCommit={(contexts) => patchFilters({ contexts })}
         onClose={() => setLabelSheet(null)}
@@ -538,6 +621,8 @@ export function FilterableListHeader({
       <LabelPickerSheet
         open={labelSheet === "label"}
         kind="label"
+        allowManageLabels={false}
+        showSearch={false}
         selectedNames={filters.labels}
         onCommit={(labels) => patchFilters({ labels })}
         onClose={() => setLabelSheet(null)}

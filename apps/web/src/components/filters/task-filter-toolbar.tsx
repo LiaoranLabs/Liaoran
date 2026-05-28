@@ -1,8 +1,26 @@
 import type { TaskStatus } from "@liaoran/shared";
-import { Search, X } from "lucide-react";
+import {
+  Archive,
+  AtSign,
+  BookOpen,
+  CheckCircle2,
+  Circle,
+  Folder,
+  Inbox,
+  Moon,
+  Pause,
+  Play,
+  Search,
+  Sparkles,
+  Tag,
+  X,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/lib/i18n";
+import { PRIORITY_DISPLAY } from "@/lib/task-meta";
 import {
   type FilterAxis,
   type Priority,
@@ -32,6 +50,18 @@ const STATUS_OPTIONS: TaskStatus[] = [
 ];
 
 const PRIORITY_OPTIONS: Priority[] = ["urgent", "high", "medium", "low"];
+
+const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
+  inbox: Circle,
+  next: Play,
+  in_progress: Sparkles,
+  waiting: Pause,
+  blocked: XCircle,
+  someday: Moon,
+  reference: BookOpen,
+  done: CheckCircle2,
+  archived: Archive,
+};
 
 export interface TaskFilterToolbarProps {
   user: UserFilterState;
@@ -120,6 +150,7 @@ export function TaskFilterToolbar({
       STATUS_OPTIONS.map((s) => ({
         value: s,
         label: t(`task.status.${s}` as TranslationKey),
+        icon: STATUS_ICON[s],
       })),
     [t],
   );
@@ -128,20 +159,31 @@ export function TaskFilterToolbar({
       PRIORITY_OPTIONS.map((p) => ({
         value: p,
         label: t(`task.priority.${p}` as TranslationKey),
+        icon: PRIORITY_DISPLAY[p].Icon,
+        iconClassName: PRIORITY_DISPLAY[p].tone,
       })),
     [t],
   );
   const projectOptions = useMemo<MultiCheckOption<string>[]>(
     () => [
-      { value: "none", label: t("filters.projectNone"), muted: true },
-      ...projects.map((p) => ({ value: p.id, label: p.name })),
+      {
+        value: "none",
+        label: t("filters.projectNone"),
+        icon: Inbox,
+        muted: true,
+      },
+      ...projects.map((p) => ({ value: p.id, label: p.name, icon: Folder })),
     ],
     [projects, t],
   );
 
   const labelMultiOptions = useMemo<MultiCheckOption<string>[]>(
     () =>
-      (labelOptions ?? []).map((l) => ({ value: l.name, label: l.name })),
+      (labelOptions ?? []).map((l) => ({
+        value: l.name,
+        label: l.name,
+        icon: Tag,
+      })),
     [labelOptions],
   );
   const contextMultiOptions = useMemo<MultiCheckOption<string>[]>(
@@ -149,6 +191,7 @@ export function TaskFilterToolbar({
       (contextOptions ?? []).map((c) => ({
         value: c.name,
         label: c.name.replace(/^@+/, ""),
+        icon: AtSign,
       })),
     [contextOptions],
   );

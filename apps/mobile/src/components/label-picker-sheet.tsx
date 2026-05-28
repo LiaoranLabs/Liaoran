@@ -1,7 +1,7 @@
 import type { Label, LabelKind } from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
-import { Check, Plus, Search, Square, Trash2, X } from "lucide-react-native";
+import { AtSign, Check, Plus, Search, Tag, Trash2, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -24,6 +24,9 @@ interface LabelPickerSheetProps {
   onClose: () => void;
   /** Filter the picker to one kind. Defaults to "label". */
   kind?: LabelKind;
+  /** Filter pickers are selection-only; task editors can still manage labels. */
+  allowManageLabels?: boolean;
+  showSearch?: boolean;
 }
 
 function normalizeName(name: string, kind: LabelKind): string {
@@ -67,12 +70,35 @@ const LABEL_COLOR_OPTIONS = [
   "gray",
 ];
 
+function CheckboxIndicator({ checked }: { checked: boolean }) {
+  return (
+    <View
+      className={
+        checked
+          ? "h-5 w-5 items-center justify-center rounded border border-primary bg-primary"
+          : "h-5 w-5 rounded border border-border bg-background"
+      }
+    >
+      {checked && (
+        <UiIcon
+          as={Check}
+          className="text-primary-foreground"
+          size={14}
+          strokeWidth={3}
+        />
+      )}
+    </View>
+  );
+}
+
 export function LabelPickerSheet({
   open,
   selectedNames,
   onCommit,
   onClose,
   kind = "label",
+  allowManageLabels = true,
+  showSearch = true,
 }: LabelPickerSheetProps) {
   const { t } = useI18n();
   // useLabels(undefined, kind) → all labels of this kind across every
@@ -126,7 +152,8 @@ export function LabelPickerSheet({
   const exactQueryMatch = normalizedQuery
     ? labels.find((label) => labelKey(label.name, kind) === labelKey(normalizedQuery, kind))
     : undefined;
-  const canCreate = normalizedQuery.length > 0 && !exactQueryMatch;
+  const canCreate =
+    allowManageLabels && normalizedQuery.length > 0 && !exactQueryMatch;
   const rows: PickerRow[] = useMemo(() => {
     const next: PickerRow[] = [];
     if (canCreate) next.push({ type: "create", name: normalizedQuery });
@@ -150,6 +177,7 @@ export function LabelPickerSheet({
       setQuery("");
       return;
     }
+    if (!allowManageLabels) return;
     const now = new Date();
     labelsCollection.insert({
       name,
@@ -214,32 +242,34 @@ export function LabelPickerSheet({
         </Pressable>
       </View>
 
-      <View className="px-4 py-3 border-b border-border">
-        <View className="flex-row items-center rounded-md bg-muted/20 px-3">
-          <UiIcon as={Search} className="text-muted-foreground" size={16} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={handleQuerySubmit}
-            placeholder={
-              kind === "context"
-                ? t("task.detail.contextPickerPlaceholder")
-                : t("task.detail.labelPickerPlaceholder")
-            }
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            className="ml-2 flex-1 text-foreground"
-            style={{
-              fontSize: 16,
-              lineHeight: 20,
-              paddingVertical: 10,
-              textAlignVertical: "center",
-              includeFontPadding: false,
-            }}
-          />
+      {showSearch && (
+        <View className="px-4 py-3 border-b border-border">
+          <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+            <UiIcon as={Search} className="text-muted-foreground" size={16} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              onSubmitEditing={handleQuerySubmit}
+              placeholder={
+                kind === "context"
+                  ? t("task.detail.contextPickerPlaceholder")
+                  : t("task.detail.labelPickerPlaceholder")
+              }
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+              className="ml-2 flex-1 text-foreground"
+              style={{
+                fontSize: 16,
+                lineHeight: 20,
+                paddingVertical: 10,
+                textAlignVertical: "center",
+                includeFontPadding: false,
+              }}
+            />
+          </View>
         </View>
-      </View>
+      )}
 
       <FlatList
         style={{ flexShrink: 1 }}
@@ -285,7 +315,7 @@ export function LabelPickerSheet({
                     )}
                   </Text>
                 </Pressable>
-                {kind === "label" && (
+                {allowManageLabels && kind === "label" && (
                   <View className="flex-row items-center gap-2 px-4 pb-3">
                     {LABEL_COLOR_OPTIONS.map((color) => {
                       const hex = resolveChipHex(color);
@@ -320,41 +350,39 @@ export function LabelPickerSheet({
           }
           const { label } = item;
           const isSelected = draftKeys.has(labelKey(label.name, kind));
-          const dotColor = resolveChipHex(
+          const iconColor = resolveChipHex(
             label.color ?? (kind === "context" ? "blue" : "gray"),
-          );
+          ) ?? "#64748b";
+          const KindIcon = kind === "context" ? AtSign : Tag;
           return (
             <Pressable
               onPress={() => toggle(label.name)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isSelected }}
               className="flex-row items-center px-4 py-3 active:bg-muted/20"
             >
-              {isSelected ? (
-                <View
-                  className="w-5 h-5 rounded items-center justify-center bg-primary"
-                >
-                  <UiIcon as={Check} className="text-primary-foreground" size={14} strokeWidth={3}  />
-                </View>
-              ) : (
-                <UiIcon as={Square} className="text-muted-foreground" size={20}  />
-              )}
-              {dotColor ? (
-                <View
-                  className="w-2.5 h-2.5 rounded-full ml-3"
-                  style={{ backgroundColor: dotColor }}
-                />
-              ) : (
-                <View className="w-2.5 h-2.5 rounded-full bg-muted ml-3" />
-              )}
+              <CheckboxIndicator checked={isSelected} />
+              <KindIcon
+                color={iconColor}
+                size={18}
+                style={{ marginLeft: 12 }}
+              />
               <Text className="text-foreground text-base ml-3 flex-1">
                 {displayName(label.name, kind)}
               </Text>
-              <Pressable
-                onPress={() => handleDelete(label.name)}
-                hitSlop={8}
-                className="ml-3 p-1"
-              >
-                <UiIcon as={Trash2} className="text-muted-foreground" size={16}  />
-              </Pressable>
+              {allowManageLabels && (
+                <Pressable
+                  onPress={() => handleDelete(label.name)}
+                  hitSlop={8}
+                  className="ml-3 p-1"
+                >
+                  <UiIcon
+                    as={Trash2}
+                    className="text-muted-foreground"
+                    size={16}
+                  />
+                </Pressable>
+              )}
             </Pressable>
           );
         }}

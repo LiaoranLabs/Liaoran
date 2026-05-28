@@ -1,4 +1,15 @@
-import { ArrowUpDown, X } from "lucide-react";
+import {
+  ArrowUpDown,
+  CalendarClock,
+  ChevronsUp,
+  Clock,
+  ListFilter,
+  Pencil,
+  Type,
+  X,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -12,6 +23,16 @@ import {
   type TaskSortKey,
 } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
+
+const SORT_ICON: Record<TaskSortKey, LucideIcon> = {
+  priority: ChevronsUp,
+  due: CalendarClock,
+  status: ListFilter,
+  energy: Zap,
+  updated: Clock,
+  created: Pencil,
+  title: Type,
+};
 
 export function TaskSortMenu({
   value,
@@ -84,6 +105,7 @@ export function TaskSortMenu({
         <div className="mt-1 flex flex-col gap-0.5">
           {TASK_SORT_OPTIONS.map((option) => {
             const checked = selected.has(option.key);
+            const Icon = SORT_ICON[option.key];
             return (
               <div
                 key={option.key}
@@ -104,6 +126,10 @@ export function TaskSortMenu({
                   onClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}
                   aria-label={t(option.labelKey)}
+                />
+                <Icon
+                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate">
                   {t(option.labelKey)}
