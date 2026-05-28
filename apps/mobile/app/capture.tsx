@@ -258,28 +258,27 @@ export default function CaptureRoute() {
     return map;
   }, [allProjects]);
   const knownProjectNames = useMemo(
-    () => (allProjects ?? []).map((p) => p.name).filter(Boolean),
+    () => (allProjects ?? []).flatMap((p) => (p.name ? [p.name] : [])),
     [allProjects],
   );
   const showDescriptionEditor =
     descriptionOpen || description.trim().length > 0;
   const captureExtraChips = useMemo(
-    () => (
-      <>
-        {!showDescriptionEditor && (
-          <DescriptionChip
-            label={t("task.detail.description")}
-            onPress={() => setDescriptionOpen(true)}
-          />
-        )}
+    () =>
+      [
+        <DescriptionChip
+          key="description"
+          label={t("task.detail.description")}
+          onPress={() => setDescriptionOpen(true)}
+        />,
         <AttachmentPickerButton
+          key="attach"
           onAssetsPicked={(assets) =>
             setPendingAttachments((prev) => [...prev, ...assets])
           }
-        />
-      </>
-    ),
-    [showDescriptionEditor, t],
+        />,
+      ],
+    [t],
   );
 
   // Reparse on every keystroke. The parser is pure + cheap (a few
@@ -557,6 +556,7 @@ export default function CaptureRoute() {
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
             splitLabelContextRow
+            chipLayout="grid"
             extraChips={captureExtraChips}
           />
 

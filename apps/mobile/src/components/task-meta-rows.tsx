@@ -27,7 +27,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react-native";
-import { useMemo, useState, type ReactNode } from "react";
+import { Children, useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
@@ -146,6 +146,9 @@ export interface TaskMetaRowsProps {
 
   /** Move labels and contexts into their own chip row for capture-style forms. */
   splitLabelContextRow?: boolean;
+
+  /** Capture uses fixed two-column chip rhythm; task detail keeps flow rows. */
+  chipLayout?: "flow" | "grid";
 }
 
 interface MetaChipProps {
@@ -164,6 +167,11 @@ interface MetaChipProps {
   onClear?: () => void;
 }
 
+interface ChipNode {
+  key: string;
+  element: ReactNode;
+}
+
 function MetaChip({
   icon,
   iconColor,
@@ -176,13 +184,15 @@ function MetaChip({
   onPress,
   onClear,
 }: MetaChipProps) {
-  const textClassName = placeholder ? "text-muted-foreground" : "text-foreground";
+  const textClassName = placeholder
+    ? "text-muted-foreground"
+    : "text-foreground";
   return (
     <Pressable
       onPress={onPress}
       hitSlop={6}
       className={cn(
-        "min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70",
+        "min-h-9 min-w-0 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-70",
         tokenClasses
           ? `${tokenClasses.bg} ${tokenClasses.border}`
           : placeholder
@@ -205,7 +215,8 @@ function MetaChip({
         size={15}
       />
       <Text
-        className={cn("text-sm", tokenClasses?.text ?? textClassName)}
+        className={cn("shrink text-sm", tokenClasses?.text ?? textClassName)}
+        numberOfLines={1}
         style={tokenClasses || !tone ? undefined : { color: tone }}
       >
         {label}
@@ -248,6 +259,7 @@ export function TaskMetaRows({
   onAssigneeChange,
   extraChips,
   splitLabelContextRow,
+  chipLayout = "flow",
 }: TaskMetaRowsProps) {
   const { t } = useI18n();
   const [dateOpen, setDateOpen] = useState(false);
@@ -276,7 +288,9 @@ export function TaskMetaRows({
   //   • labels: color lookup keyed by name; not project-scoped because
   //     a task may carry global labels alongside project labels.
   const { data: projects } = useProjects(true);
-  const { data: allSections } = useSections(projectId, { includeArchived: true });
+  const { data: allSections } = useSections(projectId, {
+    includeArchived: true,
+  });
   const { data: allLabels } = useLabels(undefined);
   const labelColorByName = useMemo(() => {
     const map = new Map<string, string | null | undefined>();
@@ -286,7 +300,9 @@ export function TaskMetaRows({
 
   const projectName =
     projectId == null
-      ? t("mobile.meta.inbox")
+      ? chipLayout === "grid"
+        ? t("mobile.sheet.project")
+        : t("mobile.meta.inbox")
       : projects?.find((p) => p.id === projectId)?.name ?? "—";
   const sectionTitle =
     sectionId == null
@@ -309,42 +325,53 @@ export function TaskMetaRows({
     onDueDateChange(null);
     if (supportsRecurrence && recurrence) onRecurrenceChange(null);
   }
+  const priorityChipNode = (
+    <MetaChip
+      icon={priorityChip?.icon ?? Minus}
+      tokenClasses={priorityChip?.classes}
+      label={
+        priorityChip ? t(priorityChip.labelKey) : t("task.detail.priority")
+      }
+      placeholder={priority == null}
+      onPress={() => setPriorityOpen(true)}
+      onClear={priority ? () => onPriorityChange(null) : undefined}
+    />
+  );
+  const energyChipNode = (
+    <MetaChip
+      icon={energyOpt?.icon ?? Zap}
+      tokenClasses={energyOpt?.classes}
+      label={energyOpt ? t(energyOpt.labelKey) : t("task.detail.energy")}
+      placeholder={energyLevel == null}
+      onPress={() => setEnergyOpen(true)}
+      onClear={energyLevel ? () => onEnergyChange(null) : undefined}
+    />
+  );
   const priorityEnergyChips = (
     <>
-      <MetaChip
-        icon={priorityChip?.icon ?? Minus}
-        tokenClasses={priorityChip?.classes}
-        label={priorityChip ? t(priorityChip.labelKey) : t("task.detail.priority")}
-        placeholder={priority == null}
-        onPress={() => setPriorityOpen(true)}
-        onClear={priority ? () => onPriorityChange(null) : undefined}
-      />
-      <MetaChip
-        icon={energyOpt?.icon ?? Zap}
-        tokenClasses={energyOpt?.classes}
-        label={energyOpt ? t(energyOpt.labelKey) : t("task.detail.energy")}
-        placeholder={energyLevel == null}
-        onPress={() => setEnergyOpen(true)}
-        onClear={energyLevel ? () => onEnergyChange(null) : undefined}
-      />
+      {priorityChipNode}
+      {energyChipNode}
     </>
   );
-  const labelContextChips = (
-    <>
-      {labelNames.map((name) => {
-        const hex = resolveChipHex(labelColorByName.get(name));
-        return (
-          <MetaChip
-            key={name}
-            icon={Tag}
-            iconColor={hex ?? undefined}
-            tone={hex ?? undefined}
-            bg={hex ? `${hex}26` : undefined}
-            label={name}
-            onPress={() => setLabelOpen(true)}
-          />
-        );
-      })}
+  const selectedLabelChipNodes: ChipNode[] = labelNames.map((name) => {
+    const hex = resolveChipHex(labelColorByName.get(name));
+    return {
+      key: `label:${name}`,
+      element: (
+        <MetaChip
+          icon={Tag}
+          iconColor={hex ?? undefined}
+          tone={hex ?? undefined}
+          bg={hex ? `${hex}26` : undefined}
+          label={name}
+          onPress={() => setLabelOpen(true)}
+        />
+      ),
+    };
+  });
+  const addLabelChipNode: ChipNode = {
+    key: "label:add",
+    element: (
       <MetaChip
         icon={Plus}
         label={
@@ -355,14 +382,22 @@ export function TaskMetaRows({
         placeholder
         onPress={() => setLabelOpen(true)}
       />
-      {contexts.map((name) => (
-        <MetaChip
-          key={`ctx:${name}`}
-          icon={AtSign}
-          label={name}
-          onPress={() => setContextOpen(true)}
-        />
-      ))}
+    ),
+  };
+  const labelChipNodes = [...selectedLabelChipNodes, addLabelChipNode];
+  const selectedContextChipNodes: ChipNode[] = contexts.map((name) => ({
+    key: `context:${name}`,
+    element: (
+      <MetaChip
+        icon={AtSign}
+        label={name}
+        onPress={() => setContextOpen(true)}
+      />
+    ),
+  }));
+  const addContextChipNode: ChipNode = {
+    key: "context:add",
+    element: (
       <MetaChip
         icon={Plus}
         label={
@@ -373,104 +408,118 @@ export function TaskMetaRows({
         placeholder
         onPress={() => setContextOpen(true)}
       />
+    ),
+  };
+  const contextChipNodes = [...selectedContextChipNodes, addContextChipNode];
+  const labelContextChips = (
+    <>
+      {labelChipNodes.map((item) => (
+        <View key={item.key}>{item.element}</View>
+      ))}
+      {contextChipNodes.map((item) => (
+        <View key={item.key}>{item.element}</View>
+      ))}
     </>
   );
-
-  return (
-    <View>
-      <View
-        className={cn(
-          "px-4 pt-2.5 flex-row flex-wrap gap-2",
-          splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
-        )}
-      >
-        <MetaChip
-          icon={Calendar}
-          label={dueChipLabel}
-          placeholder={dueDate == null}
-          onPress={() => setDateOpen(true)}
-          trailing={
-            recurrenceLabel ? (
-              <View className="ml-0.5 flex-row items-center gap-1">
-                <View className="h-4 w-px bg-border" />
-                <UiIcon
-                  as={RotateCw}
-                  className="text-recurrence-foreground"
-                  size={13}
-                />
-                <Text className="text-recurrence-foreground text-sm">
-                  {recurrenceLabel}
-                </Text>
-              </View>
-            ) : undefined
-          }
-          onClear={dueDate ? clearDueDate : undefined}
-        />
-        <MetaChip
-          icon={Folder}
-          label={projectName}
-          placeholder={projectId == null}
-          onPress={() => setProjectOpen(true)}
-        />
-        {splitLabelContextRow && extraChips}
-        {!splitLabelContextRow && priorityEnergyChips}
-        {!splitLabelContextRow && labelContextChips}
-        {!splitLabelContextRow && extraChips}
-      </View>
-
-      {splitLabelContextRow && (
-        <View className="px-4 pb-2 flex-row flex-wrap gap-2">
-          {priorityEnergyChips}
-        </View>
-      )}
-
-      {splitLabelContextRow && (
-        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
-          {labelContextChips}
-        </View>
-      )}
-
-      {(projectId != null || showAssignee) && (
-        <>
-          <Pressable
-            onPress={() => setMoreOpen((o) => !o)}
-            className="flex-row items-center justify-between px-4 py-3.5 border-b border-border active:bg-muted/20"
-          >
-            <Text className="text-muted-foreground text-base">
-              {t("mobile.meta.more")}
+  const dueChipNode = (
+    <MetaChip
+      icon={Calendar}
+      label={dueChipLabel}
+      placeholder={dueDate == null}
+      onPress={() => setDateOpen(true)}
+      trailing={
+        recurrenceLabel ? (
+          <View className="ml-0.5 flex-row items-center gap-1">
+            <View className="h-4 w-px bg-border" />
+            <UiIcon
+              as={RotateCw}
+              className="text-recurrence-foreground"
+              size={13}
+            />
+            <Text className="text-recurrence-foreground text-sm">
+              {recurrenceLabel}
             </Text>
-            <UiIcon as={ChevronDown} className="text-muted-foreground" size={16}
-              style={{
-                transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
-              }}
-             />
-          </Pressable>
+          </View>
+        ) : undefined
+      }
+      onClear={dueDate ? clearDueDate : undefined}
+    />
+  );
+  const projectChipNode = (
+    <MetaChip
+      icon={Folder}
+      label={projectName}
+      placeholder={projectId == null}
+      onPress={() => setProjectOpen(true)}
+    />
+  );
+  const extraChipNodes = useMemo(
+    () => Children.toArray(extraChips),
+    [extraChips],
+  );
+  const gridChipNodes = [
+    { key: "due", element: dueChipNode },
+    { key: "project", element: projectChipNode },
+    ...extraChipNodes.map((element, index) => ({
+      key: `extra:${index}`,
+      element,
+    })),
+    { key: "priority", element: priorityChipNode },
+    { key: "energy", element: energyChipNode },
+    addLabelChipNode,
+    addContextChipNode,
+  ];
+  const gridRows = [];
+  for (let index = 0; index < gridChipNodes.length; index += 2) {
+    gridRows.push(gridChipNodes.slice(index, index + 2));
+  }
+  const hasSelectedLabelContext =
+    selectedLabelChipNodes.length > 0 || selectedContextChipNodes.length > 0;
+  const moreRows = (projectId != null || showAssignee) && (
+    <>
+      <Pressable
+        onPress={() => setMoreOpen((o) => !o)}
+        className="flex-row items-center justify-between px-4 py-3.5 border-b border-border active:bg-muted/20"
+      >
+        <Text className="text-muted-foreground text-base">
+          {t("mobile.meta.more")}
+        </Text>
+        <UiIcon
+          as={ChevronDown}
+          className="text-muted-foreground"
+          size={16}
+          style={{
+            transform: [{ rotate: moreOpen ? "180deg" : "0deg" }],
+          }}
+        />
+      </Pressable>
 
-          {moreOpen && (
-            <View>
-              {projectId != null && (
-                <MetaRow
-                  icon={Layers}
-                  label={t("mobile.sheet.section")}
-                  value={sectionTitle ?? t("mobile.meta.noSection")}
-                  dim={sectionTitle == null}
-                  onPress={() => setSectionOpen(true)}
-                />
-              )}
-              {showAssignee && (
-                <MetaRow
-                  icon={Bot}
-                  label={t("mobile.sheet.assignee")}
-                  value={assigneeName ?? "—"}
-                  dim={assigneeName == null}
-                  onPress={() => setAssigneeOpen(true)}
-                />
-              )}
-            </View>
+      {moreOpen && (
+        <View>
+          {projectId != null && (
+            <MetaRow
+              icon={Layers}
+              label={t("mobile.sheet.section")}
+              value={sectionTitle ?? t("mobile.meta.noSection")}
+              dim={sectionTitle == null}
+              onPress={() => setSectionOpen(true)}
+            />
           )}
-        </>
+          {showAssignee && (
+            <MetaRow
+              icon={Bot}
+              label={t("mobile.sheet.assignee")}
+              value={assigneeName ?? "—"}
+              dim={assigneeName == null}
+              onPress={() => setAssigneeOpen(true)}
+            />
+          )}
+        </View>
       )}
-
+    </>
+  );
+  const pickerSheets = (
+    <>
       <DateSheet
         open={dateOpen}
         value={dueDate}
@@ -530,6 +579,74 @@ export function TaskMetaRows({
           onClose={() => setAssigneeOpen(false)}
         />
       )}
+    </>
+  );
+
+  if (splitLabelContextRow && chipLayout === "grid") {
+    return (
+      <View>
+        <View className="px-4 pt-2.5 pb-3 border-b border-border gap-2">
+          {gridRows.map((row) => (
+            <View
+              key={`${row[0]?.key ?? "empty"}:${row[1]?.key ?? "empty"}`}
+              className="flex-row gap-2"
+            >
+              <View className="flex-1 min-w-0">{row[0]?.element}</View>
+              <View className="flex-1 min-w-0">{row[1]?.element}</View>
+            </View>
+          ))}
+          {hasSelectedLabelContext && (
+            <View className="flex-row gap-2 pt-1">
+              <View className="flex-1 min-w-0 gap-2">
+                {selectedLabelChipNodes.map((item) => (
+                  <View key={item.key}>{item.element}</View>
+                ))}
+              </View>
+              <View className="flex-1 min-w-0 gap-2">
+                {selectedContextChipNodes.map((item) => (
+                  <View key={item.key}>{item.element}</View>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+
+        {moreRows}
+        {pickerSheets}
+      </View>
+    );
+  }
+
+  return (
+    <View>
+      <View
+        className={cn(
+          "px-4 pt-2.5 flex-row flex-wrap gap-2",
+          splitLabelContextRow ? "pb-2" : "pb-3 border-b border-border",
+        )}
+      >
+        {dueChipNode}
+        {projectChipNode}
+        {splitLabelContextRow && extraChips}
+        {!splitLabelContextRow && priorityEnergyChips}
+        {!splitLabelContextRow && labelContextChips}
+        {!splitLabelContextRow && extraChips}
+      </View>
+
+      {splitLabelContextRow && (
+        <View className="px-4 pb-2 flex-row flex-wrap gap-2">
+          {priorityEnergyChips}
+        </View>
+      )}
+
+      {splitLabelContextRow && (
+        <View className="px-4 pb-3 border-b border-border flex-row flex-wrap gap-2">
+          {labelContextChips}
+        </View>
+      )}
+
+      {moreRows}
+      {pickerSheets}
     </View>
   );
 }

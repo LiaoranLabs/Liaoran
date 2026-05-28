@@ -1,5 +1,5 @@
-import { Sparkles } from "lucide-react-native";
-import { Pressable, Text } from "react-native";
+import { Check, Sparkles } from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
 import { useAutoLiaoranCopy } from "../lib/auto-liaoran-copy";
 import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
@@ -19,6 +19,37 @@ export function AutoLiaoranBadge({
 }: AutoLiaoranBadgeProps) {
   const copy = useAutoLiaoranCopy();
   const compact = size === "compact";
+  if (compact) {
+    return (
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityState={{ checked: pressed, disabled }}
+        accessibilityLabel={copy.a11y}
+        disabled={disabled}
+        onPress={() => onPressedChange(!pressed)}
+        hitSlop={8}
+        className={cn(
+          "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border active:opacity-70",
+          pressed ? "border-primary bg-primary" : "border-border bg-card",
+          disabled ? "opacity-50" : "",
+        )}
+      >
+        <UiIcon
+          as={Sparkles}
+          className={
+            pressed ? "text-primary-foreground" : "text-muted-foreground"
+          }
+          size={15}
+        />
+        {pressed && (
+          <View className="absolute bottom-0 right-0 size-3 items-center justify-center rounded-full bg-primary-foreground">
+            <UiIcon as={Check} className="text-primary" size={8} />
+          </View>
+        )}
+      </Pressable>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="switch"
@@ -29,19 +60,15 @@ export function AutoLiaoranBadge({
       hitSlop={6}
       className={cn(
         "shrink-0 flex-row items-center rounded-full border active:opacity-70",
-        compact
-          ? "min-h-9 gap-1.5 px-2.5 py-1"
-          : "min-h-10 gap-1.5 px-3 py-1.5",
-        pressed
-          ? "border-primary bg-primary"
-          : "border-border bg-card",
+        "min-h-10 gap-1.5 px-3 py-1.5",
+        pressed ? "border-primary bg-primary" : "border-border bg-card",
         disabled ? "opacity-50" : "",
       )}
     >
       <UiIcon
         as={Sparkles}
         className={pressed ? "text-primary-foreground" : "text-muted-foreground"}
-        size={compact ? 14 : 15}
+        size={15}
       />
       <Text
         className={cn(

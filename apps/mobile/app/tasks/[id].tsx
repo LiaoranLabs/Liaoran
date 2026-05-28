@@ -2,11 +2,12 @@ import type { Task, TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { Sparkles, X } from "lucide-react-native";
+import { Check, Sparkles, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -43,6 +44,7 @@ import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
+const TITLE_INPUT_MIN_HEIGHT = 32;
 
 function formatScheduled(value: Date | string | null | undefined): string {
   if (!value) return "";
@@ -63,6 +65,46 @@ function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>)
     return ` · ${formatScheduled(task.reviewAt)}`;
   }
   return "";
+}
+
+interface AutoGrowingTitleInputProps {
+  value: string;
+  onChangeText: (value: string) => void;
+  onBlur: () => void;
+}
+
+function AutoGrowingTitleInput({
+  value,
+  onChangeText,
+  onBlur,
+}: AutoGrowingTitleInputProps) {
+  const [height, setHeight] = useState(TITLE_INPUT_MIN_HEIGHT);
+
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      onContentSizeChange={(event) => {
+        const nextHeight = Math.max(
+          TITLE_INPUT_MIN_HEIGHT,
+          event.nativeEvent.contentSize.height,
+        );
+        setHeight((current) => (current === nextHeight ? current : nextHeight));
+      }}
+      onBlur={onBlur}
+      placeholder="Task title"
+      className="text-foreground text-2xl leading-8 font-semibold"
+      multiline
+      scrollEnabled={false}
+      style={{
+        height,
+        minHeight: TITLE_INPUT_MIN_HEIGHT,
+        paddingTop: 0,
+        paddingBottom: 0,
+        textAlignVertical: "top",
+      }}
+    />
+  );
 }
 
 export default function TaskDetail() {
@@ -126,22 +168,55 @@ export default function TaskDetail() {
     });
   }
 
+  function commitTitleDraft() {
+    if (titleDraft == null) return;
+    const nextTitle = titleDraft.trim();
+    if (nextTitle !== task!.title) {
+      patch({ title: nextTitle });
+    }
+    setTitleDraft(null);
+  }
+
+  function commitDescriptionDraft() {
+    const currentDescription = task!.description ?? "";
+    const nextDescription = descriptionDraft ?? currentDescription;
+    if (descriptionDraft != null && descriptionDraft !== currentDescription) {
+      patch({
+        description:
+          descriptionDraft.trim().length > 0 ? descriptionDraft : null,
+      });
+    }
+    if (nextDescription.trim().length === 0) {
+      setDescriptionOpen(false);
+    }
+    setDescriptionDraft(null);
+  }
+
+  function handleSave() {
+    if (!hasDraftChanges) return;
+    Keyboard.dismiss();
+    commitTitleDraft();
+    commitDescriptionDraft();
+  }
+
   function handleStatusSelect(next: Task["status"]) {
     patch(buildStatusPatch(task!, next));
   }
 
+  const hasTitleDraftChange =
+    titleDraft != null && titleDraft.trim() !== task.title;
+  const hasDescriptionDraftChange =
+    descriptionDraft != null && descriptionDraft !== (task.description ?? "");
+  const hasDraftChanges = hasTitleDraftChange || hasDescriptionDraftChange;
   const displayTitle = titleDraft ?? task.title;
-  const taskMetaExtraChips = (
-    <>
-      {!showDescriptionEditor && (
-        <DescriptionChip
-          label={t("task.detail.description")}
-          onPress={() => setDescriptionOpen(true)}
-        />
-      )}
-      <TaskAttachmentPickerChip task={task} />
-    </>
-  );
+  const taskMetaExtraChips = [
+    <DescriptionChip
+      key="description"
+      label={t("task.detail.description")}
+      onPress={() => setDescriptionOpen(true)}
+    />,
+    <TaskAttachmentPickerChip key="attach" task={task} />,
+  ];
 
   // Contexts come through task.contexts; filter task.labels (which
   // now carries both kinds) so only label-kind names land in the chip
@@ -167,23 +242,34 @@ export default function TaskDetail() {
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
-          <TaskDetailLiaoranButton task={task} />
+          <View className="flex-row items-center gap-2">
+            <TaskDetailLiaoranButton task={task} />
+            <Pressable
+              onPress={handleSave}
+              disabled={!hasDraftChanges}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.save")}
+            >
+              <Text
+                className={
+                  hasDraftChanges
+                    ? "text-primary text-base font-medium"
+                    : "text-muted text-base"
+                }
+              >
+                {t("common.save")}
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView className="flex-1" keyboardShouldPersistTaps="handled">
           <View className="px-4 py-4">
-            <TextInput
+            <AutoGrowingTitleInput
               value={displayTitle}
               onChangeText={setTitleDraft}
-              onBlur={() => {
-                if (titleDraft != null && titleDraft.trim() !== task.title) {
-                  patch({ title: titleDraft.trim() });
-                }
-                setTitleDraft(null);
-              }}
-              placeholder="Task title"
-              className="text-foreground text-2xl leading-8 font-semibold"
-              multiline
+              onBlur={commitTitleDraft}
             />
           </View>
 
@@ -291,6 +377,7 @@ export default function TaskDetail() {
             onAssigneeChange={(next) => patch({ assigneeId: next })}
             extraChips={taskMetaExtraChips}
             splitLabelContextRow
+            chipLayout="grid"
           />
 
           {showDescriptionEditor && (
@@ -302,23 +389,7 @@ export default function TaskDetail() {
                 ref={descriptionRef}
                 value={displayDescription}
                 onChangeText={setDescriptionDraft}
-                onBlur={() => {
-                  if (
-                    descriptionDraft != null &&
-                    descriptionDraft !== (task.description ?? "")
-                  ) {
-                    patch({
-                      description:
-                        descriptionDraft.trim().length > 0
-                          ? descriptionDraft
-                          : null,
-                    });
-                  }
-                  if ((descriptionDraft ?? task.description ?? "").trim().length === 0) {
-                    setDescriptionOpen(false);
-                  }
-                  setDescriptionDraft(null);
-                }}
+                onBlur={commitDescriptionDraft}
                 placeholder={t("task.detail.descriptionPlaceholder")}
                 className="text-foreground text-lg leading-6"
                 multiline
@@ -361,6 +432,7 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       (row.status === "pending" || row.status === "running"),
   );
   const busy = ask.isPending || !!activeRun;
+  const active = busy;
 
   async function handlePress() {
     if (activeRun) {
@@ -386,17 +458,26 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       onPress={handlePress}
       disabled={ask.isPending}
       accessibilityRole="button"
+      accessibilityState={{ busy: ask.isPending, selected: active }}
       accessibilityLabel={autoLiaoranCopy.detailA11y}
-      hitSlop={6}
-      className="min-h-9 flex-row items-center rounded-full border border-primary/40 bg-primary/10 px-3 py-1.5 active:opacity-80"
+      hitSlop={8}
+      className={
+        active
+          ? "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary bg-primary active:opacity-80"
+          : "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-card active:opacity-80"
+      }
       style={{ opacity: ask.isPending ? 0.6 : 1 }}
     >
       {busy ? (
-        <ActivityIndicator size="small" />
+        <ActivityIndicator size="small" color="white" />
       ) : (
-        <UiIcon as={Sparkles} className="text-primary" size={15} />
+        <UiIcon as={Sparkles} className="text-muted-foreground" size={15} />
       )}
-      <Text className="text-primary text-sm font-medium ml-1.5">{label}</Text>
+      {active && (
+        <View className="absolute bottom-0 right-0 size-3 items-center justify-center rounded-full bg-primary-foreground">
+          <UiIcon as={Check} className="text-primary" size={8} />
+        </View>
+      )}
     </Pressable>
   );
 }
