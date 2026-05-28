@@ -1,6 +1,7 @@
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
+import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
 import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
@@ -44,6 +45,12 @@ app.onError((err, c) => {
   });
   return c.json({ error: "Internal server error" }, 500);
 });
+
+// Mobile-web runs from Expo's dev server in local development while
+// hitting wrangler on a LAN host. Native clients do not need browser
+// CORS, and desktop web normally goes through the Vite/Worker same-origin
+// path, so keep this origin list narrow and dev-gated.
+app.use("*", corsMiddleware);
 
 // ── Liveness probe ───────────────────────────────────────────────
 app.get("/health", (c) =>

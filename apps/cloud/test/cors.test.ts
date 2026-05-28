@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { getAllowedCorsOrigin } from "../src/lib/cors";
+
+describe("getAllowedCorsOrigin", () => {
+  it("allows Expo web dev origins only in dev", () => {
+    expect(
+      getAllowedCorsOrigin(
+        "http://localhost:8081",
+        "http://192.168.1.5:8787/api/auth-modes",
+        { IS_DEV: "1" },
+      ),
+    ).toBe("http://localhost:8081");
+    expect(
+      getAllowedCorsOrigin(
+        "http://192.168.1.5:8081",
+        "http://192.168.1.5:8787/api/auth-modes",
+        { IS_DEV: "1" },
+      ),
+    ).toBe("http://192.168.1.5:8081");
+    expect(
+      getAllowedCorsOrigin(
+        "http://localhost:8081",
+        "https://liaoran.com/api/auth-modes",
+        {},
+      ),
+    ).toBeUndefined();
+  });
+
+  it("allows same-origin, configured auth origin, and native deep-link origin", () => {
+    expect(
+      getAllowedCorsOrigin(
+        "https://liaoran.com",
+        "https://liaoran.com/api/auth-modes",
+        {},
+      ),
+    ).toBe("https://liaoran.com");
+    expect(
+      getAllowedCorsOrigin(
+        "https://app.liaoran.com",
+        "https://api.liaoran.com/api/auth-modes",
+        { BETTER_AUTH_URL: "https://app.liaoran.com" },
+      ),
+    ).toBe("https://app.liaoran.com");
+    expect(
+      getAllowedCorsOrigin(
+        "liaoran://",
+        "https://liaoran.com/api/auth-modes",
+        {},
+      ),
+    ).toBe("liaoran://");
+  });
+});

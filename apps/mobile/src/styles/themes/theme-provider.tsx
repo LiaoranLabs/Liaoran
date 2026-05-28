@@ -1,4 +1,3 @@
-import * as SecureStore from "expo-secure-store";
 import {
   createContext,
   useEffect,
@@ -15,6 +14,7 @@ import {
   type AppThemeName,
   type Theme,
 } from "./colors";
+import * as SecureStore from "../../lib/secure-storage";
 
 const LEGACY_SYSTEM_THEME = "system";
 

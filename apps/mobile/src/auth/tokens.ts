@@ -1,8 +1,9 @@
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../lib/secure-storage";
 
-// expo-secure-store wraps iOS Keychain / Android Keystore. The
-// bearer key is the Better-Auth session token; we read it on every
-// authenticated request and pass it as `Authorization: Bearer …`.
+// Native uses iOS Keychain / Android Keystore through the storage adapter.
+// Web uses localStorage because expo-secure-store has no browser backend.
+// The bearer key is read on every authenticated request and passed as
+// `Authorization: Bearer ...`.
 const BEARER_KEY = "bearer";
 
 export const tokens = {

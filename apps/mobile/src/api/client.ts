@@ -1,8 +1,8 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
 import { getPreferredLocale, isLocale } from "@liaoran/shared/locales";
-import * as SecureStore from "expo-secure-store";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
+import * as SecureStore from "../lib/secure-storage";
 
 const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
 

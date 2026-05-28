@@ -8,7 +8,6 @@ import {
   type Locale,
   type TranslationKey,
 } from "../locales";
-import * as SecureStore from "expo-secure-store";
 import {
   createContext,
   useCallback,
@@ -18,6 +17,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import * as SecureStore from "./secure-storage";
 
 const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
 
