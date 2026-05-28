@@ -32,7 +32,7 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | ---------------------- | ----------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
 | `BETTER_AUTH_SECRET`   | yes               | secret                      | Random 32+ byte hex (`openssl rand -hex 32`). Signs session cookies.                             |
 | `BETTER_AUTH_URL`      | recommended       | secret                      | Origin used to mint cookies and OAuth callback URLs. Must match the host the browser sees.       |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | when static frontends use a different origin | secret / dashboard var | Comma-separated frontend origins trusted by Better-Auth and CORS, e.g. `https://liaoran-mobile.pages.dev`. |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | when extra static frontends use a different origin | secret / dashboard var | Comma-separated frontend origins trusted by Better-Auth and CORS. `https://m.liaoran.com` is built in. |
 | `GITHUB_CLIENT_ID`     | for GitHub signin | secret                      | OAuth app client id.                                                                             |
 | `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
 | `GOOGLE_CLIENT_ID`     | for Google signin | secret                      | OAuth 2.0 client id from Google Cloud Console.                                                   |
@@ -97,8 +97,8 @@ pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 # push every secret (one-time, then again whenever a value changes)
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_SECRET
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_URL
-# Optional: only needed when a deployed static frontend uses a different origin
-# from the API Worker, for example Cloudflare Pages mobile RNW.
+# Optional: only needed when an extra deployed static frontend uses a different
+# origin from the API Worker. https://m.liaoran.com is already trusted.
 pnpm --dir apps/cloud exec wrangler secret put BETTER_AUTH_TRUSTED_ORIGINS
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
@@ -125,6 +125,8 @@ After the first deploy:
 3. If Google signin is on, add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client and publish the consent screen (or keep yourself on the test-user list while unverified).
 4. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
 
+Provider callbacks stay on the Cloud Worker. For RNW, `https://m.liaoran.com/auth/callback` is only the app callback passed through Better-Auth after the provider flow completes; do not add it to Google or GitHub provider callback settings.
+
 ### Deploy mobile RNW to Cloudflare Pages
 
 `apps/mobile/wrangler.jsonc` is a Pages config for the static RNW export. It points Wrangler at `apps/mobile/dist/` via `pages_build_output_dir`.
@@ -137,7 +139,7 @@ pnpm --dir apps/cloud exec wrangler pages project create liaoran-mobile --produc
 LIAORAN_CLOUD_URL=https://liaoran.example.com pnpm --dir apps/mobile run deploy:rnw
 ```
 
-Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is static and still talks to the Cloud Worker for auth and data. If the resulting Pages URL is `https://liaoran-mobile.pages.dev` while the API is `https://liaoran.example.com`, set `BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev` on the Cloud Worker. Multiple frontend origins are comma-separated.
+Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is static and still talks to the Cloud Worker for auth and data. `https://m.liaoran.com` is trusted by default for the production API, including RNW OAuth completion. If you also use a raw Pages URL or another custom domain, set `BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev` on the Cloud Worker. Multiple frontend origins are comma-separated.
 
 ### Pitfalls
 

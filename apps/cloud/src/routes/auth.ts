@@ -10,6 +10,28 @@ import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 
+type MobileSessionTokenPayload = {
+  token: string;
+  userId: string;
+};
+
+export function getMobileSessionTokenPayload(
+  session: unknown,
+): MobileSessionTokenPayload | null {
+  const value = session as
+    | {
+        session?: { token?: unknown };
+        user?: { id?: unknown };
+      }
+    | null
+    | undefined;
+  const token = value?.session?.token;
+  const userId = value?.user?.id;
+  if (typeof token !== "string" || !token) return null;
+  if (typeof userId !== "string" || !userId) return null;
+  return { token, userId };
+}
+
 // Tells the unauthenticated login page which auth modes the server
 // actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
 // in auth-server.ts), so the client uses this to swap between the
@@ -38,6 +60,15 @@ authRouter.get("/api/auth-modes", (c) => {
     emailAndPassword: c.env.IS_DEV === "1",
     socialProviders,
   });
+});
+
+authRouter.get("/api/auth/mobile-session-token", async (c) => {
+  const auth = createAuth(c.env);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const payload = getMobileSessionTokenPayload(session);
+  if (!payload) return c.json({ error: "Unauthenticated" }, 401);
+  c.header("Cache-Control", "no-store");
+  return c.json(payload);
 });
 
 authRouter.on(["GET", "POST"], "/api/auth/*", (c) =>

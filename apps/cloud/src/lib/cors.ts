@@ -1,5 +1,5 @@
 import { cors } from "hono/cors";
-import { isDevHttpOrigin, originOf, originsOfCsv } from "./origin";
+import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
 type CorsEnv = {
   BETTER_AUTH_URL?: string;
@@ -16,7 +16,9 @@ export function getAllowedCorsOrigin(
   if (origin === "liaoran://") return origin;
   if (origin === originOf(requestUrl)) return origin;
   if (origin === originOf(env.BETTER_AUTH_URL)) return origin;
-  if (originsOfCsv(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(origin)) {
+  if (
+    trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(origin)
+  ) {
     return origin;
   }
   if (env.IS_DEV === "1" && isDevHttpOrigin(origin)) return origin;

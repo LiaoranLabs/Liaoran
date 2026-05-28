@@ -4,7 +4,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
-import { isDevHttpOrigin, originOf, originsOfCsv } from "./origin";
+import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
 // — without it, anyone hitting /api/auth/sign-up/email could mint an
@@ -36,6 +36,11 @@ type TrustedOriginsEnv = {
   IS_DEV?: string;
 };
 
+type SessionRedirectPayload = {
+  token: string | undefined;
+  userId: string | undefined;
+};
+
 export function getTrustedAuthOrigins(
   request: Request | undefined,
   env: TrustedOriginsEnv,
@@ -43,7 +48,10 @@ export function getTrustedAuthOrigins(
   const origins = new Set<string>(["liaoran://"]);
   const configuredAuthOrigin = originOf(env.BETTER_AUTH_URL);
   if (configuredAuthOrigin) origins.add(configuredAuthOrigin);
-  for (const origin of originsOfCsv(env.BETTER_AUTH_TRUSTED_ORIGINS)) {
+  const configuredFrontendOrigins = trustedFrontendOrigins(
+    env.BETTER_AUTH_TRUSTED_ORIGINS,
+  );
+  for (const origin of configuredFrontendOrigins) {
     origins.add(origin);
   }
   if (request) {
@@ -62,6 +70,45 @@ export function getTrustedAuthOrigins(
     }
   }
   return [...origins];
+}
+
+function isNativeOAuthCallback(url: URL): boolean {
+  if (url.protocol !== "liaoran:") return false;
+  const route = [url.hostname, url.pathname.replace(/^\/+/, "")]
+    .filter(Boolean)
+    .join("/");
+  return route === "auth/callback";
+}
+
+function isTrustedWebOAuthCallback(
+  url: URL,
+  env: TrustedOriginsEnv,
+): boolean {
+  if (url.pathname !== "/auth/callback") return false;
+  if (trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(url.origin)) {
+    return true;
+  }
+  return env.IS_DEV === "1" && isDevHttpOrigin(url.origin);
+}
+
+export function appendSessionToOAuthRedirect(
+  location: string,
+  env: TrustedOriginsEnv,
+  payload: SessionRedirectPayload,
+): string | undefined {
+  if (!payload.token || !payload.userId) return undefined;
+  let url: URL;
+  try {
+    url = new URL(location);
+  } catch {
+    return undefined;
+  }
+  if (!isNativeOAuthCallback(url) && !isTrustedWebOAuthCallback(url, env)) {
+    return undefined;
+  }
+  url.searchParams.set("token", payload.token);
+  url.searchParams.set("userId", payload.userId);
+  return url.toString();
 }
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
@@ -107,16 +154,15 @@ export function createAuth(env: AuthEnv) {
         const headers = ctx.context?.responseHeaders;
         if (!headers) return;
         const location = headers.get("Location");
-        if (!location || !location.startsWith("liaoran://")) return;
+        if (!location) return;
         const newSession = ctx.context?.newSession;
         const token = newSession?.session?.token;
         const userId = newSession?.user?.id;
-        if (!token || !userId) return;
-        const sep = location.includes("?") ? "&" : "?";
-        headers.set(
-          "Location",
-          `${location}${sep}token=${encodeURIComponent(token)}&userId=${encodeURIComponent(userId)}`,
-        );
+        const nextLocation = appendSessionToOAuthRedirect(location, env, {
+          token,
+          userId,
+        });
+        if (nextLocation) headers.set("Location", nextLocation);
       }),
     },
     advanced: {

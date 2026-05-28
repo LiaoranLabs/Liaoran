@@ -72,4 +72,14 @@ describe("getAllowedCorsOrigin", () => {
       ),
     ).toBe("https://preview.liaoran.pages.dev");
   });
+
+  it("allows the production mobile web origin to call the apex API", () => {
+    expect(
+      getAllowedCorsOrigin(
+        "https://m.liaoran.com",
+        "https://liaoran.com/api/auth/session",
+        {},
+      ),
+    ).toBe("https://m.liaoran.com");
+  });
 });

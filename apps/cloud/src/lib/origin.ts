@@ -1,3 +1,5 @@
+const DEFAULT_TRUSTED_FRONTEND_ORIGINS = ["https://m.liaoran.com"];
+
 export function originOf(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
@@ -14,6 +16,12 @@ export function originsOfCsv(value: string | undefined): string[] {
     if (origin) origins.add(origin);
   }
   return [...origins];
+}
+
+export function trustedFrontendOrigins(value: string | undefined): string[] {
+  return [
+    ...new Set([...DEFAULT_TRUSTED_FRONTEND_ORIGINS, ...originsOfCsv(value)]),
+  ];
 }
 
 function isPrivateOrLoopbackHost(hostname: string): boolean {

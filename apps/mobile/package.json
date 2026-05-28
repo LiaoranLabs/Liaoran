@@ -5,7 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "build:rnw": "expo export --platform web --clear",
+    "build:rnw": "expo export --platform web --clear && node scripts/write-rnw-cloudflare-files.cjs",
     "deploy:rnw": "pnpm run build:rnw && pnpm --dir ../cloud exec wrangler pages deploy --cwd ../mobile ./dist --project-name liaoran-mobile",
     "ios": "expo run:ios",
     "android": "expo run:android",

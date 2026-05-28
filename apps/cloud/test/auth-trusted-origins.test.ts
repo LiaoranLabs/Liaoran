@@ -35,4 +35,14 @@ describe("getTrustedAuthOrigins", () => {
     expect(origins).toContain("https://preview.liaoran.pages.dev");
     expect(origins).not.toContain("invalid");
   });
+
+  it("trusts the production mobile web origin for the apex API", () => {
+    const request = new Request("https://liaoran.com/api/auth/session", {
+      headers: { Origin: "https://m.liaoran.com" },
+    });
+
+    expect(getTrustedAuthOrigins(request, {})).toContain(
+      "https://m.liaoran.com",
+    );
+  });
 });
