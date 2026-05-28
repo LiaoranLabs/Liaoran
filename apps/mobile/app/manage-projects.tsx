@@ -329,32 +329,39 @@ export default function ManageProjects() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center px-2 py-3 border-b border-border">
-        <Pressable
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityLabel="Back"
-          className="p-2"
-        >
-          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
-        </Pressable>
-        <Text className="text-foreground text-base font-semibold ml-1 flex-1">
-          Manage projects
-        </Text>
-        {!adding && (
+        <View className="w-20 items-start">
           <Pressable
-            onPress={() => {
-              setAdding(true);
-              // Focus on next tick so the input has mounted.
-              setTimeout(() => draftRef.current?.focus(), 50);
-            }}
+            onPress={() => router.back()}
             hitSlop={8}
-            accessibilityLabel="New project"
-            className="p-2 flex-row items-center gap-1"
+            accessibilityLabel="Back"
+            className="p-2"
           >
-            <UiIcon as={Plus} className="text-primary" size={18} />
-            <Text className="text-primary text-sm font-medium">New</Text>
+            <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
           </Pressable>
-        )}
+        </View>
+        <Text
+          className="text-foreground text-base font-semibold flex-1 text-center"
+          numberOfLines={1}
+        >
+          Projects
+        </Text>
+        <View className="w-20 items-end">
+          {!adding && (
+            <Pressable
+              onPress={() => {
+                setAdding(true);
+                // Focus on next tick so the input has mounted.
+                setTimeout(() => draftRef.current?.focus(), 50);
+              }}
+              hitSlop={8}
+              accessibilityLabel="New project"
+              className="p-2 flex-row items-center gap-1"
+            >
+              <UiIcon as={Plus} className="text-primary" size={18} />
+              <Text className="text-primary text-sm font-medium">New</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {adding && (

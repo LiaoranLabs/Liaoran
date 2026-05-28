@@ -17,8 +17,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
 import { tokens } from "../../src/auth/tokens";
+import { FilePreviewFrame } from "../../src/components/file-preview-frame";
 import { MarkdownViewer } from "../../src/components/markdown-viewer";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { CLOUD_URL } from "../../src/lib/env";
@@ -47,13 +47,15 @@ export default function WorkspaceFileView() {
 
   const [bearer, setBearer] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  // For HTML files: default to rendered preview, let the user flip to
-  // source. Reset whenever the file changes so opening a fresh HTML
-  // after a .ts doesn't keep us in Source mode.
-  const [htmlMode, setHtmlMode] = useState<"preview" | "source">("preview");
-  useEffect(() => {
-    setHtmlMode("preview");
-  }, [path]);
+  const [htmlModeState, setHtmlModeState] = useState<{
+    mode: "preview" | "source";
+    path: string | null;
+  }>({ mode: "preview", path: null });
+  const htmlMode =
+    htmlModeState.path === path ? htmlModeState.mode : "preview";
+  function setHtmlMode(mode: "preview" | "source") {
+    setHtmlModeState({ mode, path });
+  }
   useEffect(() => {
     let cancelled = false;
     void tokens.getBearer().then((t) => {
@@ -228,10 +230,10 @@ export default function WorkspaceFileView() {
             <ActivityIndicator />
           </View>
         ) : (
-          <WebView
+          <FilePreviewFrame
+            title={basename(path)}
             source={{ uri: bytesUrl, headers: authHeaders }}
             style={{ flex: 1 }}
-            originWhitelist={["*"]}
           />
         )
       ) : isLoading ? (
@@ -245,24 +247,21 @@ export default function WorkspaceFileView() {
           </Text>
         </View>
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
-        // Inline HTML in a sandboxed WebView (no baseUrl → about:blank
+        // Inline HTML in a sandboxed preview frame (no baseUrl → about:blank
         // context, no access to our session cookies). Anchor-patch
         // matches the web's srcdoc fix.
-        <WebView
+        <FilePreviewFrame
           key={path}
+          title={basename(path)}
           source={{ html: patchHtmlAnchors(data.content) }}
           style={{ flex: 1 }}
-          originWhitelist={["*"]}
           javaScriptEnabled
           domStorageEnabled={false}
           // External links open in the system browser instead of
-          // navigating away from the inline doc (which the WebView
+          // navigating away from the inline doc (which the native frame
           // can't easily come back from).
-          onShouldStartLoadWithRequest={(req) => {
-            if (req.url === "about:blank") return true;
-            if (req.url.startsWith("data:")) return true;
-            void import("expo-linking").then((m) => m.openURL(req.url));
-            return false;
+          onOpenExternalUrl={(url) => {
+            void import("expo-linking").then((m) => m.openURL(url));
           }}
         />
       ) : kind === "unsupported" ? (

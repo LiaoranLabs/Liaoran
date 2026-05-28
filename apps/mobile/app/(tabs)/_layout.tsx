@@ -2,7 +2,6 @@ import { router, Tabs, useSegments } from "expo-router";
 import {
   Calendar,
   CalendarCheck,
-  FolderTree,
   ListTodo,
   Settings as SettingsIcon,
 } from "lucide-react-native";
@@ -43,9 +42,8 @@ function fabRouteForTab(
   });
 }
 
-// FAB is hidden on tabs without a task-create affordance (Calendar
-// has per-day "+" buttons; Workspace is a file browser, no task auth).
-const TABS_WITHOUT_FAB = new Set(["calendar", "workspace"]);
+// FAB is hidden on tabs without a task-create affordance.
+const TABS_WITHOUT_FAB = new Set(["calendar"]);
 
 export default function TabsLayout() {
   return (
@@ -111,15 +109,6 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
             title: t("sidebar.calendar"),
             tabBarIcon: ({ color, size }) => (
               <Calendar color={color} size={Math.max(size, 23)} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="workspace"
-          options={{
-            title: t("sidebar.files"),
-            tabBarIcon: ({ color, size }) => (
-              <FolderTree color={color} size={Math.max(size, 23)} />
             ),
           }}
         />

@@ -16,6 +16,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import {
   useDeleteWorkspaceFile,
@@ -42,11 +43,11 @@ function dirSegments(dir: string): string[] {
   return dir.replace(/^\/+/, "").replace(/\/+$/, "").split("/");
 }
 
-export default function WorkspaceTab() {
+export default function WorkspaceRoute() {
   const params = useLocalSearchParams<{ dir?: string }>();
   // `dir` query param drives nested navigation by router.setParams —
-  // staying on the same tab screen rather than pushing a new route
-  // so the bottom tab bar stays anchored.
+  // staying on the same route instead of pushing a stack entry for
+  // every folder hop.
   const dir = params.dir ?? "/";
 
   const {
@@ -70,6 +71,14 @@ export default function WorkspaceTab() {
 
   function navigateToDir(nextDir: string) {
     router.setParams({ dir: nextDir });
+  }
+
+  function navigateBack() {
+    if (dir === "/") {
+      router.back();
+      return;
+    }
+    navigateToDir(parentDir(dir));
   }
 
   function handleEntryPress(entry: WorkspaceFileEntry) {
@@ -112,18 +121,11 @@ export default function WorkspaceTab() {
   }
 
   return (
-    // No SafeAreaView here — the (tabs) layout already pads the top
-    // edge. Wrapping again would double the inset and push the header
-    // visibly down.
-    <View className="flex-1 bg-background">
+    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        {dir === "/" ? (
-          <View style={{ width: 22 }} />
-        ) : (
-          <Pressable onPress={() => navigateToDir(parentDir(dir))} hitSlop={8}>
-            <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
-          </Pressable>
-        )}
+        <Pressable onPress={navigateBack} hitSlop={8}>
+          <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
+        </Pressable>
         <Text
           className="text-foreground text-base font-semibold"
           numberOfLines={1}
@@ -242,6 +244,6 @@ export default function WorkspaceTab() {
           ))
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }

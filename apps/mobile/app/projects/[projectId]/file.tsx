@@ -20,8 +20,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
 import { tokens } from "../../../src/auth/tokens";
+import { FilePreviewFrame } from "../../../src/components/file-preview-frame";
 import { MarkdownViewer } from "../../../src/components/markdown-viewer";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { CLOUD_URL } from "../../../src/lib/env";
@@ -48,14 +48,19 @@ export default function ProjectFileView() {
   const { data, isLoading, error } = useProjectFile(projectId, path);
   const del = useDeleteProjectFile();
 
-  // RN's <Image> and <WebView> both accept a `headers` field on
-  // source; resolve the bearer once on mount and cache in state.
+  // RN's <Image> and the native preview frame both accept a `headers`
+  // field on source; resolve the bearer once on mount and cache in state.
   const [bearer, setBearer] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [htmlMode, setHtmlMode] = useState<"preview" | "source">("preview");
-  useEffect(() => {
-    setHtmlMode("preview");
-  }, [path]);
+  const [htmlModeState, setHtmlModeState] = useState<{
+    mode: "preview" | "source";
+    path: string | null;
+  }>({ mode: "preview", path: null });
+  const htmlMode =
+    htmlModeState.path === path ? htmlModeState.mode : "preview";
+  function setHtmlMode(mode: "preview" | "source") {
+    setHtmlModeState({ mode, path });
+  }
   useEffect(() => {
     let cancelled = false;
     void tokens.getBearer().then((t) => {
@@ -238,10 +243,10 @@ export default function ProjectFileView() {
           // them inline) — on older devices the user sees a blank
           // pane and can fall back to "Open externally" via the
           // share sheet from any pinch / long-press menu.
-          <WebView
+          <FilePreviewFrame
+            title={basename(path)}
             source={{ uri: bytesUrl, headers: authHeaders }}
             style={{ flex: 1 }}
-            originWhitelist={["*"]}
           />
         )
       ) : isLoading ? (
@@ -255,18 +260,15 @@ export default function ProjectFileView() {
           </Text>
         </View>
       ) : kind === "html" && htmlMode === "preview" && data?.content != null ? (
-        <WebView
+        <FilePreviewFrame
           key={path}
+          title={basename(path)}
           source={{ html: patchHtmlAnchors(data.content) }}
           style={{ flex: 1 }}
-          originWhitelist={["*"]}
           javaScriptEnabled
           domStorageEnabled={false}
-          onShouldStartLoadWithRequest={(req) => {
-            if (req.url === "about:blank") return true;
-            if (req.url.startsWith("data:")) return true;
-            void import("expo-linking").then((m) => m.openURL(req.url));
-            return false;
+          onOpenExternalUrl={(url) => {
+            void import("expo-linking").then((m) => m.openURL(url));
           }}
         />
       ) : kind === "unsupported" ? (

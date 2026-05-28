@@ -5,6 +5,7 @@ import {
   Bot,
   ChevronRight,
   Folder,
+  FolderTree,
   Languages,
   Mail,
   Palette,
@@ -56,7 +57,7 @@ function NavRow({
 }: {
   icon: LucideIcon;
   label: string;
-  value: string;
+  value?: string;
   onPress: () => void;
 }) {
   return (
@@ -66,9 +67,13 @@ function NavRow({
     >
       <UiIcon as={Icon} className="text-muted-foreground" size={18} />
       <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
-      <Text className="text-foreground text-base flex-1" numberOfLines={1}>
-        {value}
-      </Text>
+      {value ? (
+        <Text className="text-foreground text-base flex-1" numberOfLines={1}>
+          {value}
+        </Text>
+      ) : (
+        <View className="flex-1" />
+      )}
       <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
     </Pressable>
   );
@@ -175,15 +180,18 @@ export default function Settings() {
       <Section title={t("settings.mobile.app")}>
         <Row icon={Server} label={t("settings.mobile.cloud")} value={CLOUD_URL} />
         <NavRow
+          icon={FolderTree}
+          label={t("sidebar.files")}
+          onPress={() => router.push("/workspace")}
+        />
+        <NavRow
           icon={Folder}
           label={t("sidebar.projects")}
-          value={t("settings.mobile.manage")}
           onPress={() => router.push("/manage-projects")}
         />
         <NavRow
           icon={Bot}
           label={t("sidebar.agents")}
-          value={t("settings.mobile.manage")}
           onPress={() => router.push("/manage-agents")}
         />
       </Section>
