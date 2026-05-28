@@ -1,21 +1,19 @@
 {
   "name": "liaoran",
   "private": true,
+  "packageManager": "pnpm@10.32.1",
   "scripts": {
-    "build": "turbo build",
     "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "test": "turbo test",
     "dist": "pnpm --dir apps/desktop run dist",
     "dist:mac": "pnpm --dir apps/desktop run dist:mac",
     "dist:mac:x64": "pnpm --dir apps/desktop run dist:mac:x64",
     "dist:mac:arm64": "pnpm --dir apps/desktop run dist:mac:arm64",
     "dist:mac:universal": "pnpm --dir apps/desktop run dist:mac:universal",
     "dist:linux": "pnpm --dir apps/desktop run dist:linux",
-    "dist:win": "pnpm --dir apps/desktop run dist:win",
-    "lint": "turbo lint",
-    "test": "turbo test",
-    "db:generate": "turbo db:generate",
-    "db:migrate": "turbo db:migrate",
-    "db:push": "turbo db:push"
+    "dist:win": "pnpm --dir apps/desktop run dist:win"
   },
   "devDependencies": {
     "@tanstack/intent": "^0.0.41",

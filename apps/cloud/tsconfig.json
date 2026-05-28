@@ -5,6 +5,7 @@
     "rootDir": "./src",
     "types": [],
     "lib": ["ES2022"],
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
   "include": ["src", "worker-configuration.d.ts"]

@@ -1,96 +1,117 @@
 # Liaoran
 
-Liaoran is a calm personal workbench for getting work out of your head, clarifying the next action, and delegating the right tasks to AI agents.
+Liaoran 是一个面向个人执行流的工作台：先把事情从脑子里收集出来，再把每条事项澄清成可执行的下一步，最后把合适的任务交给 AI agent 跟进。
 
-The product wedge is GTD-inspired personal workflow rather than generic project management:
+核心产品循环是 GTD 风格的个人工作流，而不是通用项目管理：
 
-1. **Capture** loose thoughts and commitments in the Inbox.
-2. **Clarify** each item into an outcome, next action, project, or waiting-for item.
-3. **Focus** from Today, Filters, labels, and project views.
-4. **Delegate** well-scoped tasks to configured agents with the surrounding project context.
+1. 捕获：把想法、承诺、待办放进 Inbox。
+2. 澄清：把 Inbox 项拆成结果、下一步、项目或等待事项。
+3. 聚焦：从 Today、Filters、标签和项目视图里选择当前该做什么。
+4. 委派：把边界清楚的任务交给配置好的 agent，并带上项目上下文。
 
-Boards, projects, labels, memory, tools, and agent runs support that loop; they are infrastructure for clear execution, not the first thing a new user has to understand.
+Boards、Projects、Labels、Memory、Tools 和 agent runs 都服务于这个循环。
 
-## Repository layout
+## 仓库结构
 
 ```text
 apps/
-  web/       React + Vite frontend
-  cloud/     Cloudflare Worker — Hono API, Better Auth, per-user D1, agent runtime on Durable Objects
-  desktop/   Electron shell that points BrowserWindow at apps/cloud
+  web/        React + Vite 前端
+  cloud/      Cloudflare Worker API，包含 Hono、Better Auth、D1、Durable Objects 和 agent runtime
+  desktop/    Electron 桌面壳，加载 Cloud Worker / Web UI
+  mobile/     Expo + React Native 移动端
 packages/
-  shared/    Shared schemas and types
+  shared/     跨端 schema、类型、hooks、工具函数和本地化资源
+  agent-core/ agent run 类型、prompt kind 注册和 agent hooks
 ```
 
-## Tech stack
+## 技术栈
 
-- **Workspace:** pnpm + Turborepo
-- **Frontend:** React 19, Vite, React Router, TanStack Query, Tailwind CSS
-- **Backend:** Hono on Cloudflare Workers, Better Auth, Drizzle ORM, per-user D1, R2 spillover
-- **Agent system:** provider/model configuration, tool registry, per-task Durable Object runtime, transcripts, workspace files
-- **Desktop:** Electron + electron-builder (thin shell — no embedded backend)
+- Workspace：pnpm 10 + Turborepo
+- Web：React 19、Vite、React Router、TanStack Query / DB、Tailwind CSS
+- Cloud：Cloudflare Workers、Hono、Better Auth、Drizzle ORM、D1、R2、Durable Objects
+- Mobile：Expo、React Native、NativeWind
+- Desktop：Electron、electron-builder
+- Tests：Vitest、Node test runner、TypeScript `tsc --noEmit`
 
-## Local development
-
-Install dependencies:
+## 快速开始
 
 ```bash
 pnpm install
-```
-
-Start the full dev environment:
-
-```bash
+cp apps/cloud/.dev.vars.example apps/cloud/.dev.vars
+pnpm --dir apps/cloud db:migrate:control:local
 pnpm dev
 ```
 
-The web app is served by Vite, usually at:
+`pnpm dev` 通过 Turbo 启动有 `dev` 脚本的 workspace。默认入口：
 
 ```text
-http://localhost:5173
+Web:    http://localhost:5173
+Worker: http://localhost:8787
 ```
 
-In containerized/dev-proxy environments the same app may be reachable at:
+在容器或 dev-proxy 环境里，浏览器看到的 host 可能是 `host.docker.internal`。`BETTER_AUTH_URL` 必须和浏览器地址栏里的 origin 一致，否则 cookie 会落到错误域名上。
 
-```text
-http://host.docker.internal:5173
-```
+本地登录页可以直接输入显示名；开发数据常用 `zweb`。
 
-The local login screen accepts a display name and maps it to a local Better Auth account. Existing seeded/dev data often uses `zweb`.
-
-## Common commands
+## 根命令
 
 ```bash
-pnpm build       # Build all apps/packages through Turbo
-pnpm lint        # Typecheck/lint all configured workspaces
-pnpm test        # Run all workspace tests
-pnpm db:generate # Generate Drizzle migrations where configured
-pnpm db:migrate  # Apply migrations where configured
-pnpm db:push     # Push schema changes where configured
+pnpm dev       # 启动本地开发环境
+pnpm build     # 通过 Turbo 构建可构建的 workspace
+pnpm lint      # 运行各 workspace 的类型检查/静态检查
+pnpm test      # 运行各 workspace 的测试
 ```
 
-Package-scoped commands are also available:
+桌面端打包命令保留在根目录，方便发布入口统一：
 
 ```bash
-pnpm --dir apps/web test
+pnpm dist
+pnpm dist:mac
+pnpm dist:mac:x64
+pnpm dist:mac:arm64
+pnpm dist:mac:universal
+pnpm dist:linux
+pnpm dist:win
+```
+
+数据库和部署命令只在 `apps/cloud` 内维护，避免根目录出现无目标的 Turbo 聚合命令：
+
+```bash
+pnpm --dir apps/cloud db:generate:control
+pnpm --dir apps/cloud db:generate:user
+pnpm --dir apps/cloud db:migrate:control:local
+pnpm --dir apps/cloud db:migrate:control
+pnpm --dir apps/cloud run deploy
+```
+
+更多 Cloudflare、secrets、OAuth、D1 和部署细节见 `apps/cloud/README.md`。
+
+## 包内常用命令
+
+```bash
+pnpm --dir apps/web dev
+pnpm --dir apps/web build
 pnpm --dir apps/web lint
-pnpm --dir apps/cloud test
+pnpm --dir apps/web test
+
+pnpm --dir apps/cloud dev
 pnpm --dir apps/cloud lint
+pnpm --dir apps/cloud test
+
+pnpm --dir apps/mobile start
+pnpm --dir apps/mobile ios
+pnpm --dir apps/mobile android
+pnpm --dir apps/mobile lint
+pnpm --dir apps/mobile test
+
 pnpm --dir apps/desktop start
+pnpm --dir apps/desktop build
 ```
 
-## Product orientation
+## 开发约定
 
-The first-run path should stay GTD-first:
-
-- After login, send users to **Getting started** (`/onboarding`) with a clear path into Inbox, not Projects.
-- Use copy that explains the work loop in plain language: capture, clarify, focus, delegate.
-- Keep Projects and Boards available for multi-step work, but do not require users to design a project system before they can get value.
-- Treat agents as a powerful delegation layer after task clarification, not as the initial setup hurdle.
-
-## Development notes
-
-- Keep translations in `apps/web/src/locales/schema.ts`, `en.ts`, and `zh-CN.ts` in sync.
-- Run typechecking after UI copy or route changes; missing translation keys are compile-time errors.
-- Prefer small, reversible changes and add focused regression tests for user-visible behavior.
-- Do not store raw API keys or credentials in agent transcripts or logs.
+- 根 `package.json` 只保留跨 workspace 的通用命令和桌面端发布入口。
+- Cloud 数据库命令使用 package-scoped 脚本，避免误把远程迁移包装成根命令。
+- UI 文案和本地化 key 要同步更新 `packages/shared/src/locales/schema.ts`、`en.ts`、`zh-CN.ts`。
+- 改用户可见行为时添加聚焦的回归测试；纯文档/脚本整理至少跑 JSON 校验和相关 Turbo dry-run。
+- 不要把原始 API key 或 credential 写入 agent transcript、日志或 README 示例。
