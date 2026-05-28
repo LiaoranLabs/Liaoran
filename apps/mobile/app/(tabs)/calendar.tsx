@@ -1,4 +1,9 @@
-import { expandRecurrenceInRange, type Task } from "@liaoran/shared";
+import {
+  expandRecurrenceInRange,
+  hasTaskSort,
+  sortTasksByKeys,
+  type Task,
+} from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
@@ -26,7 +31,6 @@ import {
   matchesAllFilters,
   matchesStatus,
   projectIdsToCreateProject,
-  sortTasks,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { captureRoute } from "../../src/lib/capture-route";
@@ -132,13 +136,13 @@ export default function Calendar() {
       }
 
       const sortCalendarTasks = (tasks: Task[]) =>
-        filters.sort === "default"
-          ? [...tasks].sort(
+        hasTaskSort(filters.sortKeys)
+          ? sortTasksByKeys(tasks, filters.sortKeys)
+          : [...tasks].sort(
               (a, b) =>
                 (taskDateTime(a.dueDate) ?? 0) -
                 (taskDateTime(b.dueDate) ?? 0),
-            )
-          : sortTasks(tasks, filters.sort);
+            );
       const sortedOverdue = sortCalendarTasks(overdue);
       const sortedInRange = sortCalendarTasks(inRange);
 

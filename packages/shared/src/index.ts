@@ -3,6 +3,7 @@ export * from "./ws-types";
 export * from "./constants";
 export * from "./task-review";
 export * from "./task-search";
+export * from "./task-sort";
 export * from "./theme";
 export * from "./locales/index";
 export * from "./recurrence";

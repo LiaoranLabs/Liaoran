@@ -21,7 +21,7 @@ const DEFAULT_SHARED_FILTERS: SharedFilters = {
   contexts: DEFAULT_TASK_FILTERS.contexts,
   labels: DEFAULT_TASK_FILTERS.labels,
   search: DEFAULT_TASK_FILTERS.search,
-  sort: DEFAULT_TASK_FILTERS.sort,
+  sortKeys: DEFAULT_TASK_FILTERS.sortKeys,
 };
 
 let state: SharedFilters = DEFAULT_SHARED_FILTERS;

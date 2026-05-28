@@ -1,4 +1,9 @@
-import type { Project, Task } from "@liaoran/shared";
+import {
+  hasTaskSort,
+  sortTasksByKeys,
+  type Project,
+  type Task,
+} from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { Folder, Inbox, ListTodo } from "lucide-react-native";
@@ -18,7 +23,6 @@ import {
   isDefaultFilters,
   matchesAllFilters,
   matchesStatus,
-  sortTasks,
 } from "../../src/lib/task-filters";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useI18n } from "../../src/lib/i18n";
@@ -51,8 +55,10 @@ export default function Tasks() {
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  const contentFiltered = !isDefaultFilters({ ...filters, sort: "default" });
+  const contentFiltered = !isDefaultFilters({ ...filters, sortKeys: [] });
   const isLoading = allTasks === undefined;
+  const showProjectSections =
+    !hasTaskSort(filters.sortKeys) && filters.projectIds.length !== 1;
 
   const visibleTasks = useMemo(() => {
     if (!allTasks) return [];
@@ -60,7 +66,7 @@ export default function Tasks() {
       if (task.id === pendingId) return false;
       return matchesAllFilters(task, filters, { projectsById });
     });
-    return sortTasks(filtered, filters.sort);
+    return sortTasksByKeys(filtered, filters.sortKeys);
   }, [allTasks, filters, pendingId, projectsById]);
 
   const renderRow = useCallback(
@@ -163,7 +169,7 @@ export default function Tasks() {
         onSearchOpenChange={searchReveal.setOpen}
       />
       <View className="flex-1" {...searchReveal.panHandlers}>
-        {filters.projectIds.length !== 1 ? (
+        {showProjectSections ? (
           <SectionList
             className="flex-1"
             sections={sections}

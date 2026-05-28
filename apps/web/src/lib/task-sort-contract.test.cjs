@@ -5,13 +5,14 @@ const test = require("node:test");
 const ts = require("typescript");
 
 const webRoot = resolve(__dirname, "../..");
+const repoRoot = resolve(webRoot, "../..");
 
-function readWeb(path) {
-  return readFileSync(resolve(webRoot, path), "utf8");
+function readRepo(path) {
+  return readFileSync(resolve(repoRoot, path), "utf8");
 }
 
 function loadTaskSortModule() {
-  const source = readWeb("src/lib/task-sort.ts");
+  const source = readRepo("packages/shared/src/task-sort.ts");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

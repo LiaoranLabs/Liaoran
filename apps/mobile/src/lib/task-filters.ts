@@ -4,11 +4,14 @@ import {
   type Task,
   type TaskPriority,
   type TaskSearchOptions,
+  type TaskSortKey,
   type TaskStatus,
 } from "@liaoran/shared";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import type { TranslationKey } from "../locales";
 import { normalizeTaskContexts } from "./normalize-task-contexts";
+
+export type { TaskSortKey } from "@liaoran/shared";
 
 // Single-project value used only when pre-filling create routes.
 export type ProjectFilterValue = string | null | undefined;
@@ -16,13 +19,6 @@ export type ProjectFilterValue = string | null | undefined;
 // matches tasks without a project, mirroring web's filter model.
 export type ProjectFilterSelection = string[];
 export type EnergyLevel = NonNullable<Task["energyLevel"]>;
-export type TaskSortKey =
-  | "default"
-  | "dueDate"
-  | "priority"
-  | "energy"
-  | "createdAt"
-  | "title";
 
 export interface TaskFilters {
   statuses: TaskStatus[];
@@ -32,7 +28,7 @@ export interface TaskFilters {
   contexts: string[];
   labels: string[];
   search: string;
-  sort: TaskSortKey;
+  sortKeys: TaskSortKey[];
 }
 
 // Default filter explicitly lists the "open" statuses; an empty
@@ -49,7 +45,7 @@ export const DEFAULT_TASK_FILTERS: TaskFilters = {
   contexts: [],
   labels: [],
   search: "",
-  sort: "default",
+  sortKeys: [],
 };
 
 export const STATUS_OPTIONS: TaskStatus[] = [
@@ -87,21 +83,6 @@ export const ENERGY_OPTIONS: EnergyOption[] = [
   { value: "low", label: "Low", labelKey: "task.energy.low" },
   { value: "medium", label: "Medium", labelKey: "task.energy.medium" },
   { value: "high", label: "High", labelKey: "task.energy.high" },
-];
-
-export interface SortOption {
-  value: TaskSortKey;
-  label: string;
-  labelKey: TranslationKey;
-}
-
-export const SORT_OPTIONS: SortOption[] = [
-  { value: "default", label: "Default", labelKey: "filters.statusDefault" },
-  { value: "dueDate", label: "Due date", labelKey: "task.sort.due" },
-  { value: "priority", label: "Priority", labelKey: "task.sort.priority" },
-  { value: "energy", label: "Energy", labelKey: "task.sort.energy" },
-  { value: "createdAt", label: "Created", labelKey: "task.sort.created" },
-  { value: "title", label: "Title", labelKey: "task.sort.title" },
 ];
 
 export function sameStatuses(a: TaskStatus[], b: TaskStatus[]): boolean {
@@ -192,53 +173,6 @@ export function matchesAllFilters(
   );
 }
 
-const PRIORITY_RANK: Record<TaskPriority, number> = {
-  urgent: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-};
-
-const ENERGY_RANK: Record<EnergyLevel, number> = {
-  high: 0,
-  medium: 1,
-  low: 2,
-};
-
-function dateRank(value: Date | string | null | undefined): number {
-  if (!value) return Number.POSITIVE_INFINITY;
-  const time = value instanceof Date ? value.getTime() : new Date(value).getTime();
-  return Number.isFinite(time) ? time : Number.POSITIVE_INFINITY;
-}
-
-function compareNullableRank(a: number | undefined, b: number | undefined) {
-  return (a ?? Number.POSITIVE_INFINITY) - (b ?? Number.POSITIVE_INFINITY);
-}
-
-export function sortTasks(tasks: readonly Task[], sort: TaskSortKey): Task[] {
-  if (sort === "default") return [...tasks];
-  return [...tasks].sort((a, b) => {
-    switch (sort) {
-      case "dueDate":
-        return dateRank(a.dueDate) - dateRank(b.dueDate);
-      case "priority":
-        return compareNullableRank(
-          a.priority ? PRIORITY_RANK[a.priority] : undefined,
-          b.priority ? PRIORITY_RANK[b.priority] : undefined,
-        );
-      case "energy":
-        return compareNullableRank(
-          a.energyLevel ? ENERGY_RANK[a.energyLevel] : undefined,
-          b.energyLevel ? ENERGY_RANK[b.energyLevel] : undefined,
-        );
-      case "createdAt":
-        return dateRank(b.createdAt) - dateRank(a.createdAt);
-      case "title":
-        return a.title.localeCompare(b.title);
-    }
-  });
-}
-
 export function isDefaultFilters(f: TaskFilters): boolean {
   return (
     sameStatuses(f.statuses, DEFAULT_OPEN_STATUSES) &&
@@ -248,6 +182,6 @@ export function isDefaultFilters(f: TaskFilters): boolean {
     f.contexts.length === 0 &&
     f.labels.length === 0 &&
     f.search.length === 0 &&
-    f.sort === "default"
+    f.sortKeys.length === 0
   );
 }

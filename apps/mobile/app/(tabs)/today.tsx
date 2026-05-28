@@ -1,4 +1,4 @@
-import { startOfDay, type Task } from "@liaoran/shared";
+import { sortTasksByKeys, startOfDay, type Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
@@ -18,7 +18,6 @@ import {
   isDefaultFilters,
   matchesAllFilters,
   matchesStatus,
-  sortTasks,
 } from "../../src/lib/task-filters";
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { formatCopy } from "../../src/lib/i18n-format";
@@ -76,7 +75,7 @@ export default function Today() {
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
-  const contentFiltered = !isDefaultFilters({ ...filters, sort: "default" });
+  const contentFiltered = !isDefaultFilters({ ...filters, sortKeys: [] });
   const isLoading = allTasks === undefined;
 
   const renderRow = useCallback(
@@ -139,8 +138,8 @@ export default function Today() {
     }
 
     const next: TodaySection[] = [];
-    const sortedOverdue = sortTasks(overdue, filters.sort);
-    const sortedDueToday = sortTasks(dueToday, filters.sort);
+    const sortedOverdue = sortTasksByKeys(overdue, filters.sortKeys);
+    const sortedDueToday = sortTasksByKeys(dueToday, filters.sortKeys);
     if (sortedOverdue.length > 0) {
       next.push({
         iso: OVERDUE_ISO,

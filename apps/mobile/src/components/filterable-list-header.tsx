@@ -1,6 +1,11 @@
-import type { Project } from "@liaoran/shared";
-import { sortProjectsByOrder } from "@liaoran/shared";
 import {
+  hasTaskSort,
+  sortProjectsByOrder,
+  TASK_SORT_OPTIONS,
+  type Project,
+} from "@liaoran/shared";
+import {
+  ArrowUpDown,
   Check,
   ChevronDown,
   Folder,
@@ -23,11 +28,9 @@ import {
   DEFAULT_OPEN_STATUSES,
   ENERGY_OPTIONS,
   PRIORITY_OPTIONS,
-  SORT_OPTIONS,
   STATUS_OPTIONS,
   sameStatuses,
   type TaskFilters,
-  type TaskSortKey,
 } from "../lib/task-filters";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
@@ -42,6 +45,7 @@ type SelectActionRow = {
   label: string;
   selected: boolean;
   icon?: LucideIcon;
+  order?: number;
   onPress: () => void;
 };
 interface SheetAction {
@@ -90,6 +94,36 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
         as={ChevronDown}
         className={active ? "text-primary" : "text-muted-foreground"}
         size={14}
+      />
+    </Pressable>
+  );
+}
+
+function SortIconButton({
+  active,
+  label,
+  onPress,
+}: {
+  active: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      className={
+        active
+          ? "h-9 w-9 items-center justify-center rounded-md border border-primary/45 bg-primary/10 active:bg-primary/15"
+          : "h-9 w-9 items-center justify-center rounded-md border border-border bg-background active:bg-muted/20"
+      }
+    >
+      <UiIcon
+        as={ArrowUpDown}
+        className={active ? "text-primary" : "text-muted-foreground"}
+        size={16}
       />
     </Pressable>
   );
@@ -161,9 +195,13 @@ function energyLabel(
 }
 
 function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
-  const option = SORT_OPTIONS.find((item) => item.value === filters.sort);
-  if (!option || option.value === "default") return t("mobile.filters.sort");
-  return t(option.labelKey);
+  const labels = filters.sortKeys
+    .map((key) => TASK_SORT_OPTIONS.find((option) => option.key === key))
+    .filter((option): option is (typeof TASK_SORT_OPTIONS)[number] => !!option)
+    .map((option) => t(option.labelKey));
+  return labels.length > 0
+    ? `${t("task.sort.label")}: ${labels.join(" -> ")}`
+    : t("task.sort.label");
 }
 
 export function FilterableListHeader({
@@ -250,14 +288,17 @@ export function FilterableListHeader({
     })),
   ];
 
-  const sortRows: SelectActionRow[] = SORT_OPTIONS.map((option) => ({
-    key: option.value,
+  const sortRows: SelectActionRow[] = TASK_SORT_OPTIONS.map((option) => ({
+    key: option.key,
     label: t(option.labelKey),
-    selected: filters.sort === option.value,
-    onPress: () => {
-      patchFilters({ sort: option.value as TaskSortKey });
-      setSheet(null);
-    },
+    selected: filters.sortKeys.includes(option.key),
+    order: filters.sortKeys.includes(option.key)
+      ? filters.sortKeys.indexOf(option.key) + 1
+      : undefined,
+    onPress: () =>
+      patchFilters({
+        sortKeys: toggleSelected(filters.sortKeys, option.key),
+      }),
   }));
 
   const activeSheetRows: SelectActionRow[] =
@@ -300,7 +341,12 @@ export function FilterableListHeader({
                 label: t("filters.energyAll"),
                 onPress: () => patchFilters({ energyLevels: [] }),
               }
-            : null;
+            : sheet === "sort" && filters.sortKeys.length > 0
+              ? {
+                  label: t("task.sort.clear"),
+                  onPress: () => patchFilters({ sortKeys: [] }),
+                }
+              : null;
   const activeSheetTitle =
     sheet === "project"
       ? t("mobile.filters.project")
@@ -311,7 +357,7 @@ export function FilterableListHeader({
           : sheet === "energy"
             ? t("mobile.filters.energy")
             : sheet === "sort"
-              ? t("mobile.filters.sort")
+              ? t("task.sort.label")
               : "";
 
   function clearSearchAndHide() {
@@ -378,6 +424,11 @@ export function FilterableListHeader({
         showsHorizontalScrollIndicator={false}
         contentContainerClassName="gap-2 px-4 pb-3"
       >
+        <SortIconButton
+          label={sortLabel(filters, t)}
+          active={hasTaskSort(filters.sortKeys)}
+          onPress={() => setSheet("sort")}
+        />
         <SelectChip
           label={projectLabel(filters.projectIds, projectsById, t)}
           active={filters.projectIds.length > 0}
@@ -407,11 +458,6 @@ export function FilterableListHeader({
           label={labels.label}
           active={labels.active}
           onPress={() => setLabelSheet("label")}
-        />
-        <SelectChip
-          label={sortLabel(filters, t)}
-          active={filters.sort !== "default"}
-          onPress={() => setSheet("sort")}
         />
       </ScrollView>
 
@@ -465,6 +511,11 @@ export function FilterableListHeader({
                 <Text className="text-foreground text-base ml-3 flex-1">
                   {item.label}
                 </Text>
+                {item.order !== undefined && (
+                  <Text className="mr-3 text-xs tabular-nums text-muted-foreground">
+                    {item.order}
+                  </Text>
+                )}
                 {item.selected && (
                   <UiIcon as={Check} className="text-primary" size={18} />
                 )}
