@@ -173,11 +173,13 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   const setBuiltInFilterKey = (k: FilterKey | null) =>
     commitNow({ ...state, builtInFilterKey: k });
   const setLabelName = (name: string | null) =>
-    commitNow({ ...state, labelName: name });
+    commitNow({ ...state, labelName: name, labels: [] });
   const setContextName = (name: string | null) =>
-    commitNow({ ...state, contextName: name });
-  const setLabels = (labels: string[]) => commitNow({ ...state, labels });
-  const setContexts = (contexts: string[]) => commitNow({ ...state, contexts });
+    commitNow({ ...state, contextName: name, contexts: [] });
+  const setLabels = (labels: string[]) =>
+    commitNow({ ...state, labelName: null, labels });
+  const setContexts = (contexts: string[]) =>
+    commitNow({ ...state, contextName: null, contexts });
 
   function clearAll() {
     commitNow(defaults);

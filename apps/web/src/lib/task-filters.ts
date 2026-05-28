@@ -39,13 +39,13 @@ export interface UserFilterState {
   priorities: Priority[];
   projectIds: string[]; // ids, or "none" for tasks with no project
   builtInFilterKey: FilterKey | null;
-  /** Single-label scope used by FiltersPage chip rows. */
+  /** Legacy single-label user filter; locked label pages use LockedScope. */
   labelName: string | null;
-  /** Single-context scope used by FiltersPage chip rows. */
+  /** Legacy single-context user filter; locked context pages use LockedScope. */
   contextName: string | null;
-  /** Multi-select labels filter exposed via the toolbar (project page, etc.). */
+  /** Multi-select labels filter exposed via toolbar and chip rows. */
   labels: string[];
-  /** Multi-select contexts filter exposed via the toolbar. */
+  /** Multi-select contexts filter exposed via toolbar and chip rows. */
   contexts: string[];
 }
 

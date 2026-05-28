@@ -516,7 +516,6 @@ export const messageKeys = [
 
   "filters.title",
   "filters.empty",
-  "filters.section.builtIn",
   "filters.section.labels",
   "filters.section.contexts",
   "filters.section.tasks",

@@ -503,7 +503,6 @@ export const zhCN: TranslationDictionary = {
 
   "filters.title": "筛选器与标签",
   "filters.empty": "没有符合此筛选条件的任务。",
-  "filters.section.builtIn": "内置筛选器",
   "filters.section.labels": "标签",
   "filters.section.contexts": "情境",
   "filters.section.tasks": "任务",

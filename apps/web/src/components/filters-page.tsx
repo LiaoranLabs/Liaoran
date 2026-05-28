@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { LabelRenamePopover } from "./label-rename-popover";
 import { FilteredTaskListShell } from "./filters/filtered-task-list-view";
 import {
-  taskFacetBuiltInCounts,
   taskFacetLabelsToChipOptions,
   useTaskFilterChipRows,
 } from "./filters/task-filter-chip-rows";
@@ -33,12 +32,37 @@ export function FiltersPage() {
       labels: filters.user.labels,
       contexts: filters.user.contexts,
       includeArchived: true,
-      includeFacets: true,
+      includeFacets: false,
       sort: "due-desc" as const,
     }),
     [filters.user],
   );
   const taskQuery = useTaskQuery(queryInput);
+
+  // Keep label/context chip options independent from the current
+  // label/context selection so slow task-result requests do not make
+  // the option rows disappear or refetch on every chip toggle.
+  const facetQueryInput = useMemo(
+    () => ({
+      search: filters.user.search || undefined,
+      statuses: filters.user.statuses,
+      priorities: filters.user.priorities,
+      projectIds: filters.user.projectIds,
+      builtInFilterKey: filters.user.builtInFilterKey,
+      includeArchived: true,
+      includeFacets: true,
+      sort: "due-desc" as const,
+      limit: 0,
+    }),
+    [
+      filters.user.search,
+      filters.user.statuses,
+      filters.user.priorities,
+      filters.user.projectIds,
+      filters.user.builtInFilterKey,
+    ],
+  );
+  const facetQuery = useTaskQuery(facetQueryInput);
 
   const controller = useMemo(
     () => ({ ...filters, filtered: taskQuery.data?.tasks ?? [] }),
@@ -46,18 +70,13 @@ export function FiltersPage() {
   );
 
   const labels = useMemo(
-    () => taskFacetLabelsToChipOptions(taskQuery.data?.facets?.labels),
-    [taskQuery.data?.facets?.labels],
+    () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.labels),
+    [facetQuery.data?.facets?.labels],
   );
   const contextLabels = useMemo(
-    () => taskFacetLabelsToChipOptions(taskQuery.data?.facets?.contexts),
-    [taskQuery.data?.facets?.contexts],
+    () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.contexts),
+    [facetQuery.data?.facets?.contexts],
   );
-  const builtInCounts = useMemo(
-    () => taskFacetBuiltInCounts(taskQuery.data?.facets),
-    [taskQuery.data?.facets],
-  );
-
   const [renameTarget, setRenameTarget] = useState<{
     name: string;
     kind: "label" | "context";
@@ -67,7 +86,6 @@ export function FiltersPage() {
     filters,
     labels,
     contextLabels,
-    builtInCounts,
     onEdit: setRenameTarget,
   });
 
@@ -91,19 +109,47 @@ export function FiltersPage() {
             if (!open) setRenameTarget(null);
           }}
           onRenamed={(oldName, newName) => {
-            if (renameTarget.kind === "label" && filters.user.labelName === oldName) {
-              filters.setLabelName(newName);
+            if (renameTarget.kind === "label") {
+              if (filters.user.labels.includes(oldName)) {
+                filters.setLabels(
+                  filters.user.labels.map((label) =>
+                    label === oldName ? newName : label,
+                  ),
+                );
+              } else if (filters.user.labelName === oldName) {
+                filters.setLabelName(newName);
+              }
             }
-            if (renameTarget.kind === "context" && filters.user.contextName === oldName) {
-              filters.setContextName(newName);
+            if (renameTarget.kind === "context") {
+              if (filters.user.contexts.includes(oldName)) {
+                filters.setContexts(
+                  filters.user.contexts.map((context) =>
+                    context === oldName ? newName : context,
+                  ),
+                );
+              } else if (filters.user.contextName === oldName) {
+                filters.setContextName(newName);
+              }
             }
           }}
           onDeleted={(name) => {
-            if (renameTarget.kind === "label" && filters.user.labelName === name) {
-              filters.setLabelName(null);
+            if (renameTarget.kind === "label") {
+              const nextLabels = filters.user.labels.filter((label) => label !== name);
+              if (nextLabels.length !== filters.user.labels.length) {
+                filters.setLabels(nextLabels);
+              } else if (filters.user.labelName === name) {
+                filters.setLabelName(null);
+              }
             }
-            if (renameTarget.kind === "context" && filters.user.contextName === name) {
-              filters.setContextName(null);
+            if (renameTarget.kind === "context") {
+              const nextContexts = filters.user.contexts.filter(
+                (context) => context !== name,
+              );
+              if (nextContexts.length !== filters.user.contexts.length) {
+                filters.setContexts(nextContexts);
+              } else if (filters.user.contextName === name) {
+                filters.setContextName(null);
+              }
             }
           }}
         >

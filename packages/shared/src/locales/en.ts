@@ -506,7 +506,6 @@ export const en: TranslationDictionary = {
 
   "filters.title": "Filters & Labels",
   "filters.empty": "No tasks match these filters.",
-  "filters.section.builtIn": "Built-in filters",
   "filters.section.labels": "Labels",
   "filters.section.contexts": "Contexts",
   "filters.section.tasks": "Tasks",
