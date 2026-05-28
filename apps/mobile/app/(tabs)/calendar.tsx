@@ -269,10 +269,10 @@ export default function Calendar() {
                   )}
                   <Text
                     className={cn(
-                      "text-base font-semibold",
+                      "text-sm font-medium",
                       isOverdue
                         ? "text-due-overdue-foreground"
-                        : "text-foreground",
+                        : "text-muted-foreground",
                     )}
                     numberOfLines={1}
                   >
@@ -293,7 +293,7 @@ export default function Calendar() {
                     accessibilityLabel={`Add task on ${section.title}`}
                     className="p-1 rounded active:bg-muted/20"
                   >
-                    <UiIcon as={Plus} className="text-foreground" size={16} />
+                    <UiIcon as={Plus} className="text-muted-foreground" size={16} />
                   </Pressable>
                 )}
               </View>

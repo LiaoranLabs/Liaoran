@@ -13,6 +13,7 @@ import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   commentsCollection,
@@ -65,62 +66,64 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
       <View style={[{ flex: 1, backgroundColor: bg }, themeStyle]}>
         <StatusBar style={theme.statusBarStyle} />
         <SafeAreaProvider>
-          <QueryClientProvider client={queryClient}>
-            <CollectionProvider
-              value={{
-                tasks: tasksCollection,
-                projects: projectsCollection,
-                sections: sectionsCollection,
-                labels: labelsCollection,
-                comments: commentsCollection,
-                loaders: { loadCommentsForTask },
-              }}
-            >
-              <RealtimeBridge />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  // Native screen container backgrounds — exposed by iOS
-                  // over-scroll bounce and sheet/modal slide-in transitions.
-                  contentStyle: { backgroundColor: bg },
+          <KeyboardProvider>
+            <QueryClientProvider client={queryClient}>
+              <CollectionProvider
+                value={{
+                  tasks: tasksCollection,
+                  projects: projectsCollection,
+                  sections: sectionsCollection,
+                  labels: labelsCollection,
+                  comments: commentsCollection,
+                  loaders: { loadCommentsForTask },
                 }}
               >
-                <Stack.Screen
-                  name="tasks/[id]"
-                  options={{
-                    presentation: "modal",
-                    animation: "slide_from_bottom",
+                <RealtimeBridge />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    // Native screen container backgrounds — exposed by iOS
+                    // over-scroll bounce and sheet/modal slide-in transitions.
+                    contentStyle: { backgroundColor: bg },
                   }}
-                />
-                {/* Native bottom sheets — iOS UISheetPresentationController
+                >
+                  <Stack.Screen
+                    name="tasks/[id]"
+                    options={{
+                      presentation: "modal",
+                      animation: "slide_from_bottom",
+                    }}
+                  />
+                  {/* Native bottom sheets — iOS UISheetPresentationController
                     (drag between detents, drag-to-dismiss) and Android
                     BottomSheetDialogFragment. Sheet props are iOS-only;
                     Android falls back to a standard bottom sheet. */}
-                <Stack.Screen
-                  name="capture"
-                  options={{
-                    presentation: "formSheet",
-                    sheetAllowedDetents: [0.55, 1.0],
-                    sheetGrabberVisible: true,
-                    sheetCornerRadius: 24,
-                    sheetExpandsWhenScrolledToEdge: true,
-                    contentStyle: { backgroundColor: bg },
-                  }}
-                />
-                <Stack.Screen
-                  name="filter"
-                  options={{
-                    presentation: "formSheet",
-                    sheetAllowedDetents: [0.6, 1.0],
-                    sheetGrabberVisible: true,
-                    sheetCornerRadius: 24,
-                    sheetExpandsWhenScrolledToEdge: true,
-                    contentStyle: { backgroundColor: bg },
-                  }}
-                />
-              </Stack>
-            </CollectionProvider>
-          </QueryClientProvider>
+                  <Stack.Screen
+                    name="capture"
+                    options={{
+                      presentation: "formSheet",
+                      sheetAllowedDetents: [0.55, 1.0],
+                      sheetGrabberVisible: true,
+                      sheetCornerRadius: 24,
+                      sheetExpandsWhenScrolledToEdge: true,
+                      contentStyle: { backgroundColor: bg },
+                    }}
+                  />
+                  <Stack.Screen
+                    name="filter"
+                    options={{
+                      presentation: "formSheet",
+                      sheetAllowedDetents: [0.6, 1.0],
+                      sheetGrabberVisible: true,
+                      sheetCornerRadius: 24,
+                      sheetExpandsWhenScrolledToEdge: true,
+                      contentStyle: { backgroundColor: bg },
+                    }}
+                  />
+                </Stack>
+              </CollectionProvider>
+            </QueryClientProvider>
+          </KeyboardProvider>
         </SafeAreaProvider>
       </View>
     </GestureHandlerRootView>

@@ -17,15 +17,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { tokens } from "../../../../src/auth/tokens";
 import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
@@ -110,6 +112,7 @@ function AgentTerminal({
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   useAutoAckTaskOnMount(row?.taskId);
 
   const agentDisplayName = row?.agentName ?? t("task.create.autoLiaoran.badge");
@@ -199,11 +202,8 @@ function AgentTerminal({
   const canStop = row?.status === "running" || row?.status === "pending";
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1"
-      >
+    <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
+      <View className="flex-1">
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => router.back()} hitSlop={8}>
             <ArrowLeft size={22} />
@@ -256,6 +256,7 @@ function AgentTerminal({
         <ScrollView
           ref={scrollRef}
           className="flex-1"
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingVertical: 8, paddingHorizontal: 8 }}
         >
           {activityEntries.length === 0 ? (
@@ -279,40 +280,47 @@ function AgentTerminal({
           )}
         </ScrollView>
 
-        <View className="flex-row items-end gap-2 px-3 py-2 border-t border-border">
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="Send a message…"
-            multiline
-            className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
-            style={{
-              fontSize: 15,
-              lineHeight: 20,
-              paddingVertical: 8,
-              maxHeight: 160,
-              minHeight: 36,
-              includeFontPadding: false,
-              textAlignVertical: "center",
-            }}
-            editable={!!agentTaskId}
-          />
-          <Pressable
-            onPress={handleSend}
-            disabled={!draft.trim()}
-            hitSlop={8}
-            className="rounded-md bg-primary px-3 active:opacity-80"
-            style={{
-              height: 36,
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: draft.trim() ? 1 : 0.4,
-            }}
+        <KeyboardStickyView
+          offset={{ closed: 0, opened: insets.bottom }}
+        >
+          <View
+            className="flex-row items-end gap-2 border-t border-border bg-background px-3 pt-2"
+            style={{ paddingBottom: Math.max(8, insets.bottom + 8) }}
           >
-            <UiIcon as={Send} className="text-primary-foreground" size={16}  />
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="Send a message…"
+              multiline
+              className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
+              style={{
+                fontSize: 15,
+                lineHeight: 20,
+                paddingVertical: 8,
+                maxHeight: 160,
+                minHeight: 36,
+                includeFontPadding: false,
+                textAlignVertical: "center",
+              }}
+              editable={!!agentTaskId}
+            />
+            <Pressable
+              onPress={handleSend}
+              disabled={!draft.trim()}
+              hitSlop={8}
+              className="rounded-md bg-primary px-3 active:opacity-80"
+              style={{
+                height: 36,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: draft.trim() ? 1 : 0.4,
+              }}
+            >
+              <UiIcon as={Send} className="text-primary-foreground" size={16} />
+            </Pressable>
+          </View>
+        </KeyboardStickyView>
+      </View>
     </SafeAreaView>
   );
 }

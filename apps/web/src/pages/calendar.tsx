@@ -398,9 +398,9 @@ function DayDropZone({
         <div className="flex items-baseline gap-2 min-w-0">
           <h2
             className={cn(
-              "text-xs font-semibold uppercase tracking-wide",
+              "text-xs font-medium uppercase tracking-wide",
               isToday
-                ? "text-primary"
+                ? "text-foreground"
                 : dropDisabled
                 ? "text-warning-foreground"
                 : "text-muted-foreground",
@@ -477,16 +477,16 @@ function WeekStrip({
             className={cn(
               "flex flex-col items-center gap-0.5 rounded-md px-1 py-1.5 text-xs transition-colors",
               isSelected
-                ? "bg-primary/20 text-primary"
+                ? "bg-accent/60 text-foreground"
                 : isToday
-                ? "text-primary hover:bg-accent/40"
+                ? "text-foreground hover:bg-accent/40"
                 : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
             )}
           >
             <span className="text-[10px] uppercase tracking-wide">
               {weekdayFmt.format(date)}
             </span>
-            <span className="text-sm font-semibold">{date.getDate()}</span>
+            <span className="text-sm font-medium">{date.getDate()}</span>
           </button>
         );
       })}

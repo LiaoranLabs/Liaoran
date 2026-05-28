@@ -31,6 +31,7 @@ module.exports = {
     },
     android: {
       package: "com.liaoran.app",
+      softwareKeyboardLayoutMode: "resize",
       // versionCode auto-increments via eas.json's production profile
       // (autoIncrement: true) — no manual bumps needed before submit.
     },
