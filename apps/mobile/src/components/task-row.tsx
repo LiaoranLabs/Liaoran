@@ -331,13 +331,19 @@ export function TaskRow({
   const recurrenceLabel = recurrence
     ? t(RECURRENCE_LABEL_KEYS[recurrence.rule])
     : null;
+  const rowDate =
+    task.dueDate ?? (status === "someday" ? (task.reviewAt ?? null) : null);
+  const rowDateClassName =
+    rowDate == null
+      ? "text-recurrence-foreground"
+      : dueDateClassName(rowDate, isClosed);
+  const showDateRepeatChip = rowDate != null || recurrenceLabel != null;
 
   const hasMeta =
     priority !== null ||
     energy !== null ||
     labels.length > 0 ||
     contexts.length > 0 ||
-    !!recurrenceLabel ||
     !!assignee ||
     !!activeAgentTask ||
     awaitingReview;
@@ -754,21 +760,35 @@ export function TaskRow({
                     >
                       {task.title}
                     </Text>
-                    {task.dueDate && (
-                      <View className="flex-row items-center gap-1">
-                        <UiIcon
-                          as={Calendar}
-                          className={dueDateClassName(task.dueDate, isClosed)}
-                          size={14}
-                        />
-                        <Text
-                          className={cn(
-                            "text-sm",
-                            dueDateClassName(task.dueDate, isClosed),
-                          )}
-                        >
-                          {formatDueDate(task.dueDate)}
-                        </Text>
+                    {showDateRepeatChip && (
+                      <View className="shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1">
+                        {rowDate && (
+                          <>
+                            <UiIcon
+                              as={Calendar}
+                              className={rowDateClassName}
+                              size={14}
+                            />
+                            <Text className={cn("text-sm", rowDateClassName)}>
+                              {formatDueDate(rowDate)}
+                            </Text>
+                          </>
+                        )}
+                        {rowDate && recurrenceLabel && (
+                          <View className="mx-0.5 h-3.5 w-px bg-border" />
+                        )}
+                        {recurrenceLabel && (
+                          <>
+                            <UiIcon
+                              as={RotateCw}
+                              className="text-recurrence-foreground"
+                              size={13}
+                            />
+                            <Text className="text-recurrence-foreground text-sm">
+                              {recurrenceLabel}
+                            </Text>
+                          </>
+                        )}
                       </View>
                     )}
                   </View>
@@ -845,18 +865,6 @@ export function TaskRow({
                           <Text className="text-sm text-foreground">{c}</Text>
                         </View>
                       ))}
-                      {recurrenceLabel && (
-                        <View className="flex-row items-center gap-1 rounded bg-recurrence px-2 py-1">
-                          <UiIcon
-                            as={RotateCw}
-                            className="text-recurrence-foreground"
-                            size={13}
-                          />
-                          <Text className="text-recurrence-foreground text-sm">
-                            {recurrenceLabel}
-                          </Text>
-                        </View>
-                      )}
                       {assignee && (
                         <View className="flex-row items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1">
                           <UiIcon

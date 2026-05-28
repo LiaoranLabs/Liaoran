@@ -3,7 +3,7 @@ import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { Sparkles, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,7 @@ import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
 import { tasksCollection } from "../../src/collections/tasks";
 import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
+import { DescriptionChip } from "../../src/components/description-chip";
 import { StatusPickerSheet } from "../../src/components/status-picker-sheet";
 import {
   buildStatusPatch,
@@ -72,9 +73,21 @@ export default function TaskDetail() {
 
   // Local drafts so typing doesn't fire a mutation per keystroke. Commit on blur.
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
-  const [notesDraft, setNotesDraft] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+  const descriptionRef = useRef<TextInput>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
   const { t } = useI18n();
+
+  useEffect(() => {
+    if (!descriptionOpen) return;
+    const timer = setTimeout(() => descriptionRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [descriptionOpen]);
+
+  const displayDescription = descriptionDraft ?? task?.description ?? "";
+  const showDescriptionEditor =
+    descriptionOpen || displayDescription.trim().length > 0;
 
   if (!taskId) {
     return <Redirect href="/" />;
@@ -118,7 +131,17 @@ export default function TaskDetail() {
   }
 
   const displayTitle = titleDraft ?? task.title;
-  const displayNotes = notesDraft ?? task.description ?? "";
+  const taskMetaExtraChips = (
+    <>
+      {!showDescriptionEditor && (
+        <DescriptionChip
+          label={t("task.detail.description")}
+          onPress={() => setDescriptionOpen(true)}
+        />
+      )}
+      <TaskAttachmentPickerChip task={task} />
+    </>
+  );
 
   // Contexts come through task.contexts; filter task.labels (which
   // now carries both kinds) so only label-kind names land in the chip
@@ -266,29 +289,43 @@ export default function TaskDetail() {
             }}
             assigneeId={task.assigneeId ?? null}
             onAssigneeChange={(next) => patch({ assigneeId: next })}
-            extraChips={<TaskAttachmentPickerChip task={task} />}
+            extraChips={taskMetaExtraChips}
             splitLabelContextRow
           />
 
-          <View className="px-4 py-3.5 border-b border-border">
-            <Text className="text-muted-foreground text-base mb-2">Notes</Text>
-            <TextInput
-              value={displayNotes}
-              onChangeText={setNotesDraft}
-              onBlur={() => {
-                if (notesDraft != null && notesDraft !== (task.description ?? "")) {
-                  patch({
-                    description: notesDraft.length > 0 ? notesDraft : null,
-                  });
-                }
-                setNotesDraft(null);
-              }}
-              placeholder="Anything else?"
-              className="text-foreground text-lg leading-6"
-              multiline
-              style={{ minHeight: 80, textAlignVertical: "top" }}
-            />
-          </View>
+          {showDescriptionEditor && (
+            <View className="px-4 py-3.5 border-b border-border">
+              <Text className="text-muted-foreground text-base mb-2">
+                {t("task.detail.description")}
+              </Text>
+              <TextInput
+                ref={descriptionRef}
+                value={displayDescription}
+                onChangeText={setDescriptionDraft}
+                onBlur={() => {
+                  if (
+                    descriptionDraft != null &&
+                    descriptionDraft !== (task.description ?? "")
+                  ) {
+                    patch({
+                      description:
+                        descriptionDraft.trim().length > 0
+                          ? descriptionDraft
+                          : null,
+                    });
+                  }
+                  if ((descriptionDraft ?? task.description ?? "").trim().length === 0) {
+                    setDescriptionOpen(false);
+                  }
+                  setDescriptionDraft(null);
+                }}
+                placeholder={t("task.detail.descriptionPlaceholder")}
+                className="text-foreground text-lg leading-6"
+                multiline
+                style={{ minHeight: 80, textAlignVertical: "top" }}
+              />
+            </View>
+          )}
 
           <TaskAttachmentsSection task={task} />
 

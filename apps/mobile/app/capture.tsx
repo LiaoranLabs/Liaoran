@@ -40,6 +40,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { tasksCollection } from "../src/collections/tasks";
 import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
+import { DescriptionChip } from "../src/components/description-chip";
 import type { RecurrenceRule } from "../src/components/date-sheet";
 import { TaskMetaRows } from "../src/components/task-meta-rows";
 import { Icon as UiIcon } from "../src/components/ui/icon";
@@ -199,7 +200,9 @@ export default function CaptureRoute() {
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
+  const descriptionRef = useRef<TextInput>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
   // Guards against a double Save tap during the router.back() transition.
   // Pressable can fire onPress again while the screen is unmounting if
@@ -235,6 +238,12 @@ export default function CaptureRoute() {
     return () => clearTimeout(t);
   }, []);
 
+  useEffect(() => {
+    if (!descriptionOpen) return;
+    const timer = setTimeout(() => descriptionRef.current?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [descriptionOpen]);
+
   // Capture uses projects for the parser's name→id resolver and the
   // chip-resolution UI; archived projects matter because users may
   // still reference them by name. Match the inline query's "all rows"
@@ -251,6 +260,26 @@ export default function CaptureRoute() {
   const knownProjectNames = useMemo(
     () => (allProjects ?? []).map((p) => p.name).filter(Boolean),
     [allProjects],
+  );
+  const showDescriptionEditor =
+    descriptionOpen || description.trim().length > 0;
+  const captureExtraChips = useMemo(
+    () => (
+      <>
+        {!showDescriptionEditor && (
+          <DescriptionChip
+            label={t("task.detail.description")}
+            onPress={() => setDescriptionOpen(true)}
+          />
+        )}
+        <AttachmentPickerButton
+          onAssetsPicked={(assets) =>
+            setPendingAttachments((prev) => [...prev, ...assets])
+          }
+        />
+      </>
+    ),
+    [showDescriptionEditor, t],
   );
 
   // Reparse on every keystroke. The parser is pure + cheap (a few
@@ -528,13 +557,7 @@ export default function CaptureRoute() {
             labelNames={labelNames}
             onLabelNamesChange={setLabelNames}
             splitLabelContextRow
-            extraChips={
-              <AttachmentPickerButton
-                onAssetsPicked={(assets) =>
-                  setPendingAttachments((prev) => [...prev, ...assets])
-                }
-              />
-            }
+            extraChips={captureExtraChips}
           />
 
           {/* Attachments are staged locally and uploaded after the task
@@ -581,21 +604,28 @@ export default function CaptureRoute() {
             </View>
           )}
 
-          {/* Notes — separate field so multi-line content doesn't
-              run through the parser. */}
-          <View className="px-4 py-3.5 border-t border-border">
-            <Text className="text-muted-foreground text-base mb-2">
-              {t("mobile.capture.notes")}
-            </Text>
-            <TextInput
-              value={description}
-              onChangeText={setDescription}
-              placeholder={t("mobile.capture.notesPlaceholder")}
-              className="text-foreground text-lg leading-6"
-              multiline
-              style={{ minHeight: 80, textAlignVertical: "top" }}
-            />
-          </View>
+          {showDescriptionEditor && (
+            <View className="px-4 py-3.5 border-t border-border">
+              <Text className="text-muted-foreground text-base mb-2">
+                {t("task.detail.description")}
+              </Text>
+              <TextInput
+                ref={descriptionRef}
+                value={description}
+                onChangeText={setDescription}
+                onBlur={() => {
+                  if (description.trim().length === 0) {
+                    setDescription("");
+                    setDescriptionOpen(false);
+                  }
+                }}
+                placeholder={t("quickAdd.descriptionPlaceholder")}
+                className="text-foreground text-lg leading-6"
+                multiline
+                style={{ minHeight: 80, textAlignVertical: "top" }}
+              />
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
