@@ -6,6 +6,7 @@ import {
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export type RecurrenceRule = "daily" | "weekly" | "monthly" | "yearly";
@@ -15,14 +16,12 @@ type InlineCalendarProps = {
   value: Date | null;
   /** Fires with a Date when a day is selected, or null to clear. */
   onChange: (next: Date | null) => void;
-  /** Localized weekday short labels, Sun..Sat. Defaults to en. */
-  weekdays?: readonly string[];
-  /** Optional "Today" button label. */
+  /** Locale used for month headers, weekday labels, and date aria labels. */
+  locale?: string;
+  /** Optional "Today" button label (defaults to the localized "Today"). */
   todayLabel?: string;
-  /** Optional "Clear" button label. */
+  /** Optional clear-button relabel (defaults to the localized "Clear"). */
   clearLabel?: string;
-  /** Optional "Add time" toggle label. */
-  timeLabel?: string;
   /**
    * Recurrence rule. Only renders a Repeat row when this AND the
    * matching setter are provided.
@@ -31,12 +30,11 @@ type InlineCalendarProps = {
   onRecurrenceChange?: (next: RecurrenceRule | null) => void;
 };
 
-const RECURRENCE_OPTIONS: { value: RecurrenceRule | null; label: string }[] = [
-  { value: null, label: "None" },
-  { value: "daily", label: "Daily" },
-  { value: "weekly", label: "Weekly" },
-  { value: "monthly", label: "Monthly" },
-  { value: "yearly", label: "Yearly" },
+const RECURRENCE_OPTIONS: RecurrenceRule[] = [
+  "daily",
+  "weekly",
+  "monthly",
+  "yearly",
 ];
 
 const DEFAULT_WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
@@ -113,13 +111,20 @@ function formatHeader(
 export function InlineCalendar({
   value,
   onChange,
-  weekdays = DEFAULT_WEEKDAYS,
-  todayLabel = "Today",
-  clearLabel = "Clear",
-  timeLabel = "Add time",
+  locale,
+  todayLabel,
+  clearLabel,
   recurrence,
   onRecurrenceChange,
 }: InlineCalendarProps) {
+  const { locale: appLocale, t } = useI18n();
+  const resolvedLocale = locale ?? appLocale;
+  const recurrenceLabels: Record<RecurrenceRule, string> = {
+    daily: t("task.detail.recurrence.daily"),
+    weekly: t("task.detail.recurrence.weekly"),
+    monthly: t("task.detail.recurrence.monthly"),
+    yearly: t("task.detail.recurrence.yearly"),
+  };
   const todayIso = useMemo(() => isoDay(new Date()), []);
   const initial = value ?? new Date();
   const [view, setView] = useState({
@@ -134,6 +139,20 @@ export function InlineCalendar({
   const timeInput = value && hasTime ? formatTimeInput(value) : "";
 
   const cells = useMemo(() => monthGrid(view.year, view.month), [view]);
+  const visibleWeekdays = useMemo(() => {
+    if (!resolvedLocale || resolvedLocale.toLowerCase().startsWith("en")) {
+      return DEFAULT_WEEKDAYS;
+    }
+    const formatter = new Intl.DateTimeFormat(resolvedLocale, {
+      weekday: "short",
+    });
+    const sunday = new Date(2026, 7, 2); // 2026-08-02 is a Sunday
+    return Array.from({ length: 7 }, (_, index) => {
+      const d = new Date(sunday);
+      d.setDate(sunday.getDate() + index);
+      return formatter.format(d);
+    });
+  }, [resolvedLocale]);
 
   function emit(day: Date, time: boolean) {
     onChange(
@@ -190,24 +209,24 @@ export function InlineCalendar({
           type="button"
           onClick={goPrev}
           className="rounded p-1 text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-          aria-label="Previous month"
+          aria-label={t("calendar.monthPicker.previous")}
         >
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="size-4" />
         </button>
         <span className="text-sm font-medium">
-          {formatHeader(view.year, view.month)}
+          {formatHeader(view.year, view.month, resolvedLocale)}
         </span>
         <button
           type="button"
           onClick={goNext}
           className="rounded p-1 text-muted-foreground hover:bg-accent/40 hover:text-foreground"
-          aria-label="Next month"
+          aria-label={t("calendar.monthPicker.next")}
         >
-          <ChevronRight className="h-4 w-4" />
+          <ChevronRight className="size-4" />
         </button>
       </div>
       <div className="mb-1 grid grid-cols-7 gap-0.5 text-center text-[10px] uppercase tracking-wide text-muted-foreground">
-        {weekdays.map((w) => (
+        {visibleWeekdays.map((w: string) => (
           <div key={w} className="py-1">
             {w}
           </div>
@@ -230,7 +249,7 @@ export function InlineCalendar({
                   "bg-primary text-primary-foreground hover:bg-primary/90",
                 isToday && !isSelected && "ring-1 ring-primary/40",
               )}
-              aria-label={date.toLocaleDateString(undefined, {
+              aria-label={date.toLocaleDateString(resolvedLocale, {
                 year: "numeric",
                 month: "long",
                 day: "numeric",
@@ -245,8 +264,8 @@ export function InlineCalendar({
       {value && (
         <div className="mt-3 flex h-7 items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="h-3 w-3" />
-            Time
+            <Clock className="size-3" />
+            {t("mobile.date.time")}
           </span>
           <div className="flex h-full items-center gap-1.5">
             {hasTime ? (
@@ -256,15 +275,15 @@ export function InlineCalendar({
                   value={timeInput}
                   onChange={(e) => pickTime(e.target.value)}
                   className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
-                  aria-label={timeLabel}
+                  aria-label={t("mobile.date.time")}
                 />
                 <button
                   type="button"
                   onClick={() => toggleTime(false)}
                   className="rounded p-0.5 text-muted-foreground/70 hover:bg-accent/40 hover:text-foreground"
-                  aria-label="Clear time"
+                  aria-label={t("task.detail.clearTime")}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="size-3" />
                 </button>
               </>
             ) : (
@@ -273,7 +292,7 @@ export function InlineCalendar({
                 onClick={() => toggleTime(true)}
                 className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
               >
-                None
+                {t("task.detail.none")}
               </button>
             )}
           </div>
@@ -282,8 +301,8 @@ export function InlineCalendar({
       {value && onRecurrenceChange && (
         <div className="mt-2 flex h-7 items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <RepeatIcon className="h-3 w-3" />
-            Repeat
+            <RepeatIcon className="size-3" />
+            {t("task.detail.recurrence")}
           </span>
           <div className="flex h-full items-center gap-1.5">
             {recurrence ? (
@@ -294,13 +313,11 @@ export function InlineCalendar({
                     onRecurrenceChange(e.target.value as RecurrenceRule)
                   }
                   className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
+                  aria-label={t("task.detail.recurrence")}
                 >
-                  {RECURRENCE_OPTIONS.filter(
-                    (o): o is { value: RecurrenceRule; label: string } =>
-                      o.value !== null,
-                  ).map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                  {RECURRENCE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {recurrenceLabels[opt]}
                     </option>
                   ))}
                 </select>
@@ -308,9 +325,9 @@ export function InlineCalendar({
                   type="button"
                   onClick={() => onRecurrenceChange(null)}
                   className="rounded p-0.5 text-muted-foreground/70 hover:bg-accent/40 hover:text-foreground"
-                  aria-label="Clear recurrence"
+                  aria-label={t("task.detail.clearRecurrence")}
                 >
-                  <X className="h-3 w-3" />
+                  <X className="size-3" />
                 </button>
               </>
             ) : (
@@ -319,7 +336,7 @@ export function InlineCalendar({
                 onClick={() => onRecurrenceChange("daily")}
                 className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-muted-foreground hover:bg-accent/30 hover:text-foreground"
               >
-                None
+                {t("task.detail.none")}
               </button>
             )}
           </div>
@@ -331,14 +348,14 @@ export function InlineCalendar({
           onClick={goToday}
           className="text-muted-foreground hover:text-foreground"
         >
-          {todayLabel}
+          {todayLabel ?? t("common.today")}
         </button>
         <button
           type="button"
           onClick={() => onChange(null)}
           className="text-muted-foreground hover:text-destructive"
         >
-          {clearLabel}
+          {clearLabel ?? t("task.detail.waitingClear")}
         </button>
       </div>
     </div>

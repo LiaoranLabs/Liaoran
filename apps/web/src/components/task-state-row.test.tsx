@@ -193,7 +193,7 @@ describe("TaskStateRow closed task actions", () => {
       screen.getByRole("button", { name: /task\.detail\.scheduleFor/ }),
     );
 
-    expect(screen.getByText("Repeat")).toBeInTheDocument();
+    expect(screen.getByText("task.detail.recurrence")).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("weekly");
   });
 

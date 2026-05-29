@@ -1,8 +1,9 @@
-import { isEndOfDay } from "@liaoran/shared/util/date";
 import { Calendar, X } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { DateSheet, type RecurrenceRule } from "./date-sheet";
+import { formatDatePickerRowValue } from "@liaoran/shared/util/date-display";
+import { useI18n } from "../lib/i18n";
 import { Icon as UiIcon } from "./ui/icon";
 
 export type { RecurrenceRule } from "./date-sheet";
@@ -15,22 +16,6 @@ interface DatePickerRowProps {
   onRecurrenceChange?: (next: RecurrenceRule | null) => void;
 }
 
-function formatDate(d: Date | null | undefined): string {
-  if (!d) return "—";
-  const datePart = d.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
-  if (isEndOfDay(d)) return datePart;
-  const timePart = d.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return `${datePart} · ${timePart}`;
-}
-
 export function DatePickerRow({
   label,
   value,
@@ -38,7 +23,10 @@ export function DatePickerRow({
   recurrence,
   onRecurrenceChange,
 }: DatePickerRowProps) {
+  const { locale } = useI18n();
   const [open, setOpen] = useState(false);
+  const valueLabel = value ? formatDatePickerRowValue(value, locale) : "—";
+
   return (
     <>
       <View className="flex-row items-center px-4 py-3 border-b border-border">
@@ -49,7 +37,7 @@ export function DatePickerRow({
           className="flex-1 flex-row items-center"
         >
           <Text className="text-foreground text-base flex-1">
-            {formatDate(value)}
+            {valueLabel}
           </Text>
         </Pressable>
         {value && (

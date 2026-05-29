@@ -220,6 +220,8 @@ export const en: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "What needs to happen?",
   "calendar.quickAdd.add": "Add task",
   "calendar.monthLabel": "{month} {year}",
+  "calendar.monthPicker.previous": "Previous month",
+  "calendar.monthPicker.next": "Next month",
 
   "settings.title": "Settings",
   "settings.subtitle": "Configure your account, agents, and providers.",
@@ -607,6 +609,8 @@ export const en: TranslationDictionary = {
   "task.detail.waitingClear": "Clear",
   "task.detail.scheduleFor": "Schedule for",
   "task.detail.reviewLater": "Review later",
+  "task.detail.clearTime": "Clear time",
+  "task.detail.clearRecurrence": "Clear repeat",
   "task.detail.priority": "Priority",
   "task.detail.energy": "Energy",
   "task.detail.dueDate": "Due",

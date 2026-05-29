@@ -204,6 +204,8 @@ export const messageKeys = [
   "calendar.quickAdd.placeholder",
   "calendar.quickAdd.add",
   "calendar.monthLabel",
+  "calendar.monthPicker.previous",
+  "calendar.monthPicker.next",
 
   "today.attention.stuckWaiting",
   "inbox.attention.staleCaptures",
@@ -617,6 +619,8 @@ export const messageKeys = [
   "task.detail.waitingClear",
   "task.detail.scheduleFor",
   "task.detail.reviewLater",
+  "task.detail.clearTime",
+  "task.detail.clearRecurrence",
   "task.detail.priority",
   "task.detail.energy",
   "task.detail.dueDate",

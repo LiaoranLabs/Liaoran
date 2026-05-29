@@ -218,6 +218,8 @@ export const zhCN: TranslationDictionary = {
   "calendar.quickAdd.placeholder": "要做什么？",
   "calendar.quickAdd.add": "添加任务",
   "calendar.monthLabel": "{year}年{month}",
+  "calendar.monthPicker.previous": "上个月",
+  "calendar.monthPicker.next": "下个月",
 
   "settings.title": "设置",
   "settings.subtitle": "配置你的账户、智能体和模型提供方。",
@@ -604,6 +606,8 @@ export const zhCN: TranslationDictionary = {
   "task.detail.waitingClear": "清除",
   "task.detail.scheduleFor": "安排到",
   "task.detail.reviewLater": "稍后回顾",
+  "task.detail.clearTime": "清除时间",
+  "task.detail.clearRecurrence": "清除重复",
   "task.detail.priority": "优先级",
   "task.detail.energy": "精力",
   "task.detail.dueDate": "截止",

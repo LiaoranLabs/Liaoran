@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { formatDateFieldValue } from "@liaoran/shared/util/date-display";
 import { useI18n } from "@/lib/i18n";
 import type { TranslationKey } from "@/locales/schema";
 import { NONE } from "./meta-field.helpers";
@@ -24,22 +25,6 @@ function toDateValue(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
   const d = value instanceof Date ? value : new Date(value);
   return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function hasExplicitTime(d: Date): boolean {
-  // End-of-day is the sentinel InlineCalendar emits when "Add time"
-  // is off. Anything else means the user picked a specific time.
-  return !(d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59);
-}
-
-function formatDateValue(d: Date): string {
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-    ...(hasExplicitTime(d) ? { hour: "numeric", minute: "2-digit" } : {}),
-  });
 }
 
 /**
@@ -156,10 +141,10 @@ export function DateField({
   recurrence?: RecurrenceRule | null;
   onRecurrenceChange?: (next: RecurrenceRule | null) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const dateValue = toDateValue(value);
-  const display = dateValue ? formatDateValue(dateValue) : null;
+  const display = dateValue ? formatDateFieldValue(dateValue, locale) : null;
   const recurrenceLabel = recurrence
     ? t(`task.detail.recurrence.${recurrence}` as TranslationKey)
     : null;
@@ -174,6 +159,7 @@ export function DateField({
             <button
               type="button"
               className="inline-flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background/60 px-3 text-sm hover:bg-accent/30"
+              aria-label={display ?? t("task.detail.scheduleFor")}
             />
           }
         >
@@ -184,7 +170,7 @@ export function DateField({
           </span>
           {recurrenceLabel && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
-              <RotateCw className="h-3 w-3" />
+              <RotateCw className="size-3" />
               {recurrenceLabel}
             </span>
           )}
@@ -197,8 +183,6 @@ export function DateField({
             }}
             recurrence={recurrence ?? null}
             onRecurrenceChange={onRecurrenceChange}
-            todayLabel={t("common.today")}
-            clearLabel={t("task.detail.waitingClear")}
           />
         </PopoverContent>
       </Popover>

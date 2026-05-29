@@ -3,7 +3,6 @@
 // share that strip or move to their own row for add-task rhythm.
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { resolveChipHex } from "@liaoran/shared";
-import { isEndOfDay } from "@liaoran/shared/util/date";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
@@ -39,6 +38,7 @@ import { LabelPickerSheet } from "./label-picker-sheet";
 import { PriorityPickerSheet } from "./priority-picker-sheet";
 import { ProjectPickerSheet } from "./project-picker-sheet";
 import { SectionPickerSheet } from "./section-picker-sheet";
+import { formatTaskDatePickerChip } from "@liaoran/shared/util/date-display";
 import { Icon as UiIcon } from "./ui/icon";
 import { cn } from "../lib/utils";
 import {
@@ -261,7 +261,7 @@ export function TaskMetaRows({
   splitLabelContextRow,
   chipLayout = "flow",
 }: TaskMetaRowsProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [dateOpen, setDateOpen] = useState(false);
   const [priorityOpen, setPriorityOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -314,7 +314,7 @@ export function TaskMetaRows({
 
   const dueChipLabel =
     dueDate != null
-      ? formatChipDate(dueDate)
+      ? formatTaskDatePickerChip(dueDate, locale)
       : (duePlaceholder ?? t("mobile.meta.addDue"));
   const recurrenceLabel =
     dueDate != null && supportsRecurrence && recurrence
@@ -649,22 +649,6 @@ export function TaskMetaRows({
       {pickerSheets}
     </View>
   );
-}
-
-function formatChipDate(d: Date): string {
-  const now = new Date();
-  const sameYear = d.getFullYear() === now.getFullYear();
-  const datePart = d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: sameYear ? undefined : "numeric",
-  });
-  const hasTime = !isEndOfDay(d);
-  if (!hasTime) return datePart;
-  return `${datePart} · ${d.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: d.getMinutes() === 0 ? undefined : "2-digit",
-  })}`;
 }
 
 interface MetaRowProps {

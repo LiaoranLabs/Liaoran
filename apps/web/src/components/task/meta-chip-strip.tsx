@@ -30,6 +30,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { formatDatePickerChip } from "@liaoran/shared/util/date-display";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
@@ -97,7 +98,7 @@ export function MetaChip({
       className={pillClassName(placeholder)}
       style={pillStyle(tone, bg)}
     >
-      <Icon className="h-4 w-4" style={tone ? { color: tone } : undefined} />
+      <Icon className="size-4" style={tone ? { color: tone } : undefined} />
       <span>{label}</span>
       {onClear && (
         <button
@@ -106,7 +107,7 @@ export function MetaChip({
           className="-mr-1 ml-0.5 opacity-70 hover:opacity-100"
           aria-label="Clear"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="size-3.5" />
         </button>
       )}
     </span>
@@ -148,12 +149,13 @@ function ChipPopover({
             <button
               type="button"
               className="inline-flex items-center gap-1.5"
+              aria-label={label}
               style={tone ? { color: tone } : undefined}
             />
           }
         >
           <Icon
-            className="h-4 w-4"
+            className="size-4"
             style={tone ? { color: tone } : undefined}
           />
           <span>{label}</span>
@@ -168,7 +170,7 @@ function ChipPopover({
             className="-mr-1 ml-0.5 opacity-70 hover:opacity-100"
             aria-label="Clear"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="size-3.5" />
           </button>
         )}
       </span>
@@ -180,20 +182,6 @@ function ChipPopover({
       </PopoverContent>
     </Popover>
   );
-}
-
-function formatDateChip(d: Date): string {
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  const hasTime =
-    d.getHours() !== 23 || d.getMinutes() !== 59 || d.getSeconds() !== 59;
-  return d.toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-    ...(hasTime
-      ? { hour: "numeric", minute: d.getMinutes() === 0 ? undefined : "2-digit" }
-      : {}),
-  });
 }
 
 const RECURRENCE_LABELS: Record<RecurrenceRule, string> = {
@@ -248,7 +236,7 @@ export function MetaChipStrip({
   onContextsChange,
   extraChips,
 }: MetaChipStripProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const projectName = useMemo(() => {
     if (projectId == null) return "Inbox";
     return projects.find((p) => p.id === projectId)?.name ?? "—";
@@ -261,7 +249,7 @@ export function MetaChipStrip({
       <div className="flex flex-wrap items-center gap-2">
         <ChipPopover
           icon={Calendar}
-          label={dueDate ? formatDateChip(dueDate) : "Add due"}
+          label={dueDate ? formatDatePickerChip(dueDate, locale) : "Add due"}
           placeholder={dueDate == null}
           onClear={dueDate ? () => onDueDateChange(null) : undefined}
           contentClassName="w-64 p-3"
@@ -271,8 +259,6 @@ export function MetaChipStrip({
               onChange={onDueDateChange}
               recurrence={recurrence}
               onRecurrenceChange={onRecurrenceChange}
-              todayLabel={t("common.today")}
-              clearLabel={t("task.detail.waitingClear")}
             />
           }
         />
@@ -307,8 +293,6 @@ export function MetaChipStrip({
                 onChange={onDueDateChange}
                 recurrence={recurrence}
                 onRecurrenceChange={onRecurrenceChange}
-                todayLabel={t("common.today")}
-                clearLabel={t("task.detail.waitingClear")}
               />
             }
           />
@@ -406,6 +390,7 @@ function ProjectPickerList({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search projects…"
+        aria-label="Search projects"
         className="mb-1 h-8 rounded-md border border-input bg-background/60 px-2 text-sm outline-none focus-visible:border-primary/60"
       />
       <div className="-mx-1 flex-1 overflow-y-auto">
@@ -417,7 +402,7 @@ function ProjectPickerList({
             selectedId === null && "bg-accent/60",
           )}
         >
-          <Folder className="h-4 w-4 text-muted-foreground" />
+          <Folder className="size-4 text-muted-foreground" />
           <span>Inbox</span>
         </button>
         {filtered.map((p) => (
@@ -430,7 +415,7 @@ function ProjectPickerList({
               selectedId === p.id && "bg-accent/60",
             )}
           >
-            <Folder className="h-4 w-4 text-muted-foreground" />
+            <Folder className="size-4 text-muted-foreground" />
             <span className="truncate">{p.name}</span>
           </button>
         ))}
@@ -463,7 +448,7 @@ function OptionsList<T extends string>({
           selected == null && "bg-accent/60",
         )}
       >
-        <X className="h-4 w-4" />
+        <X className="size-4" />
         <span>{clearLabel}</span>
       </button>
       {items.map((item) => {
@@ -478,7 +463,7 @@ function OptionsList<T extends string>({
               selected === item.value && "bg-accent/60",
             )}
           >
-            <Icon className="h-4 w-4" style={{ color: item.tone }} />
+            <Icon className="size-4" style={{ color: item.tone }} />
             <span style={{ color: item.tone }}>{item.label}</span>
           </button>
         );

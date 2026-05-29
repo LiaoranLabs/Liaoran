@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { formatTaskDatePickerTime } from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
@@ -108,13 +109,6 @@ const QUICK_PICKS: QuickPick[] = [
   },
 ];
 
-function formatTime(d: Date): string {
-  return d.toLocaleTimeString(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function isQuickPickMatch(pick: QuickPick, value: Date | null): boolean {
   if (pick.key === "none") return value == null;
   const target = pick.date();
@@ -194,7 +188,7 @@ function ThemedDateSheet({
   onClose,
   theme,
 }: DateSheetProps & { theme?: Theme }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [timeOpen, setTimeOpen] = useState(false);
   const [repeatOpen, setRepeatOpen] = useState(false);
@@ -364,7 +358,9 @@ function ThemedDateSheet({
                       : "text-muted-foreground text-sm"
                   }
                 >
-                  {includeTime ? formatTime(value) : t("mobile.date.none")}
+                  {includeTime
+                    ? formatTaskDatePickerTime(value, locale)
+                    : t("mobile.date.none")}
                 </Text>
                 {includeTime ? (
                   <Pressable onPress={clearTime} hitSlop={8}>
