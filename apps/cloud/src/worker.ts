@@ -4,6 +4,7 @@ import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
+import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
 import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
@@ -51,6 +52,15 @@ app.onError((err, c) => {
 // CORS, and desktop web normally goes through the Vite/Worker same-origin
 // path, so keep this origin list narrow and dev-gated.
 app.use("*", corsMiddleware);
+
+app.use("*", async (c, next) => {
+  const redirectUrl = getMobileWebRedirectUrl(c.req.raw);
+  if (!redirectUrl) return next();
+  const response = c.redirect(redirectUrl, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Vary", "User-Agent, Accept, Sec-Fetch-Dest");
+  return response;
+});
 
 // ── Liveness probe ───────────────────────────────────────────────
 app.get("/health", (c) =>

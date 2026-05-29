@@ -11,10 +11,12 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
+import { useEffect } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { resolveInitialBearer } from "../src/auth/bootstrap";
 import {
   commentsCollection,
   loadCommentsForTask,
@@ -36,6 +38,13 @@ WebBrowser.maybeCompleteAuthSession();
 // WebSocket lifecycle.
 function RealtimeBridge() {
   useWsConnection();
+  return null;
+}
+
+function AuthBootstrapBridge() {
+  useEffect(() => {
+    void resolveInitialBearer().catch(() => undefined);
+  }, []);
   return null;
 }
 
@@ -78,6 +87,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                   loaders: { loadCommentsForTask },
                 }}
               >
+                <AuthBootstrapBridge />
                 <RealtimeBridge />
                 <Stack
                   screenOptions={{

@@ -17,6 +17,9 @@ BETTER_AUTH_SECRET=
 # the deployed worker URL (or omit and let Better-Auth derive it).
 BETTER_AUTH_URL=http://localhost:8787
 
+# Optional root cookie domain override for non-liaoran.com production domains.
+# BETTER_AUTH_COOKIE_DOMAIN=example.com
+
 # Optional comma-separated extra deployed frontend origins that call this Worker
 # from a different origin. https://m.liaoran.com is trusted in code.
 # BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev

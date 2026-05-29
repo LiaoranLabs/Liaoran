@@ -1,7 +1,7 @@
 import { Redirect } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { tokens } from "../src/auth/tokens";
+import { resolveInitialBearer } from "../src/auth/bootstrap";
 
 // Root route is a pure auth gate. We read the bearer once on mount
 // and then redirect — never render UI of our own beyond the splash
@@ -10,7 +10,17 @@ export default function Index() {
   const [bearer, setBearer] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
-    void tokens.getBearer().then(setBearer);
+    let cancelled = false;
+    void resolveInitialBearer()
+      .then((token) => {
+        if (!cancelled) setBearer(token);
+      })
+      .catch(() => {
+        if (!cancelled) setBearer(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (bearer === undefined) {

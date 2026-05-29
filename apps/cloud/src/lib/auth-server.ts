@@ -25,6 +25,7 @@ export type AuthEnv = Pick<
   | "GITHUB_CLIENT_SECRET"
   | "IS_DEV"
 > & {
+  BETTER_AUTH_COOKIE_DOMAIN?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -34,6 +35,16 @@ type TrustedOriginsEnv = {
   BETTER_AUTH_URL?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   IS_DEV?: string;
+};
+
+type CookieDomainEnv = {
+  BETTER_AUTH_COOKIE_DOMAIN?: string;
+  BETTER_AUTH_URL?: string;
+};
+
+type CrossSubDomainCookieConfig = {
+  enabled: true;
+  domain: string;
 };
 
 type SessionRedirectPayload = {
@@ -111,6 +122,35 @@ export function appendSessionToOAuthRedirect(
   return url.toString();
 }
 
+function normalizeRootCookieDomain(value: string | undefined): string | undefined {
+  const domain = value?.trim().replace(/^\.+/, "").toLowerCase();
+  if (!domain || domain === "localhost" || !domain.includes(".")) {
+    return undefined;
+  }
+  return domain;
+}
+
+function inferLiaoranCookieDomain(authUrl: string | undefined): string | undefined {
+  if (!authUrl) return undefined;
+  try {
+    const hostname = new URL(authUrl).hostname.toLowerCase();
+    if (hostname === "liaoran.com" || hostname.endsWith(".liaoran.com")) {
+      return "liaoran.com";
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function getCrossSubDomainCookieConfig(
+  env: CookieDomainEnv,
+): CrossSubDomainCookieConfig | undefined {
+  const configured = normalizeRootCookieDomain(env.BETTER_AUTH_COOKIE_DOMAIN);
+  const inferred = configured ?? inferLiaoranCookieDomain(env.BETTER_AUTH_URL);
+  return inferred ? { enabled: true, domain: inferred } : undefined;
+}
+
 // Wires Better-Auth against the control-plane D1 via the Drizzle
 // adapter. Schema reuses the canonical user/session/account/verification
 // tables we already shipped in step 1.
@@ -120,6 +160,7 @@ export function appendSessionToOAuthRedirect(
 // round-trip.
 export function createAuth(env: AuthEnv) {
   const db = drizzle(env.liaoran_control, { schema });
+  const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -166,6 +207,7 @@ export function createAuth(env: AuthEnv) {
       }),
     },
     advanced: {
+      ...(crossSubDomainCookies ? { crossSubDomainCookies } : {}),
       // Cloudflare puts the real client IP in cf-connecting-ip, not the
       // standard x-forwarded-for. Without this, rate limiting silently
       // skips every request ("could not determine client IP address").
