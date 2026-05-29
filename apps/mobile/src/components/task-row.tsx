@@ -837,6 +837,12 @@ export function TaskRow({
             <PanGestureHandler
               activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
               failOffsetY={[-16, 16]}
+              // Web only (no-op on native): without this RNGH stamps
+              // touch-action:none on the swipe layer, which blocks the
+              // browser from vertical-scrolling the list on touch (wheel
+              // still works). pan-y hands vertical panning to the browser
+              // while horizontal stays available for the long-press swipe.
+              touchAction="pan-y"
               onGestureEvent={handleSwipeGesture}
               onHandlerStateChange={handleSwipeStateChange}
             >

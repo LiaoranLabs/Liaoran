@@ -42,3 +42,11 @@ test("Expo task row keeps native swipe actions on the native driver path", () =>
   assert.match(source, /renderSwipeActionReveal\(\s*"right"/);
   assert.match(source, /renderSwipeActionReveal\(\s*"left"/);
 });
+
+test("RNW task row swipe yields vertical scroll to the browser (touch-action)", () => {
+  // Without touchAction="pan-y", RNGH stamps touch-action:none on the
+  // swipe layer, blocking touch-scroll of the list on every row (wheel
+  // still works). Removed by a viewport revert once already — guard it.
+  const source = readMobileSource("src/components/task-row.tsx");
+  assert.match(source, /<PanGestureHandler[\s\S]*?touchAction="pan-y"[\s\S]*?onGestureEvent/);
+});
