@@ -14,6 +14,7 @@ import {
   type AppThemeName,
   type Theme,
 } from "./colors";
+import { syncBrowserBarsToTheme } from "./browser-bars";
 import * as SecureStore from "../../lib/secure-storage";
 
 const LEGACY_SYSTEM_THEME = "system";
@@ -60,18 +61,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const effectiveThemeName = selectedTheme;
+  const theme = themes[effectiveThemeName] ?? themes[DEFAULT_THEME];
+
+  useEffect(() => {
+    syncBrowserBarsToTheme(theme);
+  }, [theme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       selectedTheme,
       effectiveThemeName,
-      theme: themes[effectiveThemeName] ?? themes[DEFAULT_THEME],
+      theme,
       setTheme(next) {
         setSelectedTheme(next);
         void SecureStore.setItemAsync(THEME_STORAGE_KEY, next);
       },
     }),
-    [effectiveThemeName, selectedTheme],
+    [effectiveThemeName, selectedTheme, theme],
   );
 
   return (

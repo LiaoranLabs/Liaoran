@@ -3,9 +3,93 @@ const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { resolve } = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
+const ts = require("typescript");
 const { writeCloudflarePagesFiles } = require("../scripts/write-rnw-cloudflare-files.cjs");
 
 const mobileRoot = resolve(__dirname, "..");
+
+function createBrowserChromeDocument() {
+  const metas = new Map();
+  const makeStyle = () => ({
+    backgroundColor: "",
+    values: {},
+    setProperty(name, value) {
+      this.values[name] = value;
+    },
+  });
+  const document = {
+    documentElement: { style: makeStyle() },
+    body: { style: makeStyle() },
+    head: {
+      appendChild(node) {
+        if (node.name) metas.set(node.name, node);
+      },
+    },
+    addEventListener() {
+      throw new Error("Unexpected deferred body background update");
+    },
+    createElement(tagName) {
+      assert.equal(tagName, "meta");
+      return { content: "", name: "" };
+    },
+    querySelector(selector) {
+      const match = selector.match(/^meta\[name="([^"]+)"\]$/);
+      return match ? metas.get(match[1]) ?? null : null;
+    },
+  };
+
+  return {
+    document,
+    getMeta(name) {
+      return metas.get(name);
+    },
+  };
+}
+
+function createLocalStorage(initialEntries = []) {
+  const values = new Map(initialEntries);
+
+  return {
+    getItem(key) {
+      return values.get(key) ?? null;
+    },
+    setItem(key, value) {
+      values.set(key, value);
+    },
+  };
+}
+
+function extractScript(html, id) {
+  const match = html.match(
+    new RegExp(`<script id="${id}">([\\s\\S]*?)<\\/script>`),
+  );
+
+  assert.ok(match, `Missing script #${id}`);
+  return match[1];
+}
+
+function loadBrowserBarsModule(document) {
+  const source = readFileSync(
+    resolve(mobileRoot, "src/styles/themes/browser-bars.ts"),
+    "utf8",
+  );
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  });
+  const mod = { exports: {} };
+
+  vm.runInNewContext(
+    outputText,
+    { document, module: mod, exports: mod.exports },
+    { filename: "browser-bars.ts" },
+  );
+
+  return mod.exports;
+}
 
 test("RNW build clears Metro cache so app.config env changes enter dist", () => {
   const packageJson = JSON.parse(
@@ -75,16 +159,96 @@ test("RNW build patches the SPA shell for phone viewport coverage", () => {
     assert.match(html, /viewport-fit=cover/);
     assert.match(html, /maximum-scale=1/);
     assert.match(html, /name="theme-color" content="#0f1011"/);
+    assert.match(html, /id="liaoran-theme-bars"/);
+    assert.match(html, /--liaoran-app-background/);
     assert.match(html, /apple-mobile-web-app-capable/);
     assert.match(html, /apple-mobile-web-app-status-bar-style/);
     assert.match(html, /id="liaoran-viewport"/);
     assert.match(html, /100dvh/);
     assert.match(html, /input,\ntextarea,\nselect/);
     assert.match(html, /font-size: 16px !important/);
+    assert.equal((html.match(/id="liaoran-theme-bars"/g) ?? []).length, 1);
     assert.equal((html.match(/id="liaoran-viewport"/g) ?? []).length, 1);
+    assert.ok(
+      html.indexOf('name="theme-color"') <
+        html.indexOf('id="liaoran-theme-bars"'),
+    );
   } finally {
     rmSync(outputDir, { force: true, recursive: true });
   }
+});
+
+test("RNW shell syncs browser bars from the stored Liaoran theme before React loads", () => {
+  const outputDir = mkdtempSync(resolve(tmpdir(), "liaoran-rnw-dist-"));
+  try {
+    writeFileSync(
+      resolve(outputDir, "index.html"),
+      [
+        '<html lang="en">',
+        "<head>",
+        '<meta name="viewport" content="width=device-width" />',
+        "</head>",
+        "<body>",
+        '<div id="root"></div>',
+        "</body>",
+        "</html>",
+      ].join("\n"),
+    );
+    writeCloudflarePagesFiles(outputDir);
+    const html = readFileSync(resolve(outputDir, "index.html"), "utf8");
+    const script = extractScript(html, "liaoran-theme-bars");
+    const { document, getMeta } = createBrowserChromeDocument();
+    const localStorage = createLocalStorage([["liaoran-mobile-theme", "forest"]]);
+
+    vm.runInNewContext(
+      script,
+      { document, window: { localStorage } },
+      { filename: "liaoran-theme-bars.js" },
+    );
+
+    assert.equal(getMeta("theme-color").content, "#f3f8f2");
+    assert.equal(
+      getMeta("apple-mobile-web-app-status-bar-style").content,
+      "default",
+    );
+    assert.equal(document.documentElement.style.backgroundColor, "#f3f8f2");
+    assert.equal(document.body.style.backgroundColor, "#f3f8f2");
+    assert.equal(
+      document.documentElement.style.values["--liaoran-app-background"],
+      "#f3f8f2",
+    );
+  } finally {
+    rmSync(outputDir, { force: true, recursive: true });
+  }
+});
+
+test("RNW runtime syncs browser bars when the Liaoran theme changes", () => {
+  const { document, getMeta } = createBrowserChromeDocument();
+  const { syncBrowserBarsToTheme } = loadBrowserBarsModule(document);
+
+  syncBrowserBarsToTheme({
+    colors: { background: "#fbf6ec" },
+    statusBarStyle: "dark",
+  });
+  assert.equal(getMeta("theme-color").content, "#fbf6ec");
+  assert.equal(
+    getMeta("apple-mobile-web-app-status-bar-style").content,
+    "default",
+  );
+  assert.equal(document.documentElement.style.backgroundColor, "#fbf6ec");
+  assert.equal(document.body.style.backgroundColor, "#fbf6ec");
+
+  syncBrowserBarsToTheme({
+    colors: { background: "#0f1011" },
+    statusBarStyle: "light",
+  });
+  assert.equal(getMeta("theme-color").content, "#0f1011");
+  assert.equal(
+    getMeta("apple-mobile-web-app-status-bar-style").content,
+    "black-translucent",
+  );
+  assert.equal(document.documentElement.style.backgroundColor, "#0f1011");
+  assert.equal(document.body.style.backgroundColor, "#0f1011");
 });
 
 test("native app uses the default theme color for Android system bars", () => {

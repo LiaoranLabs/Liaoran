@@ -1,0 +1,47 @@
+import type { Theme } from "./colors";
+
+const THEME_BACKGROUND_PROPERTY = "--liaoran-app-background";
+const THEME_COLOR_META = "theme-color";
+const APPLE_STATUS_BAR_META = "apple-mobile-web-app-status-bar-style";
+
+type BrowserBarTheme = Pick<Theme, "colors" | "statusBarStyle">;
+
+export function syncBrowserBarsToTheme(theme: BrowserBarTheme) {
+  if (typeof document === "undefined") return;
+
+  const background = theme.colors.background;
+
+  document.documentElement.style.setProperty(
+    THEME_BACKGROUND_PROPERTY,
+    background,
+  );
+  document.documentElement.style.backgroundColor = background;
+
+  if (document.body) {
+    document.body.style.backgroundColor = background;
+  }
+
+  upsertMetaContent(THEME_COLOR_META, background);
+  upsertMetaContent(
+    APPLE_STATUS_BAR_META,
+    getAppleMobileWebAppStatusBarStyle(theme.statusBarStyle),
+  );
+}
+
+export function getAppleMobileWebAppStatusBarStyle(
+  statusBarStyle: Theme["statusBarStyle"],
+) {
+  return statusBarStyle === "light" ? "black-translucent" : "default";
+}
+
+function upsertMetaContent(name: string, content: string) {
+  let meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+
+  if (!meta) {
+    meta = document.createElement("meta");
+    meta.name = name;
+    document.head.appendChild(meta);
+  }
+
+  meta.content = content;
+}
