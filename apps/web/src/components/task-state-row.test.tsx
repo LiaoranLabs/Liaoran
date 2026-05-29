@@ -5,10 +5,11 @@ import { TaskStateRow } from "./task-state-row";
 
 const mocks = vi.hoisted(() => ({
   deleteTask: vi.fn(),
+  locale: "en" as "en" | "zh-CN",
 }));
 
 vi.mock("@/lib/i18n", () => ({
-  useI18n: () => ({ t: (key: string) => key }),
+  useI18n: () => ({ locale: mocks.locale, t: (key: string) => key }),
 }));
 
 vi.mock("@/hooks/use-tasks", () => ({
@@ -58,6 +59,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("TaskStateRow closed task actions", () => {
   beforeEach(() => {
     mocks.deleteTask.mockReset();
+    mocks.locale = "en";
   });
 
   it.each(["done", "archived"] as TaskStatus[])(
@@ -224,5 +226,22 @@ describe("TaskStateRow closed task actions", () => {
     );
 
     expect(screen.getByText(/May 10.*2:15/)).toBeInTheDocument();
+  });
+
+  it("localizes scheduled date chips with the app locale", () => {
+    mocks.locale = "zh-CN";
+
+    render(
+      <TaskStateRow
+        task={makeTask({
+          dueDate: new Date(2026, 4, 10, 9, 30),
+        })}
+        patch={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/5月10日.*9:30/)).toBeInTheDocument();
+    expect(screen.queryByText(/May 10/)).not.toBeInTheDocument();
   });
 });

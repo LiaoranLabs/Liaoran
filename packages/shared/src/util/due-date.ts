@@ -1,6 +1,13 @@
+import { defaultLocale, resolveLocale, translate } from "../locales/index.ts";
+import type { Locale } from "../locales/schema.ts";
 import { daysBetween, isEndOfDay } from "./date.ts";
 
 export type DueTier = "overdue" | "today" | "this-week" | "later";
+
+export interface FormatDueDateOptions {
+  locale?: Locale;
+  now?: Date;
+}
 
 function toDate(value: Date | string | null | undefined): Date | null {
   if (!value) return null;
@@ -38,28 +45,33 @@ export function getDueDateTier(
 }
 
 /**
- * Locale-aware "Mon DD" with Today/Tomorrow/Yesterday relative labels
+ * Locale-aware date chip with Today/Tomorrow/Yesterday relative labels
  * for the immediate neighbors. Empty string for missing/invalid input.
  */
 export function formatDueDate(
   value: Date | string | null | undefined,
-  now: Date = new Date(),
+  nowOrOptions: Date | FormatDueDateOptions = new Date(),
 ): string {
   const d = toDate(value);
   if (!d) return "";
+  const options =
+    nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
+  const locale = options.locale ?? defaultLocale;
+  const resolvedLocale = resolveLocale(locale);
+  const now = options.now ?? new Date();
   const diff = daysBetween(now, d);
   const dayLabel =
     diff === 0
-      ? "Today"
+      ? translate(resolvedLocale, "common.today")
       : diff === 1
-        ? "Tomorrow"
+        ? translate(resolvedLocale, "common.tomorrow")
         : diff === -1
-          ? "Yesterday"
-          : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+          ? translate(resolvedLocale, "common.yesterday")
+          : d.toLocaleDateString(locale, { month: "short", day: "numeric" });
 
   if (isEndOfDay(d)) return dayLabel;
 
-  const timeLabel = d.toLocaleTimeString(undefined, {
+  const timeLabel = d.toLocaleTimeString(locale, {
     hour: "numeric",
     minute: d.getMinutes() === 0 ? undefined : "2-digit",
   });

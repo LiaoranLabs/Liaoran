@@ -10,6 +10,8 @@ export const en: TranslationDictionary = {
   "common.delete": "Delete",
   "common.deleting": "Deleting…",
   "common.today": "Today",
+  "common.tomorrow": "Tomorrow",
+  "common.yesterday": "Yesterday",
 
   "header.toggleSidebar": "Toggle sidebar",
   "header.signOut": "Sign out",

@@ -19,6 +19,8 @@ export const messageKeys = [
   "common.delete",
   "common.deleting",
   "common.today",
+  "common.tomorrow",
+  "common.yesterday",
 
   "header.toggleSidebar",
   "header.signOut",

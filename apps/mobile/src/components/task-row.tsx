@@ -406,7 +406,7 @@ export function TaskRow({
   // Agent lookups are React-Query cached + WS-invalidated.
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const isClosed = status === "done" || status === "archived";
   const awaitingReview = isAwaitingReviewTask(task);
@@ -904,7 +904,7 @@ export function TaskRow({
                               size={14}
                             />
                             <Text className={cn("text-sm", rowDateClassName)}>
-                              {formatDueDate(rowDate)}
+                              {formatDueDate(rowDate, { locale })}
                             </Text>
                           </>
                         )}

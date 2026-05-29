@@ -10,11 +10,11 @@ test("task detail date suffixes use the shared due-date formatter", () => {
 
   assert.match(
     source,
-    /variant === "scheduled"[\s\S]*?formatDueDate\(task\.dueDate\)/,
+    /variant === "scheduled"[\s\S]*?formatDueDate\(task\.dueDate,\s*\{\s*locale\s*\}\)/,
   );
   assert.match(
     source,
-    /variant === "someday"[\s\S]*?formatDueDate\(task\.reviewAt\)/,
+    /variant === "someday"[\s\S]*?formatDueDate\(task\.reviewAt,\s*\{\s*locale\s*\}\)/,
   );
   assert.doesNotMatch(source, /function formatScheduled/);
 });

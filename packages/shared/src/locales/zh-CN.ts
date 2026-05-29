@@ -10,6 +10,8 @@ export const zhCN: TranslationDictionary = {
   "common.delete": "删除",
   "common.deleting": "删除中…",
   "common.today": "今天",
+  "common.tomorrow": "明天",
+  "common.yesterday": "昨天",
 
   "header.toggleSidebar": "切换侧边栏",
   "header.signOut": "退出登录",

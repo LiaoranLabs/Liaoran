@@ -101,7 +101,7 @@ export function TaskStateRow({
   patch: (body: Partial<Task>) => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const del = useDeleteTask();
   const variant = getTaskPillVariant(task);
   const Icon = PILL_ICON[variant];
@@ -114,12 +114,12 @@ export function TaskStateRow({
 
   let suffix = "";
   if (variant === "scheduled" && task.dueDate) {
-    suffix = ` · ${formatDueDate(task.dueDate)}`;
+    suffix = ` · ${formatDueDate(task.dueDate, { locale })}`;
   } else if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     suffix = `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   } else if (variant === "someday" && task.reviewAt) {
-    suffix = ` · ${formatDueDate(task.reviewAt)}`;
+    suffix = ` · ${formatDueDate(task.reviewAt, { locale })}`;
   }
 
   function handleDoneToggle() {
@@ -273,7 +273,7 @@ export function TaskStateRow({
       <span
         className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${PILL_TONE[variant]}`}
       >
-        <Icon className="h-3.5 w-3.5" />
+        <Icon className="size-3.5" />
         {t(PILL_LABEL_KEYS[variant])}
         {suffix}
       </span>
@@ -287,7 +287,7 @@ export function TaskStateRow({
             />
           }
         >
-          <Folder className="h-3.5 w-3.5" />
+          <Folder className="size-3.5" />
           {currentProject ? currentProject.name : t("task.detail.noProject")}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-2">
@@ -328,7 +328,7 @@ export function TaskStateRow({
             />
           }
         >
-          <Clock className="h-3.5 w-3.5" />
+          <Clock className="size-3.5" />
           {t("task.detail.scheduleFor")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
@@ -371,7 +371,7 @@ export function TaskStateRow({
             />
           }
         >
-          <Moon className="h-3.5 w-3.5" />
+          <Moon className="size-3.5" />
           {t("task.detail.state.someday")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-3">
@@ -407,7 +407,7 @@ export function TaskStateRow({
             />
           }
         >
-          <Pause className="h-3.5 w-3.5" />
+          <Pause className="size-3.5" />
           {t("task.detail.state.waiting")}…
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-3">
@@ -444,7 +444,7 @@ export function TaskStateRow({
           onClick={handleDoneToggle}
           className="inline-flex items-center gap-1.5 rounded-md border border-success-border-strong bg-success px-2.5 py-1 text-xs font-medium text-success-foreground hover:bg-success-hover"
         >
-          <CheckCircle2 className="h-3.5 w-3.5" />
+          <CheckCircle2 className="size-3.5" />
           {t("task.markDone")}
         </button>
       )}
@@ -454,40 +454,40 @@ export function TaskStateRow({
             <button
               type="button"
               aria-label={t("task.detail.moreActions")}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
+              className="inline-flex size-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-accent/40"
             />
           }
         >
-          <MoreHorizontal className="h-4 w-4" />
+          <MoreHorizontal className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
           {canMoveToNext && (
             <DropdownMenuItem onClick={handleMoveToNext}>
-              <Play className="h-4 w-4" />
+              <Play className="size-4" />
               {t("task.detail.state.next")}
             </DropdownMenuItem>
           )}
           {canMoveToInbox && (
             <DropdownMenuItem onClick={handleMoveToInbox}>
-              <Inbox className="h-4 w-4" />
+              <Inbox className="size-4" />
               {t("task.detail.state.inbox")}
             </DropdownMenuItem>
           )}
           {canMarkReference && (
             <DropdownMenuItem onClick={handleMarkReference}>
-              <BookOpen className="h-4 w-4" />
+              <BookOpen className="size-4" />
               {t("task.detail.state.reference")}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           {isArchived ? (
             <DropdownMenuItem onClick={handleDelete}>
-              <Trash2 className="h-4 w-4" />
+              <Trash2 className="size-4" />
               {t("task.delete")}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={handleArchive}>
-              <Archive className="h-4 w-4" />
+              <Archive className="size-4" />
               {t("task.archive")}
             </DropdownMenuItem>
           )}
@@ -503,7 +503,7 @@ export function TaskStateRow({
             />
           }
         >
-          <User className="h-3.5 w-3.5" />
+          <User className="size-3.5" />
           {assignee ? assignee.name : t("task.detail.none")}
         </PopoverTrigger>
         <PopoverContent align="end" className="w-64 p-2">

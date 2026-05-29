@@ -78,7 +78,7 @@ export function TaskItem({
   task: Task;
   surface?: TaskItemSurface;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const update = useUpdateTask();
   const del = useDeleteTask();
   // Optimistic-override stamps. See stores/task-overrides.ts. We
@@ -148,7 +148,7 @@ export function TaskItem({
     status === "someday"
       ? (task.reviewAt ?? task.dueDate ?? null)
       : (task.dueDate ?? null);
-  const dueLabel = formatDueDate(displayDate);
+  const dueLabel = formatDueDate(displayDate, { locale });
   // Once a task is closed there's nothing to be late for — drop the
   // overdue/today tone so finished rows do not keep screaming at the user.
   const dueTone =
@@ -209,6 +209,7 @@ export function TaskItem({
       )}
     >
       <button
+        type="button"
         onClick={(e) => {
           stop(e);
           // Recurring tasks bump on done — mirror the server so the
@@ -228,7 +229,7 @@ export function TaskItem({
           );
         }}
         className={cn(
-          "group flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors",
+          "group flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
           isDone
             ? "border-complete-action bg-complete-action hover:bg-complete-action-hover"
             : "border-muted-foreground/40 hover:border-primary",
@@ -237,7 +238,7 @@ export function TaskItem({
       >
         <Check
           className={cn(
-            "h-3 w-3 transition-opacity",
+            "size-3 transition-opacity",
             isDone
               ? "text-complete-action-foreground opacity-100"
               : "text-primary opacity-0 group-hover:opacity-100",
@@ -325,13 +326,13 @@ export function TaskItem({
             dueTone,
           )}
         >
-          <Calendar className="h-3 w-3" />
+          <Calendar className="size-3" />
           {dueLabel}
         </span>
       )}
       {recurrence && recurrenceLabelKey && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
-          <RotateCw className="h-3 w-3" />
+          <RotateCw className="size-3" />
           {t(recurrenceLabelKey)}
         </span>
       )}
@@ -359,12 +360,13 @@ export function TaskItem({
           title={t("task.list.agentRunning")}
           aria-label={t("task.list.agentRunning")}
         >
-          <Loader2 className="h-3 w-3 animate-spin" />
+          <Loader2 className="size-3 animate-spin" />
           <span>{t("task.list.agentRunning")}</span>
         </button>
       )}
       {task.clarifyLastRunId && (
         <button
+          type="button"
           onClick={(e) => {
             stop(e);
             if (task.clarifyLastRunId) {
@@ -375,10 +377,11 @@ export function TaskItem({
           title={t("task.liaoran.openTerminal")}
           aria-label={t("task.liaoran.openTerminal")}
         >
-          <Terminal className="h-4 w-4" />
+          <Terminal className="size-4" />
         </button>
       )}
       <button
+        type="button"
         onClick={(e) => {
           stop(e);
           const settle = () => clearOverride(task.id);
@@ -402,9 +405,9 @@ export function TaskItem({
         title={isArchived ? t("task.delete") : t("task.archive")}
       >
         {isArchived ? (
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="size-4" />
         ) : (
-          <Archive className="h-4 w-4" />
+          <Archive className="size-4" />
         )}
       </button>
     </div>

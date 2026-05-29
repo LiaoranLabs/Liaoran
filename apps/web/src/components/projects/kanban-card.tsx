@@ -65,7 +65,7 @@ export function KanbanCard({
   columnId: string;
   dragDisabled?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const updateTask = useUpdateTask();
   const { data: agents = [] } = useAgents();
@@ -165,7 +165,7 @@ export function KanbanCard({
                 >
                   <StatusOptionBadge status={nextStatus} />
                   <span>{nextLabelKey ? t(nextLabelKey) : nextStatus}</span>
-                  {selected && <Check className="ml-auto h-3.5 w-3.5" />}
+                  {selected && <Check className="ml-auto size-3.5" />}
                 </DropdownMenuItem>
               );
             })}
@@ -198,13 +198,13 @@ export function KanbanCard({
                 <span
                   className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs ${dueChipClasses}`}
                 >
-                  <Calendar className="h-3 w-3" />
-                  {formatDueDate(due)}
+                  <Calendar className="size-3" />
+                  {formatDueDate(due, { locale })}
                 </span>
               )}
               {recurrence && (
                 <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
-                  <RotateCw className="h-3 w-3" />
+                  <RotateCw className="size-3" />
                   {recurrence.rule}
                 </span>
               )}
@@ -240,7 +240,7 @@ export function KanbanCard({
         <div className="mt-1.5 flex items-center gap-2">
           {assignee && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Bot className="h-3 w-3" />
+              <Bot className="size-3" />
               <span className="max-w-32 truncate">{assignee.name}</span>
             </span>
           )}
@@ -253,9 +253,9 @@ export function KanbanCard({
               }`}
             >
               {activeRun.status === "running" ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <span className="h-2 w-2 rounded-full bg-current" />
+                <span className="size-2 rounded-full bg-current" />
               )}
               {activeRun.status}
             </span>

@@ -1,4 +1,9 @@
-import { formatDueDate, type Task, type TaskPriority } from "@liaoran/shared";
+import {
+  formatDueDate,
+  type Locale,
+  type Task,
+  type TaskPriority,
+} from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -44,16 +49,20 @@ import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
 
-function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>): string {
+function buildSuffix(
+  task: Task,
+  variant: ReturnType<typeof getTaskPillVariant>,
+  locale: Locale,
+): string {
   if (variant === "scheduled" && task.dueDate) {
-    return ` · ${formatDueDate(task.dueDate)}`;
+    return ` · ${formatDueDate(task.dueDate, { locale })}`;
   }
   if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     return `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   }
   if (variant === "someday" && task.reviewAt) {
-    return ` · ${formatDueDate(task.reviewAt)}`;
+    return ` · ${formatDueDate(task.reviewAt, { locale })}`;
   }
   return "";
 }
@@ -113,7 +122,7 @@ export default function TaskDetail() {
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const descriptionRef = useRef<TextInput>(null);
   const [statusSheetOpen, setStatusSheetOpen] = useState(false);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   useEffect(() => {
     if (!descriptionOpen) return;
@@ -218,7 +227,7 @@ export default function TaskDetail() {
   const variant = getTaskPillVariant(task);
   const variantDisplay = getVariantDisplay(variant);
   const VariantIcon = variantDisplay.icon;
-  const suffix = buildSuffix(task, variant);
+  const suffix = buildSuffix(task, variant, locale);
   const supportsDueRecurrence = task.status !== "someday";
 
   return (
@@ -249,7 +258,7 @@ export default function TaskDetail() {
           keyboardDismissMode="interactive"
           onScrollBeginDrag={Keyboard.dismiss}
         >
-          <View className="px-4 py-4">
+          <View className="p-4">
             <AutoGrowingTitleInput
               value={displayTitle}
               onChangeText={setTitleDraft}
@@ -282,6 +291,7 @@ export default function TaskDetail() {
 
           {task.status === "blocked" && (
             <BlockerReasonBanner
+              key={`${task.id}:${task.blockerReason ?? ""}`}
               value={task.blockerReason}
               onChange={(reason) =>
                 patch({ blockerReason: reason.length > 0 ? reason : null })
@@ -477,10 +487,6 @@ interface BlockerReasonBannerProps {
  */
 function BlockerReasonBanner({ value, onChange }: BlockerReasonBannerProps) {
   const [draft, setDraft] = useState(value ?? "");
-
-  useEffect(() => {
-    setDraft(value ?? "");
-  }, [value]);
 
   return (
     <View className="mx-4 mt-3 mb-1 rounded-lg border border-danger-border bg-danger px-3.5 py-3">
