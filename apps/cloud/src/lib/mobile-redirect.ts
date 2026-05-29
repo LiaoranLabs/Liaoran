@@ -49,6 +49,6 @@ export function getMobileWebRedirectUrl(request: Request): string | undefined {
   if (url.hostname !== APEX_HOST) return undefined;
   if (isRedirectExcludedPath(url.pathname)) return undefined;
 
-  const target = new URL(url.pathname + url.search, MOBILE_ORIGIN);
+  const target = new URL(MOBILE_ORIGIN);
   return target.toString();
 }

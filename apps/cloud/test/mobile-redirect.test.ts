@@ -17,12 +17,12 @@ function documentRequest(url: string, userAgent = IPHONE_UA): Request {
 }
 
 describe("getMobileWebRedirectUrl", () => {
-  it("redirects mobile document navigations from liaoran.com to m.liaoran.com", () => {
+  it("redirects mobile document navigations from liaoran.com to m.liaoran.com root", () => {
     expect(
       getMobileWebRedirectUrl(
         documentRequest("https://liaoran.com/today?view=inbox"),
       ),
-    ).toBe("https://m.liaoran.com/today?view=inbox");
+    ).toBe("https://m.liaoran.com/");
   });
 
   it("does not redirect desktop browsers or already-mobile hosts", () => {
