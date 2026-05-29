@@ -121,6 +121,39 @@ describe("tool renderer registry", () => {
     expect(markup).toContain("Due: 2026-05-02");
   });
 
+  it("renders projects_list rows that include workspace dirs", () => {
+    const node = renderCustomResult(
+      {
+        step: 1,
+        type: "tool_call",
+        timestamp: "2026-05-01T00:00:00.000Z",
+        toolName: "projects_list",
+        args: {},
+      },
+      {
+        step: 1,
+        type: "tool_result",
+        timestamp: "2026-05-01T00:00:01.000Z",
+        toolName: "projects_list",
+        result: [
+          "# Projects (2)",
+          "- 12345678-1111-2222-3333-123456789abc (/work/alpha) — Alpha project — First description",
+          "- 87654321-1111-2222-3333-123456789abc (/work/beta) — Beta project [archived]",
+        ].join("\n"),
+      },
+    );
+
+    const markup = renderToStaticMarkup(node as any);
+
+    expect(markup).toContain("Projects (2)");
+    expect(markup).toContain("Alpha project");
+    expect(markup).toContain("/work/alpha");
+    expect(markup).toContain("First description");
+    expect(markup).toContain("Beta project");
+    expect(markup).toContain("archived");
+    expect(markup).not.toContain("No projects to show.");
+  });
+
   it("renders task_update results with actual changed values", () => {
     const fullDescription = `${"Preserve the complete update handoff. ".repeat(5)}final description detail`;
     const node = renderCustomResult(

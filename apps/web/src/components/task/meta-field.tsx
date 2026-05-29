@@ -148,6 +148,11 @@ export function DateField({
   const recurrenceLabel = recurrence
     ? t(`task.detail.recurrence.${recurrence}` as TranslationKey)
     : null;
+  function handleDateChange(next: Date | null) {
+    onChange(next);
+    if (next === null) onRecurrenceChange?.(null);
+  }
+
   return (
     <div>
       <label className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -178,9 +183,7 @@ export function DateField({
         <PopoverContent align="start" className="w-64 p-3">
           <InlineCalendar
             value={dateValue}
-            onChange={(next) => {
-              onChange(next);
-            }}
+            onChange={handleDateChange}
             recurrence={recurrence ?? null}
             onRecurrenceChange={onRecurrenceChange}
           />

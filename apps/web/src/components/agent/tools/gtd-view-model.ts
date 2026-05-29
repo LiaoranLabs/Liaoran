@@ -25,6 +25,7 @@ export interface ProjectRow {
   id: string;
   name: string;
   archived: boolean;
+  dir?: string;
   description?: string;
 }
 

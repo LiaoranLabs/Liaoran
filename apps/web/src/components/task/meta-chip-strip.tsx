@@ -244,6 +244,19 @@ export function MetaChipStrip({
   const priorityChip = priority ? PRIORITY_DISPLAY[priority] : null;
   const energyChip = energyLevel ? ENERGY_DISPLAY[energyLevel] : null;
 
+  function clearDueDate() {
+    onDueDateChange(null);
+    onRecurrenceChange(null);
+  }
+
+  function handleDueDateChange(next: Date | null) {
+    if (next === null) {
+      clearDueDate();
+      return;
+    }
+    onDueDateChange(next);
+  }
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -251,12 +264,12 @@ export function MetaChipStrip({
           icon={Calendar}
           label={dueDate ? formatDatePickerChip(dueDate, locale) : "Add due"}
           placeholder={dueDate == null}
-          onClear={dueDate ? () => onDueDateChange(null) : undefined}
+          onClear={dueDate ? clearDueDate : undefined}
           contentClassName="w-64 p-3"
           content={
             <InlineCalendar
               value={dueDate}
-              onChange={onDueDateChange}
+              onChange={handleDueDateChange}
               recurrence={recurrence}
               onRecurrenceChange={onRecurrenceChange}
             />
@@ -290,7 +303,7 @@ export function MetaChipStrip({
             content={
               <InlineCalendar
                 value={dueDate}
-                onChange={onDueDateChange}
+                onChange={handleDueDateChange}
                 recurrence={recurrence}
                 onRecurrenceChange={onRecurrenceChange}
               />
@@ -386,7 +399,6 @@ function ProjectPickerList({
   return (
     <div className="flex max-h-72 flex-col gap-1">
       <input
-        autoFocus
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search projects…"

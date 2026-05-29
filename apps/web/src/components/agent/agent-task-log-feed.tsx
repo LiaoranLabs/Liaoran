@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   formatCommand,
+  getPureRenderer,
   getResultFormat,
   renderCustomResult,
   shouldFoldByDefault,
@@ -104,6 +105,10 @@ function ToolCallBlock({
   const isError = resultText.startsWith("ERROR:");
   const producedPath = isError ? null : extractProducedPath(call);
   const showWorkspaceHint = !!producedPath;
+  const commandText = formatCommand(call);
+  const hasRegisteredCommand = Boolean(
+    getPureRenderer(call.toolName)?.formatCommand,
+  );
 
   // Per-tool-call binding, not the run-level one — so a write that
   // followed `set_workspace(null)` mid-turn shows a scratch chip even
@@ -147,9 +152,11 @@ function ToolCallBlock({
       >
         <span className="select-none text-tool-muted">{ts}</span>
         <span className="select-none text-terminal-prompt">$</span>
-        <span className="text-info-foreground">{call.toolName}</span>
+        {!hasRegisteredCommand && call.toolName && (
+          <span className="text-info-foreground">{call.toolName}</span>
+        )}
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-all text-success-foreground">
-          {formatCommand(call)}
+          {commandText}
         </span>
         {showWorkspaceHint && producedPath && (
           // The chip is now always a Link. Project-bound writes deep-

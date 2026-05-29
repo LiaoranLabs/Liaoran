@@ -224,15 +224,17 @@ function parseTaskRows(lines: string[]): TaskRow[] {
 
 function parseProjectRows(lines: string[]): ProjectRow[] {
   return lines
-    .map((line) => line.match(/^\s*-\s+([^\s]+)\s+—\s+(.+)$/))
+    .map((line) => line.match(/^\s*-\s+([^\s]+)(?:\s+\(([^)]*)\))?\s+—\s+(.+)$/))
     .filter((match): match is RegExpMatchArray => Boolean(match))
     .map((match) => {
-      const [namePart = "", ...descriptionParts] = match[2].split(" — ");
+      const [namePart = "", ...descriptionParts] = match[3].split(" — ");
       const archived = /\s+\[archived]$/.test(namePart);
+      const dir = match[2]?.trim();
       return {
         id: match[1],
         name: namePart.replace(/\s+\[archived]$/, ""),
         archived,
+        dir: dir && dir !== "no dir" ? dir : undefined,
         description: descriptionParts.join(" — ").trim() || undefined,
       };
     });
@@ -326,7 +328,7 @@ function renderProjectsList(raw: string) {
   const helper = lines.find((line) => !/^\s*-\s+/.test(line) && line.trim());
 
   return (
-    <GtdPanel eyebrow="Projects" title={doc.title || "Projects"}>
+    <GtdPanel eyebrow="Project list" title={doc.title || "Projects"}>
       <div className="space-y-3">
         {helper && <p className="text-sm text-tool-muted">{helper}</p>}
         <ProjectRows rows={rows} />

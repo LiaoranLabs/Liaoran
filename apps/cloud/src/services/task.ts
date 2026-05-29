@@ -909,6 +909,7 @@ export async function updateTask(
     updates.contexts = toJsonString(normalizedContexts);
   if (params.recurrence !== undefined)
     updates.recurrence = toJsonString(params.recurrence);
+  if (params.dueDate === null) updates.recurrence = null;
   if (params.attachments !== undefined)
     updates.attachments = toJsonString(params.attachments);
   if (params.checklist !== undefined)

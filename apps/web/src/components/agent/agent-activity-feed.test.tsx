@@ -77,7 +77,7 @@ function activity(overrides: Partial<AgentActivityItem>): AgentActivityItem {
 
 function terminalPromptMatcher(_text: string, element: Element | null): boolean {
   return isSmallestTextContentMatch(
-    /\$\s*(?:$|\b(?:task_update|read|grep)\b)/,
+    /\$\s*(?:$|\b(?:Update task|read|grep|List projects)\b)/,
     element,
   );
 }
@@ -131,15 +131,54 @@ describe("ActivityTimelineRow", () => {
     ).toBeInTheDocument();
   });
 
-  it("reveals raw tool details after expansion", () => {
+  it("reveals formatted tool details after expansion", () => {
     renderActivityRow(activity({}));
 
     fireEvent.click(screen.getByRole("button", { name: /details/i }));
 
     expect(screen.getAllByText(terminalPromptMatcher).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/\btask_update\b/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Update task · Status: next/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(rawStatusArgMatcher).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Task updated/).length).toBeGreaterThan(0);
+  });
+
+  it("does not duplicate the raw projects_list id in an expanded tool command", () => {
+    renderActivityRow(
+      activity({
+        kind: "context",
+        tone: "neutral",
+        title: "Reviewed related context",
+        description: "Checked 1 source.",
+        entries: [
+          {
+            type: "tool",
+            key: "tool:projects",
+            workspaceBinding: { projectId: null, projectName: null },
+            call: {
+              step: 1,
+              type: "tool_call",
+              toolName: "projects_list",
+              args: {},
+              timestamp: "2026-05-27T00:00:00.000Z",
+            },
+            result: {
+              step: 1,
+              type: "tool_result",
+              toolName: "projects_list",
+              result: "# Projects\n- active project",
+              timestamp: "2026-05-27T00:00:01.000Z",
+            },
+          },
+        ],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /details/i }));
+
+    expect(screen.getByText(textContentMatcher(/\$\s*List projects\b/))).toBeInTheDocument();
+    expect(
+      screen.queryByText(textContentMatcher(/\$\s*projects_list\s+List projects\b/)),
+    ).not.toBeInTheDocument();
   });
 
   it("shows grouped context rows as one expandable activity", () => {

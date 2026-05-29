@@ -223,6 +223,11 @@ export function ProjectRows({ rows }: { rows: ProjectRow[] }) {
             {row.archived && <StatusBadge status="archived" />}
             <ShortCode value={row.id} />
           </div>
+          {row.dir && (
+            <div className="mt-1.5 break-all font-mono text-xs leading-5 text-tool-muted">
+              {row.dir}
+            </div>
+          )}
           {row.description && (
             <p className="mt-1.5 text-xs leading-5 text-tool-muted">
               {row.description}

@@ -19,6 +19,7 @@ import {
 
 export {
   formatCommand,
+  getPureRenderer,
   shouldFoldByDefault,
 } from "@liaoran/shared/agent/tool-format";
 
