@@ -12,6 +12,7 @@
     "./hooks/*": "./src/hooks/*.ts",
     "./locales": "./src/locales/index.ts",
     "./locales/*": "./src/locales/*.ts",
+    "./task-reminders": "./src/task-reminders.ts",
     "./styles/*": "./src/styles/*",
     "./theme": "./src/theme.ts",
     "./util/*": "./src/util/*.ts",

@@ -27,6 +27,10 @@ import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
+import {
+  useTaskReminderNotificationObserver,
+  useTaskReminderReconciler,
+} from "../src/lib/task-reminder-notifications";
 import { useWsConnection } from "../src/lib/use-ws";
 import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
@@ -45,6 +49,12 @@ function AuthBootstrapBridge() {
   useEffect(() => {
     void resolveInitialBearer().catch(() => undefined);
   }, []);
+  return null;
+}
+
+function TaskReminderBridge() {
+  useTaskReminderNotificationObserver();
+  useTaskReminderReconciler();
   return null;
 }
 
@@ -89,6 +99,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
               >
                 <AuthBootstrapBridge />
                 <RealtimeBridge />
+                <TaskReminderBridge />
                 <Stack
                   screenOptions={{
                     headerShown: false,
