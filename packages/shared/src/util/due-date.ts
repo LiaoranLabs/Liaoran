@@ -1,4 +1,4 @@
-import { daysBetween } from "./date";
+import { daysBetween, isEndOfDay } from "./date.ts";
 
 export type DueTier = "overdue" | "today" | "this-week" | "later";
 
@@ -48,8 +48,20 @@ export function formatDueDate(
   const d = toDate(value);
   if (!d) return "";
   const diff = daysBetween(now, d);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff === -1) return "Yesterday";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const dayLabel =
+    diff === 0
+      ? "Today"
+      : diff === 1
+        ? "Tomorrow"
+        : diff === -1
+          ? "Yesterday"
+          : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  if (isEndOfDay(d)) return dayLabel;
+
+  const timeLabel = d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: d.getMinutes() === 0 ? undefined : "2-digit",
+  });
+  return `${dayLabel} ${timeLabel}`;
 }

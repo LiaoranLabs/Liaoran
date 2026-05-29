@@ -1,4 +1,4 @@
-import { DAY_MS } from "../constants";
+import { DAY_MS } from "../constants.ts";
 
 export function startOfDay(d: Date): Date {
   const out = new Date(d);

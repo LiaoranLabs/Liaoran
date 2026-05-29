@@ -38,6 +38,7 @@ import { useDeleteTask } from "@/hooks/use-tasks";
 import { useAgents } from "@/hooks/use-agents";
 import { useProjects } from "@/hooks/use-projects";
 import { buildMarkDonePatch } from "@/lib/recurring-task";
+import { formatDueDate } from "@/lib/task-due";
 import {
   getTaskPillVariant,
   type TaskPillVariant,
@@ -81,16 +82,6 @@ const PILL_ICON: Record<TaskPillVariant, typeof Inbox> = {
   done: CheckCircle2,
   archived: Archive,
 };
-
-function formatDueDate(value: Task["dueDate"]): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function toDateValue(value: Task["dueDate"]): Date | null {
   if (!value) return null;

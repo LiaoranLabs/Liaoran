@@ -64,6 +64,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     contexts: null,
     labels: [],
     dueDate: null,
+    reviewAt: null,
     assigneeId: null,
     blockerReason: null,
     blocks: null,
@@ -243,6 +244,31 @@ describe("TaskItem — Liaoran proposed-fields diff pills", () => {
 });
 
 describe("TaskItem — metadata layout", () => {
+  it("renders explicit due time in the due date chip", () => {
+    render(
+      <TaskItem
+        task={makeTask({
+          dueDate: new Date(2030, 0, 15, 9, 30),
+        })}
+      />,
+    );
+
+    expect(screen.getByText(/Jan 15.*9:30/)).toBeInTheDocument();
+  });
+
+  it("renders explicit someday review time in the date chip", () => {
+    render(
+      <TaskItem
+        task={makeTask({
+          status: "someday",
+          reviewAt: new Date(2030, 0, 15, 12, 30),
+        })}
+      />,
+    );
+
+    expect(screen.getByText(/Jan 15.*12:30/)).toBeInTheDocument();
+  });
+
   it("renders project and section as one scope label in list mode", () => {
     hookState.projects = [
       {

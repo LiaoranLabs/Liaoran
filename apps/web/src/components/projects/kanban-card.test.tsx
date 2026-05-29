@@ -128,20 +128,35 @@ describe("KanbanCard status", () => {
     expect(mockState.openTaskDetail).not.toHaveBeenCalled();
   });
 
-  it("renders someday review date like a due date", () => {
+  it("renders due time when the due date has an explicit time", () => {
     render(
       <KanbanCard
         task={makeTask({
-          status: "someday",
-          dueDate: null,
-          reviewAt: new Date("2030-01-15T12:00:00Z"),
+          status: "next",
+          dueDate: new Date(2030, 0, 15, 9, 30),
         })}
         index={0}
         columnId="col:section-1"
       />,
     );
 
-    expect(screen.getByText("Jan 15")).toBeInTheDocument();
+    expect(screen.getByText(/Jan 15.*9:30/)).toBeInTheDocument();
+  });
+
+  it("renders someday review date and time like a due date", () => {
+    render(
+      <KanbanCard
+        task={makeTask({
+          status: "someday",
+          dueDate: null,
+          reviewAt: new Date(2030, 0, 15, 12, 30),
+        })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    expect(screen.getByText(/Jan 15.*12:30/)).toBeInTheDocument();
   });
 
 });

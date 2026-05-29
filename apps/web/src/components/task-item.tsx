@@ -144,11 +144,15 @@ export function TaskItem({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  const dueLabel = formatDueDate(task.dueDate);
+  const displayDate =
+    status === "someday"
+      ? (task.reviewAt ?? task.dueDate ?? null)
+      : (task.dueDate ?? null);
+  const dueLabel = formatDueDate(displayDate);
   // Once a task is closed there's nothing to be late for — drop the
   // overdue/today tone so finished rows do not keep screaming at the user.
   const dueTone =
-    isDone || isArchived ? "text-muted-foreground" : dueDateTone(task.dueDate);
+    isDone || isArchived ? "text-muted-foreground" : dueDateTone(displayDate);
   const recurrence = task.recurrence;
   const recurrenceLabelKey = recurrence
     ? (`task.detail.recurrence.${recurrence.rule}` as TranslationKey)

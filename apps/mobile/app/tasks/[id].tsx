@@ -1,4 +1,4 @@
-import type { Task, TaskPriority } from "@liaoran/shared";
+import { formatDueDate, type Task, type TaskPriority } from "@liaoran/shared";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -44,23 +44,16 @@ import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
 
-function formatScheduled(value: Date | string | null | undefined): string {
-  if (!value) return "";
-  const d = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
 function buildSuffix(task: Task, variant: ReturnType<typeof getTaskPillVariant>): string {
   if (variant === "scheduled" && task.dueDate) {
-    return ` · ${formatScheduled(task.dueDate)}`;
+    return ` · ${formatDueDate(task.dueDate)}`;
   }
   if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     return `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   }
   if (variant === "someday" && task.reviewAt) {
-    return ` · ${formatScheduled(task.reviewAt)}`;
+    return ` · ${formatDueDate(task.reviewAt)}`;
   }
   return "";
 }

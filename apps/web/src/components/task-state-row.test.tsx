@@ -194,4 +194,35 @@ describe("TaskStateRow closed task actions", () => {
     expect(screen.getByText("Repeat")).toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("weekly");
   });
+
+  it("shows explicit due time in the scheduled state chip", () => {
+    render(
+      <TaskStateRow
+        task={makeTask({
+          dueDate: new Date(2026, 4, 10, 9, 30),
+        })}
+        patch={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/task\.detail\.state\.scheduled/)).toHaveTextContent(
+      /9:30/,
+    );
+  });
+
+  it("shows explicit review time in the someday state chip", () => {
+    render(
+      <TaskStateRow
+        task={makeTask({
+          status: "someday",
+          reviewAt: new Date(2026, 4, 10, 14, 15),
+        })}
+        patch={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/May 10.*2:15/)).toBeInTheDocument();
+  });
 });
