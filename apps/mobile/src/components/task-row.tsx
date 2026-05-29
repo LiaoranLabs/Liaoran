@@ -837,7 +837,6 @@ export function TaskRow({
             <PanGestureHandler
               activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
               failOffsetY={[-16, 16]}
-              touchAction="pan-y"
               onGestureEvent={handleSwipeGesture}
               onHandlerStateChange={handleSwipeStateChange}
             >

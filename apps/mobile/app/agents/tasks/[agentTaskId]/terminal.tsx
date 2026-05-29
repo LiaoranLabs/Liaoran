@@ -294,7 +294,7 @@ function AgentTerminal({
               multiline
               className="flex-1 text-foreground bg-muted/15 rounded-md px-3"
               style={{
-                fontSize: 16,
+                fontSize: 15,
                 lineHeight: 20,
                 paddingVertical: 8,
                 maxHeight: 160,

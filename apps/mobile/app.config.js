@@ -13,18 +13,7 @@ module.exports = {
     slug: "liaoran",
     version: "0.1.0",
     orientation: "portrait",
-    backgroundColor: "#0f1011",
     userInterfaceStyle: "automatic",
-    androidStatusBar: {
-      backgroundColor: "#0f1011",
-      barStyle: "light-content",
-      translucent: false,
-    },
-    androidNavigationBar: {
-      backgroundColor: "#0f1011",
-      barStyle: "light-content",
-      enforceContrast: false,
-    },
     ios: {
       bundleIdentifier: "com.liaoran.app",
       supportsTablet: false,

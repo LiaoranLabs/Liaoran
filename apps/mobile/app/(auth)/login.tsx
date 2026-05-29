@@ -82,7 +82,7 @@ export default function Login() {
             autoCapitalize="none"
             autoCorrect={false}
             editable={!submitting}
-            className="bg-card border border-border rounded-md p-3 text-foreground text-base"
+            className="bg-card border border-border rounded-md px-3 py-3 text-foreground"
           />
           <Pressable
             onPress={() => void handleDevSignIn()}
@@ -94,7 +94,7 @@ export default function Login() {
             </Text>
           </Pressable>
           <Text className="text-muted-foreground text-xs text-center">
-            dev mode: local accounts under {`<name>`}@local.liaoran.com
+            dev mode — local accounts under {`<name>`}@local.liaoran.com
           </Text>
         </View>
       )}
