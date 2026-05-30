@@ -1,3 +1,4 @@
+/* oxlint-disable react-doctor/rn-prefer-content-inset-adjustment -- SafeAreaView also wraps the fixed header and breadcrumb, not only the ScrollView. */
 import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
@@ -23,6 +24,7 @@ import {
   useWorkspaceFiles,
   type WorkspaceFileEntry,
 } from "../../src/lib/use-workspace-files";
+import { sortFileEntries } from "../../src/lib/file-list";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -41,6 +43,21 @@ function parentDir(dir: string): string {
 function dirSegments(dir: string): string[] {
   if (dir === "/" || dir === "") return [];
   return dir.replace(/^\/+/, "").replace(/\/+$/, "").split("/");
+}
+
+function navigateToDir(nextDir: string) {
+  router.setParams({ dir: nextDir });
+}
+
+function handleEntryPress(entry: WorkspaceFileEntry) {
+  if (entry.type === "directory") {
+    navigateToDir(entry.path);
+    return;
+  }
+  router.push({
+    pathname: "/workspace/file",
+    params: { path: entry.path },
+  });
 }
 
 export default function WorkspaceRoute() {
@@ -62,16 +79,8 @@ export default function WorkspaceRoute() {
 
   const sorted = useMemo(() => {
     const entries = listing?.entries ?? [];
-    return entries.toSorted((a, b) => {
-      if (a.type === "directory" && b.type !== "directory") return -1;
-      if (a.type !== "directory" && b.type === "directory") return 1;
-      return a.name.localeCompare(b.name);
-    });
+    return sortFileEntries(entries);
   }, [listing]);
-
-  function navigateToDir(nextDir: string) {
-    router.setParams({ dir: nextDir });
-  }
 
   function navigateBack() {
     if (dir === "/") {
@@ -79,17 +88,6 @@ export default function WorkspaceRoute() {
       return;
     }
     navigateToDir(parentDir(dir));
-  }
-
-  function handleEntryPress(entry: WorkspaceFileEntry) {
-    if (entry.type === "directory") {
-      navigateToDir(entry.path);
-      return;
-    }
-    router.push({
-      pathname: "/workspace/file",
-      params: { path: entry.path },
-    });
   }
 
   function handleEntryDelete(entry: WorkspaceFileEntry) {

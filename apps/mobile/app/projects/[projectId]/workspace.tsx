@@ -1,3 +1,4 @@
+/* oxlint-disable react-doctor/rn-prefer-content-inset-adjustment -- SafeAreaView also wraps the fixed header, not only the ScrollView. */
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -23,6 +24,7 @@ import {
   useProjectFiles,
   type ProjectFileEntry,
 } from "../../../src/lib/use-project-files";
+import { sortFileEntries } from "../../../src/lib/file-list";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -68,13 +70,7 @@ export default function ProjectWorkspace() {
 
   const sorted = useMemo(() => {
     const entries = listing?.entries ?? [];
-    return [...entries].sort((a, b) => {
-      // Directories ahead of files; otherwise alphabetical. Matches the
-      // ordering most users expect from a file manager.
-      if (a.type === "directory" && b.type !== "directory") return -1;
-      if (a.type !== "directory" && b.type === "directory") return 1;
-      return a.name.localeCompare(b.name);
-    });
+    return sortFileEntries(entries);
   }, [listing]);
 
   function handleEntryPress(entry: ProjectFileEntry) {

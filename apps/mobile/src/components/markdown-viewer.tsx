@@ -1,24 +1,18 @@
-import { Children, isValidElement, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Linking, Text, View } from "react-native";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../lib/utils";
+import {
+  flattenText,
+  markdownChildKey,
+  normalizeViewChildren,
+} from "./markdown-viewer.helpers";
 
 interface MarkdownViewerProps {
   text: string;
   className?: string;
   textClassName?: string;
-}
-
-function flattenText(children: ReactNode): string {
-  if (typeof children === "string" || typeof children === "number") {
-    return String(children);
-  }
-  if (Array.isArray(children)) return children.map(flattenText).join("");
-  if (isValidElement<{ children?: ReactNode }>(children)) {
-    return flattenText(children.props.children);
-  }
-  return "";
 }
 
 function TextBlock({
@@ -35,12 +29,6 @@ function TextBlock({
   );
 }
 
-function withoutBlankText(children: ReactNode): ReactNode[] {
-  return Children.toArray(children).filter(
-    (child) => typeof child !== "string" || child.trim().length > 0,
-  );
-}
-
 function createHeading(className: string): NonNullable<Components["h1"]> {
   return ({ children }) => (
     <TextBlock className={className}>{children}</TextBlock>
@@ -48,20 +36,32 @@ function createHeading(className: string): NonNullable<Components["h1"]> {
 }
 
 function listRows(children: ReactNode, ordered: boolean, textClassName: string) {
-  return withoutBlankText(children).map((child, index) => (
-    <View key={index} className="flex-row items-start gap-2">
-      <Text className={cn(textClassName, "w-6 text-right")}>
-        {ordered ? `${index + 1}.` : "-"}
-      </Text>
-      <View className="min-w-0 flex-1">{child}</View>
-    </View>
-  ));
+  const seen = new Map<string, number>();
+  let itemNumber = 0;
+  return normalizeViewChildren(children, textClassName).map((child) => {
+    itemNumber += 1;
+    return (
+      <View
+        key={markdownChildKey(child, ordered ? "ol" : "ul", seen)}
+        className="flex-row items-start gap-2"
+      >
+        <Text className={cn(textClassName, "w-6 text-right")}>
+          {ordered ? `${itemNumber}.` : "-"}
+        </Text>
+        <View className="min-w-0 flex-1">
+          {normalizeViewChildren(child, textClassName)}
+        </View>
+      </View>
+    );
+  });
 }
 
 function createComponents(textClassName: string): Components {
   return {
     div: ({ children }) => (
-      <View className="gap-1.5">{withoutBlankText(children)}</View>
+      <View className="gap-1.5">
+        {normalizeViewChildren(children, textClassName)}
+      </View>
     ),
     h1: createHeading("text-foreground text-base font-semibold leading-6"),
     h2: createHeading("text-foreground text-[15px] font-semibold leading-6"),
@@ -102,20 +102,24 @@ function createComponents(textClassName: string): Components {
     ),
     blockquote: ({ children }) => (
       <View className="border-l-2 border-discussion-border pl-2">
-        {withoutBlankText(children)}
+        {normalizeViewChildren(children, textClassName)}
       </View>
     ),
     hr: () => <View className="my-1 h-px bg-border" />,
     table: ({ children }) => (
       <View className="rounded-md border border-border bg-muted/10">
-        {withoutBlankText(children)}
+        {normalizeViewChildren(children, textClassName)}
       </View>
     ),
-    thead: ({ children }) => <View>{withoutBlankText(children)}</View>,
-    tbody: ({ children }) => <View>{withoutBlankText(children)}</View>,
+    thead: ({ children }) => (
+      <View>{normalizeViewChildren(children, textClassName)}</View>
+    ),
+    tbody: ({ children }) => (
+      <View>{normalizeViewChildren(children, textClassName)}</View>
+    ),
     tr: ({ children }) => (
       <View className="flex-row border-t border-border/60">
-        {withoutBlankText(children)}
+        {normalizeViewChildren(children, textClassName)}
       </View>
     ),
     th: ({ children }) => (

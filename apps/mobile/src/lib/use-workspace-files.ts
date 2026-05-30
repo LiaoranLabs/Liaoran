@@ -1,8 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { WorkspaceUploadConflict } from "@liaoran/shared/files/workspace-upload";
+import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
+import { CLOUD_URL } from "./env";
 import type { ProjectFileEntry } from "./use-project-files";
 
 export type WorkspaceFileEntry = ProjectFileEntry;
+
+export interface WorkspaceUploadAsset {
+  uri: string;
+  name: string;
+  mimeType?: string;
+  size?: number;
+  relativePath: string;
+}
 
 interface ListResponse {
   dir: string;
@@ -54,6 +65,75 @@ export function useDeleteWorkspaceFile() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["workspace-files"] });
       qc.invalidateQueries({ queryKey: ["workspace-file"] });
+    },
+  });
+}
+
+export function useUploadWorkspaceFiles() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      dir,
+      files,
+      conflict = "overwrite",
+    }: {
+      dir: string;
+      files: WorkspaceUploadAsset[];
+      conflict?: WorkspaceUploadConflict;
+    }): Promise<{
+      ok: true;
+      written: Array<{ path: string; size: number }>;
+      skipped: Array<{ path: string; reason: "exists" }>;
+      conflict: WorkspaceUploadConflict;
+    }> => {
+      const bearer = await tokens.getBearer();
+      if (!bearer) throw new Error("Not signed in");
+
+      const form = new FormData();
+      form.append("dir", dir);
+      form.append(
+        "manifest",
+        JSON.stringify({
+          conflict,
+          files: files.map((file, index) => ({
+            id: `f${index}`,
+            relativePath: file.relativePath,
+          })),
+        }),
+      );
+      files.forEach((file, index) => {
+        form.append(`file:f${index}`, {
+          uri: file.uri,
+          name: file.name || "file",
+          type: file.mimeType || "application/octet-stream",
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        } as any);
+      });
+
+      const res = await fetch(`${CLOUD_URL}/api/workspace/upload`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          Origin: "liaoran://",
+        },
+        body: form,
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(body.error ?? `HTTP ${res.status}`);
+      }
+      return res.json() as Promise<{
+        ok: true;
+        written: Array<{ path: string; size: number }>;
+        skipped: Array<{ path: string; reason: "exists" }>;
+        conflict: WorkspaceUploadConflict;
+      }>;
+    },
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });
+      qc.invalidateQueries({ queryKey: ["workspace-skills"] });
     },
   });
 }

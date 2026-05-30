@@ -10,6 +10,7 @@ import {
   Mail,
   Palette,
   Server,
+  Sparkles,
   User,
   type LucideIcon,
 } from "lucide-react-native";
@@ -196,6 +197,11 @@ export default function Settings() {
           icon={Bot}
           label={t("sidebar.agents")}
           onPress={() => router.push("/manage-agents")}
+        />
+        <NavRow
+          icon={Sparkles}
+          label={t("settings.skills")}
+          onPress={() => router.push("/settings/skills")}
         />
       </Section>
 
