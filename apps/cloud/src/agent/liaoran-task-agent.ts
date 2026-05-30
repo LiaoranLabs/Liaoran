@@ -37,6 +37,7 @@ import { getD1Manager } from "../lib/d1-manager";
 import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
+import * as agentSkillsService from "../services/agent-skills";
 import * as agentTaskService from "../services/agent-task";
 import * as agentMemoryExtractorService from "../services/agent-memory-extractor";
 import * as commentService from "../services/comment";
@@ -361,13 +362,11 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     // Honor the agent's per-tool allowlist from botConfig.tools. Empty
     // / missing array = no restriction (so agents created before the
-    // gate landed don't lose access). Non-empty = strictly the listed
-    // names are callable this turn (tools outside the list are still
-    // *defined* via Think's auto-merge so the model knows they exist,
-    // but `activeTools` keeps them un-callable).
+    // gate landed don't lose access). Non-empty = the listed names are
+    // callable this turn; invoke_skills is added below when a skills
+    // index is injected so older saved agents can still use local
+    // SKILL.md files.
     const configuredTools = agent?.botConfig?.tools ?? [];
-    const activeTools =
-      configuredTools.length > 0 ? configuredTools : undefined;
 
     const workspacePrimer = [
       "",
@@ -393,6 +392,19 @@ export class LiaoranTaskAgent extends Think<Env> {
           .catch(() => "")
       : "";
 
+    const skillsContext = await agentSkillsService
+      .buildSkillsContext(this.workspace, {
+        limit: 8,
+        budgetChars: 6000,
+      })
+      .catch(() => "");
+    const activeTools =
+      configuredTools.length > 0
+        ? skillsContext
+          ? Array.from(new Set([...configuredTools, "invoke_skills"]))
+          : configuredTools
+        : undefined;
+
     const baseSystem =
       meta.systemPrompt ??
       "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.";
@@ -406,7 +418,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       model,
       system: buildAgentSystemPrompt({
         baseSystem,
-        workspacePrimer: [memoryContext, workspacePrimer]
+        workspacePrimer: [memoryContext, skillsContext, workspacePrimer]
           .filter(Boolean)
           .join("\n\n"),
         responseLanguage,

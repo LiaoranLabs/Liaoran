@@ -11,13 +11,20 @@ export interface ToolGroup {
 const CATEGORY_LABELS: Record<ToolCategory, string> = {
   gtd: "GTD Tools",
   files: "File Operations",
+  skills: "Skills",
   memory: "Memory",
   search: "Search",
 };
 
 // GTD first — the team-of-one essentials. Files after for
-// code-touching agents. Memory and search are optional retrieval surfaces.
-const CATEGORY_ORDER: ToolCategory[] = ["gtd", "files", "memory", "search"];
+// code-touching agents. Skills, memory, and search are retrieval surfaces.
+const CATEGORY_ORDER: ToolCategory[] = [
+  "gtd",
+  "files",
+  "skills",
+  "memory",
+  "search",
+];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
   const normalizedQuery = query.trim().toLowerCase();

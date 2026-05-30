@@ -750,6 +750,7 @@ export const en: TranslationDictionary = {
   "workspace.search.truncated":
     "Showing the first 500 matches. Narrow your pattern to see more.",
   "workspace.upload": "Upload",
+  "workspace.uploadFolder": "Upload folder",
   "workspace.uploading": "Uploading…",
   "workspace.uploadHint": "Files upload into {dir}",
   "workspace.uploadSuccess": "Uploaded {count} file(s) to {dir}",

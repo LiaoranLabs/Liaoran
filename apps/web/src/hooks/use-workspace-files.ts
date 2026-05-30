@@ -27,6 +27,8 @@ interface GlobResponse {
   truncated: boolean;
 }
 
+type DirectoryUploadFile = File & { webkitRelativePath?: string };
+
 /** Invalidate the workspace-files entry for one directory + the
  *  matching workspace-file. WS fan-out via workspace.files-changed
  *  handles cross-tab; the local call closes the response-vs-broadcast
@@ -92,7 +94,12 @@ export function useUploadWorkspaceFiles() {
     }): Promise<{ ok: true; written: Array<{ path: string; size: number }> }> => {
       const fd = new FormData();
       fd.append("dir", dir);
-      for (const f of files) fd.append("files", f, f.name);
+      for (const f of files) {
+        const relativePath =
+          (f as DirectoryUploadFile).webkitRelativePath || f.name;
+        fd.append("files", f, f.name);
+        fd.append("relativePaths", relativePath);
+      }
       const res = await fetch("/api/workspace/upload", {
         method: "POST",
         credentials: "include",

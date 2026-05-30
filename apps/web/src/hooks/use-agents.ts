@@ -16,8 +16,7 @@ export interface AgentSummary {
 }
 
 // Mirrors the cloud-side ToolCategory in apps/cloud/src/lib/ai-tools.ts.
-// Mirrors the cloud-side ToolCategory in apps/cloud/src/lib/ai-tools.ts.
-export type ToolCategory = "files" | "gtd" | "memory" | "search";
+export type ToolCategory = "files" | "gtd" | "skills" | "memory" | "search";
 
 export interface ToolInfo {
   name: string;

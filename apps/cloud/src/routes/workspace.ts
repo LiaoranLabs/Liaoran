@@ -5,8 +5,11 @@
  */
 import { Hono } from "hono";
 import { getAgentByName } from "agents";
-import { sanitizeUploadFilename } from "../lib/filename";
 import { removeWorkspacePath } from "../lib/workspace-delete";
+import {
+  buildWorkspaceUploadPath,
+  parentDirForUploadPath,
+} from "../lib/workspace-upload-path";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -200,8 +203,9 @@ workspaceRouter.post("/mv", (c) =>
   }),
 );
 
-// Multipart upload — body field `files` (one or many) + optional
-// text field `dir` (absolute, defaults to "/").
+// Multipart upload — body field `files` (one or many), optional
+// text field `dir` (absolute, defaults to "/"), and optional repeated
+// `relativePaths` fields for browser directory uploads.
 workspaceRouter.post("/upload", (c) =>
   withAuthedUserDb(c, async (user) => {
     const body = await c.req.parseBody({ all: true });
@@ -221,13 +225,29 @@ workspaceRouter.post("/upload", (c) =>
       );
     }
 
+    const rawRelativePaths = body.relativePaths;
+    const relativePaths = (
+      Array.isArray(rawRelativePaths)
+        ? rawRelativePaths
+        : rawRelativePaths
+          ? [rawRelativePaths]
+          : []
+    ).filter((value): value is string => typeof value === "string");
+
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     const written: Array<{ path: string; size: number }> = [];
-    const dirNorm = dir.length > 1 && dir.endsWith("/") ? dir.slice(0, -1) : dir;
 
-    for (const file of files) {
-      const path = `${dirNorm}/${sanitizeUploadFilename(file.name)}`;
+    for (const [index, file] of files.entries()) {
+      const path = buildWorkspaceUploadPath({
+        dir,
+        relativePath: relativePaths[index],
+        fallbackName: file.name,
+      });
       const bytes = new Uint8Array(await file.arrayBuffer());
+      const parentDir = parentDirForUploadPath(path);
+      if (parentDir !== "/") {
+        await stub.mkdir(parentDir, { recursive: true });
+      }
       await stub.writeFileBytes(path, bytes, file.type || undefined);
       written.push({ path, size: file.size });
     }

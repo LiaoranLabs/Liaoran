@@ -10,10 +10,6 @@ vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@/components/agent/agent-skills-panel", () => ({
-  AgentSkillsPanel: () => null,
-}));
-
 vi.mock("@/components/agent/provider-model-selector", () => ({
   ProviderModelSelector: () => <div data-testid="provider-model-selector" />,
 }));

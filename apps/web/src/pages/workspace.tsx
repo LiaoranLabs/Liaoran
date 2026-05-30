@@ -10,7 +10,7 @@ import {
   Trash2,
   Upload as UploadIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Tree,
@@ -212,6 +212,7 @@ export default function WorkspacePage() {
   const mkdir = useMkdirWorkspace();
   const mv = useMvWorkspace();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const directoryInputRef = useRef<HTMLInputElement>(null);
 
   function handleNewFolder() {
     if (mkdir.isPending) return;
@@ -320,6 +321,13 @@ export default function WorkspacePage() {
       },
     );
   }
+
+  const setDirectoryInputRef = useCallback((node: HTMLInputElement | null) => {
+    directoryInputRef.current = node;
+    if (!node) return;
+    node.setAttribute("webkitdirectory", "");
+    node.setAttribute("directory", "");
+  }, []);
 
   function handleCopyPath(node: ArboristNode) {
     void copyToClipboard(node.id).then((ok) => {
@@ -431,24 +439,54 @@ export default function WorkspacePage() {
             disabled={upload.isPending}
           >
             {upload.isPending ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
             ) : (
-              <UploadIcon className="mr-1.5 h-3.5 w-3.5" />
+              <UploadIcon className="mr-1.5 size-3.5" />
             )}
             {upload.isPending
               ? t("workspace.uploading")
               : t("workspace.upload")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => directoryInputRef.current?.click()}
+            disabled={upload.isPending}
+          >
+            {upload.isPending ? (
+              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+            ) : (
+              <UploadIcon className="mr-1.5 size-3.5" />
+            )}
+            {upload.isPending
+              ? t("workspace.uploading")
+              : t("workspace.uploadFolder")}
           </Button>
           <input
             ref={fileInputRef}
             type="file"
             multiple
             className="hidden"
+            aria-label={t("workspace.upload")}
             onChange={(e) => {
               const list = e.target.files;
               if (!list) return;
               handleUpload(Array.from(list));
               // Reset so picking the same file again still fires change.
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={setDirectoryInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            aria-label={t("workspace.uploadFolder")}
+            onChange={(e) => {
+              const list = e.target.files;
+              if (!list) return;
+              handleUpload(Array.from(list));
               e.target.value = "";
             }}
           />

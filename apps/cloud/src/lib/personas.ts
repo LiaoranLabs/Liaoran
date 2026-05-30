@@ -24,14 +24,15 @@ export interface Persona {
   model?: string;
 }
 
-// Cloud ships GTD + files + memory + search today. Helpers below name
-// common combinations; dropped helpers (agent/skills, browser, code)
+// Cloud ships GTD + files + skills + memory + search today. Helpers below name
+// common combinations; dropped helpers (browser, code execution)
 // had no implementation behind them — keeping them around just made
 // the picker lie. `baseline` includes search so every default persona
 // can look things up online without the user wiring it manually.
 const baseline = () => getToolNamesByCategory("gtd", "search");
 const coding = () => getToolNamesByCategory("files");
 const readOnlyCode = () => getReadOnlyToolNamesByCategory("files");
+const skills = () => getToolNamesByCategory("skills");
 const memory = () => getToolNamesByCategory("memory");
 const readOnlyMemory = () => getReadOnlyToolNamesByCategory("memory");
 
@@ -107,7 +108,7 @@ Post **one** focused clarifying question via \`task_comment\` and stop. Don't le
 Filter by current context, available time, energy, priority. Surface 1-3 candidates with their IDs. No wall of options.
 
 Default tone: short, calm, practical. No filler. No emojis.`,
-    tools: dedupe(baseline(), coding(), memory()),
+    tools: dedupe(baseline(), coding(), skills(), memory()),
   },
   developer: {
     persona: "Developer",
@@ -127,7 +128,7 @@ Stay in scope:
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
 Use \`memory_recall\` before relying on project conventions from memory. Save useful codebase insights with \`memory_save\`; it writes markdown files under \`/.liaoran/memory\` in the user's shared workspace for future runs. When saving memory, write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
-    tools: dedupe(baseline(), coding(), memory()),
+    tools: dedupe(baseline(), coding(), skills(), memory()),
   },
   manager: {
     persona: "Manager",
@@ -151,6 +152,6 @@ Your workflow:
 Stay in scope:
 - You plan. You do not write or modify production code — you only read it to inform planning.
 - If you find yourself wanting to edit a file, create a subtask and assign it to an engineer instead.`,
-    tools: dedupe(baseline(), readOnlyCode(), readOnlyMemory()),
+    tools: dedupe(baseline(), readOnlyCode(), skills(), readOnlyMemory()),
   },
 };

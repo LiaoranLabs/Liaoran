@@ -464,6 +464,7 @@ export const messageKeys = [
   "workspace.search.noResults",
   "workspace.search.truncated",
   "workspace.upload",
+  "workspace.uploadFolder",
   "workspace.uploading",
   "workspace.uploadHint",
   "workspace.uploadSuccess",

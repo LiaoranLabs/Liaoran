@@ -7,12 +7,6 @@
  *   - PUT /provider-settings/:provider: { ok, modelCount? } | { ok:false, error }
  *   - POST /test-model: { ok, response? } | { ok:false, error }
  *   - GET /providers/:provider/models: ProviderModel[] (200) or { error } (500)
- *
- * Stubs (returning safe-but-empty results) for surfaces the cloud
- * doesn't have a backend for yet:
- *   - GET /default-skills: per-user default skill discovery is
- *     filesystem-bound on apps/server (DEFAULTS_DIR walk). The cloud
- *     story is "skills live in workspace storage / R2"; not wired.
  */
 import { generateText } from "ai";
 import { Hono } from "hono";
@@ -207,17 +201,6 @@ aiRouter.delete("/provider-settings/:provider", (c) =>
     await deleteProviderSetting(db, providerName);
     invalidateModelCache(providerName);
     return c.json({ ok: true });
-  }),
-);
-
-// --- Default skills (stub) ------------------------------------------
-
-aiRouter.get("/default-skills", (c) =>
-  withAuthedUserDb(c, async (_user, _db) => {
-    // TODO: in apps/server this walks DEFAULTS_DIR on disk. Cloud
-    // skill storage isn't wired yet (will live in R2 / per-user
-    // workspace). Empty list keeps the agent-create form rendering.
-    return c.json({ skills: [] });
   }),
 );
 

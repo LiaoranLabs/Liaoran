@@ -746,6 +746,7 @@ export const zhCN: TranslationDictionary = {
   "workspace.search.noResults": "没有匹配的文件。",
   "workspace.search.truncated": "仅显示前 500 个匹配项，请缩小搜索范围。",
   "workspace.upload": "上传",
+  "workspace.uploadFolder": "上传文件夹",
   "workspace.uploading": "上传中…",
   "workspace.uploadHint": "文件将上传到 {dir}",
   "workspace.uploadSuccess": "已上传 {count} 个文件到 {dir}",

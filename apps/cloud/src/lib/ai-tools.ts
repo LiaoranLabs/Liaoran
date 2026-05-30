@@ -12,7 +12,7 @@
  * the agent dialog did nothing. Removed.
  */
 
-export type ToolCategory = "files" | "gtd" | "memory" | "search";
+export type ToolCategory = "files" | "gtd" | "skills" | "memory" | "search";
 
 export interface ToolInfo {
   name: string;
@@ -124,6 +124,14 @@ const TOOLS: ToolInfo[] = [
       "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
     isReadOnly: true,
     category: "gtd",
+  },
+  // --- Skills ---
+  {
+    name: "invoke_skills",
+    description:
+      "Load full local SKILL.md instructions from /.liaoran/skills when a listed skill matches the user's request.",
+    isReadOnly: true,
+    category: "skills",
   },
   // --- Memory ---
   {

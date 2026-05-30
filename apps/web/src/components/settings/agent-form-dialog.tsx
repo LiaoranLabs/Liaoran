@@ -1,6 +1,5 @@
 import type { BotConfig } from "@liaoran/shared";
 import { useEffect, useState } from "react";
-import { AgentSkillsPanel } from "@/components/agent/agent-skills-panel";
 import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import { Button } from "@/components/ui/button";
@@ -294,13 +293,6 @@ export function AgentFormDialog({
             availableTools={availableTools}
             disabled={isSystemDefaultPersona}
           />
-
-          {mode === "edit" && agent && (
-            <>
-              <hr className="border-border" />
-              <AgentSkillsPanel agentId={agent.id} />
-            </>
-          )}
 
           {error && <p className="text-xs text-destructive">{error}</p>}
           {mode === "create" && (
