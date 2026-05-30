@@ -746,11 +746,27 @@ export const zhCN: TranslationDictionary = {
   "workspace.search.noResults": "没有匹配的文件。",
   "workspace.search.truncated": "仅显示前 500 个匹配项，请缩小搜索范围。",
   "workspace.upload": "上传",
-  "workspace.uploadFolder": "上传文件夹",
+  "workspace.uploadFile": "上传文件",
+  "workspace.uploadFolder": "上传目录",
+  "workspace.dropUpload": "拖放文件或文件夹以上传",
+  "workspace.uploadConflict": "文件已存在时",
+  "workspace.uploadConflict.overwrite": "覆盖",
+  "workspace.uploadConflict.rename": "重命名新文件",
+  "workspace.uploadConflict.skip": "跳过",
   "workspace.uploading": "上传中…",
   "workspace.uploadHint": "文件将上传到 {dir}",
   "workspace.uploadSuccess": "已上传 {count} 个文件到 {dir}",
+  "workspace.uploadSkipped": "已跳过 {count} 个已存在文件。",
   "workspace.uploadFailed": "上传失败：{error}",
+  "workspace.uploadRejected.tooManyFiles": "一次最多上传 {max} 个文件。",
+  "workspace.uploadRejected.fileTooLarge":
+    "无法上传 {name}：{size} 超过 {max}。",
+  "workspace.uploadRejected.totalTooLarge":
+    "已选文件共 {size}，上限是 {max}。",
+  "workspace.uploadRejected.pathTooDeep":
+    "无法上传 {name}：目录深度 {depth} 超过 {max}。",
+  "workspace.uploadRejected.pathTooLong":
+    "无法上传 {name}：路径长度 {length} 超过 {max} 个字符。",
   "workspace.selectFile": "选择一个文件查看其内容。",
   "workspace.empty": "此目录为空。",
   "workspace.loadError": "加载该目录失败。",

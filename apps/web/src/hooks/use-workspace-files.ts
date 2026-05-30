@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import {
+  buildWorkspaceUploadFormData,
+  type WorkspaceUploadConflict,
+} from "@/lib/workspace-upload";
 import { dirOf } from "@/lib/workspace-paths";
 import type { ProjectFileEntry } from "./use-project-files";
 
@@ -26,8 +30,6 @@ interface GlobResponse {
   matches: WorkspaceGlobMatch[];
   truncated: boolean;
 }
-
-type DirectoryUploadFile = File & { webkitRelativePath?: string };
 
 /** Invalidate the workspace-files entry for one directory + the
  *  matching workspace-file. WS fan-out via workspace.files-changed
@@ -88,18 +90,18 @@ export function useUploadWorkspaceFiles() {
     mutationFn: async ({
       dir,
       files,
+      conflict = "overwrite",
     }: {
       dir: string;
       files: File[];
-    }): Promise<{ ok: true; written: Array<{ path: string; size: number }> }> => {
-      const fd = new FormData();
-      fd.append("dir", dir);
-      for (const f of files) {
-        const relativePath =
-          (f as DirectoryUploadFile).webkitRelativePath || f.name;
-        fd.append("files", f, f.name);
-        fd.append("relativePaths", relativePath);
-      }
+      conflict?: WorkspaceUploadConflict;
+    }): Promise<{
+      ok: true;
+      written: Array<{ path: string; size: number }>;
+      skipped: Array<{ path: string; reason: "exists" }>;
+      conflict: WorkspaceUploadConflict;
+    }> => {
+      const fd = buildWorkspaceUploadFormData({ dir, files, conflict });
       const res = await fetch("/api/workspace/upload", {
         method: "POST",
         credentials: "include",
@@ -114,6 +116,8 @@ export function useUploadWorkspaceFiles() {
       return res.json() as Promise<{
         ok: true;
         written: Array<{ path: string; size: number }>;
+        skipped: Array<{ path: string; reason: "exists" }>;
+        conflict: WorkspaceUploadConflict;
       }>;
     },
     onSuccess: (_data, vars) => {

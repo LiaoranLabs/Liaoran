@@ -750,11 +750,28 @@ export const en: TranslationDictionary = {
   "workspace.search.truncated":
     "Showing the first 500 matches. Narrow your pattern to see more.",
   "workspace.upload": "Upload",
-  "workspace.uploadFolder": "Upload folder",
+  "workspace.uploadFile": "Upload file",
+  "workspace.uploadFolder": "Upload directory",
+  "workspace.dropUpload": "Drop files or folders to upload",
+  "workspace.uploadConflict": "When file exists",
+  "workspace.uploadConflict.overwrite": "Overwrite",
+  "workspace.uploadConflict.rename": "Rename new file",
+  "workspace.uploadConflict.skip": "Skip",
   "workspace.uploading": "Uploading…",
   "workspace.uploadHint": "Files upload into {dir}",
   "workspace.uploadSuccess": "Uploaded {count} file(s) to {dir}",
+  "workspace.uploadSkipped": "Skipped {count} existing file(s).",
   "workspace.uploadFailed": "Upload failed: {error}",
+  "workspace.uploadRejected.tooManyFiles":
+    "Select at most {max} files at once.",
+  "workspace.uploadRejected.fileTooLarge":
+    "Cannot upload {name}: {size} exceeds {max}.",
+  "workspace.uploadRejected.totalTooLarge":
+    "Selected files total {size}; maximum is {max}.",
+  "workspace.uploadRejected.pathTooDeep":
+    "Cannot upload {name}: directory depth {depth} exceeds {max}.",
+  "workspace.uploadRejected.pathTooLong":
+    "Cannot upload {name}: path length {length} exceeds {max} characters.",
   "workspace.selectFile": "Select a file to view its contents.",
   "workspace.empty": "This directory is empty.",
   "workspace.loadError": "Couldn't load this directory.",

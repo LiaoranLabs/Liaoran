@@ -3,13 +3,18 @@
  * Per-user-D1 makes "the auth'd user IS the workspace owner" implicit;
  * the only gate is getAuthedUser via withAuthedUserDb.
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
 import { removeWorkspacePath } from "../lib/workspace-delete";
+import { parentDirForUploadPath } from "../lib/workspace-upload-path";
 import {
-  buildWorkspaceUploadPath,
-  parentDirForUploadPath,
-} from "../lib/workspace-upload-path";
+  WorkspaceUploadError,
+  WorkspaceUploadTooLargeError,
+  assertWorkspaceUploadContentLength,
+  buildConflictRenamePath,
+  prepareWorkspaceUploadPlan,
+  type UploadConflictStrategy,
+} from "../lib/workspace-upload-request";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -203,11 +208,27 @@ workspaceRouter.post("/mv", (c) =>
   }),
 );
 
-// Multipart upload — body field `files` (one or many), optional
-// text field `dir` (absolute, defaults to "/"), and optional repeated
-// `relativePaths` fields for browser directory uploads.
-workspaceRouter.post("/upload", (c) =>
-  withAuthedUserDb(c, async (user) => {
+// Maps upload validation errors to HTTP responses and rethrows anything
+// else. Keeps status mapping in one place across the route's guarded steps.
+function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
+  if (err instanceof WorkspaceUploadTooLargeError) {
+    return c.json({ error: err.message }, 413);
+  }
+  if (err instanceof WorkspaceUploadError) {
+    return c.json({ error: err.message }, 400);
+  }
+  throw err;
+}
+
+// Multipart upload — manifest binds each relative path to a file:<id> field.
+workspaceRouter.post("/upload", (c) => {
+  try {
+    assertWorkspaceUploadContentLength(c.req.header("content-length"));
+  } catch (err) {
+    return uploadErrorResponse(c, err);
+  }
+
+  return withAuthedUserDb(c, async (user) => {
     const body = await c.req.parseBody({ all: true });
     const rawDir = body.dir;
     const dir =
@@ -215,34 +236,36 @@ workspaceRouter.post("/upload", (c) =>
     if (!assertAbsolute(dir)) {
       return c.json({ error: "dir must be an absolute path" }, 400);
     }
-    const raw = body.files;
-    const candidates = Array.isArray(raw) ? raw : raw ? [raw] : [];
-    const files = candidates.filter((v): v is File => v instanceof File);
-    if (files.length === 0) {
-      return c.json(
-        { error: "No files in upload (expected field `files`)." },
-        400,
-      );
+    let plan: ReturnType<typeof prepareWorkspaceUploadPlan>;
+    try {
+      plan = prepareWorkspaceUploadPlan({
+        dir,
+        body: body as Record<string, unknown>,
+      });
+    } catch (err) {
+      return uploadErrorResponse(c, err);
     }
-
-    const rawRelativePaths = body.relativePaths;
-    const relativePaths = (
-      Array.isArray(rawRelativePaths)
-        ? rawRelativePaths
-        : rawRelativePaths
-          ? [rawRelativePaths]
-          : []
-    ).filter((value): value is string => typeof value === "string");
 
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     const written: Array<{ path: string; size: number }> = [];
+    const skipped: Array<{ path: string; reason: "exists" }> = [];
 
-    for (const [index, file] of files.entries()) {
-      const path = buildWorkspaceUploadPath({
-        dir,
-        relativePath: relativePaths[index],
-        fallbackName: file.name,
-      });
+    for (const item of plan.files) {
+      let path: string | null;
+      try {
+        path = await resolveUploadConflictPath(
+          stub,
+          item.path,
+          plan.conflict,
+        );
+      } catch (err) {
+        return uploadErrorResponse(c, err);
+      }
+      if (!path) {
+        skipped.push({ path: item.path, reason: "exists" });
+        continue;
+      }
+      const file = item.file;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const parentDir = parentDirForUploadPath(path);
       if (parentDir !== "/") {
@@ -251,9 +274,40 @@ workspaceRouter.post("/upload", (c) =>
       await stub.writeFileBytes(path, bytes, file.type || undefined);
       written.push({ path, size: file.size });
     }
-    return c.json({ ok: true, written });
-  }),
-);
+    return c.json({ ok: true, written, skipped, conflict: plan.conflict });
+  });
+});
+
+async function resolveUploadConflictPath(
+  workspace: { stat(path: string): Promise<unknown | null> },
+  path: string,
+  conflict: UploadConflictStrategy,
+): Promise<string | null> {
+  if (conflict === "overwrite") return path;
+  if (!(await workspacePathExists(workspace, path))) return path;
+  if (conflict === "skip") return null;
+
+  for (let attempt = 1; attempt <= 1000; attempt += 1) {
+    const candidate = buildConflictRenamePath(path, attempt);
+    if (!(await workspacePathExists(workspace, candidate))) {
+      return candidate;
+    }
+  }
+  throw new WorkspaceUploadError(
+    `Could not find an available filename for ${path}.`,
+  );
+}
+
+async function workspacePathExists(
+  workspace: { stat(path: string): Promise<unknown | null> },
+  path: string,
+): Promise<boolean> {
+  try {
+    return (await workspace.stat(path)) != null;
+  } catch {
+    return false;
+  }
+}
 
 // Two search modes:
 //   • Glob (contains `* ? [ ]`) → passed straight to Workspace.glob.

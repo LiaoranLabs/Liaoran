@@ -1,5 +1,7 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
+  ChevronDown,
   ChevronRight,
   Download,
   FileCode,
@@ -16,6 +18,7 @@ import {
   Tree,
   type NodeRendererProps,
 } from "react-arborist";
+import type { WorkspaceUploadLimitViolation } from "@liaoran/shared/files/workspace-upload";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import {
@@ -26,6 +29,14 @@ import {
   iconForFile,
 } from "@/components/projects/project-file-tree.helpers";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
   type WorkspaceFileEntry,
@@ -39,6 +50,11 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
+import {
+  collectDroppedUploadFiles,
+  getWorkspaceUploadLimitViolationForFiles,
+  type WorkspaceUploadConflict,
+} from "@/lib/workspace-upload";
 import {
   copyToClipboard,
   dirOf,
@@ -64,9 +80,24 @@ interface ListResponse {
 }
 
 const ROOT = "/";
+const UPLOAD_CONFLICTS: WorkspaceUploadConflict[] = [
+  "overwrite",
+  "rename",
+  "skip",
+];
 
 function bytesUrlFor(path: string): string {
   return `/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
+}
+
+function dragHasUploadFiles(e: React.DragEvent): boolean {
+  return Array.from(e.dataTransfer.types).includes("Files");
+}
+
+function preventUploadDragOver(e: React.DragEvent) {
+  if (!dragHasUploadFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
 }
 
 function buildTree(
@@ -213,6 +244,9 @@ export default function WorkspacePage() {
   const mv = useMvWorkspace();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
+  const [dragDepth, setDragDepth] = useState(0);
+  const [uploadConflict, setUploadConflict] =
+    useState<WorkspaceUploadConflict>("overwrite");
 
   function handleNewFolder() {
     if (mkdir.isPending) return;
@@ -301,14 +335,23 @@ export default function WorkspacePage() {
 
   function handleUpload(files: File[]) {
     if (files.length === 0 || upload.isPending) return;
+    const violation = getWorkspaceUploadLimitViolationForFiles(files);
+    if (violation) {
+      toast.error(formatWorkspaceUploadLimitViolation(violation));
+      return;
+    }
     upload.mutate(
-      { dir: uploadDir, files },
+      { dir: uploadDir, files, conflict: uploadConflict },
       {
         onSuccess: (res) => {
+          const skipped =
+            res.skipped.length > 0
+              ? ` ${t("workspace.uploadSkipped").replace("{count}", String(res.skipped.length))}`
+              : "";
           toast.success(
             t("workspace.uploadSuccess")
               .replace("{count}", String(res.written.length))
-              .replace("{dir}", uploadDir),
+              .replace("{dir}", uploadDir) + skipped,
           );
         },
         onError: (e) =>
@@ -322,12 +365,72 @@ export default function WorkspacePage() {
     );
   }
 
+  function formatWorkspaceUploadLimitViolation(
+    violation: WorkspaceUploadLimitViolation,
+  ): string {
+    switch (violation.code) {
+      case "too_many_files":
+        return t("workspace.uploadRejected.tooManyFiles").replace(
+          "{max}",
+          String(violation.max),
+        );
+      case "file_too_large":
+        return t("workspace.uploadRejected.fileTooLarge")
+          .replace("{name}", violation.name)
+          .replace("{size}", formatSize(violation.size))
+          .replace("{max}", formatSize(violation.max));
+      case "total_too_large":
+        return t("workspace.uploadRejected.totalTooLarge")
+          .replace("{size}", formatSize(violation.size))
+          .replace("{max}", formatSize(violation.max));
+      case "path_too_deep":
+        return t("workspace.uploadRejected.pathTooDeep")
+          .replace("{name}", violation.name)
+          .replace("{depth}", String(violation.depth))
+          .replace("{max}", String(violation.max));
+      case "path_too_long":
+        return t("workspace.uploadRejected.pathTooLong")
+          .replace("{name}", violation.name)
+          .replace("{length}", String(violation.length))
+          .replace("{max}", String(violation.max));
+    }
+  }
+
   const setDirectoryInputRef = useCallback((node: HTMLInputElement | null) => {
     directoryInputRef.current = node;
     if (!node) return;
     node.setAttribute("webkitdirectory", "");
     node.setAttribute("directory", "");
   }, []);
+
+  function handleUploadDragEnter(e: React.DragEvent) {
+    if (!dragHasUploadFiles(e)) return;
+    e.preventDefault();
+    setDragDepth((depth) => depth + 1);
+  }
+
+  function handleUploadDragLeave(e: React.DragEvent) {
+    if (!dragHasUploadFiles(e)) return;
+    e.preventDefault();
+    setDragDepth((depth) => Math.max(0, depth - 1));
+  }
+
+  async function handleUploadDrop(e: React.DragEvent) {
+    if (!dragHasUploadFiles(e)) return;
+    e.preventDefault();
+    setDragDepth(0);
+    try {
+      const files = await collectDroppedUploadFiles(e.dataTransfer);
+      handleUpload(files);
+    } catch (err) {
+      toast.error(
+        t("workspace.uploadFailed").replace(
+          "{error}",
+          err instanceof Error ? err.message : String(err),
+        ),
+      );
+    }
+  }
 
   function handleCopyPath(node: ArboristNode) {
     void copyToClipboard(node.id).then((ok) => {
@@ -380,7 +483,22 @@ export default function WorkspacePage() {
   }, [expanded]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      className="relative flex h-full min-h-0 flex-col"
+      onDragEnter={handleUploadDragEnter}
+      onDragOver={preventUploadDragOver}
+      onDragLeave={handleUploadDragLeave}
+      onDrop={(e) => {
+        void handleUploadDrop(e);
+      }}
+    >
+      {dragDepth > 0 && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-background/80 backdrop-blur-[1px]">
+          <div className="rounded-md border border-dashed border-primary/60 bg-card px-4 py-3 text-sm font-medium text-foreground shadow-sm">
+            {t("workspace.dropUpload")}
+          </div>
+        </div>
+      )}
       <header className="flex shrink-0 flex-col gap-2 border-b border-border bg-card/30 px-4 py-3">
         <div className="flex items-center gap-2">
           <h1 className="text-base font-semibold text-foreground">
@@ -431,44 +549,61 @@ export default function WorkspacePage() {
             )}
             {t("workspace.newFolder")}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={upload.isPending}
-          >
-            {upload.isPending ? (
-              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-            ) : (
-              <UploadIcon className="mr-1.5 size-3.5" />
-            )}
-            {upload.isPending
-              ? t("workspace.uploading")
-              : t("workspace.upload")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => directoryInputRef.current?.click()}
-            disabled={upload.isPending}
-          >
-            {upload.isPending ? (
-              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-            ) : (
-              <UploadIcon className="mr-1.5 size-3.5" />
-            )}
-            {upload.isPending
-              ? t("workspace.uploading")
-              : t("workspace.uploadFolder")}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={upload.isPending}
+                />
+              }
+            >
+              {upload.isPending ? (
+                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+              ) : (
+                <UploadIcon className="mr-1.5 size-3.5" />
+              )}
+              {upload.isPending
+                ? t("workspace.uploading")
+                : t("workspace.upload")}
+              <ChevronDown className="ml-1 size-3" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-36">
+              <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+                {t("workspace.uploadFile")}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => directoryInputRef.current?.click()}
+              >
+                {t("workspace.uploadFolder")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>
+                {t("workspace.uploadConflict")}
+              </DropdownMenuLabel>
+              {UPLOAD_CONFLICTS.map((conflict) => (
+                <DropdownMenuItem
+                  key={conflict}
+                  onClick={() => setUploadConflict(conflict)}
+                >
+                  <span className="flex-1">
+                    {t(`workspace.uploadConflict.${conflict}`)}
+                  </span>
+                  {uploadConflict === conflict && (
+                    <Check data-icon="inline-end" />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           <input
             ref={fileInputRef}
             type="file"
             multiple
             className="hidden"
-            aria-label={t("workspace.upload")}
+            aria-label={t("workspace.uploadFile")}
             onChange={(e) => {
               const list = e.target.files;
               if (!list) return;
