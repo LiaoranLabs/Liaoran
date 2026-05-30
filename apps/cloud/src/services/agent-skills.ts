@@ -191,10 +191,28 @@ function splitFrontmatter(markdown: string): {
   if (!match) return { frontmatter: {}, body: markdown };
 
   const values: Record<string, string> = {};
-  for (const line of match[1].split(/\r?\n/)) {
+  const lines = match[1].split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
     const parsed = line.match(/^([A-Za-z][A-Za-z0-9_-]*):[ \t]*(.*)$/);
     if (!parsed) continue;
-    values[parsed[1]] = parseYamlScalar(parsed[2]);
+    const marker = parsed[2].trim();
+    if (marker.startsWith("|") || marker.startsWith(">")) {
+      const blockLines: string[] = [];
+      index += 1;
+      while (index < lines.length) {
+        const blockLine = lines[index];
+        if (/^[A-Za-z][A-Za-z0-9_-]*:[ \t]*/.test(blockLine)) {
+          index -= 1;
+          break;
+        }
+        blockLines.push(blockLine);
+        index += 1;
+      }
+      values[parsed[1]] = parseYamlBlockScalar(blockLines, marker[0]);
+    } else {
+      values[parsed[1]] = parseYamlScalar(parsed[2]);
+    }
   }
 
   return {
@@ -226,6 +244,20 @@ function parseYamlScalar(value: string): string {
     }
   }
   return trimmed;
+}
+
+function parseYamlBlockScalar(lines: string[], marker: string): string {
+  const nonBlank = lines.filter((line) => line.trim().length > 0);
+  const indent = nonBlank.length
+    ? Math.min(...nonBlank.map((line) => line.match(/^[ \t]*/)?.[0].length ?? 0))
+    : 0;
+  const normalized = lines.map((line) =>
+    line.trim().length > 0 ? line.slice(indent) : "",
+  );
+  if (marker === ">") {
+    return normalized.join(" ").replace(/\s+/g, " ").trim();
+  }
+  return normalized.join("\n").trim();
 }
 
 function firstBodyLine(markdown: string): string {

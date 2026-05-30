@@ -7,6 +7,10 @@ vi.mock("@/components/settings/agents-card", () => ({
   AgentsCard: () => <div data-testid="agents-card" />,
 }));
 
+vi.mock("@/components/settings/skills-card", () => ({
+  SkillsCard: () => <div data-testid="skills-card" />,
+}));
+
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
     locale: "en",
@@ -32,5 +36,6 @@ describe("SettingsPage appearance settings", () => {
     expect(
       screen.getByRole("button", { name: /settings\.language:/ }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("skills-card")).toBeInTheDocument();
   });
 });

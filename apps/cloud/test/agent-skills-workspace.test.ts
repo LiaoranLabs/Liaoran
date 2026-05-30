@@ -109,6 +109,30 @@ describe("agent skills workspace storage", () => {
     expect(context).not.toContain("Write the test first.");
   });
 
+  it("uses YAML block scalar descriptions in the skills index", async () => {
+    const workspace = new FakeWorkspace();
+    await workspace.writeFile(
+      "/.liaoran/skills/autoplan/SKILL.md",
+      [
+        "---",
+        "name: autoplan",
+        "description: |",
+        "  Create an execution plan",
+        "  before touching code.",
+        "---",
+        "",
+        "# Autoplan",
+      ].join("\n"),
+    );
+
+    const context = await buildSkillsContext(workspace);
+
+    expect(context).toContain(
+      "- autoplan: Create an execution plan\nbefore touching code.",
+    );
+    expect(context).not.toContain("- autoplan: |");
+  });
+
   it("loads a selected skill body by name for invoke_skills", async () => {
     const workspace = new FakeWorkspace();
     await workspace.writeFile(

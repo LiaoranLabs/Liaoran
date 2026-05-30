@@ -1,5 +1,6 @@
 import { AppearanceCard } from "@/components/settings/appearance-card";
 import { AgentsCard } from "@/components/settings/agents-card";
+import { SkillsCard } from "@/components/settings/skills-card";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { ArrowLeft, Settings2 } from "lucide-react";
@@ -15,12 +16,12 @@ export default function SettingsPage() {
           to="/projects"
           className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ArrowLeft className="size-4" />
           {t("settings.backToProjects")}
         </Link>
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Settings2 className="h-5 w-5" />
+          <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Settings2 className="size-5" />
           </div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">{t("settings.title")}</h1>
@@ -31,6 +32,7 @@ export default function SettingsPage() {
 
       <AppearanceCard />
       <AgentsCard />
+      <SkillsCard />
 
       <div className="flex justify-end">
         <Button variant="outline" render={<Link to="/projects" />}>
