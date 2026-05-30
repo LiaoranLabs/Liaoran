@@ -41,12 +41,27 @@ function makeTask(id: string, overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
+function makeSection(id: string, overrides: Partial<Section> = {}): Section {
+  return {
+    id,
+    projectId: "p1",
+    title: `section ${id}`,
+    description: null,
+    orderNum: 0,
+    createdAt: REF_DATE,
+    updatedAt: REF_DATE,
+    ...overrides,
+  } as Section;
+}
+
 /**
  * Build a real Collections bundle backed by an empty queryFn so the
  * collection accepts writeUpsert/writeUpdate without round-tripping
  * to a server. Seed rows go in via writeUpsert after startSync.
  */
-function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
+function makeTestCollections(
+  seed: { tasks?: Task[]; sections?: Section[] } = {},
+): TestBundle {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -87,6 +102,9 @@ function makeTestCollections(seed: { tasks?: Task[] } = {}): TestBundle {
   for (const t of seed.tasks ?? []) {
     tasks.utils.writeUpsert(t);
   }
+  for (const s of seed.sections ?? []) {
+    sections.utils.writeUpsert(s);
+  }
 
   return {
     qc,
@@ -111,6 +129,17 @@ test("task.updated writes through to tasks collection", () => {
   );
   assert.equal(collections.tasks.get("t1")?.title, "new");
   assert.ok(handled.has("tasks"));
+});
+
+test("section.created writes through to sections collection", () => {
+  const { qc, collections } = makeTestCollections();
+  const section = makeSection("s1", { title: "memory" });
+  const handled = applyRealtimeUpdate(
+    { type: "section.created", section },
+    { queryClient: qc, collections },
+  );
+  assert.equal(collections.sections.get("s1")?.title, "memory");
+  assert.ok(handled.has("sections"));
 });
 
 test("task realtime write-through coerces serialized date fields", () => {

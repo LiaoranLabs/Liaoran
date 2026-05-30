@@ -1,4 +1,10 @@
-import type { Comment, CommentWithAuthor, Notification, Task } from "./schemas/index";
+import type {
+  Comment,
+  CommentWithAuthor,
+  Notification,
+  Section,
+  Task,
+} from "./schemas/index";
 
 // Client → Server
 export type WsClientMessage =
@@ -17,6 +23,8 @@ export type WsServerMessage =
       orderNums?: Record<string, number> | null;
     }
   | { type: "task.deleted"; taskId: string }
+  | { type: "section.created"; section: Section }
+  | { type: "section.updated"; section: Partial<Section> & { id: string } }
   | { type: "project.updated"; projectId: string }
   | {
       // The one file-tree event. Fires for EVERY write in the user

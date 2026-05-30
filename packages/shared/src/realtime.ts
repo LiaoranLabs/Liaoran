@@ -125,6 +125,20 @@ export function applyRealtimeUpdate(
       handled.add("tasks");
       return handled;
 
+    case "section.created":
+      collections.sections.utils.writeUpsert(msg.section);
+      handled.add("sections");
+      return handled;
+
+    case "section.updated":
+      try {
+        collections.sections.utils.writeUpdate(msg.section);
+      } catch {
+        /* ignore */
+      }
+      handled.add("sections");
+      return handled;
+
     case "task.moved": {
       // Payload carries the position fields directly — patch them in
       // without a full refetch. The kanban agent reorders rapidly; a

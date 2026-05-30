@@ -5,14 +5,14 @@
  *     (read/write/edit/delete + list/find/grep). Names match Think's
  *     keys verbatim — the previous "file_read"/"glob"/"ls" labels here
  *     didn't match what the model actually sees.
- *   - 7 GTD tool builders in agent-tools/index.ts.
+ *   - GTD, memory, and search tool builders in agent-tools/index.ts.
  *
  * Anything else that used to live here (browser_*, lsp, execute_code,
- * memory_*, web_*, skill_*) was metadata-only — no implementation, so
- * picking them in the agent dialog did nothing. Removed.
+ * skill_*) was metadata-only — no implementation, so picking them in
+ * the agent dialog did nothing. Removed.
  */
 
-export type ToolCategory = "files" | "gtd" | "search";
+export type ToolCategory = "files" | "gtd" | "memory" | "search";
 
 export interface ToolInfo {
   name: string;
@@ -124,6 +124,21 @@ const TOOLS: ToolInfo[] = [
       "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
     isReadOnly: true,
     category: "gtd",
+  },
+  // --- Memory ---
+  {
+    name: "memory_save",
+    description:
+      "Save or update a project memory as a reference task in the project's memory section. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
+    isReadOnly: false,
+    category: "memory",
+  },
+  {
+    name: "memory_recall",
+    description:
+      "Recall project memory from reference tasks in the project's memory section.",
+    isReadOnly: true,
+    category: "memory",
   },
   // --- Search ---
   {

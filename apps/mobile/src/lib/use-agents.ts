@@ -192,7 +192,7 @@ export function usePersonas() {
   });
 }
 
-export type ToolCategory = "files" | "gtd" | "search";
+export type ToolCategory = "files" | "gtd" | "memory" | "search";
 
 export interface ToolInfo {
   name: string;

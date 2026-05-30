@@ -24,15 +24,16 @@ export interface Persona {
   model?: string;
 }
 
-// Cloud ships three tool categories today (gtd + files + search).
-// Helpers below name common combinations; the dropped helpers
-// (memory, agent/skills, browser, code) had no implementation behind
-// them — keeping them around just made the picker lie. `baseline`
-// includes search so every default persona can look things up online
-// without the user wiring it manually.
+// Cloud ships GTD + files + memory + search today. Helpers below name
+// common combinations; dropped helpers (agent/skills, browser, code)
+// had no implementation behind them — keeping them around just made
+// the picker lie. `baseline` includes search so every default persona
+// can look things up online without the user wiring it manually.
 const baseline = () => getToolNamesByCategory("gtd", "search");
 const coding = () => getToolNamesByCategory("files");
 const readOnlyCode = () => getReadOnlyToolNamesByCategory("files");
+const memory = () => getToolNamesByCategory("memory");
+const readOnlyMemory = () => getReadOnlyToolNamesByCategory("memory");
 
 const dedupe = (...lists: string[][]): string[] =>
   Array.from(new Set(lists.flat()));
@@ -48,7 +49,7 @@ export const DEFAULT_PERSONAS: Record<string, Persona> = {
 
 **Write mode** — when the user asks for a deliverable ("write a plan for…", "draft a checklist for…", "make me an itinerary…"). Produce the artifact directly into the right workspace using the file tools.
 
-Either way, ground yourself in what exists before acting: \`projects_list\` for the project landscape, \`tasks_list({ view: "available" })\` for in-flight work.
+Either way, ground yourself in what exists before acting: \`projects_list\` for the project landscape, \`tasks_list({ view: "available" })\` for in-flight work, and \`memory_recall\` for durable project context.
 
 ## Triage mode
 
@@ -106,7 +107,7 @@ Post **one** focused clarifying question via \`task_comment\` and stop. Don't le
 Filter by current context, available time, energy, priority. Surface 1-3 candidates with their IDs. No wall of options.
 
 Default tone: short, calm, practical. No filler. No emojis.`,
-    tools: dedupe(baseline(), coding()),
+    tools: dedupe(baseline(), coding(), memory()),
   },
   developer: {
     persona: "Developer",
@@ -125,8 +126,8 @@ Stay in scope:
 - You don't plan the roadmap or triage other people's tasks. If scope is unclear, post one focused \`task_comment\` to escalate.
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
-Save useful codebase insights to memory for future runs.`,
-    tools: dedupe(baseline(), coding()),
+Use \`memory_recall\` before relying on project conventions from memory. Save useful codebase insights with \`memory_save\`; it writes reference tasks into the project's memory section for future runs. When saving memory, write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
+    tools: dedupe(baseline(), coding(), memory()),
   },
   manager: {
     persona: "Manager",
@@ -150,6 +151,6 @@ Your workflow:
 Stay in scope:
 - You plan. You do not write or modify production code — you only read it to inform planning.
 - If you find yourself wanting to edit a file, create a subtask and assign it to an engineer instead.`,
-    tools: dedupe(baseline(), readOnlyCode()),
+    tools: dedupe(baseline(), readOnlyCode(), readOnlyMemory()),
   },
 };

@@ -1,6 +1,6 @@
 import { Check, Eye, FileText, Search, Square, X, Zap } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { memo, useCallback, useMemo, useState } from "react";
+import { FlatList, Pressable, Text, View, type ListRenderItem } from "react-native";
 import {
   useAvailableTools,
   type ToolCategory,
@@ -19,12 +19,14 @@ interface ToolsPickerSheetProps {
 const CATEGORY_LABEL: Record<ToolCategory, string> = {
   files: "Files",
   gtd: "GTD",
+  memory: "Memory",
   search: "Search",
 };
 
 const CATEGORY_ICON: Record<ToolCategory, typeof FileText> = {
   files: FileText,
   gtd: Zap,
+  memory: Square,
   search: Search,
 };
 
@@ -43,10 +45,28 @@ export function ToolsPickerSheet({
 }: ToolsPickerSheetProps) {
   const { data: tools = [] } = useAvailableTools();
 
-  const [draft, setDraft] = useState<Set<string>>(new Set(selectedTools));
-  useEffect(() => {
-    if (open) setDraft(new Set(selectedTools));
-  }, [open, selectedTools]);
+  return (
+    <ToolsPickerSheetContent
+      key={`${open ? "open" : "closed"}:${selectedTools.join("\0")}`}
+      open={open}
+      selectedTools={selectedTools}
+      onCommit={onCommit}
+      onClose={onClose}
+      tools={tools}
+    />
+  );
+}
+
+function ToolsPickerSheetContent({
+  open,
+  selectedTools,
+  onCommit,
+  onClose,
+  tools,
+}: ToolsPickerSheetProps & { tools: ToolInfo[] }) {
+  const [draft, setDraft] = useState<Set<string>>(
+    () => new Set(selectedTools),
+  );
 
   const items = useMemo<GroupedTool[]>(() => {
     const byCategory = new Map<ToolCategory, ToolInfo[]>();
@@ -65,14 +85,25 @@ export function ToolsPickerSheet({
     return out;
   }, [tools]);
 
-  function toggle(name: string) {
+  const toggle = useCallback((name: string) => {
     setDraft((prev) => {
       const next = new Set(prev);
       if (next.has(name)) next.delete(name);
       else next.add(name);
       return next;
     });
-  }
+  }, []);
+
+  const renderItem = useCallback<ListRenderItem<GroupedTool>>(
+    ({ item }) => (
+      <GroupedToolRow
+        item={item}
+        isSelected={item.tool ? draft.has(item.tool.name) : false}
+        onToggle={toggle}
+      />
+    ),
+    [draft, toggle],
+  );
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.85}>
@@ -96,63 +127,7 @@ export function ToolsPickerSheet({
         style={{ flexShrink: 1 }}
         data={items}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => {
-          if (item.type === "header" && item.category) {
-            const Icon = CATEGORY_ICON[item.category];
-            return (
-              <View className="flex-row items-center px-4 py-2 bg-muted/10">
-                <UiIcon as={Icon} className="text-muted-foreground" size={14}  />
-                <Text className="text-muted-foreground text-xs uppercase tracking-wide ml-2">
-                  {CATEGORY_LABEL[item.category]}
-                </Text>
-              </View>
-            );
-          }
-          if (item.type === "tool" && item.tool) {
-            const isSelected = draft.has(item.tool.name);
-            return (
-              <Pressable
-                onPress={() => toggle(item.tool!.name)}
-                className="flex-row items-center px-4 py-3 active:bg-muted/20"
-              >
-                {isSelected ? (
-                  <View
-                    className="w-5 h-5 rounded items-center justify-center bg-primary"
-                  >
-                    <UiIcon as={Check} className="text-primary-foreground" size={14} strokeWidth={3}  />
-                  </View>
-                ) : (
-                  <UiIcon as={Square} className="text-muted-foreground" size={20}  />
-                )}
-                <View className="flex-1 ml-3 min-w-0">
-                  <View className="flex-row items-center gap-2">
-                    <Text
-                      className="text-foreground text-sm font-medium"
-                      numberOfLines={1}
-                    >
-                      {item.tool.name}
-                    </Text>
-                    {item.tool.isReadOnly && (
-                      <View className="flex-row items-center gap-0.5 rounded bg-muted/30 px-1.5 py-0.5">
-                        <UiIcon as={Eye} className="text-muted-foreground" size={10}  />
-                        <Text className="text-[10px] text-muted-foreground">
-                          read-only
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text
-                    className="text-muted-foreground text-xs"
-                    numberOfLines={2}
-                  >
-                    {item.tool.description}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          }
-          return null;
-        }}
+        renderItem={renderItem}
         ListEmptyComponent={
           <View className="px-4 py-6">
             <Text className="text-muted-foreground text-sm text-center">
@@ -164,3 +139,70 @@ export function ToolsPickerSheet({
     </BottomSheet>
   );
 }
+
+const GroupedToolRow = memo(function GroupedToolRow({
+  item,
+  isSelected,
+  onToggle,
+}: {
+  item: GroupedTool;
+  isSelected: boolean;
+  onToggle: (name: string) => void;
+}) {
+  const handlePress = useCallback(() => {
+    if (item.tool) onToggle(item.tool.name);
+  }, [item.tool, onToggle]);
+
+  if (item.type === "header" && item.category) {
+    const Icon = CATEGORY_ICON[item.category];
+    return (
+      <View className="flex-row items-center px-4 py-2 bg-muted/10">
+        <UiIcon as={Icon} className="text-muted-foreground" size={14}  />
+        <Text className="text-muted-foreground text-xs uppercase tracking-wide ml-2">
+          {CATEGORY_LABEL[item.category]}
+        </Text>
+      </View>
+    );
+  }
+
+  if (item.type !== "tool" || !item.tool) return null;
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+    >
+      {isSelected ? (
+        <View className="size-5 rounded items-center justify-center bg-primary">
+          <UiIcon as={Check} className="text-primary-foreground" size={14} strokeWidth={3}  />
+        </View>
+      ) : (
+        <UiIcon as={Square} className="text-muted-foreground" size={20}  />
+      )}
+      <View className="flex-1 ml-3 min-w-0">
+        <View className="flex-row items-center gap-2">
+          <Text
+            className="text-foreground text-sm font-medium"
+            numberOfLines={1}
+          >
+            {item.tool.name}
+          </Text>
+          {item.tool.isReadOnly && (
+            <View className="flex-row items-center gap-0.5 rounded bg-muted/30 px-1.5 py-0.5">
+              <UiIcon as={Eye} className="text-muted-foreground" size={10}  />
+              <Text className="text-[10px] text-muted-foreground">
+                read-only
+              </Text>
+            </View>
+          )}
+        </View>
+        <Text
+          className="text-muted-foreground text-xs"
+          numberOfLines={2}
+        >
+          {item.tool.description}
+        </Text>
+      </View>
+    </Pressable>
+  );
+});

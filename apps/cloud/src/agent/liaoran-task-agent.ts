@@ -38,7 +38,9 @@ import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
+import * as agentMemoryExtractorService from "../services/agent-memory-extractor";
 import * as commentService from "../services/comment";
+import * as memoryReferenceService from "../services/memory-reference";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
@@ -372,6 +374,16 @@ export class LiaoranTaskAgent extends Think<Env> {
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
     ].join("\n");
 
+    const memoryContext = task?.projectId
+      ? await memoryReferenceService
+          .buildMemoryContext(db, {
+            projectId: task.projectId,
+            limit: 6,
+            budgetChars: 3000,
+          })
+          .catch(() => "")
+      : "";
+
     const baseSystem =
       meta.systemPrompt ??
       "You are Liaoran, a GTD assistant for the user. Use the GTD tools to triage tasks, post comments, and update statuses. Be concise.";
@@ -385,7 +397,9 @@ export class LiaoranTaskAgent extends Think<Env> {
       model,
       system: buildAgentSystemPrompt({
         baseSystem,
-        workspacePrimer,
+        workspacePrimer: [memoryContext, workspacePrimer]
+          .filter(Boolean)
+          .join("\n\n"),
         responseLanguage,
       }),
       tools: buildToolSet(deps),
@@ -611,6 +625,14 @@ export class LiaoranTaskAgent extends Think<Env> {
         taskId: meta.taskId,
       }),
     );
+    this.ctx.waitUntil(
+      this.saveMemoryFromCompletedRun(meta, db, summary).catch((err) => {
+        log.warn("LiaoranTaskAgent", "auto memory extraction failed", {
+          agentTaskId: meta.agentTaskId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
 
     // Post the agent's closing summary as a task comment so the result
     // lands on the task. Skipped when the run produced no summary, or
@@ -643,6 +665,58 @@ export class LiaoranTaskAgent extends Think<Env> {
           }
         })(),
       );
+    }
+  }
+
+  private async saveMemoryFromCompletedRun(
+    meta: TaskMeta,
+    db: UserDb,
+    summary: string,
+  ): Promise<void> {
+    if (!meta.taskId || !summary.trim()) return;
+
+    const [task, agent] = await Promise.all([
+      taskService.getTask(db, meta.taskId).catch(() => null),
+      agentService.getAgent(db, meta.agentId).catch(() => null),
+    ]);
+    if (!task?.projectId) return;
+
+    const configuredTools = agent?.botConfig?.tools ?? [];
+    if (configuredTools.length > 0 && !configuredTools.includes("memory_save")) {
+      return;
+    }
+
+    const [model, comments] = await Promise.all([
+      resolveModel(meta.provider, meta.model, db, this.env),
+      commentService.listComments(db, meta.taskId).catch(() => []),
+    ]);
+    const runComments = comments
+      .filter((comment) => comment.agentTaskId === meta.agentTaskId)
+      .map((comment) => comment.text);
+
+    const result =
+      await agentMemoryExtractorService.saveAgentRunMemoryReferences(db, {
+        model,
+        projectId: task.projectId,
+        taskId: task.id,
+        taskTitle: task.title,
+        taskDescription: task.description,
+        summary,
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+        agentName: agent?.name ?? null,
+        runComments,
+        broadcast: (event) =>
+          broadcastToUser(this.env.UserRoom, meta.userId, event),
+      });
+
+    if (result.saved > 0) {
+      log.info("LiaoranTaskAgent", "auto memory references saved", {
+        agentTaskId: meta.agentTaskId,
+        saved: result.saved,
+        candidates: result.candidates,
+        rejected: result.rejected,
+      });
     }
   }
 
