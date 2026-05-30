@@ -6,6 +6,7 @@
 import { Hono } from "hono";
 import { getAgentByName } from "agents";
 import { sanitizeUploadFilename } from "../lib/filename";
+import { removeWorkspacePath } from "../lib/workspace-delete";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -127,7 +128,7 @@ workspaceRouter.delete("/file", (c) =>
     const recursive = c.req.query("recursive") === "true";
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
     try {
-      await stub.rm(path, { recursive, force: true });
+      await removeWorkspacePath(stub, path, { recursive, force: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return c.json({ error: message }, 400);

@@ -1,17 +1,18 @@
 /**
- * memory_recall — read project memory reference tasks.
+ * memory_recall — read project memory markdown from the user's shared
+ * UserWorkspace under /.liaoran/memory.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as memoryReferenceService from "../../services/memory-reference";
-import { resolveToolProjectId } from "./resolve-project";
+import { resolveToolProject } from "./resolve-project";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
   query: Type.Optional(
     Type.String({
       description:
-        "Keywords, topic, file/module name, or concept to search in project memory.",
+        "Keywords, topic, file/module name, or concept to search in project memory files.",
     }),
   ),
   projectId: Type.Optional(
@@ -28,7 +29,7 @@ const Parameters = Type.Object({
   ),
   limit: Type.Optional(
     Type.Number({
-      description: "Max memory references to return. Default 8, capped at 20.",
+      description: "Max memory files to return. Default 8, capped at 20.",
       minimum: 1,
       maximum: 20,
     }),
@@ -39,18 +40,19 @@ type Args = Static<typeof Parameters>;
 export function createMemoryRecallTool(deps: ToolDeps) {
   return tool({
     description:
-      "Recall long-term project memory from reference tasks in the project's memory section. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences.",
+      "Recall long-term project memory from markdown files under /.liaoran/memory in the user's shared workspace. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
-      const projectId = await resolveToolProjectId(deps, args);
-      if (!projectId) {
-        return "projectId required. Memory references are project-scoped; pass projectId or run from a project-bound task.";
+      const project = await resolveToolProject(deps, args);
+      if (!project) {
+        return "Valid project required. Memory files are project-scoped; pass projectId or run from a project-bound task.";
       }
 
       const rows = await memoryReferenceService.recallMemoryReferences(
-        deps.db,
+        deps.workspace,
         {
-          projectId,
+          projectId: project.id,
+          projectName: project.name,
           query: args.query,
           limit: args.limit,
         },

@@ -126,7 +126,7 @@ Stay in scope:
 - You don't plan the roadmap or triage other people's tasks. If scope is unclear, post one focused \`task_comment\` to escalate.
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
-Use \`memory_recall\` before relying on project conventions from memory. Save useful codebase insights with \`memory_save\`; it writes reference tasks into the project's memory section for future runs. When saving memory, write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
+Use \`memory_recall\` before relying on project conventions from memory. Save useful codebase insights with \`memory_save\`; it writes markdown files under \`/.liaoran/memory\` in the user's shared workspace for future runs. When saving memory, write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
     tools: dedupe(baseline(), coding(), memory()),
   },
   manager: {

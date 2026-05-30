@@ -26,6 +26,7 @@ import {
   formatSize,
   iconForFile,
 } from "@/components/projects/project-file-tree.helpers";
+import { createProjectMarkdownHrefResolver } from "@/lib/markdown-links";
 
 type ViewerMode = "preview" | "source";
 
@@ -43,6 +44,7 @@ export function FileViewer({
   path,
   query,
   bytesSrc,
+  resolveMarkdownHref,
   onClose,
   onDelete,
 }: {
@@ -55,6 +57,10 @@ export function FileViewer({
    * (projectId | agentTaskId) + path.
    */
   bytesSrc?: string;
+  resolveMarkdownHref?: (
+    href: string,
+    currentPath: string,
+  ) => string | undefined;
   onClose: () => void;
   /**
    * Called when the user confirms the delete affordance. Parent
@@ -183,7 +189,14 @@ export function FileViewer({
         />
       ) : showPreview && kind === "markdown" ? (
         <div className="min-h-0 flex-1 overflow-auto px-6 py-4">
-          <MarkdownViewer content={content} />
+          <MarkdownViewer
+            content={content}
+            resolveHref={
+              resolveMarkdownHref
+                ? (href) => resolveMarkdownHref(href, path)
+                : undefined
+            }
+          />
         </div>
       ) : showPreview && kind === "image" && bytesSrc ? (
         // Cookie-auth GET to /file/bytes streams the raw image with
@@ -313,6 +326,9 @@ export function ProjectFileViewer({
       bytesSrc={bytesSrc}
       onClose={onClose}
       onDelete={handleDelete}
+      resolveMarkdownHref={(href, currentPath) =>
+        createProjectMarkdownHrefResolver(projectId, currentPath)(href)
+      }
     />
   );
 }

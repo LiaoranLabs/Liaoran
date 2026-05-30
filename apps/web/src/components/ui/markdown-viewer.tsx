@@ -2,6 +2,7 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
+import type { MarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
 
 function isInternalHref(href: string | undefined): href is string {
@@ -12,6 +13,7 @@ type MarkdownViewerProps = {
   content: string;
   className?: string;
   compact?: boolean;
+  resolveHref?: MarkdownHrefResolver;
 };
 
 type CodeProps = ComponentPropsWithoutRef<"code"> & {
@@ -95,7 +97,10 @@ function createHeading(
   );
 }
 
-function createComponents(compact: boolean): Components {
+function createComponents(
+  compact: boolean,
+  resolveHref?: MarkdownHrefResolver,
+): Components {
   const theme = getMarkdownTheme(compact);
 
   return {
@@ -141,7 +146,8 @@ function createComponents(compact: boolean): Components {
       <blockquote className={cn(theme.blockquote, className)} {...props} />
     ),
     hr: ({ className, ...props }) => <hr className={cn(theme.rule, className)} {...props} />,
-    a: ({ className, onClick, href, ...props }) => {
+    a: ({ className, onClick, href, children, ...props }) => {
+      const resolvedHref = href ? (resolveHref?.(href) ?? href) : href;
       const linkClass = cn(theme.link, className);
       // The renderer is often nested inside a clickable card or
       // edit-on-click panel — let the browser navigate without also
@@ -150,18 +156,29 @@ function createComponents(compact: boolean): Components {
         e.stopPropagation();
         onClick?.(e);
       };
-      if (isInternalHref(href)) {
-        return <Link to={href} className={linkClass} onClick={stop} {...props} />;
+      if (isInternalHref(resolvedHref)) {
+        return (
+          <Link
+            to={resolvedHref}
+            className={linkClass}
+            onClick={stop}
+            {...props}
+          >
+            {children}
+          </Link>
+        );
       }
       return (
         <a
-          href={href}
+          href={resolvedHref}
           className={linkClass}
           target="_blank"
           rel="noreferrer"
           onClick={stop}
           {...props}
-        />
+        >
+          {children}
+        </a>
       );
     },
     table: ({ className, ...props }) => (
@@ -204,13 +221,14 @@ export function MarkdownViewer({
   content,
   className,
   compact = false,
+  resolveHref,
 }: MarkdownViewerProps) {
   const theme = getMarkdownTheme(compact);
 
   return (
     <Markdown
       remarkPlugins={[remarkGfm]}
-      components={createComponents(compact)}
+      components={createComponents(compact, resolveHref)}
       className={cn(theme.root, className)}
     >
       {content}

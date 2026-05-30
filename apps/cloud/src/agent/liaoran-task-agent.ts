@@ -41,6 +41,7 @@ import * as agentTaskService from "../services/agent-task";
 import * as agentMemoryExtractorService from "../services/agent-memory-extractor";
 import * as commentService from "../services/comment";
 import * as memoryReferenceService from "../services/memory-reference";
+import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
@@ -303,11 +304,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     // see in the shell as "this project's folder". Read from
     // project_workspaces.path so the agent's primer can name the
     // real directory the user is browsing, not a UUID.
-    const projectDir = task?.projectId
-      ? (await projectWorkspaceService
+    let project: Awaited<ReturnType<typeof projectService.getProject>> = null;
+    let projectDir: string | null = null;
+    if (task?.projectId) {
+      const [projectRow, projectWs] = await Promise.all([
+        projectService.getProject(db, task.projectId).catch(() => null),
+        projectWorkspaceService
           .getDefaultWorkspace(db, task.projectId)
-          .catch(() => null))?.path ?? null
-      : null;
+          .catch(() => null),
+      ]);
+      project = projectRow;
+      projectDir = projectWs?.path ?? null;
+    }
 
     // Workspace routing collapsed to a single user-DO lookup. Today's
     // priority tree (set_workspace meta → task.projectId → scratch)
@@ -374,10 +382,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
     ].join("\n");
 
-    const memoryContext = task?.projectId
+    const memoryContext = task?.projectId && project?.name
       ? await memoryReferenceService
-          .buildMemoryContext(db, {
+          .buildMemoryContext(this.workspace, {
             projectId: task.projectId,
+            projectName: project.name,
             limit: 6,
             budgetChars: 3000,
           })
@@ -680,6 +689,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentService.getAgent(db, meta.agentId).catch(() => null),
     ]);
     if (!task?.projectId) return;
+    const project = await projectService
+      .getProject(db, task.projectId)
+      .catch(() => null);
+    if (!project?.name) return;
 
     const configuredTools = agent?.botConfig?.tools ?? [];
     if (configuredTools.length > 0 && !configuredTools.includes("memory_save")) {
@@ -695,23 +708,25 @@ export class LiaoranTaskAgent extends Think<Env> {
       .map((comment) => comment.text);
 
     const result =
-      await agentMemoryExtractorService.saveAgentRunMemoryReferences(db, {
-        model,
-        projectId: task.projectId,
-        taskId: task.id,
-        taskTitle: task.title,
-        taskDescription: task.description,
-        summary,
-        agentId: meta.agentId,
-        agentTaskId: meta.agentTaskId,
-        agentName: agent?.name ?? null,
-        runComments,
-        broadcast: (event) =>
-          broadcastToUser(this.env.UserRoom, meta.userId, event),
-      });
+      await agentMemoryExtractorService.saveAgentRunMemoryReferences(
+        this.workspace,
+        {
+          model,
+          projectId: task.projectId,
+          projectName: project.name,
+          taskId: task.id,
+          taskTitle: task.title,
+          taskDescription: task.description,
+          summary,
+          agentId: meta.agentId,
+          agentTaskId: meta.agentTaskId,
+          agentName: agent?.name ?? null,
+          runComments,
+        },
+      );
 
     if (result.saved > 0) {
-      log.info("LiaoranTaskAgent", "auto memory references saved", {
+      log.info("LiaoranTaskAgent", "auto memory files saved", {
         agentTaskId: meta.agentTaskId,
         saved: result.saved,
         candidates: result.candidates,

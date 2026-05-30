@@ -129,14 +129,14 @@ const TOOLS: ToolInfo[] = [
   {
     name: "memory_save",
     description:
-      "Save or update a project memory as a reference task in the project's memory section. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
+      "Save or update a project memory as markdown under /.liaoran/memory in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
     isReadOnly: false,
     category: "memory",
   },
   {
     name: "memory_recall",
     description:
-      "Recall project memory from reference tasks in the project's memory section.",
+      "Recall project memory from markdown files under /.liaoran/memory.",
     isReadOnly: true,
     category: "memory",
   },

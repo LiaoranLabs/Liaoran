@@ -1,14 +1,11 @@
 /**
- * memory_save — persist long-lived agent memory as a project reference task.
- *
- * The storage model intentionally reuses GTD primitives: the task stays
- * status="reference" and is placed in the project's "memory" section so
- * the user can review/edit it from the normal kanban surface.
+ * memory_save — persist long-lived agent memory as markdown in the user's
+ * shared UserWorkspace under /.liaoran/memory.
  */
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as memoryReferenceService from "../../services/memory-reference";
-import { resolveToolProjectId } from "./resolve-project";
+import { resolveToolProject } from "./resolve-project";
 import type { ToolDeps } from "./types";
 
 const MemoryKind = Type.Union(
@@ -23,13 +20,13 @@ const Parameters = Type.Object({
   title: Type.Optional(
     Type.String({
       description:
-        "Human-readable title for the memory reference task. Keep it short.",
+        "Human-readable title for the memory file. Keep it short.",
     }),
   ),
   topic: Type.Optional(
     Type.String({
       description:
-        "Stable merge key such as project:liaoran:workflow:agent-tools. Same topic updates the existing memory task.",
+        "Stable merge key such as project:liaoran:workflow:agent-tools. Same topic updates the existing memory file.",
     }),
   ),
   kind: Type.Optional(MemoryKind),
@@ -51,18 +48,19 @@ type Args = Static<typeof Parameters>;
 export function createMemorySaveTool(deps: ToolDeps) {
   return tool({
     description:
-      "Save or update a long-term memory as a reference task in the project's memory section. Use for stable project facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
+      "Save or update a long-term project memory as markdown under /.liaoran/memory in the user's shared workspace. Use for stable project facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
-      const projectId = await resolveToolProjectId(deps, args);
-      if (!projectId) {
-        return "projectId required. Memory reference tasks live in a project's memory section; pass projectId or run from a project-bound task.";
+      const project = await resolveToolProject(deps, args);
+      if (!project) {
+        return "Valid project required. Memory files are project-scoped under /.liaoran/memory/projects/<project-name>; pass projectId or run from a project-bound task.";
       }
 
       const result = await memoryReferenceService.saveMemoryReference(
-        deps.db,
+        deps.workspace,
         {
-          projectId,
+          projectId: project.id,
+          projectName: project.name,
           content: args.content,
           title: args.title,
           topic: args.topic,
@@ -74,17 +72,12 @@ export function createMemorySaveTool(deps: ToolDeps) {
         },
       );
 
-      await memoryReferenceService.broadcastMemoryReferenceResult(
-        deps.broadcast,
-        result,
-      );
-
       const action = result.created ? "Created" : "Updated";
       const archived =
-        result.archivedTasks.length > 0
-          ? ` Archived ${result.archivedTasks.length} older memory reference(s).`
+        result.archivedMemories.length > 0
+          ? ` Archived ${result.archivedMemories.length} older memory file(s).`
           : "";
-      return `${action} memory reference ${result.task?.id} in section "${result.section.title}" (project ${projectId}).${archived}`;
+      return `${action} memory file ${result.memory.path} (project ${project.name}).${archived}`;
     },
   });
 }

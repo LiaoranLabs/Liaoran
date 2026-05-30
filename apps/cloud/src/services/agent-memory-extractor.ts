@@ -1,11 +1,10 @@
 import { generateObject, type LanguageModel } from "ai";
 import { z } from "zod";
 
-import type { UserDb as Db } from "../lib/user-db";
 import {
-  broadcastMemoryReferenceResult,
   MEMORY_KINDS,
   saveMemoryReference,
+  type MemoryWorkspace,
   type MemoryKind,
   type MemoryReferenceResult,
 } from "./memory-reference";
@@ -31,6 +30,7 @@ export type RawAgentMemoryCandidate = z.input<typeof candidateSchema>;
 
 export interface AgentRunMemoryExtractionInput {
   projectId: string;
+  projectName: string;
   taskId?: string | null;
   taskTitle?: string | null;
   taskDescription?: string | null;
@@ -57,7 +57,6 @@ export interface SaveAgentRunMemoryReferencesParams
   agentTaskId?: string | null;
   model?: LanguageModel;
   extractCandidates?: ExtractAgentMemoryCandidates;
-  broadcast?: (event: Record<string, unknown>) => Promise<void>;
 }
 
 export interface SaveAgentRunMemoryReferencesResult {
@@ -128,6 +127,7 @@ function buildAgentMemoryExtractionPayload(
 ) {
   return {
     taskTitle: trimForPrompt(input.taskTitle, 500),
+    projectName: trimForPrompt(input.projectName, 200),
     taskDescription: trimForPrompt(input.taskDescription, 1500),
     summary: trimForPrompt(input.summary, 2500),
     agentName: input.agentName ?? null,
@@ -176,7 +176,7 @@ export async function extractAgentRunMemoryCandidates(
 }
 
 export async function saveAgentRunMemoryReferences(
-  db: Db,
+  workspace: MemoryWorkspace,
   params: SaveAgentRunMemoryReferencesParams,
 ): Promise<SaveAgentRunMemoryReferencesResult> {
   if (!params.projectId || !params.summary.trim()) {
@@ -192,8 +192,9 @@ export async function saveAgentRunMemoryReferences(
   const results: MemoryReferenceResult[] = [];
 
   for (const candidate of accepted) {
-    const result = await saveMemoryReference(db, {
+    const result = await saveMemoryReference(workspace, {
       projectId: params.projectId,
+      projectName: params.projectName,
       title: candidate.title,
       topic: candidate.topic,
       kind: candidate.kind,
@@ -204,10 +205,6 @@ export async function saveAgentRunMemoryReferences(
       agentName: params.agentName ?? null,
     });
     results.push(result);
-
-    if (params.broadcast) {
-      await broadcastMemoryReferenceResult(params.broadcast, result);
-    }
   }
 
   return {

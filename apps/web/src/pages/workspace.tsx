@@ -37,6 +37,7 @@ import {
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
+import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
 import {
   copyToClipboard,
@@ -131,15 +132,29 @@ export default function WorkspacePage() {
     return s;
   });
 
-  // Consume `?path=` on mount so refresh/sharing doesn't keep forcing
-  // the same selection.
+  // Consume `?path=` whenever it appears. This covers both first-load
+  // deep links and same-page markdown links rendered inside FileViewer.
   useEffect(() => {
-    if (!searchParams.has("path")) return;
+    const q = searchParams.get("path");
+    if (q?.startsWith("/")) {
+      setSelectedPath(q);
+      setFocusedDir(dirOf(q));
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        let cur = dirOf(q);
+        while (true) {
+          next.add(cur);
+          if (cur === ROOT) break;
+          cur = dirOf(cur);
+        }
+        return next;
+      });
+    }
+    if (!q) return;
     const next = new URLSearchParams(searchParams);
     next.delete("path");
     setSearchParams(next, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [searchParams, setSearchParams]);
 
   const [search, setSearch] = useState("");
   const [searchActive, setSearchActive] = useState(false);
@@ -505,6 +520,9 @@ export default function WorkspacePage() {
               path={selectedPath}
               query={fileQuery}
               bytesSrc={bytesUrlFor(selectedPath)}
+              resolveMarkdownHref={(href, currentPath) =>
+                createWorkspaceMarkdownHrefResolver(currentPath)(href)
+              }
               onClose={() => setSelectedPath(null)}
               onDelete={() => {
                 if (del.isPending) return;
