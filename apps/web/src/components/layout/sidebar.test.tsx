@@ -1,5 +1,5 @@
 import type { Project, Section, Task } from "@liaoran/shared";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Sidebar } from "./sidebar";
@@ -136,9 +136,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
-function renderSidebar() {
+function renderSidebar(initialEntry = "/projects/project-1") {
   render(
-    <MemoryRouter initialEntries={["/projects/project-1"]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/projects/:projectId" element={<Sidebar />} />
       </Routes>
@@ -175,6 +175,20 @@ describe("Sidebar project sections", () => {
     expect(
       screen.getByRole("link", { name: /kanban\.unsorted/ }),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the project tree expanded when navigating from a section to the project root", () => {
+    mockState.tasks = [
+      makeTask({ id: "sectioned-task", sectionId: "section-1" }),
+    ];
+
+    renderSidebar("/projects/project-1?view=list&section=section-1");
+
+    expect(screen.getByRole("link", { name: /Planned/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: /Project One/ }));
+
+    expect(screen.getByRole("link", { name: /Planned/ })).toBeInTheDocument();
   });
 
   it("does not flag projects that have no next task", () => {
