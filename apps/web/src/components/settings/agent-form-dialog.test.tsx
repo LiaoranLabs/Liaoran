@@ -69,18 +69,81 @@ describe("AgentFormDialog default persona ownership", () => {
     updateMutate.mockReset();
   });
 
+  it("folds prompt and exposes tools through a single expandable selector", () => {
+    renderDialog({
+      mode: "edit",
+      agent: {
+        id: "agent-1",
+        name: "Researcher",
+        botConfig: {
+          persona: "custom-researcher",
+          systemPrompt: "custom prompt",
+          tools: ["write"],
+        },
+      },
+    });
+
+    expect(
+      screen.queryByLabelText("settings.agent.systemPrompt"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Write files")).not.toBeInTheDocument();
+
+    const toolsSelector = screen.getByRole("button", {
+      name: /toolSelect.toolsSelected/,
+    });
+    expect(toolsSelector).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByText("toolSelect.tools"),
+    ).toBeInTheDocument();
+
+    const promptSection = screen.getByRole("button", {
+      name: "settings.agent.systemPrompt",
+    });
+    expect(promptSection).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(promptSection);
+    fireEvent.click(toolsSelector);
+
+    expect(
+      screen.getByLabelText("settings.agent.systemPrompt"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Write files")).toBeInTheDocument();
+    expect(promptSection).toHaveAttribute("aria-expanded", "true");
+    expect(toolsSelector).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(promptSection);
+    fireEvent.click(toolsSelector);
+
+    expect(
+      screen.queryByLabelText("settings.agent.systemPrompt"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Write files")).not.toBeInTheDocument();
+  });
+
   it("keeps default persona prompt and tools read-only and omits them from create payload", () => {
     renderDialog();
 
     fireEvent.click(screen.getByRole("button", { name: "Liaoran" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings.agent.systemPrompt" }),
+    );
+    const toolsSelector = screen.getByRole("button", {
+      name: /toolSelect.toolsSelected/,
+    });
 
     expect(screen.getByLabelText("settings.agent.systemPrompt")).toBeDisabled();
     expect(
       screen.getByText("settings.agent.defaultPersonaManaged"),
     ).toBeInTheDocument();
+    expect(toolsSelector).not.toBeDisabled();
+
+    fireEvent.click(toolsSelector);
+
+    expect(screen.getByText("List tasks")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Write files/ }));
     expect(
-      screen.getByRole("button", { name: /toolSelect.toolsSelected/ }),
-    ).toBeDisabled();
+      screen.getByRole("button", { name: /1 toolSelect.toolsSelected/ }),
+    ).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "settings.agent.create" }),
@@ -110,6 +173,10 @@ describe("AgentFormDialog default persona ownership", () => {
         },
       },
     });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "settings.agent.systemPrompt" }),
+    );
 
     const prompt = screen.getByLabelText("settings.agent.systemPrompt");
     expect(prompt).not.toBeDisabled();

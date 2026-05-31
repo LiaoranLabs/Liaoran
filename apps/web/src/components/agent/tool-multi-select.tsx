@@ -96,14 +96,12 @@ export function ToolMultiSelect({
       <Button
         type="button"
         variant="outline"
-        disabled={disabled}
+        aria-expanded={open}
         className="h-auto min-h-10 w-full justify-between px-3 py-2"
-        onClick={() => {
-          if (!disabled) setOpen(!open);
-        }}
+        onClick={() => setOpen(!open)}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left">
-          <Wrench className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <Wrench className="size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-sm font-medium">{selectedSummary}</span>
@@ -125,17 +123,17 @@ export function ToolMultiSelect({
           </div>
         </div>
         {open ? (
-          <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         )}
       </Button>
 
-      {open && !disabled && (
+      {open && (
         <div className="rounded-md border border-border bg-background">
           <div className="flex flex-col gap-3 p-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -155,7 +153,9 @@ export function ToolMultiSelect({
                   variant="ghost"
                   size="xs"
                   onClick={handleSelectAll}
-                  disabled={visibleToolNames.length === 0 || allVisibleSelected}
+                  disabled={
+                    disabled || visibleToolNames.length === 0 || allVisibleSelected
+                  }
                 >
                   {t("toolSelect.selectAll")}
                 </Button>
@@ -164,7 +164,7 @@ export function ToolMultiSelect({
                   variant="ghost"
                   size="xs"
                   onClick={handleClear}
-                  disabled={selectedTools.length === 0}
+                  disabled={disabled || selectedTools.length === 0}
                 >
                   {t("toolSelect.clear")}
                 </Button>
@@ -172,7 +172,7 @@ export function ToolMultiSelect({
             </div>
           </div>
 
-          <div className="max-h-80 overflow-y-auto overscroll-contain border-t px-3 py-3">
+          <div className="max-h-80 overflow-y-auto overscroll-contain border-t p-3">
             <div className="space-y-4">
               {groups.length === 0 ? (
                 <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
@@ -188,26 +188,23 @@ export function ToolMultiSelect({
 
                   return (
                     <div key={group.key} className="space-y-2">
-                      <div
-                        className="flex cursor-pointer items-center justify-between"
-                        role="button"
-                        tabIndex={0}
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        className="flex w-full cursor-pointer items-center justify-between text-left"
                         onClick={() => handleToggleGroup(group)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            handleToggleGroup(group);
-                          }
-                        }}
                       >
                         <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={allGroupSelected}
-                            readOnly
-                            tabIndex={-1}
-                            className="h-4 w-4 rounded border-input pointer-events-none"
-                          />
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "flex size-4 items-center justify-center rounded border border-input",
+                              allGroupSelected &&
+                                "border-primary bg-primary text-primary-foreground",
+                            )}
+                          >
+                            {allGroupSelected && <Check className="size-3" />}
+                          </span>
                           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                             {group.label}
                           </p>
@@ -215,36 +212,33 @@ export function ToolMultiSelect({
                         <Badge variant="outline">
                           {groupSelectedCount}/{group.tools.length}
                         </Badge>
-                      </div>
+                      </button>
                       <div className="space-y-1">
                         {group.tools.map((tool) => {
                           const checked = selectedTools.includes(tool.name);
                           return (
-                            <div
+                            <button
                               key={tool.name}
-                              role="button"
-                              tabIndex={0}
+                              type="button"
+                              disabled={disabled}
                               onClick={() => handleToggle(tool.name)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  handleToggle(tool.name);
-                                }
-                              }}
                               className={cn(
-                                "flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-left outline-none transition-colors",
+                                "flex w-full cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-left outline-none transition-colors",
                                 checked
                                   ? "border-primary/40 bg-primary/5"
                                   : "border-border hover:bg-accent/50",
                               )}
                             >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                readOnly
-                                tabIndex={-1}
-                                className="mt-0.5 h-4 w-4 rounded border-input pointer-events-none"
-                              />
+                              <span
+                                aria-hidden="true"
+                                className={cn(
+                                  "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border border-input",
+                                  checked &&
+                                    "border-primary bg-primary text-primary-foreground",
+                                )}
+                              >
+                                {checked && <Check className="size-3" />}
+                              </span>
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-sm font-medium">{tool.name}</span>
@@ -257,9 +251,9 @@ export function ToolMultiSelect({
                                 </p>
                               </div>
                               {checked && (
-                                <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                                <Check className="mt-0.5 size-4 shrink-0 text-primary" />
                               )}
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
