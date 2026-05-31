@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { buildMcpToolSet, getMcpAIToolName } from "../src/lib/agent-tools/mcp";
+import {
+  buildMcpToolSet,
+  getMcpAIToolName,
+  shouldEnableMcpTools,
+} from "../src/lib/agent-tools/mcp";
 
 describe("MCP AI tool proxying", () => {
   it("namespaces MCP tools and delegates calls to the user MCP manager", async () => {
@@ -69,5 +73,26 @@ describe("MCP AI tool proxying", () => {
         },
       ),
     ).rejects.toThrow("permission denied");
+  });
+});
+
+describe("MCP tool enablement", () => {
+  it("enables MCP when the agent allowlist includes the MCP toggle", () => {
+    expect(shouldEnableMcpTools(["web_search", "mcp"], "weather")).toBe(true);
+  });
+
+  it("enables MCP for explicit MCP command prompts", () => {
+    expect(
+      shouldEnableMcpTools(
+        ["web_search"],
+        "mcp get_current_weather 40.7128,-74.0060",
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps MCP disabled for restricted agents without an explicit MCP command", () => {
+    expect(shouldEnableMcpTools(["web_search"], "weather in New York")).toBe(
+      false,
+    );
   });
 });

@@ -256,6 +256,7 @@ export const zhCN: TranslationDictionary = {
   "settings.mcp.delete": "删除",
   "settings.mcp.authorize": "授权",
   "settings.mcp.addHeader": "添加自定义请求头",
+  "settings.mcp.popupBlocked": "OAuth 弹窗被浏览器拦截。请允许本站弹窗后重试。",
   "mobile.common.close": "关闭",
   "mobile.common.done": "完成",
   "mobile.common.discard": "丢弃",

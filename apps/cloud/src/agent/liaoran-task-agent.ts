@@ -23,9 +23,14 @@ import { createWorkersAI } from "workers-ai-provider";
 
 import { postAgentComment } from "../lib/agent-comment";
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
-import { buildMcpToolSet } from "../lib/agent-tools/mcp";
+import {
+  buildMcpToolSet,
+  MCP_TOOL_TOGGLE,
+  shouldEnableMcpTools,
+} from "../lib/agent-tools/mcp";
 import {
   buildAgentSystemPrompt,
+  latestUserTextFromMessages,
   resolveResponseLanguage,
 } from "../lib/agent-language";
 import {
@@ -74,8 +79,6 @@ export interface TaskMeta {
 }
 
 const META_KEY = "meta";
-const MCP_TOOL_TOGGLE = "mcp";
-
 // === Safety-net GC ===
 //
 // The old raw-`setAlarm` path fought the cf_agents SDK over the DO's
@@ -372,8 +375,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     const configuredTools = agent?.botConfig?.tools ?? [];
     const configuredToolSet =
       configuredTools.length > 0 ? new Set(configuredTools) : null;
-    const mcpEnabled =
-      !configuredToolSet || configuredToolSet.has(MCP_TOOL_TOGGLE);
+    const latestUserText =
+      latestUserTextFromMessages(ctx.messages) ?? meta.brief;
+    const mcpEnabled = shouldEnableMcpTools(configuredTools, latestUserText);
     const baseAllowedTools = configuredToolSet
       ? configuredTools.filter((name) => name !== MCP_TOOL_TOGGLE)
       : undefined;

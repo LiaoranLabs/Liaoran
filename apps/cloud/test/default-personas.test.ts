@@ -50,6 +50,11 @@ describe("default agent personas", () => {
       }),
     );
   });
+
+  it("enables connected MCP tools for the default working agents", () => {
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("mcp");
+    expect(DEFAULT_PERSONAS.developer?.tools).toContain("mcp");
+  });
 });
 
 describe("system-owned default persona configs", () => {

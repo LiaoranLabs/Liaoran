@@ -1,5 +1,10 @@
 import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +24,10 @@ import {
   type McpStateView,
 } from "@/hooks/use-mcp-servers";
 import { useI18n } from "@/lib/i18n";
+import {
+  isMcpOAuthCompleteMessage,
+  openMcpOAuthPopup,
+} from "@/lib/mcp-oauth";
 
 type HeaderRow = { id: string; name: string; value: string };
 
@@ -32,41 +41,85 @@ export function McpServersCard() {
   const [url, setUrl] = useState("");
   const [headers, setHeaders] = useState<HeaderRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const popupPollRef = useRef<number | null>(null);
 
   const toolCounts = useMemo(
     () => countToolsByServer(mcp.data),
     [mcp.data],
   );
 
+  useEffect(() => {
+    function handleMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      if (!isMcpOAuthCompleteMessage(event.data)) return;
+      clearPopupPoll(popupPollRef);
+      void mcp.refetch();
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [mcp.refetch]);
+
+  useEffect(() => {
+    return () => clearPopupPoll(popupPollRef);
+  }, []);
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const popup = openMcpOAuthPopup();
     try {
       const result = await add.mutateAsync({
         name: name.trim(),
         url: url.trim(),
-        headers: headers
-          .map((header) => ({
-            name: header.name.trim(),
-            value: header.value,
-          }))
-          .filter((header) => header.name || header.value),
+        headers: normalizeHeaders(headers),
       });
       setName("");
       setUrl("");
       setHeaders([]);
       if (result.state === "authenticating" && result.authUrl) {
-        window.location.assign(result.authUrl);
+        startMcpOAuthPopup(result.authUrl, popup);
+      } else {
+        popup?.close();
       }
     } catch (err) {
+      popup?.close();
       setError(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  function startMcpOAuthPopup(authUrl: string, existingPopup?: Window | null) {
+    const popup = existingPopup && !existingPopup.closed
+      ? existingPopup
+      : openMcpOAuthPopup(authUrl);
+    if (!popup) {
+      setError(t("settings.mcp.popupBlocked"));
+      return;
+    }
+    popup.location.href = authUrl;
+    popup.focus?.();
+    watchOAuthPopup(popup);
+  }
+
+  function watchOAuthPopup(popup: Window) {
+    const poll = window.setInterval(() => {
+      if (!popup.closed) return;
+      window.clearInterval(poll);
+      if (popupPollRef.current === poll) popupPollRef.current = null;
+      void mcp.refetch();
+    }, 750);
+    clearPopupPoll(popupPollRef);
+    popupPollRef.current = poll;
   }
 
   function updateHeader(id: string, patch: Partial<HeaderRow>) {
     setHeaders((rows) =>
       rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
     );
+  }
+
+  function addHeaderRow() {
+    setHeaders((rows) => [...rows, createHeaderRow()]);
   }
 
   return (
@@ -171,12 +224,7 @@ export function McpServersCard() {
             variant="ghost"
             size="sm"
             className="px-0"
-            onClick={() =>
-              setHeaders((rows) => [
-                ...rows,
-                { id: crypto.randomUUID(), name: "", value: "" },
-              ])
-            }
+            onClick={addHeaderRow}
           >
             {t("settings.mcp.addHeader")}
           </Button>
@@ -220,7 +268,7 @@ export function McpServersCard() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => window.location.assign(server.authUrl!)}
+                    onClick={() => startMcpOAuthPopup(server.authUrl!)}
                   >
                     {t("settings.mcp.authorize")}
                   </Button>
@@ -264,4 +312,26 @@ function countToolsByServer(state: McpStateView | undefined) {
 
 function formatToolCount(count: number) {
   return `${count} ${count === 1 ? "tool" : "tools"}`;
+}
+
+function normalizeHeaders(rows: HeaderRow[]) {
+  const headers: Array<{ name: string; value: string }> = [];
+  for (const row of rows) {
+    const name = row.name.trim();
+    if (!name && !row.value) continue;
+    headers.push({ name, value: row.value });
+  }
+  return headers;
+}
+
+function createHeaderRow(): HeaderRow {
+  return { id: crypto.randomUUID(), name: "", value: "" };
+}
+
+function clearPopupPoll(popupPollRef: { current: number | null }) {
+  const popupPoll = popupPollRef.current;
+  if (popupPoll !== null) {
+    window.clearInterval(popupPoll);
+    popupPollRef.current = null;
+  }
 }

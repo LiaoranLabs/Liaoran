@@ -4,11 +4,25 @@ import { McpServersCard } from "@/components/settings/mcp-servers-card";
 import { SkillsCard } from "@/components/settings/skills-card";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { MCP_OAUTH_COMPLETE_EVENT } from "@/lib/mcp-oauth";
 import { ArrowLeft, Settings2 } from "lucide-react";
-import { Link } from "react-router";
+import { useEffect } from "react";
+import { Link, useSearchParams } from "react-router";
 
 export default function SettingsPage() {
   const { t } = useI18n();
+  const [searchParams] = useSearchParams();
+  const mcpOAuthStatus = searchParams.get("mcp");
+
+  useEffect(() => {
+    if (mcpOAuthStatus !== "connected" && mcpOAuthStatus !== "error") return;
+    if (!window.opener || window.opener === window) return;
+    window.opener.postMessage(
+      { type: MCP_OAUTH_COMPLETE_EVENT, status: mcpOAuthStatus },
+      window.location.origin,
+    );
+    window.close();
+  }, [mcpOAuthStatus]);
 
   return (
     <div className="space-y-6 p-6">

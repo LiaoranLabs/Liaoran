@@ -23,7 +23,12 @@
  * inside this DO; offload to one-shot executor DOs if/when that
  * lands.
  */
-import { Agent, type MCPServersState, type TransportType } from "agents";
+import {
+  Agent,
+  type AddMcpServerOptions,
+  type MCPServersState,
+  type TransportType,
+} from "agents";
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 
 import { broadcastToUser } from "../lib/broadcast";
@@ -49,6 +54,7 @@ export interface UserMcpHeaderInput {
 export interface UserMcpServerInput {
   name: string;
   url: string;
+  callbackHost?: string;
   headers?: UserMcpHeaderInput[];
   transportType?: Extract<TransportType, "auto" | "sse" | "streamable-http">;
 }
@@ -102,6 +108,18 @@ function toHeaderRecord(entries: UserMcpHeaderInput[] | undefined): HeadersInit 
     out[name] = value;
   }
   return out;
+}
+
+export function buildMcpAddServerOptions(
+  input: UserMcpServerInput,
+): AddMcpServerOptions {
+  return {
+    callbackHost: input.callbackHost,
+    transport: {
+      type: input.transportType ?? "auto",
+      headers: toHeaderRecord(input.headers),
+    },
+  };
 }
 
 export class UserWorkspace extends Agent<Env> {
@@ -253,12 +271,11 @@ export class UserWorkspace extends Agent<Env> {
     const name = input.name.trim();
     if (!name) throw new Error("MCP server name is required.");
     const url = parseMcpUrl(input.url);
-    const result = await this.addMcpServer(name, url, {
-      transport: {
-        type: input.transportType ?? "auto",
-        headers: toHeaderRecord(input.headers),
-      },
-    });
+    const result = await this.addMcpServer(
+      name,
+      url,
+      buildMcpAddServerOptions(input),
+    );
     return result;
   }
 

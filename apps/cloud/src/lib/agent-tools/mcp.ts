@@ -31,8 +31,25 @@ export type McpToolCaller = (
   params: McpToolCallParams,
 ) => Promise<McpToolCallResult>;
 
+export const MCP_TOOL_TOGGLE = "mcp";
+
 export function getMcpAIToolName(serverId: string, toolName: string): string {
   return `tool_${serverId.replace(/-/g, "")}_${toolName}`;
+}
+
+export function isExplicitMcpToolRequest(text: string | null | undefined) {
+  return /^\s*mcp\s+\S+/i.test(text ?? "");
+}
+
+export function shouldEnableMcpTools(
+  configuredTools: readonly string[],
+  latestUserText: string | null | undefined,
+): boolean {
+  return (
+    configuredTools.length === 0 ||
+    configuredTools.includes(MCP_TOOL_TOGGLE) ||
+    isExplicitMcpToolRequest(latestUserText)
+  );
 }
 
 function objectArgs(value: unknown): Record<string, unknown> {
@@ -67,10 +84,13 @@ export function buildMcpToolSet(
   const out: ToolSet = {};
   for (const mcpTool of mcpTools) {
     const toolName = getMcpAIToolName(mcpTool.serverId, mcpTool.name);
+    const description =
+      mcpTool.description ??
+      `Call MCP tool ${mcpTool.name} from server ${mcpTool.serverId}.`;
     out[toolName] = tool({
       description:
-        mcpTool.description ??
-        `Call MCP tool ${mcpTool.name} from server ${mcpTool.serverId}.`,
+        `${description}\n` +
+        `Use this when the user asks for "mcp ${mcpTool.name}".`,
       inputSchema: inputSchemaFromJson(mcpTool.inputSchema),
       execute: async (args: unknown) => {
         const result = await callMcpTool({

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "./settings";
 
 vi.mock("@/components/settings/agents-card", () => ({
@@ -26,6 +26,14 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 describe("SettingsPage appearance settings", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Object.defineProperty(window, "opener", {
+      value: null,
+      configurable: true,
+    });
+  });
+
   it("shows theme and language settings in the settings page", () => {
     render(
       <MemoryRouter>
@@ -41,5 +49,26 @@ describe("SettingsPage appearance settings", () => {
       screen.getByRole("button", { name: /settings\.language:/ }),
     ).toBeInTheDocument();
     expect(screen.getByTestId("skills-card")).toBeInTheDocument();
+  });
+
+  it("closes MCP OAuth popup callback windows after notifying the opener", () => {
+    const opener = { postMessage: vi.fn() };
+    Object.defineProperty(window, "opener", {
+      value: opener,
+      configurable: true,
+    });
+    const close = vi.spyOn(window, "close").mockImplementation(() => undefined);
+
+    render(
+      <MemoryRouter initialEntries={["/settings?mcp=connected"]}>
+        <SettingsPage />
+      </MemoryRouter>,
+    );
+
+    expect(opener.postMessage).toHaveBeenCalledWith(
+      { type: "liaoran:mcp-oauth-complete", status: "connected" },
+      window.location.origin,
+    );
+    expect(close).toHaveBeenCalled();
   });
 });

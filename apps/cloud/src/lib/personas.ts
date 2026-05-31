@@ -35,6 +35,7 @@ const readOnlyCode = () => getReadOnlyToolNamesByCategory("files");
 const skills = () => getToolNamesByCategory("skills");
 const memory = () => getToolNamesByCategory("memory");
 const readOnlyMemory = () => getReadOnlyToolNamesByCategory("memory");
+const mcp = () => getToolNamesByCategory("mcp");
 
 const dedupe = (...lists: string[][]): string[] =>
   Array.from(new Set(lists.flat()));
@@ -108,7 +109,7 @@ Post **one** focused clarifying question via \`task_comment\` and stop. Don't le
 Filter by current context, available time, energy, priority. Surface 1-3 candidates with their IDs. No wall of options.
 
 Default tone: short, calm, practical. No filler. No emojis.`,
-    tools: dedupe(baseline(), coding(), skills(), memory()),
+    tools: dedupe(baseline(), coding(), skills(), memory(), mcp()),
   },
   developer: {
     persona: "Developer",
@@ -128,7 +129,7 @@ Stay in scope:
 
 If blocked on unclear requirements, set status="blocked" with a specific blockerReason.
 Use \`memory_recall\` before relying on project conventions from memory. Save useful codebase insights with \`memory_save\`; it writes markdown files under \`/.liaoran/memory\` in the user's shared workspace for future runs. When saving memory, write title/content in the user's dominant language and keep topic as a stable ASCII slug.`,
-    tools: dedupe(baseline(), coding(), skills(), memory()),
+    tools: dedupe(baseline(), coding(), skills(), memory(), mcp()),
   },
   manager: {
     persona: "Manager",

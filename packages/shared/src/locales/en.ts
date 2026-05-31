@@ -260,6 +260,8 @@ export const en: TranslationDictionary = {
   "settings.mcp.delete": "Delete",
   "settings.mcp.authorize": "Authorize",
   "settings.mcp.addHeader": "Add custom header",
+  "settings.mcp.popupBlocked":
+    "The OAuth popup was blocked. Allow popups for this site and try again.",
   "mobile.common.close": "Close",
   "mobile.common.done": "Done",
   "mobile.common.discard": "Discard",

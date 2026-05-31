@@ -249,6 +249,7 @@ export const messageKeys = [
   "settings.mcp.delete",
   "settings.mcp.authorize",
   "settings.mcp.addHeader",
+  "settings.mcp.popupBlocked",
   "mobile.common.close",
   "mobile.common.done",
   "mobile.common.discard",

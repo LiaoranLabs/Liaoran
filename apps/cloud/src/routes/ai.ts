@@ -171,6 +171,7 @@ aiRouter.post("/mcp-servers", (c) =>
       const result = await stub.connectMcpServer({
         name: body.name,
         url: body.url,
+        callbackHost: new URL(c.req.url).origin,
         headers: (body.headers ?? []).map((header) => ({
           name: header.name ?? "",
           value: header.value ?? "",
