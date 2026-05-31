@@ -14,6 +14,7 @@ interface ToolsPickerSheetProps {
   selectedTools: string[];
   onCommit: (next: string[]) => void;
   onClose: () => void;
+  readOnly?: boolean;
 }
 
 const CATEGORY_LABEL: Record<ToolCategory, string> = {
@@ -46,6 +47,7 @@ export function ToolsPickerSheet({
   selectedTools,
   onCommit,
   onClose,
+  readOnly = false,
 }: ToolsPickerSheetProps) {
   const { data: tools = [] } = useAvailableTools();
 
@@ -57,6 +59,7 @@ export function ToolsPickerSheet({
       onCommit={onCommit}
       onClose={onClose}
       tools={tools}
+      readOnly={readOnly}
     />
   );
 }
@@ -67,6 +70,7 @@ function ToolsPickerSheetContent({
   onCommit,
   onClose,
   tools,
+  readOnly = false,
 }: ToolsPickerSheetProps & { tools: ToolInfo[] }) {
   const [draft, setDraft] = useState<Set<string>>(
     () => new Set(selectedTools),
@@ -104,9 +108,10 @@ function ToolsPickerSheetContent({
         item={item}
         isSelected={item.tool ? draft.has(item.tool.name) : false}
         onToggle={toggle}
+        readOnly={readOnly}
       />
     ),
-    [draft, toggle],
+    [draft, readOnly, toggle],
   );
 
   return (
@@ -118,7 +123,7 @@ function ToolsPickerSheetContent({
         <Text className="text-foreground text-base font-semibold">Tools</Text>
         <Pressable
           onPress={() => {
-            onCommit(Array.from(draft));
+            if (!readOnly) onCommit(Array.from(draft));
             onClose();
           }}
           hitSlop={8}
@@ -148,14 +153,17 @@ const GroupedToolRow = memo(function GroupedToolRow({
   item,
   isSelected,
   onToggle,
+  readOnly,
 }: {
   item: GroupedTool;
   isSelected: boolean;
   onToggle: (name: string) => void;
+  readOnly: boolean;
 }) {
   const handlePress = useCallback(() => {
+    if (readOnly) return;
     if (item.tool) onToggle(item.tool.name);
-  }, [item.tool, onToggle]);
+  }, [item.tool, onToggle, readOnly]);
 
   if (item.type === "header" && item.category) {
     const Icon = CATEGORY_ICON[item.category];
@@ -175,6 +183,8 @@ const GroupedToolRow = memo(function GroupedToolRow({
     <Pressable
       onPress={handlePress}
       className="flex-row items-center px-4 py-3 active:bg-muted/20"
+      disabled={readOnly}
+      style={{ opacity: readOnly ? 0.85 : 1 }}
     >
       {isSelected ? (
         <View className="size-5 rounded items-center justify-center bg-primary">

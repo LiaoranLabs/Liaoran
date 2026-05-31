@@ -1,6 +1,14 @@
 import type { BotConfig } from "@liaoran/shared";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeft, Cpu, Server, Tag, Wrench } from "lucide-react-native";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  Server,
+  Tag,
+  Wrench,
+} from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -48,6 +56,7 @@ export default function AgentForm() {
   // can either inherit it (provider/model = "") or override it.
   const [customizeProvider, setCustomizeProvider] = useState(false);
   const [presetKey, setPresetKey] = useState<string>("");
+  const [promptOpen, setPromptOpen] = useState(false);
 
   const [providerSheetOpen, setProviderSheetOpen] = useState(false);
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
@@ -82,6 +91,17 @@ export default function AgentForm() {
     const match = personas.find((p) => p.key === persona);
     return match?.persona ?? persona;
   }, [persona, personas]);
+  const defaultPersonaKeys = useMemo(
+    () =>
+      new Set([
+        "liaoran",
+        "developer",
+        "manager",
+        ...personas.map((p) => p.key),
+      ]),
+    [personas],
+  );
+  const isSystemDefaultPersona = defaultPersonaKeys.has(persona);
 
   function applyPreset(p: Persona) {
     setPresetKey(p.key);
@@ -116,10 +136,14 @@ export default function AgentForm() {
     const body = {
       name: trimmedName,
       persona: trimmedPersona,
-      systemPrompt,
-      tools,
       provider: providerOut as BotConfig["provider"],
       model: modelOut,
+      ...(isSystemDefaultPersona
+        ? {}
+        : {
+            systemPrompt,
+            tools,
+          }),
     };
 
     if (isCreate) {
@@ -347,25 +371,47 @@ export default function AgentForm() {
             </>
           )}
 
-          <View className="px-4 pt-4">
-            <Text className="text-muted-foreground text-xs uppercase tracking-wide mb-1.5">
-              System prompt
-            </Text>
-            <TextInput
-              value={systemPrompt}
-              onChangeText={setSystemPrompt}
-              placeholder="How should this agent behave?"
-              multiline
-              className="text-foreground bg-muted/10 border border-border rounded-md"
-              style={{
-                fontSize: 14,
-                lineHeight: 20,
-                padding: 10,
-                minHeight: 140,
-                textAlignVertical: "top",
-                includeFontPadding: false,
-              }}
-            />
+          <View className="mx-4 mt-4 overflow-hidden rounded-md border border-border">
+            <Pressable
+              onPress={() => setPromptOpen((open) => !open)}
+              className="flex-row items-center justify-between px-3 py-2 active:bg-muted/20"
+            >
+              <Text className="text-foreground text-sm font-medium">
+                System prompt
+              </Text>
+              <UiIcon
+                as={promptOpen ? ChevronDown : ChevronRight}
+                className="text-muted-foreground"
+                size={18}
+              />
+            </Pressable>
+            {promptOpen && (
+              <View className="border-t border-border p-3">
+                <TextInput
+                  value={systemPrompt}
+                  onChangeText={setSystemPrompt}
+                  placeholder="How should this agent behave?"
+                  multiline
+                  editable={!isSystemDefaultPersona}
+                  className="text-foreground bg-muted/10 border border-border rounded-md"
+                  style={{
+                    fontSize: 14,
+                    lineHeight: 20,
+                    padding: 10,
+                    minHeight: 140,
+                    textAlignVertical: "top",
+                    includeFontPadding: false,
+                    opacity: isSystemDefaultPersona ? 0.65 : 1,
+                  }}
+                />
+                {isSystemDefaultPersona && (
+                  <Text className="text-muted-foreground text-xs mt-2">
+                    Prompt and tools for this default persona are managed by the
+                    system release.
+                  </Text>
+                )}
+              </View>
+            )}
           </View>
 
           <Pressable
@@ -427,6 +473,7 @@ export default function AgentForm() {
           selectedTools={tools}
           onCommit={setTools}
           onClose={() => setToolsSheetOpen(false)}
+          readOnly={isSystemDefaultPersona}
         />
       </KeyboardAvoidingView>
     </SafeAreaView>
