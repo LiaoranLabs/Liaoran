@@ -6,11 +6,16 @@ import { KanbanCard } from "./kanban-card";
 const mockState = vi.hoisted(() => ({
   labels: [] as Array<{ name: string; color: string | null }>,
   openTaskDetail: vi.fn(),
+  sortableHandleRef: vi.fn(),
   updateTask: vi.fn(),
 }));
 
 vi.mock("@dnd-kit/react/sortable", () => ({
-  useSortable: () => ({ ref: vi.fn(), isDragging: false }),
+  useSortable: () => ({
+    ref: vi.fn(),
+    handleRef: mockState.sortableHandleRef,
+    isDragging: false,
+  }),
 }));
 
 vi.mock("./dnd", () => ({
@@ -73,6 +78,7 @@ describe("KanbanCard status", () => {
   beforeEach(() => {
     mockState.labels = [];
     mockState.openTaskDetail.mockReset();
+    mockState.sortableHandleRef.mockReset();
     mockState.updateTask.mockReset();
   });
 
@@ -157,6 +163,21 @@ describe("KanbanCard status", () => {
     fireEvent.click(screen.getByRole("button", { name: "Call supplier" }));
 
     expect(mockState.openTaskDetail).toHaveBeenCalledWith("task-1");
+  });
+
+  it("registers the task body button as the drag handle", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    const detailTarget = screen.getByRole("button", { name: "Call supplier" });
+
+    expect(detailTarget.tagName).toBe("BUTTON");
+    expect(mockState.sortableHandleRef).toHaveBeenCalledWith(detailTarget);
   });
 
   it("renders due time when the due date has an explicit time", () => {

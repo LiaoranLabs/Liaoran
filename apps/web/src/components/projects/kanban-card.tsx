@@ -77,7 +77,7 @@ export function KanbanCard({
   const activeRun = activeAgentTaskIds?.get(task.id) ?? null;
   const { data: labels = [] } = useTaskLabels(task.id);
 
-  const { ref, isDragging } = useSortable({
+  const { ref, handleRef, isDragging } = useSortable({
     id: task.id,
     index,
     type: "task",
@@ -134,6 +134,7 @@ export function KanbanCard({
       }`}
     >
       <button
+        ref={handleRef}
         type="button"
         aria-label={task.title}
         onClick={() => openTaskDetail(task.id)}
