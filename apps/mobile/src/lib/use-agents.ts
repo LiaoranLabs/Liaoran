@@ -1,4 +1,5 @@
 import type { BotConfig } from "@liaoran/shared";
+import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 
@@ -192,14 +193,7 @@ export function usePersonas() {
   });
 }
 
-export type ToolCategory = "files" | "gtd" | "memory" | "search";
-
-export interface ToolInfo {
-  name: string;
-  description: string;
-  isReadOnly: boolean;
-  category: ToolCategory;
-}
+export type { ToolCategory, ToolInfo };
 
 export function useAvailableTools() {
   return useQuery({

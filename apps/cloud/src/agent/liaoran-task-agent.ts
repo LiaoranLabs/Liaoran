@@ -23,6 +23,7 @@ import { createWorkersAI } from "workers-ai-provider";
 
 import { postAgentComment } from "../lib/agent-comment";
 import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
+import { buildMcpToolSet } from "../lib/agent-tools/mcp";
 import {
   buildAgentSystemPrompt,
   resolveResponseLanguage,
@@ -46,6 +47,7 @@ import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
+import type { UserWorkspace } from "./user-workspace";
 import { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
 
@@ -72,6 +74,7 @@ export interface TaskMeta {
 }
 
 const META_KEY = "meta";
+const MCP_TOOL_TOGGLE = "mcp";
 
 // === Safety-net GC ===
 //
@@ -367,6 +370,13 @@ export class LiaoranTaskAgent extends Think<Env> {
     // index is injected so older saved agents can still use local
     // SKILL.md files.
     const configuredTools = agent?.botConfig?.tools ?? [];
+    const configuredToolSet =
+      configuredTools.length > 0 ? new Set(configuredTools) : null;
+    const mcpEnabled =
+      !configuredToolSet || configuredToolSet.has(MCP_TOOL_TOGGLE);
+    const baseAllowedTools = configuredToolSet
+      ? configuredTools.filter((name) => name !== MCP_TOOL_TOGGLE)
+      : undefined;
 
     const workspacePrimer = [
       "",
@@ -398,11 +408,33 @@ export class LiaoranTaskAgent extends Think<Env> {
         budgetChars: 6000,
       })
       .catch(() => "");
+    let mcpToolSet: ToolSet = {};
+    if (mcpEnabled) {
+      const mcpManager = userStub as unknown as Pick<
+        UserWorkspace,
+        "listReadyMcpTools" | "callMcpTool"
+      >;
+      const mcpTools = await mcpManager.listReadyMcpTools().catch((err) => {
+        log.warn("LiaoranTaskAgent", "listReadyMcpTools failed", {
+          agentTaskId: meta.agentTaskId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return [];
+      });
+      mcpToolSet = buildMcpToolSet(mcpTools, (params) =>
+        mcpManager.callMcpTool(params),
+      );
+    }
+    const mcpToolNames = Object.keys(mcpToolSet);
     const activeTools =
       configuredTools.length > 0
-        ? skillsContext
-          ? Array.from(new Set([...configuredTools, "invoke_skills"]))
-          : configuredTools
+        ? Array.from(
+            new Set([
+              ...(baseAllowedTools ?? []),
+              ...(skillsContext ? ["invoke_skills"] : []),
+              ...mcpToolNames,
+            ]),
+          )
         : undefined;
 
     const baseSystem =
@@ -423,7 +455,10 @@ export class LiaoranTaskAgent extends Think<Env> {
           .join("\n\n"),
         responseLanguage,
       }),
-      tools: buildToolSet(deps),
+      tools: {
+        ...buildToolSet(deps, baseAllowedTools),
+        ...mcpToolSet,
+      },
       ...(activeTools ? { activeTools } : {}),
     };
   }

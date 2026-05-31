@@ -1,5 +1,6 @@
 import { AppearanceCard } from "@/components/settings/appearance-card";
 import { AgentsCard } from "@/components/settings/agents-card";
+import { McpServersCard } from "@/components/settings/mcp-servers-card";
 import { SkillsCard } from "@/components/settings/skills-card";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -32,6 +33,7 @@ export default function SettingsPage() {
 
       <AppearanceCard />
       <AgentsCard />
+      <McpServersCard />
       <SkillsCard />
 
       <div className="flex justify-end">

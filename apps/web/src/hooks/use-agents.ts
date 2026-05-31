@@ -1,4 +1,5 @@
 import type { BotConfig } from "@liaoran/shared";
+import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import {
   useInfiniteQuery,
   useMutation,
@@ -15,15 +16,7 @@ export interface AgentSummary {
   botConfig: BotConfig | null;
 }
 
-// Mirrors the cloud-side ToolCategory in apps/cloud/src/lib/ai-tools.ts.
-export type ToolCategory = "files" | "gtd" | "skills" | "memory" | "search";
-
-export interface ToolInfo {
-  name: string;
-  description: string;
-  isReadOnly: boolean;
-  category: ToolCategory;
-}
+export type { ToolCategory, ToolInfo };
 
 export function useAvailableTools() {
   return useQuery({

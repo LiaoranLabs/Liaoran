@@ -107,8 +107,10 @@ app.route("/api/to-review", toReviewRouter);
 // such table"). 404'ing upstream lets the client fall back to its
 // own task-not-found UI.
 const TASK_AGENT_PATH = /^\/agents\/liaoran-task-agent\/([^/]+)/;
+const USER_WORKSPACE_PATH = /^\/agents\/user-workspace\/([^/]+)(?:\/([^/]+))?/;
 app.all("/agents/*", async (c) => {
-  const match = TASK_AGENT_PATH.exec(new URL(c.req.url).pathname);
+  const pathname = new URL(c.req.url).pathname;
+  const match = TASK_AGENT_PATH.exec(pathname);
   if (match) {
     const agentTaskId = match[1];
     // RN's WebSocket constructor can't set headers — mobile rides the
@@ -141,6 +143,25 @@ app.all("/agents/*", async (c) => {
       if (!(e instanceof UserNotProvisionedError)) throw e;
     }
     if (!exists) return c.text("agent_task not found", 404);
+  }
+
+  const workspaceMatch = USER_WORKSPACE_PATH.exec(pathname);
+  if (workspaceMatch && workspaceMatch[2] !== "callback") {
+    let userId: string;
+    try {
+      userId = decodeURIComponent(workspaceMatch[1] ?? "");
+    } catch {
+      return c.text("Not found", 404);
+    }
+    try {
+      const user = await getAuthedUser(c.env, c.req.raw.headers);
+      if (user.id !== userId) return c.text("Not found", 404);
+    } catch (e) {
+      if (e instanceof UnauthenticatedError) {
+        return c.json({ error: e.message }, 401);
+      }
+      throw e;
+    }
   }
   const res = await routeAgentRequest(c.req.raw, c.env);
   return res ?? c.text("Not found", 404);

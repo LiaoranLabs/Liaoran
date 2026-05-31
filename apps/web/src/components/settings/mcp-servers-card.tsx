@@ -1,0 +1,267 @@
+import { PlugZap, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  useAddMcpServer,
+  useDeleteMcpServer,
+  useMcpServers,
+  useRefreshMcpServer,
+  type McpStateView,
+} from "@/hooks/use-mcp-servers";
+import { useI18n } from "@/lib/i18n";
+
+type HeaderRow = { id: string; name: string; value: string };
+
+export function McpServersCard() {
+  const { t } = useI18n();
+  const mcp = useMcpServers();
+  const add = useAddMcpServer();
+  const refresh = useRefreshMcpServer();
+  const del = useDeleteMcpServer();
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [headers, setHeaders] = useState<HeaderRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const toolCounts = useMemo(
+    () => countToolsByServer(mcp.data),
+    [mcp.data],
+  );
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      const result = await add.mutateAsync({
+        name: name.trim(),
+        url: url.trim(),
+        headers: headers
+          .map((header) => ({
+            name: header.name.trim(),
+            value: header.value,
+          }))
+          .filter((header) => header.name || header.value),
+      });
+      setName("");
+      setUrl("");
+      setHeaders([]);
+      if (result.state === "authenticating" && result.authUrl) {
+        window.location.assign(result.authUrl);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function updateHeader(id: string, patch: Partial<HeaderRow>) {
+    setHeaders((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle className="flex items-center gap-2">
+              <PlugZap className="size-5 text-primary" />
+              {t("settings.mcp")}
+              <Badge variant="secondary">
+                {String(mcp.data?.servers.length ?? 0)}
+              </Badge>
+            </CardTitle>
+            <CardDescription>{t("settings.mcpDescription")}</CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => mcp.refetch()}
+            disabled={mcp.isFetching}
+          >
+            <RefreshCw
+              className={mcp.isFetching ? "size-4 animate-spin" : "size-4"}
+            />
+            {t("settings.mcp.refresh")}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form onSubmit={submit} className="space-y-3 rounded-md border p-3">
+          <div className="grid gap-3 md:grid-cols-[180px_1fr_auto]">
+            <div className="space-y-1.5">
+              <Label htmlFor="mcp-name">{t("settings.mcp.name")}</Label>
+              <Input
+                id="mcp-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="GitHub"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mcp-url">{t("settings.mcp.url")}</Label>
+              <Input
+                id="mcp-url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://mcp.example.com/mcp"
+              />
+            </div>
+            <Button
+              type="submit"
+              className="self-end"
+              disabled={!name.trim() || !url.trim() || add.isPending}
+            >
+              <Plus className="size-4" />
+              {t("settings.mcp.add")}
+            </Button>
+          </div>
+
+          {headers.length > 0 && (
+            <div className="space-y-2">
+              {headers.map((header) => (
+                <div
+                  key={header.id}
+                  className="grid gap-2 md:grid-cols-[180px_1fr_auto]"
+                >
+                  <Input
+                    value={header.name}
+                    onChange={(e) =>
+                      updateHeader(header.id, { name: e.target.value })
+                    }
+                    placeholder="Authorization"
+                  />
+                  <Input
+                    value={header.value}
+                    onChange={(e) =>
+                      updateHeader(header.id, { value: e.target.value })
+                    }
+                    placeholder="Bearer ..."
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() =>
+                      setHeaders((rows) =>
+                        rows.filter((row) => row.id !== header.id),
+                      )
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="px-0"
+            onClick={() =>
+              setHeaders((rows) => [
+                ...rows,
+                { id: crypto.randomUUID(), name: "", value: "" },
+              ])
+            }
+          >
+            {t("settings.mcp.addHeader")}
+          </Button>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </form>
+
+        {mcp.isLoading ? (
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+        ) : (mcp.data?.servers.length ?? 0) === 0 ? (
+          <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground">
+            {t("settings.mcp.none")}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {mcp.data?.servers.map((server) => (
+              <div
+                key={server.id}
+                className="flex items-center gap-3 rounded-md border border-border px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{server.name}</span>
+                    <Badge variant={server.state === "ready" ? "secondary" : "outline"}>
+                      {server.state}
+                    </Badge>
+                    <Badge variant="outline">
+                      {formatToolCount(toolCounts.get(server.id) ?? 0)}
+                    </Badge>
+                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">
+                    {server.url}
+                  </div>
+                  {server.error && (
+                    <div className="mt-1 text-xs text-destructive">
+                      {server.error}
+                    </div>
+                  )}
+                </div>
+                {server.authUrl && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.location.assign(server.authUrl!)}
+                  >
+                    {t("settings.mcp.authorize")}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => refresh.mutate(server.id)}
+                  disabled={refresh.isPending}
+                  title={t("settings.mcp.refresh")}
+                >
+                  <RefreshCw className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => del.mutate(server.id)}
+                  disabled={del.isPending}
+                  title={t("settings.mcp.delete")}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function countToolsByServer(state: McpStateView | undefined) {
+  const counts = new Map<string, number>();
+  for (const tool of state?.tools ?? []) {
+    counts.set(tool.serverId, (counts.get(tool.serverId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function formatToolCount(count: number) {
+  return `${count} ${count === 1 ? "tool" : "tools"}`;
+}

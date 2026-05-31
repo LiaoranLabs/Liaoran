@@ -11,6 +11,10 @@ vi.mock("@/components/settings/skills-card", () => ({
   SkillsCard: () => <div data-testid="skills-card" />,
 }));
 
+vi.mock("@/components/settings/mcp-servers-card", () => ({
+  McpServersCard: () => <div data-testid="mcp-servers-card" />,
+}));
+
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
     locale: "en",

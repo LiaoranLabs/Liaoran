@@ -23,17 +23,85 @@
  * inside this DO; offload to one-shot executor DOs if/when that
  * lands.
  */
-import { Agent } from "agents";
+import { Agent, type MCPServersState, type TransportType } from "agents";
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
 import { assertAbsolutePath } from "./workspace-paths";
+import type {
+  McpToolCallParams,
+  McpToolCallResult,
+  McpToolDescriptor,
+} from "../lib/agent-tools/mcp";
 
 // R2 prefix convention for spillover bytes.
 function userR2Prefix(userId: string): string {
   return `liaoran-users/${userId}`;
+}
+
+export interface UserMcpHeaderInput {
+  name: string;
+  value: string;
+}
+
+export interface UserMcpServerInput {
+  name: string;
+  url: string;
+  headers?: UserMcpHeaderInput[];
+  transportType?: Extract<TransportType, "auto" | "sse" | "streamable-http">;
+}
+
+export interface UserMcpServerView {
+  id: string;
+  name: string;
+  url: string;
+  authUrl: string | null;
+  state:
+    | "authenticating"
+    | "connecting"
+    | "connected"
+    | "discovering"
+    | "ready"
+    | "failed";
+  instructions: string | null;
+  error: string | null;
+}
+
+export interface UserMcpStateView {
+  servers: UserMcpServerView[];
+  tools: Array<McpToolDescriptor & { title?: string }>;
+  prompts: Array<{ serverId: string; name: string; description?: string }>;
+  resources: Array<{ serverId: string; uri: string; name?: string }>;
+  resourceTemplates: Array<{ serverId: string; uriTemplate: string; name?: string }>;
+}
+
+const HEADER_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function parseMcpUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("MCP server URL must use http or https.");
+  }
+  return parsed.toString();
+}
+
+function toHeaderRecord(entries: UserMcpHeaderInput[] | undefined): HeadersInit {
+  const out: Record<string, string> = {};
+  for (const entry of entries ?? []) {
+    const name = entry.name.trim();
+    const value = entry.value;
+    if (!name && !value) continue;
+    if (!name || !HEADER_NAME_RE.test(name)) {
+      throw new Error(`Invalid MCP header name: ${entry.name}`);
+    }
+    if (value.length > 8192) {
+      throw new Error(`MCP header value is too large: ${name}`);
+    }
+    out[name] = value;
+  }
+  return out;
 }
 
 export class UserWorkspace extends Agent<Env> {
@@ -60,6 +128,13 @@ export class UserWorkspace extends Agent<Env> {
       });
     }
     return this._workspace;
+  }
+
+  onStart(): void {
+    this.mcp.configureOAuthCallback({
+      successRedirect: "/settings?mcp=connected",
+      errorRedirect: "/settings?mcp=error",
+    });
   }
 
   // ── Filesystem RPCs ───────────────────────────────────────
@@ -169,6 +244,75 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.getWorkspaceInfo();
   }
 
+  // ── MCP client RPCs ─────────────────────────────────────
+  // MCP connections live on the user-level DO so OAuth tokens and
+  // discovered tools survive across task runs. LiaoranTaskAgent builds
+  // per-turn AI SDK proxy tools that call back into these RPC methods.
+
+  async connectMcpServer(input: UserMcpServerInput) {
+    const name = input.name.trim();
+    if (!name) throw new Error("MCP server name is required.");
+    const url = parseMcpUrl(input.url);
+    const result = await this.addMcpServer(name, url, {
+      transport: {
+        type: input.transportType ?? "auto",
+        headers: toHeaderRecord(input.headers),
+      },
+    });
+    return result;
+  }
+
+  async removeUserMcpServer(id: string): Promise<{ ok: true }> {
+    await this.removeMcpServer(id);
+    return { ok: true };
+  }
+
+  async refreshMcpServer(id: string): Promise<{ ok: boolean; error?: string }> {
+    const result = await this.mcp.discoverIfConnected(id, { timeoutMs: 10_000 });
+    if (!result) return { ok: false, error: "MCP server not found." };
+    return result.success
+      ? { ok: true }
+      : { ok: false, error: result.error ?? "MCP discovery failed." };
+  }
+
+  async getUserMcpState(): Promise<UserMcpStateView> {
+    await this.mcp.waitForConnections({ timeout: 3_000 });
+    return toMcpStateView(this.getMcpServers());
+  }
+
+  async listReadyMcpTools(): Promise<McpToolDescriptor[]> {
+    await this.mcp.waitForConnections({ timeout: 3_000 });
+    return this.mcp.listTools({ state: "ready" }).map((tool) => ({
+      serverId: tool.serverId,
+      name: tool.name,
+      description: tool.description,
+      title: tool.title ?? tool.annotations?.title,
+      inputSchema: tool.inputSchema,
+      outputSchema: tool.outputSchema,
+    }));
+  }
+
+  async callMcpTool(params: McpToolCallParams): Promise<McpToolCallResult> {
+    await this.mcp.waitForConnections({ timeout: 3_000 });
+    try {
+      return (await this.mcp.callTool({
+        serverId: params.serverId,
+        name: params.name,
+        arguments: params.arguments,
+      })) as McpToolCallResult;
+    } catch (err) {
+      return {
+        isError: true,
+        content: [
+          {
+            type: "text",
+            text: err instanceof Error ? err.message : String(err),
+          },
+        ],
+      };
+    }
+  }
+
   // ── Lifecycle ─────────────────────────────────────────────
 
   /**
@@ -220,4 +364,50 @@ export class UserWorkspace extends Agent<Env> {
       entryType: event.entryType,
     });
   }
+}
+
+function toMcpStateView(state: MCPServersState): UserMcpStateView {
+  const servers = Object.entries(state.servers).map(([id, server]) => ({
+    id,
+    name: server.name,
+    url: server.server_url,
+    authUrl: server.auth_url,
+    state: server.state,
+    instructions: server.instructions,
+    error: server.error,
+  }));
+  const tools = state.tools.map((tool) => ({
+    serverId: tool.serverId,
+    name: tool.name,
+    description: tool.description,
+    title: tool.title ?? tool.annotations?.title,
+    inputSchema: tool.inputSchema,
+    outputSchema: tool.outputSchema,
+  }));
+  const prompts = state.prompts.map((prompt) => ({
+    serverId: prompt.serverId,
+    name: prompt.name,
+    description: prompt.description,
+  }));
+  const resources = state.resources.map((resource) => ({
+    serverId: resource.serverId,
+    uri: resource.uri,
+    name: resource.name,
+  }));
+  const resourceTemplates = (
+    (
+      state as MCPServersState & {
+        resourceTemplates?: Array<{
+          serverId: string;
+          uriTemplate: string;
+          name?: string;
+        }>;
+      }
+    ).resourceTemplates ?? []
+  ).map((template) => ({
+    serverId: template.serverId,
+    uriTemplate: template.uriTemplate,
+    name: template.name,
+  }));
+  return { servers, tools, prompts, resources, resourceTemplates };
 }

@@ -9,7 +9,9 @@
  *   - GET /providers/:provider/models: ProviderModel[] (200) or { error } (500)
  */
 import { generateText } from "ai";
+import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import type { UserWorkspace } from "../agent/user-workspace";
 import { log } from "../lib/log";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import {
@@ -131,6 +133,78 @@ aiRouter.post("/test-model", (c) =>
 aiRouter.get("/tools", (c) =>
   withAuthedUserDb(c, async (_user, _db) => {
     return c.json(await getAllToolDefs());
+  }),
+);
+
+// --- MCP servers -----------------------------------------------------
+
+aiRouter.get("/mcp-servers", (c) =>
+  withAuthedUserDb(c, async (user, _db) => {
+    const stub = (await getAgentByName(
+      c.env.UserWorkspace,
+      user.id,
+    )) as unknown as UserWorkspace;
+    return c.json(await stub.getUserMcpState());
+  }),
+);
+
+aiRouter.post("/mcp-servers", (c) =>
+  withAuthedUserDb(c, async (user, _db) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      name?: string;
+      url?: string;
+      headers?: Array<{ name?: string; value?: string }>;
+      transportType?: "auto" | "sse" | "streamable-http";
+    };
+    if (!body.name?.trim() || !body.url?.trim()) {
+      return c.json({ error: "name and url are required" }, 400);
+    }
+    if (body.headers && body.headers.length > 20) {
+      return c.json({ error: "too many MCP headers" }, 400);
+    }
+
+    const stub = (await getAgentByName(
+      c.env.UserWorkspace,
+      user.id,
+    )) as unknown as UserWorkspace;
+    try {
+      const result = await stub.connectMcpServer({
+        name: body.name,
+        url: body.url,
+        headers: (body.headers ?? []).map((header) => ({
+          name: header.name ?? "",
+          value: header.value ?? "",
+        })),
+        transportType: body.transportType,
+      });
+      return c.json(result, 201);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : String(err) },
+        400,
+      );
+    }
+  }),
+);
+
+aiRouter.post("/mcp-servers/:id/refresh", (c) =>
+  withAuthedUserDb(c, async (user, _db) => {
+    const stub = (await getAgentByName(
+      c.env.UserWorkspace,
+      user.id,
+    )) as unknown as UserWorkspace;
+    const result = await stub.refreshMcpServer(c.req.param("id"));
+    return c.json(result, result.ok ? 200 : 404);
+  }),
+);
+
+aiRouter.delete("/mcp-servers/:id", (c) =>
+  withAuthedUserDb(c, async (user, _db) => {
+    const stub = (await getAgentByName(
+      c.env.UserWorkspace,
+      user.id,
+    )) as unknown as UserWorkspace;
+    return c.json(await stub.removeUserMcpServer(c.req.param("id")));
   }),
 );
 

@@ -6,20 +6,17 @@
  *     keys verbatim — the previous "file_read"/"glob"/"ls" labels here
  *     didn't match what the model actually sees.
  *   - GTD, memory, and search tool builders in agent-tools/index.ts.
+ *   - MCP is a policy toggle: at runtime it expands to tools discovered
+ *     from the user's connected MCP servers.
  *
  * Anything else that used to live here (browser_*, lsp, execute_code,
  * skill_*) was metadata-only — no implementation, so picking them in
  * the agent dialog did nothing. Removed.
  */
 
-export type ToolCategory = "files" | "gtd" | "skills" | "memory" | "search";
+import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 
-export interface ToolInfo {
-  name: string;
-  description: string;
-  isReadOnly: boolean;
-  category: ToolCategory;
-}
+export type { ToolCategory, ToolInfo };
 
 const TOOLS: ToolInfo[] = [
   // --- workspace (Think) ---
@@ -162,6 +159,14 @@ const TOOLS: ToolInfo[] = [
       "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
     isReadOnly: true,
     category: "search",
+  },
+  // --- MCP ---
+  {
+    name: "mcp",
+    description:
+      "Enable tools discovered from the user's connected MCP servers. Individual MCP tool names are generated dynamically per run.",
+    isReadOnly: false,
+    category: "mcp",
   },
 ];
 

@@ -14,6 +14,7 @@ const CATEGORY_LABELS: Record<ToolCategory, string> = {
   skills: "Skills",
   memory: "Memory",
   search: "Search",
+  mcp: "MCP Servers",
 };
 
 // GTD first — the team-of-one essentials. Files after for
@@ -24,6 +25,7 @@ const CATEGORY_ORDER: ToolCategory[] = [
   "skills",
   "memory",
   "search",
+  "mcp",
 ];
 
 export function matchesToolQuery(tool: ToolOption, query: string) {
