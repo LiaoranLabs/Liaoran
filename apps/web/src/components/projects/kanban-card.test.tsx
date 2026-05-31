@@ -6,16 +6,20 @@ import { KanbanCard } from "./kanban-card";
 const mockState = vi.hoisted(() => ({
   labels: [] as Array<{ name: string; color: string | null }>,
   openTaskDetail: vi.fn(),
+  sortableInput: undefined as unknown,
   sortableHandleRef: vi.fn(),
   updateTask: vi.fn(),
 }));
 
 vi.mock("@dnd-kit/react/sortable", () => ({
-  useSortable: () => ({
-    ref: vi.fn(),
-    handleRef: mockState.sortableHandleRef,
-    isDragging: false,
-  }),
+  useSortable: (input: unknown) => {
+    mockState.sortableInput = input;
+    return {
+      ref: vi.fn(),
+      handleRef: mockState.sortableHandleRef,
+      isDragging: false,
+    };
+  },
 }));
 
 vi.mock("./dnd", () => ({
@@ -78,6 +82,7 @@ describe("KanbanCard status", () => {
   beforeEach(() => {
     mockState.labels = [];
     mockState.openTaskDetail.mockReset();
+    mockState.sortableInput = undefined;
     mockState.sortableHandleRef.mockReset();
     mockState.updateTask.mockReset();
   });
@@ -178,6 +183,42 @@ describe("KanbanCard status", () => {
 
     expect(detailTarget.tagName).toBe("BUTTON");
     expect(mockState.sortableHandleRef).toHaveBeenCalledWith(detailTarget);
+  });
+
+  it("does not immediately activate drag for mouse clicks on the card body handle", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    const detailTarget = screen.getByRole("button", { name: "Call supplier" });
+    const input = mockState.sortableInput as {
+      sensors?: Array<{
+        options?: {
+          activationConstraints?: (
+            event: PointerEvent,
+            source: { element?: Element; handle?: Element },
+          ) => unknown;
+        };
+      }>;
+    };
+    const pointerSensor = input.sensors?.find(
+      (sensor) => typeof sensor.options?.activationConstraints === "function",
+    );
+
+    const constraints = pointerSensor?.options?.activationConstraints?.(
+      {
+        pointerType: "mouse",
+        target: detailTarget,
+      } as PointerEvent,
+      { element: detailTarget, handle: detailTarget },
+    );
+
+    expect(Array.isArray(constraints)).toBe(true);
+    expect((constraints as unknown[]).length).toBeGreaterThan(0);
   });
 
   it("renders due time when the due date has an explicit time", () => {

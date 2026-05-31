@@ -1,6 +1,18 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Task } from "@liaoran/shared";
+
+const uiStoreMock = vi.hoisted(() => {
+  const state = {
+    taskDetailId: null as string | null,
+    closeTaskDetail: vi.fn(),
+    openAgentTerminal: vi.fn(),
+  };
+  state.closeTaskDetail.mockImplementation(() => {
+    state.taskDetailId = null;
+  });
+  return { state };
+});
 
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
@@ -9,8 +21,38 @@ vi.mock("@/lib/i18n", () => ({
 }));
 
 vi.mock("@/stores/ui", () => ({
-  useUiStore: (selector: (s: { openAgentTerminal: () => void }) => unknown) =>
-    selector({ openAgentTerminal: () => {} }),
+  useUiStore: (selector: (s: typeof uiStoreMock.state) => unknown) =>
+    selector(uiStoreMock.state),
+}));
+
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({
+    open,
+    onOpenChange,
+    onOpenChangeComplete,
+    children,
+  }: {
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    onOpenChangeComplete?: (open: boolean) => void;
+    children: React.ReactNode;
+  }) => (
+    <div data-open={open ? "true" : "false"} data-testid="dialog-root">
+      <button type="button" onClick={() => onOpenChange?.(false)}>
+        mock close
+      </button>
+      <button type="button" onClick={() => onOpenChangeComplete?.(false)}>
+        mock close complete
+      </button>
+      {children}
+    </div>
+  ),
+  DialogContent: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="dialog-content">{children}</div>
+  ),
+  DialogTitle: ({ children }: { children: React.ReactNode }) => (
+    <h2>{children}</h2>
+  ),
 }));
 
 const ackMutate = vi.fn();
@@ -30,16 +72,52 @@ vi.mock("@/hooks/use-clarify", () => ({
 // stub-style so the import succeeds; the regression test only renders
 // TaskLiaoranBanner, which uses only the mocks above.
 vi.mock("@/hooks/use-tasks", () => ({
+  useTask: (taskId: string | null | undefined) => ({
+    data: taskId
+      ? {
+          id: taskId,
+          title: taskId === "t1" ? "Reply to investor" : "Other task",
+          description: null,
+          status: "next",
+          priority: null,
+          projectId: null,
+          sectionId: null,
+          contexts: null,
+          labels: [],
+          dueDate: null,
+          assigneeId: null,
+          blockerReason: null,
+          blocks: null,
+          blockedBy: null,
+          energyLevel: null,
+          clarifyLastRunId: null,
+          clarifyLastTouchedAt: null,
+          clarifyReviewedAt: null,
+          createdAt: new Date("2026-05-01T00:00:00Z"),
+          updatedAt: new Date("2026-05-01T00:00:00Z"),
+        }
+      : undefined,
+    isLoading: false,
+  }),
   useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn() }),
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useArchiveTask: () => ({ mutate: vi.fn() }),
   useCaptureTask: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useAskAI: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useClarifyHistoryForTask: () => ({ data: [] }),
+  useDeleteTaskAttachment: () => ({ mutate: vi.fn(), isPending: false }),
+  useUploadTaskAttachments: () => ({
+    mutate: vi.fn(),
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 vi.mock("@/hooks/use-agents", () => ({
+  useAgentTasks: () => ({ data: [] }),
   useAgents: () => ({ data: [] }),
   useCreateAgent: () => ({ mutateAsync: vi.fn() }),
+  useRunAgent: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useUpdateAgent: () => ({ mutateAsync: vi.fn() }),
-  useDispatchAgent: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/hooks/use-comments", () => ({
   useComments: () => ({ data: [] }),
@@ -55,8 +133,21 @@ vi.mock("@/hooks/use-projects", () => ({
 vi.mock("@/hooks/use-sections", () => ({
   useSections: () => ({ data: [] }),
 }));
+vi.mock("./task-state-row", () => ({
+  BlockerBanner: () => null,
+  TaskStateRow: () => null,
+}));
+vi.mock("@/components/task-dependencies", () => ({
+  TaskDependencies: () => null,
+}));
+vi.mock("@/components/task-labels-editor", () => ({
+  TaskLabelsEditor: () => null,
+}));
+vi.mock("@/components/settings/agent-form-dialog", () => ({
+  AgentFormDialog: () => null,
+}));
 
-import { TaskLiaoranBanner } from "./task-detail-dialog";
+import { TaskDetailDialog, TaskLiaoranBanner } from "./task-detail-dialog";
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -82,6 +173,33 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     ...overrides,
   } as Task;
 }
+
+beforeEach(() => {
+  uiStoreMock.state.taskDetailId = null;
+  uiStoreMock.state.closeTaskDetail.mockClear();
+  uiStoreMock.state.openAgentTerminal.mockClear();
+  ackMutate.mockClear();
+});
+
+describe("TaskDetailDialog", () => {
+  it("keeps the last task body mounted while the dialog is closing", () => {
+    uiStoreMock.state.taskDetailId = "t1";
+    const { rerender } = render(<TaskDetailDialog />);
+
+    expect(screen.getAllByText("Reply to investor").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByText("mock close")[0]);
+    rerender(<TaskDetailDialog />);
+
+    expect(screen.getAllByTestId("dialog-root")[0]).toHaveAttribute(
+      "data-open",
+      "false",
+    );
+    expect(screen.queryAllByText("Reply to investor").length).toBeGreaterThan(
+      0,
+    );
+  });
+});
 
 /**
  * Regression suite for TaskLiaoranBanner after the /plan-eng-review DRY

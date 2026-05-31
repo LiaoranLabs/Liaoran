@@ -1,4 +1,9 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import {
+  KeyboardSensor,
+  PointerActivationConstraints,
+  PointerSensor,
+} from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Bot, Calendar, Check, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
@@ -46,6 +51,35 @@ const TASK_STATUS_OPTIONS: TaskStatus[] = [
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
 
+// The card body is itself the drag handle, so a plain mouse click on it
+// would otherwise start a drag instead of opening the task detail. Require
+// 5px of travel for a mouse press on the handle (so a click stays a click);
+// every other case (touch/pen, presses off the handle) delegates to the
+// library default, which keeps dnd-kit's touch-hold behavior intact. The
+// typeof guard only satisfies the union type — the default is a function.
+const KANBAN_CARD_SENSORS = [
+  PointerSensor.configure({
+    activationConstraints(event, source) {
+      const target = event.target;
+      const handle = source.handle;
+      if (
+        event.pointerType === "mouse" &&
+        handle &&
+        target instanceof Node &&
+        (target === handle || handle.contains(target))
+      ) {
+        return [new PointerActivationConstraints.Distance({ value: 5 })];
+      }
+
+      const defaults = PointerSensor.defaults.activationConstraints;
+      return typeof defaults === "function"
+        ? defaults(event, source)
+        : defaults;
+    },
+  }),
+  KeyboardSensor,
+];
+
 function StatusOptionIcon({ status }: { status: TaskStatus }) {
   const Icon = TASK_STATUS_ICON[status];
   return (
@@ -85,6 +119,7 @@ export function KanbanCard({
     group: columnId,
     data: { type: "task", task, columnId },
     disabled: dragDisabled,
+    sensors: KANBAN_CARD_SENSORS,
     plugins: SORTABLE_PLUGINS,
   });
 

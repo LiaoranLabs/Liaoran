@@ -170,18 +170,41 @@ function getCommentAuthorInitials(name: string): string {
 export function TaskDetailDialog() {
   const taskDetailId = useUiStore((s) => s.taskDetailId);
   const closeTaskDetail = useUiStore((s) => s.closeTaskDetail);
+  // Latch the task being closed so its body stays mounted through the
+  // close animation instead of vanishing the instant the store clears.
+  const [retainedTaskDetailId, setRetainedTaskDetailId] = useState<
+    string | null
+  >(null);
+  const renderedTaskDetailId = taskDetailId ?? retainedTaskDetailId;
+
+  // Only needed in the async onOpenChangeComplete below, which fires after
+  // the animation and must see the *latest* id (the user may have reopened
+  // a different task meanwhile) rather than a stale closure value.
+  const taskDetailIdRef = useRef(taskDetailId);
+  taskDetailIdRef.current = taskDetailId;
+
+  function closeWithRetainedBody() {
+    if (taskDetailId) setRetainedTaskDetailId(taskDetailId);
+    closeTaskDetail();
+  }
 
   return (
     <Dialog
       open={!!taskDetailId}
-      onOpenChange={(open) => !open && closeTaskDetail()}
+      onOpenChange={(open) => !open && closeWithRetainedBody()}
+      onOpenChangeComplete={(open) => {
+        if (!open && !taskDetailIdRef.current) setRetainedTaskDetailId(null);
+      }}
     >
       <DialogContent
         className="flex h-[88vh] max-h-[88vh] w-full flex-col gap-0 overflow-hidden bg-card p-0 sm:max-w-6xl xl:max-w-7xl"
         aria-describedby={undefined}
       >
-        {taskDetailId && (
-          <TaskDetailBody taskId={taskDetailId} onClose={closeTaskDetail} />
+        {renderedTaskDetailId && (
+          <TaskDetailBody
+            taskId={renderedTaskDetailId}
+            onClose={closeWithRetainedBody}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -1268,20 +1291,27 @@ function LiaoranSetupWizard({
   const create = useCreateAgent();
   const update = useUpdateAgent();
   const [editOpen, setEditOpen] = useState(false);
-  const [selectedAgentId, setSelectedAgentId] = useState<string>(NONE);
+  const [selectedAgentOverride, setSelectedAgentOverride] =
+    useState<string>(NONE);
   const [error, setError] = useState<string | null>(null);
 
   const gtdPreset = personas.find((p) => p.key === "liaoran");
   const selectableAgents = agents.filter((a) => !isLiaoranAgent(a));
+  const defaultSelectedAgentId = selectableAgents[0]?.id ?? NONE;
+  const selectedAgentId =
+    selectedAgentOverride !== NONE &&
+    selectableAgents.some((a) => a.id === selectedAgentOverride)
+      ? selectedAgentOverride
+      : defaultSelectedAgentId;
   const selectedAgent = selectableAgents.find((a) => a.id === selectedAgentId);
 
-  useEffect(() => {
-    if (open) {
-      setSelectedAgentId(selectableAgents[0]?.id ?? NONE);
+  function handleSetupOpenChange(nextOpen: boolean) {
+    if (!nextOpen) {
+      setSelectedAgentOverride(NONE);
       setError(null);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    onOpenChange(nextOpen);
+  }
 
   function handleCreateLiaoran() {
     setError(null);
@@ -1293,7 +1323,7 @@ function LiaoranSetupWizard({
         tools: gtdPreset?.tools ?? [],
       },
       {
-        onSuccess: () => onOpenChange(false),
+        onSuccess: () => handleSetupOpenChange(false),
         onError: (err) =>
           setError(err instanceof Error ? err.message : String(err)),
       },
@@ -1315,7 +1345,7 @@ function LiaoranSetupWizard({
         model: cfg?.model,
       },
       {
-        onSuccess: () => onOpenChange(false),
+        onSuccess: () => handleSetupOpenChange(false),
         onError: (err) =>
           setError(err instanceof Error ? err.message : String(err)),
       },
@@ -1327,14 +1357,14 @@ function LiaoranSetupWizard({
       <AgentFormDialog
         mode="edit"
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={handleSetupOpenChange}
         agent={liaoran}
       />
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleSetupOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogTitle>{t("task.detail.liaoranSetup.title")}</DialogTitle>
         <div className="flex flex-col gap-4 text-sm">
@@ -1371,7 +1401,9 @@ function LiaoranSetupWizard({
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <Select
                   value={selectedAgentId}
-                  onValueChange={(value) => value && setSelectedAgentId(value)}
+                  onValueChange={(value) =>
+                    value && setSelectedAgentOverride(value)
+                  }
                 >
                   <SelectTrigger className="h-9 flex-1 text-sm">
                     <SelectValue>
@@ -1412,7 +1444,7 @@ function LiaoranSetupWizard({
         mode="create"
         open={editOpen}
         onOpenChange={setEditOpen}
-        onCreated={() => onOpenChange(false)}
+        onCreated={() => handleSetupOpenChange(false)}
       />
     </Dialog>
   );
