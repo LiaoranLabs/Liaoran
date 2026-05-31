@@ -11,6 +11,7 @@ import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import {
   TASK_STATUS_CHIP_TONE,
+  TASK_STATUS_ICON,
   TASK_STATUS_LABEL_KEYS,
 } from "@/lib/task-status";
 import { useUiStore } from "@/stores/ui";
@@ -45,12 +46,15 @@ const TASK_STATUS_OPTIONS: TaskStatus[] = [
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
 
-function StatusOptionBadge({ status }: { status: TaskStatus }) {
+function StatusOptionIcon({ status }: { status: TaskStatus }) {
+  const Icon = TASK_STATUS_ICON[status];
   return (
     <span
       aria-hidden="true"
-      className={`size-3 shrink-0 rounded border ${TASK_STATUS_CHIP_TONE[status]}`}
-    />
+      className={`inline-flex size-5 shrink-0 items-center justify-center rounded border ${TASK_STATUS_CHIP_TONE[status]}`}
+    >
+      <Icon className="size-3" />
+    </span>
   );
 }
 
@@ -125,12 +129,17 @@ export function KanbanCard({
   return (
     <div
       ref={ref}
-      onClick={() => openTaskDetail(task.id)}
-      className={`cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
+      className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
         isDragging ? "opacity-50" : ""
       }`}
     >
-      <div className="min-w-0 break-words font-medium leading-tight">
+      <button
+        type="button"
+        aria-label={task.title}
+        onClick={() => openTaskDetail(task.id)}
+        className="absolute inset-0 z-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      />
+      <div className="pointer-events-none relative z-10 min-w-0 break-words font-medium leading-tight">
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -138,7 +147,7 @@ export function KanbanCard({
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className={`mr-1.5 inline-flex items-center whitespace-nowrap align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${KANBAN_CHIP_SIZE_CLASS} ${statusTone}`}
+                className={`pointer-events-auto mr-1.5 inline-flex items-center whitespace-nowrap align-middle transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${KANBAN_CHIP_SIZE_CLASS} ${statusTone}`}
               >
                 {statusLabelKey ? t(statusLabelKey) : status}
               </button>
@@ -163,7 +172,7 @@ export function KanbanCard({
                     });
                   }}
                 >
-                  <StatusOptionBadge status={nextStatus} />
+                  <StatusOptionIcon status={nextStatus} />
                   <span>{nextLabelKey ? t(nextLabelKey) : nextStatus}</span>
                   {selected && <Check className="ml-auto size-3.5" />}
                 </DropdownMenuItem>
@@ -184,7 +193,7 @@ export function KanbanCard({
 
       {hasPriorityEnergyLine && (
         <div
-          className="mt-1.5 flex items-center gap-1.5 text-xs"
+          className="pointer-events-none relative z-10 mt-1.5 flex items-center gap-1.5 text-xs"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {task.priority && <PriorityChip value={task.priority} />}
@@ -214,7 +223,7 @@ export function KanbanCard({
       )}
 
       {hasMetadataLine && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+        <div className="pointer-events-none relative z-10 mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
           {labels.map((label) => (
             <span
               key={label.name}
@@ -237,7 +246,7 @@ export function KanbanCard({
       )}
 
       {(assignee || activeRun) && (
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="pointer-events-none relative z-10 mt-1.5 flex items-center gap-2">
           {assignee && (
             <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <Bot className="size-3" />

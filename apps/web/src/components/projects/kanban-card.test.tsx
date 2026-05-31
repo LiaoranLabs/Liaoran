@@ -109,6 +109,23 @@ describe("KanbanCard status", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows status icons in the status menu", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "task.status.next" }));
+
+    const waitingItem = screen.getByRole("menuitem", {
+      name: "task.status.waiting",
+    });
+    expect(waitingItem.querySelector("svg")).not.toBeNull();
+  });
+
   it("changes status from the status chip without opening task detail", () => {
     render(
       <KanbanCard
@@ -126,6 +143,20 @@ describe("KanbanCard status", () => {
       status: "waiting",
     });
     expect(mockState.openTaskDetail).not.toHaveBeenCalled();
+  });
+
+  it("opens task detail from the card button", () => {
+    render(
+      <KanbanCard
+        task={makeTask({ status: "next" })}
+        index={0}
+        columnId="col:section-1"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Call supplier" }));
+
+    expect(mockState.openTaskDetail).toHaveBeenCalledWith("task-1");
   });
 
   it("renders due time when the due date has an explicit time", () => {

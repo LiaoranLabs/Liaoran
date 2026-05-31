@@ -1,4 +1,16 @@
 import type { TaskStatus } from "@liaoran/shared";
+import {
+  Archive,
+  BookOpen,
+  CheckCircle2,
+  Circle,
+  Moon,
+  Pause,
+  Play,
+  Sparkles,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import type { TranslationKey } from "@/locales/schema";
 
 export const TASK_STATUS_LABEL_KEYS: Record<TaskStatus, TranslationKey> = {
@@ -31,4 +43,16 @@ export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, string> = {
   done: "border-status-done-border bg-status-done text-status-done-foreground",
   archived:
     "border-status-archived-border bg-status-archived text-status-archived-foreground",
+};
+
+export const TASK_STATUS_ICON: Record<TaskStatus, LucideIcon> = {
+  inbox: Circle,
+  next: Play,
+  in_progress: Sparkles,
+  waiting: Pause,
+  blocked: XCircle,
+  someday: Moon,
+  reference: BookOpen,
+  done: CheckCircle2,
+  archived: Archive,
 };
