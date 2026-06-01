@@ -1,22 +1,10 @@
 import "./lib/crypto-polyfill";
 
 import { QueryClientProvider } from "@tanstack/react-query";
-import { CollectionProvider } from "@liaoran/shared";
-import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
-import {
-  getAgentName,
-  getProjectName,
-  getTaskTitle,
-} from "./components/agent/tools/resolve-names";
-import { commentsCollection, loadCommentsForTask } from "./collections/comments";
-import { labelsCollection } from "./collections/labels";
-import { projectsCollection } from "./collections/projects";
-import { sectionsCollection } from "./collections/sections";
-import { tasksCollection } from "./collections/tasks";
 import { queryClient } from "./query-client";
 import { GuestRoute, ProtectedRoute } from "./router";
 import { initPostHog } from "./lib/posthog";
@@ -26,10 +14,11 @@ import { AppThemeProvider } from "./components/theme-provider";
 import "@liaoran/shared/styles/globals.css";
 
 initPostHog();
-setAgentResolvers({ getTaskTitle, getProjectName, getAgentName });
 
-const AppShell = lazy(() =>
-  import("./components/layout/app-shell").then((module) => ({ default: module.AppShell }))
+const ProtectedAppShell = lazy(() =>
+  import("./components/layout/protected-app-shell").then((module) => ({
+    default: module.ProtectedAppShell,
+  }))
 );
 const LoginPage = lazy(() => import("./pages/login"));
 const InboxPage = lazy(() => import("./pages/inbox"));
@@ -49,7 +38,7 @@ const WorkspacePage = lazy(() => import("./pages/workspace"));
 function RouteFallback() {
   return (
     <div className="flex h-screen items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
     </div>
   );
 }
@@ -57,17 +46,7 @@ function RouteFallback() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppThemeProvider>
-    <QueryClientProvider client={queryClient}>
-      <CollectionProvider
-        value={{
-          tasks: tasksCollection,
-          projects: projectsCollection,
-          sections: sectionsCollection,
-          labels: labelsCollection,
-          comments: commentsCollection,
-          loaders: { loadCommentsForTask },
-        }}
-      >
+      <QueryClientProvider client={queryClient}>
         <I18nProvider>
           <TooltipProvider>
             <BrowserRouter>
@@ -77,7 +56,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="/login" element={<LoginPage />} />
                   </Route>
                   <Route element={<ProtectedRoute />}>
-                    <Route element={<AppShell />}>
+                    <Route element={<ProtectedAppShell />}>
                       <Route path="/onboarding" element={<OnboardingPage />} />
                       <Route path="/inbox" element={<InboxPage />} />
                       <Route path="/today" element={<TodayPage />} />
@@ -99,8 +78,7 @@ createRoot(document.getElementById("root")!).render(
             </BrowserRouter>
           </TooltipProvider>
         </I18nProvider>
-      </CollectionProvider>
-    </QueryClientProvider>
+      </QueryClientProvider>
     </AppThemeProvider>
   </StrictMode>
 );
