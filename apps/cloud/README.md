@@ -38,6 +38,12 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `GITHUB_CLIENT_SECRET` | for GitHub signin | secret                      | OAuth app client secret.                                                                         |
 | `GOOGLE_CLIENT_ID`     | for Google signin | secret                      | OAuth 2.0 client id from Google Cloud Console.                                                   |
 | `GOOGLE_CLIENT_SECRET` | for Google signin | secret                      | OAuth 2.0 client secret. Pair with `GOOGLE_CLIENT_ID`; either both or neither.                   |
+| `APPLE_CLIENT_ID`      | for Apple signin  | secret                      | Apple Service ID (not Team ID).                                                                  |
+| `APPLE_TEAM_ID`        | for Apple signin  | secret                      | Apple Developer Team ID used as the JWT issuer when dynamically signing Apple client secrets.      |
+| `APPLE_KEY_ID`         | for Apple signin  | secret                      | Key ID for the Sign in with Apple `.p8` private key.                                              |
+| `APPLE_PRIVATE_KEY`    | for Apple signin  | secret                      | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.      |
+| `APPLE_CLIENT_SECRET`  | optional Apple fallback | secret                 | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured. |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | optional for Apple native token checks | secret / dashboard var | iOS bundle id, only needed if accepting native Apple ID tokens directly.                         |
 | `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
 | `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
@@ -61,7 +67,7 @@ A JSON string the worker reads to fill in `provider` + `model` for any agent who
 
 Set in dev via a line in `.dev.vars`, and in prod via `wrangler secret put AI_PROVIDER`. **Do NOT add `AI_PROVIDER` to `wrangler.jsonc`'s `vars`** — Wrangler treats `vars` and `secrets` as the same namespace at deploy time, so a placeholder var (even `""`) would silently overwrite the secret on every `wrangler deploy`. The reader uses an index access on `unknown`, so the binding doesn't need to appear in `worker-configuration.d.ts` to compile.
 
-`wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, and `CF_API_TOKEN`.
+`wrangler.jsonc` sets `"keep_vars": true` so deploys preserve out-of-config bindings; without it, `wrangler deploy` does a destructive sync of the bindings namespace and wipes any secret you set with `wrangler secret put`. Same flag protects `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`, `APPLE_*`, and `CF_API_TOKEN`.
 
 ### `BRAVE_SEARCH_API_KEY` — agent web search + fetch
 
@@ -124,9 +130,10 @@ After the first deploy:
 1. Set `BETTER_AUTH_URL` to your deployed origin, e.g. `https://liaoran.example.com`. No trailing slash.
 2. In the GitHub OAuth app settings, register the production callback: `${BETTER_AUTH_URL}/api/auth/callback/github`.
 3. If Google signin is on, add `${BETTER_AUTH_URL}/api/auth/callback/google` as an authorized redirect URI on the Google OAuth client and publish the consent screen (or keep yourself on the test-user list while unverified).
-4. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
+4. If Apple signin is on, create a Sign in with Apple Service ID, set its Return URL to `${BETTER_AUTH_URL}/api/auth/callback/apple`, and set `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, and `APPLE_PRIVATE_KEY` Worker secrets. The Worker signs Apple's short-lived `client_secret` JWT at runtime and caches it in-memory. Apple requires an HTTPS return URL and does not accept localhost/plain-HTTP callbacks.
+5. Hit `/api/auth/sign-up/email` (or your sign-in surface) to verify auth round-trips.
 
-Provider callbacks stay on the Cloud Worker. For RNW, `https://m.liaoran.com/auth/callback` is only the app callback passed through Better-Auth after the provider flow completes; do not add it to Google or GitHub provider callback settings.
+Provider callbacks stay on the Cloud Worker. For RNW, `https://m.liaoran.com/auth/callback` is only the app callback passed through Better-Auth after the provider flow completes; do not add it to Google, GitHub, or Apple provider callback settings.
 
 ### Deploy mobile RNW to Cloudflare Pages
 
@@ -145,6 +152,8 @@ Use the deployed Worker/API origin for `LIAORAN_CLOUD_URL`; the Pages site is st
 ### Pitfalls
 
 - **`BETTER_AUTH_URL` hostname mismatch.** In dev, Better-Auth scopes the session cookie to whatever host this resolves to. If it's `http://localhost:8787` but the page is loaded at `http://host.docker.internal:8787`, the cookie lands on `localhost`, the browser doesn't replay it, and you get an infinite re-login loop. Match exactly what `window.location.origin` shows in the browser. In production, `auth-server.ts` enables Better-Auth cross-subdomain cookies for `liaoran.com`; for a different custom domain, set `BETTER_AUTH_COOKIE_DOMAIN` to the root domain. (CSRF origin checks are auto-relaxed via `trustedOrigins` in `auth-server.ts` for the request host and, in `IS_DEV=1`, loopback/private LAN preview origins such as `http://192.168.1.5:4174`; OAuth callbacks still depend on `BETTER_AUTH_URL` being right.)
-- **OAuth callback drift.** When you change `BETTER_AUTH_URL`, the GitHub callback URL must change in lockstep — they have to match exactly or the callback rejects.
+- **OAuth callback drift.** When you change `BETTER_AUTH_URL`, the provider callback URLs must change in lockstep — they have to match exactly or the callback rejects.
+- **Apple local testing.** Apple Sign in requires an HTTPS Service ID Return URL. Use a tunnel/custom HTTPS dev origin and set `BETTER_AUTH_URL` to that origin; `http://localhost:8787/api/auth/callback/apple` will not work.
+- **Apple client secret shape.** Apple does not issue a permanent OAuth client secret. It requires an ES256 JWT signed with your Apple Developer `.p8` key, with `aud=https://appleid.apple.com`, `sub=APPLE_CLIENT_ID`, and an expiration no more than six months out. The Worker generates a 175-day token from `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY`; `APPLE_CLIENT_SECRET` is only a fallback when those dynamic signing fields are absent.
 - **Stale per-user data after a schema change.** `apps/cloud/src/lib/user-migrations.ts` is hand-maintained: every drizzle-kit generate output needs an entry there _and_ an import. CI doesn't catch a missing entry; the DO will silently use the old schema until the next manual sync.
 - **Workers AI model list in dev.** Without `CF_API_TOKEN` the Workers AI model picker falls back to a curated static list (`WORKERS_AI_FALLBACK` in `ai-providers.ts`). That's intentional — set the token only if you want the live catalog.

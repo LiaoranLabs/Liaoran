@@ -135,7 +135,8 @@ export const zhCN: TranslationDictionary = {
   "login.failed": "无法启动本地会话。",
   "login.continueWithGithub": "使用 GitHub 继续",
   "login.continueWithGoogle": "使用 Google 继续",
-  "login.devModeHint": "邮箱 + 密码注册仅在开发环境启用。生产环境使用 GitHub OAuth。",
+  "login.continueWithApple": "使用 Apple 继续",
+  "login.devModeHint": "邮箱 + 密码注册仅在开发环境启用。生产环境使用 OAuth。",
 
   "onboarding.kicker": "开始使用",
   "onboarding.title": "先把它「捕获」下来",

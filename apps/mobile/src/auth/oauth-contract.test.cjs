@@ -142,6 +142,30 @@ test("RNW OAuth flow navigates the same window instead of opening a popup", asyn
   );
 });
 
+test("RNW OAuth flow can launch Apple sign-in", async () => {
+  const assigned = [];
+  const oauth = loadOauth({
+    platform: "web",
+    window: {
+      localStorage: createMemoryStorage(),
+      location: {
+        origin: "https://m.liaoran.com",
+        assign: (url) => {
+          assigned.push(url);
+        },
+      },
+    },
+  });
+
+  const result = await oauth.startOAuthFlow("apple");
+
+  assert.equal(result, null);
+  assert.equal(
+    assigned[0],
+    "https://liaoran.com/oauth/start/apple?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
+  );
+});
+
 test("RNW callback can fetch the current cookie-backed session token", async () => {
   const calls = [];
   const { fetchCallbackSession } = loadOauth({

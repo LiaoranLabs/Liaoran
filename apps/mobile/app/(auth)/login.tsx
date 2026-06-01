@@ -18,6 +18,16 @@ interface AuthModes {
   socialProviders: string[];
 }
 
+const SOCIAL_PROVIDER_LABELS: Record<string, string> = {
+  github: "GitHub",
+  google: "Google",
+  apple: "Apple",
+};
+
+function socialProviderLabel(provider: string): string {
+  return SOCIAL_PROVIDER_LABELS[provider] ?? provider;
+}
+
 export default function Login() {
   const modes = useQuery({
     queryKey: ["auth-modes"],
@@ -82,7 +92,7 @@ export default function Login() {
             autoCapitalize="none"
             autoCorrect={false}
             editable={!submitting}
-            className="bg-card border border-border rounded-md px-3 py-3 text-foreground"
+            className="bg-card border border-border rounded-md p-3 text-foreground"
           />
           <Pressable
             onPress={() => void handleDevSignIn()}
@@ -94,7 +104,7 @@ export default function Login() {
             </Text>
           </Pressable>
           <Text className="text-muted-foreground text-xs text-center">
-            dev mode — local accounts under {`<name>`}@local.liaoran.com
+            dev mode: local accounts under {`<name>`}@local.liaoran.com
           </Text>
         </View>
       )}
@@ -108,7 +118,7 @@ export default function Login() {
             className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
           >
             <Text className="text-primary-foreground text-base font-medium">
-              Continue with {provider}
+              Continue with {socialProviderLabel(provider)}
             </Text>
           </Pressable>
         ))}

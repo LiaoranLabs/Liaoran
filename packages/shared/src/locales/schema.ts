@@ -212,6 +212,7 @@ export const messageKeys = [
 
   "login.continueWithGithub",
   "login.continueWithGoogle",
+  "login.continueWithApple",
   "login.devModeHint",
 
   "settings.title",

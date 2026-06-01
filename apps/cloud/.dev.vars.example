@@ -40,6 +40,27 @@ GITHUB_CLIENT_SECRET=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
+# --- Apple OAuth (optional in dev, required for Apple signin) ---
+# Create a Sign in with Apple Service ID in the Apple Developer Portal.
+# Return URL must be HTTPS; Apple does not support localhost or plain HTTP.
+# Dev callback example with a tunnel/custom HTTPS domain:
+# https://your-dev-domain.example/api/auth/callback/apple
+# Prod callback:
+# https://your-production-domain.example/api/auth/callback/apple
+APPLE_CLIENT_ID=
+# Recommended: let the Worker sign Apple's short-lived client_secret JWT from
+# these credentials. APPLE_PRIVATE_KEY may be pasted as a multiline PEM or with
+# literal \n line breaks.
+APPLE_TEAM_ID=
+APPLE_KEY_ID=
+APPLE_PRIVATE_KEY=
+# Optional compatibility path: paste a pre-generated Apple client_secret JWT.
+# Used only when the dynamic signing fields above are absent, and must be
+# rotated before it expires.
+# APPLE_CLIENT_SECRET=
+# Optional, only needed when accepting native iOS Apple ID tokens directly.
+# APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
+
 # --- Cloudflare API (only required when IS_DEV is unset, i.e. prod) ---
 # Dev mode (IS_DEV=1, set in wrangler.jsonc dev.vars) routes through
 # LocalD1Vault DOs and never touches the CF API, so this is unused

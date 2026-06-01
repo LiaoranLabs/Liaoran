@@ -45,4 +45,25 @@ describe("getTrustedAuthOrigins", () => {
       "https://m.liaoran.com",
     );
   });
+
+  it("trusts Apple's authorization origin when Apple sign-in is configured", () => {
+    expect(
+      getTrustedAuthOrigins(undefined, {
+        APPLE_CLIENT_ID: "com.liaoran.web",
+        APPLE_CLIENT_SECRET: "apple-client-secret-jwt",
+      }),
+    ).toContain("https://appleid.apple.com");
+  });
+
+  it("trusts Apple's authorization origin when Apple dynamic signing is configured", () => {
+    expect(
+      getTrustedAuthOrigins(undefined, {
+        APPLE_CLIENT_ID: "com.liaoran.web",
+        APPLE_TEAM_ID: "TEAM123456",
+        APPLE_KEY_ID: "KEY1234567",
+        APPLE_PRIVATE_KEY:
+          "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----",
+      }),
+    ).toContain("https://appleid.apple.com");
+  });
 });

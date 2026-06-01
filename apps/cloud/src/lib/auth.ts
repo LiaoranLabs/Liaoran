@@ -14,7 +14,7 @@ export async function getAuthedUser(
   env: AuthEnv,
   headers: Headers,
 ): Promise<AuthedUser> {
-  const auth = createAuth(env);
+  const auth = await createAuth(env);
   const session = await auth.api.getSession({ headers });
   if (!session) throw new UnauthenticatedError();
   return {

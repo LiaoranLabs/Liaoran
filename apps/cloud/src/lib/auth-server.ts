@@ -11,7 +11,7 @@ import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 // account, bypassing OAuth entirely. Set to "1" by .dev.vars during
 // `wrangler dev`; production leaves it unset.
 //
-// Google credentials are declared as optional rather than `Pick`ed from
+// Google/Apple credentials are declared as optional rather than `Pick`ed from
 // `Env` so the file typechecks on fresh clones whose `.dev.vars` (and
 // therefore the wrangler-generated `Env`) don't include the keys yet.
 // Once they land in `.dev.vars` / prod secrets, `env.GOOGLE_CLIENT_ID`
@@ -29,12 +29,23 @@ export type AuthEnv = Pick<
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  APPLE_CLIENT_ID?: string;
+  APPLE_CLIENT_SECRET?: string;
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
+  APPLE_APP_BUNDLE_IDENTIFIER?: string;
 };
 
 type TrustedOriginsEnv = {
   BETTER_AUTH_URL?: string;
   BETTER_AUTH_TRUSTED_ORIGINS?: string;
   IS_DEV?: string;
+  APPLE_CLIENT_ID?: string;
+  APPLE_CLIENT_SECRET?: string;
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
 };
 
 type CookieDomainEnv = {
@@ -52,6 +63,197 @@ type SessionRedirectPayload = {
   userId: string | undefined;
 };
 
+type AppleClientSecretInput = {
+  clientId: string;
+  teamId: string;
+  keyId: string;
+  privateKey: string;
+  issuedAt?: number;
+};
+
+type SocialAuthProviderConfig = {
+  id: string;
+  clientIdKey: string;
+  clientSecretKey: string;
+};
+
+const APPLE_AUTH_ORIGIN = "https://appleid.apple.com";
+const APPLE_CLIENT_SECRET_LIFETIME_SECONDS = 60 * 60 * 24 * 175;
+
+let appleClientSecretCache:
+  | {
+      key: string;
+      expiresAt: number;
+      value: string;
+    }
+  | undefined;
+
+function hasString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+export function isSocialAuthProviderConfigured(
+  env: Record<string, unknown>,
+  provider: SocialAuthProviderConfig,
+): boolean {
+  if (
+    provider.id === "apple" &&
+    hasString(env.APPLE_CLIENT_ID) &&
+    hasString(env.APPLE_TEAM_ID) &&
+    hasString(env.APPLE_KEY_ID) &&
+    hasString(env.APPLE_PRIVATE_KEY)
+  ) {
+    return true;
+  }
+  return (
+    hasString(env[provider.clientIdKey]) &&
+    hasString(env[provider.clientSecretKey])
+  );
+}
+
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlEncodeJson(value: unknown): string {
+  return base64UrlEncodeBytes(
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
+}
+
+function pemToPkcs8(pem: string): ArrayBuffer {
+  const normalized = pem.trim().replace(/^"|"$/g, "").replace(/\\n/g, "\n");
+  const base64 = normalized
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s/g, "");
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+export async function createAppleClientSecret({
+  clientId,
+  teamId,
+  keyId,
+  privateKey,
+  issuedAt = Math.floor(Date.now() / 1000),
+}: AppleClientSecretInput): Promise<string> {
+  const header = { alg: "ES256", kid: keyId };
+  const payload = {
+    iss: teamId,
+    iat: issuedAt,
+    exp: issuedAt + APPLE_CLIENT_SECRET_LIFETIME_SECONDS,
+    aud: APPLE_AUTH_ORIGIN,
+    sub: clientId,
+  };
+  const unsigned = `${base64UrlEncodeJson(header)}.${base64UrlEncodeJson(payload)}`;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToPkcs8(privateKey),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" },
+    key,
+    new TextEncoder().encode(unsigned),
+  );
+  return `${unsigned}.${base64UrlEncodeBytes(new Uint8Array(signature))}`;
+}
+
+async function getAppleClientSecret(env: AuthEnv): Promise<string | undefined> {
+  const appleClientId = env.APPLE_CLIENT_ID;
+  const appleTeamId = env.APPLE_TEAM_ID;
+  const appleKeyId = env.APPLE_KEY_ID;
+  const applePrivateKey = env.APPLE_PRIVATE_KEY;
+  if (!appleClientId || !appleTeamId || !appleKeyId || !applePrivateKey) {
+    return env.APPLE_CLIENT_SECRET;
+  }
+
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const cacheKey = [
+    appleClientId,
+    appleTeamId,
+    appleKeyId,
+    applePrivateKey,
+  ].join("\0");
+  if (
+    appleClientSecretCache?.key === cacheKey &&
+    appleClientSecretCache.expiresAt - issuedAt > 60 * 60 * 24
+  ) {
+    return appleClientSecretCache.value;
+  }
+
+  const value = await createAppleClientSecret({
+    clientId: appleClientId,
+    teamId: appleTeamId,
+    keyId: appleKeyId,
+    privateKey: applePrivateKey,
+    issuedAt,
+  });
+  appleClientSecretCache = {
+    key: cacheKey,
+    expiresAt: issuedAt + APPLE_CLIENT_SECRET_LIFETIME_SECONDS,
+    value,
+  };
+  return value;
+}
+
+export async function resolveAppleClientSecretForAuth(
+  env: Pick<
+    AuthEnv,
+    | "APPLE_CLIENT_ID"
+    | "APPLE_CLIENT_SECRET"
+    | "APPLE_TEAM_ID"
+    | "APPLE_KEY_ID"
+    | "APPLE_PRIVATE_KEY"
+  >,
+): Promise<string | undefined> {
+  try {
+    return await getAppleClientSecret(env as AuthEnv);
+  } catch (error) {
+    console.warn(
+      "Apple sign-in disabled: could not generate Apple client secret.",
+      error instanceof Error ? error.message : String(error),
+    );
+    return undefined;
+  }
+}
+
+// Single source of truth for the social OAuth providers we support.
+// Each entry names the env keys that gate the provider; `authOrigin`
+// (Apple only) is the issuer origin that must be trusted for the
+// provider's callback to clear Better-Auth's CSRF origin check.
+export const SOCIAL_AUTH_PROVIDERS = [
+  {
+    id: "github",
+    clientIdKey: "GITHUB_CLIENT_ID",
+    clientSecretKey: "GITHUB_CLIENT_SECRET",
+  },
+  {
+    id: "google",
+    clientIdKey: "GOOGLE_CLIENT_ID",
+    clientSecretKey: "GOOGLE_CLIENT_SECRET",
+  },
+  {
+    id: "apple",
+    clientIdKey: "APPLE_CLIENT_ID",
+    clientSecretKey: "APPLE_CLIENT_SECRET",
+    authOrigin: APPLE_AUTH_ORIGIN,
+  },
+] as const;
+
+export type SocialAuthProvider = (typeof SOCIAL_AUTH_PROVIDERS)[number]["id"];
+
 export function getTrustedAuthOrigins(
   request: Request | undefined,
   env: TrustedOriginsEnv,
@@ -64,6 +266,15 @@ export function getTrustedAuthOrigins(
   );
   for (const origin of configuredFrontendOrigins) {
     origins.add(origin);
+  }
+  const providerEnv = env as Record<string, unknown>;
+  for (const provider of SOCIAL_AUTH_PROVIDERS) {
+    if (
+      "authOrigin" in provider &&
+      isSocialAuthProviderConfigured(providerEnv, provider)
+    ) {
+      origins.add(provider.authOrigin);
+    }
   }
   if (request) {
     try {
@@ -158,9 +369,10 @@ export function getCrossSubDomainCookieConfig(
 // GitHub OAuth is enabled when both client id + secret are present;
 // email+password is always on for spike testing without the OAuth
 // round-trip.
-export function createAuth(env: AuthEnv) {
+export async function createAuth(env: AuthEnv) {
   const db = drizzle(env.liaoran_control, { schema });
   const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
+  const appleClientSecret = await resolveAppleClientSecretForAuth(env);
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -233,6 +445,17 @@ export function createAuth(env: AuthEnv) {
             google: {
               clientId: env.GOOGLE_CLIENT_ID,
               clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : {}),
+      ...(env.APPLE_CLIENT_ID && appleClientSecret
+        ? {
+            apple: {
+              clientId: env.APPLE_CLIENT_ID,
+              clientSecret: appleClientSecret,
+              ...(env.APPLE_APP_BUNDLE_IDENTIFIER
+                ? { appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER }
+                : {}),
             },
           }
         : {}),

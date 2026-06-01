@@ -5,7 +5,12 @@
  * uses better-auth's client SDK in production.
  */
 import { Hono } from "hono";
-import { createAuth } from "../lib/auth-server";
+import {
+  createAuth,
+  isSocialAuthProviderConfigured,
+  SOCIAL_AUTH_PROVIDERS,
+  type SocialAuthProvider,
+} from "../lib/auth-server";
 import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -14,6 +19,14 @@ type MobileSessionTokenPayload = {
   token: string;
   userId: string;
 };
+
+export function getConfiguredSocialProviders(
+  env: Record<string, unknown>,
+): SocialAuthProvider[] {
+  return SOCIAL_AUTH_PROVIDERS.filter((provider) =>
+    isSocialAuthProviderConfigured(env, provider),
+  ).map((provider) => provider.id);
+}
 
 export function getMobileSessionTokenPayload(
   session: unknown,
@@ -43,27 +56,18 @@ export function getMobileSessionTokenPayload(
 // off to Better-Auth, otherwise BA returns 404 for anything it doesn't
 // own.
 authRouter.get("/api/auth-modes", (c) => {
-  // `env.GOOGLE_*` may not be in the wrangler-generated `Env` (it's
-  // discovered from `.dev.vars`), so read through an `unknown` cast to
-  // keep this typechecking on fresh clones.
+  // Optional social auth env keys may not be in the wrangler-generated `Env`
+  // (they're discovered from `.dev.vars`), so read through an `unknown`
+  // cast to keep this typechecking on fresh clones.
   const env = c.env as unknown as Record<string, unknown>;
-  const hasGoogle =
-    typeof env.GOOGLE_CLIENT_ID === "string" &&
-    !!env.GOOGLE_CLIENT_ID &&
-    typeof env.GOOGLE_CLIENT_SECRET === "string" &&
-    !!env.GOOGLE_CLIENT_SECRET;
-  const socialProviders: string[] = [];
-  if (c.env.GITHUB_CLIENT_ID && c.env.GITHUB_CLIENT_SECRET)
-    socialProviders.push("github");
-  if (hasGoogle) socialProviders.push("google");
   return c.json({
     emailAndPassword: c.env.IS_DEV === "1",
-    socialProviders,
+    socialProviders: getConfiguredSocialProviders(env),
   });
 });
 
 authRouter.get("/api/auth/mobile-session-token", async (c) => {
-  const auth = createAuth(c.env);
+  const auth = await createAuth(c.env);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   const payload = getMobileSessionTokenPayload(session);
   if (!payload) return c.json({ error: "Unauthenticated" }, 401);
@@ -71,8 +75,8 @@ authRouter.get("/api/auth/mobile-session-token", async (c) => {
   return c.json(payload);
 });
 
-authRouter.on(["GET", "POST"], "/api/auth/*", (c) =>
-  createAuth(c.env).handler(c.req.raw),
+authRouter.on(["GET", "POST"], "/api/auth/*", async (c) =>
+  (await createAuth(c.env)).handler(c.req.raw),
 );
 
 // Mobile in-app browsers can't reach the JSON POST /sign-in/social
@@ -84,9 +88,9 @@ authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);
-  const auth = createAuth(c.env);
+  const auth = await createAuth(c.env);
   const { response, headers } = await auth.api.signInSocial({
-    body: { provider: provider as "github" | "google", callbackURL },
+    body: { provider: provider as SocialAuthProvider, callbackURL },
     returnHeaders: true,
   });
   if (!response?.url) return c.text("sign-in init failed", 502);

@@ -135,8 +135,9 @@ export const en: TranslationDictionary = {
   "login.failed": "Could not start your local session.",
   "login.continueWithGithub": "Continue with GitHub",
   "login.continueWithGoogle": "Continue with Google",
+  "login.continueWithApple": "Continue with Apple",
   "login.devModeHint":
-    "Email + password sign-up is only enabled in dev. Production uses GitHub OAuth.",
+    "Email + password sign-up is only enabled in dev. Production uses OAuth.",
 
   "onboarding.kicker": "Getting started",
   "onboarding.title": "Start by capturing",
