@@ -43,7 +43,7 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `APPLE_KEY_ID`         | for Apple signin  | secret                      | Key ID for the Sign in with Apple `.p8` private key.                                              |
 | `APPLE_PRIVATE_KEY`    | for Apple signin  | secret                      | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.      |
 | `APPLE_CLIENT_SECRET`  | optional Apple fallback | secret                 | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured. |
-| `APPLE_APP_BUNDLE_IDENTIFIER` | optional for Apple native token checks | secret / dashboard var | iOS bundle id, only needed if accepting native Apple ID tokens directly.                         |
+| `APPLE_APP_BUNDLE_IDENTIFIER` | for native iOS Apple signin | secret / dashboard var | iOS bundle id, required when the mobile app uses native Sign in with Apple.                      |
 | `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
 | `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |

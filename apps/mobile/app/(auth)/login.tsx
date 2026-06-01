@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,8 +11,16 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
+import {
+  isNativeAppleSignInAvailable,
+  startNativeAppleSignIn,
+} from "../../src/auth/apple-native";
 import { signInDev } from "../../src/auth/dev-signin";
 import { startOAuthFlow } from "../../src/auth/oauth";
+import {
+  getVisibleSocialProviders,
+  shouldUseNativeAppleSignIn,
+} from "../../src/auth/social-providers";
 
 interface AuthModes {
   emailAndPassword: boolean;
@@ -39,6 +48,17 @@ export default function Login() {
   const [name, setName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [nativeAppleAvailable, setNativeAppleAvailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void isNativeAppleSignInAvailable().then((available) => {
+      if (active) setNativeAppleAvailable(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleDevSignIn() {
     if (!name.trim()) return;
@@ -65,6 +85,26 @@ export default function Login() {
       setSubmitting(false);
     }
   }
+
+  async function handleNativeAppleSignIn() {
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await startNativeAppleSignIn();
+      router.replace("/(tabs)/today");
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== "ERR_REQUEST_CANCELED") {
+        setSubmitError((e as Error).message);
+      }
+      setSubmitting(false);
+    }
+  }
+
+  const socialProviders = getVisibleSocialProviders(
+    modes.data?.socialProviders ?? [],
+    { nativeAppleAvailable },
+  );
 
   return (
     <SafeAreaView
@@ -110,18 +150,40 @@ export default function Login() {
       )}
 
       {!modes.data?.emailAndPassword &&
-        modes.data?.socialProviders.map((provider) => (
-          <Pressable
-            key={provider}
-            onPress={() => void handleOAuth(provider)}
-            disabled={submitting}
-            className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
-          >
-            <Text className="text-primary-foreground text-base font-medium">
-              Continue with {socialProviderLabel(provider)}
-            </Text>
-          </Pressable>
-        ))}
+        socialProviders.map((provider) =>
+          shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable }) ? (
+            <AppleAuthentication.AppleAuthenticationButton
+              key={provider}
+              buttonType={
+                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
+              }
+              buttonStyle={
+                AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+              }
+              cornerRadius={6}
+              onPress={() => {
+                if (!submitting) void handleNativeAppleSignIn();
+              }}
+              style={{
+                width: "100%",
+                height: 44,
+                marginTop: 8,
+                opacity: submitting ? 0.5 : 1,
+              }}
+            />
+          ) : (
+            <Pressable
+              key={provider}
+              onPress={() => void handleOAuth(provider)}
+              disabled={submitting}
+              className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
+            >
+              <Text className="text-primary-foreground text-base font-medium">
+                Continue with {socialProviderLabel(provider)}
+              </Text>
+            </Pressable>
+          ),
+        )}
     </SafeAreaView>
   );
 }

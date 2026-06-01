@@ -17,6 +17,7 @@ module.exports = {
     ios: {
       bundleIdentifier: "com.liaoran.app",
       supportsTablet: false,
+      usesAppleSignIn: true,
       // App Store requires explicit purpose strings even when unused
       // since iOS will reject submissions otherwise.
       infoPlist: {
@@ -39,6 +40,7 @@ module.exports = {
       "expo-router",
       "expo-secure-store",
       "expo-notifications",
+      "expo-apple-authentication",
       [
         "expo-image-picker",
         {
