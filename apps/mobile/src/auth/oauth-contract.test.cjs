@@ -62,6 +62,15 @@ test("OAuth redirect URL stays custom-scheme on native", () => {
   assert.equal(getOAuthRedirectUrl("ios"), "liaoran://auth/callback");
 });
 
+test("native OAuth redirect does not read window.location", () => {
+  const { getOAuthRedirectUrl } = loadOauth({
+    platform: "ios",
+    window: {},
+  });
+
+  assert.equal(getOAuthRedirectUrl(), "liaoran://auth/callback");
+});
+
 test("OAuth redirect URL uses same-origin callback on RNW", () => {
   const { getOAuthRedirectUrl } = loadOauth({ platform: "web" });
 

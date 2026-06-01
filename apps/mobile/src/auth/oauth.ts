@@ -16,7 +16,9 @@ export interface CallbackData {
 
 function getCurrentWebOrigin(): string | null {
   if (typeof window === "undefined") return null;
-  return window.location.origin;
+  return typeof window.location?.origin === "string"
+    ? window.location.origin
+    : null;
 }
 
 function navigateSameWindow(url: string): boolean {
