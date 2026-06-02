@@ -45,6 +45,11 @@ interface FireResult {
   alarm: string | null;
 }
 
+interface ReminderState {
+  reminders: StoredReminder[];
+  alarm: string | null;
+}
+
 function reminderKey(source: TaskReminderSource, taskId: string): string {
   return `reminder:${source}:${taskId}`;
 }
@@ -191,20 +196,14 @@ export class UserRoom extends DurableObject<Env> {
     return alarm == null ? null : new Date(alarm).toISOString();
   }
 
-  private async getReminderState(): Promise<{
-    reminders: StoredReminder[];
-    alarm: string | null;
-  }> {
+  private async getReminderState(): Promise<ReminderState> {
     return {
       reminders: await this.listReminders(),
       alarm: await this.getAlarmIso(),
     };
   }
 
-  private async rearmReminderAlarm(): Promise<{
-    reminders: StoredReminder[];
-    alarm: string | null;
-  }> {
+  private async rearmReminderAlarm(): Promise<ReminderState> {
     const reminders = await this.listReminders();
     if (reminders.length === 0) {
       await this.ctx.storage.deleteAlarm();

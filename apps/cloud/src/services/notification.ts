@@ -109,13 +109,9 @@ export async function createTaskReminderNotification(
   params: CreateTaskReminderNotificationParams,
 ): Promise<NotificationRow> {
   const entityId = `task_reminder:${params.source}:${params.taskId}:${params.triggerAt}`;
-  const existing = await findNotificationByKindAndEntityId(
-    db,
-    "task_reminder",
-    entityId,
-  );
-  if (existing) return existing;
-
+  // The (kind, entityId) unique index makes the insert idempotent: a
+  // first fire creates and returns the row; a re-fire conflicts (nothing
+  // returned) and we read back the existing one.
   const [created] = await db
     .insert(schema.notifications)
     .values({

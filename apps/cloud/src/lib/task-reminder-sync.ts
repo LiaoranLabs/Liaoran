@@ -10,7 +10,30 @@ type ReminderTask = {
 
 function toIsoOrNull(value: Date | string | null | undefined): string | null {
   if (!value) return null;
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+
+// Best-effort POST to the user's UserRoom DO. Reminder alarms are derived
+// from task rows, so a missed sync must never block the task mutation
+// response — failures are swallowed.
+async function postToUserRoom(
+  ns: DurableObjectNamespace<UserRoom>,
+  userId: string,
+  path: string,
+  body: unknown,
+): Promise<void> {
+  try {
+    const stub = ns.get(ns.idFromName(userId));
+    await stub.fetch(
+      new Request(`http://room${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  } catch {
+    // best-effort; see note above.
+  }
 }
 
 export async function reconcileTaskReminder(
@@ -18,28 +41,16 @@ export async function reconcileTaskReminder(
   userId: string,
   task: ReminderTask,
 ): Promise<void> {
-  try {
-    const stub = ns.get(ns.idFromName(userId));
-    await stub.fetch(
-      new Request("http://room/reminders/reconcile-task", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          userId,
-          task: {
-            id: task.id,
-            title: task.title,
-            status: task.status,
-            dueDate: toIsoOrNull(task.dueDate),
-            reviewAt: toIsoOrNull(task.reviewAt),
-          },
-        }),
-      }),
-    );
-  } catch {
-    // Reminder alarms are derived from task rows; a missed sync should
-    // not block the task mutation response.
-  }
+  await postToUserRoom(ns, userId, "/reminders/reconcile-task", {
+    userId,
+    task: {
+      id: task.id,
+      title: task.title,
+      status: task.status,
+      dueDate: toIsoOrNull(task.dueDate),
+      reviewAt: toIsoOrNull(task.reviewAt),
+    },
+  });
 }
 
 export async function deleteTaskReminder(
@@ -47,16 +58,5 @@ export async function deleteTaskReminder(
   userId: string,
   taskId: string,
 ): Promise<void> {
-  try {
-    const stub = ns.get(ns.idFromName(userId));
-    await stub.fetch(
-      new Request("http://room/reminders/delete-task", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userId, taskId }),
-      }),
-    );
-  } catch {
-    // best-effort; never block task API mutations on reminder cleanup
-  }
+  await postToUserRoom(ns, userId, "/reminders/delete-task", { userId, taskId });
 }
