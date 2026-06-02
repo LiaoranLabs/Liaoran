@@ -7,6 +7,7 @@ import { getUserDb } from "../src/lib/user-db";
 import { createNotification } from "../src/services/notification";
 import {
   buildTaskReminderPushMessage,
+  checkTaskReminderPushReceipts,
   sendTaskReminderPushNotifications,
 } from "../src/services/mobile-push";
 import {
@@ -173,10 +174,23 @@ describe("mobile push service", () => {
       }),
     );
 
-    await sendTaskReminderPushNotifications(db, notification, {
+    const receipts = await sendTaskReminderPushNotifications(db, notification, {
       fetch: fetchMock,
+      receiptCheckAfter: new Date("2026-06-02T09:15:00.000Z"),
     });
 
+    expect(receipts).toEqual([
+      {
+        receiptId: "ticket-a",
+        token: "ExponentPushToken[token-b]",
+        checkAfterAt: "2026-06-02T09:15:00.000Z",
+      },
+      {
+        receiptId: "ticket-b",
+        token: "ExponentPushToken[token-a]",
+        checkAfterAt: "2026-06-02T09:15:00.000Z",
+      },
+    ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe("https://exp.host/--/api/v2/push/send");
@@ -285,6 +299,59 @@ describe("mobile push service", () => {
     ]);
   });
 
+  it("revokes active tokens rejected later by Expo push receipts", async () => {
+    const { db } = await createUserDb();
+    await registerDevicePushToken(db, {
+      token: "ExponentPushToken[token-a]",
+      platform: "ios",
+    });
+    await registerDevicePushToken(db, {
+      token: "ExponentPushToken[token-b]",
+      platform: "android",
+    });
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        data: {
+          "receipt-a": {
+            status: "error",
+            details: { error: "DeviceNotRegistered" },
+          },
+          "receipt-b": { status: "ok" },
+        },
+      }),
+    );
+
+    await expect(
+      checkTaskReminderPushReceipts(
+        db,
+        [
+          {
+            receiptId: "receipt-a",
+            token: "ExponentPushToken[token-a]",
+            checkAfterAt: "2026-06-02T09:15:00.000Z",
+          },
+          {
+            receiptId: "receipt-b",
+            token: "ExponentPushToken[token-b]",
+            checkAfterAt: "2026-06-02T09:15:00.000Z",
+          },
+        ],
+        { fetch: fetchMock },
+      ),
+    ).resolves.toEqual(["receipt-a", "receipt-b"]);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://exp.host/--/api/v2/push/getReceipts",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ ids: ["receipt-a", "receipt-b"] }),
+      }),
+    );
+    expect((await listActiveDevicePushTokens(db)).map((row) => row.token)).toEqual([
+      "ExponentPushToken[token-b]",
+    ]);
+  });
+
   it("revokes a token when Expo returns a single DeviceNotRegistered ticket", async () => {
     const { db } = await createUserDb();
     await registerDevicePushToken(db, {
@@ -340,7 +407,7 @@ describe("mobile push service", () => {
         fetch: vi.fn(async () => new Response("bad gateway", { status: 502 })),
         logger,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual([]);
 
     expect(logger.warn).toHaveBeenCalledWith(
       "mobile-push",
@@ -376,7 +443,7 @@ describe("mobile push service", () => {
         }),
         logger,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual([]);
 
     expect(logger.error).toHaveBeenCalledWith(
       "mobile-push",

@@ -7,12 +7,18 @@ import {
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
 import { getUserDb } from "./lib/user-db";
-import { sendTaskReminderPushNotifications } from "./services/mobile-push";
+import {
+  checkTaskReminderPushReceipts,
+  sendTaskReminderPushNotifications,
+  type PendingTaskReminderPushReceipt,
+} from "./services/mobile-push";
 import { createTaskReminderNotification } from "./services/notification";
 import * as taskService from "./services/task";
 
 const REMINDER_USER_KEY = "reminders:userId";
 const REMINDER_SOURCES = ["dueDate", "reviewAt"] as const;
+const PUSH_RECEIPT_PREFIX = "pushReceipt:";
+const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 
 type ReminderTask = Pick<
   Task,
@@ -24,6 +30,12 @@ interface StoredReminder {
   triggerAt: string;
   title: string;
   source: TaskReminderSource;
+}
+
+interface StoredPushReceipt {
+  receiptId: string;
+  token: string;
+  checkAfterAt: string;
 }
 
 interface ReconcileTaskBody {
@@ -54,6 +66,10 @@ interface ReminderState {
 
 function reminderKey(source: TaskReminderSource, taskId: string): string {
   return `reminder:${source}:${taskId}`;
+}
+
+function pushReceiptKey(receiptId: string): string {
+  return `${PUSH_RECEIPT_PREFIX}${receiptId}`;
 }
 
 function parseNow(value: string | undefined): Date {
@@ -129,7 +145,7 @@ export class UserRoom extends DurableObject<Env> {
         }
       }
 
-      const state = await this.rearmReminderAlarm();
+      const state = await this.rearmAlarm();
       return Response.json({ ok: true, ...state });
     }
 
@@ -141,7 +157,7 @@ export class UserRoom extends DurableObject<Env> {
           this.ctx.storage.delete(reminderKey(source, body.taskId)),
         ),
       );
-      const state = await this.rearmReminderAlarm();
+      const state = await this.rearmAlarm();
       return Response.json({ ok: true, ...state });
     }
 
@@ -193,6 +209,15 @@ export class UserRoom extends DurableObject<Env> {
     );
   }
 
+  private async listPushReceipts(): Promise<StoredPushReceipt[]> {
+    const receipts = await this.ctx.storage.list<StoredPushReceipt>({
+      prefix: PUSH_RECEIPT_PREFIX,
+    });
+    return [...receipts.values()].sort((a, b) =>
+      a.checkAfterAt.localeCompare(b.checkAfterAt),
+    );
+  }
+
   private async getAlarmIso(): Promise<string | null> {
     const alarm = await this.ctx.storage.getAlarm();
     return alarm == null ? null : new Date(alarm).toISOString();
@@ -205,16 +230,83 @@ export class UserRoom extends DurableObject<Env> {
     };
   }
 
-  private async rearmReminderAlarm(): Promise<ReminderState> {
+  private async rearmAlarm(): Promise<ReminderState> {
     const reminders = await this.listReminders();
-    if (reminders.length === 0) {
+    const receipts = await this.listPushReceipts();
+    const candidates = [
+      reminders[0]?.triggerAt,
+      receipts[0]?.checkAfterAt,
+    ].filter((value): value is string => typeof value === "string");
+
+    if (candidates.length === 0) {
       await this.ctx.storage.deleteAlarm();
       return { reminders, alarm: null };
     }
 
-    const nearest = reminders[0]?.triggerAt;
+    const nearest = candidates.sort()[0];
     await this.ctx.storage.setAlarm(new Date(nearest).getTime());
     return { reminders, alarm: nearest };
+  }
+
+  private async storePushReceiptChecks(
+    receipts: PendingTaskReminderPushReceipt[],
+  ): Promise<void> {
+    await Promise.all(
+      receipts.map((receipt) =>
+        this.ctx.storage.put(pushReceiptKey(receipt.receiptId), receipt),
+      ),
+    );
+  }
+
+  private async takeDuePushReceipts(
+    now: Date,
+  ): Promise<StoredPushReceipt[]> {
+    const due = (await this.listPushReceipts()).filter(
+      (receipt) => new Date(receipt.checkAfterAt).getTime() <= now.getTime(),
+    );
+    await Promise.all(
+      due.map((receipt) =>
+        this.ctx.storage.delete(pushReceiptKey(receipt.receiptId)),
+      ),
+    );
+    return due;
+  }
+
+  private async restorePushReceiptChecks(
+    receipts: StoredPushReceipt[],
+  ): Promise<void> {
+    const checkAfterAt = new Date(
+      Date.now() + PUSH_RECEIPT_RETRY_DELAY_MS,
+    ).toISOString();
+    await this.storePushReceiptChecks(
+      receipts.map((receipt) => ({ ...receipt, checkAfterAt })),
+    );
+  }
+
+  private schedulePushReceiptProcessing(
+    db: Awaited<ReturnType<typeof getUserDb>>,
+    receipts: StoredPushReceipt[],
+  ): void {
+    if (receipts.length === 0) return;
+
+    this.ctx.waitUntil(
+      checkTaskReminderPushReceipts(db, receipts)
+        .then(async (checkedIds) => {
+          const checked = new Set(checkedIds);
+          const retry = receipts.filter(
+            (receipt) => !checked.has(receipt.receiptId),
+          );
+          if (retry.length > 0) await this.restorePushReceiptChecks(retry);
+          await this.rearmAlarm();
+        })
+        .catch(async (err) => {
+          log.warn("user-room", "push receipt check failed", {
+            error: err instanceof Error ? err.message : String(err),
+          });
+          await this.restorePushReceiptChecks(receipts);
+          await this.rearmAlarm();
+        }),
+    );
   }
 
   private fanoutNotification(notification: unknown) {
@@ -242,16 +334,17 @@ export class UserRoom extends DurableObject<Env> {
     let fired = 0;
     let skipped = 0;
 
-    if (due.length === 0) {
-      const state = await this.rearmReminderAlarm();
-      return { fired, skipped, alarm: state.alarm };
-    }
-
     const db = await getUserDb(
       userId,
       this.env.liaoran_control,
       getD1Manager(this.env),
     );
+    if (due.length === 0) {
+      const receipts = await this.takeDuePushReceipts(now);
+      const state = await this.rearmAlarm();
+      this.schedulePushReceiptProcessing(db, receipts);
+      return { fired, skipped, alarm: state.alarm };
+    }
     const pushFanouts: {
       notification: Awaited<ReturnType<typeof createTaskReminderNotification>>;
       taskId: string;
@@ -301,18 +394,25 @@ export class UserRoom extends DurableObject<Env> {
       });
     }
 
-    const state = await this.rearmReminderAlarm();
+    const receipts = await this.takeDuePushReceipts(now);
+    const state = await this.rearmAlarm();
+    this.schedulePushReceiptProcessing(db, receipts);
     if (pushFanouts.length > 0) {
       this.ctx.waitUntil(
         Promise.all(
           pushFanouts.map(({ notification, taskId, source }) =>
-            sendTaskReminderPushNotifications(db, notification).catch((err) => {
-              log.warn("user-room", "task reminder push fanout failed", {
-                taskId,
-                source,
-                error: err instanceof Error ? err.message : String(err),
-              });
-            }),
+            sendTaskReminderPushNotifications(db, notification)
+              .then(async (receipts) => {
+                await this.storePushReceiptChecks(receipts);
+                if (receipts.length > 0) await this.rearmAlarm();
+              })
+              .catch((err) => {
+                log.warn("user-room", "task reminder push fanout failed", {
+                  taskId,
+                  source,
+                  error: err instanceof Error ? err.message : String(err),
+                });
+              }),
           ),
         ).then(() => undefined),
       );

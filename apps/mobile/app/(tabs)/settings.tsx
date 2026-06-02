@@ -21,6 +21,7 @@ import { ApiError } from "@liaoran/shared/http";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
+import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -150,6 +151,7 @@ export default function Settings() {
   }, [me.error, qc]);
 
   async function handleSignOut() {
+    await revokeRemotePushToken().catch(() => undefined);
     try {
       await api.post("/auth/sign-out");
     } catch {

@@ -79,7 +79,7 @@ describe("UserRoom task reminders", () => {
     );
     const firedIndex = userRoomSource.indexOf("fired++", deleteReminderIndex);
     const rearmIndex = userRoomSource.indexOf(
-      "const state = await this.rearmReminderAlarm();",
+      "const state = await this.rearmAlarm();",
       firedIndex,
     );
     const waitUntilIndex = userRoomSource.indexOf(
@@ -90,9 +90,7 @@ describe("UserRoom task reminders", () => {
       "sendTaskReminderPushNotifications(db, notification)",
     );
 
-    expect(userRoomSource).toContain(
-      'import { sendTaskReminderPushNotifications } from "./services/mobile-push";',
-    );
+    expect(userRoomSource).toContain("sendTaskReminderPushNotifications");
     expect(pushFanoutIndex).toBeGreaterThan(createNotificationIndex);
     expect(pushFanoutIndex).toBeGreaterThan(fanoutIndex);
     expect(pushFanoutIndex).toBeGreaterThan(deleteReminderIndex);
@@ -100,6 +98,39 @@ describe("UserRoom task reminders", () => {
     expect(waitUntilIndex).toBeGreaterThan(rearmIndex);
     expect(pushFanoutIndex).toBeGreaterThan(waitUntilIndex);
     expect(userRoomSource).toContain("task reminder push fanout failed");
+  });
+
+  it("persists Expo receipt checks and rearms the shared alarm", async () => {
+    expect(userRoomSource).toContain(
+      'checkTaskReminderPushReceipts',
+    );
+    expect(userRoomSource).toContain('const PUSH_RECEIPT_PREFIX = "pushReceipt:"');
+    expect(userRoomSource).toContain("storePushReceiptChecks(receipts)");
+    expect(userRoomSource).toContain("schedulePushReceiptProcessing(db, receipts)");
+    expect(userRoomSource).not.toContain(
+      "await this.processDuePushReceipts(db, now)",
+    );
+
+    const sendIndex = userRoomSource.indexOf(
+      "sendTaskReminderPushNotifications(db, notification)",
+    );
+    const storeIndex = userRoomSource.indexOf(
+      "storePushReceiptChecks(receipts)",
+      sendIndex,
+    );
+    const rearmIndex = userRoomSource.indexOf("await this.rearmAlarm()", storeIndex);
+    const receiptCheckIndex = userRoomSource.indexOf(
+      "checkTaskReminderPushReceipts(db, receipts)",
+    );
+    const receiptWaitUntilIndex = userRoomSource.lastIndexOf(
+      "this.ctx.waitUntil(",
+      receiptCheckIndex,
+    );
+
+    expect(storeIndex).toBeGreaterThan(sendIndex);
+    expect(rearmIndex).toBeGreaterThan(storeIndex);
+    expect(receiptWaitUntilIndex).toBeGreaterThan(-1);
+    expect(receiptWaitUntilIndex).toBeLessThan(receiptCheckIndex);
   });
 
   it("stores an eligible reminder and arms alarm", async () => {

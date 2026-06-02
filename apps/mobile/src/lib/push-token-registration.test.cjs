@@ -23,8 +23,20 @@ test("mobile push registration posts only token metadata", () => {
   assert.match(source, /platform/);
   assert.match(source, /deviceId/);
   assert.match(source, /appVersion/);
+  assert.match(source, /LAST_PUSH_TOKEN_KEY/);
+  assert.match(source, /SecureStore\.setItemAsync\(LAST_PUSH_TOKEN_KEY,\s*token\)/);
   assert.doesNotMatch(source, /description/);
   assert.doesNotMatch(source, /checklist/);
+});
+
+test("mobile push registration can revoke the last registered token", () => {
+  assert.match(source, /export async function revokeRemotePushToken/);
+  assert.match(source, /SecureStore\.getItemAsync\(LAST_PUSH_TOKEN_KEY\)/);
+  assert.match(
+    source,
+    /api\.delete\(`\/mobile\/push-tokens\/\$\{encodeURIComponent\(token\)\}`\)/,
+  );
+  assert.match(source, /SecureStore\.deleteItemAsync\(LAST_PUSH_TOKEN_KEY\)/);
 });
 
 test("mobile root layout registers push tokens", () => {

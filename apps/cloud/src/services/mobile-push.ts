@@ -7,7 +7,9 @@ import { log } from "../lib/log";
 import type { UserDb as Db } from "../lib/user-db";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const MAX_TASK_TITLE_LENGTH = 80;
+const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
 
 type ReminderSource = "dueDate" | "reviewAt";
 
@@ -29,9 +31,24 @@ export interface TaskReminderPushMessage {
 export interface SendTaskReminderPushOptions {
   fetch?: typeof fetch;
   logger?: StructuredLogger;
+  receiptCheckAfter?: Date;
+}
+
+export interface PendingTaskReminderPushReceipt {
+  receiptId: string;
+  token: string;
+  checkAfterAt: string;
 }
 
 interface ExpoPushTicket {
+  status?: string;
+  id?: string;
+  details?: {
+    error?: string;
+  };
+}
+
+interface ExpoPushReceipt {
   status?: string;
   details?: {
     error?: string;
@@ -118,8 +135,8 @@ export async function sendTaskReminderPushNotifications(
   db: Db,
   notification: NotificationRow,
   options: SendTaskReminderPushOptions = {},
-): Promise<void> {
-  if (!getReminderPayload(notification)) return;
+): Promise<PendingTaskReminderPushReceipt[]> {
+  if (!getReminderPayload(notification)) return [];
 
   const logger = options.logger ?? log;
   const fetchImpl = options.fetch ?? fetch;
@@ -128,7 +145,7 @@ export async function sendTaskReminderPushNotifications(
     .map((row) => buildTaskReminderPushMessage(row.token, notification))
     .filter((message): message is TaskReminderPushMessage => message !== null);
 
-  if (messages.length === 0) return;
+  if (messages.length === 0) return [];
 
   try {
     const response = await fetchImpl(EXPO_PUSH_URL, {
@@ -143,7 +160,7 @@ export async function sendTaskReminderPushNotifications(
       logger.warn("mobile-push", "Expo push provider returned an error response", {
         status: response.status,
       });
-      return;
+      return [];
     }
 
     const payload = (await response.json()) as {
@@ -154,14 +171,88 @@ export async function sendTaskReminderPushNotifications(
       : payload.data
         ? [payload.data]
         : [];
+    const receiptCheckAfter =
+      options.receiptCheckAfter ?? new Date(Date.now() + RECEIPT_CHECK_DELAY_MS);
+    const receipts: PendingTaskReminderPushReceipt[] = [];
     await Promise.all(
       tickets.map(async (ticket, index) => {
-        if (ticket.details?.error !== "DeviceNotRegistered") return;
         const token = messages[index]?.to;
-        if (token) await revokeDevicePushToken(db, token);
+        if (!token) return;
+        if (ticket.details?.error === "DeviceNotRegistered") {
+          await revokeDevicePushToken(db, token);
+          return;
+        }
+        if (ticket.status === "ok" && typeof ticket.id === "string") {
+          receipts.push({
+            receiptId: ticket.id,
+            token,
+            checkAfterAt: receiptCheckAfter.toISOString(),
+          });
+        }
       }),
     );
+    return receipts;
   } catch (error) {
     logger.error("mobile-push", "Expo push provider failed", error);
+    return [];
+  }
+}
+
+export interface CheckTaskReminderPushReceiptsOptions {
+  fetch?: typeof fetch;
+  logger?: StructuredLogger;
+}
+
+export async function checkTaskReminderPushReceipts(
+  db: Db,
+  receipts: PendingTaskReminderPushReceipt[],
+  options: CheckTaskReminderPushReceiptsOptions = {},
+): Promise<string[]> {
+  if (receipts.length === 0) return [];
+
+  const logger = options.logger ?? log;
+  const fetchImpl = options.fetch ?? fetch;
+  const receiptById = new Map(receipts.map((receipt) => [receipt.receiptId, receipt]));
+
+  try {
+    const response = await fetchImpl(EXPO_PUSH_RECEIPTS_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ ids: receipts.map((receipt) => receipt.receiptId) }),
+    });
+    if (!response.ok) {
+      logger.warn("mobile-push", "Expo push receipts returned an error response", {
+        status: response.status,
+      });
+      return [];
+    }
+
+    const payload = (await response.json()) as {
+      data?: Record<string, ExpoPushReceipt>;
+    };
+    const data = payload.data ?? {};
+    await Promise.all(
+      Object.entries(data).map(async ([receiptId, receipt]) => {
+        const pending = receiptById.get(receiptId);
+        if (!pending) return;
+        if (receipt.details?.error === "DeviceNotRegistered") {
+          await revokeDevicePushToken(db, pending.token);
+          return;
+        }
+        if (receipt.status === "error") {
+          logger.warn("mobile-push", "Expo push receipt reported an error", {
+            receiptId,
+            error: receipt.details?.error ?? "unknown",
+          });
+        }
+      }),
+    );
+    return receipts.map((receipt) => receipt.receiptId);
+  } catch (error) {
+    logger.error("mobile-push", "Expo push receipts failed", error);
+    return [];
   }
 }
