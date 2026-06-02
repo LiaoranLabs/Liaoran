@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
+import userRoomSource from "../src/user-room.ts?raw";
 import { getD1Manager } from "../src/lib/d1-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
@@ -65,6 +66,42 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
 }
 
 describe("UserRoom task reminders", () => {
+  it("keeps push fanout after durable notification creation, cleanup, and rearm", async () => {
+    const createNotificationIndex = userRoomSource.indexOf(
+      "createTaskReminderNotification",
+    );
+    const fanoutIndex = userRoomSource.indexOf(
+      "this.fanoutNotification(notification)",
+    );
+    const deleteReminderIndex = userRoomSource.indexOf(
+      "this.ctx.storage.delete(reminderKey(reminder.source, reminder.taskId))",
+      fanoutIndex,
+    );
+    const firedIndex = userRoomSource.indexOf("fired++", deleteReminderIndex);
+    const rearmIndex = userRoomSource.indexOf(
+      "const state = await this.rearmReminderAlarm();",
+      firedIndex,
+    );
+    const waitUntilIndex = userRoomSource.indexOf(
+      "this.ctx.waitUntil(",
+      rearmIndex,
+    );
+    const pushFanoutIndex = userRoomSource.indexOf(
+      "sendTaskReminderPushNotifications(db, notification)",
+    );
+
+    expect(userRoomSource).toContain(
+      'import { sendTaskReminderPushNotifications } from "./services/mobile-push";',
+    );
+    expect(pushFanoutIndex).toBeGreaterThan(createNotificationIndex);
+    expect(pushFanoutIndex).toBeGreaterThan(fanoutIndex);
+    expect(pushFanoutIndex).toBeGreaterThan(deleteReminderIndex);
+    expect(pushFanoutIndex).toBeGreaterThan(firedIndex);
+    expect(waitUntilIndex).toBeGreaterThan(rearmIndex);
+    expect(pushFanoutIndex).toBeGreaterThan(waitUntilIndex);
+    expect(userRoomSource).toContain("task reminder push fanout failed");
+  });
+
   it("stores an eligible reminder and arms alarm", async () => {
     const { db, stub, userId } = await createUser();
     const task = await taskService.createTask(db, {

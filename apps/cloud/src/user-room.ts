@@ -5,7 +5,9 @@ import {
   type TaskReminderSource,
 } from "@liaoran/shared";
 import { getD1Manager } from "./lib/d1-manager";
+import { log } from "./lib/log";
 import { getUserDb } from "./lib/user-db";
+import { sendTaskReminderPushNotifications } from "./services/mobile-push";
 import { createTaskReminderNotification } from "./services/notification";
 import * as taskService from "./services/task";
 
@@ -250,6 +252,11 @@ export class UserRoom extends DurableObject<Env> {
       this.env.liaoran_control,
       getD1Manager(this.env),
     );
+    const pushFanouts: {
+      notification: Awaited<ReturnType<typeof createTaskReminderNotification>>;
+      taskId: string;
+      source: TaskReminderSource;
+    }[] = [];
 
     for (const reminder of due) {
       const task = (await taskService.getTask(
@@ -287,9 +294,29 @@ export class UserRoom extends DurableObject<Env> {
       this.fanoutNotification(notification);
       await this.ctx.storage.delete(reminderKey(reminder.source, reminder.taskId));
       fired++;
+      pushFanouts.push({
+        notification,
+        taskId: reminder.taskId,
+        source: reminder.source,
+      });
     }
 
     const state = await this.rearmReminderAlarm();
+    if (pushFanouts.length > 0) {
+      this.ctx.waitUntil(
+        Promise.all(
+          pushFanouts.map(({ notification, taskId, source }) =>
+            sendTaskReminderPushNotifications(db, notification).catch((err) => {
+              log.warn("user-room", "task reminder push fanout failed", {
+                taskId,
+                source,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }),
+          ),
+        ).then(() => undefined),
+      );
+    }
     return { fired, skipped, alarm: state.alarm };
   }
 }
