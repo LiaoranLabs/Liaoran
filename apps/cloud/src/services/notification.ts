@@ -21,7 +21,8 @@ export type NotificationKind =
   | "clarify"
   | "agent_comment"
   | "task_assigned"
-  | "mention";
+  | "mention"
+  | "task_reminder";
 
 export interface CreateNotificationParams {
   kind: NotificationKind;
@@ -61,6 +62,24 @@ function deserialize(
   return { ...row, payload: safeParse(row.payload) };
 }
 
+async function findNotificationByKindAndEntityId(
+  db: Db,
+  kind: NotificationKind,
+  entityId: string,
+): Promise<NotificationRow | null> {
+  const [row] = (await db
+    .select()
+    .from(schema.notifications)
+    .where(
+      and(
+        eq(schema.notifications.kind, kind),
+        eq(schema.notifications.entityId, entityId),
+      ),
+    )
+    .limit(1)) as Array<typeof schema.notifications.$inferSelect>;
+  return row ? deserialize(row) : null;
+}
+
 export async function createNotification(
   db: Db,
   params: CreateNotificationParams,
@@ -76,6 +95,50 @@ export async function createNotification(
     })
     .returning();
   return deserialize(row);
+}
+
+export interface CreateTaskReminderNotificationParams {
+  taskId: string;
+  title: string;
+  source: "dueDate" | "reviewAt";
+  triggerAt: string;
+}
+
+export async function createTaskReminderNotification(
+  db: Db,
+  params: CreateTaskReminderNotificationParams,
+): Promise<NotificationRow> {
+  const entityId = `task_reminder:${params.source}:${params.taskId}:${params.triggerAt}`;
+  const existing = await findNotificationByKindAndEntityId(
+    db,
+    "task_reminder",
+    entityId,
+  );
+  if (existing) return existing;
+
+  const [created] = await db
+    .insert(schema.notifications)
+    .values({
+      kind: "task_reminder",
+      taskId: params.taskId,
+      entityId,
+      payload: JSON.stringify({
+        title: params.title,
+        source: params.source,
+        triggerAt: params.triggerAt,
+      }),
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (created) return deserialize(created);
+
+  const row = await findNotificationByKindAndEntityId(
+    db,
+    "task_reminder",
+    entityId,
+  );
+  if (row) return row;
+  throw new Error(`Task reminder notification ${entityId} was not created`);
 }
 
 export interface ListNotificationsOptions {

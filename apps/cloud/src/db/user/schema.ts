@@ -263,6 +263,9 @@ export const notifications = sqliteTable(
   (t) => [
     index("notifications_inbox_idx").on(t.dismissedAt, t.createdAt),
     index("notifications_entity_idx").on(t.kind, t.entityId),
+    uniqueIndex("notifications_task_reminder_entity_unique_idx")
+      .on(t.entityId)
+      .where(sql`${t.kind} = 'task_reminder' AND ${t.entityId} IS NOT NULL`),
   ],
 );
 

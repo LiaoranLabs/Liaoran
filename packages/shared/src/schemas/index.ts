@@ -352,6 +352,7 @@ export const NotificationKindSchema = z.enum([
   "agent_comment",
   "task_assigned",
   "mention",
+  "task_reminder",
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -361,6 +362,7 @@ export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 //   agent_comment  → entityId = comments.id, payload has preview/title
 //   task_assigned  → entityId = tasks.id,    payload has task title
 //   mention        → entityId = comments.id, payload has preview/title
+//   task_reminder  → entityId = task_reminder:<source>:<taskId>:<triggerAt>
 //
 // `payload` is intentionally loose here — each emitter writes the
 // shape the bell row needs and the renderer reads what it knows.

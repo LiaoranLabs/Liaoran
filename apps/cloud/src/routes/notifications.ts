@@ -1,9 +1,17 @@
 import { Hono } from "hono";
+import { NotificationKindSchema } from "@liaoran/shared";
 import { broadcastToUser } from "../lib/broadcast";
 import { type RouteEnv, withAuthedUserDb } from "../lib/with-auth";
 import * as notificationService from "../services/notification";
 
 export const notificationsRouter = new Hono<{ Bindings: RouteEnv }>();
+
+export function parseNotificationKindFilter(
+  value: string | undefined,
+): notificationService.NotificationKind | undefined {
+  const parsed = NotificationKindSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
 
 // Mounted at /api/notifications. apps/web hits:
 //   GET    /                  → list (default: not dismissed)
@@ -19,13 +27,7 @@ notificationsRouter.get("/", (c) =>
     const limitParam = Number(c.req.query("limit"));
     const rows = await notificationService.listNotifications(db, {
       unreadOnly: unreadOnlyParam === "1" || unreadOnlyParam === "true",
-      kind:
-        kindParam === "clarify" ||
-        kindParam === "agent_comment" ||
-        kindParam === "task_assigned" ||
-        kindParam === "mention"
-          ? kindParam
-          : undefined,
+      kind: parseNotificationKindFilter(kindParam),
       limit: Number.isFinite(limitParam) && limitParam > 0 ? limitParam : undefined,
     });
     return c.json(rows);

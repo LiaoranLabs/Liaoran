@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `notifications_task_reminder_entity_unique_idx` ON `notifications` (`entity_id`) WHERE "notifications"."kind" = 'task_reminder' AND "notifications"."entity_id" IS NOT NULL;
