@@ -42,6 +42,9 @@ function handleMessage(msg: WsServerMessage) {
     queryClient.invalidateQueries({ queryKey: ["agent-tasks"] });
     queryClient.invalidateQueries({ queryKey: ["agent-task"] });
   }
+  if (msg.type.startsWith("notification.")) {
+    queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  }
 }
 
 function buildWsUrl(token: string): string {

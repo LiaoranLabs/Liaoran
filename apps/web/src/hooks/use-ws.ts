@@ -57,7 +57,7 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
   ],
 ];
 
-function invalidateByType(
+export function invalidateByType(
   type: string,
   queryClient: ReturnType<typeof useQueryClient>,
   handled: ReadonlySet<string>,

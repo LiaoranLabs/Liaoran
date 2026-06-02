@@ -247,3 +247,29 @@ test("workspace.files-changed with no matching project slug falls back to broad 
 
   spy.mock.restore();
 });
+
+test("notification.created is an accepted no-write-through realtime event", () => {
+  const { qc, collections } = makeTestCollections();
+  const msg: WsServerMessage = {
+    type: "notification.created",
+    notification: {
+      id: "11111111-1111-4111-8111-111111111111",
+      kind: "task_reminder",
+      taskId: "22222222-2222-4222-8222-222222222222",
+      entityId: "task_reminder:dueDate:task-1:2035-06-02T09:00:00.000Z",
+      actorId: null,
+      payload: {
+        title: "Submit report",
+        source: "dueDate",
+        triggerAt: "2035-06-02T09:00:00.000Z",
+      },
+      readAt: null,
+      dismissedAt: null,
+      createdAt: new Date("2035-06-02T09:01:00.000Z"),
+    },
+  };
+
+  const handled = applyRealtimeUpdate(msg, { queryClient: qc, collections });
+
+  assert.equal(handled.size, 0);
+});

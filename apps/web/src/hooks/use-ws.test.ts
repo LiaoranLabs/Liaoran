@@ -19,6 +19,7 @@ import { labelsCollection } from "@/collections/labels";
 import { projectsCollection } from "@/collections/projects";
 import { sectionsCollection } from "@/collections/sections";
 import { tasksCollection } from "@/collections/tasks";
+import { invalidateByType } from "@/hooks/use-ws";
 
 /** Build the RealtimeContext expected by the shared applyRealtimeUpdate.
  *  Web tests use the real singleton collections; the QueryClient is
@@ -241,6 +242,19 @@ describe("project.updated WS branch", () => {
 
     expect(refetchSpy).toHaveBeenCalledWith(
       expect.objectContaining({ queryKey: ["projects-collection"] }),
+    );
+  });
+});
+
+describe("notification.created invalidation", () => {
+  it("invalidates notification queries", () => {
+    const qc = new QueryClient();
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+    invalidateByType("notification.created", qc, new Set());
+
+    expect(invalidateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ["notifications"] }),
     );
   });
 });
