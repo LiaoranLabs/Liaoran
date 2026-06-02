@@ -31,6 +31,7 @@ import {
   useTaskReminderNotificationObserver,
   useTaskReminderReconciler,
 } from "../src/lib/task-reminder-notifications";
+import { registerRemotePushToken } from "../src/lib/push-token-registration";
 import { useWsConnection } from "../src/lib/use-ws";
 import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
@@ -55,6 +56,13 @@ function AuthBootstrapBridge() {
 function TaskReminderBridge() {
   useTaskReminderNotificationObserver();
   useTaskReminderReconciler();
+  return null;
+}
+
+function PushRegistrationBridge() {
+  useEffect(() => {
+    void registerRemotePushToken().catch(() => undefined);
+  }, []);
   return null;
 }
 
@@ -100,6 +108,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                 <AuthBootstrapBridge />
                 <RealtimeBridge />
                 <TaskReminderBridge />
+                <PushRegistrationBridge />
                 <Stack
                   screenOptions={{
                     headerShown: false,

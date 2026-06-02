@@ -18,17 +18,17 @@ let notificationModulePromise: Promise<NotificationsModule | null> | null = null
 let notificationHandlerConfigured = false;
 let notificationChannelConfigured = false;
 
-function isNativeNotificationsAvailable(): boolean {
+export function isNativeNotificationsAvailable(): boolean {
   return Platform.OS === "ios" || Platform.OS === "android";
 }
 
-function loadNotifications(): Promise<NotificationsModule | null> {
+export function loadNotifications(): Promise<NotificationsModule | null> {
   if (!isNativeNotificationsAvailable()) return Promise.resolve(null);
   notificationModulePromise ??= import("expo-notifications").catch(() => null);
   return notificationModulePromise;
 }
 
-async function configureNotificationRuntime(
+export async function configureNotificationRuntime(
   notifications: NotificationsModule,
 ): Promise<void> {
   if (!notificationHandlerConfigured) {
@@ -54,7 +54,7 @@ async function configureNotificationRuntime(
   }
 }
 
-async function ensureNotificationPermission(
+export async function ensureNotificationPermission(
   notifications: NotificationsModule,
 ): Promise<boolean> {
   const existing = await notifications.getPermissionsAsync();
