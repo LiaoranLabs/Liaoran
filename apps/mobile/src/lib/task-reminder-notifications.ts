@@ -66,7 +66,12 @@ async function ensureNotificationPermission(
 
 function getReminderData(
   request: NotificationRequest,
-): { taskId: string; dueTime: string; url: string } | null {
+): {
+  taskId: string;
+  dueTime: string;
+  url: string;
+  source?: ScheduledTaskReminder["source"];
+} | null {
   const data = request.content.data;
   if (!data || data.kind !== TASK_REMINDER_KIND) return null;
   if (typeof data.taskId !== "string") return null;
@@ -76,6 +81,10 @@ function getReminderData(
     taskId: data.taskId,
     dueTime: data.dueTime,
     url: typeof data.url === "string" ? data.url : `/tasks/${data.taskId}`,
+    source:
+      data.source === "reviewAt" || data.source === "dueDate"
+        ? data.source
+        : undefined,
   };
 }
 
@@ -91,6 +100,7 @@ function extractScheduledTaskReminders(
         taskId: data.taskId,
         dueTime: data.dueTime,
         title: request.content.title ?? undefined,
+        source: data.source,
       },
     ];
   });
@@ -129,6 +139,7 @@ export async function reconcileTaskReminders(tasks: Task[]): Promise<void> {
             taskId: request.taskId,
             dueTime: request.triggerAt.toISOString(),
             url: `/tasks/${request.taskId}`,
+            source: request.source,
           },
         },
         trigger: {
