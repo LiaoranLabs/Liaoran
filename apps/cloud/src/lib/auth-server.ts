@@ -51,6 +51,16 @@ type TrustedOriginsEnv = {
 type CookieDomainEnv = {
   BETTER_AUTH_COOKIE_DOMAIN?: string;
   BETTER_AUTH_URL?: string;
+  IS_DEV?: string;
+};
+
+type AuthBaseUrlEnv = {
+  BETTER_AUTH_URL?: string;
+  IS_DEV?: string;
+};
+
+type SecureCookiesEnv = {
+  IS_DEV?: string;
 };
 
 type CrossSubDomainCookieConfig = {
@@ -357,9 +367,22 @@ function inferLiaoranCookieDomain(authUrl: string | undefined): string | undefin
 export function getCrossSubDomainCookieConfig(
   env: CookieDomainEnv,
 ): CrossSubDomainCookieConfig | undefined {
+  if (env.IS_DEV === "1") return undefined;
   const configured = normalizeRootCookieDomain(env.BETTER_AUTH_COOKIE_DOMAIN);
   const inferred = configured ?? inferLiaoranCookieDomain(env.BETTER_AUTH_URL);
   return inferred ? { enabled: true, domain: inferred } : undefined;
+}
+
+export function getAuthBaseURL(env: AuthBaseUrlEnv): string | undefined {
+  if (env.IS_DEV === "1") return undefined;
+  return env.BETTER_AUTH_URL;
+}
+
+export function getUseSecureCookies(
+  env: SecureCookiesEnv,
+): boolean | undefined {
+  if (env.IS_DEV === "1") return false;
+  return undefined;
 }
 
 // Wires Better-Auth against the control-plane D1 via the Drizzle
@@ -384,7 +407,7 @@ export async function createAuth(env: AuthEnv) {
       },
     }),
     secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.BETTER_AUTH_URL,
+    baseURL: getAuthBaseURL(env),
     // Bearer lets the mobile client send the session token via the
     // Authorization header (no cookie). Cookie sessions stay unchanged.
     plugins: [bearer()],
@@ -419,6 +442,7 @@ export async function createAuth(env: AuthEnv) {
       }),
     },
     advanced: {
+      useSecureCookies: getUseSecureCookies(env),
       ...(crossSubDomainCookies ? { crossSubDomainCookies } : {}),
       // Cloudflare puts the real client IP in cf-connecting-ip, not the
       // standard x-forwarded-for. Without this, rate limiting silently

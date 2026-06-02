@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getCrossSubDomainCookieConfig } from "../src/lib/auth-server";
+import {
+  getAuthBaseURL,
+  getCrossSubDomainCookieConfig,
+  getUseSecureCookies,
+} from "../src/lib/auth-server";
 
 describe("getCrossSubDomainCookieConfig", () => {
   it("shares Better Auth cookies across liaoran.com and subdomains in production", () => {
@@ -30,5 +34,41 @@ describe("getCrossSubDomainCookieConfig", () => {
         BETTER_AUTH_URL: "http://localhost:8787",
       }),
     ).toBeUndefined();
+  });
+
+  it("does not enable production cookie domains in local dev", () => {
+    expect(
+      getCrossSubDomainCookieConfig({
+        IS_DEV: "1",
+        BETTER_AUTH_URL: "https://liaoran.com",
+      }),
+    ).toBeUndefined();
+
+    expect(
+      getCrossSubDomainCookieConfig({
+        IS_DEV: "1",
+        BETTER_AUTH_COOKIE_DOMAIN: ".liaoran.com",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("lets Better Auth infer request-local base URL in local dev", () => {
+    expect(
+      getAuthBaseURL({
+        IS_DEV: "1",
+        BETTER_AUTH_URL: "https://liaoran.com",
+      }),
+    ).toBeUndefined();
+
+    expect(
+      getAuthBaseURL({
+        BETTER_AUTH_URL: "https://liaoran.com",
+      }),
+    ).toBe("https://liaoran.com");
+  });
+
+  it("disables secure cookies in local dev over plain HTTP", () => {
+    expect(getUseSecureCookies({ IS_DEV: "1" })).toBe(false);
+    expect(getUseSecureCookies({})).toBeUndefined();
   });
 });
