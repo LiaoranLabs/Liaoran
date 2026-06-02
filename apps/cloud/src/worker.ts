@@ -15,6 +15,7 @@ import { commentsRouter } from "./routes/comments";
 import { inboxExtraRouter } from "./routes/inbox-extra";
 import { labelsRouter } from "./routes/labels";
 import { meRouter } from "./routes/me";
+import { mobileRouter } from "./routes/mobile";
 import { notificationsRouter } from "./routes/notifications";
 import { personasRouter } from "./routes/personas";
 import { projectsRouter } from "./routes/projects";
@@ -92,6 +93,7 @@ app.route("/api/workspace", workspaceRouter);
 app.route("/api/agents", agentsRouter);
 app.route("/api/personas", personasRouter);
 app.route("/api/notifications", notificationsRouter);
+app.route("/api/mobile", mobileRouter);
 app.route("/api/inbox", inboxExtraRouter);
 app.route("/api/to-review", toReviewRouter);
 
