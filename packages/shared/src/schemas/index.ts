@@ -356,6 +356,21 @@ export const NotificationKindSchema = z.enum([
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
+export const PushPlatformSchema = z.enum(["ios", "android"]);
+export type PushPlatform = z.infer<typeof PushPlatformSchema>;
+
+export const RegisterPushTokenInput = z.object({
+  token: z
+    .string()
+    .min(1)
+    .max(512)
+    .regex(/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]+\]$/),
+  platform: PushPlatformSchema,
+  deviceId: z.string().min(1).max(128).nullable().optional(),
+  appVersion: z.string().min(1).max(64).nullable().optional(),
+});
+export type RegisterPushTokenInput = z.infer<typeof RegisterPushTokenInput>;
+
 // Per-user D1 means every notification row is implicitly for the DB
 // owner — no userId. `kind` discriminates the payload shape:
 //   clarify        → entityId = agent_tasks.id, payload snapshots run state
