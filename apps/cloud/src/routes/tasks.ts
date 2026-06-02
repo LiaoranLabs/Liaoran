@@ -18,6 +18,10 @@ import {
   buildTaskAttachmentUploadTarget,
   type TaskAttachmentUploadTarget,
 } from "../lib/task-attachment-upload-target";
+import {
+  deleteTaskReminder,
+  reconcileTaskReminder,
+} from "../lib/task-reminder-sync";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as clarifyService from "../services/clarify";
@@ -66,6 +70,9 @@ tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
           task: row,
         }),
       );
+      c.executionCtx.waitUntil(
+        reconcileTaskReminder(c.env.UserRoom, user.id, row),
+      );
     }
     return c.json(row, 201);
   }),
@@ -113,6 +120,9 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
           task: row,
         }),
       );
+      c.executionCtx.waitUntil(
+        reconcileTaskReminder(c.env.UserRoom, user.id, row),
+      );
     }
     return c.json(row, 201);
   }),
@@ -136,6 +146,9 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
         type: "task.updated",
         task: row,
       }),
+    );
+    c.executionCtx.waitUntil(
+      reconcileTaskReminder(c.env.UserRoom, user.id, row),
     );
     return c.json(row);
   }),
@@ -452,6 +465,9 @@ tasksRouter.delete("/:taskId", (c) =>
           ? { type: "task.deleted", taskId }
           : { type: "task.updated", task: result.task },
       ),
+    );
+    c.executionCtx.waitUntil(
+      deleteTaskReminder(c.env.UserRoom, user.id, taskId),
     );
     return c.json({ ok: true, ...result });
   }),
