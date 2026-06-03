@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { toast } from "sonner";
 import {
   Battery,
@@ -455,7 +456,9 @@ function TaskDescriptionField({
     setEditing(false);
   }
 
-  const hasDescription = !!task.description?.trim();
+  const description = task.description ?? "";
+  const hasDescription = !!description.trim();
+  const descriptionLooksLikeMarkdown = looksLikeMarkdown(description);
 
   return (
     <section className="rounded-xl border border-border bg-card/30 p-4">
@@ -502,11 +505,17 @@ function TaskDescriptionField({
         // accidental edit-mode flips. Use the pencil affordance above
         // to edit.
         <div className="min-h-12 rounded-lg border border-border bg-background/70 p-4 text-sm leading-6">
-          <MarkdownViewer
-            content={task.description ?? ""}
-            className="break-words"
-            compact
-          />
+          {descriptionLooksLikeMarkdown ? (
+            <MarkdownViewer
+              content={description}
+              className="break-words"
+              compact
+            />
+          ) : (
+            <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
+              {description}
+            </p>
+          )}
         </div>
       ) : (
         // Empty placeholder — single click is the only meaningful gesture
@@ -736,11 +745,17 @@ function TaskCommentsThread({ task }: { task: Task }) {
                     <X className="h-3 w-3" />
                   </button>
                 </div>
-                <MarkdownViewer
-                  content={c.text}
-                  compact
-                  className="break-words"
-                />
+                {looksLikeMarkdown(c.text) ? (
+                  <MarkdownViewer
+                    content={c.text}
+                    compact
+                    className="break-words"
+                  />
+                ) : (
+                  <p className="whitespace-pre-wrap break-words text-sm leading-6 text-foreground">
+                    {c.text}
+                  </p>
+                )}
               </div>
             );
           })

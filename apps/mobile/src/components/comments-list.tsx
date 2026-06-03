@@ -1,6 +1,8 @@
 import type { CommentWithAuthor } from "@liaoran/shared";
+import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { useComments } from "@liaoran/shared/hooks/use-comments";
 import { Text, View } from "react-native";
+import { MarkdownViewer } from "./markdown-viewer";
 
 interface CommentsListProps {
   taskId: string;
@@ -47,7 +49,14 @@ export function CommentsList({ taskId }: CommentsListProps) {
               {timeAgo(new Date(c.createdAt))}
             </Text>
           </View>
-          <Text className="text-foreground text-base leading-6">{c.text}</Text>
+          {looksLikeMarkdown(c.text) ? (
+            <MarkdownViewer
+              text={c.text}
+              textClassName="text-foreground text-base leading-6"
+            />
+          ) : (
+            <Text className="text-foreground text-base leading-6">{c.text}</Text>
+          )}
         </View>
       ))}
     </View>

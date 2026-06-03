@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Task } from "@liaoran/shared";
+import type { CommentWithAuthor, Task } from "@liaoran/shared";
 
 const uiStoreMock = vi.hoisted(() => {
   const state = {
@@ -13,6 +13,14 @@ const uiStoreMock = vi.hoisted(() => {
   });
   return { state };
 });
+
+const taskHooksMock = vi.hoisted(() => ({
+  taskOverrides: {} as Partial<Task>,
+}));
+
+const commentsHooksMock = vi.hoisted(() => ({
+  comments: [] as CommentWithAuthor[],
+}));
 
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
@@ -95,6 +103,7 @@ vi.mock("@/hooks/use-tasks", () => ({
           clarifyReviewedAt: null,
           createdAt: new Date("2026-05-01T00:00:00Z"),
           updatedAt: new Date("2026-05-01T00:00:00Z"),
+          ...taskHooksMock.taskOverrides,
         }
       : undefined,
     isLoading: false,
@@ -120,7 +129,7 @@ vi.mock("@/hooks/use-agents", () => ({
   useUpdateAgent: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/hooks/use-comments", () => ({
-  useComments: () => ({ data: [] }),
+  useComments: () => ({ data: commentsHooksMock.comments }),
   useCreateComment: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteComment: () => ({ mutate: vi.fn() }),
 }));
@@ -145,6 +154,11 @@ vi.mock("@/components/task-labels-editor", () => ({
 }));
 vi.mock("@/components/settings/agent-form-dialog", () => ({
   AgentFormDialog: () => null,
+}));
+vi.mock("@/components/ui/markdown-viewer", () => ({
+  MarkdownViewer: ({ content }: { content: string }) => (
+    <div data-testid="markdown-viewer">{content}</div>
+  ),
 }));
 
 import { TaskDetailDialog, TaskLiaoranBanner } from "./task-detail-dialog";
@@ -174,10 +188,33 @@ function makeTask(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
+function makeComment(
+  overrides: Partial<CommentWithAuthor> = {},
+): CommentWithAuthor {
+  return {
+    id: "c1",
+    taskId: "t1",
+    userId: "u1",
+    agentTaskId: null,
+    text: "Plain comment.",
+    createdAt: new Date("2026-05-02T00:00:00Z"),
+    updatedAt: new Date("2026-05-02T00:00:00Z"),
+    author: {
+      id: "u1",
+      name: "Alice",
+      avatarUrl: null,
+      isBot: false,
+    },
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   uiStoreMock.state.taskDetailId = null;
   uiStoreMock.state.closeTaskDetail.mockClear();
   uiStoreMock.state.openAgentTerminal.mockClear();
+  taskHooksMock.taskOverrides = {};
+  commentsHooksMock.comments = [];
   ackMutate.mockClear();
 });
 
@@ -198,6 +235,58 @@ describe("TaskDetailDialog", () => {
     expect(screen.queryAllByText("Reply to investor").length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("renders plain task descriptions as text instead of markdown", () => {
+    uiStoreMock.state.taskDetailId = "t1";
+    taskHooksMock.taskOverrides = {
+      description: "Plain project context without markdown.",
+    };
+
+    render(<TaskDetailDialog />);
+
+    expect(
+      screen.getByText("Plain project context without markdown."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("markdown-viewer")).not.toBeInTheDocument();
+  });
+
+  it("renders markdown task descriptions through MarkdownViewer", () => {
+    uiStoreMock.state.taskDetailId = "t1";
+    taskHooksMock.taskOverrides = {
+      description: "- Check web\n- Check mobile",
+    };
+
+    render(<TaskDetailDialog />);
+
+    expect(screen.getByTestId("markdown-viewer")).toHaveTextContent(
+      "Check web",
+    );
+  });
+
+  it("renders plain comments as text instead of markdown", () => {
+    uiStoreMock.state.taskDetailId = "t1";
+    commentsHooksMock.comments = [
+      makeComment({ text: "Plain comment without markdown." }),
+    ];
+
+    render(<TaskDetailDialog />);
+
+    expect(
+      screen.getByText("Plain comment without markdown."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("markdown-viewer")).not.toBeInTheDocument();
+  });
+
+  it("renders markdown comments through MarkdownViewer", () => {
+    uiStoreMock.state.taskDetailId = "t1";
+    commentsHooksMock.comments = [
+      makeComment({ text: "- Discuss\n- Ship" }),
+    ];
+
+    render(<TaskDetailDialog />);
+
+    expect(screen.getByTestId("markdown-viewer")).toHaveTextContent("Discuss");
   });
 });
 

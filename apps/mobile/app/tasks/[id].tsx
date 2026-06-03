@@ -4,6 +4,7 @@ import {
   type Task,
   type TaskPriority,
 } from "@liaoran/shared";
+import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
@@ -25,6 +26,7 @@ import { tasksCollection } from "../../src/collections/tasks";
 import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
 import { DescriptionChip } from "../../src/components/description-chip";
+import { MarkdownViewer } from "../../src/components/markdown-viewer";
 import { StatusPickerSheet } from "../../src/components/status-picker-sheet";
 import {
   buildStatusPatch,
@@ -131,6 +133,7 @@ export default function TaskDetail() {
   }, [descriptionOpen]);
 
   const displayDescription = descriptionDraft ?? task?.description ?? "";
+  const descriptionLooksLikeMarkdown = looksLikeMarkdown(displayDescription);
   const showDescriptionEditor =
     descriptionOpen || displayDescription.trim().length > 0;
 
@@ -379,16 +382,37 @@ export default function TaskDetail() {
               <Text className="text-muted-foreground text-base mb-2">
                 {t("task.detail.description")}
               </Text>
-              <TextInput
-                ref={descriptionRef}
-                value={displayDescription}
-                onChangeText={setDescriptionDraft}
-                onBlur={commitDescriptionDraft}
-                placeholder={t("task.detail.descriptionPlaceholder")}
-                className="text-foreground text-lg leading-6"
-                multiline
-                style={{ minHeight: 80, textAlignVertical: "top" }}
-              />
+              {descriptionOpen ? (
+                <TextInput
+                  ref={descriptionRef}
+                  value={displayDescription}
+                  onChangeText={setDescriptionDraft}
+                  onBlur={commitDescriptionDraft}
+                  placeholder={t("task.detail.descriptionPlaceholder")}
+                  className="text-foreground text-lg leading-6"
+                  multiline
+                  style={{ minHeight: 80, textAlignVertical: "top" }}
+                />
+              ) : (
+                <Pressable
+                  onPress={() => setDescriptionOpen(true)}
+                  className="rounded-lg border border-border bg-card px-3.5 py-3 active:bg-muted/20"
+                >
+                  {descriptionLooksLikeMarkdown ? (
+                    <MarkdownViewer
+                      text={displayDescription}
+                      textClassName="text-foreground text-base leading-6"
+                    />
+                  ) : (
+                    <Text
+                      selectable
+                      className="text-foreground text-base leading-6"
+                    >
+                      {displayDescription}
+                    </Text>
+                  )}
+                </Pressable>
+              )}
             </View>
           )}
 
