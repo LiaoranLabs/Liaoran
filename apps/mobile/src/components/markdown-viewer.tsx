@@ -1,5 +1,6 @@
-import type { ReactNode } from "react";
-import { Linking, Text, View } from "react-native";
+/* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; keep markdown image rendering dependency-free. */
+import { Children, isValidElement, type ReactNode } from "react";
+import { Image, Linking, Text, View } from "react-native";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../lib/utils";
@@ -32,6 +33,64 @@ function TextBlock({
 function createHeading(className: string): NonNullable<Components["h1"]> {
   return ({ children }) => (
     <TextBlock className={className}>{children}</TextBlock>
+  );
+}
+
+function isRenderableImageUri(value: unknown): value is string {
+  return (
+    typeof value === "string" && /^(https?:|data:image\/)/i.test(value)
+  );
+}
+
+function MarkdownImage({
+  alt,
+  src,
+  textClassName,
+}: {
+  alt?: string;
+  src?: string;
+  textClassName: string;
+}) {
+  if (!isRenderableImageUri(src)) {
+    return alt ? <Text className={textClassName}>{alt}</Text> : null;
+  }
+
+  return (
+    <View className="overflow-hidden rounded-md border border-border bg-muted/10">
+      <Image
+        source={{ uri: src }}
+        resizeMode="contain"
+        accessibilityLabel={alt || undefined}
+        accessibilityRole="image"
+        className="h-52 w-full"
+      />
+    </View>
+  );
+}
+
+function hasMarkdownImageChild(children: ReactNode): boolean {
+  return Children.toArray(children).some(
+    (child) => isValidElement(child) && child.type === MarkdownImage,
+  );
+}
+
+function MarkdownTextContainer({
+  children,
+  className,
+  textClassName,
+}: {
+  children: ReactNode;
+  className: string;
+  textClassName: string;
+}) {
+  if (!hasMarkdownImageChild(children)) {
+    return <TextBlock className={textClassName}>{children}</TextBlock>;
+  }
+
+  return (
+    <View className={className}>
+      {normalizeViewChildren(children, textClassName)}
+    </View>
   );
 }
 
@@ -70,12 +129,27 @@ function createComponents(textClassName: string): Components {
     h5: createHeading("text-foreground text-sm font-medium leading-5"),
     h6: createHeading("text-foreground text-sm font-medium leading-5"),
     p: ({ children }) => (
-      <TextBlock className={textClassName}>{children}</TextBlock>
+      <MarkdownTextContainer
+        className="gap-1.5"
+        textClassName={textClassName}
+      >
+        {children}
+      </MarkdownTextContainer>
     ),
     strong: ({ children }) => (
       <Text className="text-foreground font-semibold">{children}</Text>
     ),
     em: ({ children }) => <Text className="italic">{children}</Text>,
+    sup: ({ children }) => (
+      <Text className="text-[10px] leading-3 text-muted-foreground">
+        {children}
+      </Text>
+    ),
+    sub: ({ children }) => (
+      <Text className="text-[10px] leading-3 text-muted-foreground">
+        {children}
+      </Text>
+    ),
     del: ({ children }) => (
       <Text className="line-through opacity-70">{children}</Text>
     ),
@@ -98,10 +172,20 @@ function createComponents(textClassName: string): Components {
       <View className="gap-1">{listRows(children, true, textClassName)}</View>
     ),
     li: ({ children }) => (
-      <TextBlock className={textClassName}>{children}</TextBlock>
+      <MarkdownTextContainer
+        className="gap-1"
+        textClassName={textClassName}
+      >
+        {children}
+      </MarkdownTextContainer>
     ),
     blockquote: ({ children }) => (
       <View className="border-l-2 border-discussion-border pl-2">
+        {normalizeViewChildren(children, textClassName)}
+      </View>
+    ),
+    section: ({ children }) => (
+      <View className="gap-1.5">
         {normalizeViewChildren(children, textClassName)}
       </View>
     ),
@@ -161,12 +245,13 @@ function createComponents(textClassName: string): Components {
       );
     },
     // RN has no host elements for these, so the defaults would crash.
-    // Keep them as inline Text so they're valid in both block (View) and
-    // inline (Text) contexts. img -> alt text, br -> newline, GFM task
-    // list -> a checkbox glyph.
+    // Keep inline-only tags as Text so they're valid in both block (View) and
+    // inline (Text) contexts. br -> newline, GFM task list -> a checkbox
+    // glyph. GFM footnotes use sup + section above.
     br: () => <Text>{"\n"}</Text>,
-    img: ({ alt }) =>
-      alt ? <Text className={textClassName}>{alt}</Text> : null,
+    img: ({ alt, src }) => (
+      <MarkdownImage alt={alt} src={src} textClassName={textClassName} />
+    ),
     input: ({ checked }) => (
       <Text className={textClassName}>{checked ? "☑ " : "☐ "}</Text>
     ),

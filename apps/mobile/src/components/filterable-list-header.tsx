@@ -34,7 +34,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react-native";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Animated,
   FlatList,
@@ -114,6 +114,7 @@ interface FilterableListHeaderProps {
   title: string;
   filters: TaskFilters;
   projects: Project[] | undefined;
+  showStatusFilter?: boolean;
   searchRevealProgress: Animated.Value;
   onFiltersChange: (next: FiltersUpdater) => void;
   onSearchOpenChange: (open: boolean) => void;
@@ -124,6 +125,9 @@ interface SelectChipProps {
   active?: boolean;
   onPress: () => void;
 }
+
+const CHECKED_ACCESSIBILITY_STATE = { checked: true };
+const UNCHECKED_ACCESSIBILITY_STATE = { checked: false };
 
 function SelectChip({ label, active = false, onPress }: SelectChipProps) {
   return (
@@ -151,6 +155,37 @@ function SelectChip({ label, active = false, onPress }: SelectChipProps) {
         className={active ? "text-primary" : "text-muted-foreground"}
         size={14}
       />
+    </Pressable>
+  );
+}
+
+function SelectActionListItem({ item }: { item: SelectActionRow }) {
+  const Icon = item.icon;
+  return (
+    <Pressable
+      onPress={item.onPress}
+      accessibilityRole="checkbox"
+      accessibilityState={
+        item.selected
+          ? CHECKED_ACCESSIBILITY_STATE
+          : UNCHECKED_ACCESSIBILITY_STATE
+      }
+      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+    >
+      <CheckboxIndicator checked={item.selected} />
+      {Icon ? (
+        <UiIcon as={Icon} className="ml-3 text-muted-foreground" size={18} />
+      ) : (
+        <View className="ml-3 w-[18px]" />
+      )}
+      <Text className="text-foreground text-base ml-3 flex-1">
+        {item.label}
+      </Text>
+      {item.order !== undefined && (
+        <Text className="mr-3 text-xs tabular-nums text-muted-foreground">
+          {item.order}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -285,6 +320,7 @@ export function FilterableListHeader({
   title,
   filters,
   projects,
+  showStatusFilter = true,
   searchRevealProgress,
   onFiltersChange,
   onSearchOpenChange,
@@ -446,6 +482,13 @@ export function FilterableListHeader({
     onSearchOpenChange(false);
   }
 
+  const renderSelectActionItem = useCallback(
+    ({ item }: { item: SelectActionRow }) => (
+      <SelectActionListItem item={item} />
+    ),
+    [],
+  );
+
   const searchHeight = searchRevealProgress.interpolate({
     inputRange: [0, 1],
     outputRange: [0, SEARCH_REVEAL_HEIGHT],
@@ -515,11 +558,13 @@ export function FilterableListHeader({
           active={filters.projectIds.length > 0}
           onPress={() => setSheet("project")}
         />
-        <SelectChip
-          label={statusLabel(filters, t)}
-          active={!sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)}
-          onPress={() => setSheet("status")}
-        />
+        {showStatusFilter && (
+          <SelectChip
+            label={statusLabel(filters, t)}
+            active={!sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)}
+            onPress={() => setSheet("status")}
+          />
+        )}
         <SelectChip
           label={priorityLabel(filters, t)}
           active={filters.priorities.length > 0}
@@ -573,36 +618,7 @@ export function FilterableListHeader({
           style={{ flexShrink: 1 }}
           data={activeSheetRows}
           keyExtractor={(item) => item.key}
-          renderItem={({ item }) => {
-            const Icon = item.icon;
-            return (
-              <Pressable
-                onPress={item.onPress}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: item.selected }}
-                className="flex-row items-center px-4 py-3 active:bg-muted/20"
-              >
-                <CheckboxIndicator checked={item.selected} />
-                {Icon ? (
-                  <UiIcon
-                    as={Icon}
-                    className="ml-3 text-muted-foreground"
-                    size={18}
-                  />
-                ) : (
-                  <View className="ml-3 w-[18px]" />
-                )}
-                <Text className="text-foreground text-base ml-3 flex-1">
-                  {item.label}
-                </Text>
-                {item.order !== undefined && (
-                  <Text className="mr-3 text-xs tabular-nums text-muted-foreground">
-                    {item.order}
-                  </Text>
-                )}
-              </Pressable>
-            );
-          }}
+          renderItem={renderSelectActionItem}
           ItemSeparatorComponent={() => (
             <View className="h-px bg-border mx-4" />
           )}

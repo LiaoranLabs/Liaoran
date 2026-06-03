@@ -2,6 +2,7 @@ import { router, Tabs, useSegments } from "expo-router";
 import {
   Calendar,
   CalendarCheck,
+  Inbox,
   ListTodo,
   Settings as SettingsIcon,
 } from "lucide-react-native";
@@ -25,7 +26,7 @@ function endOfToday(): Date {
 }
 
 function isProjectTaskTab(tab: string | undefined): boolean {
-  return tab === "tasks" || tab === "today";
+  return tab === "tasks" || tab === "today" || tab === "inbox";
 }
 
 function fabRouteForTab(
@@ -91,6 +92,15 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
             title: t("sidebar.today"),
             tabBarIcon: ({ color, size }) => (
               <CalendarCheck color={color} size={Math.max(size, 23)} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="inbox"
+          options={{
+            title: t("sidebar.inbox"),
+            tabBarIcon: ({ color, size }) => (
+              <Inbox color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
