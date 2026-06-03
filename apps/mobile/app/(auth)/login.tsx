@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   Text,
   TextInput,
@@ -27,6 +28,8 @@ interface AuthModes {
   socialProviders: string[];
 }
 
+const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
+
 const SOCIAL_PROVIDER_LABELS: Record<string, string> = {
   github: "GitHub",
   google: "Google",
@@ -46,9 +49,11 @@ export default function Login() {
   });
 
   const [name, setName] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [activeAuth, setActiveAuth] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [nativeAppleAvailable, setNativeAppleAvailable] = useState(false);
+  const lastAuthModesAutoRetryAtRef = useRef(0);
+  const submitting = activeAuth !== null;
 
   useEffect(() => {
     let active = true;
@@ -60,34 +65,56 @@ export default function Login() {
     };
   }, []);
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (!(state === "active" && modes.isError && !modes.isRefetching)) {
+        return;
+      }
+      const now = Date.now();
+      if (
+        now - lastAuthModesAutoRetryAtRef.current <
+        AUTH_MODES_AUTO_RETRY_COOLDOWN_MS
+      ) {
+        return;
+      }
+      lastAuthModesAutoRetryAtRef.current = now;
+      void modes.refetch();
+    });
+    return () => {
+      subscription.remove();
+    };
+  }, [modes.isError, modes.isRefetching, modes.refetch]);
+
   async function handleDevSignIn() {
     if (!name.trim()) return;
-    setSubmitting(true);
+    setActiveAuth("dev");
     setSubmitError(null);
     try {
       await signInDev(name);
       router.replace("/(tabs)/today");
     } catch (e) {
       setSubmitError((e as Error).message);
-      setSubmitting(false);
+      setActiveAuth(null);
     }
   }
 
   async function handleOAuth(provider: string) {
-    setSubmitting(true);
+    setActiveAuth(provider);
     setSubmitError(null);
     try {
       const result = await startOAuthFlow(provider);
       if (result) router.replace("/(tabs)/today");
-      else setSubmitting(false);
+      else {
+        setActiveAuth(null);
+      }
     } catch (e) {
       setSubmitError((e as Error).message);
-      setSubmitting(false);
+      setActiveAuth(null);
     }
   }
 
   async function handleNativeAppleSignIn() {
-    setSubmitting(true);
+    setActiveAuth("apple");
     setSubmitError(null);
     try {
       await startNativeAppleSignIn();
@@ -97,7 +124,7 @@ export default function Login() {
       if (code !== "ERR_REQUEST_CANCELED") {
         setSubmitError((e as Error).message);
       }
-      setSubmitting(false);
+      setActiveAuth(null);
     }
   }
 
@@ -114,10 +141,34 @@ export default function Login() {
       <Text className="text-foreground text-2xl font-semibold">Liaoran</Text>
 
       {modes.isLoading && <ActivityIndicator />}
+      {submitting && (
+        <View
+          testID="login-submit-loading"
+          accessibilityRole="progressbar"
+          accessibilityLabel="signing in"
+          className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-2"
+        >
+          <ActivityIndicator size="small" />
+          <Text className="text-muted-foreground text-sm">signing in…</Text>
+        </View>
+      )}
       {modes.error && (
-        <Text className="text-destructive text-sm">
-          {(modes.error as Error).message}
-        </Text>
+        <View className="w-full items-center gap-2">
+          <Text className="text-destructive text-sm text-center">
+            {(modes.error as Error).message}
+          </Text>
+          <Pressable
+            onPress={() => void modes.refetch()}
+            disabled={modes.isRefetching}
+            accessibilityRole="button"
+            className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
+          >
+            {modes.isRefetching ? <ActivityIndicator size="small" /> : null}
+            <Text className="text-foreground text-sm font-medium">
+              try again
+            </Text>
+          </Pressable>
+        </View>
       )}
       {submitError && (
         <Text className="text-destructive text-sm">{submitError}</Text>
@@ -139,9 +190,14 @@ export default function Login() {
             disabled={!name.trim() || submitting}
             className="bg-primary rounded-md px-4 py-3 items-center"
           >
-            <Text className="text-primary-foreground text-base font-medium">
-              {submitting ? "signing in…" : "Continue (dev)"}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              {activeAuth === "dev" ? (
+                <ActivityIndicator size="small" color="white" />
+              ) : null}
+              <Text className="text-primary-foreground text-base font-medium">
+                {activeAuth === "dev" ? "signing in…" : "Continue (dev)"}
+              </Text>
+            </View>
           </Pressable>
           <Text className="text-muted-foreground text-xs text-center">
             dev mode: local accounts under {`<name>`}@local.liaoran.com
@@ -178,9 +234,16 @@ export default function Login() {
               disabled={submitting}
               className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
             >
-              <Text className="text-primary-foreground text-base font-medium">
-                Continue with {socialProviderLabel(provider)}
-              </Text>
+              <View className="flex-row items-center gap-2">
+                {activeAuth === provider ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : null}
+                <Text className="text-primary-foreground text-base font-medium">
+                  {activeAuth === provider
+                    ? "signing in…"
+                    : `Continue with ${socialProviderLabel(provider)}`}
+                </Text>
+              </View>
             </Pressable>
           ),
         )}
