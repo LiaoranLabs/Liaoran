@@ -177,21 +177,6 @@ export async function createComment(db: Db, params: CreateCommentParams) {
   }
 }
 
-export async function logCommentAction(
-  db: Db,
-  taskId: string,
-  userId: string,
-  commentId: string,
-) {
-  await db.insert(schema.actions).values({
-    id: crypto.randomUUID(),
-    taskId,
-    userId,
-    type: "comment.create",
-    data: JSON.stringify({ commentId }),
-  });
-}
-
 export async function getTaskMembersForNotification(db: Db, taskId: string) {
   return db
     .select()

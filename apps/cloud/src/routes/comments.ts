@@ -65,7 +65,6 @@ commentsRouter.post(
         agentTaskId,
       });
 
-      await commentService.logCommentAction(db, taskId, user.id, comment.id);
       const [commentWithAuthor] = await commentService.addAuthorsToComments(
         db,
         [comment],
