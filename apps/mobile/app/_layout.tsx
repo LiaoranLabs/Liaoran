@@ -7,16 +7,22 @@ import "../src/lib/agent-resolvers";
 import "../global.css";
 import { CollectionProvider } from "@liaoran/shared";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { router, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
-import { useEffect } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { resolveInitialBearer } from "../src/auth/bootstrap";
+import {
+  decideAuthRoute,
+  getAuthRouteKey,
+  isPublicAuthRoute,
+  type AuthRouteStatus,
+} from "../src/auth/route-guard";
 import {
   commentsCollection,
   loadCommentsForTask,
@@ -46,11 +52,71 @@ function RealtimeBridge() {
   return null;
 }
 
-function AuthBootstrapBridge() {
+function AuthRouteGate() {
+  const segments = useSegments();
+  const routeKey = getAuthRouteKey(segments);
+  const publicRoute = isPublicAuthRoute(segments);
+  const redirectedRouteKey = useRef<string | null>(null);
+  const [auth, setAuth] = useState<{
+    status: AuthRouteStatus;
+    routeKey: string | null;
+  }>({ status: "checking", routeKey: null });
+  const decision = decideAuthRoute({
+    segments,
+    status: auth.status,
+    checkedRouteKey: auth.routeKey,
+  });
+
   useEffect(() => {
-    void resolveInitialBearer().catch(() => undefined);
-  }, []);
-  return null;
+    if (!publicRoute) return;
+
+    setAuth((current) =>
+      current.status === "checking" && current.routeKey === null
+        ? current
+        : { status: "checking", routeKey: null },
+    );
+  }, [publicRoute]);
+
+  useEffect(() => {
+    if (publicRoute) return;
+
+    let cancelled = false;
+    void resolveInitialBearer()
+      .then((token) => {
+        if (!cancelled) {
+          setAuth({ status: token ? "signed-in" : "signed-out", routeKey });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAuth({ status: "signed-out", routeKey });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [publicRoute, routeKey]);
+
+  useEffect(() => {
+    if (decision !== "redirect-login") {
+      redirectedRouteKey.current = null;
+      return;
+    }
+
+    if (redirectedRouteKey.current === routeKey) return;
+    redirectedRouteKey.current = routeKey;
+    router.replace("/(auth)/login");
+  }, [decision, routeKey]);
+
+  if (decision === "allow") return null;
+
+  return (
+    <View
+      className="items-center justify-center bg-background"
+      style={styles.authRouteOverlay}
+    >
+      <ActivityIndicator />
+    </View>
+  );
 }
 
 function TaskReminderBridge() {
@@ -90,7 +156,9 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
   const bg = theme.colors.background;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={[{ flex: 1, backgroundColor: bg }, themeStyle]}>
+      <View
+        style={[{ flex: 1, backgroundColor: bg, position: "relative" }, themeStyle]}
+      >
         <StatusBar style={theme.statusBarStyle} />
         <SafeAreaProvider>
           <KeyboardProvider>
@@ -105,10 +173,10 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                   loaders: { loadCommentsForTask },
                 }}
               >
-                <AuthBootstrapBridge />
                 <RealtimeBridge />
                 <TaskReminderBridge />
                 <PushRegistrationBridge />
+                <AuthRouteGate />
                 <Stack
                   screenOptions={{
                     headerShown: false,
@@ -159,3 +227,10 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
     </GestureHandlerRootView>
   );
 }
+
+const styles = StyleSheet.create({
+  authRouteOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
+});

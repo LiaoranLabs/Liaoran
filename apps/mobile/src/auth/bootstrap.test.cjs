@@ -90,6 +90,6 @@ test("native startup does not exchange browser cookies", async () => {
 test("root layout bootstraps cookie sessions for direct RNW routes", () => {
   const source = readFileSync(resolve(mobileRoot, "app/_layout.tsx"), "utf8");
 
-  assert.match(source, /function AuthBootstrapBridge/);
+  assert.match(source, /function AuthRouteGate/);
   assert.match(source, /resolveInitialBearer\(\)/);
 });
