@@ -34,8 +34,8 @@ import { tasksCollection } from "../src/collections/tasks";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import {
+  useTaskReminderCleanup,
   useTaskReminderNotificationObserver,
-  useTaskReminderReconciler,
 } from "../src/lib/task-reminder-notifications";
 import { registerRemotePushToken } from "../src/lib/push-token-registration";
 import { useWsConnection } from "../src/lib/use-ws";
@@ -121,7 +121,7 @@ function AuthRouteGate() {
 
 function TaskReminderBridge() {
   useTaskReminderNotificationObserver();
-  useTaskReminderReconciler();
+  useTaskReminderCleanup();
   return null;
 }
 

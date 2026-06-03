@@ -1,14 +1,11 @@
-import type { Task } from "@liaoran/shared";
 import { router } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 import {
-  buildTaskReminderPlan,
   TASK_REMINDER_CHANNEL_ID,
   TASK_REMINDER_KIND,
   type ScheduledTaskReminder,
 } from "@liaoran/shared/task-reminders";
-import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 
 type NotificationsModule = typeof import("expo-notifications");
 type NotificationRequest =
@@ -68,18 +65,19 @@ function getReminderData(
   request: NotificationRequest,
 ): {
   taskId: string;
-  dueTime: string;
   url: string;
   source?: ScheduledTaskReminder["source"];
 } | null {
   const data = request.content.data;
-  if (!data || data.kind !== TASK_REMINDER_KIND) return null;
-  if (typeof data.taskId !== "string") return null;
-  if (typeof data.dueTime !== "string") return null;
+  if (!data || typeof data.taskId !== "string") return null;
+  const isServerTaskReminder = data.type === "task_reminder";
+  const isLocalTaskReminder = data.kind === TASK_REMINDER_KIND;
+  if (!isServerTaskReminder && !isLocalTaskReminder) {
+    return null;
+  }
 
   return {
     taskId: data.taskId,
-    dueTime: data.dueTime,
     url: typeof data.url === "string" ? data.url : `/tasks/${data.taskId}`,
     source:
       data.source === "reviewAt" || data.source === "dueDate"
@@ -88,25 +86,14 @@ function getReminderData(
   };
 }
 
-function extractScheduledTaskReminders(
-  requests: NotificationRequest[],
-): ScheduledTaskReminder[] {
-  return requests.flatMap((request) => {
-    const data = getReminderData(request);
-    if (!data) return [];
-    return [
-      {
-        id: request.identifier,
-        taskId: data.taskId,
-        dueTime: data.dueTime,
-        title: request.content.title ?? undefined,
-        source: data.source,
-      },
-    ];
-  });
+function isLocalTaskReminderRequest(request: NotificationRequest): boolean {
+  const data = request.content.data;
+  if (!data || data.kind !== TASK_REMINDER_KIND) return false;
+  if (typeof data.taskId !== "string") return false;
+  return typeof data.dueTime === "string";
 }
 
-export async function reconcileTaskReminders(tasks: Task[]): Promise<void> {
+export async function clearScheduledTaskReminders(): Promise<void> {
   const notifications = await loadNotifications();
   if (!notifications) return;
 
@@ -114,64 +101,21 @@ export async function reconcileTaskReminders(tasks: Task[]): Promise<void> {
 
   const scheduledRequests =
     await notifications.getAllScheduledNotificationsAsync();
-  const plan = buildTaskReminderPlan({
-    tasks,
-    scheduled: extractScheduledTaskReminders(scheduledRequests),
-  });
+  const localReminderIds = scheduledRequests
+    .filter(isLocalTaskReminderRequest)
+    .map((request) => request.identifier);
 
   await Promise.all(
-    plan.cancelIds.map((id) =>
+    localReminderIds.map((id) =>
       notifications.cancelScheduledNotificationAsync(id),
     ),
   );
-
-  if (plan.schedule.length === 0) return;
-  if (!(await ensureNotificationPermission(notifications))) return;
-
-  await Promise.all(
-    plan.schedule.map((request) =>
-      notifications.scheduleNotificationAsync({
-        content: {
-          title: request.title,
-          body: "This task is due now.",
-          data: {
-            kind: TASK_REMINDER_KIND,
-            taskId: request.taskId,
-            dueTime: request.triggerAt.toISOString(),
-            url: `/tasks/${request.taskId}`,
-            source: request.source,
-          },
-        },
-        trigger: {
-          type: notifications.SchedulableTriggerInputTypes.DATE,
-          date: request.triggerAt,
-          channelId: TASK_REMINDER_CHANNEL_ID,
-        },
-      }),
-    ),
-  );
 }
 
-function buildReminderSignature(tasks: Task[]): string {
-  return tasks
-    .map((task) => {
-      const dueTime = task.dueDate ? new Date(task.dueDate).getTime() : "";
-      return `${task.id}:${task.status}:${dueTime}:${task.title}`;
-    })
-    .join("|");
-}
-
-export function useTaskReminderReconciler(): void {
-  const { data: tasks, isLoading } = useTasks({
-    includeArchived: true,
-    kind: "user",
-  });
-  const signature = useMemo(() => buildReminderSignature(tasks), [tasks]);
-
+export function useTaskReminderCleanup(): void {
   useEffect(() => {
-    if (isLoading) return;
-    void reconcileTaskReminders(tasks).catch(() => undefined);
-  }, [isLoading, signature, tasks]);
+    void clearScheduledTaskReminders().catch(() => undefined);
+  }, []);
 }
 
 export function useTaskReminderNotificationObserver(): void {
