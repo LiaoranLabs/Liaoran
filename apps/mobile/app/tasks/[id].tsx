@@ -423,7 +423,7 @@ export default function TaskDetail() {
           <View className="px-4 py-2.5 border-b border-border">
             <Text className="text-muted-foreground text-base">Comments</Text>
           </View>
-          <CommentsList taskId={task.id} />
+          <CommentsList task={task} />
 
           <View className="h-12" />
         </KeyboardAwareScrollView>

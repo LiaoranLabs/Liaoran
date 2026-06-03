@@ -8,6 +8,17 @@ export interface AutoLiaoranResult {
   liaoranName: string;
 }
 
+type TaskDetailLiaoranVars =
+  | string
+  | {
+      taskId: string;
+      triggerCommentId?: string;
+    };
+
+function getTaskDetailLiaoranTaskId(vars: TaskDetailLiaoranVars): string {
+  return typeof vars === "string" ? vars : vars.taskId;
+}
+
 export function useAutoLiaoran() {
   const qc = useQueryClient();
   return useMutation({
@@ -30,11 +41,17 @@ export function useAutoLiaoran() {
 export function useTaskDetailLiaoran() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) =>
-      api.post<AutoLiaoranResult>(`/tasks/${taskId}/ask-ai`, {
+    mutationFn: (vars: TaskDetailLiaoranVars) => {
+      const taskId = getTaskDetailLiaoranTaskId(vars);
+      const triggerCommentId =
+        typeof vars === "string" ? undefined : vars.triggerCommentId;
+      return api.post<AutoLiaoranResult>(`/tasks/${taskId}/ask-ai`, {
         source: "task-detail",
-      }),
-    onSuccess: (_data, taskId) => {
+        ...(triggerCommentId ? { triggerCommentId } : {}),
+      });
+    },
+    onSuccess: (_data, vars) => {
+      const taskId = getTaskDetailLiaoranTaskId(vars);
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
       qc.invalidateQueries({ queryKey: ["tasks-collection"] });
