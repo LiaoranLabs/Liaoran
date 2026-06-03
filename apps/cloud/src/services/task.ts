@@ -17,6 +17,7 @@ import {
   type TaskRecurrence,
 } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
+import { toIsoOrNull } from "../lib/dates";
 
 import type { UserDb as Db } from "../lib/user-db";
 
@@ -193,11 +194,6 @@ async function syncContextLabels(
 ) {
   const { setContextLabelsForTask } = await import("./label");
   await setContextLabelsForTask(db, taskId, contexts);
-}
-
-function toIsoOrNull(d: Date | null | undefined): string | null {
-  if (!d) return null;
-  return d instanceof Date ? d.toISOString() : new Date(d).toISOString();
 }
 
 export async function createTask(db: Db, params: CreateTaskParams) {

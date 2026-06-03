@@ -31,12 +31,6 @@ export interface RegisterDevicePushTokenParams {
   appVersion?: string | null;
 }
 
-function serializeRow(
-  row: typeof schema.devicePushTokens.$inferSelect,
-): DevicePushTokenRow {
-  return row as DevicePushTokenRow;
-}
-
 export async function registerDevicePushToken(
   db: Db,
   params: RegisterDevicePushTokenParams,
@@ -66,7 +60,7 @@ export async function registerDevicePushToken(
     })
     .returning();
   await enforceActiveTokenCap(db);
-  return serializeRow(row);
+  return row as DevicePushTokenRow;
 }
 
 export async function listActiveDevicePushTokens(
@@ -77,7 +71,7 @@ export async function listActiveDevicePushTokens(
     .from(schema.devicePushTokens)
     .where(isNull(schema.devicePushTokens.revokedAt))
     .orderBy(desc(schema.devicePushTokens.lastSeenAt));
-  return rows.map(serializeRow);
+  return rows as DevicePushTokenRow[];
 }
 
 export async function revokeDevicePushToken(
