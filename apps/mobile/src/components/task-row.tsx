@@ -66,6 +66,10 @@ import {
   TONE_CLASSES,
 } from "../styles/themes/classes";
 import { Icon as UiIcon } from "./ui/icon";
+import {
+  createTaskRowSwipeActionCommitter,
+  TASK_ROW_SWIPE_ACTION_FALLBACK_MS,
+} from "./task-row-swipe-action";
 
 interface TaskRowProps {
   task: Task;
@@ -132,10 +136,16 @@ const TASK_ROW_EXIT_CONTENT_MS = 140;
 const TASK_ROW_EXIT_COLLAPSE_MS = 260;
 const TASK_ROW_SWIPE_ARM_DELAY_MS = 450;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
+const TASK_ROW_SWIPE_FAIL_OFFSET_Y: [number, number] = [-16, 16];
+const TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-16, 16];
 type SwipeActionSide = "left" | "right";
 type SwipeActionRevealMode = "clipped" | "native";
 const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
   Platform.OS === "web" ? "clipped" : "native";
+const TASK_ROW_SWIPE_PAN_GESTURE_PROPS =
+  Platform.OS === "web"
+    ? { activeOffsetX: TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X }
+    : { activateAfterLongPress: TASK_ROW_SWIPE_ARM_DELAY_MS };
 
 let taskRowSwipeArmedTaskId: string | null = null;
 const taskRowSwipeArmedListeners = new Set<() => void>();
@@ -713,6 +723,11 @@ export function TaskRow({
     if (swipeActionInFlightRef.current) return;
     const previewStatus = getSwipeActionPreviewStatus(side);
     const shouldExit = getSwipeActionShouldExit(side);
+    const completeSwipeAction = createTaskRowSwipeActionCommitter(() => {
+      swipeActionInFlightRef.current = false;
+      setConfirmingSwipeSide(null);
+      handler();
+    }, TASK_ROW_SWIPE_ACTION_FALLBACK_MS);
     swipeActionInFlightRef.current = true;
     setConfirmingSwipeSide(side);
     previewConfirmedSwipeActionReveal(side, setSwipeActionRevealState);
@@ -722,25 +737,20 @@ export function TaskRow({
       useNativeDriver: true,
     }).start(({ finished }) => {
       if (!finished) {
-        swipeActionInFlightRef.current = false;
-        setConfirmingSwipeSide(null);
         resetSwipeTranslation();
+        completeSwipeAction.commit();
         return;
       }
       if (previewStatus) setSwipeVisualStatus(previewStatus);
       setSwipeArmedState(false);
       if (shouldExit) {
         runTaskRowExitAnimation(() => {
-          swipeActionInFlightRef.current = false;
-          setConfirmingSwipeSide(null);
-          handler();
+          completeSwipeAction.commit();
         });
         return;
       }
       resetSwipeTranslation(() => {
-        swipeActionInFlightRef.current = false;
-        setConfirmingSwipeSide(null);
-        handler();
+        completeSwipeAction.commit();
       });
     });
   }
@@ -825,23 +835,17 @@ export function TaskRow({
                 swipeActionRevealWidth,
                 renderSwipeLeft,
               )}
-            {/* No activeOffsetX: the swipe must arm via the long-press
-                hold, never via horizontal distance. RNGH activates the
-                pan as soon as movement crosses activeOffsetX (8pt), which
-                is *below* the long-press fail distance (~10pt) — so a
-                deliberate horizontal drag could activate (and self-arm)
-                before the 450ms timer, changing status without the
-                highlight. Dropping it leaves the long-press timer as the
-                only activation path; any earlier movement fails the pan
-                and falls through to the parent gesture stack. */}
+            {/* Native keeps the long-press arm. RNW accepts a regular
+                horizontal swipe because RNGH web fails activateAfterLongPress
+                pans once movement exceeds its default touch slop. */}
             <PanGestureHandler
-              activateAfterLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
-              failOffsetY={[-16, 16]}
+              {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
+              failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
               // Web only (no-op on native): without this RNGH stamps
               // touch-action:none on the swipe layer, which blocks the
               // browser from vertical-scrolling the list on touch (wheel
               // still works). pan-y hands vertical panning to the browser
-              // while horizontal stays available for the long-press swipe.
+              // while horizontal stays available for the swipe.
               touchAction="pan-y"
               onGestureEvent={handleSwipeGesture}
               onHandlerStateChange={handleSwipeStateChange}

@@ -50,3 +50,33 @@ test("RNW task row swipe yields vertical scroll to the browser (touch-action)", 
   const source = readMobileSource("src/components/task-row.tsx");
   assert.match(source, /<PanGestureHandler[\s\S]*?touchAction="pan-y"[\s\S]*?onGestureEvent/);
 });
+
+test("RNW task row swipe activates horizontally instead of waiting for long press", () => {
+  const source = readMobileSource("src/components/task-row.tsx");
+
+  assert.match(
+    source,
+    /const TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X: \[number, number\] = \[-16, 16\];/,
+  );
+  assert.match(
+    source,
+    /const TASK_ROW_SWIPE_PAN_GESTURE_PROPS =[\s\S]*Platform\.OS === "web"[\s\S]*activeOffsetX: TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X[\s\S]*activateAfterLongPress: TASK_ROW_SWIPE_ARM_DELAY_MS/,
+  );
+  assert.match(
+    source,
+    /<PanGestureHandler[\s\S]*\{\.\.\.TASK_ROW_SWIPE_PAN_GESTURE_PROPS\}[\s\S]*failOffsetY=\{TASK_ROW_SWIPE_FAIL_OFFSET_Y\}/,
+  );
+  assert.doesNotMatch(
+    source,
+    /<PanGestureHandler[\s\S]*?activateAfterLongPress=\{TASK_ROW_SWIPE_ARM_DELAY_MS\}/,
+  );
+});
+
+test("RNW task row swipe commits its mutation even if animation completion is skipped", () => {
+  const source = readMobileSource("src/components/task-row.tsx");
+
+  assert.match(source, /createTaskRowSwipeActionCommitter/);
+  assert.match(source, /TASK_ROW_SWIPE_ACTION_FALLBACK_MS/);
+  assert.match(source, /const completeSwipeAction = createTaskRowSwipeActionCommitter/);
+  assert.match(source, /completeSwipeAction\.commit\(\)/);
+});
