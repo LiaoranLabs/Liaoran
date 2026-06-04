@@ -73,6 +73,22 @@ test("does not schedule date-only due dates", () => {
   assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
 });
 
+test("does not schedule parser date-only due dates at midnight", () => {
+  const { buildTaskReminderPlan } = loadTaskReminders();
+
+  const plan = buildTaskReminderPlan({
+    tasks: [
+      task({
+        dueDate: new Date("2026-06-02T00:00:00.000Z"),
+      }),
+    ],
+    scheduled: [],
+    now: new Date("2026-06-01T08:00:00.000Z"),
+  });
+
+  assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
+});
+
 test("cancels stale reminders when a task is closed or no longer eligible", () => {
   const { buildTaskReminderPlan } = loadTaskReminders();
 
