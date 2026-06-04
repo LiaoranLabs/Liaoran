@@ -24,7 +24,10 @@ import {
   type TaskFilters,
 } from "../lib/task-filters";
 import { useFilters } from "../stores/filter-store";
-import { EmptyState } from "./empty-state";
+import {
+  EMPTY_STATE_LIST_CONTAINER_CLASS,
+  EmptyState,
+} from "./empty-state";
 import { FilterableListHeader } from "./filterable-list-header";
 import { TaskRow } from "./task-row";
 import { UndoToast } from "./undo-toast";
@@ -197,7 +200,7 @@ export function TaskProjectListScreen({
   }
 
   const emptyComponent = (
-    <View className="px-4 pt-6">
+    <View className={EMPTY_STATE_LIST_CONTAINER_CLASS}>
       <EmptyState
         icon={icon}
         title={contentFiltered ? filteredEmptyTitle : emptyTitle}

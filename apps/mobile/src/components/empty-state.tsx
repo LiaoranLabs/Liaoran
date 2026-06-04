@@ -10,6 +10,8 @@ interface EmptyStateProps {
   hint?: string;
 }
 
+export const EMPTY_STATE_LIST_CONTAINER_CLASS = "px-4 pt-6";
+
 /**
  * Mirror of apps/web's inbox-empty-state DESIGN.md pattern:
  *   rounded-xl border-dashed border-border bg-card/30
@@ -20,8 +22,8 @@ interface EmptyStateProps {
  */
 export function EmptyState({ icon, title, description, hint }: EmptyStateProps) {
   return (
-    <View className="rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 items-center">
-      <View className="w-11 h-11 rounded-full bg-primary/10 items-center justify-center">
+    <View className="min-h-64 justify-center rounded-xl border border-dashed border-border bg-card/30 px-6 py-10 items-center">
+      <View className="size-11 rounded-full bg-primary/10 items-center justify-center">
         <Icon as={icon} size={20} className="text-primary" />
       </View>
       <Text variant="large" className="mt-4 text-center">

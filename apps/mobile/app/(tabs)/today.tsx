@@ -11,7 +11,10 @@ import {
   type ListRenderItem,
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
-import { EmptyState } from "../../src/components/empty-state";
+import {
+  EMPTY_STATE_LIST_CONTAINER_CLASS,
+  EmptyState,
+} from "../../src/components/empty-state";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
@@ -198,7 +201,7 @@ export default function Today() {
   }
 
   const emptyComponent = (
-    <View className="px-4 pt-4">
+    <View className={EMPTY_STATE_LIST_CONTAINER_CLASS}>
       <EmptyState
         icon={CalendarCheck}
         title={
