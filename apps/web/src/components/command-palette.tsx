@@ -84,55 +84,50 @@ function score(haystack: string, needle: string): number {
   return -1;
 }
 
+function rankMatches<Source, Item>(
+  source: Source[],
+  query: string,
+  limit: number,
+  getText: (source: Source) => string,
+  toItem: (source: Source) => Item,
+): Item[] {
+  const matches: Array<{ item: Item; score: number }> = [];
+
+  for (const source_ of source) {
+    const matchScore = score(getText(source_), query);
+    if (matchScore < 0) continue;
+    matches.push({ score: matchScore, item: toItem(source_) });
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((match) => match.item);
+}
+
 function findTaskMatches(
   query: string,
   tasks: Task[],
   projectsById: Map<string, Project>,
 ): TaskItem[] {
-  const matches: Array<{ item: TaskItem; score: number }> = [];
-
-  for (const task of tasks) {
-    const matchScore = score(task.title, query);
-    if (matchScore < 0) continue;
-    matches.push({
-      score: matchScore,
-      item: {
-        type: "task",
-        id: task.id,
-        title: task.title,
-        projectName: task.projectId
-          ? projectsById.get(task.projectId)?.name
-          : undefined,
-      },
-    });
-  }
-
-  return matches
-    .sort((a, b) => b.score - a.score)
-    .slice(0, TASK_LIMIT)
-    .map((match) => match.item);
+  return rankMatches(tasks, query, TASK_LIMIT, (task) => task.title, (task) => ({
+    type: "task",
+    id: task.id,
+    title: task.title,
+    projectName: task.projectId
+      ? projectsById.get(task.projectId)?.name
+      : undefined,
+  }));
 }
 
 function findProjectMatches(query: string, projects: Project[]): ProjectItem[] {
-  const matches: Array<{ item: ProjectItem; score: number }> = [];
-
-  for (const project of projects) {
-    const matchScore = score(project.name, query);
-    if (matchScore < 0) continue;
-    matches.push({
-      score: matchScore,
-      item: {
-        type: "project",
-        id: project.id,
-        name: project.name,
-      },
-    });
-  }
-
-  return matches
-    .sort((a, b) => b.score - a.score)
-    .slice(0, PROJECT_LIMIT)
-    .map((match) => match.item);
+  return rankMatches(
+    projects,
+    query,
+    PROJECT_LIMIT,
+    (project) => project.name,
+    (project) => ({ type: "project", id: project.id, name: project.name }),
+  );
 }
 
 function buildSections(

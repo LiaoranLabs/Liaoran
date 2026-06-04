@@ -1,6 +1,7 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
 import {
   getAgentDisplayName,
+  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
@@ -883,13 +884,12 @@ function AgentActivityBanner({ task }: { task: Task }) {
   if (!active) return null;
 
   const agent = agents.find((a) => a.id === active.agentId);
-  const localizedAgentName = t("brand.agentName");
-  const agentName =
-    active.agentName
-      ? localizeDefaultAgentName(active.agentName, localizedAgentName)
-      : agent
-        ? getAgentDisplayName(agent, localizedAgentName)
-        : t("task.detail.askAi.title");
+  const agentName = getAgentRunDisplayName(
+    active,
+    agent,
+    t("brand.agentName"),
+    t("task.detail.askAi.title"),
+  );
   const startedAt = active.startedAt ?? active.createdAt;
   const startedLabel = startedAt
     ? relativeTime(new Date(startedAt))
@@ -974,12 +974,12 @@ function AgentRunsSection({ task }: { task: Task }) {
       <ul className="flex flex-col gap-1">
         {sorted.map((row) => {
           const agent = agents.find((a) => a.id === row.agentId);
-          const localizedAgentName = t("brand.agentName");
-          const name = row.agentName
-            ? localizeDefaultAgentName(row.agentName, localizedAgentName)
-            : agent
-              ? getAgentDisplayName(agent, localizedAgentName)
-              : row.kind;
+          const name = getAgentRunDisplayName(
+            row,
+            agent,
+            t("brand.agentName"),
+            row.kind,
+          );
           const when = row.startedAt ?? row.createdAt;
           return (
             <li key={row.id}>

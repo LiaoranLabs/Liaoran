@@ -20,7 +20,7 @@ function isMacPlatform() {
   return /mac|iphone|ipad|ipod/i.test(navigator.platform);
 }
 
-function modifierLabel(modifier: Extract<ShortcutCombo, { kind: "chord" }>["modifier"]) {
+function modifierLabel() {
   return isMacPlatform() ? "⌘" : "Ctrl";
 }
 
@@ -69,7 +69,7 @@ export function ShortcutKeyCombo({
         className,
       )}
     >
-      <Keycap>{modifierLabel(combo.modifier)}</Keycap>
+      <Keycap>{modifierLabel()}</Keycap>
       <Keycap>{keyLabel(combo.key, "chord")}</Keycap>
     </span>
   );

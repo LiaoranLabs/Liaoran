@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   getAgentDisplayName,
+  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "./display-name.ts";
 
@@ -53,5 +54,28 @@ test("getAgentDisplayName localizes the default Liaoran agent without overwritin
       "了然",
     ),
     "了然",
+  );
+});
+
+test("getAgentRunDisplayName prefers the run's stored name, then the live agent, then the fallback", () => {
+  // Run's stored name wins and is localized.
+  assert.equal(
+    getAgentRunDisplayName({ agentName: "Liaoran" }, null, "了然", "ask"),
+    "了然",
+  );
+  // No stored name → resolve from the live agent record.
+  assert.equal(
+    getAgentRunDisplayName(
+      { agentName: null },
+      { name: "Planner", botConfig: { persona: "developer" } },
+      "了然",
+      "ask",
+    ),
+    "Planner",
+  );
+  // Neither → caller-supplied fallback (e.g. the run kind).
+  assert.equal(
+    getAgentRunDisplayName({ agentName: null }, null, "了然", "review"),
+    "review",
   );
 });

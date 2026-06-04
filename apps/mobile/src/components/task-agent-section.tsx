@@ -1,6 +1,7 @@
 import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
 import {
   getAgentDisplayName,
+  getAgentRunDisplayName,
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
@@ -247,11 +248,12 @@ export function AgentRunsList({ task }: { task: Task }) {
       </View>
       {sorted.map((row) => {
         const agent = agents.find((a) => a.id === row.agentId);
-        const name = row.agentName
-          ? localizeDefaultAgentName(row.agentName, t("brand.agentName"))
-          : agent
-            ? getAgentDisplayName(agent, t("brand.agentName"))
-            : row.kind;
+        const name = getAgentRunDisplayName(
+          row,
+          agent,
+          t("brand.agentName"),
+          row.kind,
+        );
         const badge = RUN_STATUS_BADGE[row.status];
         const isAnimating =
           row.status === "running" || row.status === "pending";

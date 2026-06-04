@@ -156,22 +156,3 @@ export function getShortcutAction(event: KeyboardEvent): ShortcutAction | null {
 
   return null;
 }
-
-function shortcutHasAction(
-  event: KeyboardEvent,
-  predicate: (action: ShortcutAction) => boolean,
-) {
-  const action = getShortcutAction(event);
-  return action ? predicate(action) : false;
-}
-
-export function shouldTriggerInboxShortcut(event: KeyboardEvent) {
-  return shortcutHasAction(
-    event,
-    (action) => action.type === "navigate" && action.to === "/inbox",
-  );
-}
-
-export function shouldTriggerQuickAddShortcut(event: KeyboardEvent) {
-  return shortcutHasAction(event, (action) => action.type === "open-quick-add");
-}

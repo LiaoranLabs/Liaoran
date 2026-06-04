@@ -28,3 +28,21 @@ export function getAgentDisplayName(
   }
   return name || fallback;
 }
+
+// Resolve the name to show for a single agent run: the name stored on the
+// run (the agent as it was when the run started) wins, then the live agent
+// record, then a caller-supplied fallback (e.g. the run's kind).
+export function getAgentRunDisplayName(
+  run: { agentName?: string | null },
+  agent: AgentDisplayCandidate | null | undefined,
+  localizedLiaoranName: string,
+  fallback: string,
+): string {
+  if (run.agentName) {
+    return localizeDefaultAgentName(run.agentName, localizedLiaoranName);
+  }
+  if (agent) {
+    return getAgentDisplayName(agent, localizedLiaoranName);
+  }
+  return fallback;
+}
