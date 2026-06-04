@@ -43,7 +43,7 @@ export async function configureNotificationRuntime(
   if (Platform.OS === "android" && !notificationChannelConfigured) {
     await notifications.setNotificationChannelAsync(TASK_REMINDER_CHANNEL_ID, {
       name: "Task reminders",
-      description: "Due date reminders for Liaoran tasks",
+      description: "Task due date reminders",
       importance: notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
     });

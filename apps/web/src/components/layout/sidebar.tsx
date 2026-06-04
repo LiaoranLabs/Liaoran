@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortProjectsByOrder } from "@liaoran/shared";
+import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import {
   Link,
   useLocation,
@@ -242,6 +243,7 @@ function AgentRow({
   const { t } = useI18n();
   const startChat = useStartAgentChat();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const displayName = getAgentDisplayName(agent, t("brand.agentName"));
 
   function handleChat(e: React.MouseEvent) {
     e.preventDefault();
@@ -263,20 +265,20 @@ function AgentRow({
     >
       <Link
         to={`/agent/${agent.id}`}
-        title={agent.botConfig?.persona ?? agent.name}
+        title={agent.botConfig?.persona ?? displayName}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pl-2 text-sm font-medium text-muted-foreground hover:text-foreground",
           active && "text-foreground",
         )}
       >
         <Bot className="h-4 w-4 shrink-0" />
-        <span className="flex-1 truncate">{agent.name}</span>
+        <span className="flex-1 truncate">{displayName}</span>
       </Link>
       <button
         type="button"
         onClick={handleChat}
         disabled={startChat.isPending}
-        title={t("sidebar.chatWithAgent").replace("{name}", agent.name)}
+        title={t("sidebar.chatWithAgent").replace("{name}", displayName)}
         className="rounded p-1 text-muted-foreground transition hover:bg-accent/60 hover:text-foreground disabled:cursor-wait"
       >
         {startChat.isPending ? (

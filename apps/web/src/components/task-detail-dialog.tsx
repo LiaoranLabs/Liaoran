@@ -1,4 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import {
+  getAgentDisplayName,
+  localizeDefaultAgentName,
+} from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { toast } from "sonner";
 import {
@@ -643,6 +647,9 @@ function TaskCommentsThread({ task }: { task: Task }) {
   );
   const canTrigger = !!commentAgent && commentAgentBound && !activeRun;
   const agentActionPending = ask.isPending || runAgent.isPending;
+  const commentAgentDisplayName = commentAgent
+    ? getAgentDisplayName(commentAgent, t("brand.agentName"))
+    : "";
 
   function submit() {
     const trimmed = text.trim();
@@ -698,8 +705,11 @@ function TaskCommentsThread({ task }: { task: Task }) {
           </p>
         ) : (
           comments.map((c) => {
+            const rawAuthorName = c.author?.name?.trim();
             const authorName =
-              c.author?.name?.trim() || t("task.detail.unknownAuthor");
+              c.author?.isBot && rawAuthorName
+                ? localizeDefaultAgentName(rawAuthorName, t("brand.agentName"))
+                : rawAuthorName || t("task.detail.unknownAuthor");
             const authorInitials = getCommentAuthorInitials(authorName);
 
             return (
@@ -778,7 +788,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
           {canTrigger ? (
             <p className="text-[11px] text-muted-foreground">
               {interp(t("task.detail.commentWakesAgent"), {
-                name: commentAgent!.name,
+                name: commentAgentDisplayName,
               })}
             </p>
           ) : (
@@ -797,7 +807,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
             ) : null}
             {canTrigger
               ? interp(t("task.detail.postAndRun"), {
-                  name: commentAgent!.name,
+                  name: commentAgentDisplayName,
                 })
               : t("task.detail.post")}
           </Button>
@@ -873,8 +883,13 @@ function AgentActivityBanner({ task }: { task: Task }) {
   if (!active) return null;
 
   const agent = agents.find((a) => a.id === active.agentId);
+  const localizedAgentName = t("brand.agentName");
   const agentName =
-    active.agentName ?? agent?.name ?? t("task.detail.askAi.title");
+    active.agentName
+      ? localizeDefaultAgentName(active.agentName, localizedAgentName)
+      : agent
+        ? getAgentDisplayName(agent, localizedAgentName)
+        : t("task.detail.askAi.title");
   const startedAt = active.startedAt ?? active.createdAt;
   const startedLabel = startedAt
     ? relativeTime(new Date(startedAt))
@@ -959,7 +974,12 @@ function AgentRunsSection({ task }: { task: Task }) {
       <ul className="flex flex-col gap-1">
         {sorted.map((row) => {
           const agent = agents.find((a) => a.id === row.agentId);
-          const name = row.agentName ?? agent?.name ?? row.kind;
+          const localizedAgentName = t("brand.agentName");
+          const name = row.agentName
+            ? localizeDefaultAgentName(row.agentName, localizedAgentName)
+            : agent
+              ? getAgentDisplayName(agent, localizedAgentName)
+              : row.kind;
           const when = row.startedAt ?? row.createdAt;
           return (
             <li key={row.id}>
@@ -1163,7 +1183,10 @@ function TaskAttachmentsSection({
                 ? t("task.detail.attachments.byUser")
                 : att.agentName
                   ? interp(t("task.detail.attachments.by"), {
-                      name: att.agentName,
+                      name: localizeDefaultAgentName(
+                        att.agentName,
+                        t("brand.agentName"),
+                      ),
                     })
                   : t("task.detail.attachments.byUnknown");
             const removing =
@@ -1239,6 +1262,7 @@ function DispatchButton({ task }: { task: Task }) {
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
   const activeRun = pickActiveRun(agentTasks);
+  const agentDisplayName = getAgentDisplayName(agent, t("brand.agentName"));
 
   // While a run is in flight, swap the dispatch CTA for a shortcut into
   // the live agent terminal — a disabled "Send to Liaoran" is a dead end
@@ -1258,7 +1282,7 @@ function DispatchButton({ task }: { task: Task }) {
   }
 
   const blockedReason = !isBound
-    ? interp(t("task.detail.liaoran.dispatchUnbound"), { name: agent.name })
+    ? interp(t("task.detail.liaoran.dispatchUnbound"), { name: agentDisplayName })
     : null;
 
   function handleClick() {
@@ -1277,7 +1301,7 @@ function DispatchButton({ task }: { task: Task }) {
       type="button"
       onClick={handleClick}
       disabled={!!blockedReason || run.isPending}
-      title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}
+      title={blockedReason ?? interp(t("task.detail.liaoran.dispatchTo"), { name: agentDisplayName })}
       className="inline-flex h-7 items-center gap-1.5 rounded-full border border-success-border bg-success px-2.5 text-xs font-medium text-success-foreground transition hover:border-success-border-strong hover:bg-success-hover disabled:cursor-not-allowed disabled:opacity-60"
     >
       {run.isPending ? (
@@ -1285,7 +1309,7 @@ function DispatchButton({ task }: { task: Task }) {
       ) : (
         <Send className="h-3 w-3" />
       )}
-      <span>{interp(t("task.detail.liaoran.dispatchTo"), { name: agent.name })}</span>
+      <span>{interp(t("task.detail.liaoran.dispatchTo"), { name: agentDisplayName })}</span>
     </button>
   );
 }
@@ -1423,15 +1447,18 @@ function LiaoranSetupWizard({
                   <SelectTrigger className="h-9 flex-1 text-sm">
                     <SelectValue>
                       {(v) =>
-                        selectableAgents.find((a) => a.id === v)?.name ??
-                        String(v ?? "")
+                        getAgentDisplayName(
+                          selectableAgents.find((a) => a.id === v),
+                          t("brand.agentName"),
+                          String(v ?? ""),
+                        )
                       }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {selectableAgents.map((agent) => (
                       <SelectItem key={agent.id} value={agent.id}>
-                        {agent.name}
+                        {getAgentDisplayName(agent, t("brand.agentName"))}
                       </SelectItem>
                     ))}
                   </SelectContent>

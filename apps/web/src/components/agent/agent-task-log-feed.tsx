@@ -19,6 +19,7 @@ import {
   buildActivityTimeline,
   type AgentActivityItem,
 } from "@liaoran/shared/agent/activity";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -543,6 +544,7 @@ export function AgentTaskLogFeed({
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const inputAgentTaskIdRef = useRef(agentTaskId);
   const [inputValue, setInputValue] = useState("");
   const [isAwayFromBottom, setIsAwayFromBottom] = useState(false);
 
@@ -571,9 +573,10 @@ export function AgentTaskLogFeed({
   // run as active while either side says so.
   const isActive = dbActive || isStreaming;
 
-  useEffect(() => {
+  if (inputAgentTaskIdRef.current !== agentTaskId) {
+    inputAgentTaskIdRef.current = agentTaskId;
     setInputValue("");
-  }, [agentTaskId]);
+  }
 
   // The composer routes through chat.sendMessage in all cases. During
   // an active turn Think queues the new message into the next inference
@@ -582,6 +585,11 @@ export function AgentTaskLogFeed({
   const canSend = (showInput || allowChatAgain) && !!agentTaskId;
   const showComposer = canSend;
   const composerPending = isStreaming;
+  const localizedAgentName = t("brand.agentName");
+  const agentDisplayName = localizeDefaultAgentName(
+    detail?.agentName,
+    localizedAgentName,
+  );
 
   // Single ordered walk over /get-messages output. Every renderable row
   // (user bubble, agent comment bubble, assistant text, tool block)
@@ -589,7 +597,7 @@ export function AgentTaskLogFeed({
   const timelineEntries = useMemo(
     () =>
       buildTimeline(messages, stamp, {
-        agentName: detail?.agentName ?? "agent",
+        agentName: agentDisplayName ?? "agent",
         taskId,
         // Seed with the run's currently effective binding. The walk
         // overwrites this the moment it hits a `set_workspace` result,
@@ -603,7 +611,7 @@ export function AgentTaskLogFeed({
         },
       }),
     [
-      detail?.agentName,
+      agentDisplayName,
       detail?.workspaceProjectId,
       detail?.workspaceProjectName,
       messages,
@@ -614,10 +622,10 @@ export function AgentTaskLogFeed({
   const activityEntries = useMemo(
     () =>
       buildActivityTimeline(timelineEntries, {
-        agentName: detail?.agentName ?? undefined,
+        agentName: agentDisplayName ?? undefined,
         fullAgentMessages: true,
       }),
-    [detail?.agentName, timelineEntries],
+    [agentDisplayName, timelineEntries],
   );
   const totalCount = activityEntries.length;
 
@@ -638,11 +646,8 @@ export function AgentTaskLogFeed({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (!isAwayFromBottom) {
-      el.scrollTop = el.scrollHeight;
-      return;
-    }
-    setIsAwayFromBottom(!isNearBottom(el));
+    if (isAwayFromBottom) return;
+    el.scrollTop = el.scrollHeight;
   }, [isAwayFromBottom, totalCount, status]);
 
   useEffect(() => {

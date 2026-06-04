@@ -21,19 +21,19 @@ import { useUiStore } from "@/stores/ui";
 import { Link } from "react-router";
 import { ClarifyBell } from "@/components/clarify-bell";
 
+async function handleSignOut() {
+  try {
+    await signOut();
+    await resetPostHog();
+  } finally {
+    window.location.assign("/login");
+  }
+}
+
 export function Header() {
   const { data: session } = useSession();
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const { t } = useI18n();
-
-  async function handleSignOut() {
-    try {
-      await signOut();
-      await resetPostHog();
-    } finally {
-      window.location.assign("/login");
-    }
-  }
 
   return (
     <header
@@ -47,13 +47,13 @@ export function Header() {
               <Button variant="ghost" size="icon" onClick={toggleSidebar} />
             }
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="size-5" />
           </TooltipTrigger>
           <TooltipContent>{t("header.toggleSidebar")}</TooltipContent>
         </Tooltip>
         <Link to="/inbox" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-          <img src="/logo.svg" alt="Liaoran logo" className="h-6 w-6" />
-          <span className="text-sm font-medium tracking-tight text-foreground">Liaoran</span>
+          <img src="/logo.svg" alt={t("login.logoAlt")} className="size-6" />
+          <span className="text-sm font-medium tracking-tight text-foreground">{t("brand.displayName")}</span>
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
@@ -62,9 +62,9 @@ export function Header() {
           <DropdownMenuTrigger
             render={<Button variant="ghost" className="gap-2 px-2" />}
           >
-            <Avatar className="h-6 w-6">
+            <Avatar className="size-6">
               <AvatarFallback className="text-xs">
-                {session?.user.name?.[0]?.toUpperCase() ?? <User className="h-3 w-3" />}
+                {session?.user.name?.[0]?.toUpperCase() ?? <User className="size-3" />}
               </AvatarFallback>
             </Avatar>
             <span className="hidden text-sm sm:inline-block">
@@ -77,14 +77,14 @@ export function Header() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link to="/settings" />}>
-              <Settings className="h-4 w-4" />
+              <Settings className="size-4" />
               {t("header.settings")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => void handleSignOut()}
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="size-4" />
               {t("header.signOut")}
             </DropdownMenuItem>
           </DropdownMenuContent>

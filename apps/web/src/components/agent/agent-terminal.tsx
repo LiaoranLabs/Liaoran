@@ -6,6 +6,7 @@ import {
   Terminal,
   XCircle,
 } from "lucide-react";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -115,13 +116,18 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
   // Terminal is transcript-only. The old Workspace tab duplicated
   // the unified /workspace explorer — file chips in the transcript
   // now deep-link there with `?path=`.
+  const agentDisplayName = localizeDefaultAgentName(
+    detail?.agentName,
+    t("brand.agentName"),
+  );
+
   return (
     <>
       <SheetHeader className="shrink-0 flex-row items-center gap-3 border-b border-border bg-card px-4 pt-4 pb-3 pr-14">
         <SheetTitle className="flex min-w-0 flex-1 items-center gap-3 text-foreground">
           <Terminal className="h-4 w-4 shrink-0 text-success-foreground" />
           <span className="truncate font-mono text-sm">
-            {detail?.agentName ?? "Agent activity"}
+            {agentDisplayName ?? "Agent activity"}
           </span>
           {statusBadge(detail?.status, t("terminal.discussion"))}
         </SheetTitle>

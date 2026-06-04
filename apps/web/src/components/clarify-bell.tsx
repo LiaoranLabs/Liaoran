@@ -1,4 +1,5 @@
 import { AlertTriangle, Bell, Check, Loader2, MessageSquare, UserCheck } from "lucide-react";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useNavigate } from "react-router";
 import {
   DropdownMenu,
@@ -119,6 +120,7 @@ export function ClarifyBell() {
                   onDismiss={() => dismiss.mutate(n.id)}
                   inboxLabel={t("liaoran.bell.run.inbox")}
                   taskLabel={t("liaoran.bell.run.task")}
+                  agentFallbackLabel={t("brand.agentName")}
                 />
               ))}
             </div>
@@ -135,17 +137,23 @@ function NotificationRow({
   onDismiss,
   inboxLabel,
   taskLabel,
+  agentFallbackLabel,
 }: {
   notification: Notification;
   onClick: () => void;
   onDismiss: () => void;
   inboxLabel: string;
   taskLabel: string;
+  agentFallbackLabel: string;
 }) {
   const payload = (notification.payload ?? {}) as Record<string, unknown>;
   const Icon = pickIcon(notification, payload);
   const iconClass = pickIconClass(notification, payload);
-  const title = pickTitle(notification, payload, { inboxLabel, taskLabel });
+  const title = pickTitle(notification, payload, {
+    inboxLabel,
+    taskLabel,
+    agentFallbackLabel,
+  });
   return (
     <button
       type="button"
@@ -194,7 +202,7 @@ function pickIconClass(n: Notification, payload: Record<string, unknown>): strin
 function pickTitle(
   n: Notification,
   payload: Record<string, unknown>,
-  labels: { inboxLabel: string; taskLabel: string },
+  labels: { inboxLabel: string; taskLabel: string; agentFallbackLabel: string },
 ): string {
   if (n.kind === "clarify") {
     const runKind = String(payload.runKind ?? "");
@@ -202,7 +210,10 @@ function pickTitle(
     return labels.taskLabel.replace("{title}", "");
   }
   const taskTitle = String(payload.taskTitle ?? "");
-  const agentName = String(payload.agentName ?? "Agent");
+  const agentName = localizeDefaultAgentName(
+    typeof payload.agentName === "string" ? payload.agentName : "Agent",
+    labels.agentFallbackLabel,
+  );
   if (n.kind === "agent_comment") return `${agentName} commented${taskTitle ? ` on ${taskTitle}` : ""}`;
   if (n.kind === "mention") return `${agentName} mentioned you${taskTitle ? ` on ${taskTitle}` : ""}`;
   if (n.kind === "task_assigned") return `${agentName} assigned ${taskTitle || "a task"} to you`;

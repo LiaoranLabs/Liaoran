@@ -4,6 +4,49 @@ import test from "node:test";
 
 import { getPreferredLocale, translate } from "./index.ts";
 
+test("shared locales expose localized brand names", () => {
+  assert.equal(translate("en", "brand.displayName"), "Liaoran");
+  assert.equal(translate("zh-CN", "brand.displayName"), "了然");
+  assert.equal(translate("en", "brand.agentName"), "Liaoran");
+  assert.equal(translate("zh-CN", "brand.agentName"), "了然");
+});
+
+test("Simplified Chinese product and persona copy uses the Chinese brand", () => {
+  const keys = [
+    "auth.signInTitle",
+    "auth.signUpTitle",
+    "login.logoAlt",
+    "login.title",
+    "login.continue",
+    "onboarding.subtitle",
+    "onboarding.liaoran.title",
+    "onboarding.liaoran.body",
+    "onboarding.loop.clarify.body",
+    "inbox.empty.description",
+    "inbox.sample.kicker",
+    "inbox.sample.description",
+    "inbox.sample.cleared",
+    "task.detail.askAi.fallbackName",
+    "task.detail.liaoranSetup.title",
+    "task.detail.liaoranSetup.description",
+    "task.detail.liaoranSetup.createTitle",
+    "task.detail.liaoranSetup.createDescription",
+    "task.detail.liaoranSetup.createCta",
+    "task.detail.liaoranSetup.selectDescription",
+    "task.detail.liaoranSetup.selectCta",
+    "task.liaoran.diff.label",
+    "task.detail.liaoran.banner",
+    "task.detail.liaoran.reviewReady",
+    "liaoran.bell.title",
+    "liaoran.bell.empty",
+  ] as const;
+
+  for (const key of keys) {
+    assert.doesNotMatch(translate("zh-CN", key), /Liaoran/);
+    assert.match(translate("zh-CN", key), /了然/);
+  }
+});
+
 test("shared locales expose Auto Liaoran copy for web and mobile", () => {
   assert.equal(translate("en", "task.create.autoLiaoran.badge"), "Liaoran");
   assert.equal(translate("zh-CN", "task.create.autoLiaoran.badge"), "了然");
@@ -25,7 +68,7 @@ test("shared locales expose Auto Liaoran copy for web and mobile", () => {
   );
   assert.equal(
     translate("zh-CN", "task.detail.liaoran.reviewReady"),
-    "Liaoran 已完成，请复核变更。",
+    "了然已完成，请复核变更。",
   );
   assert.equal(translate("en", "task.list.reviewReady"), "Review");
   assert.equal(translate("zh-CN", "task.list.reviewReady"), "待复核");

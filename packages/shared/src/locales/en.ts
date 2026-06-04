@@ -13,6 +13,9 @@ export const en: TranslationDictionary = {
   "common.tomorrow": "Tomorrow",
   "common.yesterday": "Yesterday",
 
+  "brand.displayName": "Liaoran",
+  "brand.agentName": "Liaoran",
+
   "header.toggleSidebar": "Toggle sidebar",
   "header.signOut": "Sign out",
   "header.settings": "Settings",

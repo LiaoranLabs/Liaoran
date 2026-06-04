@@ -1,4 +1,5 @@
 import { Bot, Plus, Trash2 } from "lucide-react";
+import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -71,6 +72,7 @@ function AgentRow({
   const del = useDeleteAgent();
   const cfg = agent.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
+  const displayName = getAgentDisplayName(agent, t("brand.agentName"));
 
   function handleDelete(e: React.MouseEvent) {
     e.stopPropagation();
@@ -82,7 +84,7 @@ function AgentRow({
     <div className="flex items-center gap-2 rounded-md border border-border px-4 py-3 hover:bg-accent/30">
       <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{agent.name}</span>
+          <span className="text-sm font-medium">{displayName}</span>
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {cfg?.persona ?? "—"}
           </span>

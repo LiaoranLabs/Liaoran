@@ -27,6 +27,12 @@ test("mobile notification observer handles server task reminder push data", () =
   );
 });
 
+test("mobile task reminder channel avoids a hard-coded brand locale", () => {
+  const source = readMobileSource("src/lib/task-reminder-notifications.ts");
+
+  assert.doesNotMatch(source, /Due date reminders for Liaoran tasks/);
+});
+
 test("root layout cleans old local reminders instead of reconciling new ones", () => {
   const source = readMobileSource("app/_layout.tsx");
 

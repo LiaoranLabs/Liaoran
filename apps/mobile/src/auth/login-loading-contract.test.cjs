@@ -5,6 +5,17 @@ const test = require("node:test");
 
 const mobileRoot = resolve(__dirname, "../..");
 
+test("mobile login renders the localized brand name", () => {
+  const source = readFileSync(
+    resolve(mobileRoot, "app/(auth)/login.tsx"),
+    "utf8",
+  );
+
+  assert.match(source, /useI18n/);
+  assert.match(source, /t\("brand\.displayName"\)/);
+  assert.doesNotMatch(source, />Liaoran<\/Text>/);
+});
+
 test("mobile login shows an animated loading state while auth is submitting", () => {
   const source = readFileSync(
     resolve(mobileRoot, "app/(auth)/login.tsx"),

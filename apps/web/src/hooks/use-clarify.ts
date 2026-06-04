@@ -1,6 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
+import { useI18n } from "@/lib/i18n";
 import type { Clarify, Notification } from "@liaoran/shared";
 
 // Push-driven: use-ws invalidates ["liaoran"] / ["notifications"] on
@@ -18,8 +20,11 @@ export function useLastInboxClarify() {
 // run's snapshotted summary. Returns null if the notification has been
 // dismissed or never created.
 export function useClarify(runId: string | null | undefined) {
+  const { t } = useI18n();
+  const fallbackAgentName = t("brand.agentName");
+
   return useQuery<Clarify | null>({
-    queryKey: ["liaoran", "run", runId ?? "none"],
+    queryKey: ["liaoran", "run", runId ?? "none", fallbackAgentName],
     queryFn: async () => {
       if (!runId) return null;
       const list = await api.get<Notification[]>("/notifications");
@@ -27,13 +32,16 @@ export function useClarify(runId: string | null | undefined) {
         (n) => n.kind === "clarify" && n.entityId === runId,
       );
       if (!row) return null;
-      return notificationToClarify(row);
+      return notificationToClarify(row, fallbackAgentName);
     },
     enabled: !!runId,
   });
 }
 
-function notificationToClarify(row: Notification): Clarify | null {
+function notificationToClarify(
+  row: Notification,
+  fallbackAgentName: string,
+): Clarify | null {
   const p = (row.payload ?? {}) as Record<string, unknown>;
   const status = String(p.status ?? "pending");
   const runKind = String(p.runKind ?? "");
@@ -51,7 +59,10 @@ function notificationToClarify(row: Notification): Clarify | null {
   return {
     id: String(row.entityId ?? row.id),
     agentId: String(p.agentId ?? row.actorId ?? ""),
-    agentName: String(p.agentName ?? "Liaoran"),
+    agentName: localizeDefaultAgentName(
+      typeof p.agentName === "string" ? p.agentName : fallbackAgentName,
+      fallbackAgentName,
+    ),
     kind: runKind,
     status,
     targetTaskId: (p.targetTaskId as string | null | undefined) ?? null,

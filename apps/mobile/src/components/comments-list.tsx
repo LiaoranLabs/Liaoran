@@ -1,4 +1,8 @@
 import type { CommentWithAuthor, Task } from "@liaoran/shared";
+import {
+  getAgentDisplayName,
+  localizeDefaultAgentName,
+} from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { router } from "expo-router";
 import { Send } from "lucide-react-native";
@@ -90,6 +94,9 @@ export function CommentsList({ task }: CommentsListProps) {
     : undefined;
   const liaoran = findLiaoranAgent(agents);
   const commentAgent = assignedAgent ?? liaoran;
+  const commentAgentDisplayName = commentAgent
+    ? getAgentDisplayName(commentAgent, t("brand.agentName"))
+    : "";
   const commentAgentBound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
   );
@@ -166,7 +173,9 @@ export function CommentsList({ task }: CommentsListProps) {
           <View key={c.id} className="px-4 py-3.5 border-b border-border">
             <View className="flex-row items-baseline gap-2 mb-1.5">
               <Text className="text-foreground text-base font-medium">
-                {c.author?.name ?? t("task.detail.unknownAuthor")}
+                {c.author?.isBot && c.author?.name
+                  ? localizeDefaultAgentName(c.author.name, t("brand.agentName"))
+                  : c.author?.name ?? t("task.detail.unknownAuthor")}
               </Text>
               {c.author?.isBot ? (
                 <Text className="rounded-full border border-info-border bg-info px-1.5 py-0.5 text-[10px] font-medium uppercase text-info-foreground">
@@ -210,7 +219,7 @@ export function CommentsList({ task }: CommentsListProps) {
             >
               {t("task.detail.commentWakesAgent").replace(
                 "{name}",
-                commentAgent.name,
+                commentAgentDisplayName,
               )}
             </Text>
           ) : (
@@ -225,7 +234,7 @@ export function CommentsList({ task }: CommentsListProps) {
               canTrigger
                 ? t("task.detail.postAndRun").replace(
                     "{name}",
-                    commentAgent.name,
+                    commentAgentDisplayName,
                   )
                 : t("task.detail.post")
             }

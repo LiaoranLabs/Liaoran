@@ -1,4 +1,5 @@
 import { buildActivityTimeline } from "@liaoran/shared/agent/activity";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { buildTimeline } from "@liaoran/shared/agent/timeline";
 import type { UIMessage } from "ai";
 import { router, useLocalSearchParams } from "expo-router";
@@ -115,7 +116,9 @@ function AgentTerminal({
   const insets = useSafeAreaInsets();
   useAutoAckTaskOnMount(row?.taskId);
 
-  const agentDisplayName = row?.agentName ?? t("task.create.autoLiaoran.badge");
+  const agentDisplayName =
+    localizeDefaultAgentName(row?.agentName, t("brand.agentName")) ??
+    t("task.create.autoLiaoran.badge");
   const messages = (chat?.messages ?? EMPTY_MESSAGES) as UIMessage[];
   const isStreaming =
     chat?.status === "streaming" || chat?.status === "submitted";

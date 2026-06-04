@@ -22,6 +22,7 @@ import {
   getVisibleSocialProviders,
   shouldUseNativeAppleSignIn,
 } from "../../src/auth/social-providers";
+import { useI18n } from "../../src/lib/i18n";
 
 interface AuthModes {
   emailAndPassword: boolean;
@@ -41,6 +42,7 @@ function socialProviderLabel(provider: string): string {
 }
 
 export default function Login() {
+  const { t } = useI18n();
   const modes = useQuery({
     queryKey: ["auth-modes"],
     queryFn: () => api.get<AuthModes>("/auth-modes"),
@@ -138,7 +140,9 @@ export default function Login() {
       className="flex-1 items-center justify-center bg-background px-6 gap-4"
       edges={["top", "bottom"]}
     >
-      <Text className="text-foreground text-2xl font-semibold">Liaoran</Text>
+      <Text className="text-foreground text-2xl font-semibold">
+        {t("brand.displayName")}
+      </Text>
 
       {modes.isLoading && <ActivityIndicator />}
       {submitting && (

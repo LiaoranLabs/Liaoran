@@ -1,4 +1,5 @@
 import type { Task } from "@liaoran/shared";
+import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink, FileText, Loader2, X } from "lucide-react-native";
@@ -9,6 +10,7 @@ import {
   useDeleteTaskAttachment,
   useUploadTaskAttachments,
 } from "../lib/use-task-attachments";
+import { useI18n } from "../lib/i18n";
 import { AttachmentPickerButton } from "./attachment-pickers";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -62,6 +64,7 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
  * chip row so metadata edits and task-scoped actions stay together.
  */
 export function TaskAttachmentsSection({ task }: { task: Task }) {
+  const { t } = useI18n();
   const items = readAttachments(task.attachments);
   const deleteAttachment = useDeleteTaskAttachment();
 
@@ -116,7 +119,7 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
           att.source === "manual_upload"
             ? "uploaded by you"
             : att.agentName
-              ? `by @${att.agentName}`
+              ? `by @${localizeDefaultAgentName(att.agentName, t("brand.agentName"))}`
               : "added by agent";
         // Prefer in-app viewers whenever the attachment has a path.
         // Projectless manual uploads use the workspace file screen;

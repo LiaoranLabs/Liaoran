@@ -22,6 +22,9 @@ export const messageKeys = [
   "common.tomorrow",
   "common.yesterday",
 
+  "brand.displayName",
+  "brand.agentName",
+
   "header.toggleSidebar",
   "header.signOut",
   "header.settings",

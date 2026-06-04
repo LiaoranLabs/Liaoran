@@ -1,0 +1,30 @@
+import type { BotConfig } from "../schemas/index.ts";
+
+export const DEFAULT_LIAORAN_AGENT_NAME = "Liaoran";
+
+export interface AgentDisplayCandidate {
+  name?: string | null;
+  botConfig?: Pick<BotConfig, "persona"> | null;
+}
+
+export function localizeDefaultAgentName<T extends string | null | undefined>(
+  name: T,
+  localizedLiaoranName: string,
+): T | string {
+  return name === DEFAULT_LIAORAN_AGENT_NAME ? localizedLiaoranName : name;
+}
+
+export function getAgentDisplayName(
+  agent: AgentDisplayCandidate | null | undefined,
+  localizedLiaoranName: string,
+  fallback = "Agent",
+): string {
+  const name = agent?.name?.trim() ?? "";
+  if (
+    agent?.botConfig?.persona === "liaoran" &&
+    (!name || name === DEFAULT_LIAORAN_AGENT_NAME)
+  ) {
+    return localizedLiaoranName;
+  }
+  return name || fallback;
+}

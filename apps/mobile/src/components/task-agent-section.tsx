@@ -1,4 +1,8 @@
 import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
+import {
+  getAgentDisplayName,
+  localizeDefaultAgentName,
+} from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import {
   CheckCircle2,
@@ -84,6 +88,9 @@ export function AgentActivityBanner({ task }: { task: Task }) {
   const agentBound = !!(
     assignee?.botConfig?.provider && assignee?.botConfig?.model
   );
+  const assigneeDisplayName = assignee
+    ? getAgentDisplayName(assignee, t("brand.agentName"))
+    : null;
 
   if (active) {
     const badge = RUN_STATUS_BADGE[active.status];
@@ -114,7 +121,9 @@ export function AgentActivityBanner({ task }: { task: Task }) {
             className={cn("text-base font-medium", badge.classes.text)}
             numberOfLines={1}
           >
-            {active.agentName ? `@${active.agentName}` : "Agent"} · {badge.label}
+            {active.agentName
+              ? `@${localizeDefaultAgentName(active.agentName, t("brand.agentName"))}`
+              : "Agent"} · {badge.label}
           </Text>
           <Text className="text-muted-foreground text-sm">
             started {relativeTime(startedAt)}
@@ -195,7 +204,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           <UiIcon as={Play} className="text-primary" size={16} />
         )}
         <Text className="text-primary text-base font-medium ml-2">
-          Run @{assignee.name}
+          Run @{assigneeDisplayName}
         </Text>
         {!agentBound && (
           <Text className="text-muted-foreground text-sm ml-2">
@@ -217,6 +226,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
 export function AgentRunsList({ task }: { task: Task }) {
   const { data: rows = [] } = useAgentTasks(task.id);
   const { data: agents = [] } = useAgents();
+  const { t } = useI18n();
 
   const sorted = useMemo(
     () =>
@@ -237,7 +247,11 @@ export function AgentRunsList({ task }: { task: Task }) {
       </View>
       {sorted.map((row) => {
         const agent = agents.find((a) => a.id === row.agentId);
-        const name = row.agentName ?? agent?.name ?? row.kind;
+        const name = row.agentName
+          ? localizeDefaultAgentName(row.agentName, t("brand.agentName"))
+          : agent
+            ? getAgentDisplayName(agent, t("brand.agentName"))
+            : row.kind;
         const badge = RUN_STATUS_BADGE[row.status];
         const isAnimating =
           row.status === "running" || row.status === "pending";

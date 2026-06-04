@@ -10,6 +10,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
@@ -211,6 +212,7 @@ export function AgentDetailPage() {
 
   const config = agent.botConfig;
   const bound = !!config?.provider && !!config?.model;
+  const agentDisplayName = getAgentDisplayName(agent, t("brand.agentName"));
 
   return (
     <div className="flex h-full flex-col">
@@ -223,7 +225,7 @@ export function AgentDetailPage() {
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <Bot className="h-5 w-5 text-primary" />
-        <h1 className="text-xl font-semibold">{agent.name}</h1>
+        <h1 className="text-xl font-semibold">{agentDisplayName}</h1>
         {config?.persona && (
           <Badge variant="secondary" className="text-xs">
             {config.persona}

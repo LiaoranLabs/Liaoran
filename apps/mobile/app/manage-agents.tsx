@@ -1,3 +1,4 @@
+import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import { ArrowLeft, Bot, ChevronRight, Plus, Trash2 } from "lucide-react-native";
 import {
@@ -15,15 +16,18 @@ import {
   useDeleteAgent,
   type AgentSummary,
 } from "../src/lib/use-agents";
+import { useI18n } from "../src/lib/i18n";
 
 export default function ManageAgents() {
+  const { t } = useI18n();
   const { data: agents = [], isLoading } = useAgents();
   const del = useDeleteAgent();
 
   function handleDelete(agent: AgentSummary) {
+    const displayName = getAgentDisplayName(agent, t("brand.agentName"));
     Alert.alert(
       "Delete agent?",
-      `"${agent.name}" will be removed. Running agent tasks will continue to completion.`,
+      `"${displayName}" will be removed. Running agent tasks will continue to completion.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -79,6 +83,7 @@ export default function ManageAgents() {
           agents.map((agent) => {
             const cfg = agent.botConfig;
             const isBound = !!(cfg?.provider && cfg?.model);
+            const displayName = getAgentDisplayName(agent, t("brand.agentName"));
             return (
               <View
                 key={agent.id}
@@ -95,7 +100,7 @@ export default function ManageAgents() {
                         className="text-foreground text-base font-medium"
                         numberOfLines={1}
                       >
-                        {agent.name}
+                        {displayName}
                       </Text>
                       {cfg?.persona && (
                         <Text className="rounded bg-muted/30 px-1.5 py-0.5 text-xs text-muted-foreground">
