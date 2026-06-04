@@ -14,6 +14,9 @@ type UiState = {
   commandOpen: boolean;
   openCommand: () => void;
   closeCommand: () => void;
+  shortcutsOpen: boolean;
+  openShortcuts: () => void;
+  closeShortcuts: () => void;
   quickAddOpen: boolean;
   openQuickAdd: () => void;
   closeQuickAdd: () => void;
@@ -41,6 +44,9 @@ export const useUiStore = create<UiState>()(
       commandOpen: false,
       openCommand: () => set({ commandOpen: true }),
       closeCommand: () => set({ commandOpen: false }),
+      shortcutsOpen: false,
+      openShortcuts: () => set({ shortcutsOpen: true }),
+      closeShortcuts: () => set({ shortcutsOpen: false }),
       quickAddOpen: false,
       openQuickAdd: () => set({ quickAddOpen: true }),
       closeQuickAdd: () => set({ quickAddOpen: false }),

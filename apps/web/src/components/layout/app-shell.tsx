@@ -2,37 +2,45 @@ import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { CommandPalette } from "@/components/command-palette";
+import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts";
 import { Toaster } from "@/components/ui/sonner";
 import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useUiStore } from "@/stores/ui";
 import { Header } from "./header";
-import {
-  shouldTriggerInboxShortcut,
-  shouldTriggerQuickAddShortcut,
-} from "./app-shell.shortcuts";
+import { getShortcutAction, type ShortcutAction } from "./app-shell.shortcuts";
 import { Sidebar } from "./sidebar";
 
 export function AppShell() {
   const navigate = useNavigate();
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
+  const openShortcuts = useUiStore((s) => s.openShortcuts);
   useWsConnection();
 
   useI18n();
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (shouldTriggerInboxShortcut(event)) {
-        event.preventDefault();
-        navigate("/inbox");
-        return;
-      }
-      if (shouldTriggerQuickAddShortcut(event)) {
-        event.preventDefault();
+    function runShortcutAction(action: ShortcutAction) {
+      if (action.type === "navigate") {
+        navigate(action.to);
+      } else if (action.type === "open-quick-add") {
         openQuickAdd();
-        return;
+      } else if (action.type === "open-shortcuts") {
+        openShortcuts();
+      } else if (action.type === "toggle-command") {
+        const state = useUiStore.getState();
+        if (state.commandOpen) state.closeCommand();
+        else state.openCommand();
       }
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      const action = getShortcutAction(event);
+      if (!action) return;
+
+      event.preventDefault();
+      runShortcutAction(action);
     }
 
     function openSettings() {
@@ -45,7 +53,7 @@ export function AppShell() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("liaoran:open-settings", openSettings);
     };
-  }, [navigate, openQuickAdd]);
+  }, [navigate, openQuickAdd, openShortcuts]);
 
   return (
     <TooltipProvider>
@@ -59,6 +67,7 @@ export function AppShell() {
         </div>
         <AgentTerminal />
         <CommandPalette />
+        <KeyboardShortcutsDialog />
         <Toaster richColors closeButton />
       </div>
     </TooltipProvider>

@@ -1,11 +1,16 @@
 import type { Project, Task } from "@liaoran/shared";
 import {
+  Calendar,
   CalendarCheck,
   CornerDownLeft,
   Filter,
   FolderKanban,
+  Hourglass,
   Inbox,
+  Keyboard,
+  ListChecks,
   ListTodo,
+  Plus,
   Search,
   Settings,
 } from "lucide-react";
@@ -14,6 +19,8 @@ import { useNavigate } from "react-router";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
+import type { ShortcutAction } from "@/components/layout/app-shell.shortcuts";
+import { ShortcutHint } from "@/components/keyboard-shortcuts";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import type { TranslationKey } from "@/locales/schema";
@@ -29,6 +36,21 @@ type GotoItem = {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  shortcutId?: string;
+};
+
+type PaletteAction = Extract<
+  ShortcutAction,
+  { type: "open-quick-add" | "open-shortcuts" }
+>;
+
+type ActionItem = {
+  type: "action";
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  action: PaletteAction;
+  shortcutId?: string;
 };
 
 type TaskItem = {
@@ -44,7 +66,7 @@ type ProjectItem = {
   name: string;
 };
 
-type CommandItem = TaskItem | ProjectItem | GotoItem;
+type CommandItem = TaskItem | ProjectItem | GotoItem | ActionItem;
 
 type Section = {
   titleKey: TranslationKey;
@@ -62,6 +84,57 @@ function score(haystack: string, needle: string): number {
   return -1;
 }
 
+function findTaskMatches(
+  query: string,
+  tasks: Task[],
+  projectsById: Map<string, Project>,
+): TaskItem[] {
+  const matches: Array<{ item: TaskItem; score: number }> = [];
+
+  for (const task of tasks) {
+    const matchScore = score(task.title, query);
+    if (matchScore < 0) continue;
+    matches.push({
+      score: matchScore,
+      item: {
+        type: "task",
+        id: task.id,
+        title: task.title,
+        projectName: task.projectId
+          ? projectsById.get(task.projectId)?.name
+          : undefined,
+      },
+    });
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score)
+    .slice(0, TASK_LIMIT)
+    .map((match) => match.item);
+}
+
+function findProjectMatches(query: string, projects: Project[]): ProjectItem[] {
+  const matches: Array<{ item: ProjectItem; score: number }> = [];
+
+  for (const project of projects) {
+    const matchScore = score(project.name, query);
+    if (matchScore < 0) continue;
+    matches.push({
+      score: matchScore,
+      item: {
+        type: "project",
+        id: project.id,
+        name: project.name,
+      },
+    });
+  }
+
+  return matches
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PROJECT_LIMIT)
+    .map((match) => match.item);
+}
+
 function buildSections(
   query: string,
   tasks: Task[],
@@ -70,36 +143,50 @@ function buildSections(
 ): Section[] {
   const projectsById = new Map(projects.map((p) => [p.id, p]));
   const sections: Section[] = [];
+  const trimmedQuery = query.trim();
 
-  if (query.trim()) {
-    const q = query.trim();
-    const taskMatches = tasks
-      .map((task) => ({ task, score: score(task.title, q) }))
-      .filter((m) => m.score >= 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, TASK_LIMIT)
-      .map<TaskItem>((m) => ({
-        type: "task",
-        id: m.task.id,
-        title: m.task.title,
-        projectName: m.task.projectId
-          ? projectsById.get(m.task.projectId)?.name
-          : undefined,
-      }));
+  const actionBase: Array<ActionItem | GotoItem> = [
+    {
+      type: "action",
+      id: "action-new-task",
+      label: t("quickAdd.button"),
+      icon: Plus,
+      action: { type: "open-quick-add" },
+      shortcutId: "quick-add",
+    },
+    {
+      type: "goto",
+      id: "action-settings",
+      to: "/settings",
+      label: t("command.goto.settings"),
+      icon: Settings,
+    },
+    {
+      type: "action",
+      id: "action-shortcuts",
+      label: t("shortcuts.title"),
+      icon: Keyboard,
+      action: { type: "open-shortcuts" },
+      shortcutId: "shortcuts",
+    },
+  ];
+  const actionFiltered = trimmedQuery
+    ? actionBase.filter((item) => score(item.label, trimmedQuery) >= 0)
+    : actionBase;
+  if (actionFiltered.length > 0) {
+    sections.push({
+      titleKey: "command.section.actions",
+      items: actionFiltered,
+    });
+  }
+
+  if (trimmedQuery) {
+    const taskMatches = findTaskMatches(trimmedQuery, tasks, projectsById);
     if (taskMatches.length > 0) {
       sections.push({ titleKey: "command.section.tasks", items: taskMatches });
     }
 
-    const projectMatches = projects
-      .map((project) => ({ project, score: score(project.name, q) }))
-      .filter((m) => m.score >= 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, PROJECT_LIMIT)
-      .map<ProjectItem>((m) => ({
-        type: "project",
-        id: m.project.id,
-        name: m.project.name,
-      }));
+    const projectMatches = findProjectMatches(trimmedQuery, projects);
     if (projectMatches.length > 0) {
       sections.push({
         titleKey: "command.section.projects",
@@ -115,6 +202,7 @@ function buildSections(
       to: "/inbox",
       label: t("command.goto.inbox"),
       icon: Inbox,
+      shortcutId: "go-inbox",
     },
     {
       type: "goto",
@@ -122,29 +210,59 @@ function buildSections(
       to: "/today",
       label: t("command.goto.today"),
       icon: CalendarCheck,
+      shortcutId: "go-today",
     },
     {
       type: "goto",
-      id: "goto-filters",
-      to: "/filters",
-      label: t("command.goto.filters"),
+      id: "goto-next",
+      to: "/filters?status=next",
+      label: t("command.goto.nextActions"),
+      icon: ListChecks,
+      shortcutId: "go-next",
+    },
+    {
+      type: "goto",
+      id: "goto-waiting",
+      to: "/filters?status=waiting",
+      label: t("command.goto.waiting"),
+      icon: Hourglass,
+      shortcutId: "go-waiting",
+    },
+    {
+      type: "goto",
+      id: "goto-calendar",
+      to: "/calendar",
+      label: t("command.goto.scheduled"),
+      icon: Calendar,
+      shortcutId: "go-calendar",
+    },
+    {
+      type: "goto",
+      id: "goto-projects",
+      to: "/projects",
+      label: t("command.goto.projects"),
+      icon: FolderKanban,
+      shortcutId: "go-projects",
+    },
+    {
+      type: "goto",
+      id: "goto-someday",
+      to: "/filters?status=someday",
+      label: t("command.goto.someday"),
       icon: Filter,
-    },
-    {
-      type: "goto",
-      id: "goto-settings",
-      to: "/settings",
-      label: t("command.goto.settings"),
-      icon: Settings,
+      shortcutId: "go-someday",
     },
   ];
-  const gotoFiltered = query.trim()
+  const gotoFiltered = trimmedQuery
     ? gotoBase.filter(
-        (g) => score(g.label, query.trim()) >= 0 || score(g.to, query.trim()) >= 0,
+        (g) => score(g.label, trimmedQuery) >= 0 || score(g.to, trimmedQuery) >= 0,
       )
     : gotoBase;
   if (gotoFiltered.length > 0) {
-    sections.push({ titleKey: "command.section.goto", items: gotoFiltered });
+    sections.push({
+      titleKey: "command.section.navigate",
+      items: gotoFiltered,
+    });
   }
 
   return sections;
@@ -164,6 +282,7 @@ function Row({
   let icon: React.ReactNode = null;
   let primary = "";
   let secondary: string | undefined;
+  let shortcutId: string | undefined;
 
   if (item.type === "task") {
     icon = <ListTodo className="h-4 w-4 text-muted-foreground" />;
@@ -172,10 +291,16 @@ function Row({
   } else if (item.type === "project") {
     icon = <FolderKanban className="h-4 w-4 text-muted-foreground" />;
     primary = item.name;
+  } else if (item.type === "action") {
+    const Icon = item.icon;
+    icon = <Icon className="h-4 w-4 text-muted-foreground" />;
+    primary = item.label;
+    shortcutId = item.shortcutId;
   } else {
     const Icon = item.icon;
     icon = <Icon className="h-4 w-4 text-muted-foreground" />;
     primary = item.label;
+    shortcutId = item.shortcutId;
   }
 
   return (
@@ -197,6 +322,7 @@ function Row({
           {secondary}
         </span>
       )}
+      {shortcutId && <ShortcutHint shortcutId={shortcutId} />}
       {active && (
         <CornerDownLeft className="h-3 w-3 shrink-0 text-muted-foreground" />
       )}
@@ -209,6 +335,8 @@ export function CommandPalette() {
   const closeCommand = useUiStore((s) => s.closeCommand);
   const openCommand = useUiStore((s) => s.openCommand);
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
+  const openQuickAdd = useUiStore((s) => s.openQuickAdd);
+  const openShortcuts = useUiStore((s) => s.openShortcuts);
   const navigate = useNavigate();
   const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -234,28 +362,18 @@ export function CommandPalette() {
     }
   }, [open]);
 
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.key.toLowerCase() !== "s") return;
-      // Swallow the browser's "save page" dialog and toggle the palette.
-      e.preventDefault();
-      const state = useUiStore.getState();
-      if (state.commandOpen) state.closeCommand();
-      else state.openCommand();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   function activate(item: CommandItem) {
-    if (item.type === "task") openTaskDetail(item.id);
-    else if (item.type === "project") navigate(`/projects/${item.id}`);
-    else navigate(item.to);
+    if (item.type === "task") {
+      openTaskDetail(item.id);
+    } else if (item.type === "project") {
+      navigate(`/projects/${item.id}`);
+    } else if (item.type === "goto") {
+      navigate(item.to);
+    } else if (item.action.type === "open-quick-add") {
+      openQuickAdd();
+    } else if (item.action.type === "open-shortcuts") {
+      openShortcuts();
+    }
     closeCommand();
   }
 
@@ -288,13 +406,16 @@ export function CommandPalette() {
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
             onKeyDown={handleKeyDown}
             placeholder={t("command.placeholder")}
             className="flex-1 bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground"
             aria-label={t("command.placeholder")}
           />
-          <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
+          <kbd className="rounded border border-border bg-background/60 px-1.5 py-0.5 text-xs text-muted-foreground">
             Esc
           </kbd>
         </div>

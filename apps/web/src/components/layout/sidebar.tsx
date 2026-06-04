@@ -9,6 +9,7 @@ import {
   FolderKanban,
   FolderTree,
   Inbox,
+  Keyboard,
   Loader2,
   Map,
   MessageSquare,
@@ -31,6 +32,7 @@ import { ProjectCreateDialog } from "@/components/projects/project-create-dialog
 import { ProjectFileTree } from "@/components/projects/project-file-tree";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
+import { ShortcutHint } from "@/components/keyboard-shortcuts";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -298,6 +300,7 @@ export function Sidebar() {
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
+  const openShortcuts = useUiStore((s) => s.openShortcuts);
   const { data: projects = [] } = useProjects();
   // Mirror the /projects page sort so drag-to-reorder there re-flows
   // the sidebar within the same live-query tick.
@@ -404,11 +407,31 @@ export function Sidebar() {
   const { data: toReviewCount = 0 } = useClarifyReviewCount();
 
   const gtdItems: NavItem[] = [
-    { to: "/inbox", label: t("sidebar.inbox"), icon: Inbox },
-    { to: "/today", label: t("sidebar.today"), icon: CalendarCheck },
-    { to: "/calendar", label: t("sidebar.calendar"), icon: Calendar },
-    { to: "/filters", label: t("sidebar.filters"), icon: Filter },
-    { to: "/workspace", label: t("sidebar.workspace"), icon: FolderTree },
+    {
+      to: "/inbox",
+      label: t("sidebar.inbox"),
+      icon: Inbox,
+    },
+    {
+      to: "/today",
+      label: t("sidebar.today"),
+      icon: CalendarCheck,
+    },
+    {
+      to: "/calendar",
+      label: t("sidebar.calendar"),
+      icon: Calendar,
+    },
+    {
+      to: "/filters",
+      label: t("sidebar.filters"),
+      icon: Filter,
+    },
+    {
+      to: "/workspace",
+      label: t("sidebar.workspace"),
+      icon: FolderTree,
+    },
   ];
 
   return (
@@ -423,12 +446,22 @@ export function Sidebar() {
       style={{ width: sidebarOpen ? sidebarWidth : 0 }}
     >
       {sidebarOpen && (
-        <div
-          role="separator"
-          aria-orientation="vertical"
+        <button
+          type="button"
           aria-label={t("sidebar.resize")}
-          className="absolute inset-y-0 right-0 z-10 flex w-2 cursor-col-resize touch-none items-center justify-center"
+          className="absolute inset-y-0 right-0 z-10 flex w-2 cursor-col-resize touch-none items-center justify-center bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           onDoubleClick={() => persistSidebarWidth(SIDEBAR_DEFAULT_WIDTH)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              persistSidebarWidth(
+                sidebarWidth + (event.key === "ArrowRight" ? 16 : -16),
+              );
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              persistSidebarWidth(SIDEBAR_DEFAULT_WIDTH);
+            }
+          }}
           onPointerDown={(event) => {
             event.preventDefault();
             resizeState.current = {
@@ -438,8 +471,8 @@ export function Sidebar() {
             setIsResizing(true);
           }}
         >
-          <span className="h-10 w-px rounded-full bg-border/60" />
-        </div>
+          <span aria-hidden="true" className="h-10 w-px rounded-full bg-border/60" />
+        </button>
       )}
 
       <ScrollArea className="min-h-0 flex-1">
@@ -452,9 +485,6 @@ export function Sidebar() {
             >
               <Plus className="h-4 w-4" />
               <span className="flex-1 text-left">{t("quickAdd.button")}</span>
-              <kbd className="rounded border border-primary/30 px-1.5 py-0.5 text-xs text-primary/80">
-                ctrl+g
-              </kbd>
             </button>
             <button
               type="button"
@@ -463,9 +493,7 @@ export function Sidebar() {
             >
               <Search className="h-4 w-4" />
               <span className="flex-1 text-left">{t("sidebar.search")}</span>
-              <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
-                ctrl+s
-              </kbd>
+              <ShortcutHint shortcutId="command" />
             </button>
             {gtdItems.map((item) => {
               const Icon = item.icon;
@@ -497,11 +525,6 @@ export function Sidebar() {
                       {toReviewCount}
                     </span>
                   )}
-                  {item.to === "/inbox" && (
-                    <kbd className="rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground/70">
-                      ctrl+i
-                    </kbd>
-                  )}
                 </Link>
               );
             })}
@@ -517,10 +540,10 @@ export function Sidebar() {
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}
-              >
-                <Folder className="mr-1 inline h-3 w-3 align-[-2px]" />
-                {t("sidebar.projects")}
-              </Link>
+                >
+                  <Folder className="mr-1 inline h-3 w-3 align-[-2px]" />
+                  {t("sidebar.projects")}
+                </Link>
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -605,6 +628,14 @@ export function Sidebar() {
       </ScrollArea>
 
       <div className="border-t border-border p-2">
+        <button
+          type="button"
+          onClick={openShortcuts}
+          className="mb-1 flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50"
+        >
+          <Keyboard className="h-4 w-4" />
+          <span className="flex-1 text-left">{t("shortcuts.title")}</span>
+        </button>
         <Link
           to="/onboarding"
           className={cn(
@@ -623,7 +654,7 @@ export function Sidebar() {
           )}
         >
           <Settings className="h-4 w-4" />
-          {t("sidebar.settings")}
+          <span className="flex-1">{t("sidebar.settings")}</span>
         </Link>
       </div>
 

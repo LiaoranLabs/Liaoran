@@ -1,5 +1,5 @@
 import type { Project, Section, Task } from "@liaoran/shared";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Sidebar } from "./sidebar";
@@ -70,12 +70,14 @@ vi.mock("@/stores/ui", () => ({
     sidebarOpen: boolean;
     openCommand: () => void;
     openQuickAdd: () => void;
+    openShortcuts: () => void;
     openTaskDetail: () => void;
   }) => unknown) =>
     selector({
       sidebarOpen: true,
       openCommand: vi.fn(),
       openQuickAdd: vi.fn(),
+      openShortcuts: vi.fn(),
       openTaskDetail: vi.fn(),
     }),
 }));
@@ -229,5 +231,19 @@ describe("Sidebar project sections", () => {
 
     expect(screen.getByTestId("project-files-tree")).toBeInTheDocument();
     expect(screen.getByText("sidebar.files")).toBeInTheDocument();
+  });
+
+  it("renders only the search shortcut keycap in the sidebar", () => {
+    renderSidebar();
+
+    const searchButton = screen.getByRole("button", {
+      name: /sidebar\.search/,
+    });
+    expect(within(searchButton).getByText("/")).toBeInTheDocument();
+    expect(
+      Array.from(document.querySelectorAll("kbd")).map((keycap) =>
+        keycap.textContent?.trim(),
+      ),
+    ).toEqual(["/"]);
   });
 });
