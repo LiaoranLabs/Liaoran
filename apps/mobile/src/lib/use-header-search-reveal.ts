@@ -50,6 +50,8 @@ export function useHeaderSearchReveal({
     animateTo(nextOpen || searchActive ? 1 : 0);
   }
 
+  const refreshEnabled = open || searchActive;
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -101,21 +103,28 @@ export function useHeaderSearchReveal({
   );
 
   const listProps = useMemo(
-    () => ({
-      bounces: false,
-      overScrollMode: "never" as const,
-      scrollEventThrottle: 16,
-      onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        scrollY.current = Math.max(0, event.nativeEvent.contentOffset.y);
+    () =>
+      ({
+        bounces: refreshEnabled,
+        overScrollMode: refreshEnabled ? "auto" : "never",
+        scrollEventThrottle: 16,
+        onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          scrollY.current = Math.max(0, event.nativeEvent.contentOffset.y);
+        },
+      }) satisfies {
+        bounces: boolean;
+        overScrollMode: "auto" | "never";
+        scrollEventThrottle: number;
+        onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
       },
-    }),
-    [],
+    [refreshEnabled],
   );
 
   return {
     listProps,
     panHandlers: panResponder.panHandlers,
     progress,
+    refreshEnabled,
     setOpen: settle,
   };
 }

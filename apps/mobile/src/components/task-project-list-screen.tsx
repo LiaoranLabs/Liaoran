@@ -8,7 +8,14 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { Folder, Inbox, type LucideIcon } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
-import { FlatList, SectionList, Text, View } from "react-native";
+import {
+  FlatList,
+  RefreshControl,
+  SectionList,
+  Text,
+  View,
+  type ListRenderItem,
+} from "react-native";
 import { tasksCollection } from "../collections/tasks";
 import {
   DEFAULT_OPEN_STATUSES,
@@ -22,6 +29,7 @@ import { FilterableListHeader } from "./filterable-list-header";
 import { TaskRow } from "./task-row";
 import { UndoToast } from "./undo-toast";
 import { useHeaderSearchReveal } from "../lib/use-header-search-reveal";
+import { useTaskListRefresh } from "../lib/use-task-list-refresh";
 import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
 
@@ -79,6 +87,21 @@ export function TaskProjectListScreen({
   const searchReveal = useHeaderSearchReveal({
     searchActive: filters.search.length > 0,
   });
+  const listRefresh = useTaskListRefresh();
+  const refreshControl = useMemo(
+    () =>
+      searchReveal.refreshEnabled ? (
+        <RefreshControl
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+        />
+      ) : undefined,
+    [
+      listRefresh.onRefresh,
+      listRefresh.refreshing,
+      searchReveal.refreshEnabled,
+    ],
+  );
 
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
@@ -151,6 +174,10 @@ export function TaskProjectListScreen({
     ),
     [queue, taskWouldRemainVisible],
   );
+  const renderTaskItem = useCallback<ListRenderItem<Task>>(
+    ({ item }) => renderRow(item),
+    [renderRow],
+  );
 
   if (isLoading) {
     return (
@@ -218,6 +245,7 @@ export function TaskProjectListScreen({
             keyExtractor={(item) => item.id}
             stickySectionHeadersEnabled
             {...searchReveal.listProps}
+            refreshControl={refreshControl}
             ListEmptyComponent={emptyComponent}
             renderSectionHeader={({ section }) => {
               const project = (section as unknown as ProjectSection).project;
@@ -234,7 +262,7 @@ export function TaskProjectListScreen({
                 </View>
               );
             }}
-            renderItem={({ item }) => renderRow(item)}
+            renderItem={renderTaskItem}
             ItemSeparatorComponent={() => (
               <View className="h-px bg-border mx-4" />
             )}
@@ -246,8 +274,9 @@ export function TaskProjectListScreen({
             data={visibleTasks}
             keyExtractor={(item) => item.id}
             {...searchReveal.listProps}
+            refreshControl={refreshControl}
             ListEmptyComponent={emptyComponent}
-            renderItem={({ item }) => renderRow(item)}
+            renderItem={renderTaskItem}
             ItemSeparatorComponent={() => (
               <View className="h-px bg-border mx-4" />
             )}

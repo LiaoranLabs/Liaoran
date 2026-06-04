@@ -39,8 +39,19 @@ function loadSession({ calls = [] } = {}) {
       if (request === "../collections/projects") {
         return collection("projects", calls);
       }
+      if (request === "../collections/sections") {
+        return collection("sections", calls);
+      }
       if (request === "../collections/tasks") {
         return collection("tasks", calls);
+      }
+      if (request === "../query-client") {
+        return {
+          queryClient: {
+            cancelQueries: async ({ queryKey, exact }) =>
+              calls.push(`cancel:${queryKey.join(":")}:${String(exact)}`),
+          },
+        };
       }
       if (request === "../lib/push-token-registration") {
         return {
@@ -71,4 +82,29 @@ test("applySession registers remote push after storing the bearer", async () => 
   assert.equal(calls[0], "bearer.set:session-token");
   assert.ok(calls.includes("push.register"));
   assert.ok(calls.indexOf("push.register") > calls.indexOf("bearer.set:session-token"));
+});
+
+test("applySession cancels pre-login collection queries before authenticated refetch", async () => {
+  const calls = [];
+  const { applySession } = loadSession({ calls });
+
+  await applySession("session-token");
+
+  const expectedCollections = ["tasks", "projects", "labels", "sections"];
+  assert.deepEqual(
+    calls.filter((call) => call.startsWith("cancel:")),
+    expectedCollections.map((name) => `cancel:${name}-collection:true`),
+  );
+  assert.deepEqual(
+    calls.filter((call) => call.endsWith(".refetch")),
+    expectedCollections.map((name) => `${name}.refetch`),
+  );
+
+  const bearerIndex = calls.indexOf("bearer.set:session-token");
+  const firstCancelIndex = calls.findIndex((call) => call.startsWith("cancel:"));
+  const firstRefetchIndex = calls.findIndex((call) =>
+    call.endsWith(".refetch"),
+  );
+  assert.ok(bearerIndex < firstCancelIndex);
+  assert.ok(firstCancelIndex < firstRefetchIndex);
 });

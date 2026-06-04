@@ -4,9 +4,11 @@ import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import {
+  RefreshControl,
   SectionList,
   Text,
   View,
+  type ListRenderItem,
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { EmptyState } from "../../src/components/empty-state";
@@ -26,6 +28,7 @@ import { cn } from "../../src/lib/utils";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useHeaderSearchReveal } from "../../src/lib/use-header-search-reveal";
+import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
 
 const FILTER_KEY = "today";
 const OVERDUE_ISO = "__overdue__";
@@ -61,6 +64,21 @@ export default function Today() {
   const searchReveal = useHeaderSearchReveal({
     searchActive: filters.search.length > 0,
   });
+  const listRefresh = useTaskListRefresh();
+  const refreshControl = useMemo(
+    () =>
+      searchReveal.refreshEnabled ? (
+        <RefreshControl
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+        />
+      ) : undefined,
+    [
+      listRefresh.onRefresh,
+      listRefresh.refreshing,
+      searchReveal.refreshEnabled,
+    ],
+  );
 
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
@@ -113,6 +131,10 @@ export default function Today() {
       />
     ),
     [filters.statuses, queue],
+  );
+  const renderTaskItem = useCallback<ListRenderItem<Task>>(
+    ({ item }) => renderRow(item),
+    [renderRow],
   );
 
   const sections = useMemo<TodaySection[]>(() => {
@@ -210,6 +232,7 @@ export default function Today() {
           keyExtractor={(item) => item.id}
           stickySectionHeadersEnabled
           {...searchReveal.listProps}
+          refreshControl={refreshControl}
           ListEmptyComponent={emptyComponent}
           renderSectionHeader={({ section }) => {
             const isOverdue = section.iso === OVERDUE_ISO;
@@ -245,7 +268,7 @@ export default function Today() {
               </View>
             );
           }}
-          renderItem={({ item }) => renderRow(item)}
+          renderItem={renderTaskItem}
           ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
           contentContainerClassName="pb-8 flex-grow"
         />

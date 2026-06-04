@@ -8,13 +8,16 @@ import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { router } from "expo-router";
 import { AlertTriangle, Plus } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   SectionList,
   Text,
   View,
+  type ListRenderItem,
+  type SectionListData,
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
 import { FilterableListHeader } from "../../src/components/filterable-list-header";
@@ -40,6 +43,7 @@ import { cn } from "../../src/lib/utils";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useHeaderSearchReveal } from "../../src/lib/use-header-search-reveal";
+import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
 
 const FILTER_KEY = "calendar";
 const INITIAL_WINDOW = 30;
@@ -63,6 +67,67 @@ function calendarTaskKey(item: Task): string {
   return dueTime == null ? item.id : `${item.id}:${dueTime}`;
 }
 
+interface CalendarSectionHeaderProps {
+  section: Pick<DaySection, "date" | "iso" | "title">;
+  projectIds: string[];
+}
+
+const CalendarSectionHeader = memo(function CalendarSectionHeader({
+  section,
+  projectIds,
+}: CalendarSectionHeaderProps) {
+  const isOverdue = section.iso === OVERDUE_ISO;
+  const canAdd = !isOverdue;
+  const handleAddTask = useCallback(() => {
+    router.push(
+      captureRoute({
+        dueDate: endOfDay(section.date),
+        project: projectIdsToCreateProject(projectIds),
+      }),
+    );
+  }, [projectIds, section.date]);
+
+  return (
+    <View
+      className={cn(
+        "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
+        isOverdue
+          ? "border-due-overdue-border bg-due-overdue"
+          : "border-border bg-card",
+      )}
+    >
+      <View className="min-w-0 flex-row items-center gap-2">
+        {isOverdue && (
+          <UiIcon
+            as={AlertTriangle}
+            className="text-due-overdue-foreground"
+            size={17}
+          />
+        )}
+        <Text
+          className={cn(
+            "text-sm font-medium",
+            isOverdue ? "text-due-overdue-foreground" : "text-muted-foreground",
+          )}
+          numberOfLines={1}
+        >
+          {section.title}
+        </Text>
+      </View>
+      {canAdd && (
+        <Pressable
+          onPress={handleAddTask}
+          hitSlop={8}
+          accessibilityLabel={`Add task on ${section.title}`}
+          className="p-1 rounded active:bg-muted/20"
+        >
+          <UiIcon as={Plus} className="text-muted-foreground" size={16} />
+        </Pressable>
+      )}
+    </View>
+  );
+});
+
 export default function Calendar() {
   const { t } = useI18n();
   const today = useMemo(() => startOfDay(new Date()), []);
@@ -71,6 +136,21 @@ export default function Calendar() {
   const searchReveal = useHeaderSearchReveal({
     searchActive: filters.search.length > 0,
   });
+  const listRefresh = useTaskListRefresh();
+  const refreshControl = useMemo(
+    () =>
+      searchReveal.refreshEnabled ? (
+        <RefreshControl
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+        />
+      ) : undefined,
+    [
+      listRefresh.onRefresh,
+      listRefresh.refreshing,
+      searchReveal.refreshEnabled,
+    ],
+  );
 
   const { pendingId, queue, undo } = useUndoableDelete();
 
@@ -209,6 +289,22 @@ export default function Calendar() {
     ),
     [filters.statuses, queue],
   );
+  const renderTaskItem = useCallback<ListRenderItem<Task>>(
+    ({ item }) => renderRow(item),
+    [renderRow],
+  );
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: SectionListData<Task, DaySection> }) => (
+      <CalendarSectionHeader
+        section={section}
+        projectIds={filters.projectIds}
+      />
+    ),
+    [filters.projectIds],
+  );
+  const handleEndReached = useCallback(() => {
+    setWindowDays((d) => d + WINDOW_STEP);
+  }, []);
 
   if (allTasks === undefined) {
     return (
@@ -247,61 +343,11 @@ export default function Calendar() {
           keyExtractor={calendarTaskKey}
           stickySectionHeadersEnabled
           {...searchReveal.listProps}
-          renderSectionHeader={({ section }) => {
-            const isOverdue = section.iso === OVERDUE_ISO;
-            const canAdd = !isOverdue;
-            return (
-              <View
-                className={cn(
-                  "min-h-12 flex-row items-center justify-between border-b px-4 py-3",
-                  isOverdue
-                    ? "border-due-overdue-border bg-due-overdue"
-                    : "border-border bg-card",
-                )}
-              >
-                <View className="min-w-0 flex-row items-center gap-2">
-                  {isOverdue && (
-                    <UiIcon
-                      as={AlertTriangle}
-                      className="text-due-overdue-foreground"
-                      size={17}
-                    />
-                  )}
-                  <Text
-                    className={cn(
-                      "text-sm font-medium",
-                      isOverdue
-                        ? "text-due-overdue-foreground"
-                        : "text-muted-foreground",
-                    )}
-                    numberOfLines={1}
-                  >
-                    {section.title}
-                  </Text>
-                </View>
-                {canAdd && (
-                  <Pressable
-                    onPress={() =>
-                      router.push(
-                        captureRoute({
-                          dueDate: endOfDay(section.date),
-                          project: projectIdsToCreateProject(filters.projectIds),
-                        }),
-                      )
-                    }
-                    hitSlop={8}
-                    accessibilityLabel={`Add task on ${section.title}`}
-                    className="p-1 rounded active:bg-muted/20"
-                  >
-                    <UiIcon as={Plus} className="text-muted-foreground" size={16} />
-                  </Pressable>
-                )}
-              </View>
-            );
-          }}
-          renderItem={({ item }) => renderRow(item)}
+          refreshControl={refreshControl}
+          renderSectionHeader={renderSectionHeader}
+          renderItem={renderTaskItem}
           ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-          onEndReached={() => setWindowDays((d) => d + WINDOW_STEP)}
+          onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
           contentContainerClassName="pb-8"
         />
