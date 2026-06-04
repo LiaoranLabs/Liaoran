@@ -269,7 +269,7 @@ function projectLabel(
       ? t("filters.projectNone")
       : (projectsById.get(projectId)?.name ?? projectId),
   );
-  return summarizeNames(labels, t("filters.projectAll")).label;
+  return summarizeNames(labels, t("mobile.filters.project")).label;
 }
 
 function statusLabel(
@@ -277,9 +277,9 @@ function statusLabel(
   t: ReturnType<typeof useI18n>["t"],
 ) {
   if (sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)) {
-    return t("filters.statusDefault");
+    return t("mobile.filters.status");
   }
-  if (filters.statuses.length === 0) return t("filters.statusAll");
+  if (filters.statuses.length === 0) return t("mobile.filters.status");
   const labels = filters.statuses.map((status) =>
     t(`task.status.${status}` as TranslationKey),
   );
@@ -293,7 +293,7 @@ function priorityLabel(
   const labels = filters.priorities.map((priority) =>
     t(`task.priority.${priority}` as TranslationKey),
   );
-  return summarizeNames(labels, t("filters.priorityAll")).label;
+  return summarizeNames(labels, t("mobile.filters.priority")).label;
 }
 
 function energyLabel(
@@ -303,7 +303,7 @@ function energyLabel(
   const labels = filters.energyLevels.map((energy) =>
     t(`task.energy.${energy}` as TranslationKey),
   );
-  return summarizeNames(labels, t("filters.energyAll")).label;
+  return summarizeNames(labels, t("mobile.filters.energy")).label;
 }
 
 function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
@@ -337,8 +337,8 @@ export function FilterableListHeader({
     for (const project of sortedProjects) map.set(project.id, project);
     return map;
   }, [sortedProjects]);
-  const contexts = summarizeNames(filters.contexts, t("filters.allContexts"));
-  const labels = summarizeNames(filters.labels, t("filters.allLabels"));
+  const contexts = summarizeNames(filters.contexts, t("mobile.filters.context"));
+  const labels = summarizeNames(filters.labels, t("mobile.filters.label"));
 
   function patchFilters(patch: Partial<TaskFilters>) {
     onFiltersChange((prev) => ({ ...prev, ...patch }));

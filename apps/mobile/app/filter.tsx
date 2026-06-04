@@ -77,7 +77,7 @@ function projectSummary(
   projects: Array<{ id: string; name: string }> | undefined,
   t: (key: TranslationKey) => string,
 ): string {
-  if (projectIds.length === 0) return t("filters.projectAll");
+  if (projectIds.length === 0) return t("mobile.filters.project");
   const projectsById = new Map((projects ?? []).map((p) => [p.id, p]));
   const labels = projectIds.map((id) =>
     id === "none"
