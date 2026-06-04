@@ -61,6 +61,44 @@ async function ensureMigratedOnce(
   await migration;
 }
 
+function createUserDbForDatabaseId(d1: D1Manager, databaseId: string): UserDb {
+  return proxyDrizzle(
+    async (sql, params, method) => {
+      const { rows } = await d1.query(databaseId, sql, params);
+      if (method === "get") return { rows: rows[0] ?? [] };
+      return { rows };
+    },
+    { schema: userSchema },
+  );
+}
+
+export async function getUserDbByDatabaseId(
+  d1: D1Manager,
+  databaseId: string,
+): Promise<UserDb> {
+  await ensureMigratedOnce(d1, databaseId);
+  return createUserDbForDatabaseId(d1, databaseId);
+}
+
+export async function getUserDbBinding(
+  userId: string,
+  controlDb: D1Database,
+  d1: D1Manager,
+): Promise<{ databaseId: string; db: UserDb }> {
+  const ctrl = d1Drizzle(controlDb, { schema: control });
+  const [row] = await ctrl
+    .select({ databaseId: control.userDatabases.databaseId })
+    .from(control.userDatabases)
+    .where(eq(control.userDatabases.userId, userId))
+    .limit(1);
+
+  if (!row) throw new UserNotProvisionedError(userId);
+  return {
+    databaseId: row.databaseId,
+    db: await getUserDbByDatabaseId(d1, row.databaseId),
+  };
+}
+
 // Routes a request to the authenticated user's D1 by looking up the
 // userId → database_id mapping in the control plane, then constructing
 // a Drizzle client whose transport is the injected D1Manager. The
@@ -73,24 +111,5 @@ export async function getUserDb(
   controlDb: D1Database,
   d1: D1Manager,
 ) {
-  const ctrl = d1Drizzle(controlDb, { schema: control });
-  const [row] = await ctrl
-    .select({ databaseId: control.userDatabases.databaseId })
-    .from(control.userDatabases)
-    .where(eq(control.userDatabases.userId, userId))
-    .limit(1);
-
-  if (!row) throw new UserNotProvisionedError(userId);
-  const databaseId = row.databaseId;
-
-  await ensureMigratedOnce(d1, databaseId);
-
-  return proxyDrizzle(
-    async (sql, params, method) => {
-      const { rows } = await d1.query(databaseId, sql, params);
-      if (method === "get") return { rows: rows[0] ?? [] };
-      return { rows };
-    },
-    { schema: userSchema },
-  );
+  return (await getUserDbBinding(userId, controlDb, d1)).db;
 }

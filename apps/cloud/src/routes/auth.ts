@@ -5,6 +5,7 @@
  * uses better-auth's client SDK in production.
  */
 import { Hono } from "hono";
+import { createClearAccessTokenCookie } from "../lib/access-token";
 import {
   createAuth,
   isSocialAuthProviderConfigured,
@@ -14,6 +15,13 @@ import {
 import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
+
+const ACCESS_TOKEN_CLEAR_AUTH_PREFIXES = [
+  "/api/auth/sign-in",
+  "/api/auth/sign-up",
+  "/api/auth/callback",
+  "/api/auth/sign-out",
+] as const;
 
 type MobileSessionTokenPayload = {
   token: string;
@@ -43,6 +51,18 @@ export function getMobileSessionTokenPayload(
   if (typeof token !== "string" || !token) return null;
   if (typeof userId !== "string" || !userId) return null;
   return { token, userId };
+}
+
+export function shouldClearAccessTokenForAuthPath(pathname: string): boolean {
+  return ACCESS_TOKEN_CLEAR_AUTH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function appendSetCookie(response: Response, cookie: string): Response {
+  const next = new Response(response.body, response);
+  next.headers.append("Set-Cookie", cookie);
+  return next;
 }
 
 // Tells the unauthenticated login page which auth modes the server
@@ -75,9 +95,12 @@ authRouter.get("/api/auth/mobile-session-token", async (c) => {
   return c.json(payload);
 });
 
-authRouter.on(["GET", "POST"], "/api/auth/*", async (c) =>
-  (await createAuth(c.env)).handler(c.req.raw),
-);
+authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
+  const response = await (await createAuth(c.env)).handler(c.req.raw);
+  const pathname = new URL(c.req.url).pathname;
+  if (!shouldClearAccessTokenForAuthPath(pathname)) return response;
+  return appendSetCookie(response, createClearAccessTokenCookie(c.env));
+});
 
 // Mobile in-app browsers can't reach the JSON POST /sign-in/social
 // endpoint, but they can follow a 302. This launcher does the POST

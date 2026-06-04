@@ -1,11 +1,15 @@
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
-import { UnauthenticatedError, getAuthedUser } from "./lib/auth";
+import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
 import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
-import { UserNotProvisionedError, getUserDb } from "./lib/user-db";
+import {
+  UserNotProvisionedError,
+  getUserDb,
+  getUserDbByDatabaseId,
+} from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
@@ -129,12 +133,11 @@ app.all("/agents/*", async (c) => {
     }
     let exists = false;
     try {
-      const user = await getAuthedUser(c.env, authHeaders);
-      const db = await getUserDb(
-        user.id,
-        c.env.liaoran_control,
-        getD1Manager(c.env),
-      );
+      const auth = await resolveAuth(c.env, authHeaders);
+      const d1 = getD1Manager(c.env);
+      const db = auth.accessTokenClaims
+        ? await getUserDbByDatabaseId(d1, auth.accessTokenClaims.databaseId)
+        : await getUserDb(auth.user.id, c.env.liaoran_control, d1);
       exists = !!(await agentTaskService.getAgentTask(db, agentTaskId));
     } catch (e) {
       if (e instanceof UnauthenticatedError) {

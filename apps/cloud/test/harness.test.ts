@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
 import { getD1Manager } from "../src/lib/d1-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb } from "../src/lib/user-db";
+import { getUserDb, getUserDbByDatabaseId } from "../src/lib/user-db";
 import * as schema from "../src/db/user/schema";
 
 /**
@@ -42,4 +42,27 @@ test("user provisioning + drizzle insert round-trips through LocalD1Vault", asyn
   const rows = await db.select().from(schema.agentTasks);
   expect(rows).toHaveLength(1);
   expect(rows[0]?.id).toBe(agentTaskId);
+});
+
+test("user DB can be opened directly from a trusted database id", async () => {
+  const userId = crypto.randomUUID();
+  const d1 = getD1Manager(env);
+  const provisioned = await provisionUser(env.liaoran_control, d1, {
+    userId,
+    email: `${userId}@test.local`,
+    name: `Test ${userId.slice(0, 8)}`,
+  });
+
+  const db = await getUserDbByDatabaseId(d1, provisioned.databaseId);
+  const agentTaskId = crypto.randomUUID();
+  await db.insert(schema.agentTasks).values({
+    id: agentTaskId,
+    agentId: crypto.randomUUID(),
+    taskId: null,
+    kind: "agent-chat",
+    status: "completed",
+  });
+
+  const rows = await db.select().from(schema.agentTasks);
+  expect(rows.map((row) => row.id)).toContain(agentTaskId);
 });
