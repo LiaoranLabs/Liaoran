@@ -206,6 +206,7 @@ export default function Login() {
       )}
 
       {!modes.data?.emailAndPassword &&
+        !submitting &&
         socialProviders.map((provider) =>
           shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable }) ? (
             <AppleAuthentication.AppleAuthenticationButton
@@ -218,32 +219,23 @@ export default function Login() {
               }
               cornerRadius={6}
               onPress={() => {
-                if (!submitting) void handleNativeAppleSignIn();
+                void handleNativeAppleSignIn();
               }}
               style={{
                 width: "100%",
                 height: 44,
                 marginTop: 8,
-                opacity: submitting ? 0.5 : 1,
               }}
             />
           ) : (
             <Pressable
               key={provider}
               onPress={() => void handleOAuth(provider)}
-              disabled={submitting}
               className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
             >
-              <View className="flex-row items-center gap-2">
-                {activeAuth === provider ? (
-                  <ActivityIndicator size="small" color="white" />
-                ) : null}
-                <Text className="text-primary-foreground text-base font-medium">
-                  {activeAuth === provider
-                    ? "signing in…"
-                    : `Continue with ${socialProviderLabel(provider)}`}
-                </Text>
-              </View>
+              <Text className="text-primary-foreground text-base font-medium">
+                Continue with {socialProviderLabel(provider)}
+              </Text>
             </Pressable>
           ),
         )}
