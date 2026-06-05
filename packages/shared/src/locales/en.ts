@@ -141,6 +141,71 @@ export const en: TranslationDictionary = {
   "login.continueWithApple": "Continue with Apple",
   "login.devModeHint":
     "Email + password sign-up is only enabled in dev. Production uses OAuth.",
+  "landing.nav.features": "Features",
+  "landing.nav.howItWorks": "How it works",
+  "landing.nav.compare": "Compare",
+  "landing.nav.signIn": "Sign in",
+  "landing.cta.signedOut": "Get started",
+  "landing.cta.signedIn": "Open Liaoran",
+  "landing.hero.kicker": "AI life secretary, grounded in your tasks",
+  "landing.hero.title": "Liaoran, Get Things Done",
+  "landing.hero.subtitle":
+    "Liaoran understands your tasks, projects, and context, then helps plan the next step and connect the outside systems your work depends on.",
+  "landing.hero.secondaryCta": "See how it works",
+  "landing.mock.today": "Today",
+  "landing.mock.task1": "Draft the partner proposal",
+  "landing.mock.task2": "Follow up on waiting replies",
+  "landing.mock.task3": "Review home renovation budget",
+  "landing.mock.task4": "Prepare tomorrow's planning call",
+  "landing.mock.planTitle": "Liaoran plan",
+  "landing.mock.planIntro": "Based on overdue work, project order, and calendar pressure:",
+  "landing.mock.planStep1": "Protect the proposal block before noon.",
+  "landing.mock.planStep2": "Batch waiting-for follow-ups into one pass.",
+  "landing.mock.planStep3": "Use search to pull the latest meeting notes.",
+  "landing.mock.toolStatus": "MCP actions ready · Search available",
+  "landing.flow.capture.title": "Capture",
+  "landing.flow.capture.body":
+    "Tasks, ideas, errands, commitments, and loose ends land in one trusted place before you classify them.",
+  "landing.flow.understand.title": "Understand",
+  "landing.flow.understand.body":
+    "Liaoran reads task status, projects, dates, contexts, history, and related notes so the system has real context.",
+  "landing.flow.plan.title": "Plan",
+  "landing.flow.plan.body":
+    "Liaoran proposes practical next steps from the workload you already have, not from a blank prompt.",
+  "landing.flow.act.title": "Act",
+  "landing.flow.act.body":
+    "MCP, search, and external actions bring outside systems into the same planning loop.",
+  "landing.features.kicker": "Features",
+  "landing.features.title": "A secretary that starts from your commitments",
+  "landing.features.subtitle":
+    "Liaoran is not a second brain beside your task system. The task system is the context it works from.",
+  "landing.features.context.title": "Task context as memory",
+  "landing.features.context.body":
+    "Tasks, projects, due dates, contexts, and history become the working context Liaoran can reason over.",
+  "landing.features.planning.title": "Plans from reality",
+  "landing.features.planning.body":
+    "Ask what to do next and get a plan shaped by priorities, stale work, blocked items, and today.",
+  "landing.features.tools.title": "Connected tools",
+  "landing.features.tools.body":
+    "Search and MCP connections let Liaoran reach outside the app while keeping the task list as the source of truth.",
+  "landing.features.control.title": "You stay in control",
+  "landing.features.control.body":
+    "Liaoran can suggest, plan, and prepare actions, while you decide what gets accepted and run.",
+  "landing.compare.kicker": "Compare",
+  "landing.compare.title": "Not another list. Not another notes app.",
+  "landing.compare.body":
+    "Great productivity tools already exist. Liaoran is positioned around the missing layer: a secretary that understands your task context and helps decide what happens next.",
+  "landing.compare.listApps":
+    "Todoist and Things are excellent list and task apps.",
+  "landing.compare.gtdApps":
+    "OmniFocus and Nirvana are structured GTD tools.",
+  "landing.compare.notesApps":
+    "Amplenote, Notion, and Obsidian are strong notes and knowledge systems.",
+  "landing.compare.liaoran":
+    "Liaoran starts from your commitments, builds a plan, and connects outward through tools.",
+  "landing.finalCta.title": "Start with the tasks already asking for your attention.",
+  "landing.finalCta.body":
+    "Capture what is on your mind, let Liaoran understand the system, and move into a plan you can trust.",
 
   "onboarding.kicker": "Getting started",
   "onboarding.title": "Start by capturing",
