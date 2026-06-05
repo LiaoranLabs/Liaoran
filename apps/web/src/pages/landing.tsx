@@ -119,10 +119,7 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
           </span>
           {t("brand.displayName")}
         </Link>
-        <nav
-          aria-label="Landing navigation"
-          className="hidden items-center gap-6 text-sm text-muted-foreground md:flex"
-        >
+        <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
           <a href="#capabilities" className="transition hover:text-foreground">
             {t("landing.nav.features")}
           </a>
