@@ -9,9 +9,15 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
+    locale: "zh-CN",
+    locales: ["en", "zh-CN"],
+    localeLabels: { en: "English", "zh-CN": "简体中文" },
+    setLocale: () => undefined,
     t: (key: string) =>
       ({
+        "common.language": "语言",
         "brand.displayName": "了然",
+        "login.logoAlt": "了然标志",
         "landing.nav.features": "功能",
         "landing.nav.howItWorks": "如何工作",
         "landing.nav.compare": "对比",

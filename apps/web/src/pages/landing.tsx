@@ -1,25 +1,34 @@
 import {
   ArrowRight,
-  Bot,
+  Check,
   CheckCircle2,
   ClipboardList,
   Inbox,
+  Languages,
   Network,
   Search,
   ShieldCheck,
   Sparkles,
   Workflow,
+  type LucideIcon,
 } from "lucide-react";
-import type { ComponentType } from "react";
 import { Link } from "react-router";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { TranslationKey } from "@/locales";
 import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 
-type Icon = ComponentType<{ className?: string }>;
-
 const flowItems: Array<{
-  icon: Icon;
+  icon: LucideIcon;
   titleKey: TranslationKey;
   bodyKey: TranslationKey;
 }> = [
@@ -46,7 +55,7 @@ const flowItems: Array<{
 ];
 
 const featureItems: Array<{
-  icon: Icon;
+  icon: LucideIcon;
   titleKey: TranslationKey;
   bodyKey: TranslationKey;
 }> = [
@@ -94,9 +103,9 @@ const compareKeys: TranslationKey[] = [
 
 function ctaClassName(kind: "primary" | "secondary") {
   if (kind === "primary") {
-    return "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+    return "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
   }
-  return "inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-background px-4 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+  return "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background/70 px-4 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 }
 
 type LandingSectionProps = {
@@ -104,20 +113,55 @@ type LandingSectionProps = {
   ctaLabelKey: TranslationKey;
 };
 
+function LandingLanguageToggle() {
+  const { locale, localeLabels, locales, setLocale, t } = useI18n();
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={`${t("common.language")}: ${localeLabels[locale]}`}
+            className="bg-background/80"
+          />
+        }
+      >
+        <Languages data-icon="inline-start" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        <DropdownMenuLabel>{t("common.language")}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {locales.map((value) => (
+          <DropdownMenuItem key={value} onClick={() => setLocale(value)}>
+            <span className="flex-1">{localeLabels[value]}</span>
+            {locale === value && <Check data-icon="inline-end" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="flex items-center gap-2 text-sm font-semibold text-foreground"
+          className="flex min-w-0 items-center gap-3 text-sm font-semibold text-foreground"
         >
-          <span className="grid size-8 place-items-center rounded-md border border-border bg-card text-primary">
-            <Bot className="size-4" aria-hidden="true" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background shadow-sm">
+            <img
+              src="/logo.svg"
+              alt={t("login.logoAlt")}
+              className="size-6"
+            />
           </span>
-          {t("brand.displayName")}
+          <span className="truncate">{t("brand.displayName")}</span>
         </Link>
         <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
           <a href="#capabilities" className="transition hover:text-foreground">
@@ -130,10 +174,16 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             {t("landing.nav.compare")}
           </a>
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <LandingLanguageToggle />
+          <ThemeToggle
+            triggerVariant="outline"
+            triggerSize="icon"
+            className="bg-background/80"
+          />
           <Link
             to="/login"
-            className="hidden h-10 items-center justify-center px-3 text-sm font-medium text-muted-foreground transition hover:text-foreground sm:inline-flex"
+            className="hidden h-10 items-center justify-center px-3 text-sm font-medium text-muted-foreground transition hover:text-foreground lg:inline-flex"
           >
             {t("landing.nav.signIn")}
           </Link>
@@ -151,11 +201,21 @@ function LandingProductMock() {
   const { t } = useI18n();
 
   return (
-    <div className="border border-border bg-card p-3 shadow-sm sm:p-4">
-      <div className="grid gap-3 lg:grid-cols-[0.9fr_1.1fr]">
+    <div className="overflow-hidden rounded-lg border border-border bg-card shadow-lg shadow-primary/10">
+      <div className="flex items-center justify-between border-b border-border bg-muted/25 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <span className="size-2 rounded-full bg-primary" />
+          <span className="size-2 rounded-full bg-[color-mix(in_oklab,var(--color-primary)_55%,var(--color-background))]" />
+          <span className="size-2 rounded-full bg-[color-mix(in_oklab,var(--color-foreground)_25%,transparent)]" />
+        </div>
+        <div className="text-xs font-medium text-muted-foreground">
+          {t("landing.mock.planTitle")}
+        </div>
+      </div>
+      <div className="grid divide-y divide-border lg:grid-cols-[0.9fr_1.15fr_0.8fr] lg:divide-x lg:divide-y-0">
         <section
           aria-label={t("landing.mock.today")}
-          className="border border-border bg-background p-4"
+          className="bg-background/70 p-5"
         >
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground">
@@ -193,9 +253,9 @@ function LandingProductMock() {
           </div>
         </section>
 
-        <section className="border border-border bg-muted/40 p-4">
+        <section className="bg-muted/25 p-5">
           <div className="mb-4 flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground">
+            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
               <Sparkles className="size-4" aria-hidden="true" />
             </span>
             <div>
@@ -210,16 +270,34 @@ function LandingProductMock() {
           <ol className="space-y-3">
             {mockPlanKeys.map((key, index) => (
               <li key={key} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background text-xs font-semibold text-primary">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-xs font-semibold text-primary">
                   {index + 1}
                 </span>
                 <span className="pt-0.5 text-sm text-foreground">{t(key)}</span>
               </li>
             ))}
           </ol>
-          <div className="mt-5 flex items-center gap-2 border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-            <Search className="size-3.5 text-primary" aria-hidden="true" />
-            {t("landing.mock.toolStatus")}
+        </section>
+
+        <section className="bg-background/70 p-5">
+          <h2 className="text-sm font-semibold text-foreground">
+            {t("landing.features.tools.title")}
+          </h2>
+          <div className="mt-4 space-y-3">
+            <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+              <Search className="mt-0.5 size-4 text-primary" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  {t("landing.mock.toolStatus")}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  {t("landing.features.tools.body")}
+                </p>
+              </div>
+            </div>
+            <div className="rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3 text-xs leading-5 text-muted-foreground">
+              {t("landing.features.control.body")}
+            </div>
           </div>
         </section>
       </div>
@@ -231,16 +309,16 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
 
   return (
-    <section className="border-b border-border bg-background">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-18 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-20">
-        <div className="flex flex-col justify-center">
-          <p className="mb-4 text-sm font-medium text-primary">
+    <section className="border-b border-border bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-background))]">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+        <div className="max-w-4xl">
+          <p className="mb-4 text-sm font-semibold text-primary">
             {t("landing.hero.kicker")}
           </p>
-          <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+          <h1 className="text-5xl font-semibold leading-none text-foreground sm:text-6xl lg:text-7xl">
             {t("landing.hero.title")}
           </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
+          <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
             {t("landing.hero.subtitle")}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -253,7 +331,9 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             </a>
           </div>
         </div>
-        <LandingProductMock />
+        <div className="mt-10">
+          <LandingProductMock />
+        </div>
       </div>
     </section>
   );
@@ -265,17 +345,22 @@ function LandingFlow() {
   return (
     <section id="how-it-works" className="border-b border-border bg-muted/30">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-4 md:grid-cols-4">
-          {flowItems.map(({ icon: IconComponent, titleKey, bodyKey }) => (
+        <div className="grid overflow-hidden rounded-lg border border-border bg-background md:grid-cols-4">
+          {flowItems.map(({ icon: IconComponent, titleKey, bodyKey }, index) => (
             <article
               key={titleKey}
-              className="border border-border bg-background p-5"
+              className="border-b border-border p-5 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0"
             >
-              <IconComponent
-                className="mb-4 size-5 text-primary"
-                aria-hidden="true"
-              />
-              <h2 className="text-lg font-semibold text-foreground">
+              <div className="mb-5 flex items-center justify-between">
+                <span className="text-xs font-semibold text-primary">
+                  0{index + 1}
+                </span>
+                <IconComponent
+                  className="size-5 text-primary"
+                  aria-hidden="true"
+                />
+              </div>
+              <h2 className="text-base font-semibold text-foreground">
                 {t(titleKey)}
               </h2>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">
@@ -299,23 +384,33 @@ function LandingFeatures() {
           <p className="text-sm font-medium text-primary">
             {t("landing.features.kicker")}
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-3xl font-semibold text-foreground sm:text-4xl">
             {t("landing.features.title")}
           </h2>
           <p className="mt-4 text-base leading-7 text-muted-foreground">
             {t("landing.features.subtitle")}
           </p>
         </div>
-        <div className="mt-10 grid gap-px overflow-hidden border border-border bg-border md:grid-cols-2">
+        <div className="mt-10 grid gap-4 md:grid-cols-2">
           {featureItems.map(({ icon: IconComponent, titleKey, bodyKey }) => (
-            <article key={titleKey} className="bg-card p-6">
-              <IconComponent className="size-5 text-primary" aria-hidden="true" />
-              <h3 className="mt-5 text-lg font-semibold text-foreground">
-                {t(titleKey)}
-              </h3>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                {t(bodyKey)}
-              </p>
+            <article
+              key={titleKey}
+              className="rounded-lg border border-border bg-card p-5"
+            >
+              <div className="flex items-start gap-4">
+                <IconComponent
+                  className="mt-1 size-5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3 className="text-lg font-semibold text-foreground">
+                    {t(titleKey)}
+                  </h3>
+                  <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                    {t(bodyKey)}
+                  </p>
+                </div>
+              </div>
             </article>
           ))}
         </div>
@@ -334,7 +429,7 @@ function LandingComparison() {
           <p className="text-sm font-medium text-primary">
             {t("landing.compare.kicker")}
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          <h2 className="mt-3 text-3xl font-semibold text-foreground sm:text-4xl">
             {t("landing.compare.title")}
           </h2>
           <p className="mt-4 text-base leading-7 text-muted-foreground">
@@ -345,9 +440,9 @@ function LandingComparison() {
           {compareKeys.map((key, index) => (
             <li
               key={key}
-              className="flex gap-3 border border-border bg-background p-4 text-sm leading-6 text-foreground"
+              className="flex gap-3 rounded-lg border border-border bg-background p-4 text-sm leading-6 text-foreground"
             >
-              <span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
+              <span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
                 {index + 1}
               </span>
               <span>{t(key)}</span>
@@ -365,9 +460,9 @@ function LandingCTA({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   return (
     <section className="bg-background">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="border border-border bg-card p-6 sm:p-8">
+        <div className="rounded-lg border border-border bg-[color-mix(in_oklab,var(--color-primary)_6%,var(--color-card))] p-6 sm:p-8">
           <div className="max-w-3xl">
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-3xl font-semibold text-foreground">
               {t("landing.finalCta.title")}
             </h2>
             <p className="mt-4 text-base leading-7 text-muted-foreground">

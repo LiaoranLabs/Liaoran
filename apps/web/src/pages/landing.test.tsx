@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AppThemeProvider } from "@/components/theme-provider";
+import { THEME_STORAGE_KEY } from "@/lib/themes";
 import LandingPage from "./landing";
 
 const authState = vi.hoisted(() => ({
@@ -10,8 +12,12 @@ const authState = vi.hoisted(() => ({
   },
 }));
 
+const setLocale = vi.hoisted(() => vi.fn());
+
 const translations: Record<string, string> = {
+  "common.language": "语言",
   "brand.displayName": "了然",
+  "login.logoAlt": "了然标志",
   "landing.nav.features": "功能",
   "landing.nav.howItWorks": "如何工作",
   "landing.nav.compare": "对比",
@@ -83,21 +89,29 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/i18n", () => ({
   useI18n: () => ({
+    locale: "zh-CN",
+    locales: ["en", "zh-CN"],
+    localeLabels: { en: "English", "zh-CN": "简体中文" },
+    setLocale,
     t: (key: string) => translations[key] ?? key,
   }),
 }));
 
 function renderLanding() {
   return render(
-    <MemoryRouter>
-      <LandingPage />
-    </MemoryRouter>,
+    <AppThemeProvider>
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    </AppThemeProvider>,
   );
 }
 
 describe("LandingPage", () => {
   beforeEach(() => {
     authState.value = { data: null, isPending: false };
+    setLocale.mockClear();
+    window.localStorage.clear();
   });
 
   it("renders the public homepage for signed-out visitors", () => {
@@ -111,6 +125,10 @@ describe("LandingPage", () => {
       "overflow-y-auto",
     );
     expect(container.firstChild).toBe(screen.getByTestId("landing-page"));
+    expect(screen.getByRole("img", { name: "了然标志" })).toHaveAttribute(
+      "src",
+      "/logo.svg",
+    );
     expect(screen.getByText("Capture")).toBeInTheDocument();
     expect(screen.getByText("Understand")).toBeInTheDocument();
     expect(screen.getByText("Plan")).toBeInTheDocument();
@@ -158,5 +176,25 @@ describe("LandingPage", () => {
     }
 
     expect(screen.queryByText(/Mind Like Water/)).toBeNull();
+  });
+
+  it("lets visitors switch language from the landing header", async () => {
+    renderLanding();
+
+    fireEvent.click(screen.getByRole("button", { name: "语言: 简体中文" }));
+    fireEvent.click(await screen.findByText("English"));
+
+    expect(setLocale).toHaveBeenCalledWith("en");
+  });
+
+  it("lets visitors switch theme from the landing header", async () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, "midnight");
+
+    renderLanding();
+
+    fireEvent.click(screen.getByRole("button", { name: "Theme: Midnight" }));
+    fireEvent.click(await screen.findByText("Sepia"));
+
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("sepia");
   });
 });
