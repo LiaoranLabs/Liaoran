@@ -30,6 +30,7 @@ import {
   Alert,
   Keyboard,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -55,6 +56,29 @@ import {
 import type { TranslationKey } from "../src/locales";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
+
+const captureStyles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    width: "100%",
+  },
+  stretchWidth: {
+    width: "100%",
+    maxWidth: "100%",
+    alignSelf: "stretch",
+  },
+  titleInput: {
+    width: "100%",
+    maxWidth: "100%",
+    alignSelf: "stretch",
+    flexShrink: 1,
+    minHeight: 72,
+    textAlignVertical: "top",
+  },
+});
 
 function lowerKey(names: readonly string[]): string {
   return [...names].map((n) => n.toLowerCase()).sort().join("\n");
@@ -489,14 +513,16 @@ export default function CaptureRoute() {
 
         <KeyboardAwareScrollView
           bottomOffset={24}
-          style={{ flex: 1 }}
+          style={captureStyles.fill}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           onScrollBeginDrag={Keyboard.dismiss}
-          contentContainerStyle={{ flexGrow: 1 }}
+          contentContainerStyle={captureStyles.scrollContent}
         >
-
-          <View className="px-4 py-3">
+          <View
+            className="w-full min-w-0 px-4 py-3"
+            style={captureStyles.stretchWidth}
+          >
             <TextInput
               ref={inputRef}
               value={text}
@@ -507,8 +533,12 @@ export default function CaptureRoute() {
               returnKeyType="done"
               submitBehavior="blurAndSubmit"
               onSubmitEditing={Keyboard.dismiss}
-              className="text-foreground text-xl leading-7"
-              style={{ minHeight: 72, textAlignVertical: "top" }}
+              className="w-full min-w-0 text-foreground text-xl leading-7"
+              scrollEnabled={false}
+              lineBreakStrategyIOS="standard"
+              lineBreakModeIOS="char"
+              textBreakStrategy="highQuality"
+              style={captureStyles.titleInput}
             />
             {parsed.tokens.length > 0 && (
               <View className="flex-row flex-wrap gap-2 mt-3.5">

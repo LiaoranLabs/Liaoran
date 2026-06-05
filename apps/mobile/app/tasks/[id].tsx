@@ -15,6 +15,7 @@ import {
   Alert,
   Keyboard,
   Pressable,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -50,6 +51,30 @@ import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
+
+const taskDetailStyles = StyleSheet.create({
+  fill: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    width: "100%",
+  },
+  stretchWidth: {
+    width: "100%",
+    maxWidth: "100%",
+    alignSelf: "stretch",
+  },
+  titleInput: {
+    width: "100%",
+    maxWidth: "100%",
+    alignSelf: "stretch",
+    flexShrink: 1,
+    paddingTop: 0,
+    paddingBottom: 0,
+    textAlignVertical: "top",
+  },
+});
 
 function buildSuffix(
   task: Task,
@@ -98,16 +123,13 @@ function AutoGrowingTitleInput({
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
       onSubmitEditing={Keyboard.dismiss}
-      className="text-foreground text-2xl leading-8 font-semibold"
+      className="w-full min-w-0 text-foreground text-2xl leading-8 font-semibold"
       multiline
       scrollEnabled={false}
-      style={{
-        height,
-        minHeight: TITLE_INPUT_MIN_HEIGHT,
-        paddingTop: 0,
-        paddingBottom: 0,
-        textAlignVertical: "top",
-      }}
+      lineBreakStrategyIOS="standard"
+      lineBreakModeIOS="char"
+      textBreakStrategy="highQuality"
+      style={[taskDetailStyles.titleInput, { minHeight: height }]}
     />
   );
 }
@@ -256,12 +278,16 @@ export default function TaskDetail() {
 
         <KeyboardAwareScrollView
           bottomOffset={24}
-          style={{ flex: 1 }}
+          style={taskDetailStyles.fill}
+          contentContainerStyle={taskDetailStyles.scrollContent}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           onScrollBeginDrag={Keyboard.dismiss}
         >
-          <View className="p-4">
+          <View
+            className="w-full min-w-0 p-4"
+            style={taskDetailStyles.stretchWidth}
+          >
             <AutoGrowingTitleInput
               value={displayTitle}
               onChangeText={setTitleDraft}
