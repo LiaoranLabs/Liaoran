@@ -293,7 +293,12 @@ describe("TaskItem — metadata layout", () => {
       />,
     );
 
-    expect(screen.getByText("Roadmap/Backlog")).toBeInTheDocument();
+    const chip = screen.getByTestId("task-project-scope-chip");
+    const separator = screen.getByTestId("task-project-scope-separator");
+
+    expect(chip).toHaveTextContent("Roadmap/Backlog");
+    expect(chip).toHaveAttribute("title", "Roadmap/Backlog");
+    expect(separator).toHaveClass("mx-1");
     expect(screen.queryByTestId("task-metadata-row")).not.toBeInTheDocument();
   });
 

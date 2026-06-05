@@ -71,6 +71,34 @@ function liaoranFieldLabel(field: string): string {
   return LIAORAN_FIELD_LABELS[field] ?? field;
 }
 
+function ProjectScopeChip({ label }: { label: string }) {
+  const parts = label.split("/");
+
+  return (
+    <span
+      className="inline-flex max-w-[180px] shrink-0 items-center overflow-hidden rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
+      title={label}
+      data-testid="task-project-scope-chip"
+    >
+      <span className="block min-w-0 truncate">
+        {parts.map((part, index) => (
+          <span key={`${part}:${index}`}>
+            {index > 0 && (
+              <span
+                className="mx-1 text-muted-foreground/70"
+                data-testid="task-project-scope-separator"
+              >
+                /
+              </span>
+            )}
+            {part}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function TaskItem({
   task,
   surface = "default",
@@ -337,12 +365,7 @@ export function TaskItem({
         </span>
       )}
       {projectScopeLabel && (
-        <span
-          className="inline-flex max-w-[180px] shrink-0 items-center truncate rounded border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground"
-          title={projectScopeLabel}
-        >
-          {projectScopeLabel}
-        </span>
+        <ProjectScopeChip label={projectScopeLabel} />
       )}
       {assignee && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
