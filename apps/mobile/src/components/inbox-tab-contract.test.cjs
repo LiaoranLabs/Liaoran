@@ -14,7 +14,11 @@ test("mobile tab bar registers a first-class inbox tab", () => {
 
   assert.match(source, /name="inbox"/);
   assert.match(source, /t\("sidebar\.inbox"\)/);
-  assert.match(source, /tab === "inbox"/);
+
+  // Inbox is a project-task tab, so its FAB pre-fills the project filter.
+  // That routing logic lives with the FAB at the root layout.
+  const fabSource = readMobileSource("src/components/tabs-fab.tsx");
+  assert.match(fabSource, /tab === "inbox"/);
 });
 
 test("mobile inbox tab renders only inbox-status tasks", () => {

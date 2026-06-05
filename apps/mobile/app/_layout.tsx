@@ -31,6 +31,7 @@ import { labelsCollection } from "../src/collections/labels";
 import { projectsCollection } from "../src/collections/projects";
 import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
+import { TabsFab } from "../src/components/tabs-fab";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import {
@@ -219,6 +220,10 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     }}
                   />
                 </Stack>
+                {/* Rendered outside <Stack> so the task-create FAB sits
+                  above the whole navigator and never re-composites /
+                  flickers on tab switches; it self-hides off the tabs. */}
+                <TabsFab />
               </CollectionProvider>
             </QueryClientProvider>
           </KeyboardProvider>

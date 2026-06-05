@@ -1,4 +1,4 @@
-import { router, Tabs, useSegments } from "expo-router";
+import { Tabs } from "expo-router";
 import {
   Calendar,
   CalendarCheck,
@@ -7,44 +7,13 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Fab } from "../../src/components/fab";
-import { captureRoute } from "../../src/lib/capture-route";
+import { LiquidTabBar } from "../../src/components/liquid-tab-bar";
 import { useI18n } from "../../src/lib/i18n";
-import { platformMetrics } from "../../src/styles/platform-metrics";
-import {
-  projectIdsToCreateProject,
-  type ProjectFilterSelection,
-} from "../../src/lib/task-filters";
-import { useGlobalProjectIds } from "../../src/stores/project-store";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 import type { Theme } from "../../src/styles/themes/colors";
 
-function endOfToday(): Date {
-  const d = new Date();
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
-function isProjectTaskTab(tab: string | undefined): boolean {
-  return tab === "tasks" || tab === "today" || tab === "inbox";
-}
-
-function fabRouteForTab(
-  tab: string | undefined,
-  currentProjectIds: ProjectFilterSelection,
-): string {
-  // Today's FAB pre-fills dueDate=end-of-today so the new task lands
-  // in Today's filter without a trip to the detail view.
-  return captureRoute({
-    dueDate: tab === "today" ? endOfToday() : null,
-    project: isProjectTaskTab(tab)
-      ? projectIdsToCreateProject(currentProjectIds)
-      : undefined,
-  });
-}
-
-// FAB is hidden on tabs without a task-create affordance.
-const TABS_WITHOUT_FAB = new Set(["calendar"]);
+// The task-create FAB is rendered at the root layout (see <TabsFab/> in
+// app/_layout.tsx) so it sits outside this navigator's subtree.
 
 export default function TabsLayout() {
   return (
@@ -58,32 +27,15 @@ export default function TabsLayout() {
 }
 
 function ThemedTabsLayout({ theme }: { theme: Theme }) {
-  const segments = useSegments();
-  const activeTab = segments[segments.length - 1];
-  const currentProjectIds = useGlobalProjectIds();
   const { t } = useI18n();
-  const tabBar = platformMetrics.tabBar;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <Tabs
+        tabBar={(props) => <LiquidTabBar {...props} theme={theme} />}
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: theme.colors.background },
-          tabBarActiveTintColor: theme.colors.primary,
-          tabBarInactiveTintColor: theme.colors.mutedForeground,
-          tabBarLabelPosition: "below-icon",
-          tabBarShowLabel: true,
-          tabBarLabelStyle: {
-            fontSize: 12,
-            fontWeight: "600",
-          },
-          tabBarStyle: {
-            backgroundColor: theme.colors.card,
-            borderTopColor: theme.colors.border,
-            ...tabBar.style,
-          },
-          tabBarItemStyle: tabBar.itemStyle,
         }}
       >
         <Tabs.Screen
@@ -132,13 +84,6 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
           }}
         />
       </Tabs>
-      {!TABS_WITHOUT_FAB.has(activeTab ?? "") && (
-        <Fab
-          onPress={() =>
-            router.push(fabRouteForTab(activeTab, currentProjectIds))
-          }
-        />
-      )}
     </SafeAreaView>
   );
 }

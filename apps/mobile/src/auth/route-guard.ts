@@ -24,11 +24,17 @@ export function decideAuthRoute({
   checkedRouteKey: string | null;
 }): AuthRouteDecision {
   if (isPublicAuthRoute(segments)) return "allow";
+  if (status === "checking") return "loading";
 
+  // Once signed in, the bearer is global — navigating between protected
+  // routes/tabs must NOT re-gate and flash the loading overlay. The route
+  // key changes per tab (e.g. "(tabs)/today" vs "(tabs)/inbox"), so the
+  // old `checkedRouteKey !== routeKey` check re-fired "loading" on every
+  // single tab switch.
+  if (status === "signed-in") return "allow";
+
+  // Signed out: redirect only once we've actually checked THIS route;
+  // otherwise wait while a freshly visited route resolves.
   const routeKey = getAuthRouteKey(segments);
-  if (checkedRouteKey !== routeKey || status === "checking") {
-    return "loading";
-  }
-
-  return status === "signed-out" ? "redirect-login" : "allow";
+  return checkedRouteKey === routeKey ? "redirect-login" : "loading";
 }

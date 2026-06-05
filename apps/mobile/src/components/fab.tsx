@@ -5,22 +5,28 @@ import { Icon as UiIcon } from "./ui/icon";
 
 interface FabProps {
   onPress: () => void;
+  // Distance from the screen bottom, in px — anchors the button a fixed
+  // gap above the (variable-height) tab bar. Defaults to the legacy 96px.
+  bottomOffset?: number;
+  // Kept mounted but hidden (e.g. on tabs without a create affordance) so
+  // switching tabs never unmounts/remounts it — a remounted absolute view
+  // flashes and re-settles its position.
+  hidden?: boolean;
 }
 
 /**
  * Floating action button pinned to the bottom-right of any (tabs)
- * screen. Sits above the tab bar via bottom-24 (≈ tab bar height +
- * margin). Press handler is owned by the parent so it can open
- * whatever sheet/modal it manages.
+ * screen. Sits a fixed gap above the tab bar. Press handler is owned by
+ * the parent so it can open whatever sheet/modal it manages.
  */
-export function Fab({ onPress }: FabProps) {
+export function Fab({ onPress, bottomOffset = 96, hidden = false }: FabProps) {
   const { t } = useI18n();
 
   return (
     <View
-      className="absolute bottom-24 right-6"
-      style={{ zIndex: 10 }}
-      pointerEvents="box-none"
+      className="absolute right-6"
+      style={{ bottom: bottomOffset, zIndex: 10, opacity: hidden ? 0 : 1 }}
+      pointerEvents={hidden ? "none" : "box-none"}
     >
       <Pressable
         accessibilityRole="button"
