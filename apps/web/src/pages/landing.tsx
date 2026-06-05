@@ -271,7 +271,10 @@ function LandingFlow() {
               key={titleKey}
               className="border border-border bg-background p-5"
             >
-              <IconComponent className="mb-4 size-5 text-primary" />
+              <IconComponent
+                className="mb-4 size-5 text-primary"
+                aria-hidden="true"
+              />
               <h2 className="text-lg font-semibold text-foreground">
                 {t(titleKey)}
               </h2>
@@ -306,7 +309,7 @@ function LandingFeatures() {
         <div className="mt-10 grid gap-px overflow-hidden border border-border bg-border md:grid-cols-2">
           {featureItems.map(({ icon: IconComponent, titleKey, bodyKey }) => (
             <article key={titleKey} className="bg-card p-6">
-              <IconComponent className="size-5 text-primary" />
+              <IconComponent className="size-5 text-primary" aria-hidden="true" />
               <h3 className="mt-5 text-lg font-semibold text-foreground">
                 {t(titleKey)}
               </h3>
@@ -392,7 +395,10 @@ export default function LandingPage() {
     : "landing.cta.signedOut";
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div
+      className="h-screen overflow-y-auto bg-background text-foreground"
+      data-testid="landing-page"
+    >
       <LandingHeader ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />
       <main>
         <LandingHero ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />

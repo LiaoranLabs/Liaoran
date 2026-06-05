@@ -101,11 +101,16 @@ describe("LandingPage", () => {
   });
 
   it("renders the public homepage for signed-out visitors", () => {
-    renderLanding();
+    const { container } = renderLanding();
 
     expect(
       screen.getByRole("heading", { name: "了然，让生活更简单" }),
     ).toBeInTheDocument();
+    expect(screen.getByTestId("landing-page")).toHaveClass(
+      "h-screen",
+      "overflow-y-auto",
+    );
+    expect(container.firstChild).toBe(screen.getByTestId("landing-page"));
     expect(screen.getByText("Capture")).toBeInTheDocument();
     expect(screen.getByText("Understand")).toBeInTheDocument();
     expect(screen.getByText("Plan")).toBeInTheDocument();
