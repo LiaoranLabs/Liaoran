@@ -1,6 +1,7 @@
-import type { Project } from "@liaoran/shared";
+import { sortProjectsByOrder, type Project } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { Check, Folder, Inbox, X } from "lucide-react-native";
+import { useCallback, useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
@@ -13,6 +14,41 @@ interface ProjectPickerSheetProps {
   onClose: () => void;
 }
 
+interface ProjectPickerRowProps {
+  project: Project | null;
+  selected: boolean;
+  inboxLabel: string;
+  onPressProject: (projectId: string | null) => void;
+}
+
+function ProjectPickerRow({
+  project,
+  selected,
+  inboxLabel,
+  onPressProject,
+}: ProjectPickerRowProps) {
+  return (
+    <Pressable
+      onPress={() => onPressProject(project?.id ?? null)}
+      className="flex-row items-center px-4 py-3 active:bg-muted/20"
+    >
+      {project == null ? (
+        <UiIcon as={Inbox} className="text-muted-foreground" size={18}  />
+      ) : (
+        <UiIcon as={Folder} className="text-muted-foreground" size={18}  />
+      )}
+      <Text className="text-foreground text-base ml-3 flex-1">
+        {project?.name ?? inboxLabel}
+      </Text>
+      {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
+    </Pressable>
+  );
+}
+
+function ProjectPickerSeparator() {
+  return <View className="h-px bg-border mx-4" />;
+}
+
 export function ProjectPickerSheet({
   open,
   selectedProjectId,
@@ -23,6 +59,33 @@ export function ProjectPickerSheet({
   // Picker excludes archived projects — assigning a task to one is
   // unusual enough that the default exclude is fine.
   const { data: projects } = useProjects();
+  const projectOptions = useMemo(
+    () => [null, ...sortProjectsByOrder(projects ?? [])] as (Project | null)[],
+    [projects],
+  );
+  const inboxLabel = t("mobile.project.inboxNoProject");
+  const handleSelectProject = useCallback(
+    (projectId: string | null) => {
+      onSelect(projectId);
+      onClose();
+    },
+    [onClose, onSelect],
+  );
+  const renderProjectItem = useCallback(
+    ({ item }: { item: Project | null }) => {
+      const selected =
+        item == null ? selectedProjectId == null : item.id === selectedProjectId;
+      return (
+        <ProjectPickerRow
+          project={item}
+          selected={selected}
+          inboxLabel={inboxLabel}
+          onPressProject={handleSelectProject}
+        />
+      );
+    },
+    [handleSelectProject, inboxLabel, selectedProjectId],
+  );
 
   return (
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
@@ -38,36 +101,10 @@ export function ProjectPickerSheet({
 
       <FlatList
         style={{ flexShrink: 1 }}
-        data={[null, ...(projects ?? [])] as (Project | null)[]}
+        data={projectOptions}
         keyExtractor={(p) => p?.id ?? "__inbox__"}
-        renderItem={({ item }) => {
-          const isSelected =
-            item == null
-              ? selectedProjectId == null
-              : item.id === selectedProjectId;
-          return (
-            <Pressable
-              onPress={() => {
-                onSelect(item?.id ?? null);
-                onClose();
-              }}
-              className="flex-row items-center px-4 py-3 active:bg-muted/20"
-            >
-              {item == null ? (
-                <UiIcon as={Inbox} className="text-muted-foreground" size={18}  />
-              ) : (
-                <UiIcon as={Folder} className="text-muted-foreground" size={18}  />
-              )}
-              <Text className="text-foreground text-base ml-3 flex-1">
-                {item?.name ?? t("mobile.project.inboxNoProject")}
-              </Text>
-              {isSelected && <UiIcon as={Check} className="text-primary" size={18}  />}
-            </Pressable>
-          );
-        }}
-        ItemSeparatorComponent={() => (
-          <View className="h-px bg-border mx-4" />
-        )}
+        renderItem={renderProjectItem}
+        ItemSeparatorComponent={ProjectPickerSeparator}
       />
     </BottomSheet>
   );
