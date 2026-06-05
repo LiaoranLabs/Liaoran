@@ -81,10 +81,49 @@ type AppleClientSecretInput = {
   issuedAt?: number;
 };
 
+type SocialProviderEnv = Partial<
+  Pick<
+    AuthEnv,
+    | "GITHUB_CLIENT_ID"
+    | "GITHUB_CLIENT_SECRET"
+    | "GOOGLE_CLIENT_ID"
+    | "GOOGLE_CLIENT_SECRET"
+    | "APPLE_CLIENT_ID"
+    | "APPLE_CLIENT_SECRET"
+    | "APPLE_TEAM_ID"
+    | "APPLE_KEY_ID"
+    | "APPLE_PRIVATE_KEY"
+    | "APPLE_APP_BUNDLE_IDENTIFIER"
+  >
+>;
+
+type SocialAuthProviderId = "github" | "google" | "apple";
+
+type BetterAuthSocialProviderConfig = {
+  clientId: string;
+  clientSecret: string;
+  appBundleIdentifier?: string;
+};
+
+type BetterAuthSocialProviderExtraConfig = Omit<
+  BetterAuthSocialProviderConfig,
+  "clientId" | "clientSecret"
+>;
+
+type BetterAuthSocialProviders = Partial<
+  Record<SocialAuthProviderId, BetterAuthSocialProviderConfig>
+>;
+
 type SocialAuthProviderConfig = {
-  id: string;
+  id: SocialAuthProviderId;
   clientIdKey: string;
   clientSecretKey: string;
+  authOrigin?: string;
+  isConfigured?: (env: Record<string, unknown>) => boolean;
+  resolveClientSecret?: (env: SocialProviderEnv) => unknown;
+  buildExtraConfig?: (
+    env: SocialProviderEnv,
+  ) => BetterAuthSocialProviderExtraConfig;
 };
 
 const APPLE_AUTH_ORIGIN = "https://appleid.apple.com";
@@ -102,23 +141,21 @@ function hasString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
-export function isSocialAuthProviderConfigured(
+function hasStaticClientCredentials(
   env: Record<string, unknown>,
-  provider: SocialAuthProviderConfig,
+  provider: Pick<SocialAuthProviderConfig, "clientIdKey" | "clientSecretKey">,
 ): boolean {
-  if (
-    provider.id === "apple" &&
-    hasString(env.APPLE_CLIENT_ID) &&
-    hasString(env.APPLE_TEAM_ID) &&
-    hasString(env.APPLE_KEY_ID) &&
-    hasString(env.APPLE_PRIVATE_KEY)
-  ) {
-    return true;
-  }
   return (
     hasString(env[provider.clientIdKey]) &&
     hasString(env[provider.clientSecretKey])
   );
+}
+
+export function isSocialAuthProviderConfigured(
+  env: Record<string, unknown>,
+  provider: SocialAuthProviderConfig,
+): boolean {
+  return provider.isConfigured?.(env) ?? hasStaticClientCredentials(env, provider);
 }
 
 function base64UrlEncodeBytes(bytes: Uint8Array): string {
@@ -240,10 +277,9 @@ export async function resolveAppleClientSecretForAuth(
 }
 
 // Single source of truth for the social OAuth providers we support.
-// Each entry names the env keys that gate the provider; `authOrigin`
-// (Apple only) is the issuer origin that must be trusted for the
-// provider's callback to clear Better-Auth's CSRF origin check.
-export const SOCIAL_AUTH_PROVIDERS = [
+// Provider-specific differences live on the entry so the generic auth
+// builders do not need provider-id branches.
+export const SOCIAL_AUTH_PROVIDERS: readonly SocialAuthProviderConfig[] = [
   {
     id: "github",
     clientIdKey: "GITHUB_CLIENT_ID",
@@ -259,8 +295,19 @@ export const SOCIAL_AUTH_PROVIDERS = [
     clientIdKey: "APPLE_CLIENT_ID",
     clientSecretKey: "APPLE_CLIENT_SECRET",
     authOrigin: APPLE_AUTH_ORIGIN,
+    isConfigured: (env) =>
+      hasString(env.APPLE_CLIENT_ID) &&
+      (hasString(env.APPLE_CLIENT_SECRET) ||
+        (hasString(env.APPLE_TEAM_ID) &&
+          hasString(env.APPLE_KEY_ID) &&
+          hasString(env.APPLE_PRIVATE_KEY))),
+    resolveClientSecret: resolveAppleClientSecretForAuth,
+    buildExtraConfig: (env) =>
+      hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)
+        ? { appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER }
+        : {},
   },
-] as const;
+];
 
 export type SocialAuthProvider = (typeof SOCIAL_AUTH_PROVIDERS)[number]["id"];
 
@@ -280,7 +327,7 @@ export function getTrustedAuthOrigins(
   const providerEnv = env as Record<string, unknown>;
   for (const provider of SOCIAL_AUTH_PROVIDERS) {
     if (
-      "authOrigin" in provider &&
+      provider.authOrigin &&
       isSocialAuthProviderConfigured(providerEnv, provider)
     ) {
       origins.add(provider.authOrigin);
@@ -385,6 +432,31 @@ export function getUseSecureCookies(
   return undefined;
 }
 
+// Builds Better-Auth's `socialProviders` config from the same registry
+// that gates the public configured-provider list.
+export async function buildSocialProviders(
+  env: SocialProviderEnv,
+): Promise<BetterAuthSocialProviders> {
+  const providers: BetterAuthSocialProviders = {};
+  const providerEnv = env as Record<string, unknown>;
+
+  for (const provider of SOCIAL_AUTH_PROVIDERS) {
+    const clientId = providerEnv[provider.clientIdKey];
+    const clientSecret = provider.resolveClientSecret
+      ? await provider.resolveClientSecret(env)
+      : providerEnv[provider.clientSecretKey];
+    if (hasString(clientId) && hasString(clientSecret)) {
+      providers[provider.id] = {
+        clientId,
+        clientSecret,
+        ...(provider.buildExtraConfig?.(env) ?? {}),
+      };
+    }
+  }
+
+  return providers;
+}
+
 // Wires Better-Auth against the control-plane D1 via the Drizzle
 // adapter. Schema reuses the canonical user/session/account/verification
 // tables we already shipped in step 1.
@@ -395,7 +467,6 @@ export function getUseSecureCookies(
 export async function createAuth(env: AuthEnv) {
   const db = drizzle(env.liaoran_control, { schema });
   const crossSubDomainCookies = getCrossSubDomainCookieConfig(env);
-  const appleClientSecret = await resolveAppleClientSecretForAuth(env);
   return betterAuth({
     database: drizzleAdapter(db, {
       provider: "sqlite",
@@ -455,35 +526,7 @@ export async function createAuth(env: AuthEnv) {
     // signIn.email({ email: "<slug>@local.liaoran.com", password: "..." }).
     // In prod we lock this off so OAuth is the only sign-up path.
     emailAndPassword: { enabled: env.IS_DEV === "1" },
-    socialProviders: {
-      ...(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-        ? {
-            github: {
-              clientId: env.GITHUB_CLIENT_ID,
-              clientSecret: env.GITHUB_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
-        ? {
-            google: {
-              clientId: env.GOOGLE_CLIENT_ID,
-              clientSecret: env.GOOGLE_CLIENT_SECRET,
-            },
-          }
-        : {}),
-      ...(env.APPLE_CLIENT_ID && appleClientSecret
-        ? {
-            apple: {
-              clientId: env.APPLE_CLIENT_ID,
-              clientSecret: appleClientSecret,
-              ...(env.APPLE_APP_BUNDLE_IDENTIFIER
-                ? { appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER }
-                : {}),
-            },
-          }
-        : {}),
-    },
+    socialProviders: await buildSocialProviders(env),
   });
 }
 

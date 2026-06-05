@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildSocialProviders } from "../src/lib/auth-server";
 import { getConfiguredSocialProviders } from "../src/routes/auth";
 
 describe("getConfiguredSocialProviders", () => {
@@ -32,5 +33,60 @@ describe("getConfiguredSocialProviders", () => {
         APPLE_CLIENT_ID: "com.liaoran.web",
       }),
     ).not.toContain("apple");
+  });
+});
+
+describe("buildSocialProviders", () => {
+  it("builds every provider from complete credentials", async () => {
+    const env = {
+      GITHUB_CLIENT_ID: "github-client",
+      GITHUB_CLIENT_SECRET: "github-secret",
+      GOOGLE_CLIENT_ID: "google-client",
+      GOOGLE_CLIENT_SECRET: "google-secret",
+      APPLE_CLIENT_ID: "com.liaoran.web",
+      APPLE_CLIENT_SECRET: "apple-client-secret-jwt",
+      APPLE_APP_BUNDLE_IDENTIFIER: "com.liaoran.app",
+    };
+
+    await expect(buildSocialProviders(env)).resolves.toEqual({
+      github: {
+        clientId: "github-client",
+        clientSecret: "github-secret",
+      },
+      google: {
+        clientId: "google-client",
+        clientSecret: "google-secret",
+      },
+      apple: {
+        clientId: "com.liaoran.web",
+        clientSecret: "apple-client-secret-jwt",
+        appBundleIdentifier: "com.liaoran.app",
+      },
+    });
+  });
+
+  it("omits providers whose credentials are incomplete", async () => {
+    const env = {
+      GITHUB_CLIENT_ID: "github-client",
+      GOOGLE_CLIENT_SECRET: "google-secret",
+      APPLE_CLIENT_ID: "com.liaoran.web",
+    };
+
+    // Apple is configured but its client secret hasn't resolved.
+    await expect(buildSocialProviders(env)).resolves.toEqual({});
+  });
+
+  it("builds Apple without the optional app bundle identifier", async () => {
+    await expect(
+      buildSocialProviders({
+        APPLE_CLIENT_ID: "com.liaoran.web",
+        APPLE_CLIENT_SECRET: "apple-client-secret-jwt",
+      }),
+    ).resolves.toEqual({
+      apple: {
+        clientId: "com.liaoran.web",
+        clientSecret: "apple-client-secret-jwt",
+      },
+    });
   });
 });
