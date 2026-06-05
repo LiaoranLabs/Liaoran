@@ -1,0 +1,67 @@
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { Skeleton } from "./components/ui/skeleton";
+import { GuestRoute, ProtectedRoute } from "./router";
+
+const ProtectedAppShell = lazy(() =>
+  import("./components/layout/protected-app-shell").then((module) => ({
+    default: module.ProtectedAppShell,
+  })),
+);
+const LandingPage = lazy(() => import("./pages/landing"));
+const LoginPage = lazy(() => import("./pages/login"));
+const InboxPage = lazy(() => import("./pages/inbox"));
+const OnboardingPage = lazy(() => import("./pages/onboarding"));
+const TodayPage = lazy(() => import("./pages/today"));
+const CalendarPage = lazy(() => import("./pages/calendar"));
+const FiltersPage = lazy(() => import("./pages/filters"));
+const FilterDetailPage = lazy(() => import("./pages/filter-detail"));
+const LabelDetailPage = lazy(() => import("./pages/label-detail"));
+const AgentPage = lazy(() => import("./pages/agent"));
+const ProjectsPage = lazy(() => import("./pages/projects"));
+const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
+const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
+const SettingsPage = lazy(() => import("./pages/settings"));
+const WorkspacePage = lazy(() => import("./pages/workspace"));
+
+export function RouteFallback() {
+  return (
+    <div className="flex h-screen items-center justify-center">
+      <div className="flex flex-col items-center gap-4">
+        <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <Skeleton className="h-4 w-24" />
+      </div>
+    </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<ProtectedAppShell />}>
+            <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route path="/inbox" element={<InboxPage />} />
+            <Route path="/today" element={<TodayPage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/filters" element={<FiltersPage />} />
+            <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
+            <Route path="/labels/:labelName" element={<LabelDetailPage />} />
+            <Route path="/agent/:agentId" element={<AgentPage />} />
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+            <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/workspace" element={<WorkspacePage />} />
+          </Route>
+        </Route>
+        <Route path="*" element={<Navigate to="/inbox" replace />} />
+      </Routes>
+    </Suspense>
+  );
+}
