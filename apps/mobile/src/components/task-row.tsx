@@ -10,6 +10,8 @@ import {
   resolveChipHex,
 } from "@liaoran/shared";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useSections } from "@liaoran/shared/hooks/use-sections";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import {
@@ -265,6 +267,44 @@ function DeleteAction() {
   );
 }
 
+function TaskProjectScopeChip({
+  projectName,
+  sectionTitle,
+}: {
+  projectName: string;
+  sectionTitle: string | null;
+}) {
+  return (
+    <View
+      className="max-w-[220px] shrink-0 flex-row items-center overflow-hidden rounded border border-border bg-background px-2 py-1"
+      testID="task-row-project-scope-chip"
+    >
+      <Text
+        className="min-w-0 shrink text-sm text-muted-foreground"
+        numberOfLines={1}
+      >
+        {projectName}
+      </Text>
+      {sectionTitle && (
+        <>
+          <Text
+            className="mx-1 shrink-0 text-sm text-muted-foreground/70"
+            testID="task-row-project-scope-separator"
+          >
+            /
+          </Text>
+          <Text
+            className="min-w-0 shrink text-sm text-muted-foreground"
+            numberOfLines={1}
+          >
+            {sectionTitle}
+          </Text>
+        </>
+      )}
+    </View>
+  );
+}
+
 function getSwipeActionVisibility({
   isDimmedByArmedTask,
   swipeArmed,
@@ -416,6 +456,10 @@ export function TaskRow({
   // Agent lookups are React-Query cached + WS-invalidated.
   const { data: agents } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
+  const { data: projects } = useProjects(true);
+  const { data: sections } = useSections(task.projectId ?? null, {
+    includeArchived: true,
+  });
   const { t, locale } = useI18n();
 
   const isClosed = status === "done" || status === "archived";
@@ -427,6 +471,18 @@ export function TaskRow({
   // task.contexts so filter the labels strip to "label" only.
   const labels = filterLabelsByKind(task.labels, "label");
   const contexts = normalizeTaskContexts(task.contexts);
+  const projectScope = useMemo(() => {
+    if (!task.projectId) return null;
+    const project = projects.find((p) => p.id === task.projectId);
+    if (!project) return null;
+    const sectionTitle =
+      task.sectionId == null
+        ? null
+        : (sections?.find((s) => s.id === task.sectionId)?.title ?? null);
+    const projectScopeLabel =
+      sectionTitle == null ? project.name : `${project.name}/${sectionTitle}`;
+    return { projectName: project.name, projectScopeLabel, sectionTitle };
+  }, [projects, sections, task.projectId, task.sectionId]);
   const assignee = useMemo(
     () =>
       task.assigneeId
@@ -452,6 +508,7 @@ export function TaskRow({
     energy !== null ||
     labels.length > 0 ||
     contexts.length > 0 ||
+    !!projectScope?.projectScopeLabel ||
     !!assignee ||
     !!activeAgentTask ||
     awaitingReview;
@@ -950,6 +1007,12 @@ export function TaskRow({
                             {t("task.list.reviewReady")}
                           </Text>
                         </View>
+                      )}
+                      {projectScope && (
+                        <TaskProjectScopeChip
+                          projectName={projectScope.projectName}
+                          sectionTitle={projectScope.sectionTitle}
+                        />
                       )}
                       {priority && (
                         <View className="flex-row items-center gap-1">

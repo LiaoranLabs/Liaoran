@@ -79,6 +79,23 @@ test("shared locales expose Auto Liaoran copy for web and mobile", () => {
   assert.equal(translate("zh-CN", "settings.mobile.chooseLanguage"), "选择语言");
 });
 
+test("Simplified Chinese uses natural copy for project sections", () => {
+  const sectionKeys = [
+    "mobile.meta.noSection",
+    "mobile.sheet.section",
+    "mobile.sheet.noSections",
+    "mobile.sheet.pickProjectFirst",
+    "task.detail.section",
+  ] as const;
+
+  assert.equal(translate("zh-CN", "mobile.meta.noSection"), "无分组");
+  assert.equal(translate("zh-CN", "mobile.sheet.section"), "分组");
+  assert.equal(translate("zh-CN", "task.detail.section"), "分组");
+  for (const key of sectionKeys) {
+    assert.doesNotMatch(translate("zh-CN", key), /区块/);
+  }
+});
+
 test("shared locales map browser zh tags to Simplified Chinese", () => {
   assert.equal(getPreferredLocale("zh-Hans-CN"), "zh-CN");
   assert.equal(getPreferredLocale("en-US"), "en");
