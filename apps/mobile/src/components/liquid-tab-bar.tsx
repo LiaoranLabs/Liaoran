@@ -16,26 +16,28 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "../styles/themes/colors";
 
-// Horizontal inset of the glass pill inside each tab cell, and the
-// vertical inset from the content row's top/bottom.
-const PILL_INSET_X = 10;
-const PILL_INSET_Y = 6;
-// Height of the bar's content row (above the safe-area inset). Exported so
-// overlays like the FAB can anchor themselves a fixed gap above the bar.
+// The indicator fills the whole tab cell at rest (edge to edge), so no
+// inset. Exported height lets overlays (the FAB) anchor above the bar.
+const PILL_INSET_X = 0;
+const PILL_INSET_Y = 0;
 export const TAB_BAR_CONTENT_HEIGHT = 56;
 
-// Apple's selection settle: a quick spring with a touch of overshoot so
-// the pill flows past and snaps back rather than easing linearly.
+// Opacity of the settled solid colour block (the resting state, covering
+// the full cell).
+const SOLID_OPACITY = 0.16;
+// The indicator swells in BOTH axes at peak travel — a liquid droplet
+// bulging as it flows — then relaxes to 1 (full cell, no swell) once
+// settled. Slightly more horizontal so it elongates toward its travel.
+const MAX_STRETCH_X = 0.25;
+const MAX_STRETCH_Y = 0.16;
+
+// Quick spring with a touch of overshoot so the indicator flows between
+// tabs rather than easing linearly.
 const FLOW_SPRING = {
   damping: 16,
   stiffness: 170,
   mass: 0.9,
 } as const;
-
-// Liquid elongation: the pill stretches toward its direction of travel
-// mid-flight (extra scaleX at peak distance) and relaxes back to 1 as it
-// settles. Scaled around the pill centre, so the centre stays aligned.
-const MAX_STRETCH = 0.42;
 
 // Minimal structural typing of the bottom-tab bar props we use. Typed
 // locally because @react-navigation/bottom-tabs is only a transitive dep
@@ -74,30 +76,24 @@ type LiquidTabBarProps = {
   theme: Theme;
 };
 
-// The frosted-glass selection surface. Memoized on `theme` so a tab
-// change never re-renders it — re-rendering a BlurView re-creates the
-// native blur and flashes. The slide is driven by the parent's reanimated
-// transform (UI thread), so this subtree stays mounted and only moves,
-// frosting whichever tab icon it passes over.
-const GlassPill = memo(function GlassPill({ theme }: { theme: Theme }) {
+// The frosted glass shown only while the indicator is in motion. Memoized
+// so a tab change never re-creates the native blur (which flashes); its
+// visibility is driven by the parent's animated opacity.
+const GlassLayer = memo(function GlassLayer({ theme }: { theme: Theme }) {
   return (
-    <>
+    <View style={[StyleSheet.absoluteFill, styles.clip]}>
       <BlurView
-        intensity={22}
-        tint={theme.colorScheme === "dark" ? "light" : "dark"}
+        intensity={26}
+        tint={theme.colorScheme === "dark" ? "light" : "default"}
         style={StyleSheet.absoluteFill}
       />
       <View
         style={[
           StyleSheet.absoluteFill,
-          styles.pillTint,
-          { backgroundColor: theme.colors.primary },
+          { backgroundColor: theme.colors.primary, opacity: 0.1 },
         ]}
       />
-      <View
-        style={[styles.pillBorder, { borderColor: theme.colors.primary }]}
-      />
-    </>
+    </View>
   );
 });
 
@@ -111,14 +107,15 @@ export function LiquidTabBar({
   const { width: windowWidth } = useWindowDimensions();
   const routeCount = state.routes.length;
 
-  // The bar spans the full window width, so derive each tab cell's width
-  // synchronously instead of measuring via onLayout (which starts at 0
-  // and would flash a zero-width pill on any re-mount).
+  // Full-width bar, so derive each cell's width synchronously (no onLayout
+  // 0-width frame on a re-mount).
   const tabWidth = (windowWidth - insets.left - insets.right) / routeCount;
   const pillWidth = Math.max(tabWidth - PILL_INSET_X * 2, 0);
 
-  // `position` is the animated, fractional tab index the pill renders at;
-  // `target` is where it's heading. Their gap drives the stretch.
+  // `position` is the animated fractional tab index the indicator sits at;
+  // `target` is where it's heading. Their gap is the "in motion" signal:
+  // ~1 while flowing, 0 once settled. That drives the glass↔solid
+  // crossfade and the liquid stretch.
   const position = useSharedValue(state.index);
   const target = useSharedValue(state.index);
 
@@ -128,15 +125,27 @@ export function LiquidTabBar({
   }, [state.index, position, target]);
 
   const pillStyle = useAnimatedStyle(() => {
-    const distance = Math.abs(position.value - target.value);
-    const stretch = 1 + Math.min(distance, 1) * MAX_STRETCH;
+    const motion = Math.min(Math.abs(position.value - target.value), 1);
     return {
       transform: [
         { translateX: position.value * tabWidth + PILL_INSET_X },
-        { scaleX: stretch },
+        { scaleX: 1 + motion * MAX_STRETCH_X },
+        { scaleY: 1 + motion * MAX_STRETCH_Y },
       ],
     };
   });
+
+  // Glass fades in while moving, out once settled.
+  const glassStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(Math.abs(position.value - target.value), 1),
+  }));
+
+  // The solid colour block is the inverse — the resting state.
+  const solidStyle = useAnimatedStyle(() => ({
+    opacity:
+      (1 - Math.min(Math.abs(position.value - target.value), 1)) *
+      SOLID_OPACITY,
+  }));
 
   return (
     <View
@@ -154,7 +163,16 @@ export function LiquidTabBar({
           pointerEvents="none"
           style={[styles.pill, { width: pillWidth }, pillStyle]}
         >
-          <GlassPill theme={theme} />
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: theme.colors.primary },
+              solidStyle,
+            ]}
+          />
+          <Animated.View style={[StyleSheet.absoluteFill, glassStyle]}>
+            <GlassLayer theme={theme} />
+          </Animated.View>
         </Animated.View>
 
         {state.routes.map((route, index) => {
@@ -173,9 +191,8 @@ export function LiquidTabBar({
               canPreventDefault: true,
             });
             if (focused || event.defaultPrevented) return;
-            // Soft tactile tick on the transition — Apple pairs the pill
-            // flow with a light haptic. Rejects on web / unsupported
-            // hardware, so swallow.
+            // Soft tactile tick on the transition. Rejects on web /
+            // unsupported hardware, so swallow.
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
               () => undefined,
             );
@@ -228,17 +245,9 @@ const styles = StyleSheet.create({
     top: PILL_INSET_Y,
     bottom: PILL_INSET_Y,
     left: 0,
-    borderRadius: 22,
+  },
+  clip: {
     overflow: "hidden",
-  },
-  pillTint: {
-    opacity: 0.1,
-  },
-  pillBorder: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    opacity: 0.22,
   },
   label: {
     fontSize: 12,

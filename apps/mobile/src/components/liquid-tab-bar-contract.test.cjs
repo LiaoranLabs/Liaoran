@@ -9,30 +9,24 @@ function readMobileSource(path) {
   return readFileSync(resolve(mobileRoot, path), "utf8");
 }
 
-test("the active tab pill flows with a liquid-glass spring", () => {
+test("the indicator flows as glass and settles into a solid block", () => {
   const source = readMobileSource("src/components/liquid-tab-bar.ts" + "x");
 
-  // Apple liquid glass: a real backdrop-blur surface.
+  // Glass while moving (memoized so a tab change never re-creates blur).
   assert.match(source, /from "expo-blur"/);
   assert.match(source, /<BlurView/);
+  assert.match(source, /const GlassLayer = memo\(/);
 
-  // Flow A -> B is a spring (with overshoot), animating the fractional
-  // tab index the pill renders at, applied as a translate.
+  // Spring flow with a two-axis liquid swell (bulges in X and Y mid-flow).
   assert.match(source, /withSpring\(\s*state\.index/);
   assert.match(source, /translateX/);
-
-  // Liquid elongation: stretches toward the direction of travel (scaleX
-  // driven by the gap between current position and target).
-  assert.match(source, /position\.value - target\.value/);
   assert.match(source, /scaleX/);
-});
+  assert.match(source, /scaleY/);
 
-test("the glass surface is memoized so a tab change does not re-create the blur", () => {
-  const source = readMobileSource("src/components/liquid-tab-bar.ts" + "x");
-
-  // Re-rendering a BlurView re-creates the native blur and flashes — the
-  // glass must be memoized and only move via the reanimated transform.
-  assert.match(source, /const GlassPill = memo\(/);
+  // Motion signal drives a glass<->solid crossfade: glass opacity tracks
+  // |position - target|, the solid block is its inverse.
+  assert.match(source, /position\.value - target\.value/);
+  assert.match(source, /SOLID_OPACITY/);
 });
 
 test("a tab change fires a haptic tick", () => {
