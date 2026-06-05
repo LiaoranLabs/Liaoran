@@ -10,16 +10,16 @@ import {
 } from "react-native";
 import Animated, {
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "../styles/themes/colors";
 
-// The indicator fills the whole tab cell at rest (edge to edge), so no
-// inset. Exported height lets overlays (the FAB) anchor above the bar.
-const PILL_INSET_X = 0;
-const PILL_INSET_Y = 0;
+// Exported height lets overlays (the FAB) anchor a fixed gap above the
+// bar. The indicator fills each tab cell edge to edge, so there is no
+// inset to thread through.
 export const TAB_BAR_CONTENT_HEIGHT = 56;
 
 // Opacity of the settled solid colour block (the resting state, covering
@@ -81,7 +81,7 @@ type LiquidTabBarProps = {
 // visibility is driven by the parent's animated opacity.
 const GlassLayer = memo(function GlassLayer({ theme }: { theme: Theme }) {
   return (
-    <View style={[StyleSheet.absoluteFill, styles.clip]}>
+    <>
       <BlurView
         intensity={26}
         tint={theme.colorScheme === "dark" ? "light" : "default"}
@@ -93,7 +93,7 @@ const GlassLayer = memo(function GlassLayer({ theme }: { theme: Theme }) {
           { backgroundColor: theme.colors.primary, opacity: 0.1 },
         ]}
       />
-    </View>
+    </>
   );
 });
 
@@ -110,12 +110,9 @@ export function LiquidTabBar({
   // Full-width bar, so derive each cell's width synchronously (no onLayout
   // 0-width frame on a re-mount).
   const tabWidth = (windowWidth - insets.left - insets.right) / routeCount;
-  const pillWidth = Math.max(tabWidth - PILL_INSET_X * 2, 0);
 
   // `position` is the animated fractional tab index the indicator sits at;
-  // `target` is where it's heading. Their gap is the "in motion" signal:
-  // ~1 while flowing, 0 once settled. That drives the glass↔solid
-  // crossfade and the liquid stretch.
+  // `target` is where it's heading.
   const position = useSharedValue(state.index);
   const target = useSharedValue(state.index);
 
@@ -124,27 +121,25 @@ export function LiquidTabBar({
     position.value = withSpring(state.index, FLOW_SPRING);
   }, [state.index, position, target]);
 
-  const pillStyle = useAnimatedStyle(() => {
-    const motion = Math.min(Math.abs(position.value - target.value), 1);
-    return {
-      transform: [
-        { translateX: position.value * tabWidth + PILL_INSET_X },
-        { scaleX: 1 + motion * MAX_STRETCH_X },
-        { scaleY: 1 + motion * MAX_STRETCH_Y },
-      ],
-    };
-  });
+  // The single "in motion" signal: ~1 while flowing, 0 once settled. Drives
+  // the liquid swell and the glass↔solid crossfade below.
+  const motion = useDerivedValue(() =>
+    Math.min(Math.abs(position.value - target.value), 1),
+  );
 
-  // Glass fades in while moving, out once settled.
-  const glassStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(Math.abs(position.value - target.value), 1),
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: position.value * tabWidth },
+      { scaleX: 1 + motion.value * MAX_STRETCH_X },
+      { scaleY: 1 + motion.value * MAX_STRETCH_Y },
+    ],
   }));
 
-  // The solid colour block is the inverse — the resting state.
+  // Glass fades in while moving; the solid block is its inverse — the
+  // resting state.
+  const glassStyle = useAnimatedStyle(() => ({ opacity: motion.value }));
   const solidStyle = useAnimatedStyle(() => ({
-    opacity:
-      (1 - Math.min(Math.abs(position.value - target.value), 1)) *
-      SOLID_OPACITY,
+    opacity: (1 - motion.value) * SOLID_OPACITY,
   }));
 
   return (
@@ -161,7 +156,7 @@ export function LiquidTabBar({
       <View style={styles.row}>
         <Animated.View
           pointerEvents="none"
-          style={[styles.pill, { width: pillWidth }, pillStyle]}
+          style={[styles.pill, { width: tabWidth }, pillStyle]}
         >
           <Animated.View
             style={[
@@ -242,12 +237,9 @@ const styles = StyleSheet.create({
   },
   pill: {
     position: "absolute",
-    top: PILL_INSET_Y,
-    bottom: PILL_INSET_Y,
+    top: 0,
+    bottom: 0,
     left: 0,
-  },
-  clip: {
-    overflow: "hidden",
   },
   label: {
     fontSize: 12,
