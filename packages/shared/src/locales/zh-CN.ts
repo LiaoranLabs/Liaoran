@@ -147,38 +147,38 @@ export const zhCN: TranslationDictionary = {
   "landing.cta.signedIn": "打开了然",
   "landing.hero.title": "了然，让事情更简单",
   "landing.hero.subtitle":
-    "它从待办清单开始，但把 GTD 任务管理、AI Agent 自动执行、智能路由和工作空间管理放进同一个系统。",
-  "landing.hero.secondaryCta": "看看它如何工作",
-  "landing.flow.capture.title": "GTD",
+    "了然不只是记录待办。它会理解你的目标，帮你规划安排、协调事务、跟进执行，并逐渐成为你工作和生活中的私人秘书。",
+  "landing.hero.secondaryCta": "了然如何工作",
+  "landing.flow.capture.title": "捕获所有事项",
   "landing.flow.capture.body":
-    "用收件箱、项目、上下文、日期和回顾承接真实承诺，保持任务系统可信。",
-  "landing.flow.understand.title": "Route",
+    "先用收件箱、项目、上下文、日期和回顾承接所有承诺；在自动化之前，任务系统本身必须可信。",
+  "landing.flow.understand.title": "判断下一步",
   "landing.flow.understand.body":
-    "根据任务状态、项目、上下文和工具能力，把下一步路由给你、Agent 或合适的工作空间。",
-  "landing.flow.plan.title": "Execute",
+    "了然会读取任务状态、项目上下文、搜索结果和工具能力，判断接下来应该由谁、用什么方式处理。",
+  "landing.flow.plan.title": "安全地委派",
   "landing.flow.plan.body":
-    "AI Agent 接手可自动执行的动作，同时保留边界、确认和可追踪结果。",
-  "landing.flow.act.title": "Workspace",
+    "可自动化的工作可以交给 Agent 准备或执行，同时保留确认边界、过程记录和结果回写。",
+  "landing.flow.act.title": "沉淀到工作空间",
   "landing.flow.act.body":
-    "任务、文件、项目和外部系统在同一个工作空间协同，减少来回切换。",
-  "landing.features.kicker": "能力",
-  "landing.features.title": "把 GTD、Agent 和工作空间放进一个系统",
+    "任务、文件、项目上下文和外部系统围绕同一个目标组织，不再散落在多个应用里。",
+  "landing.features.kicker": "了然增加了什么",
+  "landing.features.title": "理解目标，规划并推进",
   "landing.features.subtitle":
-    "Liaoran 是 AI-native 的工作协作者：管理任务、判断下一步、路由行动，并让 Agent 在边界内执行。",
+    "GTD 是可信底座；在此之上，了然会安排下一步、协调 Agent 和外部工具，并持续跟进执行结果。",
   "landing.features.context.title": "GTD 任务管理",
   "landing.features.context.body":
-    "收件箱、项目、上下文、日期、优先级和回顾构成可信底座。",
-  "landing.features.planning.title": "AI Agent 自动执行",
+    "把所有事项先捕获下来，再整理到收件箱、项目、下一步、等待中、将来再说、上下文、日期和回顾。",
+  "landing.features.planning.title": "带边界的 Agent 执行",
   "landing.features.planning.body":
-    "可自动化的下一步可以交给 Agent 运行，执行过程和结果回到任务上下文。",
-  "landing.features.tools.title": "智能路由",
+    "Agent 可以处理边界明确的下一步，但任务仍然是状态、上下文和审核结果的事实来源。",
+  "landing.features.tools.title": "基于上下文的路由",
   "landing.features.tools.body":
-    "了然根据任务、项目、工具能力和上下文，判断该由你处理、Agent 执行，还是进入工作空间。",
-  "landing.features.control.title": "工作空间管理",
+    "了然会判断下一步该由你处理、交给 Agent、使用搜索、调用 MCP action，还是沉淀到项目工作空间。",
+  "landing.features.control.title": "项目工作空间",
   "landing.features.control.body":
-    "任务、文件、项目和外部系统围绕一个目标组织，避免散落在多个应用。",
+    "任务、文件、笔记、Agent 输出和外部系统结果，都保留在它们所属的项目里。",
   "landing.compare.kicker": "定位",
-  "landing.compare.title": "又一个待办清单？是，但远不止如此。",
+  "landing.compare.title": "不只是记录待办。",
   "landing.compare.tableFeature": "能力",
   "landing.compare.tableNote":
     "✓ 表示原生支持，~ 表示可通过模板、插件或间接流程完成，- 表示不是产品核心。",
@@ -186,22 +186,32 @@ export const zhCN: TranslationDictionary = {
   "landing.compare.status.partial": "部分支持",
   "landing.compare.status.no": "不支持",
   "landing.compare.row.gtd":
-    "GTD 任务系统：收件箱、项目、日期、上下文和回顾状态",
+    "可信的 GTD 底座：收件箱、项目、关注领域、等待中、将来再说、参考资料和回顾",
+  "landing.compare.row.notesTasks":
+    "笔记和任务保持连接，包括从笔记中产生并同步的任务",
+  "landing.compare.row.reviewLoop":
+    "每日记录和每周回顾进入同一个规划循环",
   "landing.compare.row.aiCapture":
-    "捕获后由 AI 补全项目、日期、标签等结构化信息",
-  "landing.compare.row.agentExecution":
-    "AI Agent 能围绕任务和项目执行动作，并回写结果",
+    "AI 把粗略的文字或语音捕获整理成结构化任务字段",
+  "landing.compare.row.planning":
+    "计划基于真实任务、项目上下文和搜索结果，而不是空白提示词",
   "landing.compare.row.routing":
-    "根据任务、项目和工具能力，把下一步路由给你或 Agent",
-  "landing.compare.row.searchPlan":
-    "从搜索和真实任务上下文里制定计划，而不是从空白提示词开始",
+    "下一步可以路由给你、Agent、搜索、工具或项目工作空间",
+  "landing.compare.row.agentExecution":
+    "Agent 可以执行边界明确的工作，并把结果回写到任务",
   "landing.compare.row.mcp":
-    "通过 MCP / action 连接外部系统，并保留确认边界",
+    "通过 MCP / 工具集成连接外部系统，同时保留确认边界",
   "landing.compare.row.workspace":
-    "项目工作空间同时管理任务、文件和 Agent 输出",
-  "landing.finalCta.title": "把你的工作系统升级成个人操作系统。",
+    "项目工作空间把任务、文件、笔记和 Agent 输出放在一起",
+  "landing.compare.row.keyboard":
+    "用键盘完成快速捕获、导航和回顾",
+  "landing.compare.row.browser":
+    "以浏览器为入口，核心流程不绑定某一台设备",
+  "landing.compare.row.calmDesign":
+    "适合每天使用的安静界面，不把用户逼进数据库控制台",
+  "landing.finalCta.title": "让了然成为你的私人秘书。",
   "landing.finalCta.body":
-    "从任务开始，让 Liaoran 建立上下文、规划下一步，并把可执行的部分交给 Agent 和外部工具。",
+    "从一个目标开始，让了然理解上下文、规划安排、协调工具和 Agent，并把执行结果带回给你。",
 
   "onboarding.kicker": "开始使用",
   "onboarding.title": "先把它「捕获」下来",

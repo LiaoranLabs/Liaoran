@@ -109,12 +109,12 @@ const compareRows: Array<{
       OmniFocus: "yes",
       Nirvana: "yes",
       Amplenote: "partial",
-      Notion: "partial",
+      Notion: "no",
       Obsidian: "no",
     },
   },
   {
-    labelKey: "landing.compare.row.aiCapture",
+    labelKey: "landing.compare.row.notesTasks",
     values: {
       Liaoran: "yes",
       Todoist: "no",
@@ -127,7 +127,20 @@ const compareRows: Array<{
     },
   },
   {
-    labelKey: "landing.compare.row.agentExecution",
+    labelKey: "landing.compare.row.reviewLoop",
+    values: {
+      Liaoran: "yes",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "partial",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.aiCapture",
     values: {
       Liaoran: "yes",
       Todoist: "no",
@@ -135,6 +148,19 @@ const compareRows: Array<{
       OmniFocus: "no",
       Nirvana: "no",
       Amplenote: "no",
+      Notion: "no",
+      Obsidian: "no",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.planning",
+    values: {
+      Liaoran: "yes",
+      Todoist: "partial",
+      Things: "partial",
+      OmniFocus: "partial",
+      Nirvana: "partial",
+      Amplenote: "partial",
       Notion: "partial",
       Obsidian: "partial",
     },
@@ -153,14 +179,14 @@ const compareRows: Array<{
     },
   },
   {
-    labelKey: "landing.compare.row.searchPlan",
+    labelKey: "landing.compare.row.agentExecution",
     values: {
       Liaoran: "yes",
-      Todoist: "partial",
-      Things: "partial",
-      OmniFocus: "partial",
-      Nirvana: "partial",
-      Amplenote: "partial",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "no",
       Notion: "partial",
       Obsidian: "partial",
     },
@@ -189,6 +215,45 @@ const compareRows: Array<{
       Amplenote: "partial",
       Notion: "yes",
       Obsidian: "yes",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.keyboard",
+    values: {
+      Liaoran: "yes",
+      Todoist: "partial",
+      Things: "partial",
+      OmniFocus: "partial",
+      Nirvana: "partial",
+      Amplenote: "partial",
+      Notion: "no",
+      Obsidian: "yes",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.browser",
+    values: {
+      Liaoran: "yes",
+      Todoist: "yes",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "yes",
+      Amplenote: "yes",
+      Notion: "yes",
+      Obsidian: "no",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.calmDesign",
+    values: {
+      Liaoran: "yes",
+      Todoist: "yes",
+      Things: "yes",
+      OmniFocus: "partial",
+      Nirvana: "partial",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "partial",
     },
   },
 ];
@@ -500,7 +565,7 @@ function LandingComparison() {
           <table className="w-full min-w-[960px] border-collapse text-sm sm:min-w-[1060px]">
             <thead>
               <tr className="border-b border-border bg-muted/35 text-xs font-semibold tracking-[0.02em] text-muted-foreground">
-                <th className="sticky left-0 z-10 w-[260px] bg-muted px-4 py-4 text-left sm:w-[360px]">
+                <th className="w-[260px] bg-muted px-4 py-4 text-left sm:w-[360px] md:sticky md:left-0 md:z-10">
                   {t("landing.compare.tableFeature")}
                 </th>
                 {compareColumns.map((column) => {
@@ -523,7 +588,7 @@ function LandingComparison() {
             <tbody>
               {compareRows.map(({ labelKey, values }) => (
                 <tr key={labelKey} className="border-b border-border last:border-b-0">
-                  <td className="sticky left-0 z-10 bg-background px-4 py-4 text-left font-medium leading-6 text-foreground shadow-[1px_0_0_var(--color-border)]">
+                  <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground md:sticky md:left-0 md:z-10 md:shadow-[1px_0_0_var(--color-border)]">
                     {t(labelKey)}
                   </td>
                   {compareColumns.map((column) => {
