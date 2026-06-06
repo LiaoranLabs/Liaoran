@@ -48,6 +48,8 @@ import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
 import { useI18n } from "../../src/lib/i18n";
 import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
+import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
+import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
 const TITLE_INPUT_MIN_HEIGHT = 32;
@@ -98,12 +100,14 @@ interface AutoGrowingTitleInputProps {
   value: string;
   onChangeText: (value: string) => void;
   onBlur: () => void;
+  placeholderTextColor: string;
 }
 
 function AutoGrowingTitleInput({
   value,
   onChangeText,
   onBlur,
+  placeholderTextColor,
 }: AutoGrowingTitleInputProps) {
   const [height, setHeight] = useState(TITLE_INPUT_MIN_HEIGHT);
 
@@ -120,6 +124,7 @@ function AutoGrowingTitleInput({
       }}
       onBlur={onBlur}
       placeholder="Task title"
+      placeholderTextColor={placeholderTextColor}
       returnKeyType="done"
       submitBehavior="blurAndSubmit"
       onSubmitEditing={Keyboard.dismiss}
@@ -288,11 +293,18 @@ export default function TaskDetail() {
             className="w-full min-w-0 p-4"
             style={taskDetailStyles.stretchWidth}
           >
-            <AutoGrowingTitleInput
-              value={displayTitle}
-              onChangeText={setTitleDraft}
-              onBlur={commitTitleDraft}
-            />
+            <ThemeConsumer>
+              {(themeContext) => (
+                <AutoGrowingTitleInput
+                  value={displayTitle}
+                  onChangeText={setTitleDraft}
+                  onBlur={commitTitleDraft}
+                  placeholderTextColor={getMutedPlaceholderTextColor(
+                    themeContext?.theme.colors.mutedForeground,
+                  )}
+                />
+              )}
+            </ThemeConsumer>
           </View>
 
           <Pressable

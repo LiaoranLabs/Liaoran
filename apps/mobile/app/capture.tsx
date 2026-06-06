@@ -49,6 +49,8 @@ import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
 import { useI18n } from "../src/lib/i18n";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
+import { getMutedPlaceholderTextColor } from "../src/styles/themes/placeholders";
+import { ThemeConsumer } from "../src/styles/themes/theme-provider";
 import {
   useUploadTaskAttachments,
   type UploadAsset,
@@ -523,23 +525,30 @@ export default function CaptureRoute() {
             className="w-full min-w-0 px-4 py-3"
             style={captureStyles.stretchWidth}
           >
-            <TextInput
-              ref={inputRef}
-              value={text}
-              onChangeText={setText}
-              multiline
-              placeholder={t("mobile.capture.placeholder")}
-              autoCorrect
-              returnKeyType="done"
-              submitBehavior="blurAndSubmit"
-              onSubmitEditing={Keyboard.dismiss}
-              className="w-full min-w-0 text-foreground text-xl leading-7"
-              scrollEnabled={false}
-              lineBreakStrategyIOS="standard"
-              lineBreakModeIOS="char"
-              textBreakStrategy="highQuality"
-              style={captureStyles.titleInput}
-            />
+            <ThemeConsumer>
+              {(themeContext) => (
+                <TextInput
+                  ref={inputRef}
+                  value={text}
+                  onChangeText={setText}
+                  multiline
+                  placeholder={t("mobile.capture.placeholder")}
+                  placeholderTextColor={getMutedPlaceholderTextColor(
+                    themeContext?.theme.colors.mutedForeground,
+                  )}
+                  autoCorrect
+                  returnKeyType="done"
+                  submitBehavior="blurAndSubmit"
+                  onSubmitEditing={Keyboard.dismiss}
+                  className="w-full min-w-0 text-foreground text-xl leading-7"
+                  scrollEnabled={false}
+                  lineBreakStrategyIOS="standard"
+                  lineBreakModeIOS="char"
+                  textBreakStrategy="highQuality"
+                  style={captureStyles.titleInput}
+                />
+              )}
+            </ThemeConsumer>
             {parsed.tokens.length > 0 && (
               <View className="flex-row flex-wrap gap-2 mt-3.5">
                 {parsed.tokens.map((token) => {
