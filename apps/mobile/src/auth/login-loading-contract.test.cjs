@@ -32,6 +32,14 @@ test("mobile login shows an animated loading state while auth is submitting", ()
   assert.match(loadingBlock, /signing in…/);
 
   assert.match(source, /!\s*submitting\s*&&[\s\S]*socialProviders\.map/);
+  assert.match(
+    source,
+    /!modes\.data\?\.emailAndPassword\s*&&[\s\S]*shouldUseNativeAppleSignIn/,
+  );
+  assert.doesNotMatch(
+    source,
+    /!\s*modes\.data\?\.emailAndPassword\s*&&[\s\S]*socialProviders\.map/,
+  );
 });
 
 test("mobile login can recover when auth modes fail before network permission is granted", () => {

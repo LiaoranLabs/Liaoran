@@ -1,12 +1,13 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
 import { signIn, signUp } from "@/lib/auth";
 import { getPostAuthDestination } from "@/lib/auth-redirect";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import type { ComponentProps } from "react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -28,18 +29,29 @@ interface AuthModes {
 const SOCIAL_PROVIDER_BUTTONS: Array<{
   provider: SocialProvider;
   labelKey: TranslationKey;
-  variant?: ComponentProps<typeof Button>["variant"];
+  className: string;
+  logoClassName: string;
 }> = [
-  { provider: "github", labelKey: "login.continueWithGithub" },
+  {
+    provider: "github",
+    labelKey: "login.continueWithGithub",
+    className:
+      "border-oauth-github-border bg-oauth-github text-oauth-github-foreground hover:bg-oauth-github-hover hover:text-oauth-github-foreground",
+    logoClassName: "size-5",
+  },
   {
     provider: "google",
     labelKey: "login.continueWithGoogle",
-    variant: "outline",
+    className:
+      "border-oauth-google-border bg-oauth-google text-oauth-google-foreground hover:bg-oauth-google-hover hover:text-oauth-google-foreground",
+    logoClassName: "size-5",
   },
   {
     provider: "apple",
     labelKey: "login.continueWithApple",
-    variant: "outline",
+    className:
+      "border-oauth-apple-border bg-oauth-apple text-oauth-apple-foreground hover:bg-oauth-apple-hover hover:text-oauth-apple-foreground",
+    logoClassName: "size-5",
   },
 ];
 
@@ -81,11 +93,9 @@ export default function LoginPage() {
     }
   }, [redirectingToMobileLogin]);
 
-  // Server-reported auth surface. The dev display-name form requires
-  // emailAndPassword; the GitHub button requires "github" in
-  // socialProviders. Both are gated server-side (auth-server.ts) so this
-  // mirrors what the API will actually accept — works correctly even when
-  // wrangler dev serves a prod-built apps/web bundle.
+  // Server-reported auth surface. emailAndPassword controls the dev
+  // display-name form; socialProviders controls which OAuth buttons are
+  // actually supported by the server. They can be shown together in dev.
   const authModes = useQuery({
     queryKey: ["auth-modes"],
     queryFn: fetchAuthModes,
@@ -94,6 +104,12 @@ export default function LoginPage() {
     enabled: !redirectingToMobileLogin,
   });
   const modes = authModes.data ?? null;
+  const socialProviderButtons =
+    modes === null
+      ? []
+      : SOCIAL_PROVIDER_BUTTONS.filter(({ provider }) =>
+          modes.socialProviders.includes(provider),
+        );
 
   if (redirectingToMobileLogin) return null;
 
@@ -105,7 +121,12 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
-    const slug = name.toLowerCase().replace(/[@\s]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/^-|-$/g, "") || "user";
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[@\s]+/g, "-")
+        .replace(/[^a-z0-9-]/g, "")
+        .replace(/^-|-$/g, "") || "user";
     const email = `${slug}@${LOCAL_DOMAIN}`;
 
     // Try sign in first
@@ -144,16 +165,18 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
-        {/* Logo */}
         <div className="mb-8 flex flex-col items-center">
           <img
             src="/logo.svg"
             alt={t("login.logoAlt")}
-            className="mb-4 size-12"
+            className="mb-4 size-14"
           />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            {t("login.title")}
+            {t("brand.displayName")}
           </h1>
+          <p className="mt-2 text-center text-sm font-medium text-muted-foreground">
+            {t("login.title")}
+          </p>
         </div>
 
         {error && (
@@ -169,65 +192,100 @@ export default function LoginPage() {
           <div className="flex justify-center py-4 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </div>
-        ) : modes.emailAndPassword ? (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-            <Input
-              id="username"
-              type="text"
-              placeholder={t("login.namePlaceholder")}
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="name"
-              autoFocus
-              required
-            />
-            <Button
-              type="submit"
-              disabled={loading || !username.trim()}
-              className="w-full"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  {t("login.signingIn")}
-                </>
-              ) : (
-                t("login.continue")
-              )}
-            </Button>
-            <p className="text-center text-xs text-muted-foreground">
-              {t("login.devModeHint")}
-            </p>
-          </form>
-        ) : modes.socialProviders.length > 0 ? loading ? (
-          <output
-            data-testid="login-submit-loading"
-            aria-live="polite"
-            className="flex items-center justify-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
-          >
-            <Loader2 className="size-4 animate-spin" />
-            {t("login.signingIn")}
-          </output>
         ) : (
-          <div className="flex flex-col gap-2">
-            {SOCIAL_PROVIDER_BUTTONS.map(({ provider, labelKey, variant }) =>
-              modes.socialProviders.includes(provider) ? (
+          <div className="flex flex-col gap-3">
+            {modes.emailAndPassword && (
+              <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+                <Input
+                  id="username"
+                  type="text"
+                  placeholder={t("login.namePlaceholder")}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="name"
+                  autoFocus
+                  required
+                />
                 <Button
-                  key={provider}
-                  type="button"
-                  variant={variant}
-                  onClick={() => handleSocial(provider)}
-                  className="w-full gap-2"
+                  type="submit"
+                  disabled={loading || !username.trim()}
+                  className="w-full"
                 >
-                  {t(labelKey)}
+                  {loading ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      {t("login.signingIn")}
+                    </>
+                  ) : (
+                    t("login.continue")
+                  )}
                 </Button>
-              ) : null,
+                <p className="text-center text-xs text-muted-foreground">
+                  {t("login.devModeHint")}
+                </p>
+              </form>
             )}
+
+            {loading && !modes.emailAndPassword ? (
+              <output
+                data-testid="login-submit-loading"
+                aria-live="polite"
+                className="flex items-center justify-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-sm text-muted-foreground"
+              >
+                <Loader2 className="size-4 animate-spin" />
+                {t("login.signingIn")}
+              </output>
+            ) : null}
+
+            {!loading && socialProviderButtons.length > 0 ? (
+              <div
+                className={cn(
+                  "flex flex-col gap-2",
+                  modes.emailAndPassword && "pt-1",
+                )}
+              >
+                {socialProviderButtons.map(
+                  ({ provider, labelKey, className, logoClassName }) => (
+                    <Button
+                      key={provider}
+                      type="button"
+                      variant="outline"
+                      data-provider={provider}
+                      onClick={() => handleSocial(provider)}
+                      className={cn(
+                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm",
+                        className,
+                      )}
+                    >
+                      <span className="grid w-56 grid-cols-[1.25rem_1fr] items-center gap-3 text-left">
+                        <span
+                          aria-hidden="true"
+                          className="flex size-5 shrink-0 items-center justify-center"
+                        >
+                          <SocialProviderLogo
+                            provider={provider}
+                            data-testid={`oauth-logo-${provider}`}
+                            className={logoClassName}
+                          />
+                        </span>
+                        <span className="min-w-0 text-left">
+                          {t(labelKey)}
+                        </span>
+                      </span>
+                    </Button>
+                  ),
+                )}
+              </div>
+            ) : null}
+
+            {!modes.emailAndPassword &&
+            !loading &&
+            socialProviderButtons.length === 0 ? (
+              <p className="text-center text-sm text-muted-foreground">
+                {t("login.failed")}
+              </p>
+            ) : null}
           </div>
-        ) : (
-          <p className="text-center text-sm text-muted-foreground">
-            {t("login.failed")}
-          </p>
         )}
       </div>
     </div>

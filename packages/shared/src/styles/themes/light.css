@@ -85,6 +85,19 @@
   --overlay: color-mix(in oklab, var(--foreground) 10%, transparent);
   --elevation-shadow: color-mix(in oklab, var(--foreground) 40%, transparent);
 
+  --oauth-github: #24292f;
+  --oauth-github-hover: #1f2328;
+  --oauth-github-foreground: #ffffff;
+  --oauth-github-border: #24292f;
+  --oauth-google: #ffffff;
+  --oauth-google-hover: #f8fafd;
+  --oauth-google-foreground: #1F1F1F;
+  --oauth-google-border: #747775;
+  --oauth-apple: #000000;
+  --oauth-apple-hover: #1d1d1f;
+  --oauth-apple-foreground: #ffffff;
+  --oauth-apple-border: #000000;
+
   --status-inbox: var(--neutral);
   --status-inbox-foreground: var(--neutral-foreground);
   --status-inbox-bg: var(--neutral-bg);

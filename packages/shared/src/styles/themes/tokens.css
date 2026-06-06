@@ -190,6 +190,20 @@
   --color-overlay: var(--overlay);
   --color-elevation-shadow: var(--elevation-shadow);
 
+  /* OAuth provider brand surfaces */
+  --color-oauth-github: var(--oauth-github);
+  --color-oauth-github-hover: var(--oauth-github-hover);
+  --color-oauth-github-foreground: var(--oauth-github-foreground);
+  --color-oauth-github-border: var(--oauth-github-border);
+  --color-oauth-google: var(--oauth-google);
+  --color-oauth-google-hover: var(--oauth-google-hover);
+  --color-oauth-google-foreground: var(--oauth-google-foreground);
+  --color-oauth-google-border: var(--oauth-google-border);
+  --color-oauth-apple: var(--oauth-apple);
+  --color-oauth-apple-hover: var(--oauth-apple-hover);
+  --color-oauth-apple-foreground: var(--oauth-apple-foreground);
+  --color-oauth-apple-border: var(--oauth-apple-border);
+
   /* Parsed input and label chips */
   --color-token-date: var(--token-date-bg);
   --color-token-date-foreground: var(--token-date-foreground);

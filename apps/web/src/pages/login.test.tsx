@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "./login";
@@ -41,13 +47,16 @@ describe("LoginPage social providers", () => {
     );
   }
 
-  function mockAuthModes(socialProviders: string[]) {
+  function mockAuthModes(
+    socialProviders: string[],
+    options: { emailAndPassword?: boolean } = {},
+  ) {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => ({
         ok: true,
         json: async () => ({
-          emailAndPassword: false,
+          emailAndPassword: options.emailAndPassword ?? false,
           socialProviders,
         }),
       })),
@@ -60,6 +69,17 @@ describe("LoginPage social providers", () => {
     authMock.signUpEmail.mockReset();
     authMock.signInSocial.mockResolvedValue({});
     mockAuthModes(["apple"]);
+  });
+
+  it("renders the logo, brand name, and slogan", async () => {
+    renderLoginPage();
+
+    expect(screen.getByRole("img", { name: "login.logoAlt" })).toHaveAttribute(
+      "src",
+      "/logo.svg",
+    );
+    expect(screen.getByRole("heading", { name: "brand.displayName" })).toBeInTheDocument();
+    expect(screen.getByText("login.title")).toBeInTheDocument();
   });
 
   it("redirects mobile browsers on liaoran.com to the mobile web login", () => {
@@ -135,5 +155,104 @@ describe("LoginPage social providers", () => {
     expect(screen.queryByText("login.continueWithApple")).toBeNull();
 
     resolveSocial?.({});
+  });
+
+  it("uses provider-specific OAuth button styling", async () => {
+    mockAuthModes(["github", "google", "apple"]);
+
+    renderLoginPage();
+
+    const github = await screen.findByRole("button", {
+      name: "login.continueWithGithub",
+    });
+    const google = screen.getByRole("button", {
+      name: "login.continueWithGoogle",
+    });
+    const apple = screen.getByRole("button", {
+      name: "login.continueWithApple",
+    });
+
+    expect(github).toHaveAttribute("data-provider", "github");
+    expect(github).toHaveClass(
+      "bg-oauth-github",
+      "justify-center",
+      "text-oauth-github-foreground",
+    );
+    expect(github).not.toHaveClass("justify-start");
+    expect(screen.getByText("login.continueWithGithub")).toHaveClass(
+      "text-left",
+    );
+    expect(
+      screen.getByText("login.continueWithGithub").parentElement,
+    ).toHaveClass("grid", "w-56", "text-left");
+    const githubLogo = within(github).getByTestId("oauth-logo-github");
+    expect(githubLogo).toHaveAttribute(
+      "src",
+      "/oauth/github-invertocat-white.svg",
+    );
+    expect(githubLogo.parentElement).toHaveClass("size-5", "shrink-0");
+    expect(githubLogo.parentElement).not.toHaveClass("absolute", "left-4");
+    expect(github).not.toHaveTextContent("GH");
+    expect(google).toHaveAttribute("data-provider", "google");
+    expect(google).toHaveClass(
+      "bg-oauth-google",
+      "justify-center",
+      "text-oauth-google-foreground",
+    );
+    expect(screen.getByText("login.continueWithGoogle").parentElement).toHaveClass(
+      "grid",
+      "w-56",
+      "text-left",
+    );
+    expect(within(google).getByTestId("oauth-logo-google")).toHaveAttribute(
+      "src",
+      "/oauth/google-g.svg",
+    );
+    expect(google).not.toHaveTextContent(/^Glogin/);
+    expect(apple).toHaveAttribute("data-provider", "apple");
+    expect(apple).toHaveClass(
+      "bg-oauth-apple",
+      "justify-center",
+      "text-oauth-apple-foreground",
+    );
+    expect(screen.getByText("login.continueWithApple").parentElement).toHaveClass(
+      "grid",
+      "w-56",
+      "text-left",
+    );
+    expect(within(apple).getByTestId("oauth-logo-apple")).toHaveAttribute(
+      "src",
+      "/oauth/apple-logo-white.svg",
+    );
+    expect(within(apple).getByTestId("oauth-logo-apple")).toHaveClass("size-5");
+    expect(
+      within(apple).getByTestId("oauth-logo-apple").parentElement,
+    ).toHaveClass("size-5", "shrink-0");
+    expect(
+      within(apple).getByTestId("oauth-logo-apple").parentElement,
+    ).not.toHaveClass("absolute", "left-4");
+    expect(apple).not.toHaveTextContent(/^Alogin/);
+  });
+
+  it("renders OAuth buttons alongside the dev sign-in form", async () => {
+    mockAuthModes(["github", "google", "apple"], { emailAndPassword: true });
+
+    renderLoginPage();
+
+    expect(
+      await screen.findByPlaceholderText("login.namePlaceholder"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "login.continue" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "login.continueWithGithub" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "login.continueWithGoogle" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "login.continueWithApple" }),
+    ).toBeInTheDocument();
   });
 });

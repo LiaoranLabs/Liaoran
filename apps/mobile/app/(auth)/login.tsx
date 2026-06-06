@@ -1,3 +1,4 @@
+/* oxlint-disable react-doctor/rn-prefer-expo-image -- expo-image is not a project dependency; login renders a local app icon only. */
 import { useQuery } from "@tanstack/react-query";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { router } from "expo-router";
@@ -5,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Image,
   Pressable,
   Text,
   TextInput,
@@ -19,9 +21,11 @@ import {
 import { signInDev } from "../../src/auth/dev-signin";
 import { startOAuthFlow } from "../../src/auth/oauth";
 import {
-  getVisibleSocialProviders,
+  getLoginSocialProviders,
   shouldUseNativeAppleSignIn,
 } from "../../src/auth/social-providers";
+import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-button-styles";
+import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
 import { useI18n } from "../../src/lib/i18n";
 
 interface AuthModes {
@@ -30,16 +34,7 @@ interface AuthModes {
 }
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
-
-const SOCIAL_PROVIDER_LABELS: Record<string, string> = {
-  github: "GitHub",
-  google: "Google",
-  apple: "Apple",
-};
-
-function socialProviderLabel(provider: string): string {
-  return SOCIAL_PROVIDER_LABELS[provider] ?? provider;
-}
+const LOGO_SOURCE = require("../../assets/icon.png");
 
 export default function Login() {
   const { t } = useI18n();
@@ -130,119 +125,148 @@ export default function Login() {
     }
   }
 
-  const socialProviders = getVisibleSocialProviders(
-    modes.data?.socialProviders ?? [],
-    { nativeAppleAvailable },
-  );
+  const socialProviders = getLoginSocialProviders({
+    emailAndPassword: modes.data?.emailAndPassword,
+    nativeAppleAvailable,
+    socialProviders: modes.data?.socialProviders ?? [],
+  });
 
   return (
     <SafeAreaView
-      className="flex-1 items-center justify-center bg-background px-6 gap-4"
+      className="flex-1 items-center justify-center bg-background px-6"
       edges={["top", "bottom"]}
     >
-      <Text className="text-foreground text-2xl font-semibold">
-        {t("brand.displayName")}
-      </Text>
+      <View className="w-full max-w-sm items-center gap-2">
+        <Image
+          source={LOGO_SOURCE}
+          accessibilityLabel={t("login.logoAlt")}
+          className="mb-2 h-16 w-16"
+          resizeMode="contain"
+        />
+        <Text className="text-foreground text-3xl font-semibold">
+          {t("brand.displayName")}
+        </Text>
+        <Text className="text-muted-foreground text-center text-sm font-medium">
+          {t("login.title")}
+        </Text>
+      </View>
 
-      {modes.isLoading && <ActivityIndicator />}
-      {submitting && (
-        <View
-          testID="login-submit-loading"
-          accessibilityRole="progressbar"
-          accessibilityLabel="signing in"
-          className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-2"
-        >
-          <ActivityIndicator size="small" />
-          <Text className="text-muted-foreground text-sm">signing in…</Text>
-        </View>
-      )}
-      {modes.error && (
-        <View className="w-full items-center gap-2">
-          <Text className="text-destructive text-sm text-center">
-            {(modes.error as Error).message}
-          </Text>
-          <Pressable
-            onPress={() => void modes.refetch()}
-            disabled={modes.isRefetching}
-            accessibilityRole="button"
-            className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
+      <View className="mt-8 w-full max-w-sm gap-3">
+        {modes.isLoading && <ActivityIndicator />}
+        {submitting && (
+          <View
+            testID="login-submit-loading"
+            accessibilityRole="progressbar"
+            accessibilityLabel="signing in"
+            className="flex-row items-center gap-2 rounded-full border border-border bg-card px-3 py-2"
           >
-            {modes.isRefetching ? <ActivityIndicator size="small" /> : null}
-            <Text className="text-foreground text-sm font-medium">
-              try again
+            <ActivityIndicator size="small" />
+            <Text className="text-muted-foreground text-sm">signing in…</Text>
+          </View>
+        )}
+        {modes.error && (
+          <View className="w-full items-center gap-2">
+            <Text className="text-destructive text-sm text-center">
+              {(modes.error as Error).message}
             </Text>
-          </Pressable>
-        </View>
-      )}
-      {submitError && (
-        <Text className="text-destructive text-sm">{submitError}</Text>
-      )}
-
-      {modes.data?.emailAndPassword && (
-        <View className="w-full gap-3 mt-2">
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder="display name (e.g. zweb)"
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!submitting}
-            className="bg-card border border-border rounded-md p-3 text-foreground"
-          />
-          <Pressable
-            onPress={() => void handleDevSignIn()}
-            disabled={!name.trim() || submitting}
-            className="bg-primary rounded-md px-4 py-3 items-center"
-          >
-            <View className="flex-row items-center gap-2">
-              {activeAuth === "dev" ? (
-                <ActivityIndicator size="small" color="white" />
-              ) : null}
-              <Text className="text-primary-foreground text-base font-medium">
-                {activeAuth === "dev" ? "signing in…" : "Continue (dev)"}
-              </Text>
-            </View>
-          </Pressable>
-          <Text className="text-muted-foreground text-xs text-center">
-            dev mode: local accounts under {`<name>`}@local.liaoran.com
-          </Text>
-        </View>
-      )}
-
-      {!modes.data?.emailAndPassword &&
-        !submitting &&
-        socialProviders.map((provider) =>
-          shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable }) ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              key={provider}
-              buttonType={
-                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
-              }
-              buttonStyle={
-                AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-              }
-              cornerRadius={6}
-              onPress={() => {
-                void handleNativeAppleSignIn();
-              }}
-              style={{
-                width: "100%",
-                height: 44,
-                marginTop: 8,
-              }}
-            />
-          ) : (
             <Pressable
-              key={provider}
-              onPress={() => void handleOAuth(provider)}
-              className="bg-primary rounded-md px-4 py-3 mt-2 w-full items-center"
+              onPress={() => void modes.refetch()}
+              disabled={modes.isRefetching}
+              accessibilityRole="button"
+              className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
             >
-              <Text className="text-primary-foreground text-base font-medium">
-                Continue with {socialProviderLabel(provider)}
+              {modes.isRefetching ? <ActivityIndicator size="small" /> : null}
+              <Text className="text-foreground text-sm font-medium">
+                try again
               </Text>
             </Pressable>
-          ),
+          </View>
         )}
+        {submitError && (
+          <Text className="text-destructive text-sm">{submitError}</Text>
+        )}
+
+        {modes.data?.emailAndPassword && (
+          <View className="w-full gap-3">
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="display name (e.g. zweb)"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!submitting}
+              className="bg-card border border-border rounded-md p-3 text-foreground"
+            />
+            <Pressable
+              onPress={() => void handleDevSignIn()}
+              disabled={!name.trim() || submitting}
+              className="bg-primary rounded-md px-4 py-3 items-center"
+            >
+              <View className="flex-row items-center gap-2">
+                {activeAuth === "dev" ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : null}
+                <Text className="text-primary-foreground text-base font-medium">
+                  {activeAuth === "dev" ? "signing in…" : "Continue (dev)"}
+                </Text>
+              </View>
+            </Pressable>
+            <Text className="text-muted-foreground text-xs text-center">
+              dev mode: local accounts under {`<name>`}@local.liaoran.com
+            </Text>
+          </View>
+        )}
+
+        {!submitting &&
+          socialProviders.map((provider) => {
+            if (
+              !modes.data?.emailAndPassword &&
+              shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
+            ) {
+              return (
+                <AppleAuthentication.AppleAuthenticationButton
+                  key={provider}
+                  buttonType={
+                    AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
+                  }
+                  buttonStyle={
+                    AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                  }
+                  cornerRadius={6}
+                  onPress={() => {
+                    void handleNativeAppleSignIn();
+                  }}
+                  style={{
+                    width: "100%",
+                    height: 44,
+                    marginTop: 8,
+                  }}
+                />
+              );
+            }
+            const buttonStyles = getSocialProviderButtonStyles(provider);
+            const label = buttonStyles.labelKey
+              ? t(buttonStyles.labelKey)
+              : `Continue with ${provider}`;
+            return (
+              <Pressable
+                key={provider}
+                onPress={() => void handleOAuth(provider)}
+                className={buttonStyles.buttonClassName}
+              >
+                <View className={buttonStyles.contentClassName}>
+                  <View className={buttonStyles.logoClassName}>
+                    <SocialProviderLogo
+                      provider={provider}
+                      size={buttonStyles.logoSize}
+                    />
+                  </View>
+                  <Text className={buttonStyles.textClassName}>{label}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+      </View>
     </SafeAreaView>
   );
 }

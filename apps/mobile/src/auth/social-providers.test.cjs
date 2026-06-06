@@ -72,3 +72,29 @@ test("RNW keeps Apple on the web OAuth path", () => {
     ["github", "apple"],
   );
 });
+
+test("RNW dev login shows the three OAuth providers even before server config loads them", () => {
+  const { getLoginSocialProviders } = loadSocialProviders("web");
+
+  assert.deepEqual(
+    [...getLoginSocialProviders({
+      emailAndPassword: true,
+      socialProviders: [],
+      nativeAppleAvailable: false,
+    })],
+    ["github", "google", "apple"],
+  );
+});
+
+test("native dev login also shows the three OAuth providers", () => {
+  const { getLoginSocialProviders } = loadSocialProviders("android");
+
+  assert.deepEqual(
+    [...getLoginSocialProviders({
+      emailAndPassword: true,
+      socialProviders: [],
+      nativeAppleAvailable: false,
+    })],
+    ["github", "google", "apple"],
+  );
+});
