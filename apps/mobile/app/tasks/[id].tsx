@@ -96,6 +96,15 @@ function buildSuffix(
   return "";
 }
 
+function closeTaskDetail() {
+  if (router.canGoBack()) {
+    router.back();
+    return;
+  }
+
+  router.replace("/(tabs)/today");
+}
+
 interface AutoGrowingTitleInputProps {
   value: string;
   onChangeText: (value: string) => void;
@@ -186,7 +195,7 @@ export default function TaskDetail() {
           It may have been deleted on another device.
         </Text>
         <Pressable
-          onPress={() => router.back()}
+          onPress={closeTaskDetail}
           className="mt-6 border border-border rounded-md px-4 py-2"
         >
           <Text className="text-muted-foreground text-sm">Close</Text>
@@ -229,7 +238,7 @@ export default function TaskDetail() {
     Keyboard.dismiss();
     commitTitleDraft();
     commitDescriptionDraft();
-    router.back();
+    closeTaskDetail();
   }
 
   function handleStatusSelect(next: Task["status"]) {
@@ -263,7 +272,7 @@ export default function TaskDetail() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
         <View className="flex-row items-center justify-between px-4 py-3.5 border-b border-border">
-          <Pressable onPress={() => router.back()} hitSlop={8}>
+          <Pressable onPress={closeTaskDetail} hitSlop={8}>
             <UiIcon as={X} className="text-muted-foreground" size={22}  />
           </Pressable>
           <View className="flex-row items-center gap-2">
