@@ -145,7 +145,7 @@ export const zhCN: TranslationDictionary = {
   "landing.nav.compare": "对比",
   "landing.cta.signedOut": "开始使用了然",
   "landing.cta.signedIn": "打开了然",
-  "landing.hero.title": "了然，让生活更简单",
+  "landing.hero.title": "了然，让事情更简单",
   "landing.hero.subtitle":
     "它从待办清单开始，但把 GTD 任务管理、AI Agent 自动执行、智能路由和工作空间管理放进同一个系统。",
   "landing.hero.secondaryCta": "看看它如何工作",
