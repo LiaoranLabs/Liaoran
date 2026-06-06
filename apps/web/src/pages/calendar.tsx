@@ -4,6 +4,7 @@ import {
   daysBetween,
   expandRecurrenceInRange,
   getPositionBetween,
+  isTerminalStatus,
   startOfDay,
   type Task,
 } from "@liaoran/shared";
@@ -24,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
+import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
@@ -34,6 +36,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
+import { useProjects } from "@/hooks/use-projects";
+import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useCreateTask, useTasks, useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -83,6 +87,11 @@ function isoForDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function dateFromIso(iso: string): Date {
+  const [y, m, d] = iso.split("-").map((p) => Number.parseInt(p, 10));
+  return new Date(y, m - 1, d);
+}
+
 function dayDiff(a: Date, b: Date): number {
   return daysBetween(b, a);
 }
@@ -97,8 +106,8 @@ function interp(template: string, vars: Record<string, string | number>): string
   );
 }
 
-function isOpen(task: Pick<Task, "status">): boolean {
-  return task.status !== "done" && task.status !== "archived";
+function isOverdueEligibleTask(task: Pick<Task, "status">): boolean {
+  return !isTerminalStatus(task.status);
 }
 
 function asDate(value: Task["dueDate"]): Date | null {
@@ -161,6 +170,17 @@ function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
   return keyById;
 }
 
+function pushTaskIntoDay(
+  byIso: Map<string, Task[]>,
+  date: Date,
+  task: Task,
+) {
+  const iso = isoForDate(date);
+  const bucket = byIso.get(iso);
+  if (bucket) bucket.push(task);
+  else byIso.set(iso, [task]);
+}
+
 interface AgendaModel {
   overdue: Task[];
   days: DayBucket[];
@@ -182,7 +202,6 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
 
   const horizon = new Date(horizonMs);
   for (const task of tasks) {
-    if (!isOpen(task)) continue;
     if (task.status === "someday") {
       // reviewAt is the "look at this again on …" date for parked
       // tasks. Treat it as the slot date so users see the review
@@ -201,7 +220,7 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
       const reviewDay = startOfDay(review).getTime();
       const instance: Task = { ...task, dueDate: review };
       if (reviewDay < todayMs) {
-        overdue.push(instance);
+        if (isOverdueEligibleTask(instance)) overdue.push(instance);
         continue;
       }
       if (reviewDay > horizonMs) {
@@ -224,7 +243,9 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
     // Only the master's actual dueDate ever lands in `overdue` —
     // projecting past instances back into overdue would flood the
     // bucket with synthetic stale rows the user can't act on.
-    const occurrences = task.recurrence
+    const occurrences = isTerminalStatus(task.status)
+      ? [due]
+      : task.recurrence
       ? expandRecurrenceInRange(
           task.recurrence,
           due,
@@ -245,7 +266,10 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
       const dueDay = startOfDay(occurrence).getTime();
       const isMaster = occurrence.getTime() === due.getTime();
       if (dueDay < todayMs) {
-        if (isMaster) overdue.push(task);
+        if (isMaster) {
+          if (isOverdueEligibleTask(task)) overdue.push(task);
+          else pushTaskIntoDay(byIso, due, task);
+        }
         continue;
       }
       if (dueDay > horizonMs) continue;
@@ -271,6 +295,20 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
   // empty days (Todoist-style "Upcoming"). The empty-section render
   // still gets a quick-add footer + acts as a drop target.
   const days: DayBucket[] = [];
+  const pastIsos = Array.from(byIso.keys())
+    .filter((iso) => startOfDay(dateFromIso(iso)).getTime() < todayMs)
+    .sort();
+  for (const iso of pastIsos) {
+    const date = dateFromIso(iso);
+    days.push({
+      iso,
+      date,
+      tasks: sortDayTasksByManualOrder(
+        byIso.get(iso) ?? [],
+        taskOrderScope.calendarDay(iso),
+      ),
+    });
+  }
   for (let i = 0; i < windowDays; i++) {
     const d = new Date(todayMs + i * DAY_MS);
     const iso = isoForDate(d);
@@ -614,10 +652,9 @@ function QuickAddRow({
 
 export default function CalendarPage() {
   const { t, locale } = useI18n();
-  // No-arg useTasks() matches the cache key (["tasks", {}]) used by Inbox /
-  // Today / Review, so the calendar shares fetched data and reflects writes
-  // from those surfaces without a refetch round-trip.
-  const { data: tasks = [], isLoading } = useTasks();
+  const { data: tasks = [], isLoading } = useTasks({ includeArchived: true });
+  const { data: projects = [] } = useProjects();
+  const filters = useTaskFilters({ tasks, projects });
   const updateTask = useUpdateTask();
 
   const [now, setNow] = useState(() => new Date());
@@ -642,8 +679,8 @@ export default function CalendarPage() {
   // keyed by iso.
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW_DAYS);
   const agenda = useMemo(
-    () => buildAgenda(tasks, now, windowDays),
-    [tasks, now, windowDays],
+    () => buildAgenda(filters.filtered, now, windowDays),
+    [filters.filtered, now, windowDays],
   );
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -1019,36 +1056,51 @@ export default function CalendarPage() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-3 border-b border-border px-6 py-4">
-        <h1 className="text-xl font-semibold">{t("calendar.title")}</h1>
-        <div className="flex items-center justify-between gap-3">
-          <Popover open={monthPickerOpen} onOpenChange={setMonthPickerOpen}>
-            <PopoverTrigger
-              render={
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
-                />
-              }
-            >
-              {monthLabel}
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-72">
-              <InlineCalendar
-                value={
-                  selectedIso ? new Date(`${selectedIso}T00:00:00`) : null
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="shrink-0 text-xl font-semibold">
+              {t("calendar.title")}
+            </h1>
+            <Popover open={monthPickerOpen} onOpenChange={setMonthPickerOpen}>
+              <PopoverTrigger
+                render={
+                  <button
+                    type="button"
+                    className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium hover:bg-accent/40"
+                  />
                 }
-                onChange={(next) => {
-                  if (!next) return;
-                  const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
-                  handleSelectDay(iso);
-                  setMonthPickerOpen(false);
-                }}
-                todayLabel={t("calendar.todayButton")}
-                clearLabel={t("common.cancel")}
-              />
-            </PopoverContent>
-          </Popover>
+              >
+                <span className="truncate">{monthLabel}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-72">
+                <InlineCalendar
+                  value={
+                    selectedIso ? new Date(`${selectedIso}T00:00:00`) : null
+                  }
+                  onChange={(next) => {
+                    if (!next) return;
+                    const iso = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+                    handleSelectDay(iso);
+                    setMonthPickerOpen(false);
+                  }}
+                  todayLabel={t("calendar.todayButton")}
+                  clearLabel={t("common.cancel")}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
+          <TaskFilterToolbar
+            user={filters.user}
+            setSearch={filters.setSearch}
+            setStatuses={filters.setStatuses}
+            setPriorities={filters.setPriorities}
+            setProjectIds={filters.setProjectIds}
+            isFiltered={filters.isFiltered}
+            onClearAll={filters.clearAll}
+            projects={projects}
+            className="min-w-80 flex-1 border-0 px-0 py-0"
+          />
           <div className="flex items-center gap-1">
             <button
               type="button"
