@@ -253,7 +253,7 @@ export default function LoginPage() {
                       data-provider={provider}
                       onClick={() => handleSocial(provider)}
                       className={cn(
-                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm",
+                        "h-11 w-full justify-center rounded-lg px-4 text-sm font-semibold shadow-sm transition-[filter,transform,box-shadow] duration-150 ease-out active:translate-y-px active:scale-[0.985] active:brightness-95 motion-reduce:transition-none motion-reduce:active:translate-y-0 motion-reduce:active:scale-100",
                         className,
                       )}
                     >

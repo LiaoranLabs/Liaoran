@@ -12,6 +12,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../src/api/client";
 import {
@@ -28,6 +33,10 @@ import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-bu
 import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
 import { useI18n } from "../../src/lib/i18n";
 
+type SocialProviderButtonStyles = ReturnType<
+  typeof getSocialProviderButtonStyles
+>;
+
 interface AuthModes {
   emailAndPassword: boolean;
   socialProviders: string[];
@@ -35,6 +44,64 @@ interface AuthModes {
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
 const LOGO_SOURCE = require("../../assets/icon.png");
+const LOGIN_LOGO_SIZE = 64;
+const LOGIN_LOGO_STYLE = {
+  height: LOGIN_LOGO_SIZE,
+  width: LOGIN_LOGO_SIZE,
+} as const;
+const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
+  width: "100%",
+} as const;
+
+interface SocialLoginButtonProps {
+  buttonStyles: SocialProviderButtonStyles;
+  label: string;
+  onPress: () => void;
+  provider: string;
+}
+
+function SocialLoginButton({
+  buttonStyles,
+  label,
+  onPress,
+  provider,
+}: SocialLoginButtonProps) {
+  const pressProgress = useSharedValue(0);
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: 1 - pressProgress.value * 0.28,
+    transform: [
+      { translateY: pressProgress.value * 2 },
+      { scale: 1 - pressProgress.value * 0.045 },
+    ],
+  }));
+
+  function animatePressed(pressed: boolean) {
+    pressProgress.value = withTiming(pressed ? 1 : 0, {
+      duration: pressed ? 80 : 140,
+    });
+  }
+
+  return (
+    <Animated.View style={[SOCIAL_LOGIN_BUTTON_FRAME_STYLE, animatedStyle]}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => animatePressed(true)}
+        onPressOut={() => animatePressed(false)}
+        className={buttonStyles.buttonClassName}
+      >
+        <View className={buttonStyles.contentClassName}>
+          <View className={buttonStyles.logoClassName}>
+            <SocialProviderLogo
+              provider={provider}
+              size={buttonStyles.logoSize}
+            />
+          </View>
+          <Text className={buttonStyles.textClassName}>{label}</Text>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
 
 export default function Login() {
   const { t } = useI18n();
@@ -140,8 +207,9 @@ export default function Login() {
         <Image
           source={LOGO_SOURCE}
           accessibilityLabel={t("login.logoAlt")}
-          className="mb-2 h-16 w-16"
+          className="mb-2"
           resizeMode="contain"
+          style={LOGIN_LOGO_STYLE}
         />
         <Text className="text-foreground text-3xl font-semibold">
           {t("brand.displayName")}
@@ -249,21 +317,13 @@ export default function Login() {
               ? t(buttonStyles.labelKey)
               : `Continue with ${provider}`;
             return (
-              <Pressable
+              <SocialLoginButton
                 key={provider}
+                provider={provider}
+                label={label}
+                buttonStyles={buttonStyles}
                 onPress={() => void handleOAuth(provider)}
-                className={buttonStyles.buttonClassName}
-              >
-                <View className={buttonStyles.contentClassName}>
-                  <View className={buttonStyles.logoClassName}>
-                    <SocialProviderLogo
-                      provider={provider}
-                      size={buttonStyles.logoSize}
-                    />
-                  </View>
-                  <Text className={buttonStyles.textClassName}>{label}</Text>
-                </View>
-              </Pressable>
+              />
             );
           })}
       </View>
