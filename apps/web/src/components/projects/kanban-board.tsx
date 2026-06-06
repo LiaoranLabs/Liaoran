@@ -12,7 +12,13 @@ import {
 } from "@dnd-kit/react";
 import { arrayMove, move } from "@dnd-kit/helpers";
 import { Plus } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
@@ -30,7 +36,11 @@ import {
   sortTasksByKeys,
   type TaskSortKey,
 } from "@/lib/task-sort";
-import { KanbanColumn, type KanbanColumnData } from "./kanban-column";
+import {
+  KANBAN_COLUMN_TRANSITION_MS,
+  KanbanColumn,
+  type KanbanColumnData,
+} from "./kanban-column";
 
 const UNSORTED_COLUMN_ID = "col:unsorted";
 
@@ -148,6 +158,13 @@ export function KanbanBoard({
   const createSection = useCreateSection();
 
   const dragOriginRef = useRef<DragOrigin | null>(null);
+  const unsortedExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const unsortedExitStartTimerRef = useRef<
+    ReturnType<typeof setTimeout> | null
+  >(null);
+  const previousRawUnsortedColumnVisibleRef = useRef(false);
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
   // Drag-time preview — drives the visual reorder while the user is
@@ -160,6 +177,63 @@ export function KanbanBoard({
   const effectiveTasks = taskPreview ?? tasks;
   const effectiveSections = sectionPreview ?? sections;
   const sortActive = hasTaskSort(sortKeys);
+  const hasUnsortedTasks = effectiveTasks.some(
+    (task) => (task.sectionId ?? null) === null,
+  );
+  const keepUnsortedColumnDuringDrag =
+    dragOriginRef.current?.type === "task" &&
+    dragOriginRef.current.sectionId === null;
+  const rawShouldShowUnsortedColumn =
+    hasUnsortedTasks || keepUnsortedColumnDuringDrag;
+  const [retainedUnsortedColumn, setRetainedUnsortedColumn] =
+    useState(false);
+  const [exitingUnsortedColumn, setExitingUnsortedColumn] = useState(false);
+
+  const clearUnsortedExitTimer = useCallback(() => {
+    if (unsortedExitStartTimerRef.current != null) {
+      clearTimeout(unsortedExitStartTimerRef.current);
+      unsortedExitStartTimerRef.current = null;
+    }
+    if (unsortedExitTimerRef.current == null) return;
+    clearTimeout(unsortedExitTimerRef.current);
+    unsortedExitTimerRef.current = null;
+  }, []);
+
+  const startUnsortedExit = useCallback(() => {
+    clearUnsortedExitTimer();
+    setRetainedUnsortedColumn(true);
+    setExitingUnsortedColumn(false);
+    unsortedExitStartTimerRef.current = setTimeout(() => {
+      unsortedExitStartTimerRef.current = null;
+      setExitingUnsortedColumn(true);
+      unsortedExitTimerRef.current = setTimeout(() => {
+        unsortedExitTimerRef.current = null;
+        setExitingUnsortedColumn(false);
+        setRetainedUnsortedColumn(false);
+      }, KANBAN_COLUMN_TRANSITION_MS);
+    }, 0);
+  }, [clearUnsortedExitTimer]);
+
+  useEffect(() => clearUnsortedExitTimer, [clearUnsortedExitTimer]);
+
+  useEffect(() => {
+    const wasVisible = previousRawUnsortedColumnVisibleRef.current;
+    previousRawUnsortedColumnVisibleRef.current =
+      rawShouldShowUnsortedColumn;
+
+    if (rawShouldShowUnsortedColumn) {
+      clearUnsortedExitTimer();
+      setRetainedUnsortedColumn(true);
+      setExitingUnsortedColumn(false);
+      return;
+    }
+
+    if (wasVisible) startUnsortedExit();
+  }, [
+    clearUnsortedExitTimer,
+    rawShouldShowUnsortedColumn,
+    startUnsortedExit,
+  ]);
 
   const columns = useMemo<KanbanColumnData[]>(() => {
     // effectiveSections is in the user's intended visual order during
@@ -173,11 +247,8 @@ export function KanbanBoard({
       tasksBySection.get(key)!.push(task);
     }
     const unsortedTasks = tasksBySection.get(null) ?? [];
-    const keepUnsortedColumnDuringDrag =
-      dragOriginRef.current?.type === "task" &&
-      dragOriginRef.current.sectionId === null;
     const shouldShowUnsortedColumn =
-      unsortedTasks.length > 0 || keepUnsortedColumnDuringDrag;
+      rawShouldShowUnsortedColumn || retainedUnsortedColumn;
     const unsortedOrderScope = taskOrderScope.projectKanban(projectId, null);
     const orderedUnsortedTasks = sortSettledTasks
       ? sortKanbanTasksByScopedOrder(unsortedTasks, unsortedOrderScope)
@@ -192,6 +263,8 @@ export function KanbanBoard({
             title: t("kanban.unsorted"),
             section: null,
             tasks: visibleUnsortedTasks,
+            isExiting:
+              exitingUnsortedColumn && !rawShouldShowUnsortedColumn,
             taskOrderScope: unsortedOrderScope,
             createTaskOrderNum:
               orderNumAfterLastKanbanTask(
@@ -234,6 +307,9 @@ export function KanbanBoard({
     taskPreview,
     sortActive,
     sortKeys,
+    exitingUnsortedColumn,
+    retainedUnsortedColumn,
+    rawShouldShowUnsortedColumn,
   ]);
 
   function handleDragStart(event: DragStartEvent) {

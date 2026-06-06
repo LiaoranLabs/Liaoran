@@ -19,8 +19,14 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
 import { attachLabelToTask, ensureLabel } from "@/lib/task-labels";
+import { cn } from "@/lib/utils";
 import { KanbanCard } from "./kanban-card";
 import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
+
+// Single source of truth for the column show/hide transition duration —
+// both the CSS transition here and the board's unmount timer derive from
+// it, so they can't drift out of sync.
+export const KANBAN_COLUMN_TRANSITION_MS = 360;
 
 export interface KanbanColumnData {
   id: string;
@@ -32,6 +38,7 @@ export interface KanbanColumnData {
   taskOrderScope: string;
   /** Order for a newly-created card appended at the bottom of this column. */
   createTaskOrderNum: number;
+  isExiting?: boolean;
 }
 
 export function KanbanColumn({
@@ -204,9 +211,14 @@ export function KanbanColumn({
     <div
       ref={setSortableRef}
       data-section-id={column.section?.id ?? "unsorted"}
-      className={`flex w-72 shrink-0 flex-col rounded-md border border-border bg-muted/20 ${
-        isDragging ? "opacity-60" : ""
-      }`}
+      style={{ transitionDuration: `${KANBAN_COLUMN_TRANSITION_MS}ms` }}
+      className={cn(
+        "flex shrink-0 origin-left flex-col overflow-hidden rounded-md border border-border bg-muted/20 transition-[width,opacity,scale] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        column.isExiting
+          ? "pointer-events-none w-0 scale-x-[0.02] opacity-70 motion-reduce:w-72 motion-reduce:scale-x-100"
+          : "w-72 scale-x-100 opacity-100",
+        isDragging && !column.isExiting && "opacity-60",
+      )}
     >
       <div className="group border-b border-border px-3 py-2">
         {renaming ? (
