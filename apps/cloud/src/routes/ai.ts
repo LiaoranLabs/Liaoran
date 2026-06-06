@@ -24,10 +24,20 @@ import {
 } from "../lib/ai-providers";
 import { getAllToolDefs } from "../lib/ai-tools";
 import {
+  assertCanStartAi,
+  normalizeGenerateTextUsage,
+  settleAgentTaskUsage,
+} from "../lib/billing/ai-usage";
+import {
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
+import {
   deleteProviderSetting,
   readMaskedProviderSettings,
   setProviderSetting,
 } from "../lib/provider-settings";
+import * as agentTaskService from "../services/agent-task";
 
 export const aiRouter = new Hono<{ Bindings: RouteEnv }>();
 
@@ -79,7 +89,7 @@ aiRouter.post("/providers/:provider/test", (c) =>
 // --- Test a provider+model combo with a minimal LLM call ------------
 
 aiRouter.post("/test-model", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
+  withAuthedUserDb(c, async (user, db) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       provider?: string;
       model?: string;
@@ -91,15 +101,48 @@ aiRouter.post("/test-model", (c) =>
       );
     }
 
+    let agentTaskId: string | null = null;
     try {
       const model = await resolveModel(body.provider, body.model, db, c.env);
-      const { text } = await generateText({
+      await assertCanStartAi(c.env, user.id, db);
+      const row = await agentTaskService.createAgentTask(db, {
+        agentId: "system",
+        taskId: null,
+        kind: "provider-test",
+      });
+      if (!row) {
+        return c.json(
+          { ok: false, error: "createAgentTask: insert returned no row" },
+          500,
+        );
+      }
+      agentTaskId = row.id;
+      await agentTaskService.markAgentTaskRunning(db, row.id);
+
+      const result = await generateText({
         model,
         system: "respond with exactly: pong",
         prompt: "ping",
       });
-      const trimmed = text.trim();
+      const usage = normalizeGenerateTextUsage(result);
+      if (usage) {
+        await agentTaskService.addAgentTaskUsage(db, row.id, usage);
+      }
+      const trimmed = result.text.trim();
       if (!trimmed) {
+        await agentTaskService.failAgentTask(
+          db,
+          row.id,
+          "Model returned empty response — check your API key.",
+        );
+        if (usage) {
+          await settleAgentTaskUsage({
+            env: c.env,
+            userId: user.id,
+            db,
+            agentTaskId: row.id,
+          });
+        }
         log.warn("ai", "model test empty response", {
           provider: body.provider,
           model: body.model,
@@ -110,6 +153,17 @@ aiRouter.post("/test-model", (c) =>
           error: "Model returned empty response — check your API key.",
         });
       }
+      await agentTaskService.completeAgentTask(db, row.id, {
+        summary: trimmed,
+      });
+      if (usage) {
+        await settleAgentTaskUsage({
+          env: c.env,
+          userId: user.id,
+          db,
+          agentTaskId: row.id,
+        });
+      }
       log.info("ai", "model test ok", {
         provider: body.provider,
         model: body.model,
@@ -117,7 +171,22 @@ aiRouter.post("/test-model", (c) =>
       });
       return c.json({ ok: true, response: trimmed });
     } catch (err) {
+      if (err instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(err);
+        return c.json(response.body, response.status);
+      }
       const msg = err instanceof Error ? err.message : String(err);
+      if (agentTaskId) {
+        await agentTaskService.failAgentTask(db, agentTaskId, msg).catch(
+          (failErr) => {
+            log.warn("ai", "model test ledger fail mark failed", {
+              agentTaskId,
+              error:
+                failErr instanceof Error ? failErr.message : String(failErr),
+            });
+          },
+        );
+      }
       log.warn("ai", "model test failed", {
         provider: body.provider,
         model: body.model,

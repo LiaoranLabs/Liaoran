@@ -5,6 +5,10 @@
  */
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
+import {
+  asBillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
 import { removeWorkspacePath } from "../lib/workspace-delete";
 import { parentDirForUploadPath } from "../lib/workspace-upload-path";
 import {
@@ -211,6 +215,11 @@ workspaceRouter.post("/mv", (c) =>
 // Maps upload validation errors to HTTP responses and rethrows anything
 // else. Keeps status mapping in one place across the route's guarded steps.
 function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
+  const billingError = asBillingLimitError(err);
+  if (billingError) {
+    const response = billingLimitErrorToHttpResponse(billingError);
+    return c.json(response.body, response.status);
+  }
   if (err instanceof WorkspaceUploadTooLargeError) {
     return c.json({ error: err.message }, 413);
   }
@@ -268,10 +277,14 @@ workspaceRouter.post("/upload", (c) => {
       const file = item.file;
       const bytes = new Uint8Array(await file.arrayBuffer());
       const parentDir = parentDirForUploadPath(path);
-      if (parentDir !== "/") {
-        await stub.mkdir(parentDir, { recursive: true });
+      try {
+        if (parentDir !== "/") {
+          await stub.mkdir(parentDir, { recursive: true });
+        }
+        await stub.writeFileBytes(path, bytes, file.type || undefined);
+      } catch (err) {
+        return uploadErrorResponse(c, err);
       }
-      await stub.writeFileBytes(path, bytes, file.type || undefined);
       written.push({ path, size: file.size });
     }
     return c.json({ ok: true, written, skipped, conflict: plan.conflict });

@@ -29,6 +29,15 @@ import {
   shouldEnableMcpTools,
 } from "../lib/agent-tools/mcp";
 import {
+  addNormalizedAiUsage,
+  assertCanStartAi,
+  normalizeStepUsage,
+  settleAgentTaskUsage,
+  type NormalizedAiUsage,
+} from "../lib/billing/ai-usage";
+import { BillingLimitError } from "../lib/billing/errors";
+import { persistBlockedAiTurn } from "./billing-block";
+import {
   buildAgentSystemPrompt,
   latestUserTextFromMessages,
   resolveResponseLanguage,
@@ -175,6 +184,8 @@ export class LiaoranTaskAgent extends Think<Env> {
   // for now. Re-enable once we want resumable streams across hibernation.
   override chatRecovery = false;
 
+  private turnUsageByAgentTaskId = new Map<string, NormalizedAiUsage>();
+
   /**
    * Bake `metadata.createdAt` into every message at append time so the
    * persisted JSON carries it. Think's default `/get-messages` handler
@@ -272,6 +283,29 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const d1 = getD1Manager(this.env);
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+
+    try {
+      await assertCanStartAi(this.env, meta.userId, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        log.warn("LiaoranTaskAgent", "AI start blocked by billing", {
+          agentTaskId: meta.agentTaskId,
+          taskId: meta.taskId,
+          userId: meta.userId,
+          code: error.code,
+          details: error.details,
+        });
+        await persistBlockedAiTurn({
+          db,
+          meta,
+          error,
+          broadcastFailure: (event) =>
+            broadcastToUser(this.env.UserRoom, meta.userId, event),
+          waitUntil: (promise) => this.ctx.waitUntil(promise),
+        });
+      }
+      throw error;
+    }
 
     // Recall path: if the user typed a follow-up into a previously
     // finished run (chat-again on a completed agent_task, or a stopped
@@ -651,6 +685,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     meta: TaskMeta,
     db: UserDb,
     summary: string,
+    usage?: NormalizedAiUsage,
   ): Promise<void> {
     // Both onStepFinish (fires first, per-step, while the stream is still
     // resolving) and onChatResponse (fires after it resolves) reach this for
@@ -664,7 +699,13 @@ export class LiaoranTaskAgent extends Think<Env> {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
-      await agentTaskService.markAgentTaskDiscussing(db, meta.agentTaskId);
+      await agentTaskService.markAgentTaskDiscussing(
+        db,
+        meta.agentTaskId,
+        usage,
+      );
+      this.clearTurnUsage(meta.agentTaskId);
+      await this.settlePersistedAgentTaskUsage(meta, db, "chat-turn");
       this.ctx.waitUntil(
         broadcastToUser(this.env.UserRoom, meta.userId, {
           type: "agent.discussion",
@@ -676,7 +717,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
       summary: summary || undefined,
+      ...(usage ? { usage } : {}),
     });
+    this.clearTurnUsage(meta.agentTaskId);
+    await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserRoom, meta.userId, {
         type: "agent.completed",
@@ -725,6 +769,68 @@ export class LiaoranTaskAgent extends Think<Env> {
           }
         })(),
       );
+    }
+  }
+
+  private accumulateTurnUsage(agentTaskId: string, usage: NormalizedAiUsage) {
+    const current = this.turnUsageByAgentTaskId.get(agentTaskId);
+    this.turnUsageByAgentTaskId.set(
+      agentTaskId,
+      current ? addNormalizedAiUsage(current, usage) : usage,
+    );
+  }
+
+  private getTurnUsage(agentTaskId: string): NormalizedAiUsage | undefined {
+    return this.turnUsageByAgentTaskId.get(agentTaskId);
+  }
+
+  private clearTurnUsage(agentTaskId: string): void {
+    this.turnUsageByAgentTaskId.delete(agentTaskId);
+  }
+
+  private async flushAccumulatedTurnUsage(
+    meta: TaskMeta,
+    db: UserDb,
+    phase: string,
+  ): Promise<void> {
+    const usage = this.getTurnUsage(meta.agentTaskId);
+    if (!usage) return;
+    this.clearTurnUsage(meta.agentTaskId);
+
+    try {
+      await agentTaskService.addAgentTaskUsage(
+        db,
+        meta.agentTaskId,
+        usage,
+      );
+      await this.settlePersistedAgentTaskUsage(meta, db, phase);
+    } catch (error) {
+      log.warn("LiaoranTaskAgent", "agent task usage persistence failed", {
+        agentTaskId: meta.agentTaskId,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async settlePersistedAgentTaskUsage(
+    meta: TaskMeta,
+    db: UserDb,
+    phase: string,
+  ): Promise<void> {
+    try {
+      await settleAgentTaskUsage({
+        env: this.env,
+        userId: meta.userId,
+        db,
+        agentTaskId: meta.agentTaskId,
+      });
+    } catch (error) {
+      log.warn("LiaoranTaskAgent", "agent task usage settlement failed", {
+        agentTaskId: meta.agentTaskId,
+        phase,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -784,6 +890,26 @@ export class LiaoranTaskAgent extends Think<Env> {
         rejected: result.rejected,
       });
     }
+
+    if (result.usage) {
+      try {
+        await agentTaskService.addAgentTaskUsage(
+          db,
+          meta.agentTaskId,
+          result.usage,
+        );
+        await this.settlePersistedAgentTaskUsage(
+          meta,
+          db,
+          "memory-extraction",
+        );
+      } catch (error) {
+        log.warn("LiaoranTaskAgent", "auto memory usage persistence failed", {
+          agentTaskId: meta.agentTaskId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   /**
@@ -797,12 +923,18 @@ export class LiaoranTaskAgent extends Think<Env> {
    * settling a second time.
    */
   override async onStepFinish(ctx: StepContext): Promise<void> {
-    if (ctx.finishReason === "tool-calls") return;
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
+    this.accumulateTurnUsage(meta.agentTaskId, normalizeStepUsage(ctx));
+    if (ctx.finishReason === "tool-calls") return;
     const d1 = getD1Manager(this.env);
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
-    await this.settleTurn(meta, db, ctx.text);
+    await this.settleTurn(
+      meta,
+      db,
+      ctx.text,
+      this.getTurnUsage(meta.agentTaskId),
+    );
   }
 
   /**
@@ -817,22 +949,23 @@ export class LiaoranTaskAgent extends Think<Env> {
     status: "completed" | "error" | "aborted";
     error?: string;
   }): Promise<void> {
-    // Aborted means an external path (POST /stop, /end-chat) wrote D1
-    // directly. Nothing for the DO to do — D1 already holds the
-    // terminal status, and we deliberately don't auto-GC the DO sqlite
-    // so chat-again / transcript viewing stays available until the
-    // user explicitly deletes the agent_task.
-    if (result.status === "aborted") {
-      return;
-    }
-
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
     const d1 = getD1Manager(this.env);
     const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
 
+    // Aborted means an external path (POST /stop, /end-chat) wrote D1
+    // directly. Persist already-observed tool-call step usage before
+    // returning so stop-after-tool-call does not become a billing escape
+    // hatch. The status flip remains owned by the abort caller.
+    if (result.status === "aborted") {
+      await this.flushAccumulatedTurnUsage(meta, db, "aborted-turn");
+      return;
+    }
+
     if (result.status === "error") {
+      await this.flushAccumulatedTurnUsage(meta, db, "errored-turn");
       await agentTaskService.failAgentTask(
         db,
         meta.agentTaskId,
@@ -860,6 +993,11 @@ export class LiaoranTaskAgent extends Think<Env> {
       meta.kind === "agent-chat" ? "chat turn finished" : "turn completed",
       { agentTaskId: meta.agentTaskId, summaryLen: summary.length },
     );
-    await this.settleTurn(meta, db, summary);
+    await this.settleTurn(
+      meta,
+      db,
+      summary,
+      this.getTurnUsage(meta.agentTaskId),
+    );
   }
 }

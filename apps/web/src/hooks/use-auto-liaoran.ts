@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { api } from "@/api/client";
 import type { AskAiResult } from "@/hooks/use-tasks";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 
 export function useAutoLiaoran() {
@@ -21,7 +22,9 @@ export function useAutoLiaoran() {
       toast.success(t("task.create.autoLiaoran.queued"));
     },
     onError: (err) => {
-      toast.error(
+      showQuotaAwareErrorToast(
+        t,
+        err,
         err instanceof Error
           ? err.message
           : t("task.create.autoLiaoran.failed"),

@@ -302,6 +302,10 @@ export const en: TranslationDictionary = {
   "settings.title": "Settings",
   "settings.subtitle": "Configure your account, agents, and providers.",
   "settings.backToProjects": "Back to projects",
+  "settings.billing.title": "Billing and usage",
+  "settings.billing.description":
+    "Review AI Credits, workspace storage, and per-file limits for this account.",
+  "settings.billing.open": "Open billing",
   "settings.account": "Account",
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",
@@ -453,6 +457,52 @@ export const en: TranslationDictionary = {
   "settings.agent.systemPrompt": "System prompt",
   "settings.agent.loadPreset": "Load preset",
   "settings.agent.defaultPersonaManaged": "Prompt and tools for this default persona are managed by the system release.",
+
+  "billing.title": "Billing and usage",
+  "billing.description":
+    "Track the limits that gate AI runs and workspace writes.",
+  "billing.backToSettings": "Back to settings",
+  "billing.loadFailed": "Could not load billing usage",
+  "billing.loadFailedDescription": "Refresh and try again.",
+  "billing.retry": "Retry",
+  "billing.aiCredits": "AI Credits",
+  "billing.aiCreditsDescription":
+    "Credits used by Liaoran runs, direct chats, and task organization.",
+  "billing.workspace": "Workspace storage",
+  "billing.workspaceDescription":
+    "Files written by uploads, agents, skills, and project workspaces.",
+  "billing.maxFileSize": "Max single file",
+  "billing.period": "Current period",
+  "billing.periodDescription":
+    "Usage resets at the end of the active billing period.",
+  "billing.periodStart": "Starts",
+  "billing.periodEnd": "Ends",
+  "billing.workspaceSnapshot": "Storage snapshot",
+  "billing.workspaceSnapshotPending": "Not measured yet",
+  "billing.aiUsageDetail": "AI usage detail",
+  "billing.aiUsageDetailDescription":
+    "Token counters used to calculate AI Credits for this period.",
+  "billing.aiRuns": "Runs",
+  "billing.aiInputTokens": "Input tokens",
+  "billing.aiOutputTokens": "Output tokens",
+  "billing.aiCacheReadTokens": "Cache read tokens",
+  "billing.usedOfLimit": "of {limit}",
+  "billing.overLimit.title": "A usage limit is blocking new work",
+  "billing.overLimit.body":
+    "Upgrade or wait for the next period before starting the blocked operation.",
+  "billing.overLimit.badge": "Over limit",
+  "billing.upgrade.title": "Need more room?",
+  "billing.upgrade.description":
+    "There is no checkout flow yet. Request an upgrade and we will apply it manually.",
+  "billing.requestPro": "Request Pro",
+  "billing.requestMax": "Request Max",
+  "billing.limit.aiCredits":
+    "This period's AI Credits are exhausted. Open Billing and usage to review the limit.",
+  "billing.limit.fileTooLarge":
+    "This file is larger than your plan allows. Open Billing and usage to review the file limit.",
+  "billing.limit.workspaceCapacity":
+    "This workspace has reached its storage limit. Open Billing and usage to review storage.",
+  "billing.limit.open": "Billing",
 
   "toolSelect.tools": "Tools",
   "toolSelect.toolsSelected": "tools selected",

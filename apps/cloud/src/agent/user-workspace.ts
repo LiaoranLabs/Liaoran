@@ -31,6 +31,11 @@ import {
 } from "agents";
 import { Workspace, type WorkspaceChangeEvent } from "@cloudflare/shell";
 
+import { refreshWorkspaceUsageSnapshotForUser } from "../lib/billing/usage-periods";
+import {
+  assertCanWriteWorkspaceFile,
+  measureWorkspaceCopyQuota,
+} from "../lib/billing/workspace-quota";
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
@@ -40,6 +45,8 @@ import type {
   McpToolCallResult,
   McpToolDescriptor,
 } from "../lib/agent-tools/mcp";
+
+const TEXT_ENCODER = new TextEncoder();
 
 // R2 prefix convention for spillover bytes.
 function userR2Prefix(userId: string): string {
@@ -148,6 +155,38 @@ export class UserWorkspace extends Agent<Env> {
     return this._workspace;
   }
 
+  private async assertWriteAllowed(
+    path: string,
+    incomingBytes: number,
+    oldBytesOverride?: number,
+    maxIncomingFileBytes?: number,
+  ): Promise<void> {
+    await assertCanWriteWorkspaceFile({
+      env: this.env,
+      userId: this.name,
+      workspace: this.workspace,
+      path,
+      incomingBytes,
+      oldBytesOverride,
+      maxIncomingFileBytes,
+    });
+  }
+
+  private refreshUsageSnapshotSoon(): void {
+    this.ctx.waitUntil(
+      refreshWorkspaceUsageSnapshotForUser({
+        env: this.env,
+        userId: this.name,
+        workspace: this.workspace,
+      }).catch((err) => {
+        log.warn("UserWorkspace", "usage snapshot failed", {
+          userId: this.name,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
+  }
+
   onStart(): void {
     this.mcp.configureOAuthCallback({
       successRedirect: "/settings?mcp=connected",
@@ -174,7 +213,12 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFile");
+    await this.assertWriteAllowed(
+      path,
+      TEXT_ENCODER.encode(content).byteLength,
+    );
     await this.workspace.writeFile(path, content, mimeType);
+    this.refreshUsageSnapshotSoon();
   }
 
   async writeFileBytes(
@@ -183,7 +227,9 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFileBytes");
+    await this.assertWriteAllowed(path, data.byteLength);
     await this.workspace.writeFileBytes(path, data, mimeType);
+    this.refreshUsageSnapshotSoon();
   }
 
   async appendFile(
@@ -192,7 +238,18 @@ export class UserWorkspace extends Agent<Env> {
     mimeType?: string,
   ): Promise<void> {
     assertAbsolutePath(path, "appendFile");
+    const stat = await this.workspace.stat(path);
+    const oldBytes =
+      stat?.type === "file" && Number.isSafeInteger(stat.size)
+        ? stat.size
+        : 0;
+    await this.assertWriteAllowed(
+      path,
+      oldBytes + TEXT_ENCODER.encode(content).byteLength,
+      oldBytes,
+    );
     await this.workspace.appendFile(path, content, mimeType);
+    this.refreshUsageSnapshotSoon();
   }
 
   async exists(path: string): Promise<boolean> {
@@ -225,6 +282,7 @@ export class UserWorkspace extends Agent<Env> {
   ): Promise<void> {
     assertAbsolutePath(path, "rm");
     await this.workspace.rm(path, opts);
+    this.refreshUsageSnapshotSoon();
   }
 
   async cp(
@@ -233,7 +291,25 @@ export class UserWorkspace extends Agent<Env> {
     opts?: { recursive?: boolean },
   ): Promise<void> {
     assertAbsolutePath(src, "cp");
+    assertAbsolutePath(dest, "cp");
+    const sourceStat = await this.workspace.lstat(src);
+    if (sourceStat?.type === "directory" && !opts?.recursive) {
+      await this.workspace.cp(src, dest, opts);
+      return;
+    }
+    const sizing = await measureWorkspaceCopyQuota({
+      workspace: this.workspace,
+      sourcePath: src,
+      destinationPath: dest,
+    });
+    await this.assertWriteAllowed(
+      dest,
+      sizing.incomingBytes,
+      sizing.oldBytes,
+      sizing.maxIncomingFileBytes,
+    );
     await this.workspace.cp(src, dest, opts);
+    this.refreshUsageSnapshotSoon();
   }
 
   async mv(
@@ -242,7 +318,9 @@ export class UserWorkspace extends Agent<Env> {
     opts?: { recursive?: boolean },
   ): Promise<void> {
     assertAbsolutePath(src, "mv");
+    assertAbsolutePath(dest, "mv");
     await this.workspace.mv(src, dest, opts);
+    this.refreshUsageSnapshotSoon();
   }
 
   async glob(pattern: string) {

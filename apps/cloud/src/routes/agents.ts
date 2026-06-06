@@ -11,6 +11,11 @@ import {
   resolveDispatchBinding,
 } from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
+import { assertCanStartAi } from "../lib/billing/ai-usage";
+import {
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -265,6 +270,15 @@ agentsRouter.post("/:agentId/run", (c) =>
         400,
       );
     }
+    try {
+      await assertCanStartAi(c.env, user.id, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
+    }
 
     const result = await queueAgentTaskForTask(db, {
       taskId,
@@ -333,16 +347,6 @@ agentsRouter.post("/:agentId/chats", (c) =>
     const agentId = c.req.param("agentId");
     const agent = await agentService.getAgent(db, agentId);
     if (!agent) return c.json({ error: "Agent not found" }, 404);
-    const binding = resolveDispatchBinding(c.env, agent.botConfig);
-    if (!binding) {
-      return c.json(
-        {
-          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before starting a chat.`,
-          code: "unbound_agent",
-        },
-        400,
-      );
-    }
 
     const existing = await agentTaskService.findOpenChatForAgent(db, agentId);
     if (existing) {
@@ -355,6 +359,26 @@ agentsRouter.post("/:agentId/chats", (c) =>
         },
         200,
       );
+    }
+
+    const binding = resolveDispatchBinding(c.env, agent.botConfig);
+    if (!binding) {
+      return c.json(
+        {
+          error: `Agent ${agent.name} has no provider/model bound. Configure it in Settings before starting a chat.`,
+          code: "unbound_agent",
+        },
+        400,
+      );
+    }
+    try {
+      await assertCanStartAi(c.env, user.id, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
     }
 
     const row = await agentTaskService.createAgentTask(db, {

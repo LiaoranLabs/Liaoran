@@ -14,11 +14,13 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isClarify, isTasklessClarify } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
+import { log } from "../lib/log";
 import { parseTaskRelationIds } from "../lib/task-rules";
 import { getAgent } from "./agent";
 import * as notificationService from "./notification";
 import { syncParentTaskStatus } from "./task-workflow";
 
+import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
 import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
@@ -722,6 +724,59 @@ export async function getAgentTask(db: Db, id: string) {
   return row ?? null;
 }
 
+export interface MarkAgentTaskUsageSettledParams {
+  id: string;
+  expectedCreditsCharged: number;
+  expectedSettledInputTokens: number;
+  expectedSettledOutputTokens: number;
+  expectedSettledCacheReadTokens: number;
+  expectedSettledCost: number;
+  creditsCharged: number;
+  settledInputTokens: number;
+  settledOutputTokens: number;
+  settledCacheReadTokens: number;
+  settledCost: number;
+  usageSettledAt: string | null;
+}
+
+export async function markAgentTaskUsageSettled(
+  db: Db,
+  params: MarkAgentTaskUsageSettledParams,
+): Promise<boolean> {
+  const updated = await db
+    .update(schema.agentTasks)
+    .set({
+      creditsCharged: params.creditsCharged,
+      settledInputTokens: params.settledInputTokens,
+      settledOutputTokens: params.settledOutputTokens,
+      settledCacheReadTokens: params.settledCacheReadTokens,
+      settledCost: params.settledCost,
+      usageSettledAt: params.usageSettledAt,
+    })
+    .where(
+      and(
+        eq(schema.agentTasks.id, params.id),
+        eq(schema.agentTasks.creditsCharged, params.expectedCreditsCharged),
+        eq(
+          schema.agentTasks.settledInputTokens,
+          params.expectedSettledInputTokens,
+        ),
+        eq(
+          schema.agentTasks.settledOutputTokens,
+          params.expectedSettledOutputTokens,
+        ),
+        eq(
+          schema.agentTasks.settledCacheReadTokens,
+          params.expectedSettledCacheReadTokens,
+        ),
+        eq(schema.agentTasks.settledCost, params.expectedSettledCost),
+      ),
+    )
+    .returning({ id: schema.agentTasks.id });
+
+  return updated.length === 1;
+}
+
 /**
  * Set the summary only if it's currently null. Used to snapshot the
  * first user message of a chat as its title without overwriting later
@@ -752,10 +807,19 @@ export async function setSummaryIfNull(
  * actively inferring. "discussion" is a chat-specific status; non-chat
  * kinds use completed/failed as their terminal states.
  */
-export async function markAgentTaskDiscussing(db: Db, id: string) {
+export async function markAgentTaskDiscussing(
+  db: Db,
+  id: string,
+  usage?: NormalizedAiUsage,
+  options: { error?: string | null } = {},
+) {
   const [updated] = await db
     .update(schema.agentTasks)
-    .set({ status: "discussion" })
+    .set({
+      status: "discussion",
+      ...(options.error !== undefined ? { error: options.error } : {}),
+      ...(usage ? usageIncrementSet(usage, 1) : {}),
+    })
     .where(eq(schema.agentTasks.id, id))
     .returning();
   return updated ?? null;
@@ -842,12 +906,85 @@ export async function claimNextPendingTask(db: Db) {
 export interface CompleteAgentTaskResult {
   summary?: string;
   logs?: unknown;
+  usage?: NormalizedAiUsage;
+  /** @deprecated Pass usage instead. */
   totalInputTokens?: number;
+  /** @deprecated Pass usage instead. */
   totalOutputTokens?: number;
+  /** @deprecated Pass usage instead. */
   totalCacheReadTokens?: number;
+  /** @deprecated Pass usage instead. */
   totalCost?: number;
+  /** @deprecated Pass usage instead. */
   turnCount?: number;
-  modelId?: string;
+  /** @deprecated Pass usage instead. */
+  modelId?: string | null;
+}
+
+function hasLegacyUsage(result: CompleteAgentTaskResult | undefined): boolean {
+  return (
+    result?.totalInputTokens != null ||
+    result?.totalOutputTokens != null ||
+    result?.totalCacheReadTokens != null ||
+    result?.totalCost != null ||
+    result?.turnCount != null
+  );
+}
+
+function usageFromCompleteResult(
+  result: CompleteAgentTaskResult | undefined,
+): NormalizedAiUsage | undefined {
+  if (result?.usage) return result.usage;
+  if (!hasLegacyUsage(result)) return undefined;
+
+  return {
+    inputTokens: result?.totalInputTokens ?? 0,
+    outputTokens: result?.totalOutputTokens ?? 0,
+    cacheReadTokens: result?.totalCacheReadTokens ?? 0,
+    cost: result?.totalCost ?? 0,
+    turnCount: result?.turnCount ?? 0,
+    modelId: result?.modelId ?? null,
+  };
+}
+
+function modelIdFromUsage(usage: NormalizedAiUsage): string | undefined {
+  return typeof usage.modelId === "string" && usage.modelId.trim()
+    ? usage.modelId
+    : undefined;
+}
+
+function nonNegativeSafeInteger(value: unknown): number {
+  const numberValue = typeof value === "number" ? value : Number.NaN;
+  if (
+    !Number.isFinite(numberValue) ||
+    numberValue < 0 ||
+    !Number.isSafeInteger(Math.floor(numberValue))
+  ) {
+    return 0;
+  }
+
+  return Math.floor(numberValue);
+}
+
+function nonNegativeFinite(value: unknown): number {
+  const numberValue = typeof value === "number" ? value : Number.NaN;
+  return Number.isFinite(numberValue) && numberValue >= 0 ? numberValue : 0;
+}
+
+function usageIncrementSet(
+  usage: NormalizedAiUsage,
+  turnCountIncrement: number,
+) {
+  const modelId = modelIdFromUsage(usage);
+  return {
+    totalInputTokens: sql`coalesce(${schema.agentTasks.totalInputTokens}, 0) + ${nonNegativeSafeInteger(usage.inputTokens)}`,
+    totalOutputTokens: sql`coalesce(${schema.agentTasks.totalOutputTokens}, 0) + ${nonNegativeSafeInteger(usage.outputTokens)}`,
+    totalCacheReadTokens: sql`coalesce(${schema.agentTasks.totalCacheReadTokens}, 0) + ${nonNegativeSafeInteger(usage.cacheReadTokens)}`,
+    totalCost: sql`coalesce(${schema.agentTasks.totalCost}, 0) + ${nonNegativeFinite(usage.cost)}`,
+    usageUpdatedAt: sqliteNow(),
+    turnCount: sql`coalesce(${schema.agentTasks.turnCount}, 0) + ${nonNegativeSafeInteger(turnCountIncrement)}`,
+    ...(modelId ? { modelId } : {}),
+  };
 }
 
 export async function completeAgentTask(
@@ -856,6 +993,7 @@ export async function completeAgentTask(
   result?: CompleteAgentTaskResult,
 ) {
   const completedAt = sqliteNow();
+  const usage = usageFromCompleteResult(result);
   await db
     .update(schema.agentTasks)
     .set({
@@ -863,19 +1001,26 @@ export async function completeAgentTask(
       completedAt,
       summary: result?.summary ?? null,
       logs: result?.logs == null ? null : JSON.stringify(result.logs),
-      totalInputTokens: result?.totalInputTokens ?? 0,
-      totalOutputTokens: result?.totalOutputTokens ?? 0,
-      totalCacheReadTokens: result?.totalCacheReadTokens ?? 0,
-      totalCost: result?.totalCost ?? 0,
-      turnCount: result?.turnCount ?? 0,
-      modelId: result?.modelId ?? null,
+      ...(usage ? usageIncrementSet(usage, 1) : {}),
     })
     .where(eq(schema.agentTasks.id, id));
-  await stampParentTaskForReview(db, id, completedAt);
-  await notificationService.updateClarifyNotification(db, id, {
+  await updateAgentTaskTerminalSideEffects(db, id, {
     status: "completed",
     completedAt,
   });
+}
+
+export async function addAgentTaskUsage(
+  db: Db,
+  id: string,
+  usage: NormalizedAiUsage,
+) {
+  const [updated] = await db
+    .update(schema.agentTasks)
+    .set(usageIncrementSet(usage, usage.turnCount))
+    .where(eq(schema.agentTasks.id, id))
+    .returning();
+  return updated ?? null;
 }
 
 /**
@@ -907,12 +1052,45 @@ export async function failAgentTask(db: Db, id: string, error: string) {
       completedAt,
     })
     .where(eq(schema.agentTasks.id, id));
-  await stampParentTaskForReview(db, id, completedAt);
-  await notificationService.updateClarifyNotification(db, id, {
+  await updateAgentTaskTerminalSideEffects(db, id, {
     status: "failed",
     error,
     completedAt,
   });
+}
+
+async function updateAgentTaskTerminalSideEffects(
+  db: Db,
+  agentTaskId: string,
+  payload: {
+    status: "completed" | "failed";
+    completedAt: string;
+    error?: string;
+  },
+): Promise<void> {
+  try {
+    await stampParentTaskForReview(db, agentTaskId, payload.completedAt);
+  } catch (error) {
+    log.warn("agent-task", "stamp parent task for review failed", {
+      agentTaskId,
+      status: payload.status,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  try {
+    await notificationService.updateClarifyNotification(
+      db,
+      agentTaskId,
+      payload,
+    );
+  } catch (error) {
+    log.warn("agent-task", "update clarify notification failed", {
+      agentTaskId,
+      status: payload.status,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 /**

@@ -3,6 +3,7 @@ import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import * as control from "../db/control/schema";
 import * as userSchema from "../db/user/schema";
 import * as agentService from "../services/agent";
+import { createDefaultFreeEntitlement } from "./billing/entitlements";
 import type { D1Manager } from "./d1-manager";
 import { log } from "./log";
 import { DEFAULT_PERSONAS } from "./personas";
@@ -44,6 +45,8 @@ export async function provisionUser(
       updatedAt: now,
     })
     .onConflictDoNothing();
+
+  await createDefaultFreeEntitlement(controlDb, input.userId, now);
 
   const { databaseId } = await d1.create(databaseName);
 

@@ -1,0 +1,1 @@
+ALTER TABLE `agent_tasks` ADD `usage_updated_at` text;

@@ -8,6 +8,13 @@
       "when": 1778053539548,
       "tag": "0000_special_scorpion",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1780762118785,
+      "tag": "0001_billing_entitlements",
+      "breakpoints": true
     }
   ]
 }

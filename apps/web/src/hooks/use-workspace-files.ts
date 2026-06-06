@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryClient } from "@tanstack/react-query";
+import { ApiError, extractErrorMessage } from "@liaoran/shared";
 import { api } from "@/api/client";
 import {
   buildWorkspaceUploadFormData,
@@ -108,10 +109,12 @@ export function useUploadWorkspaceFiles() {
         body: fd,
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+        const body = await res.json().catch(() => ({}));
+        throw new ApiError(
+          extractErrorMessage(body, res.status),
+          res.status,
+          body,
+        );
       }
       return res.json() as Promise<{
         ok: true;

@@ -3,9 +3,16 @@ import { AgentsCard } from "@/components/settings/agents-card";
 import { McpServersCard } from "@/components/settings/mcp-servers-card";
 import { SkillsCard } from "@/components/settings/skills-card";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { useI18n } from "@/lib/i18n";
 import { MCP_OAUTH_COMPLETE_EVENT } from "@/lib/mcp-oauth";
-import { ArrowLeft, Settings2 } from "lucide-react";
+import { ArrowLeft, CreditCard, Settings2 } from "lucide-react";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -44,6 +51,25 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <CardTitle className="flex items-center gap-2">
+                <CreditCard className="h-5 w-5 text-primary" />
+                {t("settings.billing.title")}
+              </CardTitle>
+              <CardDescription>{t("settings.billing.description")}</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" render={<Link to="/settings/billing" />}>
+            {t("settings.billing.open")}
+          </Button>
+        </CardContent>
+      </Card>
 
       <AppearanceCard />
       <AgentsCard />

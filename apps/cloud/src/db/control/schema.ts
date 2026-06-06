@@ -69,3 +69,19 @@ export const userDatabases = sqliteTable("user_databases", {
   databaseName: text("database_name").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const userEntitlements = sqliteTable("user_entitlements", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  plan: text("plan").notNull().default("free"),
+  currentPeriodStart: integer("current_period_start", {
+    mode: "timestamp_ms",
+  }).notNull(),
+  currentPeriodEnd: integer("current_period_end", {
+    mode: "timestamp_ms",
+  }).notNull(),
+  quotaOverrideJson: text("quota_override_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

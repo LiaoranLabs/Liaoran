@@ -48,6 +48,7 @@ import {
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
 import { useI18n } from "@/lib/i18n";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
 import {
@@ -355,7 +356,9 @@ export default function WorkspacePage() {
           );
         },
         onError: (e) =>
-          toast.error(
+          showQuotaAwareErrorToast(
+            t,
+            e,
             t("workspace.uploadFailed").replace(
               "{error}",
               e instanceof Error ? e.message : String(e),

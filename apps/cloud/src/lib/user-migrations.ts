@@ -1,6 +1,8 @@
 import migration_0000 from "../../migrations/user/0000_initial.sql";
 import migration_0001 from "../../migrations/user/0001_smooth_madame_hydra.sql";
 import migration_0002 from "../../migrations/user/0002_closed_raider.sql";
+import migration_0003 from "../../migrations/user/0003_solid_mother_askani.sql";
+import migration_0004 from "../../migrations/user/0004_living_tattoo.sql";
 import type { D1Manager } from "./d1-manager";
 
 // Per-user-DB migration list. Manually maintained for now: each new
@@ -12,6 +14,8 @@ export const USER_MIGRATIONS: readonly Migration[] = [
   { tag: "0000_initial", sql: migration_0000 },
   { tag: "0001_smooth_madame_hydra", sql: migration_0001 },
   { tag: "0002_closed_raider", sql: migration_0002 },
+  { tag: "0003_solid_mother_askani", sql: migration_0003 },
+  { tag: "0004_living_tattoo", sql: migration_0004 },
 ];
 
 const CREATE_MIGRATIONS_TABLE = `

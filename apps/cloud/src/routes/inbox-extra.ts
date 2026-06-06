@@ -4,6 +4,11 @@ import { Hono } from "hono";
 import * as schema from "../db/user/schema";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
+import { assertCanStartAi } from "../lib/billing/ai-usage";
+import {
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
 import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -70,6 +75,15 @@ inboxExtraRouter.post("/process", (c) =>
         },
         400,
       );
+    }
+    try {
+      await assertCanStartAi(c.env, user.id, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
     }
 
     const agentTask = await agentTaskService.createAgentTask(db, {

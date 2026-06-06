@@ -15,6 +15,7 @@ import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
 import { artifactsRouter } from "./routes/artifacts";
 import { authRouter } from "./routes/auth";
+import { billingRouter } from "./routes/billing";
 import { commentsRouter } from "./routes/comments";
 import { inboxExtraRouter } from "./routes/inbox-extra";
 import { labelsRouter } from "./routes/labels";
@@ -86,6 +87,7 @@ app.route("/", artifactsRouter);
 
 // REST API — every router under /api/<resource>.
 app.route("/api/ai", aiRouter);
+app.route("/api/billing", billingRouter);
 app.route("/api/users", usersRouter);
 app.route("/api/projects", projectsRouter);
 app.route("/api/tasks", tasksRouter);

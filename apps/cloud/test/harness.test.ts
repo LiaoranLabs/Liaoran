@@ -44,6 +44,43 @@ test("user provisioning + drizzle insert round-trips through LocalD1Vault", asyn
   expect(rows[0]?.id).toBe(agentTaskId);
 });
 
+test("user provisioning applies billing usage schema", async () => {
+  const userId = crypto.randomUUID();
+  const d1 = getD1Manager(env);
+  await provisionUser(env.liaoran_control, d1, {
+    userId,
+    email: `${userId}@test.local`,
+    name: `Test ${userId.slice(0, 8)}`,
+  });
+
+  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const usagePeriodId = crypto.randomUUID();
+  const periodStart = new Date("2026-06-01T00:00:00.000Z").toISOString();
+  const periodEnd = new Date("2026-07-01T00:00:00.000Z").toISOString();
+  await db.insert(schema.usagePeriods).values({
+    id: usagePeriodId,
+    periodStart,
+    periodEnd,
+  });
+
+  const agentTaskId = crypto.randomUUID();
+  await db.insert(schema.agentTasks).values({
+    id: agentTaskId,
+    agentId: crypto.randomUUID(),
+    taskId: null,
+    kind: "agent-chat",
+    status: "completed",
+  });
+
+  const usageRows = await db.select().from(schema.usagePeriods);
+  const taskRows = await db.select().from(schema.agentTasks);
+  expect(usageRows).toHaveLength(1);
+  expect(usageRows[0]?.aiCreditsUsed).toBe(0);
+  expect(taskRows[0]?.creditsCharged).toBe(0);
+  expect(taskRows[0]?.settledInputTokens).toBe(0);
+  expect(taskRows[0]?.usageSettledAt).toBeNull();
+});
+
 test("user DB can be opened directly from a trusted database id", async () => {
   const userId = crypto.randomUUID();
   const d1 = getD1Manager(env);

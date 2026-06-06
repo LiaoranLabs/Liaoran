@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { formatSize } from "@/components/projects/project-file-tree.helpers";
 import { useUploadWorkspaceFiles } from "@/hooks/use-workspace-files";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useWorkspaceSkills } from "@/hooks/use-workspace-skills";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -67,7 +68,9 @@ export function SkillsCard() {
           );
         },
         onError: (e) =>
-          toast.error(
+          showQuotaAwareErrorToast(
+            t,
+            e,
             t("settings.skills.uploadFailed").replace(
               "{error}",
               e instanceof Error ? e.message : String(e),

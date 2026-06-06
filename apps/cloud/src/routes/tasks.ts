@@ -11,6 +11,12 @@ import {
 import { Hono } from "hono";
 import { resolveDispatchBinding } from "../lib/ai-providers";
 import { responseLanguageFromHeaders } from "../lib/agent-language";
+import { assertCanStartAi } from "../lib/billing/ai-usage";
+import {
+  asBillingLimitError,
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
 import { broadcastToUser } from "../lib/broadcast";
 import { sanitizeUploadFilename } from "../lib/filename";
 import {
@@ -234,11 +240,20 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       const target = await pickUploadTarget(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
       const bytes = new Uint8Array(await file.arrayBuffer());
-      await stub.writeFileBytes(
-        target.storagePath,
-        bytes,
-        file.type || undefined,
-      );
+      try {
+        await stub.writeFileBytes(
+          target.storagePath,
+          bytes,
+          file.type || undefined,
+        );
+      } catch (err) {
+        const billingError = asBillingLimitError(err);
+        if (billingError) {
+          const response = billingLimitErrorToHttpResponse(billingError);
+          return c.json(response.body, response.status);
+        }
+        throw err;
+      }
 
       const dupIdx = existing.findIndex(
         (a) => attachmentTargetMatches(a, target),
@@ -387,6 +402,15 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
         },
         400,
       );
+    }
+    try {
+      await assertCanStartAi(c.env, user.id, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
     }
 
     const result = await taskWorkflowService.queueClarify(db, {

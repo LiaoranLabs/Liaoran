@@ -301,6 +301,28 @@ export const actions = sqliteTable("actions", {
 
 // === Agent runs ===
 
+export const usagePeriods = sqliteTable(
+  "usage_periods",
+  {
+    id: uuid("id").primaryKey(),
+    periodStart: timestamp("period_start").notNull(),
+    periodEnd: timestamp("period_end").notNull(),
+    aiCreditsUsed: integer("ai_credits_used").notNull().default(0),
+    aiInputTokens: integer("ai_input_tokens").notNull().default(0),
+    aiOutputTokens: integer("ai_output_tokens").notNull().default(0),
+    aiCacheReadTokens: integer("ai_cache_read_tokens").notNull().default(0),
+    aiCost: real("ai_cost").notNull().default(0),
+    aiRunCount: integer("ai_run_count").notNull().default(0),
+    workspaceBytesSnapshot: integer("workspace_bytes_snapshot")
+      .notNull()
+      .default(0),
+    workspaceSnapshotAt: timestamp("workspace_snapshot_at"),
+    createdAt: timestamp("created_at").notNull().default(isoNow),
+    updatedAt: timestamp("updated_at").notNull().default(isoNow),
+  },
+  (t) => [uniqueIndex("usage_periods_period_idx").on(t.periodStart, t.periodEnd)],
+);
+
 export const agentTasks = sqliteTable("agent_tasks", {
   id: uuid("id").primaryKey(),
   agentId: text("agent_id").notNull(),
@@ -318,6 +340,15 @@ export const agentTasks = sqliteTable("agent_tasks", {
   totalOutputTokens: integer("total_output_tokens").default(0),
   totalCacheReadTokens: integer("total_cache_read_tokens").default(0),
   totalCost: real("total_cost").default(0),
+  creditsCharged: integer("credits_charged").notNull().default(0),
+  settledInputTokens: integer("settled_input_tokens").notNull().default(0),
+  settledOutputTokens: integer("settled_output_tokens").notNull().default(0),
+  settledCacheReadTokens: integer("settled_cache_read_tokens")
+    .notNull()
+    .default(0),
+  settledCost: real("settled_cost").notNull().default(0),
+  usageSettledAt: timestamp("usage_settled_at"),
+  usageUpdatedAt: timestamp("usage_updated_at"),
   turnCount: integer("turn_count").default(0),
   modelId: text("model_id"),
   contextWindow: integer("context_window"),

@@ -2,6 +2,10 @@ import { generateObject, type LanguageModel } from "ai";
 import { z } from "zod";
 
 import {
+  normalizeGenerateObjectUsage,
+  type NormalizedAiUsage,
+} from "../lib/billing/ai-usage";
+import {
   MEMORY_KINDS,
   saveMemoryReference,
   type MemoryWorkspace,
@@ -65,6 +69,7 @@ export interface SaveAgentRunMemoryReferencesResult {
   rejected: number;
   saved: number;
   results: MemoryReferenceResult[];
+  usage?: NormalizedAiUsage;
 }
 
 function trimForPrompt(value: string | null | undefined, max = 4000): string {
@@ -160,7 +165,10 @@ export function buildAgentMemoryExtractionPrompt(
 export async function extractAgentRunMemoryCandidates(
   model: LanguageModel,
   input: AgentRunMemoryExtractionInput,
-): Promise<RawAgentMemoryCandidate[]> {
+): Promise<{
+  candidates: RawAgentMemoryCandidate[];
+  usage?: NormalizedAiUsage;
+}> {
   const result = await generateObject({
     model,
     schema: extractionSchema,
@@ -172,7 +180,11 @@ export async function extractAgentRunMemoryCandidates(
     prompt: buildAgentMemoryExtractionPrompt(input),
   });
 
-  return result.object.candidates;
+  const usage = normalizeGenerateObjectUsage(result);
+  return {
+    candidates: result.object.candidates,
+    ...(usage ? { usage } : {}),
+  };
 }
 
 export async function saveAgentRunMemoryReferences(
@@ -183,11 +195,12 @@ export async function saveAgentRunMemoryReferences(
     return { candidates: 0, accepted: 0, rejected: 0, saved: 0, results: [] };
   }
 
-  const rawCandidates = params.extractCandidates
-    ? await params.extractCandidates(params)
+  const extraction = params.extractCandidates
+    ? { candidates: await params.extractCandidates(params) }
     : params.model
       ? await extractAgentRunMemoryCandidates(params.model, params)
-      : [];
+      : { candidates: [] };
+  const rawCandidates = extraction.candidates;
   const accepted = filterAgentMemoryCandidates(rawCandidates);
   const results: MemoryReferenceResult[] = [];
 
@@ -213,5 +226,6 @@ export async function saveAgentRunMemoryReferences(
     rejected: rawCandidates.length - accepted.length,
     saved: results.length,
     results,
+    ...(extraction.usage ? { usage: extraction.usage } : {}),
   };
 }

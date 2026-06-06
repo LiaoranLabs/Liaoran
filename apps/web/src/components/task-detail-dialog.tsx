@@ -89,6 +89,11 @@ import {
 import { NONE } from "@/components/task/meta-field.helpers";
 import { BlockerBanner, TaskStateRow } from "./task-state-row";
 import { useI18n } from "@/lib/i18n";
+import {
+  formatApiError,
+  formatQuotaError,
+  showQuotaAwareErrorToast,
+} from "@/lib/billing-errors";
 import { isImeComposing } from "@/lib/keyboard";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
@@ -674,6 +679,12 @@ function TaskCommentsThread({ task }: { task: Task }) {
                   onSuccess: (res) => {
                     if (res?.agentTaskId) openAgentTerminal(res.agentTaskId);
                   },
+                  onError: (err) =>
+                    showQuotaAwareErrorToast(
+                      t,
+                      err,
+                      t("task.detail.askAi.failed"),
+                    ),
                 },
               );
               return;
@@ -688,6 +699,8 @@ function TaskCommentsThread({ task }: { task: Task }) {
                 onSuccess: (res) => {
                   if (res?.id) openAgentTerminal(res.id);
                 },
+                onError: (err) =>
+                  showQuotaAwareErrorToast(t, err, t("terminal.failed")),
               },
             );
           }
@@ -1064,9 +1077,11 @@ function TaskAttachmentsSection({
       { taskId: task.id, files: arr },
       {
         onError: (e) =>
-          toast.error(
+          showQuotaAwareErrorToast(
+            t,
+            e,
             interp(t("task.detail.attachments.uploadError"), {
-              error: e instanceof Error ? e.message : String(e),
+              error: formatApiError(e, String(e)),
             }),
           ),
       },
@@ -1292,6 +1307,8 @@ function DispatchButton({ task }: { task: Task }) {
         onSuccess: (res) => {
           if (res?.id) openAgentTerminal(res.id);
         },
+        onError: (err) =>
+          showQuotaAwareErrorToast(t, err, t("terminal.failed")),
       },
     );
   }
@@ -1531,8 +1548,13 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
     }
     setError(null);
     ask.mutate(task.id, {
-      onError: (err) =>
-        setError(err instanceof Error ? err.message : String(err)),
+      onError: (err) => {
+        showQuotaAwareErrorToast(t, err, t("task.detail.askAi.failed"));
+        setError(
+          formatQuotaError(t, err) ??
+            formatApiError(err, t("task.detail.askAi.failed")),
+        );
+      },
     });
   }
 

@@ -17,7 +17,6 @@ import {
   Search,
   Settings,
 } from "lucide-react";
-import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortProjectsByOrder } from "@liaoran/shared";
 import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
@@ -47,6 +46,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
 
@@ -254,7 +254,11 @@ function AgentRow({
     startChat.mutate(agent.id, {
       onSuccess: ({ agentTaskId }) => openAgentTerminal(agentTaskId),
       onError: (err) =>
-        toast.error(err instanceof Error ? err.message : String(err)),
+        showQuotaAwareErrorToast(
+          t,
+          err,
+          err instanceof Error ? err.message : String(err),
+        ),
     });
   }
 

@@ -26,6 +26,7 @@ import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
 import { useCaptureContext } from "@/lib/use-capture-context";
 import { ensureLabel } from "@/lib/task-labels";
 import { useI18n } from "@/lib/i18n";
+import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useUiStore } from "@/stores/ui";
 
 type EnergyLevel = NonNullable<Task["energyLevel"]>;
@@ -264,6 +265,14 @@ export function TaskCreateDialog() {
         } catch (err) {
           // Task is saved either way — surface a non-blocking warning.
           console.warn("attachment upload failed", err);
+          showQuotaAwareErrorToast(
+            t,
+            err,
+            t("task.detail.attachments.uploadError").replace(
+              "{error}",
+              err instanceof Error ? err.message : String(err),
+            ),
+          );
         }
       }
       if (task?.id) {
