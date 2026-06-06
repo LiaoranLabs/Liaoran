@@ -1,15 +1,6 @@
 const APEX_HOST = "liaoran.com";
 const MOBILE_ORIGIN = "https://m.liaoran.com";
-
-const EXCLUDED_EXACT_PATHS = new Set(["/api", "/health", "/oauth", "/signin"]);
-const EXCLUDED_PREFIXES = [
-  "/api/",
-  "/oauth/",
-  "/signin/",
-  "/agents/",
-  "/artifacts/",
-];
-const STATIC_ASSET_PATH = /\.[a-z0-9]{2,8}$/i;
+const WEB_LOGIN_PATH = "/login";
 const MOBILE_USER_AGENT =
   /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
@@ -28,12 +19,6 @@ function isHtmlDocumentRequest(request: Request): boolean {
   return !!accept && accept.toLowerCase().includes("text/html");
 }
 
-function isRedirectExcludedPath(pathname: string): boolean {
-  if (EXCLUDED_EXACT_PATHS.has(pathname)) return true;
-  if (STATIC_ASSET_PATH.test(pathname)) return true;
-  return EXCLUDED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-}
-
 export function getMobileWebRedirectUrl(request: Request): string | undefined {
   if (!isSafeNavigationMethod(request.method)) return undefined;
   if (!isMobileUserAgent(request.headers.get("user-agent"))) return undefined;
@@ -47,7 +32,7 @@ export function getMobileWebRedirectUrl(request: Request): string | undefined {
   }
 
   if (url.hostname !== APEX_HOST) return undefined;
-  if (isRedirectExcludedPath(url.pathname)) return undefined;
+  if (url.pathname !== WEB_LOGIN_PATH) return undefined;
 
   const target = new URL(MOBILE_ORIGIN);
   return target.toString();

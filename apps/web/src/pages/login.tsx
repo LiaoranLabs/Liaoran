@@ -7,11 +7,16 @@ import type { TranslationKey } from "@/locales";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+const APEX_HOST = "liaoran.com";
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
+const MOBILE_WEB_LOGIN_URL = "https://m.liaoran.com/";
+const WEB_LOGIN_PATH = "/login";
+const MOBILE_USER_AGENT =
+  /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
 type SocialProvider = "github" | "google" | "apple";
 
@@ -48,13 +53,34 @@ async function fetchAuthModes(): Promise<AuthModes | null> {
   }
 }
 
+function shouldRedirectWebLoginToMobile(
+  location: Pick<Location, "hostname" | "pathname">,
+  userAgent: string,
+): boolean {
+  return (
+    location.hostname === APEX_HOST &&
+    location.pathname === WEB_LOGIN_PATH &&
+    MOBILE_USER_AGENT.test(userAgent)
+  );
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
+  const redirectingToMobileLogin = shouldRedirectWebLoginToMobile(
+    window.location,
+    window.navigator.userAgent,
+  );
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (redirectingToMobileLogin) {
+      window.location.assign(MOBILE_WEB_LOGIN_URL);
+    }
+  }, [redirectingToMobileLogin]);
+
   // Server-reported auth surface. The dev display-name form requires
   // emailAndPassword; the GitHub button requires "github" in
   // socialProviders. Both are gated server-side (auth-server.ts) so this
@@ -65,8 +91,11 @@ export default function LoginPage() {
     queryFn: fetchAuthModes,
     retry: false,
     staleTime: 5 * 60 * 1000,
+    enabled: !redirectingToMobileLogin,
   });
   const modes = authModes.data ?? null;
+
+  if (redirectingToMobileLogin) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -143,68 +143,65 @@ export const zhCN: TranslationDictionary = {
   "landing.nav.features": "功能",
   "landing.nav.howItWorks": "如何工作",
   "landing.nav.compare": "对比",
-  "landing.nav.signIn": "登录",
   "landing.cta.signedOut": "开始使用了然",
   "landing.cta.signedIn": "打开了然",
-  "landing.hero.kicker": "以任务系统为上下文的 AI 生活秘书",
   "landing.hero.title": "了然，让生活更简单",
   "landing.hero.subtitle":
-    "了然理解你的任务、项目和上下文，帮你看清现状、规划下一步，并逐步连接外部系统完成行动。",
+    "它从待办清单开始，但把 GTD 任务管理、AI Agent 自动执行、智能路由和工作空间管理放进同一个系统。",
   "landing.hero.secondaryCta": "看看它如何工作",
-  "landing.mock.today": "今天",
-  "landing.mock.task1": "起草合作提案",
-  "landing.mock.task2": "跟进等待中的回复",
-  "landing.mock.task3": "复核装修预算",
-  "landing.mock.task4": "准备明天的规划会议",
-  "landing.mock.planTitle": "了然的计划",
-  "landing.mock.planIntro": "基于逾期事项、项目顺序和日历压力：",
-  "landing.mock.planStep1": "上午先保护提案写作时间。",
-  "landing.mock.planStep2": "把等待回复的事项集中处理。",
-  "landing.mock.planStep3": "用搜索拉取最近的会议记录。",
-  "landing.mock.toolStatus": "MCP action 就绪 · 可搜索上下文",
-  "landing.flow.capture.title": "Capture",
+  "landing.flow.capture.title": "GTD",
   "landing.flow.capture.body":
-    "任务、想法、承诺和杂事先进入一个可信入口，不急着分类。",
-  "landing.flow.understand.title": "Understand",
+    "用收件箱、项目、上下文、日期和回顾承接真实承诺，保持任务系统可信。",
+  "landing.flow.understand.title": "Route",
   "landing.flow.understand.body":
-    "了然读取状态、项目、日期、上下文、历史和相关笔记，让系统真的理解你的处境。",
-  "landing.flow.plan.title": "Plan",
+    "根据任务状态、项目、上下文和工具能力，把下一步路由给你、Agent 或合适的工作空间。",
+  "landing.flow.plan.title": "Execute",
   "landing.flow.plan.body":
-    "了然从你已有的工作负荷里提出下一步计划，而不是从空白提示词开始。",
-  "landing.flow.act.title": "Act",
+    "AI Agent 接手可自动执行的动作，同时保留边界、确认和可追踪结果。",
+  "landing.flow.act.title": "Workspace",
   "landing.flow.act.body":
-    "MCP、搜索和外部 action 会把其他系统接入同一个规划循环。",
-  "landing.features.kicker": "功能",
-  "landing.features.title": "从你的真实承诺出发的生活秘书",
+    "任务、文件、项目和外部系统在同一个工作空间协同，减少来回切换。",
+  "landing.features.kicker": "能力",
+  "landing.features.title": "把 GTD、Agent 和工作空间放进一个系统",
   "landing.features.subtitle":
-    "了然不是放在任务系统旁边的第二大脑。任务系统本身就是它工作的上下文。",
-  "landing.features.context.title": "任务上下文就是记忆",
+    "Liaoran 是 AI-native 的工作协作者：管理任务、判断下一步、路由行动，并让 Agent 在边界内执行。",
+  "landing.features.context.title": "GTD 任务管理",
   "landing.features.context.body":
-    "任务、项目、截止日期、上下文和历史记录，都会成为了然可以推理的工作上下文。",
-  "landing.features.planning.title": "从现实里制定计划",
+    "收件箱、项目、上下文、日期、优先级和回顾构成可信底座。",
+  "landing.features.planning.title": "AI Agent 自动执行",
   "landing.features.planning.body":
-    "问下一步做什么，得到的是结合优先级、搁置事项、阻塞和今天安排的计划。",
-  "landing.features.tools.title": "连接外部工具",
+    "可自动化的下一步可以交给 Agent 运行，执行过程和结果回到任务上下文。",
+  "landing.features.tools.title": "智能路由",
   "landing.features.tools.body":
-    "搜索和 MCP 连接让了然可以触达应用之外，同时继续以任务列表作为事实来源。",
-  "landing.features.control.title": "决定权在你手里",
+    "了然根据任务、项目、工具能力和上下文，判断该由你处理、Agent 执行，还是进入工作空间。",
+  "landing.features.control.title": "工作空间管理",
   "landing.features.control.body":
-    "了然可以建议、规划和准备行动，但接受什么、运行什么，都由你决定。",
-  "landing.compare.kicker": "对比",
-  "landing.compare.title": "不是又一个清单，也不是又一个笔记工具",
-  "landing.compare.body":
-    "优秀的效率工具已经很多。了然补的是缺失的那一层：一个理解任务上下文，并帮助你决定下一步的生活秘书。",
-  "landing.compare.listApps":
-    "Todoist 和 Things 是优秀的清单与任务工具。",
-  "landing.compare.gtdApps":
-    "OmniFocus 和 Nirvana 是结构化的 GTD 工具。",
-  "landing.compare.notesApps":
-    "Amplenote、Notion 和 Obsidian 是强大的笔记与知识系统。",
-  "landing.compare.liaoran":
-    "了然从你的真实承诺出发，制定计划，并通过工具连接外部系统。",
-  "landing.finalCta.title": "从那些正在占用你注意力的事开始。",
+    "任务、文件、项目和外部系统围绕一个目标组织，避免散落在多个应用。",
+  "landing.compare.kicker": "定位",
+  "landing.compare.title": "又一个待办清单？是，但远不止如此。",
+  "landing.compare.tableFeature": "能力",
+  "landing.compare.tableNote":
+    "✓ 表示原生支持，~ 表示可通过模板、插件或间接流程完成，- 表示不是产品核心。",
+  "landing.compare.status.yes": "支持",
+  "landing.compare.status.partial": "部分支持",
+  "landing.compare.status.no": "不支持",
+  "landing.compare.row.gtd":
+    "GTD 任务系统：收件箱、项目、日期、上下文和回顾状态",
+  "landing.compare.row.aiCapture":
+    "捕获后由 AI 补全项目、日期、标签等结构化信息",
+  "landing.compare.row.agentExecution":
+    "AI Agent 能围绕任务和项目执行动作，并回写结果",
+  "landing.compare.row.routing":
+    "根据任务、项目和工具能力，把下一步路由给你或 Agent",
+  "landing.compare.row.searchPlan":
+    "从搜索和真实任务上下文里制定计划，而不是从空白提示词开始",
+  "landing.compare.row.mcp":
+    "通过 MCP / action 连接外部系统，并保留确认边界",
+  "landing.compare.row.workspace":
+    "项目工作空间同时管理任务、文件和 Agent 输出",
+  "landing.finalCta.title": "把你的工作系统升级成个人操作系统。",
   "landing.finalCta.body":
-    "先捕获脑子里的事，让了然理解整个系统，再进入一个可信的下一步计划。",
+    "从任务开始，让 Liaoran 建立上下文、规划下一步，并把可执行的部分交给 Agent 和外部工具。",
 
   "onboarding.kicker": "开始使用",
   "onboarding.title": "先把它「捕获」下来",

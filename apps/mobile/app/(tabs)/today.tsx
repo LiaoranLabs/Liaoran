@@ -21,6 +21,7 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
   isDefaultFilters,
+  isOverdueEligibleTask,
   matchesAllFilters,
   matchesStatus,
 } from "../../src/lib/task-filters";
@@ -156,7 +157,7 @@ export default function Today() {
       if (dueTime > cutoff) continue;
       if (!matchesAllFilters(task, filters, { projectsById })) continue;
       if (dueTime < todayStart) {
-        overdue.push(task);
+        if (isOverdueEligibleTask(task)) overdue.push(task);
       } else {
         dueToday.push(task);
       }

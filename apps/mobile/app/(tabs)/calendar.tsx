@@ -31,6 +31,7 @@ import {
   type DaySection,
 } from "../../src/lib/agenda";
 import {
+  isOverdueEligibleTask,
   matchesAllFilters,
   matchesStatus,
   projectIdsToCreateProject,
@@ -188,7 +189,7 @@ export default function Calendar() {
           const slotMs = reviewAt.getTime();
           const instance: Task = { ...t, reviewAt, dueDate: reviewAt };
           if (slotMs < todayMs) {
-            overdue.push(instance);
+            if (isOverdueEligibleTask(instance)) overdue.push(instance);
           } else if (slotMs < windowEnd) {
             inRange.push(instance);
           }
@@ -208,7 +209,9 @@ export default function Calendar() {
             ? { ...t, dueDate }
             : { ...t, dueDate: occurrence };
           if (slotMs < todayMs) {
-            if (isMaster) overdue.push(instance);
+            if (isMaster && isOverdueEligibleTask(instance)) {
+              overdue.push(instance);
+            }
           } else if (slotMs < windowEnd) {
             inRange.push(instance);
           }

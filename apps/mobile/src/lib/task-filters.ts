@@ -1,5 +1,6 @@
 import {
   OPEN_TASK_STATUSES,
+  isTerminalStatus,
   taskMatchesSearch,
   type Task,
   type TaskPriority,
@@ -96,6 +97,10 @@ export function matchesStatus(task: Task, statuses: TaskStatus[]): boolean {
   // including Done/Archived). Matches web's applyFilters convention.
   if (statuses.length === 0) return true;
   return statuses.includes(task.status);
+}
+
+export function isOverdueEligibleTask(task: Pick<Task, "status">): boolean {
+  return !isTerminalStatus(task.status);
 }
 
 export function matchesProjects(

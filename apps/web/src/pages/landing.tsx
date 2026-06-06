@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Check,
-  CheckCircle2,
   ClipboardList,
   Inbox,
   Languages,
@@ -12,6 +11,7 @@ import {
   Workflow,
   type LucideIcon,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
 import type { TranslationKey } from "@/locales";
 import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
 
 const flowItems: Array<{
   icon: LucideIcon;
@@ -81,24 +82,115 @@ const featureItems: Array<{
   },
 ];
 
-const mockTaskKeys: TranslationKey[] = [
-  "landing.mock.task1",
-  "landing.mock.task2",
-  "landing.mock.task3",
-  "landing.mock.task4",
-];
+const compareColumns = [
+  "Liaoran",
+  "Todoist",
+  "Things",
+  "OmniFocus",
+  "Nirvana",
+  "Amplenote",
+  "Notion",
+  "Obsidian",
+] as const;
 
-const mockPlanKeys: TranslationKey[] = [
-  "landing.mock.planStep1",
-  "landing.mock.planStep2",
-  "landing.mock.planStep3",
-];
+type CompareColumn = (typeof compareColumns)[number];
+type CompareStatus = "yes" | "partial" | "no";
 
-const compareKeys: TranslationKey[] = [
-  "landing.compare.listApps",
-  "landing.compare.gtdApps",
-  "landing.compare.notesApps",
-  "landing.compare.liaoran",
+const compareRows: Array<{
+  labelKey: TranslationKey;
+  values: Record<CompareColumn, CompareStatus>;
+}> = [
+  {
+    labelKey: "landing.compare.row.gtd",
+    values: {
+      Liaoran: "yes",
+      Todoist: "partial",
+      Things: "partial",
+      OmniFocus: "yes",
+      Nirvana: "yes",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "no",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.aiCapture",
+    values: {
+      Liaoran: "yes",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "partial",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.agentExecution",
+    values: {
+      Liaoran: "yes",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "no",
+      Notion: "partial",
+      Obsidian: "partial",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.routing",
+    values: {
+      Liaoran: "yes",
+      Todoist: "partial",
+      Things: "partial",
+      OmniFocus: "partial",
+      Nirvana: "partial",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "no",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.searchPlan",
+    values: {
+      Liaoran: "yes",
+      Todoist: "partial",
+      Things: "partial",
+      OmniFocus: "partial",
+      Nirvana: "partial",
+      Amplenote: "partial",
+      Notion: "partial",
+      Obsidian: "partial",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.mcp",
+    values: {
+      Liaoran: "yes",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "no",
+      Notion: "partial",
+      Obsidian: "partial",
+    },
+  },
+  {
+    labelKey: "landing.compare.row.workspace",
+    values: {
+      Liaoran: "yes",
+      Todoist: "no",
+      Things: "no",
+      OmniFocus: "no",
+      Nirvana: "no",
+      Amplenote: "partial",
+      Notion: "yes",
+      Obsidian: "yes",
+    },
+  },
 ];
 
 function ctaClassName(kind: "primary" | "secondary") {
@@ -108,12 +200,89 @@ function ctaClassName(kind: "primary" | "secondary") {
   return "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-background/70 px-4 text-sm font-semibold text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 }
 
+const headerIconButtonClassName =
+  "size-9 rounded-full border-border/70 bg-background/40 text-muted-foreground shadow-none hover:bg-muted/70 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground";
+
+const headerNavLinkClassName =
+  "rounded-full px-3 py-1.5 transition hover:bg-background hover:text-foreground";
+
+const headerCtaClassName =
+  "inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm shadow-primary/15 transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+
+function compareStatusClassName(status: CompareStatus, isLiaoran: boolean) {
+  const base =
+    "mx-auto flex size-7 items-center justify-center rounded-full text-sm font-semibold";
+
+  if (status === "yes") {
+    return `${base} ${
+      isLiaoran
+        ? "bg-primary text-primary-foreground"
+        : "bg-primary/10 text-primary"
+    }`;
+  }
+
+  if (status === "partial") {
+    return `${base} bg-muted text-muted-foreground`;
+  }
+
+  return `${base} text-muted-foreground/50`;
+}
+
+function CompareStatusMark({
+  status,
+  isLiaoran,
+}: {
+  status: CompareStatus;
+  isLiaoran: boolean;
+}) {
+  const { t } = useI18n();
+  const labelKey: TranslationKey = `landing.compare.status.${status}`;
+
+  return (
+    <span
+      className={compareStatusClassName(status, isLiaoran)}
+      aria-label={t(labelKey)}
+      title={t(labelKey)}
+    >
+      {status === "yes" ? (
+        <Check className="size-4" aria-hidden="true" />
+      ) : (
+        <span aria-hidden="true">{status === "partial" ? "~" : "-"}</span>
+      )}
+    </span>
+  );
+}
+
 type LandingSectionProps = {
   ctaHref: string;
   ctaLabelKey: TranslationKey;
 };
 
-function LandingLanguageToggle() {
+function LandingActionLink({
+  href,
+  className,
+  children,
+}: {
+  href: string;
+  className: string;
+  children: ReactNode;
+}) {
+  if (isExternalHref(href)) {
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  }
+
+  return (
+    <Link to={href} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function LandingLanguageToggle({ className }: { className?: string } = {}) {
   const { locale, localeLabels, locales, setLocale, t } = useI18n();
 
   return (
@@ -121,10 +290,10 @@ function LandingLanguageToggle() {
       <DropdownMenuTrigger
         render={
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
             aria-label={`${t("common.language")}: ${localeLabels[locale]}`}
-            className="bg-background/80"
+            className={className}
           />
         }
       >
@@ -148,160 +317,48 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-20 border-b border-border/60 bg-background/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="flex min-w-0 items-center gap-3 text-sm font-semibold text-foreground"
+          className="flex min-w-0 items-center gap-2.5 text-sm font-semibold text-foreground"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background shadow-sm">
+          <span className="grid size-9 shrink-0 place-items-center">
             <img
               src="/logo.svg"
               alt={t("login.logoAlt")}
-              className="size-6"
+              className="size-8"
             />
           </span>
           <span className="truncate">{t("brand.displayName")}</span>
         </Link>
-        <nav className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
-          <a href="#capabilities" className="transition hover:text-foreground">
+        <nav className="hidden items-center rounded-full border border-border/70 bg-muted/25 p-1 text-sm text-muted-foreground md:flex">
+          <a href="#capabilities" className={headerNavLinkClassName}>
             {t("landing.nav.features")}
           </a>
-          <a href="#how-it-works" className="transition hover:text-foreground">
+          <a href="#how-it-works" className={headerNavLinkClassName}>
             {t("landing.nav.howItWorks")}
           </a>
-          <a href="#compare" className="transition hover:text-foreground">
+          <a href="#compare" className={headerNavLinkClassName}>
             {t("landing.nav.compare")}
           </a>
         </nav>
         <div className="flex shrink-0 items-center gap-2">
-          <LandingLanguageToggle />
-          <ThemeToggle
-            triggerVariant="outline"
-            triggerSize="icon"
-            className="bg-background/80"
-          />
-          <Link
-            to="/login"
-            className="hidden h-10 items-center justify-center px-3 text-sm font-medium text-muted-foreground transition hover:text-foreground lg:inline-flex"
-          >
-            {t("landing.nav.signIn")}
-          </Link>
-          <Link to={ctaHref} className={ctaClassName("primary")}>
+          <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/35 p-1">
+            <LandingLanguageToggle className={headerIconButtonClassName} />
+            <ThemeToggle
+              triggerVariant="ghost"
+              triggerSize="icon"
+              className={headerIconButtonClassName}
+            />
+          </div>
+          <LandingActionLink href={ctaHref} className={headerCtaClassName}>
             {t(ctaLabelKey)}
             <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          </LandingActionLink>
         </div>
       </div>
     </header>
-  );
-}
-
-function LandingProductMock() {
-  const { t } = useI18n();
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-border bg-card shadow-lg shadow-primary/10">
-      <div className="flex items-center justify-between border-b border-border bg-muted/25 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="size-2 rounded-full bg-primary" />
-          <span className="size-2 rounded-full bg-[color-mix(in_oklab,var(--color-primary)_55%,var(--color-background))]" />
-          <span className="size-2 rounded-full bg-[color-mix(in_oklab,var(--color-foreground)_25%,transparent)]" />
-        </div>
-        <div className="text-xs font-medium text-muted-foreground">
-          {t("landing.mock.planTitle")}
-        </div>
-      </div>
-      <div className="grid divide-y divide-border lg:grid-cols-[0.9fr_1.15fr_0.8fr] lg:divide-x lg:divide-y-0">
-        <section
-          aria-label={t("landing.mock.today")}
-          className="bg-background/70 p-5"
-        >
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">
-              {t("landing.mock.today")}
-            </h2>
-            <span className="h-2 w-2 rounded-full bg-primary" />
-          </div>
-          <div className="space-y-3">
-            {mockTaskKeys.map((key, index) => (
-              <div
-                key={key}
-                className="flex items-start gap-3 border-b border-border pb-3 last:border-b-0 last:pb-0"
-              >
-                <CheckCircle2
-                  className={
-                    index === 0
-                      ? "mt-0.5 size-4 text-primary"
-                      : "mt-0.5 size-4 text-muted-foreground"
-                  }
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-foreground">
-                    {t(key)}
-                  </p>
-                  <div className="mt-2 h-1.5 w-full rounded-full bg-muted">
-                    <div
-                      className="h-1.5 rounded-full bg-primary"
-                      style={{ width: `${72 - index * 12}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="bg-muted/25 p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-              <Sparkles className="size-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">
-                {t("landing.mock.planTitle")}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {t("landing.mock.planIntro")}
-              </p>
-            </div>
-          </div>
-          <ol className="space-y-3">
-            {mockPlanKeys.map((key, index) => (
-              <li key={key} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-xs font-semibold text-primary">
-                  {index + 1}
-                </span>
-                <span className="pt-0.5 text-sm text-foreground">{t(key)}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        <section className="bg-background/70 p-5">
-          <h2 className="text-sm font-semibold text-foreground">
-            {t("landing.features.tools.title")}
-          </h2>
-          <div className="mt-4 space-y-3">
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-              <Search className="mt-0.5 size-4 text-primary" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  {t("landing.mock.toolStatus")}
-                </p>
-                <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  {t("landing.features.tools.body")}
-                </p>
-              </div>
-            </div>
-            <div className="rounded-lg border border-dashed border-primary/35 bg-primary/5 p-3 text-xs leading-5 text-muted-foreground">
-              {t("landing.features.control.body")}
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
   );
 }
 
@@ -312,27 +369,24 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
     <section className="border-b border-border bg-[color-mix(in_oklab,var(--color-primary)_5%,var(--color-background))]">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
         <div className="max-w-4xl">
-          <p className="mb-4 text-sm font-semibold text-primary">
-            {t("landing.hero.kicker")}
-          </p>
-          <h1 className="text-5xl font-semibold leading-none text-foreground sm:text-6xl lg:text-7xl">
+          <h1 className="text-4xl font-semibold leading-tight text-foreground sm:text-6xl sm:leading-none lg:text-7xl">
             {t("landing.hero.title")}
           </h1>
           <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
             {t("landing.hero.subtitle")}
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link to={ctaHref} className={ctaClassName("primary")}>
+            <LandingActionLink
+              href={ctaHref}
+              className={ctaClassName("primary")}
+            >
               {t(ctaLabelKey)}
               <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </LandingActionLink>
             <a href="#how-it-works" className={ctaClassName("secondary")}>
               {t("landing.hero.secondaryCta")}
             </a>
           </div>
-        </div>
-        <div className="mt-10">
-          <LandingProductMock />
         </div>
       </div>
     </section>
@@ -343,7 +397,10 @@ function LandingFlow() {
   const { t } = useI18n();
 
   return (
-    <section id="how-it-works" className="border-b border-border bg-muted/30">
+    <section
+      id="how-it-works"
+      className="scroll-mt-20 border-b border-border bg-muted/30"
+    >
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid overflow-hidden rounded-lg border border-border bg-background md:grid-cols-4">
           {flowItems.map(({ icon: IconComponent, titleKey, bodyKey }, index) => (
@@ -378,7 +435,10 @@ function LandingFeatures() {
   const { t } = useI18n();
 
   return (
-    <section id="capabilities" className="border-b border-border bg-background">
+    <section
+      id="capabilities"
+      className="scroll-mt-20 border-b border-border bg-background"
+    >
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <p className="text-sm font-medium text-primary">
@@ -423,32 +483,75 @@ function LandingComparison() {
   const { t } = useI18n();
 
   return (
-    <section id="compare" className="border-b border-border bg-muted/30">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:px-8">
-        <div>
+    <section
+      id="compare"
+      className="scroll-mt-20 border-b border-border bg-muted/30"
+    >
+      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="max-w-3xl">
           <p className="text-sm font-medium text-primary">
             {t("landing.compare.kicker")}
           </p>
           <h2 className="mt-3 text-3xl font-semibold text-foreground sm:text-4xl">
             {t("landing.compare.title")}
           </h2>
-          <p className="mt-4 text-base leading-7 text-muted-foreground">
-            {t("landing.compare.body")}
-          </p>
         </div>
-        <ul className="space-y-3">
-          {compareKeys.map((key, index) => (
-            <li
-              key={key}
-              className="flex gap-3 rounded-lg border border-border bg-background p-4 text-sm leading-6 text-foreground"
-            >
-              <span className="mt-1 flex size-5 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-semibold text-primary">
-                {index + 1}
-              </span>
-              <span>{t(key)}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-10 overflow-x-auto rounded-lg border border-border bg-background">
+          <table className="w-full min-w-[960px] border-collapse text-sm sm:min-w-[1060px]">
+            <thead>
+              <tr className="border-b border-border bg-muted/35 text-xs font-semibold tracking-[0.02em] text-muted-foreground">
+                <th className="sticky left-0 z-10 w-[260px] bg-muted px-4 py-4 text-left sm:w-[360px]">
+                  {t("landing.compare.tableFeature")}
+                </th>
+                {compareColumns.map((column) => {
+                  const isLiaoran = column === "Liaoran";
+                  return (
+                    <th
+                      key={column}
+                      className={
+                        isLiaoran
+                          ? "w-[96px] bg-primary/10 px-3 py-4 text-center text-primary sm:w-[110px]"
+                          : "w-[86px] px-3 py-4 text-center sm:w-[100px]"
+                      }
+                    >
+                      {column}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {compareRows.map(({ labelKey, values }) => (
+                <tr key={labelKey} className="border-b border-border last:border-b-0">
+                  <td className="sticky left-0 z-10 bg-background px-4 py-4 text-left font-medium leading-6 text-foreground shadow-[1px_0_0_var(--color-border)]">
+                    {t(labelKey)}
+                  </td>
+                  {compareColumns.map((column) => {
+                    const isLiaoran = column === "Liaoran";
+                    return (
+                      <td
+                        key={column}
+                        className={
+                          isLiaoran
+                            ? "bg-primary/5 px-3 py-4 text-center"
+                            : "px-3 py-4 text-center"
+                        }
+                      >
+                        <CompareStatusMark
+                          status={values[column]}
+                          isLiaoran={isLiaoran}
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-muted-foreground">
+          {t("landing.compare.tableNote")}
+        </p>
       </div>
     </section>
   );
@@ -470,10 +573,13 @@ function LandingCTA({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             </p>
           </div>
           <div className="mt-8">
-            <Link to={ctaHref} className={ctaClassName("primary")}>
+            <LandingActionLink
+              href={ctaHref}
+              className={ctaClassName("primary")}
+            >
               {t(ctaLabelKey)}
               <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
+            </LandingActionLink>
           </div>
         </div>
       </div>
@@ -484,7 +590,7 @@ function LandingCTA({ ctaHref, ctaLabelKey }: LandingSectionProps) {
 export default function LandingPage() {
   const { data } = useSession();
   const isSignedIn = Boolean(data?.user);
-  const ctaHref = isSignedIn ? "/today" : "/login";
+  const ctaHref = getLandingCtaHref({ isSignedIn });
   const ctaLabelKey: TranslationKey = isSignedIn
     ? "landing.cta.signedIn"
     : "landing.cta.signedOut";

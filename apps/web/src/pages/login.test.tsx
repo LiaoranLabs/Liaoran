@@ -62,6 +62,44 @@ describe("LoginPage social providers", () => {
     mockAuthModes(["apple"]);
   });
 
+  it("redirects mobile browsers on liaoran.com to the mobile web login", () => {
+    const assign = vi.fn();
+    const originalLocation = window.location;
+    const originalNavigator = window.navigator;
+
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: {
+        hostname: "liaoran.com",
+        pathname: "/login",
+        search: "",
+        assign,
+      },
+    });
+    Object.defineProperty(window, "navigator", {
+      configurable: true,
+      value: {
+        ...originalNavigator,
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      },
+    });
+
+    try {
+      renderLoginPage();
+      expect(assign).toHaveBeenCalledWith("https://m.liaoran.com/");
+    } finally {
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: originalLocation,
+      });
+      Object.defineProperty(window, "navigator", {
+        configurable: true,
+        value: originalNavigator,
+      });
+    }
+  });
+
   it("renders Apple sign-in and starts the Apple social flow", async () => {
     renderLoginPage();
 

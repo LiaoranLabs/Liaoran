@@ -144,68 +144,65 @@ export const en: TranslationDictionary = {
   "landing.nav.features": "Features",
   "landing.nav.howItWorks": "How it works",
   "landing.nav.compare": "Compare",
-  "landing.nav.signIn": "Sign in",
   "landing.cta.signedOut": "Get started",
   "landing.cta.signedIn": "Open Liaoran",
-  "landing.hero.kicker": "AI life secretary, grounded in your tasks",
   "landing.hero.title": "Liaoran, Get Things Done",
   "landing.hero.subtitle":
-    "Liaoran understands your tasks, projects, and context, then helps plan the next step and connect the outside systems your work depends on.",
+    "It starts where a to-do list starts, then adds GTD task management, AI Agent execution, intelligent routing, and workspace management in one system.",
   "landing.hero.secondaryCta": "See how it works",
-  "landing.mock.today": "Today",
-  "landing.mock.task1": "Draft the partner proposal",
-  "landing.mock.task2": "Follow up on waiting replies",
-  "landing.mock.task3": "Review home renovation budget",
-  "landing.mock.task4": "Prepare tomorrow's planning call",
-  "landing.mock.planTitle": "Liaoran plan",
-  "landing.mock.planIntro": "Based on overdue work, project order, and calendar pressure:",
-  "landing.mock.planStep1": "Protect the proposal block before noon.",
-  "landing.mock.planStep2": "Batch waiting-for follow-ups into one pass.",
-  "landing.mock.planStep3": "Use search to pull the latest meeting notes.",
-  "landing.mock.toolStatus": "MCP actions ready · Search available",
-  "landing.flow.capture.title": "Capture",
+  "landing.flow.capture.title": "GTD",
   "landing.flow.capture.body":
-    "Tasks, ideas, errands, commitments, and loose ends land in one trusted place before you classify them.",
-  "landing.flow.understand.title": "Understand",
+    "Inbox, projects, contexts, dates, and review keep your real commitments in a trusted system.",
+  "landing.flow.understand.title": "Route",
   "landing.flow.understand.body":
-    "Liaoran reads task status, projects, dates, contexts, history, and related notes so the system has real context.",
-  "landing.flow.plan.title": "Plan",
+    "Liaoran uses task state, project context, and tool capability to route the next step to you, an Agent, or a workspace.",
+  "landing.flow.plan.title": "Execute",
   "landing.flow.plan.body":
-    "Liaoran proposes practical next steps from the workload you already have, not from a blank prompt.",
-  "landing.flow.act.title": "Act",
+    "AI Agents can run automatable work while keeping boundaries, confirmation, and results visible.",
+  "landing.flow.act.title": "Workspace",
   "landing.flow.act.body":
-    "MCP, search, and external actions bring outside systems into the same planning loop.",
+    "Tasks, files, projects, and outside systems collaborate around the same goal instead of scattering across apps.",
   "landing.features.kicker": "Features",
-  "landing.features.title": "A secretary that starts from your commitments",
+  "landing.features.title": "GTD, agents, routing, and workspace in one system",
   "landing.features.subtitle":
-    "Liaoran is not a second brain beside your task system. The task system is the context it works from.",
-  "landing.features.context.title": "Task context as memory",
+    "Liaoran is an AI-native work collaborator: it manages tasks, judges the next step, routes action, and lets Agents execute within bounds.",
+  "landing.features.context.title": "GTD task management",
   "landing.features.context.body":
-    "Tasks, projects, due dates, contexts, and history become the working context Liaoran can reason over.",
-  "landing.features.planning.title": "Plans from reality",
+    "Inbox, projects, contexts, dates, priorities, and review form the trusted base.",
+  "landing.features.planning.title": "AI Agent execution",
   "landing.features.planning.body":
-    "Ask what to do next and get a plan shaped by priorities, stale work, blocked items, and today.",
-  "landing.features.tools.title": "Connected tools",
+    "Automatable next steps can run through Agents, with process and results returning to task context.",
+  "landing.features.tools.title": "Intelligent routing",
   "landing.features.tools.body":
-    "Search and MCP connections let Liaoran reach outside the app while keeping the task list as the source of truth.",
-  "landing.features.control.title": "You stay in control",
+    "Liaoran decides whether work belongs with you, an Agent, a tool, or a workspace based on context and capability.",
+  "landing.features.control.title": "Workspace management",
   "landing.features.control.body":
-    "Liaoran can suggest, plan, and prepare actions, while you decide what gets accepted and run.",
+    "Tasks, files, projects, and external systems stay organized around the work instead of scattered across apps.",
   "landing.compare.kicker": "Compare",
-  "landing.compare.title": "Not another list. Not another notes app.",
-  "landing.compare.body":
-    "Great productivity tools already exist. Liaoran is positioned around the missing layer: a secretary that understands your task context and helps decide what happens next.",
-  "landing.compare.listApps":
-    "Todoist and Things are excellent list and task apps.",
-  "landing.compare.gtdApps":
-    "OmniFocus and Nirvana are structured GTD tools.",
-  "landing.compare.notesApps":
-    "Amplenote, Notion, and Obsidian are strong notes and knowledge systems.",
-  "landing.compare.liaoran":
-    "Liaoran starts from your commitments, builds a plan, and connects outward through tools.",
-  "landing.finalCta.title": "Start with the tasks already asking for your attention.",
+  "landing.compare.title": "Another to-do list? Yes. And much more.",
+  "landing.compare.tableFeature": "Capability",
+  "landing.compare.tableNote":
+    "✓ means native support, ~ means templates, plugins, or indirect workflows, and - means it is not a core product focus.",
+  "landing.compare.status.yes": "Supported",
+  "landing.compare.status.partial": "Partially supported",
+  "landing.compare.status.no": "Not supported",
+  "landing.compare.row.gtd":
+    "GTD task system: inbox, projects, dates, contexts, and review states",
+  "landing.compare.row.aiCapture":
+    "AI fills capture metadata such as project, date, labels, and context",
+  "landing.compare.row.agentExecution":
+    "AI Agents execute work around tasks and projects, then write back results",
+  "landing.compare.row.routing":
+    "Routes next steps to you or an Agent based on task, project, and tool capability",
+  "landing.compare.row.searchPlan":
+    "Plans from search and real task context, not a blank prompt",
+  "landing.compare.row.mcp":
+    "MCP / action integrations reach external systems with confirmation boundaries",
+  "landing.compare.row.workspace":
+    "Project workspaces manage tasks, files, and Agent outputs together",
+  "landing.finalCta.title": "Upgrade your work system into a personal operating system.",
   "landing.finalCta.body":
-    "Capture what is on your mind, let Liaoran understand the system, and move into a plan you can trust.",
+    "Start with tasks, let Liaoran build context and plan the next step, then hand executable work to Agents and external tools.",
 
   "onboarding.kicker": "Getting started",
   "onboarding.title": "Start by capturing",
