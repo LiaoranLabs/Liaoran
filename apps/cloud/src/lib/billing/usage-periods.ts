@@ -9,7 +9,12 @@ import {
   getUserDb,
   type UserDb,
 } from "../user-db";
-import { resolveUserEntitlement } from "./entitlements";
+import { log } from "../log";
+import { syncControlUsageSnapshot } from "./control-usage-snapshots";
+import {
+  resolveUserEntitlement,
+  type ResolvedUserEntitlement,
+} from "./entitlements";
 
 export interface UsagePeriod {
   start: Date;
@@ -26,6 +31,22 @@ export interface AiUsagePeriodDelta {
 }
 
 type UsagePeriodRow = typeof schema.usagePeriods.$inferSelect;
+
+export interface SyncCurrentUsageSnapshotToControlInput {
+  env: Pick<Env, "liaoran_control">;
+  db: UserDb;
+  entitlement: ResolvedUserEntitlement;
+  workspaceBytes?: number;
+  now?: Date;
+  minIntervalMs?: number;
+}
+
+export interface BestEffortSyncCurrentUsageSnapshotInput
+  extends SyncCurrentUsageSnapshotToControlInput {
+  trigger: string;
+}
+
+export const CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS = 10 * 60 * 1000;
 
 interface SignedAiUsagePeriodDelta {
   credits: number;
@@ -88,6 +109,42 @@ function validateSignedAiUsagePeriodDelta(
   assertSignedInteger(delta.cacheReadTokens, "cacheReadTokens");
   assertSignedFinite(delta.cost, "cost");
   assertSignedInteger(delta.runCount, "runCount");
+}
+
+function timestampMs(value: string | null): number | null {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function shouldSkipControlSnapshotSync(input: {
+  now: Date;
+  usage: UsagePeriodRow;
+  minIntervalMs: number;
+}): boolean {
+  if (input.minIntervalMs <= 0) return false;
+  const lastSyncedAt = timestampMs(input.usage.controlSnapshotSyncedAt);
+  if (lastSyncedAt == null) return false;
+  return input.now.getTime() - lastSyncedAt < input.minIntervalMs;
+}
+
+async function markControlSnapshotSynced(
+  db: UserDb,
+  period: UsagePeriod,
+  now: Date,
+): Promise<void> {
+  const { start, end } = normalizePeriod(period);
+  await db
+    .update(schema.usagePeriods)
+    .set({
+      controlSnapshotSyncedAt: now.toISOString(),
+    })
+    .where(
+      and(
+        eq(schema.usagePeriods.periodStart, start),
+        eq(schema.usagePeriods.periodEnd, end),
+      ),
+    );
 }
 
 export async function getOrCreateCurrentUsagePeriod(
@@ -217,6 +274,47 @@ export async function refreshWorkspaceUsageSnapshot(
     });
 }
 
+export async function syncCurrentUsageSnapshotToControl(
+  input: SyncCurrentUsageSnapshotToControlInput,
+): Promise<{ synced: boolean }> {
+  const now = input.now ?? new Date();
+  const minIntervalMs = input.minIntervalMs ?? 0;
+  const usage = await getOrCreateCurrentUsagePeriod(
+    input.db,
+    input.entitlement.period,
+  );
+
+  if (shouldSkipControlSnapshotSync({ now, usage, minIntervalMs })) {
+    return { synced: false };
+  }
+
+  const result = await syncControlUsageSnapshot({
+    controlDb: input.env.liaoran_control,
+    entitlement: input.entitlement,
+    usage,
+    workspaceBytes: input.workspaceBytes ?? usage.workspaceBytesSnapshot,
+    now,
+  });
+  await markControlSnapshotSynced(input.db, input.entitlement.period, now);
+  return result;
+}
+
+export async function syncCurrentUsageSnapshotToControlBestEffort(
+  input: BestEffortSyncCurrentUsageSnapshotInput,
+): Promise<void> {
+  try {
+    await syncCurrentUsageSnapshotToControl(input);
+  } catch (error) {
+    log.warn("billing", "control usage snapshot sync failed", {
+      userId: input.entitlement.userId,
+      periodStart: input.entitlement.period.start.toISOString(),
+      periodEnd: input.entitlement.period.end.toISOString(),
+      trigger: input.trigger,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 export async function refreshWorkspaceUsageSnapshotForUser(input: {
   env: Pick<Env, "liaoran_control"> & D1ManagerEnv;
   userId: string;
@@ -240,4 +338,13 @@ export async function refreshWorkspaceUsageSnapshotForUser(input: {
     info.totalBytes,
     now,
   );
+  await syncCurrentUsageSnapshotToControlBestEffort({
+    env: input.env,
+    db,
+    entitlement,
+    workspaceBytes: info.totalBytes,
+    now,
+    minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
+    trigger: "workspace_snapshot_refresh",
+  });
 }

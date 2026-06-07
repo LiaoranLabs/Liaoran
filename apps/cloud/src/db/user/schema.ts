@@ -317,6 +317,7 @@ export const usagePeriods = sqliteTable(
       .notNull()
       .default(0),
     workspaceSnapshotAt: timestamp("workspace_snapshot_at"),
+    controlSnapshotSyncedAt: timestamp("control_snapshot_synced_at"),
     createdAt: timestamp("created_at").notNull().default(isoNow),
     updatedAt: timestamp("updated_at").notNull().default(isoNow),
   },

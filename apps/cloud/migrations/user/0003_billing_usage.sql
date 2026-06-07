@@ -10,6 +10,7 @@ CREATE TABLE `usage_periods` (
 	`ai_run_count` integer DEFAULT 0 NOT NULL,
 	`workspace_bytes_snapshot` integer DEFAULT 0 NOT NULL,
 	`workspace_snapshot_at` text,
+	`control_snapshot_synced_at` text,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
@@ -20,4 +21,5 @@ ALTER TABLE `agent_tasks` ADD `settled_input_tokens` integer DEFAULT 0 NOT NULL;
 ALTER TABLE `agent_tasks` ADD `settled_output_tokens` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE `agent_tasks` ADD `settled_cache_read_tokens` integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE `agent_tasks` ADD `settled_cost` real DEFAULT 0 NOT NULL;--> statement-breakpoint
-ALTER TABLE `agent_tasks` ADD `usage_settled_at` text;
+ALTER TABLE `agent_tasks` ADD `usage_settled_at` text;--> statement-breakpoint
+ALTER TABLE `agent_tasks` ADD `usage_updated_at` text;

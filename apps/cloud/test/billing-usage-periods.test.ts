@@ -20,6 +20,7 @@ import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
   refreshWorkspaceUsageSnapshot,
+  refreshWorkspaceUsageSnapshotForUser,
 } from "../src/lib/billing/usage-periods";
 import { getD1Manager } from "../src/lib/d1-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -618,6 +619,94 @@ describe("billing usage periods", () => {
     });
     expect(secondResponse.status).toBe(200);
     expect(await countControlUsageSnapshots(fixture.userId)).toBe(1);
+  });
+
+  it("does not force control snapshot refreshes from the billing usage page", async () => {
+    const fixture = await createUsageRouteFixture();
+    await fixture.db.insert(userSchema.agentTasks).values({
+      id: crypto.randomUUID(),
+      agentId: crypto.randomUUID(),
+      taskId: null,
+      kind: "execution",
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      totalInputTokens: 1_200,
+      totalOutputTokens: 300,
+      totalCacheReadTokens: 20,
+      totalCost: 0,
+    });
+
+    const firstResponse = await getBillingUsage(fixture.token, {
+      ...env,
+      UserWorkspace: fakeUserWorkspaceNamespace(2_048),
+    });
+    expect(firstResponse.status).toBe(200);
+    let snapshot = await readControlUsageSnapshot(fixture.userId);
+    expect(snapshot).toMatchObject({
+      ai_credits_used: 2,
+      ai_input_tokens: 1_200,
+      ai_run_count: 1,
+      workspace_bytes_snapshot: 2_048,
+    });
+
+    await fixture.db.insert(userSchema.agentTasks).values({
+      id: crypto.randomUUID(),
+      agentId: crypto.randomUUID(),
+      taskId: null,
+      kind: "execution",
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      totalInputTokens: 1_200,
+      totalOutputTokens: 300,
+      totalCacheReadTokens: 20,
+      totalCost: 0,
+    });
+
+    const secondResponse = await getBillingUsage(fixture.token, {
+      ...env,
+      UserWorkspace: fakeUserWorkspaceNamespace(4_096),
+    });
+    expect(secondResponse.status).toBe(200);
+    const body = BillingUsageResponseSchema.parse(await secondResponse.json());
+    expect(body.usage).toMatchObject({
+      aiCreditsUsed: 4,
+      aiInputTokens: 2_400,
+      aiRunCount: 2,
+      workspaceBytes: 4_096,
+    });
+
+    snapshot = await readControlUsageSnapshot(fixture.userId);
+    expect(snapshot).toMatchObject({
+      ai_credits_used: 2,
+      ai_input_tokens: 1_200,
+      ai_run_count: 1,
+      workspace_bytes_snapshot: 2_048,
+    });
+    expect(await countControlUsageSnapshots(fixture.userId)).toBe(1);
+  });
+
+  it("mirrors workspace usage refreshes to the control usage snapshot", async () => {
+    const fixture = await createUsageRouteFixture();
+
+    await refreshWorkspaceUsageSnapshotForUser({
+      env,
+      userId: fixture.userId,
+      workspace: { getWorkspaceInfo: async () => ({ totalBytes: 4_096 }) },
+      now: new Date("2026-06-06T12:00:00.000Z"),
+    });
+
+    const snapshot = await readControlUsageSnapshot(fixture.userId);
+    expect(snapshot).toMatchObject({
+      user_id: fixture.userId,
+      plan: "free",
+      ai_credits_used: 0,
+      ai_input_tokens: 0,
+      ai_output_tokens: 0,
+      ai_cache_read_tokens: 0,
+      ai_run_count: 0,
+      workspace_bytes_snapshot: 4_096,
+    });
+    expect(snapshot?.ai_cost).toBeCloseTo(0);
   });
 
   it("settles current usage from an older open agent chat", async () => {

@@ -20,6 +20,8 @@ import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
   reverseAiUsagePeriodSettlementDelta,
+  CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
+  syncCurrentUsageSnapshotToControlBestEffort,
 } from "./usage-periods";
 
 type CurrentUsagePeriod = Awaited<
@@ -47,6 +49,7 @@ export interface SettleAgentTaskUsageInput {
   db: UserDb;
   agentTaskId: string;
   now?: Date;
+  syncControlSnapshot?: boolean;
 }
 
 export interface SettleAgentTaskUsageResult {
@@ -60,6 +63,7 @@ export interface SettleUnsettledCurrentPeriodAgentTasksInput {
   db: UserDb;
   entitlement: ResolvedUserEntitlement;
   now?: Date;
+  syncControlSnapshot?: boolean;
 }
 
 export interface SettleUnsettledCurrentPeriodAgentTasksResult {
@@ -312,10 +316,11 @@ export async function assertCanStartAi(
   >,
   userId: string,
   db: UserDb,
+  now = new Date(),
 ): Promise<AiStartContext> {
   let entitlement: ResolvedUserEntitlement;
   try {
-    entitlement = await resolveUserEntitlement(env.liaoran_control, userId);
+    entitlement = await resolveUserEntitlement(env.liaoran_control, userId, now);
   } catch (error) {
     const code = entitlementFailureCode(error);
     throw new BillingLimitError(
@@ -488,6 +493,17 @@ export async function settleAgentTaskUsage(
     return { settled: false, creditsDelta: 0 };
   }
 
+  if (input.syncControlSnapshot !== false) {
+    await syncCurrentUsageSnapshotToControlBestEffort({
+      env: input.env,
+      db: input.db,
+      entitlement,
+      now,
+      minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
+      trigger: "agent_task_settlement",
+    });
+  }
+
   return { settled: true, creditsDelta };
 }
 
@@ -524,10 +540,22 @@ export async function settleUnsettledCurrentPeriodAgentTasks(
       db: input.db,
       agentTaskId: row.id,
       now: input.now,
+      syncControlSnapshot: false,
     });
     if (!result.settled) continue;
     settled += 1;
     creditsDelta += result.creditsDelta;
+  }
+
+  if (settled > 0 && input.syncControlSnapshot !== false) {
+    await syncCurrentUsageSnapshotToControlBestEffort({
+      env: input.env,
+      db: input.db,
+      entitlement: input.entitlement,
+      now: input.now,
+      minIntervalMs: CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
+      trigger: "agent_task_batch_settlement",
+    });
   }
 
   return { attempted: rows.length, settled, creditsDelta };

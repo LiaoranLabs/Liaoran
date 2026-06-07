@@ -856,6 +856,22 @@ export class LiaoranTaskAgent extends Think<Env> {
       return;
     }
 
+    // Memory extraction below makes its own LLM call. Skip it for a user
+    // already over their AI credit quota rather than deepen the overage —
+    // it's a best-effort nicety, not part of the requested run.
+    try {
+      await assertCanStartAi(this.env, meta.userId, db);
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        log.info("LiaoranTaskAgent", "skip auto memory: billing limit", {
+          agentTaskId: meta.agentTaskId,
+          code: error.code,
+        });
+        return;
+      }
+      throw error;
+    }
+
     const [model, comments] = await Promise.all([
       resolveModel(meta.provider, meta.model, db, this.env),
       commentService.listComments(db, meta.taskId).catch(() => []),

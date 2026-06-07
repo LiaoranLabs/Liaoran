@@ -144,6 +144,42 @@ async function readOnlyUsagePeriod(db: UserDb) {
   return rows[0]!;
 }
 
+async function readControlUsageSnapshot(userId: string) {
+  return env.liaoran_control
+    .prepare(
+      `
+      SELECT
+        user_id,
+        period_start,
+        period_end,
+        plan,
+        ai_credits_used,
+        ai_input_tokens,
+        ai_output_tokens,
+        ai_cache_read_tokens,
+        ai_cost,
+        ai_run_count,
+        workspace_bytes_snapshot
+      FROM user_usage_snapshots
+      WHERE user_id = ?
+      `,
+    )
+    .bind(userId)
+    .first<{
+      user_id: string;
+      period_start: number;
+      period_end: number;
+      plan: string;
+      ai_credits_used: number;
+      ai_input_tokens: number;
+      ai_output_tokens: number;
+      ai_cache_read_tokens: number;
+      ai_cost: number;
+      ai_run_count: number;
+      workspace_bytes_snapshot: number;
+    }>();
+}
+
 afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
@@ -393,6 +429,24 @@ describe("billing AI usage", () => {
     });
   });
 
+  it("maps an unavailable entitlement store to a server error response", () => {
+    const result = billingLimitErrorToHttpResponse(
+      new BillingLimitError(
+        "billing_entitlement_unavailable",
+        "Billing entitlement is unavailable",
+      ),
+    );
+
+    expect(result).toEqual({
+      status: 500,
+      body: {
+        error: "Billing entitlement is unavailable",
+        code: "billing_entitlement_unavailable",
+        billingUrl: "/settings/billing",
+      },
+    });
+  });
+
   it("blocks /api/ai/test-model at the route before creating provider-test ledger work", async () => {
     const { db, token } = await createAuthedRouteFixture({
       quotaOverride: { aiCredits: 0 },
@@ -577,6 +631,59 @@ describe("billing AI usage", () => {
     });
   });
 
+  it("blocks AI starts when usage already exceeds a lowered quota", async () => {
+    const { userId, db } = await createBillingFixture({
+      quotaOverride: { aiCredits: 2 },
+    });
+    // Used 5 against a quota later lowered to 2 — the >= gate must keep
+    // blocking, not silently re-allow an already-over-limit user.
+    await usagePeriodService.incrementAiUsagePeriod(
+      db,
+      { start: PERIOD_START, end: PERIOD_END },
+      {
+        credits: 5,
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cost: 0.001,
+        runCount: 1,
+      },
+    );
+
+    await expect(assertCanStartAi(env, userId, db)).rejects.toMatchObject({
+      code: "ai_credits_exhausted",
+    });
+  });
+
+  it("resets AI credit usage at period rollover", async () => {
+    const { userId, db } = await createBillingFixture({
+      quotaOverride: { aiCredits: 2 },
+    });
+    // At the limit inside period N.
+    await usagePeriodService.incrementAiUsagePeriod(
+      db,
+      { start: PERIOD_START, end: PERIOD_END },
+      {
+        credits: 2,
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cost: 0.001,
+        runCount: 1,
+      },
+    );
+
+    // `now` past PERIOD_END advances the entitlement to period N+1, whose
+    // usage row is fresh — credits from N must not count against N+1.
+    const afterRollover = new Date("2026-07-15T00:00:00.000Z");
+    const result = await assertCanStartAi(env, userId, db, afterRollover);
+
+    expect(result.usage.aiCreditsUsed).toBe(0);
+    expect(result.entitlement.period.start.getTime()).toBe(
+      PERIOD_END.getTime(),
+    );
+  });
+
   it("settles one-shot agent task usage once", async () => {
     const { userId, db } = await createBillingFixture();
     const agentTaskId = await createAgentTask(db);
@@ -612,6 +719,79 @@ describe("billing AI usage", () => {
     });
     expect(task?.settledCost).toBeCloseTo(0.0023);
     expect(task?.usageSettledAt).toBe(NOW.toISOString());
+  });
+
+  it("mirrors settled agent usage to the control usage snapshot", async () => {
+    const { userId, db } = await createBillingFixture();
+    const agentTaskId = await createAgentTask(db);
+
+    await settleAgentTaskUsage({ env, userId, db, agentTaskId, now: NOW });
+
+    const snapshot = await readControlUsageSnapshot(userId);
+    expect(snapshot).toMatchObject({
+      user_id: userId,
+      period_start: PERIOD_START.getTime(),
+      period_end: PERIOD_END.getTime(),
+      plan: "free",
+      ai_credits_used: 3,
+      ai_input_tokens: 1_200,
+      ai_output_tokens: 300,
+      ai_cache_read_tokens: 20,
+      ai_run_count: 1,
+      workspace_bytes_snapshot: 0,
+    });
+    expect(snapshot?.ai_cost).toBeCloseTo(0.0023);
+  });
+
+  it("throttles repeated agent usage control snapshots", async () => {
+    const { userId, db } = await createBillingFixture();
+    const firstTaskId = await createAgentTask(db);
+    await settleAgentTaskUsage({
+      env,
+      userId,
+      db,
+      agentTaskId: firstTaskId,
+      now: NOW,
+    });
+
+    const secondTaskId = await createAgentTask(db);
+    await settleAgentTaskUsage({
+      env,
+      userId,
+      db,
+      agentTaskId: secondTaskId,
+      now: LATER,
+    });
+
+    const throttledSnapshot = await readControlUsageSnapshot(userId);
+    expect(throttledSnapshot).toMatchObject({
+      ai_credits_used: 3,
+      ai_input_tokens: 1_200,
+      ai_run_count: 1,
+    });
+    const liveUsage = await readOnlyUsagePeriod(db);
+    expect(liveUsage).toMatchObject({
+      aiCreditsUsed: 6,
+      aiInputTokens: 2_400,
+      aiRunCount: 2,
+    });
+
+    const afterThrottle = new Date(NOW.getTime() + 11 * 60 * 1000);
+    const thirdTaskId = await createAgentTask(db);
+    await settleAgentTaskUsage({
+      env,
+      userId,
+      db,
+      agentTaskId: thirdTaskId,
+      now: afterThrottle,
+    });
+
+    const refreshedSnapshot = await readControlUsageSnapshot(userId);
+    expect(refreshedSnapshot).toMatchObject({
+      ai_credits_used: 9,
+      ai_input_tokens: 3_600,
+      ai_run_count: 3,
+    });
   });
 
   it("no-ops when the agent task row is missing", async () => {

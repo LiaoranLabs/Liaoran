@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "5e0e4567-f78e-4b30-a6df-3127bcd563c4",
+  "id": "b6cedf31-2583-4f97-b794-4b71f2ccce1f",
   "prevId": "547ad1b2-b85b-4577-91c9-792f42a74a50",
   "tables": {
     "actions": {
@@ -234,6 +234,13 @@
         },
         "usage_settled_at": {
           "name": "usage_settled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "usage_updated_at": {
+          "name": "usage_updated_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1710,6 +1717,13 @@
         },
         "workspace_snapshot_at": {
           "name": "workspace_snapshot_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "control_snapshot_synced_at": {
+          "name": "control_snapshot_synced_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

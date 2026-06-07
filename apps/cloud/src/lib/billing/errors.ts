@@ -52,48 +52,58 @@ export function asBillingLimitError(
   );
 }
 
+function unhandledBillingLimitCode(value: never): never {
+  throw new Error(`Unhandled billing limit code: ${String(value)}`);
+}
+
 export function billingLimitErrorToHttpResponse(
   error: BillingLimitError,
 ): BillingLimitHttpResponse {
-  if (error.code === "ai_credits_exhausted") {
-    return {
-      status: 402,
-      body: {
-        error: "This period's AI Credits are exhausted.",
-        code: error.code,
-        billingUrl: "/settings/billing",
-      },
-    };
+  const billingUrl = "/settings/billing" as const;
+  // Exhaustive switch — a new BillingLimitCode without a case here is a
+  // compile error (via unhandledBillingLimitCode), so the mapping can't
+  // silently fall through to a 500 for an unrecognized code.
+  switch (error.code) {
+    case "ai_credits_exhausted":
+      return {
+        status: 402,
+        body: {
+          error: "This period's AI Credits are exhausted.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    case "workspace_file_too_large":
+      return {
+        status: 413,
+        body: {
+          error: "This file is larger than your plan allows.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    case "workspace_capacity_exceeded":
+      return {
+        status: 402,
+        body: {
+          error: "This workspace has reached its storage limit.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    case "billing_config_invalid":
+    case "billing_entitlement_unavailable":
+      // Server-side faults (bad config / unreachable entitlement store) —
+      // surface the raw message at 500 so they're diagnosable.
+      return {
+        status: 500,
+        body: {
+          error: error.message || "Billing is unavailable.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    default:
+      return unhandledBillingLimitCode(error.code);
   }
-
-  if (error.code === "workspace_file_too_large") {
-    return {
-      status: 413,
-      body: {
-        error: "This file is larger than your plan allows.",
-        code: error.code,
-        billingUrl: "/settings/billing",
-      },
-    };
-  }
-
-  if (error.code === "workspace_capacity_exceeded") {
-    return {
-      status: 402,
-      body: {
-        error: "This workspace has reached its storage limit.",
-        code: error.code,
-        billingUrl: "/settings/billing",
-      },
-    };
-  }
-
-  return {
-    status: 500,
-    body: {
-      error: error.message || "Billing is unavailable.",
-      code: error.code,
-      billingUrl: "/settings/billing",
-    },
-  };
 }
