@@ -1,4 +1,11 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 // Better-Auth canonical tables (singular names per BA convention).
 // Step 5 wires Better-Auth's runtime against this schema unchanged.
@@ -85,3 +92,41 @@ export const userEntitlements = sqliteTable("user_entitlements", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const userUsageSnapshots = sqliteTable(
+  "user_usage_snapshots",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    periodStart: integer("period_start", {
+      mode: "timestamp_ms",
+    }).notNull(),
+    periodEnd: integer("period_end", {
+      mode: "timestamp_ms",
+    }).notNull(),
+    plan: text("plan").notNull(),
+    aiCreditsUsed: integer("ai_credits_used").notNull().default(0),
+    aiInputTokens: integer("ai_input_tokens").notNull().default(0),
+    aiOutputTokens: integer("ai_output_tokens").notNull().default(0),
+    aiCacheReadTokens: integer("ai_cache_read_tokens").notNull().default(0),
+    aiCost: real("ai_cost").notNull().default(0),
+    aiRunCount: integer("ai_run_count").notNull().default(0),
+    workspaceBytesSnapshot: integer("workspace_bytes_snapshot")
+      .notNull()
+      .default(0),
+    workspaceSnapshotAt: integer("workspace_snapshot_at", {
+      mode: "timestamp_ms",
+    }),
+    syncedAt: integer("synced_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.userId, t.periodStart, t.periodEnd],
+    }),
+    index("user_usage_snapshots_period_idx").on(t.periodStart, t.periodEnd),
+    index("user_usage_snapshots_plan_idx").on(t.plan),
+  ],
+);

@@ -15,6 +15,13 @@
       "when": 1780762118785,
       "tag": "0001_billing_entitlements",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1780800466223,
+      "tag": "0002_faithful_whizzer",
+      "breakpoints": true
     }
   ]
 }

@@ -20,7 +20,9 @@ import {
   getOrCreateCurrentUsagePeriod,
   refreshWorkspaceUsageSnapshot,
 } from "../lib/billing/usage-periods";
+import { syncControlUsageSnapshot } from "../lib/billing/control-usage-snapshots";
 import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
+import { log } from "../lib/log";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 type UsagePeriodRow = Awaited<
@@ -134,6 +136,23 @@ billingRouter.get("/usage", (c) =>
         db,
         entitlement.period,
       );
+      try {
+        await syncControlUsageSnapshot({
+          controlDb: c.env.liaoran_control,
+          entitlement,
+          usage,
+          workspaceBytes: info.totalBytes,
+          now,
+        });
+      } catch (error) {
+        log.warn("billing", "control usage snapshot sync failed", {
+          userId: user.id,
+          periodStart: entitlement.period.start.toISOString(),
+          periodEnd: entitlement.period.end.toISOString(),
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+
       return c.json(
         toBillingUsageResponse({
           entitlement,

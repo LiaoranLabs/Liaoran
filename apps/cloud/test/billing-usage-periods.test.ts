@@ -103,6 +103,52 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
   return namespace as unknown as Env["UserWorkspace"];
 }
 
+async function readControlUsageSnapshot(userId: string) {
+  return env.liaoran_control
+    .prepare(
+      `
+      SELECT
+        user_id,
+        period_start,
+        period_end,
+        plan,
+        ai_credits_used,
+        ai_input_tokens,
+        ai_output_tokens,
+        ai_cache_read_tokens,
+        ai_cost,
+        ai_run_count,
+        workspace_bytes_snapshot
+      FROM user_usage_snapshots
+      WHERE user_id = ?
+      `,
+    )
+    .bind(userId)
+    .first<{
+      user_id: string;
+      period_start: number;
+      period_end: number;
+      plan: string;
+      ai_credits_used: number;
+      ai_input_tokens: number;
+      ai_output_tokens: number;
+      ai_cache_read_tokens: number;
+      ai_cost: number;
+      ai_run_count: number;
+      workspace_bytes_snapshot: number;
+    }>();
+}
+
+async function countControlUsageSnapshots(userId: string) {
+  const row = await env.liaoran_control
+    .prepare(
+      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = ?",
+    )
+    .bind(userId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
 function missingEntitlementsControlDb(): D1Database {
   return {
     prepare: () => {
@@ -525,6 +571,53 @@ describe("billing usage periods", () => {
       settledOutputTokens: 300,
       settledCacheReadTokens: 20,
     });
+  });
+
+  it("syncs the current usage snapshot to control DB idempotently", async () => {
+    const fixture = await createUsageRouteFixture();
+    await fixture.db.insert(userSchema.agentTasks).values({
+      id: crypto.randomUUID(),
+      agentId: crypto.randomUUID(),
+      taskId: null,
+      kind: "execution",
+      status: "completed",
+      completedAt: new Date().toISOString(),
+      totalInputTokens: 1_200,
+      totalOutputTokens: 300,
+      totalCacheReadTokens: 20,
+      totalCost: 0,
+    });
+
+    const response = await getBillingUsage(fixture.token, {
+      ...env,
+      UserWorkspace: fakeUserWorkspaceNamespace(2_048),
+    });
+    expect(response.status).toBe(200);
+    const body = BillingUsageResponseSchema.parse(await response.json());
+
+    const snapshot = await readControlUsageSnapshot(fixture.userId);
+    expect(snapshot).toMatchObject({
+      user_id: fixture.userId,
+      period_start: new Date(
+        body.entitlement.currentPeriodStart,
+      ).getTime(),
+      period_end: new Date(body.entitlement.currentPeriodEnd).getTime(),
+      plan: "free",
+      ai_credits_used: 2,
+      ai_input_tokens: 1_200,
+      ai_output_tokens: 300,
+      ai_cache_read_tokens: 20,
+      ai_run_count: 1,
+      workspace_bytes_snapshot: 2_048,
+    });
+    expect(snapshot?.ai_cost).toBeCloseTo(0);
+
+    const secondResponse = await getBillingUsage(fixture.token, {
+      ...env,
+      UserWorkspace: fakeUserWorkspaceNamespace(2_048),
+    });
+    expect(secondResponse.status).toBe(200);
+    expect(await countControlUsageSnapshots(fixture.userId)).toBe(1);
   });
 
   it("settles current usage from an older open agent chat", async () => {
