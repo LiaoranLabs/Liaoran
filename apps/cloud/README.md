@@ -49,8 +49,14 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
 | `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
 | `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
+| `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
+| `STRIPE_WEBHOOK_SECRET` | for paid billing | secret                      | Signing secret for `/api/billing/stripe/webhook`.                                                |
+| `STRIPE_PRICE_LOOKUP_KEYS_JSON` | for paid billing | `wrangler.jsonc` `vars` | JSON map from paid plan to Stripe Price lookup key, e.g. `{"pro":"liaoran_pro_monthly","max":"liaoran_max_monthly"}`. |
+| `STRIPE_CHECKOUT_SUCCESS_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout success redirect.                                                                       |
+| `STRIPE_CHECKOUT_CANCEL_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout cancel redirect.                                                                        |
+| `STRIPE_PORTAL_RETURN_URL` | for paid billing | `wrangler.jsonc` `vars` | Billing Portal return URL.                                                                       |
 
-In dev these come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`). In prod, set each via `wrangler secret put`.
+In dev, secrets and local-only overrides come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`), while non-secret defaults can stay in `wrangler.jsonc` `vars`. In prod, set secret rows via `wrangler secret put` and keep non-secret vars in `wrangler.jsonc` or the Cloudflare dashboard.
 
 ### `AI_PROVIDER` — deploy-time fallback
 
@@ -81,6 +87,55 @@ The agent ships two paired read-only tools: `web_search` (Brave) and `web_fetch`
 Until the secret is set, `web_search` answers `web_search is not configured.` instead of throwing — the rest of the agent run keeps making progress. The API key never leaves the worker.
 
 `web_fetch` follows redirects, strips script/style noise out of HTML, decodes common entities, and caps the body at ~15k chars so a single fetch can't blow out the inference context. JS-rendered SPAs and paywalled pages come back as mostly-empty shells; if those become important in practice, upgrade to the Cloudflare Browser Rendering binding for headless Chromium rendering.
+
+### Stripe billing
+
+Paid billing uses Stripe Checkout for plan upgrades, Stripe Billing Portal for customer self-service, and a signed webhook to write provider-specific state into `billing_subscriptions`. The Worker then recomputes the final user plan in `user_entitlements`.
+
+1. In Stripe, create one recurring Price for each paid plan and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly` and `liaoran_max_monthly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time.
+2. Enable/configure Stripe Billing Portal for the account. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
+3. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`.
+4. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.
+5. Keep price lookup keys and success/cancel/portal return URLs in `wrangler.jsonc` vars unless deploying a different environment.
+
+Checkout and Portal remain unavailable in `/api/billing/usage` until all required Stripe config is present. This prevents a user from starting a paid checkout path that cannot be reconciled by webhook.
+
+#### Billing deployment checklist
+
+Before deploying paid billing to a new environment:
+
+```bash
+# 1. Confirm non-secret vars in apps/cloud/wrangler.jsonc:
+#    STRIPE_PRICE_LOOKUP_KEYS_JSON
+#    STRIPE_CHECKOUT_SUCCESS_URL
+#    STRIPE_CHECKOUT_CANCEL_URL
+#    STRIPE_PORTAL_RETURN_URL
+
+# 2. Push Stripe secrets.
+pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
+pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
+
+# 3. Apply the control-plane migration before deploying code.
+#    The billing provider tables are additive and backward-compatible.
+pnpm --dir apps/cloud db:migrate:control
+
+# 4. Deploy the Worker + bundled web app.
+pnpm --dir apps/cloud run deploy
+```
+
+After deploy:
+
+1. Open the billing page with a real account and confirm `/api/billing/usage` returns `billing.checkoutAvailable: true`.
+2. Start a test-mode Checkout for Pro or Max. The Worker should create the Checkout Session with the user's id as `client_reference_id`.
+3. Complete the Checkout and confirm the Stripe webhook returns HTTP 200.
+4. Confirm `billing_subscriptions` has a Stripe row for the user with `provider_customer_id`, `provider_subscription_id`, `provider_product_id`, `plan`, `status`, and `environment`.
+5. Confirm the user's `user_entitlements` row has the paid `plan` and matching billing period, with no provider-specific Stripe columns.
+6. Confirm `billing_provider_events` has a `stripe` row for the processed event id.
+7. Reload the billing page and confirm the Portal button appears after `provider_customer_id` is present.
+
+Rollback is code-only in normal cases: the new `billing_subscriptions` and `billing_provider_events` tables are additive and safe to leave in the control D1 if the Worker is rolled back. If Stripe config is missing or incomplete, checkout and portal actions stay disabled instead of exposing a broken upgrade path.
+
+Migration caveat: this branch squashes billing usage and provider billing into `0001_billing_usage.sql`. Apply it only to environments that have not already applied the earlier pre-provider `0001_billing_usage` migration. If an environment already applied that older migration, create a forward `0002` migration or manually apply the provider billing DDL; `wrangler d1 migrations apply` will not replay an already-recorded migration tag.
 
 ## Deploying to Cloudflare
 
@@ -116,8 +171,11 @@ pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
 pnpm --dir apps/cloud exec wrangler secret put CF_ACCOUNT_ID
 # Optional — only needed for the agent's web_search tool.
 pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
+# Required for paid Stripe billing.
+pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
+pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 
-# apply remote control-plane migrations (user/session/account tables for Better-Auth)
+# apply remote control-plane migrations (auth, billing usage, Stripe billing)
 pnpm --dir apps/cloud db:migrate:control
 
 # build apps/web and deploy the worker

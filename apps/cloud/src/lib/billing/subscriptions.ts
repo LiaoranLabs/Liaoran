@@ -1,0 +1,226 @@
+import { and, desc, eq, isNotNull, or } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import {
+  BillingPlanSchema,
+  type BillingPlan,
+} from "@liaoran/shared";
+
+import * as control from "../../db/control/schema";
+import { addOneMonth, createDefaultFreeEntitlement } from "./entitlements";
+
+export type BillingProvider = "stripe" | "apple";
+
+const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
+const PLAN_RANK: Record<BillingPlan, number> = {
+  free: 0,
+  pro: 1,
+  max: 2,
+};
+
+export interface BillingSubscriptionInput {
+  controlDb: D1Database;
+  provider: BillingProvider;
+  userId: string;
+  providerCustomerId: string | null;
+  providerSubscriptionId: string;
+  providerProductId: string | null;
+  plan: BillingPlan;
+  status: string;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+  environment: string;
+  rawStatusJson?: string | null;
+  now: Date;
+}
+
+type BillingSubscriptionRow =
+  typeof control.billingSubscriptions.$inferSelect;
+
+function subscriptionId(provider: BillingProvider, providerSubscriptionId: string) {
+  return `${provider}:${providerSubscriptionId}`;
+}
+
+function parsePlan(value: string): BillingPlan {
+  const result = BillingPlanSchema.safeParse(value);
+  return result.success ? result.data : "free";
+}
+
+function isActivePaidSubscription(row: BillingSubscriptionRow): boolean {
+  return (
+    ACTIVE_SUBSCRIPTION_STATUSES.has(row.status) &&
+    parsePlan(row.plan) !== "free"
+  );
+}
+
+function chooseBetterSubscription(
+  current: BillingSubscriptionRow | null,
+  candidate: BillingSubscriptionRow,
+): BillingSubscriptionRow {
+  if (!current) return candidate;
+  const currentRank = PLAN_RANK[parsePlan(current.plan)];
+  const candidateRank = PLAN_RANK[parsePlan(candidate.plan)];
+  if (candidateRank !== currentRank) {
+    return candidateRank > currentRank ? candidate : current;
+  }
+  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
+    ? candidate
+    : current;
+}
+
+export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
+  return secretKey.startsWith("sk_live_") ? "live" : "test";
+}
+
+export async function findBillingProviderCustomerId(input: {
+  controlDb: D1Database;
+  userId: string;
+  provider: BillingProvider;
+}): Promise<string | null> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const row = await db.query.billingSubscriptions.findFirst({
+    where: and(
+      eq(control.billingSubscriptions.userId, input.userId),
+      eq(control.billingSubscriptions.provider, input.provider),
+      isNotNull(control.billingSubscriptions.providerCustomerId),
+    ),
+    orderBy: [desc(control.billingSubscriptions.updatedAt)],
+  });
+  return row?.providerCustomerId ?? null;
+}
+
+export async function findBillingSubscriptionUserId(input: {
+  controlDb: D1Database;
+  provider: BillingProvider;
+  providerSubscriptionId: string;
+  providerCustomerId: string | null;
+}): Promise<string | null> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const row = await db.query.billingSubscriptions.findFirst({
+    where: and(
+      eq(control.billingSubscriptions.provider, input.provider),
+      input.providerCustomerId
+        ? or(
+            eq(
+              control.billingSubscriptions.providerSubscriptionId,
+              input.providerSubscriptionId,
+            ),
+            eq(
+              control.billingSubscriptions.providerCustomerId,
+              input.providerCustomerId,
+            ),
+          )
+        : eq(
+            control.billingSubscriptions.providerSubscriptionId,
+            input.providerSubscriptionId,
+          ),
+    ),
+  });
+  return row?.userId ?? null;
+}
+
+export async function hasProcessedBillingProviderEvent(input: {
+  controlDb: D1Database;
+  provider: BillingProvider;
+  eventId: string;
+}): Promise<boolean> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const row = await db.query.billingProviderEvents.findFirst({
+    where: and(
+      eq(control.billingProviderEvents.provider, input.provider),
+      eq(control.billingProviderEvents.eventId, input.eventId),
+    ),
+  });
+  return Boolean(row);
+}
+
+export async function markBillingProviderEventProcessed(input: {
+  controlDb: D1Database;
+  provider: BillingProvider;
+  eventId: string;
+  eventType: string;
+  now: Date;
+}): Promise<void> {
+  const db = drizzle(input.controlDb, { schema: control });
+  await db
+    .insert(control.billingProviderEvents)
+    .values({
+      provider: input.provider,
+      eventId: input.eventId,
+      eventType: input.eventType,
+      processedAt: input.now,
+      createdAt: input.now,
+    })
+    .onConflictDoNothing();
+}
+
+export async function upsertBillingSubscription(
+  input: BillingSubscriptionInput,
+): Promise<void> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const values = {
+    id: subscriptionId(input.provider, input.providerSubscriptionId),
+    userId: input.userId,
+    provider: input.provider,
+    providerCustomerId: input.providerCustomerId,
+    providerSubscriptionId: input.providerSubscriptionId,
+    providerProductId: input.providerProductId,
+    plan: input.plan,
+    status: input.status,
+    currentPeriodStart: input.currentPeriodStart,
+    currentPeriodEnd: input.currentPeriodEnd,
+    environment: input.environment,
+    rawStatusJson: input.rawStatusJson ?? null,
+    createdAt: input.now,
+    updatedAt: input.now,
+  };
+
+  await db
+    .insert(control.billingSubscriptions)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [
+        control.billingSubscriptions.provider,
+        control.billingSubscriptions.providerSubscriptionId,
+      ],
+      set: {
+        userId: values.userId,
+        providerCustomerId: values.providerCustomerId,
+        providerProductId: values.providerProductId,
+        plan: values.plan,
+        status: values.status,
+        currentPeriodStart: values.currentPeriodStart,
+        currentPeriodEnd: values.currentPeriodEnd,
+        environment: values.environment,
+        rawStatusJson: values.rawStatusJson,
+        updatedAt: values.updatedAt,
+      },
+    });
+}
+
+export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
+  controlDb: D1Database;
+  userId: string;
+  now: Date;
+}): Promise<void> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const rows = await db.query.billingSubscriptions.findMany({
+    where: eq(control.billingSubscriptions.userId, input.userId),
+  });
+  const selected = rows
+    .filter(isActivePaidSubscription)
+    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
+  const currentPeriodStart = selected?.currentPeriodStart ?? input.now;
+  const currentPeriodEnd =
+    selected?.currentPeriodEnd ?? addOneMonth(currentPeriodStart);
+
+  await createDefaultFreeEntitlement(input.controlDb, input.userId, input.now);
+  await db
+    .update(control.userEntitlements)
+    .set({
+      plan: selected ? parsePlan(selected.plan) : "free",
+      currentPeriodStart,
+      currentPeriodEnd,
+      updatedAt: input.now,
+    })
+    .where(eq(control.userEntitlements.userId, input.userId));
+}

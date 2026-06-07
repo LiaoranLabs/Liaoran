@@ -4,6 +4,7 @@ import { APP_THEMES } from "@liaoran/shared/theme";
 import {
   Bot,
   ChevronRight,
+  CreditCard,
   Folder,
   FolderTree,
   Languages,
@@ -176,6 +177,11 @@ export default function Settings() {
       <Section title={t("settings.account")}>
         <Row icon={User} label={t("auth.name")} value={me.data?.name ?? "—"} />
         <Row icon={Mail} label={t("auth.email")} value={me.data?.email ?? "—"} />
+        <NavRow
+          icon={CreditCard}
+          label={t("settings.billing.open")}
+          onPress={() => router.push("/settings/billing")}
+        />
       </Section>
 
       <Section title={t("settings.appearance")}>

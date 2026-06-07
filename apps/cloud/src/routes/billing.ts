@@ -1,4 +1,6 @@
-import type {
+import {
+  BillingCheckoutRequestSchema,
+  type BillingRedirectResponse,
   BillingUsageResponse,
   BillingPlanQuota,
 } from "@liaoran/shared";
@@ -16,6 +18,19 @@ import {
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
 import { BillingConfigError } from "../lib/billing/config";
+import {
+  createStripeCheckoutSession,
+  createStripePortalSession,
+} from "../lib/billing/stripe-client";
+import {
+  hasStripeBillingConfig,
+  readStripeBillingConfig,
+} from "../lib/billing/stripe-config";
+import {
+  constructStripeWebhookEvent,
+  processStripeWebhookEvent,
+} from "../lib/billing/stripe-webhook";
+import { findBillingProviderCustomerId } from "../lib/billing/subscriptions";
 import {
   CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
   getOrCreateCurrentUsagePeriod,
@@ -68,6 +83,8 @@ function toBillingUsageResponse(input: {
   quotas: BillingPlanQuota;
   usage: UsagePeriodRow;
   workspaceBytes: number;
+  stripeBillingConfigured: boolean;
+  stripeCustomerId: string | null;
 }): BillingUsageResponse {
   return {
     entitlement: {
@@ -77,6 +94,11 @@ function toBillingUsageResponse(input: {
         input.entitlement.currentPeriodStart.toISOString(),
       currentPeriodEnd: input.entitlement.currentPeriodEnd.toISOString(),
       quotaOverride: input.entitlement.quotaOverride,
+    },
+    billing: {
+      checkoutAvailable: input.stripeBillingConfigured,
+      portalAvailable:
+        input.stripeBillingConfigured && Boolean(input.stripeCustomerId),
     },
     quotas: input.quotas,
     usage: {
@@ -147,12 +169,23 @@ billingRouter.get("/usage", (c) =>
         trigger: "billing_usage_route",
       });
 
+      const stripeBillingConfigured = hasStripeBillingConfig(c.env);
+      const stripeCustomerId = stripeBillingConfigured
+        ? await findBillingProviderCustomerId({
+            controlDb: c.env.liaoran_control,
+            userId: user.id,
+            provider: "stripe",
+          })
+        : null;
+
       return c.json(
         toBillingUsageResponse({
           entitlement,
           quotas,
           usage,
           workspaceBytes: info.totalBytes,
+          stripeBillingConfigured,
+          stripeCustomerId,
         }),
       );
     } catch (error) {
@@ -169,3 +202,81 @@ billingRouter.get("/usage", (c) =>
     }
   }),
 );
+
+billingRouter.post("/checkout", (c) =>
+  withAuthedUserDb(c, async (user) => {
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json({ error: "Invalid checkout request" }, 400);
+    }
+
+    const parsed = BillingCheckoutRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "Invalid checkout request" }, 400);
+    }
+
+    const now = new Date();
+    const config = readStripeBillingConfig(c.env);
+    await resolveUserEntitlement(c.env.liaoran_control, user.id, now);
+    const stripeCustomerId = await findBillingProviderCustomerId({
+      controlDb: c.env.liaoran_control,
+      userId: user.id,
+      provider: "stripe",
+    });
+    const url = await createStripeCheckoutSession(config, {
+      userId: user.id,
+      userEmail: user.email,
+      plan: parsed.data.plan,
+      stripeCustomerId,
+    });
+
+    return c.json({ url } satisfies BillingRedirectResponse);
+  }),
+);
+
+billingRouter.post("/portal", (c) =>
+  withAuthedUserDb(c, async (user) => {
+    const config = readStripeBillingConfig(c.env);
+    const stripeCustomerId = await findBillingProviderCustomerId({
+      controlDb: c.env.liaoran_control,
+      userId: user.id,
+      provider: "stripe",
+    });
+    if (!stripeCustomerId) {
+      return c.json({ error: "No Stripe customer is linked to this user" }, 409);
+    }
+
+    const url = await createStripePortalSession(config, stripeCustomerId);
+    return c.json({ url } satisfies BillingRedirectResponse);
+  }),
+);
+
+billingRouter.post("/stripe/webhook", async (c) => {
+  const config = readStripeBillingConfig(c.env);
+  const payload = await c.req.text();
+  let event: Awaited<ReturnType<typeof constructStripeWebhookEvent>>;
+  try {
+    event = await constructStripeWebhookEvent({
+      payload,
+      signatureHeader: c.req.header("stripe-signature"),
+      secret: config.webhookSecret,
+    });
+  } catch (error) {
+    return c.json(
+      {
+        error: error instanceof Error ? error.message : "Invalid Stripe webhook",
+      },
+      400,
+    );
+  }
+
+  const result = await processStripeWebhookEvent({
+    controlDb: c.env.liaoran_control,
+    config,
+    event,
+  });
+
+  return c.json({ received: true, processed: result.processed });
+});

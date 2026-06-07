@@ -1,8 +1,11 @@
 import {
+  BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
+  type BillingRedirectResponse,
+  type PaidBillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 
 export function useBillingUsage() {
@@ -13,5 +16,29 @@ export function useBillingUsage() {
       return BillingUsageResponseSchema.parse(response);
     },
     staleTime: 30_000,
+  });
+}
+
+export function useStartBillingCheckout() {
+  return useMutation({
+    mutationFn: async (
+      plan: PaidBillingPlan,
+    ): Promise<BillingRedirectResponse> => {
+      const response = await api.post<BillingRedirectResponse>(
+        "/billing/checkout",
+        { plan },
+      );
+      return BillingRedirectResponseSchema.parse(response);
+    },
+  });
+}
+
+export function useOpenBillingPortal() {
+  return useMutation({
+    mutationFn: async (): Promise<BillingRedirectResponse> => {
+      const response =
+        await api.post<BillingRedirectResponse>("/billing/portal");
+      return BillingRedirectResponseSchema.parse(response);
+    },
   });
 }

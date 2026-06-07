@@ -3,6 +3,9 @@ import { z } from "zod";
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 
+export const PaidBillingPlanSchema = z.enum(["pro", "max"]);
+export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
+
 export const BillingPlanQuotaSchema = z.object({
   aiCredits: z.number().int().nonnegative(),
   workspaceBytes: z.number().int().nonnegative(),
@@ -17,6 +20,10 @@ export const BillingUsageResponseSchema = z.object({
     currentPeriodStart: z.string(),
     currentPeriodEnd: z.string(),
     quotaOverride: BillingPlanQuotaSchema.partial().nullable(),
+  }),
+  billing: z.object({
+    checkoutAvailable: z.boolean(),
+    portalAvailable: z.boolean(),
   }),
   quotas: BillingPlanQuotaSchema,
   usage: z.object({
@@ -35,6 +42,20 @@ export const BillingUsageResponseSchema = z.object({
   }),
 });
 export type BillingUsageResponse = z.infer<typeof BillingUsageResponseSchema>;
+
+export const BillingCheckoutRequestSchema = z.object({
+  plan: PaidBillingPlanSchema,
+});
+export type BillingCheckoutRequest = z.infer<
+  typeof BillingCheckoutRequestSchema
+>;
+
+export const BillingRedirectResponseSchema = z.object({
+  url: z.string().url(),
+});
+export type BillingRedirectResponse = z.infer<
+  typeof BillingRedirectResponseSchema
+>;
 
 export const BillingLimitCodeSchema = z.enum([
   "ai_credits_exhausted",

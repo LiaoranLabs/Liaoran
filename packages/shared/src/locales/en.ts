@@ -305,7 +305,7 @@ export const en: TranslationDictionary = {
   "settings.billing.title": "Billing and usage",
   "settings.billing.description":
     "Review AI Credits, workspace storage, and per-file limits for this account.",
-  "settings.billing.open": "Open billing",
+  "settings.billing.open": "Billing",
   "settings.account": "Account",
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",
@@ -475,6 +475,7 @@ export const en: TranslationDictionary = {
   "billing.period": "Current period",
   "billing.periodDescription":
     "Usage resets at the end of the active billing period.",
+  "billing.currentPlan": "Current plan",
   "billing.periodStart": "Starts",
   "billing.periodEnd": "Ends",
   "billing.workspaceSnapshot": "Storage snapshot",
@@ -493,9 +494,17 @@ export const en: TranslationDictionary = {
   "billing.overLimit.badge": "Over limit",
   "billing.upgrade.title": "Need more room?",
   "billing.upgrade.description":
-    "There is no checkout flow yet. Request an upgrade and we will apply it manually.",
-  "billing.requestPro": "Request Pro",
-  "billing.requestMax": "Request Max",
+    "Upgrade through Stripe Checkout. You can manage billing details from the Stripe portal after subscribing.",
+  "billing.upgradePro": "Upgrade to Pro",
+  "billing.upgradeMax": "Upgrade to Max",
+  "billing.manageBilling": "Manage billing",
+  "billing.redirecting": "Redirecting…",
+  "billing.checkoutFailed": "Could not start Stripe Checkout.",
+  "billing.portalFailed": "Could not open the billing portal.",
+  "billing.checkoutUnavailable": "Checkout is not configured for this build.",
+  "billing.nativeSubscription.title": "Native subscriptions are not connected yet",
+  "billing.nativeSubscription.description":
+    "This screen will use App Store or Play Billing once the native store provider is wired. Web billing is already available from Liaoran on the web.",
   "billing.limit.aiCredits":
     "This period's AI Credits are exhausted. Open Billing and usage to review the limit.",
   "billing.limit.fileTooLarge":

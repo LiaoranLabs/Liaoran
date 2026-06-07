@@ -9,6 +9,37 @@ CREATE TABLE `user_entitlements` (
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `billing_subscriptions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`user_id` text NOT NULL,
+	`provider` text NOT NULL,
+	`provider_customer_id` text,
+	`provider_subscription_id` text NOT NULL,
+	`provider_product_id` text,
+	`plan` text NOT NULL,
+	`status` text NOT NULL,
+	`current_period_start` integer NOT NULL,
+	`current_period_end` integer NOT NULL,
+	`environment` text NOT NULL,
+	`raw_status_json` text,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `billing_subscriptions_provider_subscription_idx` ON `billing_subscriptions` (`provider`,`provider_subscription_id`);--> statement-breakpoint
+CREATE INDEX `billing_subscriptions_user_idx` ON `billing_subscriptions` (`user_id`);--> statement-breakpoint
+CREATE INDEX `billing_subscriptions_provider_status_idx` ON `billing_subscriptions` (`provider`,`status`);--> statement-breakpoint
+CREATE INDEX `billing_subscriptions_period_end_idx` ON `billing_subscriptions` (`current_period_end`);--> statement-breakpoint
+CREATE TABLE `billing_provider_events` (
+	`provider` text NOT NULL,
+	`event_id` text NOT NULL,
+	`event_type` text NOT NULL,
+	`processed_at` integer NOT NULL,
+	`created_at` integer NOT NULL,
+	PRIMARY KEY(`provider`, `event_id`)
+);
+--> statement-breakpoint
 CREATE TABLE `user_usage_snapshots` (
 	`user_id` text NOT NULL,
 	`period_start` integer NOT NULL,

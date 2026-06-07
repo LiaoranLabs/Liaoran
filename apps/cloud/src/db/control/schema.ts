@@ -5,6 +5,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 
 // Better-Auth canonical tables (singular names per BA convention).
@@ -92,6 +93,60 @@ export const userEntitlements = sqliteTable("user_entitlements", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const billingSubscriptions = sqliteTable(
+  "billing_subscriptions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    providerCustomerId: text("provider_customer_id"),
+    providerSubscriptionId: text("provider_subscription_id").notNull(),
+    providerProductId: text("provider_product_id"),
+    plan: text("plan").notNull(),
+    status: text("status").notNull(),
+    currentPeriodStart: integer("current_period_start", {
+      mode: "timestamp_ms",
+    }).notNull(),
+    currentPeriodEnd: integer("current_period_end", {
+      mode: "timestamp_ms",
+    }).notNull(),
+    environment: text("environment").notNull(),
+    rawStatusJson: text("raw_status_json"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("billing_subscriptions_provider_subscription_idx").on(
+      t.provider,
+      t.providerSubscriptionId,
+    ),
+    index("billing_subscriptions_user_idx").on(t.userId),
+    index("billing_subscriptions_provider_status_idx").on(
+      t.provider,
+      t.status,
+    ),
+    index("billing_subscriptions_period_end_idx").on(t.currentPeriodEnd),
+  ],
+);
+
+export const billingProviderEvents = sqliteTable(
+  "billing_provider_events",
+  {
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    eventType: text("event_type").notNull(),
+    processedAt: integer("processed_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.provider, t.eventId],
+    }),
+  ],
+);
 
 export const userUsageSnapshots = sqliteTable(
   "user_usage_snapshots",

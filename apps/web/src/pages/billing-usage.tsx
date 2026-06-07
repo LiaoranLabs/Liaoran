@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarRange,
+  CreditCard,
   Database,
   Gauge,
   HardDrive,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +22,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useBillingUsage } from "@/hooks/use-billing-usage";
+import {
+  useBillingUsage,
+  useOpenBillingPortal,
+  useStartBillingCheckout,
+} from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { cn, parseUTC } from "@/lib/utils";
 
@@ -102,6 +108,8 @@ function BillingUsageContent({
   locale: string;
 }) {
   const { t } = useI18n();
+  const checkout = useStartBillingCheckout();
+  const portal = useOpenBillingPortal();
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -130,6 +138,31 @@ function BillingUsageContent({
       dateTime: (value: string) => dateTime.format(parseUTC(value)),
     };
   }, [locale]);
+  const checkoutBusy = checkout.isPending || portal.isPending;
+
+  async function redirectToCheckout(plan: "pro" | "max") {
+    try {
+      const { url } = await checkout.mutateAsync(plan);
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t("billing.checkoutFailed"),
+      );
+    }
+  }
+
+  async function redirectToPortal() {
+    try {
+      const { url } = await portal.mutateAsync();
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("billing.portalFailed"),
+      );
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -227,26 +260,35 @@ function BillingUsageContent({
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           <Button
-            render={
-              <a
-                aria-label={t("billing.requestPro")}
-                href={requestPlanMailto("Pro", usage.entitlement.userId)}
-              />
-            }
+            type="button"
+            disabled={!usage.billing.checkoutAvailable || checkoutBusy}
+            onClick={() => void redirectToCheckout("pro")}
           >
-            {t("billing.requestPro")}
+            {checkout.isPending
+              ? t("billing.redirecting")
+              : t("billing.upgradePro")}
           </Button>
           <Button
+            type="button"
             variant="outline"
-            render={
-              <a
-                aria-label={t("billing.requestMax")}
-                href={requestPlanMailto("Max", usage.entitlement.userId)}
-              />
-            }
+            disabled={!usage.billing.checkoutAvailable || checkoutBusy}
+            onClick={() => void redirectToCheckout("max")}
           >
-            {t("billing.requestMax")}
+            {t("billing.upgradeMax")}
           </Button>
+          {usage.billing.portalAvailable ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={checkoutBusy}
+              onClick={() => void redirectToPortal()}
+            >
+              <CreditCard className="size-4" />
+              {portal.isPending
+                ? t("billing.redirecting")
+                : t("billing.manageBilling")}
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
     </div>
@@ -378,12 +420,4 @@ function formatBytes(
     unitIndex += 1;
   }
   return `${formatters.bytes(value, unitIndex)} ${units[unitIndex]}`;
-}
-
-function requestPlanMailto(plan: "Pro" | "Max", userId: string): string {
-  const subject = encodeURIComponent(`Request Liaoran ${plan}`);
-  const body = encodeURIComponent(
-    `I would like to request the Liaoran ${plan} plan.\n\nUser ID: ${userId}`,
-  );
-  return `mailto:hello@liaoran.com?subject=${subject}&body=${body}`;
 }

@@ -41,7 +41,7 @@ interface EntitlementPeriodAdvanceResult {
   row?: UserEntitlementRow;
 }
 
-function addOneMonth(date: Date): Date {
+export function addOneMonth(date: Date): Date {
   const targetMonth = date.getUTCMonth() + 1;
   const targetYear =
     date.getUTCFullYear() + Math.floor(targetMonth / 12);
