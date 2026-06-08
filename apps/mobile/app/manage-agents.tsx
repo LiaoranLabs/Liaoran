@@ -82,7 +82,6 @@ export default function ManageAgents() {
         ) : (
           agents.map((agent) => {
             const cfg = agent.botConfig;
-            const isBound = !!(cfg?.provider && cfg?.model);
             const displayName = getAgentDisplayName(agent, t("brand.agentName"));
             return (
               <View
@@ -108,14 +107,6 @@ export default function ManageAgents() {
                         </Text>
                       )}
                     </View>
-                    <Text
-                      className="text-muted-foreground text-xs mt-0.5"
-                      numberOfLines={1}
-                    >
-                      {isBound
-                        ? `${cfg!.provider} · ${cfg!.model}`
-                        : "Using server default"}
-                    </Text>
                   </View>
                   <UiIcon
                     as={ChevronRight}

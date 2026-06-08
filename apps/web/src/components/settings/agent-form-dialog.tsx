@@ -1,7 +1,6 @@
 import type { BotConfig } from "@liaoran/shared";
 import { ChevronRight } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ProviderModelSelector } from "@/components/agent/provider-model-selector";
 import { ToolMultiSelect } from "@/components/agent/tool-multi-select";
 import type { ToolOption } from "@/components/agent/tool-multi-select.helpers";
 import { Button } from "@/components/ui/button";
@@ -66,15 +65,6 @@ function FoldableSection({
       </button>
       {open && <div className="border-t border-border p-3">{children}</div>}
     </section>
-  );
-}
-
-function interp(
-  template: string,
-  vars: Record<string, string | number>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (_, k) =>
-    k in vars ? String(vars[k]) : `{${k}}`,
   );
 }
 
@@ -160,15 +150,14 @@ function AgentFormContent({
   const [persona, setPersona] = useState(cfg?.persona ?? "");
   const [systemPrompt, setSystemPrompt] = useState(cfg?.systemPrompt ?? "");
   const [selectedTools, setSelectedTools] = useState<string[]>(cfg?.tools ?? []);
-  const [provider, setProvider] = useState<string>(cfg?.provider ?? "");
-  const [model, setModel] = useState(cfg?.model ?? "");
+  const [provider] = useState<string>(cfg?.provider ?? "");
+  const [model] = useState(cfg?.model ?? "");
   const [promptOpen, setPromptOpen] = useState(false);
-  // Hide the provider/model picker when the deploy ships an AI_PROVIDER
-  // default AND the agent isn't overriding it. The server-side
-  // applyProviderFallback fills the same default into agent.botConfig
-  // when no override is set, so "agent's value matches env default" is
-  // treated as "using default" — clicking Customize reveals the picker.
-  const [customizeProvider, setCustomizeProvider] = useState(() =>
+  // The provider/model picker is intentionally hidden from the persona
+  // dialog. Keep the internal values so saving an existing agent does
+  // not accidentally clear a real override, while env-default values
+  // still collapse back to server-managed defaults.
+  const [customizeProvider] = useState(() =>
     shouldCustomizeProvider(cfg, aiDefault),
   );
   const [error, setError] = useState<string | null>(null);
@@ -282,60 +271,6 @@ function AgentFormContent({
           autoFocus={mode === "create"}
         />
       </div>
-
-      {aiDefault && !customizeProvider ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 px-3 py-2 text-sm">
-          <div className="min-w-0">
-            <p className="truncate text-foreground">
-              {interp(t("settings.agent.usingServerDefault"), {
-                provider: aiDefault.provider,
-                model: aiDefault.model,
-              })}
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              // Seed with the env default so the picker opens
-              // pre-filled; the user can change either field.
-              setProvider(aiDefault.provider);
-              setModel(aiDefault.model);
-              setCustomizeProvider(true);
-            }}
-          >
-            {t("settings.agent.customizeProvider")}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <ProviderModelSelector
-            provider={provider}
-            onProviderChange={(p) => {
-              setProvider(p);
-              setModel("");
-            }}
-            model={model}
-            onModelChange={setModel}
-          />
-          {aiDefault && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="self-start text-xs"
-              onClick={() => {
-                setProvider("");
-                setModel("");
-                setCustomizeProvider(false);
-              }}
-            >
-              {t("settings.agent.useServerDefault")}
-            </Button>
-          )}
-        </div>
-      )}
 
       <FoldableSection
         title={t("settings.agent.systemPrompt")}

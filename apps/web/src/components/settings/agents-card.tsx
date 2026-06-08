@@ -71,7 +71,6 @@ function AgentRow({
   const { t } = useI18n();
   const del = useDeleteAgent();
   const cfg = agent.botConfig;
-  const isBound = !!(cfg?.provider && cfg?.model);
   const displayName = getAgentDisplayName(agent, t("brand.agentName"));
 
   function handleDelete(e: React.MouseEvent) {
@@ -88,9 +87,6 @@ function AgentRow({
           <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
             {cfg?.persona ?? "—"}
           </span>
-        </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {isBound ? `${cfg!.provider} · ${cfg!.model}` : t("settings.agent.unbound")}
         </div>
       </button>
       <button

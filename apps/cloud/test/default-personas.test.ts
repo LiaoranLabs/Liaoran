@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getAllToolNames } from "../src/lib/ai-tools";
 import { DEFAULT_PERSONAS } from "../src/lib/personas";
 import {
   isSystemDefaultPersonaKey,
@@ -54,6 +55,15 @@ describe("default agent personas", () => {
   it("enables connected MCP tools for the default working agents", () => {
     expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("mcp");
     expect(DEFAULT_PERSONAS.developer?.tools).toContain("mcp");
+    expect(DEFAULT_PERSONAS.manager?.tools).toContain("mcp");
+  });
+
+  it("activates every runtime tool for every default persona", () => {
+    const allToolNames = getAllToolNames();
+
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toEqual(allToolNames);
+    expect(DEFAULT_PERSONAS.developer?.tools).toEqual(allToolNames);
+    expect(DEFAULT_PERSONAS.manager?.tools).toEqual(allToolNames);
   });
 });
 

@@ -174,6 +174,11 @@ export async function getAllToolDefs(): Promise<ToolInfo[]> {
   return TOOLS;
 }
 
+/** Names of every runtime tool in the registry. */
+export function getAllToolNames(): string[] {
+  return TOOLS.map((t) => t.name);
+}
+
 /** Names of every tool in the listed categories. */
 export function getToolNamesByCategory(...categories: ToolCategory[]): string[] {
   const set = new Set(categories);
