@@ -43,15 +43,18 @@ export function AppShell() {
       runShortcutAction(action);
     }
 
-    function openSettings() {
-      navigate("/settings");
+    function openAgentSettings() {
+      navigate("/agents");
     }
 
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("liaoran:open-settings", openSettings);
+    window.addEventListener("liaoran:open-agent-settings", openAgentSettings);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("liaoran:open-settings", openSettings);
+      window.removeEventListener(
+        "liaoran:open-agent-settings",
+        openAgentSettings,
+      );
     };
   }, [navigate, openQuickAdd, openShortcuts]);
 

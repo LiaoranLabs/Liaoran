@@ -57,7 +57,7 @@ inboxExtraRouter.post("/process", (c) =>
     }
 
     const NO_LIAORAN_MESSAGE =
-      "No Liaoran agent configured. In Settings → Agents, click 'Add agent' and pick the Liaoran preset.";
+      "No Liaoran agent configured. Open Agents, click 'Add agent', and pick the Liaoran preset.";
 
     const liaoranAgents = await agentService.listAgents(db, {
       persona: "liaoran",

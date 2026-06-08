@@ -18,10 +18,10 @@ const STRIPE_ENV = {
   STRIPE_PRICE_LOOKUP_KEYS_JSON:
     '{"pro":"liaoran_pro_monthly","max":"liaoran_max_monthly"}',
   STRIPE_CHECKOUT_SUCCESS_URL:
-    "https://liaoran.test/settings/billing?checkout=success",
+    "https://liaoran.test/billing?checkout=success",
   STRIPE_CHECKOUT_CANCEL_URL:
-    "https://liaoran.test/settings/billing?checkout=cancelled",
-  STRIPE_PORTAL_RETURN_URL: "https://liaoran.test/settings/billing",
+    "https://liaoran.test/billing?checkout=cancelled",
+  STRIPE_PORTAL_RETURN_URL: "https://liaoran.test/billing",
   STRIPE_API_BASE_URL: "https://stripe.test",
 };
 

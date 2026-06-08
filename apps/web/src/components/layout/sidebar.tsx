@@ -592,10 +592,18 @@ export function Sidebar() {
 
           <div className="mb-3">
             <div className="mb-1 flex items-center justify-between px-2">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <Link
+                to="/agents"
+                className={cn(
+                  "text-xs font-medium uppercase tracking-wide transition-colors",
+                  pathname === "/agents"
+                    ? "text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
                 <Bot className="mr-1 inline h-3 w-3 align-[-2px]" />
                 {t("sidebar.agents")}
-              </div>
+              </Link>
               <Tooltip>
                 <TooltipTrigger
                   render={

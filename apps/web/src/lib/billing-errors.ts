@@ -29,7 +29,7 @@ function parseQuotaErrorBody(body: unknown): ApiQuotaError | null {
     billingUrl:
       typeof record.billingUrl === "string"
         ? record.billingUrl
-        : "/settings/billing",
+        : "/billing",
   };
 }
 
@@ -75,7 +75,7 @@ export function showQuotaAwareErrorToast(
       ? {
           label: t("billing.limit.open"),
           onClick: () => {
-            window.location.href = quotaError.billingUrl ?? "/settings/billing";
+            window.location.href = quotaError.billingUrl ?? "/billing";
           },
         }
       : undefined,

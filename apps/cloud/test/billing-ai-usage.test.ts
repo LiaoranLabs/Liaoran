@@ -370,7 +370,7 @@ describe("billing AI usage", () => {
       body: {
         error: "This period's AI Credits are exhausted.",
         code: "ai_credits_exhausted",
-        billingUrl: "/settings/billing",
+        billingUrl: "/billing",
       },
     });
   });
@@ -388,7 +388,7 @@ describe("billing AI usage", () => {
       body: {
         error: "This file is larger than your plan allows.",
         code: "workspace_file_too_large",
-        billingUrl: "/settings/billing",
+        billingUrl: "/billing",
       },
     });
   });
@@ -406,7 +406,7 @@ describe("billing AI usage", () => {
       body: {
         error: "This workspace has reached its storage limit.",
         code: "workspace_capacity_exceeded",
-        billingUrl: "/settings/billing",
+        billingUrl: "/billing",
       },
     });
   });
@@ -424,7 +424,7 @@ describe("billing AI usage", () => {
       body: {
         error: "Billing quota configuration is invalid",
         code: "billing_config_invalid",
-        billingUrl: "/settings/billing",
+        billingUrl: "/billing",
       },
     });
   });
@@ -442,7 +442,7 @@ describe("billing AI usage", () => {
       body: {
         error: "Billing entitlement is unavailable",
         code: "billing_entitlement_unavailable",
-        billingUrl: "/settings/billing",
+        billingUrl: "/billing",
       },
     });
   });
@@ -458,7 +458,7 @@ describe("billing AI usage", () => {
     await expect(response.json()).resolves.toEqual({
       error: "This period's AI Credits are exhausted.",
       code: "ai_credits_exhausted",
-      billingUrl: "/settings/billing",
+      billingUrl: "/billing",
     });
     expect(generateText).not.toHaveBeenCalled();
     const rows = await db
@@ -480,7 +480,7 @@ describe("billing AI usage", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Billing quota configuration is invalid",
       code: "billing_config_invalid",
-      billingUrl: "/settings/billing",
+      billingUrl: "/billing",
     });
     expect(generateText).not.toHaveBeenCalled();
     const rows = await db
@@ -502,7 +502,7 @@ describe("billing AI usage", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Billing credit rules configuration is invalid",
       code: "billing_config_invalid",
-      billingUrl: "/settings/billing",
+      billingUrl: "/billing",
     });
     expect(generateText).not.toHaveBeenCalled();
     const rows = await db

@@ -1,6 +1,14 @@
 import { Link } from "react-router";
 import type { BillingPlan } from "@liaoran/shared";
-import { ChevronRight, CreditCard, LogOut, Settings, User } from "lucide-react";
+import {
+  Bot,
+  ChevronRight,
+  CreditCard,
+  LogOut,
+  PlugZap,
+  Sparkles,
+  User,
+} from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -95,7 +103,7 @@ export function UserAccountMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link to="/settings/billing" />}>
+        <DropdownMenuItem render={<Link to="/billing" />}>
           <CreditCard
             className={cn(
               "size-4",
@@ -106,9 +114,18 @@ export function UserAccountMenu() {
             ? t("billing.upgrade.title")
             : t("settings.billing.open")}
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link to="/settings" />}>
-          <Settings className="size-4" />
-          {t("header.settings")}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link to="/agents" />}>
+          <Bot className="size-4" />
+          {t("settings.agents")}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/mcp" />}>
+          <PlugZap className="size-4" />
+          {t("settings.mcp")}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/skills" />}>
+          <Sparkles className="size-4" />
+          {t("settings.skills")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

@@ -1,7 +1,6 @@
 import type { BillingPlan, BillingUsageResponse } from "@liaoran/shared";
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarRange,
   CreditCard,
   Database,
@@ -10,7 +9,6 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,14 +40,7 @@ export default function BillingUsagePage() {
 
   return (
     <div className="space-y-6 p-6">
-      <div className="space-y-3">
-        <Link
-          to="/settings"
-          className="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" />
-          {t("billing.backToSettings")}
-        </Link>
+      <div>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">

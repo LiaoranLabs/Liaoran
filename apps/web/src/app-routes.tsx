@@ -17,10 +17,12 @@ const FiltersPage = lazy(() => import("./pages/filters"));
 const FilterDetailPage = lazy(() => import("./pages/filter-detail"));
 const LabelDetailPage = lazy(() => import("./pages/label-detail"));
 const AgentPage = lazy(() => import("./pages/agent"));
+const AgentsPage = lazy(() => import("./pages/agents"));
+const McpPage = lazy(() => import("./pages/mcp"));
+const SkillsPage = lazy(() => import("./pages/skills"));
 const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
-const SettingsPage = lazy(() => import("./pages/settings"));
 const BillingUsagePage = lazy(() => import("./pages/billing-usage"));
 const WorkspacePage = lazy(() => import("./pages/workspace"));
 
@@ -52,11 +54,15 @@ export function AppRoutes() {
             <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
             <Route path="/labels/:labelName" element={<LabelDetailPage />} />
             <Route path="/agent/:agentId" element={<AgentPage />} />
+            <Route path="/agents" element={<AgentsPage />} />
+            <Route path="/mcp" element={<McpPage />} />
+            <Route path="/skills" element={<SkillsPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/settings/billing" element={<BillingUsagePage />} />
+            <Route path="/billing" element={<BillingUsagePage />} />
+            <Route path="/settings" element={<Navigate to="/inbox" replace />} />
+            <Route path="/settings/billing" element={<Navigate to="/billing" replace />} />
             <Route path="/workspace" element={<WorkspacePage />} />
           </Route>
         </Route>

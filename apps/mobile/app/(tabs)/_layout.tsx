@@ -77,7 +77,7 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         <Tabs.Screen
           name="settings"
           options={{
-            title: t("sidebar.settings"),
+            title: t("settings.title"),
             tabBarIcon: ({ color, size }) => (
               <SettingsIcon color={color} size={Math.max(size, 23)} />
             ),

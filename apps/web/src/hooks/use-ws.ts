@@ -73,16 +73,16 @@ export function invalidateByType(
   }
 }
 
-/** AppShell listens for this event and navigates to /settings. Lets toast
+/** AppShell listens for this event and navigates to /agents. Lets toast
  *  actions deep-link without dragging react-router into a non-component
  *  module. */
-const OPEN_SETTINGS_EVENT = "liaoran:open-settings";
+const OPEN_AGENT_SETTINGS_EVENT = "liaoran:open-agent-settings";
 
 function isConfigError(error: string): boolean {
   // Heuristic: "Model not found" / "Provider not configured" / "Failed to
   // connect to <provider>" all originate from server-side
   // resolveModel/getProviderOptions failures. They are fixable in
-  // Settings → Agents.
+  // the Agents management page.
   const lower = error.toLowerCase();
   return (
     lower.includes("not found") ||
@@ -98,9 +98,9 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
   // failure instead of staring at a stuck UI.
   const action = isConfigError(msg.error)
     ? {
-        label: "Open Settings",
+        label: "Open Agents",
         onClick: () =>
-          window.dispatchEvent(new Event(OPEN_SETTINGS_EVENT)),
+          window.dispatchEvent(new Event(OPEN_AGENT_SETTINGS_EVENT)),
       }
     : undefined;
   toast.error(msg.error, {

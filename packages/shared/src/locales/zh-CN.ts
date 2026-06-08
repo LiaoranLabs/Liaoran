@@ -18,7 +18,6 @@ export const zhCN: TranslationDictionary = {
 
   "header.toggleSidebar": "切换侧边栏",
   "header.signOut": "退出登录",
-  "header.settings": "设置",
 
   "sidebar.inbox": "收件箱",
   "sidebar.today": "今天",
@@ -236,13 +235,12 @@ export const zhCN: TranslationDictionary = {
   "calendar.monthPicker.next": "下个月",
 
   "settings.title": "设置",
-  "settings.subtitle": "配置你的账户、智能体和模型提供方。",
-  "settings.backToProjects": "返回项目",
-  "settings.billing.title": "用量与套餐",
-  "settings.billing.description":
-    "查看当前账户的 AI Credits、工作区存储和单文件大小限制。",
-  "settings.billing.open": "用量套餐",
   "settings.account": "账户",
+  "settings.appearance": "外观",
+  "settings.theme": "主题",
+  "settings.language": "语言",
+  "settings.billing.title": "用量与套餐",
+  "settings.billing.open": "用量套餐",
   "settings.mobile.app": "应用",
   "settings.mobile.cloud": "云端",
   "settings.mobile.manage": "管理",
@@ -259,7 +257,7 @@ export const zhCN: TranslationDictionary = {
   "settings.skills.installed": "已安装",
   "settings.skills.uploadSuccess": "已上传 {count} 个文件。",
   "settings.skills.uploadFailed": "技能上传失败：{error}",
-  "settings.mcp": "MCP 服务器",
+  "settings.mcp": "MCP",
   "settings.mcpDescription": "连接远程 MCP 服务器，并让智能体使用它们提供的工具。",
   "settings.mcp.none": "尚未连接任何 MCP 服务器。",
   "settings.mcp.name": "名称",
@@ -592,7 +590,6 @@ export const zhCN: TranslationDictionary = {
   "command.goto.someday": "将来/也许",
   "command.goto.filters": "筛选器",
   "command.goto.projects": "项目",
-  "command.goto.settings": "设置",
   "shortcuts.title": "快捷键",
   "shortcuts.subtitle": "不用离开键盘也能在了然里移动。",
   "shortcuts.group.primary": "主要操作",

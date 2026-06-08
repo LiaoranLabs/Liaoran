@@ -14,7 +14,7 @@ const CATEGORY_LABELS: Record<ToolCategory, string> = {
   skills: "Skills",
   memory: "Memory",
   search: "Search",
-  mcp: "MCP Servers",
+  mcp: "MCP",
 };
 
 // GTD first — the team-of-one essentials. Files after for

@@ -57,9 +57,9 @@ const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
   },
   {
     title:
-      "Optional: add a specialist agent in [Settings → Agents](/settings) (Full-Stack Developer, Project Manager)",
+      "Optional: add a specialist agent in [Agents](/agents) (Full-Stack Developer, Project Manager)",
     description:
-      "Liaoran handles triage and routing. For real coding/planning work, add a specialist agent: open [Settings → Agents](/settings), click **Add agent**, pick a persona (Full-Stack Developer, Project Manager, …), and assign tasks to it. Skip this until you actually have work to delegate.",
+      "Liaoran handles triage and routing. For real coding/planning work, open [Agents](/agents), click **Add agent**, pick a persona (Full-Stack Developer, Project Manager, …), and assign tasks to it. Skip this until you actually have work to delegate.",
   },
 ];
 

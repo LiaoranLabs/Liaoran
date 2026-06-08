@@ -27,7 +27,6 @@ export const messageKeys = [
 
   "header.toggleSidebar",
   "header.signOut",
-  "header.settings",
 
   "sidebar.inbox",
   "sidebar.today",
@@ -224,12 +223,12 @@ export const messageKeys = [
   "landing.finalCta.body",
 
   "settings.title",
-  "settings.subtitle",
-  "settings.backToProjects",
-  "settings.billing.title",
-  "settings.billing.description",
-  "settings.billing.open",
   "settings.account",
+  "settings.appearance",
+  "settings.theme",
+  "settings.language",
+  "settings.billing.title",
+  "settings.billing.open",
   "settings.mobile.app",
   "settings.mobile.cloud",
   "settings.mobile.manage",
@@ -609,7 +608,6 @@ export const messageKeys = [
   "command.goto.someday",
   "command.goto.filters",
   "command.goto.projects",
-  "command.goto.settings",
   "shortcuts.title",
   "shortcuts.subtitle",
   "shortcuts.group.primary",

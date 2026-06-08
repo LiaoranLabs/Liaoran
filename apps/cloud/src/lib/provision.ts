@@ -75,7 +75,7 @@ export async function provisionUser(
   // chat the moment they land in the app — matches the "team of one"
   // framing where the Clarify/triage flow assumes a Liaoran exists.
   // Best-effort: if seeding fails the rest of provisioning still
-  // succeeds and the user can hit Settings → Agents → Add to recover.
+  // succeeds and the user can open Agents → Add to recover.
   try {
     const userDb = proxyDrizzle(
       async (sql, params, method) => {

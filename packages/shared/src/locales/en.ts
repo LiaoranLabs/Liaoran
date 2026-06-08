@@ -18,7 +18,6 @@ export const en: TranslationDictionary = {
 
   "header.toggleSidebar": "Toggle sidebar",
   "header.signOut": "Sign out",
-  "header.settings": "Settings",
 
   "sidebar.inbox": "Inbox",
   "sidebar.today": "Today",
@@ -238,13 +237,12 @@ export const en: TranslationDictionary = {
   "calendar.monthPicker.next": "Next month",
 
   "settings.title": "Settings",
-  "settings.subtitle": "Configure your account, agents, and providers.",
-  "settings.backToProjects": "Back to projects",
-  "settings.billing.title": "Billing and usage",
-  "settings.billing.description":
-    "Review AI Credits, workspace storage, and per-file limits for this account.",
-  "settings.billing.open": "Billing",
   "settings.account": "Account",
+  "settings.appearance": "Appearance",
+  "settings.theme": "Theme",
+  "settings.language": "Language",
+  "settings.billing.title": "Billing and usage",
+  "settings.billing.open": "Billing",
   "settings.mobile.app": "App",
   "settings.mobile.cloud": "Cloud",
   "settings.mobile.manage": "Manage",
@@ -262,7 +260,7 @@ export const en: TranslationDictionary = {
   "settings.skills.installed": "Installed",
   "settings.skills.uploadSuccess": "Uploaded {count} file(s).",
   "settings.skills.uploadFailed": "Skill upload failed: {error}",
-  "settings.mcp": "MCP Servers",
+  "settings.mcp": "MCP",
   "settings.mcpDescription":
     "Connect remote MCP servers and make their tools available to agents.",
   "settings.mcp.none": "No MCP servers connected yet.",
@@ -609,7 +607,6 @@ export const en: TranslationDictionary = {
   "command.goto.someday": "Someday / Maybe",
   "command.goto.filters": "Filters",
   "command.goto.projects": "Projects",
-  "command.goto.settings": "Settings",
   "shortcuts.title": "Keyboard shortcuts",
   "shortcuts.subtitle": "Move through Liaoran without leaving the keyboard.",
   "shortcuts.group.primary": "Primary",

@@ -12,7 +12,6 @@ import {
   ListTodo,
   Plus,
   Search,
-  Settings,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -148,13 +147,6 @@ function buildSections(
       icon: Plus,
       action: { type: "open-quick-add" },
       shortcutId: "quick-add",
-    },
-    {
-      type: "goto",
-      id: "action-settings",
-      to: "/settings",
-      label: t("command.goto.settings"),
-      icon: Settings,
     },
     {
       type: "action",

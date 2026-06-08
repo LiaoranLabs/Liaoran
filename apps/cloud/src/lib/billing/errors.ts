@@ -9,7 +9,7 @@ export interface BillingLimitHttpResponse {
   body: {
     error: string;
     code: BillingLimitCode;
-    billingUrl: "/settings/billing";
+    billingUrl: "/billing";
   };
 }
 
@@ -98,7 +98,7 @@ function unhandledBillingLimitCode(value: never): never {
 export function billingLimitErrorToHttpResponse(
   error: BillingLimitError,
 ): BillingLimitHttpResponse {
-  const billingUrl = "/settings/billing" as const;
+  const billingUrl = "/billing" as const;
   // Exhaustive switch — a new BillingLimitCode without a case here is a
   // compile error (via unhandledBillingLimitCode), so the mapping can't
   // silently fall through to a 500 for an unrecognized code.

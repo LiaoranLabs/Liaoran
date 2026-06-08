@@ -43,7 +43,7 @@ export function createTaskAssignTool(deps: ToolDeps) {
 
       const agent = await agentService.getAgentUser(deps.db, args.agentId);
       if (!agent) {
-        return `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one in Settings → Agents.`;
+        return `Refusing to dispatch: ${args.agentId} is not a public agent. Ask the user via task_comment which agent to route to, or create one from Agents.`;
       }
 
       if (task.assigneeId !== args.agentId) {
