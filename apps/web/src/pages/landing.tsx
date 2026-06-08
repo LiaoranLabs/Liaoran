@@ -3,7 +3,6 @@ import {
   Check,
   ClipboardList,
   Inbox,
-  Languages,
   Network,
   Search,
   ShieldCheck,
@@ -13,16 +12,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { TranslationKey } from "@/locales";
 import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -347,37 +338,6 @@ function LandingActionLink({
   );
 }
 
-function LandingLanguageToggle({ className }: { className?: string } = {}) {
-  const { locale, localeLabels, locales, setLocale, t } = useI18n();
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`${t("common.language")}: ${localeLabels[locale]}`}
-            className={className}
-          />
-        }
-      >
-        <Languages data-icon="inline-start" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuLabel>{t("common.language")}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {locales.map((value) => (
-          <DropdownMenuItem key={value} onClick={() => setLocale(value)}>
-            <span className="flex-1">{localeLabels[value]}</span>
-            {locale === value && <Check data-icon="inline-end" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t } = useI18n();
 
@@ -409,8 +369,8 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
           </a>
         </nav>
         <div className="flex shrink-0 items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/35 p-1">
-            <LandingLanguageToggle className={headerIconButtonClassName} />
+          <div className="flex items-center gap-1">
+            <LanguageToggle className={headerIconButtonClassName} />
             <ThemeToggle
               triggerVariant="ghost"
               triggerSize="icon"

@@ -1,4 +1,3 @@
-import { AppearanceCard } from "@/components/settings/appearance-card";
 import { AgentsCard } from "@/components/settings/agents-card";
 import { McpServersCard } from "@/components/settings/mcp-servers-card";
 import { SkillsCard } from "@/components/settings/skills-card";
@@ -71,7 +70,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <AppearanceCard />
       <AgentsCard />
       <McpServersCard />
       <SkillsCard />

@@ -1,9 +1,11 @@
 import { Button } from "@/components/ui/button";
+import { LanguageToggle } from "@/components/language-toggle";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useI18n } from "@/lib/i18n";
 import { Menu } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
@@ -36,6 +38,10 @@ export function Header() {
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+        <div className="flex items-center gap-1">
+          <LanguageToggle className="rounded-full" />
+          <ThemeToggle className="rounded-full" />
+        </div>
         <ClarifyBell />
       </div>
     </header>
