@@ -96,6 +96,9 @@ function BillingContent({
   const portal = useOpenBillingPortal();
   const supportsStripeRedirect = Platform.OS === "web";
   const busy = checkout.isPending || portal.isPending;
+  const isPaidMember = usage.entitlement.plan !== "free";
+  const canStartCheckout =
+    !isPaidMember && usage.billing.checkoutAvailable && !busy;
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -124,6 +127,7 @@ function BillingContent({
       dateTime: (value: string) => dateTime.format(parseUTC(value)),
     };
   }, [locale]);
+  const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
 
   async function redirectToCheckout(plan: PaidBillingPlan) {
     try {
@@ -274,19 +278,24 @@ function BillingContent({
               <Text className="text-muted-foreground text-sm mb-1">
                 {t("billing.upgrade.description")}
               </Text>
+              {subscriptionNotice ? (
+                <Text className="text-muted-foreground text-sm mb-1">
+                  {subscriptionNotice}
+                </Text>
+              ) : null}
               <ActionButton
                 label={
                   checkout.isPending
                     ? t("billing.redirecting")
                     : t("billing.upgradePro")
                 }
-                disabled={!usage.billing.checkoutAvailable || busy}
+                disabled={!canStartCheckout}
                 onPress={() => void redirectToCheckout("pro")}
               />
               <ActionButton
                 label={t("billing.upgradeMax")}
                 variant="outline"
-                disabled={!usage.billing.checkoutAvailable || busy}
+                disabled={!canStartCheckout}
                 onPress={() => void redirectToCheckout("max")}
               />
               {usage.billing.portalAvailable ? (
@@ -301,7 +310,7 @@ function BillingContent({
                   onPress={() => void redirectToPortal()}
                 />
               ) : null}
-              {!usage.billing.checkoutAvailable ? (
+              {!isPaidMember && !usage.billing.checkoutAvailable ? (
                 <Text className="text-muted-foreground text-xs mt-1">
                   {t("billing.checkoutUnavailable")}
                 </Text>
@@ -488,6 +497,27 @@ function useOpenBillingPortal() {
       return BillingRedirectResponseSchema.parse(response);
     },
   });
+}
+
+function subscriptionStatusNotice(
+  usage: BillingUsageResponse,
+  formatDate: (value: string) => string,
+  t: ReturnType<typeof useI18n>["t"],
+): string | null {
+  const subscription = usage.billing.subscription;
+  if (!subscription) return null;
+  if (subscription.cancelAtPeriodEnd) {
+    return t("billing.subscriptionCancelsAt").replace(
+      "{date}",
+      formatDate(subscription.currentPeriodEnd),
+    );
+  }
+  if (subscription.status === "canceled" || subscription.status === "cancelled") {
+    return t("billing.subscriptionCanceled");
+  }
+  return usage.entitlement.plan !== "free"
+    ? t("billing.subscriptionActive")
+    : null;
 }
 
 function usagePercent(used: number, limit: number): number {

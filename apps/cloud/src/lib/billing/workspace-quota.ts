@@ -9,7 +9,11 @@ import {
   resolveUserEntitlement,
   type ResolvedUserEntitlement,
 } from "./entitlements";
-import { BillingLimitError } from "./errors";
+import {
+  BillingLimitError,
+  entitlementBillingError,
+  errorDetails,
+} from "./errors";
 
 export type WorkspaceQuotaLimitCode = Extract<
   BillingLimitCode,
@@ -136,28 +140,6 @@ export function evaluateWorkspaceWriteQuota(
   return { ok: true, projectedTotalBytes };
 }
 
-function errorDetails(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    return {
-      errorName: error.name,
-      message: error.message,
-    };
-  }
-
-  return { message: String(error) };
-}
-
-function entitlementFailureCode(error: unknown): BillingLimitCode {
-  if (
-    error instanceof BillingConfigError &&
-    !/unavailable/i.test(error.message)
-  ) {
-    return "billing_config_invalid";
-  }
-
-  return "billing_entitlement_unavailable";
-}
-
 function quotaFailureMessage(code: WorkspaceQuotaLimitCode): string {
   switch (code) {
     case "workspace_file_too_large":
@@ -199,17 +181,7 @@ export async function assertCanWriteWorkspaceFile(
       input.now,
     );
   } catch (error) {
-    const code = entitlementFailureCode(error);
-    throw new BillingLimitError(
-      code,
-      code === "billing_config_invalid"
-        ? "Billing entitlement configuration is invalid"
-        : "Billing entitlement is unavailable",
-      {
-        userId: input.userId,
-        ...errorDetails(error),
-      },
-    );
+    throw entitlementBillingError(input.userId, error);
   }
 
   let quota: BillingPlanQuota;

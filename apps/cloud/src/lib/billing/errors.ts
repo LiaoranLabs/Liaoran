@@ -2,6 +2,7 @@ import {
   BillingLimitCodeSchema,
   type BillingLimitCode,
 } from "@liaoran/shared";
+import { BillingConfigError } from "./config";
 
 export interface BillingLimitHttpResponse {
   status: 402 | 413 | 500;
@@ -26,6 +27,44 @@ export class BillingLimitError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+// Shape an arbitrary thrown value into log/detail-friendly fields.
+export function errorDetails(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return { errorName: error.name, message: error.message };
+  }
+  return { message: String(error) };
+}
+
+function entitlementFailureCode(error: unknown): BillingLimitCode {
+  // A config error whose message isn't about availability means the
+  // billing config itself is wrong; anything else means the entitlement
+  // store couldn't be reached.
+  if (
+    error instanceof BillingConfigError &&
+    !/unavailable/i.test(error.message)
+  ) {
+    return "billing_config_invalid";
+  }
+  return "billing_entitlement_unavailable";
+}
+
+// Single home for the "resolving an entitlement failed" → BillingLimitError
+// translation, previously copy-pasted across ai-usage, workspace-quota, and
+// the billing route.
+export function entitlementBillingError(
+  userId: string,
+  error: unknown,
+): BillingLimitError {
+  const code = entitlementFailureCode(error);
+  return new BillingLimitError(
+    code,
+    code === "billing_config_invalid"
+      ? "Billing entitlement configuration is invalid"
+      : "Billing entitlement is unavailable",
+    { userId, ...errorDetails(error) },
+  );
 }
 
 export function asBillingLimitError(

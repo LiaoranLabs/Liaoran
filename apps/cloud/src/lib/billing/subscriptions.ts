@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/d1";
 import {
   BillingPlanSchema,
   type BillingPlan,
+  type BillingSubscriptionSummary,
 } from "@liaoran/shared";
 
 import * as control from "../../db/control/schema";
@@ -30,6 +31,7 @@ export interface BillingSubscriptionInput {
   currentPeriodEnd: Date;
   environment: string;
   rawStatusJson?: string | null;
+  preserveCurrentPeriod?: boolean;
   now: Date;
 }
 
@@ -65,6 +67,43 @@ function chooseBetterSubscription(
   return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
     ? candidate
     : current;
+}
+
+function chooseLatestSubscription(
+  current: BillingSubscriptionRow | null,
+  candidate: BillingSubscriptionRow,
+): BillingSubscriptionRow {
+  if (!current) return candidate;
+  if (candidate.updatedAt.getTime() !== current.updatedAt.getTime()) {
+    return candidate.updatedAt.getTime() > current.updatedAt.getTime()
+      ? candidate
+      : current;
+  }
+  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
+    ? candidate
+    : current;
+}
+
+function cancelAtPeriodEnd(row: BillingSubscriptionRow): boolean {
+  if (!row.rawStatusJson) return false;
+  try {
+    const parsed = JSON.parse(row.rawStatusJson) as Record<string, unknown>;
+    return parsed.cancel_at_period_end === true;
+  } catch {
+    return false;
+  }
+}
+
+function toBillingSubscriptionSummary(
+  row: BillingSubscriptionRow,
+): BillingSubscriptionSummary {
+  return {
+    provider: row.provider,
+    plan: parsePlan(row.plan),
+    status: row.status,
+    cancelAtPeriodEnd: cancelAtPeriodEnd(row),
+    currentPeriodEnd: row.currentPeriodEnd.toISOString(),
+  };
 }
 
 export function stripeBillingEnvironment(secretKey: string): "live" | "test" {
@@ -118,6 +157,23 @@ export async function findBillingSubscriptionUserId(input: {
   return row?.userId ?? null;
 }
 
+export async function resolveBillingSubscriptionSummary(input: {
+  controlDb: D1Database;
+  userId: string;
+}): Promise<BillingSubscriptionSummary | null> {
+  const db = drizzle(input.controlDb, { schema: control });
+  const rows = await db.query.billingSubscriptions.findMany({
+    where: eq(control.billingSubscriptions.userId, input.userId),
+  });
+  const selectedActive = rows
+    .filter(isActivePaidSubscription)
+    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
+  const selected =
+    selectedActive ??
+    rows.reduce<BillingSubscriptionRow | null>(chooseLatestSubscription, null);
+  return selected ? toBillingSubscriptionSummary(selected) : null;
+}
+
 export async function hasProcessedBillingProviderEvent(input: {
   controlDb: D1Database;
   provider: BillingProvider;
@@ -157,6 +213,17 @@ export async function upsertBillingSubscription(
   input: BillingSubscriptionInput,
 ): Promise<void> {
   const db = drizzle(input.controlDb, { schema: control });
+  const existing = input.preserveCurrentPeriod
+    ? await db.query.billingSubscriptions.findFirst({
+        where: and(
+          eq(control.billingSubscriptions.provider, input.provider),
+          eq(
+            control.billingSubscriptions.providerSubscriptionId,
+            input.providerSubscriptionId,
+          ),
+        ),
+      })
+    : null;
   const values = {
     id: subscriptionId(input.provider, input.providerSubscriptionId),
     userId: input.userId,
@@ -166,8 +233,8 @@ export async function upsertBillingSubscription(
     providerProductId: input.providerProductId,
     plan: input.plan,
     status: input.status,
-    currentPeriodStart: input.currentPeriodStart,
-    currentPeriodEnd: input.currentPeriodEnd,
+    currentPeriodStart: existing?.currentPeriodStart ?? input.currentPeriodStart,
+    currentPeriodEnd: existing?.currentPeriodEnd ?? input.currentPeriodEnd,
     environment: input.environment,
     rawStatusJson: input.rawStatusJson ?? null,
     createdAt: input.now,
@@ -203,17 +270,23 @@ export async function recomputeUserEntitlementFromBillingSubscriptions(input: {
   now: Date;
 }): Promise<void> {
   const db = drizzle(input.controlDb, { schema: control });
+  await createDefaultFreeEntitlement(input.controlDb, input.userId, input.now);
+  const existingEntitlement = await db.query.userEntitlements.findFirst({
+    where: eq(control.userEntitlements.userId, input.userId),
+  });
   const rows = await db.query.billingSubscriptions.findMany({
     where: eq(control.billingSubscriptions.userId, input.userId),
   });
   const selected = rows
     .filter(isActivePaidSubscription)
     .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
-  const currentPeriodStart = selected?.currentPeriodStart ?? input.now;
+  const currentPeriodStart =
+    selected?.currentPeriodStart ?? existingEntitlement?.currentPeriodStart ?? input.now;
   const currentPeriodEnd =
-    selected?.currentPeriodEnd ?? addOneMonth(currentPeriodStart);
+    selected?.currentPeriodEnd ??
+    existingEntitlement?.currentPeriodEnd ??
+    addOneMonth(currentPeriodStart);
 
-  await createDefaultFreeEntitlement(input.controlDb, input.userId, input.now);
   await db
     .update(control.userEntitlements)
     .set({

@@ -110,6 +110,10 @@ function BillingUsageContent({
   const { t } = useI18n();
   const checkout = useStartBillingCheckout();
   const portal = useOpenBillingPortal();
+  const isPaidMember = usage.entitlement.plan !== "free";
+  const checkoutBusy = checkout.isPending || portal.isPending;
+  const canStartCheckout =
+    !isPaidMember && usage.billing.checkoutAvailable && !checkoutBusy;
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -138,8 +142,7 @@ function BillingUsageContent({
       dateTime: (value: string) => dateTime.format(parseUTC(value)),
     };
   }, [locale]);
-  const checkoutBusy = checkout.isPending || portal.isPending;
-
+  const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
   async function redirectToCheckout(plan: "pro" | "max") {
     try {
       const { url } = await checkout.mutateAsync(plan);
@@ -259,9 +262,14 @@ function BillingUsageContent({
           <CardDescription>{t("billing.upgrade.description")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
+          {subscriptionNotice ? (
+            <p className="basis-full text-sm text-muted-foreground">
+              {subscriptionNotice}
+            </p>
+          ) : null}
           <Button
             type="button"
-            disabled={!usage.billing.checkoutAvailable || checkoutBusy}
+            disabled={!canStartCheckout}
             onClick={() => void redirectToCheckout("pro")}
           >
             {checkout.isPending
@@ -271,7 +279,7 @@ function BillingUsageContent({
           <Button
             type="button"
             variant="outline"
-            disabled={!usage.billing.checkoutAvailable || checkoutBusy}
+            disabled={!canStartCheckout}
             onClick={() => void redirectToCheckout("max")}
           >
             {t("billing.upgradeMax")}
@@ -397,6 +405,27 @@ function BillingUsageSkeleton() {
       <Skeleton className="h-32 rounded-xl" />
     </div>
   );
+}
+
+function subscriptionStatusNotice(
+  usage: BillingUsageResponse,
+  formatDate: (value: string) => string,
+  t: ReturnType<typeof useI18n>["t"],
+): string | null {
+  const subscription = usage.billing.subscription;
+  if (!subscription) return null;
+  if (subscription.cancelAtPeriodEnd) {
+    return t("billing.subscriptionCancelsAt").replace(
+      "{date}",
+      formatDate(subscription.currentPeriodEnd),
+    );
+  }
+  if (subscription.status === "canceled" || subscription.status === "cancelled") {
+    return t("billing.subscriptionCanceled");
+  }
+  return usage.entitlement.plan !== "free"
+    ? t("billing.subscriptionActive")
+    : null;
 }
 
 function usagePercent(used: number, limit: number): number {

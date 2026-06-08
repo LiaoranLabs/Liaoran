@@ -498,6 +498,12 @@ export const en: TranslationDictionary = {
   "billing.upgradePro": "Upgrade to Pro",
   "billing.upgradeMax": "Upgrade to Max",
   "billing.manageBilling": "Manage billing",
+  "billing.subscriptionActive":
+    "Your membership is active. Use the billing portal to manage this subscription.",
+  "billing.subscriptionCancelsAt":
+    "Your subscription is canceled and stays active until {date}.",
+  "billing.subscriptionCanceled":
+    "Your subscription has ended. You are on Free now.",
   "billing.redirecting": "Redirecting…",
   "billing.checkoutFailed": "Could not start Stripe Checkout.",
   "billing.portalFailed": "Could not open the billing portal.",

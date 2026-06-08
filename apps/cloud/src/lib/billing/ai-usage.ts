@@ -1,21 +1,21 @@
-import type { BillingLimitCode, BillingPlanQuota } from "@liaoran/shared";
+import type { BillingPlanQuota } from "@liaoran/shared";
 import type { StepContext } from "@cloudflare/think";
 import { and, sql } from "drizzle-orm";
 
 import * as schema from "../../db/user/schema";
 import * as agentTaskService from "../../services/agent-task";
 import type { UserDb } from "../user-db";
-import {
-  BillingConfigError,
-  calculateAiCredits,
-  readAiCreditRules,
-} from "./config";
+import { calculateAiCredits, readAiCreditRules } from "./config";
 import {
   resolvePlanQuota,
   resolveUserEntitlement,
   type ResolvedUserEntitlement,
 } from "./entitlements";
-import { BillingLimitError } from "./errors";
+import {
+  BillingLimitError,
+  entitlementBillingError,
+  errorDetails,
+} from "./errors";
 import {
   getOrCreateCurrentUsagePeriod,
   incrementAiUsagePeriod,
@@ -287,28 +287,6 @@ export function addNormalizedAiUsage(
   };
 }
 
-function errorDetails(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    return {
-      errorName: error.name,
-      message: error.message,
-    };
-  }
-
-  return { message: String(error) };
-}
-
-function entitlementFailureCode(error: unknown): BillingLimitCode {
-  if (
-    error instanceof BillingConfigError &&
-    !/unavailable/i.test(error.message)
-  ) {
-    return "billing_config_invalid";
-  }
-
-  return "billing_entitlement_unavailable";
-}
-
 export async function assertCanStartAi(
   env: Pick<
     Env,
@@ -322,17 +300,7 @@ export async function assertCanStartAi(
   try {
     entitlement = await resolveUserEntitlement(env.liaoran_control, userId, now);
   } catch (error) {
-    const code = entitlementFailureCode(error);
-    throw new BillingLimitError(
-      code,
-      code === "billing_config_invalid"
-        ? "Billing entitlement configuration is invalid"
-        : "Billing entitlement is unavailable",
-      {
-        userId,
-        ...errorDetails(error),
-      },
-    );
+    throw entitlementBillingError(userId, error);
   }
 
   let quota: BillingPlanQuota;

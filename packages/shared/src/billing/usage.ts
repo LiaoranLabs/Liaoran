@@ -3,7 +3,9 @@ import { z } from "zod";
 export const BillingPlanSchema = z.enum(["free", "pro", "max"]);
 export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 
-export const PaidBillingPlanSchema = z.enum(["pro", "max"]);
+// The paid plans are "every plan except free" — derive it so adding a plan
+// to BillingPlanSchema can't leave this list out of sync.
+export const PaidBillingPlanSchema = BillingPlanSchema.exclude(["free"]);
 export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
 
 export const BillingPlanQuotaSchema = z.object({
@@ -12,6 +14,17 @@ export const BillingPlanQuotaSchema = z.object({
   maxFileBytes: z.number().int().nonnegative(),
 });
 export type BillingPlanQuota = z.infer<typeof BillingPlanQuotaSchema>;
+
+export const BillingSubscriptionSummarySchema = z.object({
+  provider: z.string(),
+  plan: BillingPlanSchema,
+  status: z.string(),
+  cancelAtPeriodEnd: z.boolean(),
+  currentPeriodEnd: z.string(),
+});
+export type BillingSubscriptionSummary = z.infer<
+  typeof BillingSubscriptionSummarySchema
+>;
 
 export const BillingUsageResponseSchema = z.object({
   entitlement: z.object({
@@ -24,6 +37,7 @@ export const BillingUsageResponseSchema = z.object({
   billing: z.object({
     checkoutAvailable: z.boolean(),
     portalAvailable: z.boolean(),
+    subscription: BillingSubscriptionSummarySchema.nullable().default(null),
   }),
   quotas: BillingPlanQuotaSchema,
   usage: z.object({

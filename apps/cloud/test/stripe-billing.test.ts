@@ -44,10 +44,23 @@ async function createStripeBillingFixture(): Promise<{
   return { userId, token };
 }
 
-function routeEnv(): Env {
+function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
+  const namespace = {
+    idFromName: (name: string) => name,
+    get: () => ({
+      setName: async () => {},
+      getWorkspaceInfo: async () => ({ totalBytes }),
+    }),
+    jurisdiction: () => namespace,
+  };
+  return namespace as unknown as Env["UserWorkspace"];
+}
+
+function routeEnv(overrides: Partial<Env> = {}): Env {
   return {
     ...env,
     ...STRIPE_ENV,
+    ...overrides,
   } as unknown as Env;
 }
 
@@ -63,6 +76,15 @@ function authedRequest(
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+  };
+}
+
+function authedGet(token: string): RequestInit {
+  return {
+    method: "GET",
+    headers: {
+      Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
+    },
   };
 }
 
@@ -113,6 +135,16 @@ async function readBillingSubscription(userId: string) {
   });
 }
 
+async function countControlUsageSnapshots(userId: string) {
+  const row = await env.liaoran_control
+    .prepare(
+      "SELECT COUNT(*) AS count FROM user_usage_snapshots WHERE user_id = ?",
+    )
+    .bind(userId)
+    .first<{ count: number }>();
+  return row?.count ?? 0;
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -156,6 +188,95 @@ describe("Stripe billing", () => {
     expect(checkoutBody?.get("subscription_data[metadata][userId]")).toBe(
       userId,
     );
+  });
+
+  it("rejects checkout when the user already has a paid entitlement", async () => {
+    const { userId, token } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date();
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "pro",
+        currentPeriodStart: now,
+        currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await billingRouter.request(
+      "https://example.test/checkout",
+      authedRequest("/checkout", token, { plan: "max" }),
+      routeEnv(),
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      error: "A paid subscription is already active",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns subscription cancellation state from billing usage", async () => {
+    const { userId, token } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date();
+    const currentPeriodEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "pro",
+        currentPeriodStart: now,
+        currentPeriodEnd,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    await db.insert(control.billingSubscriptions).values({
+      id: `stripe:sub_canceling_${userId}`,
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_canceling",
+      providerSubscriptionId: `sub_canceling_${userId}`,
+      providerProductId: "liaoran_pro_monthly",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: now,
+      currentPeriodEnd,
+      environment: "test",
+      rawStatusJson: JSON.stringify({ cancel_at_period_end: true }),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const response = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(0) }),
+    );
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      billing?: {
+        subscription?: {
+          provider: string;
+          plan: string;
+          status: string;
+          cancelAtPeriodEnd: boolean;
+          currentPeriodEnd: string;
+        } | null;
+      };
+    };
+    expect(body.billing?.subscription).toEqual({
+      provider: "stripe",
+      plan: "pro",
+      status: "active",
+      cancelAtPeriodEnd: true,
+      currentPeriodEnd: currentPeriodEnd.toISOString(),
+    });
   });
 
   it("creates a billing portal session for an existing Stripe customer", async () => {
@@ -286,6 +407,359 @@ describe("Stripe billing", () => {
       environment: "test",
     });
     expect(subscriptionFetches).toBe(1);
+  });
+
+  it("keeps the usage period and control snapshot when cancellation is toggled", async () => {
+    const { userId, token } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date("2026-06-08T00:00:00.000Z");
+    const periodStart = new Date("2026-06-01T00:00:00.000Z");
+    const periodEnd = new Date("2026-07-01T00:00:00.000Z");
+    const shiftedPeriodStart = new Date("2026-06-08T00:00:00.000Z");
+    const shiftedPeriodEnd = new Date("2026-07-08T00:00:00.000Z");
+    const laterShiftedPeriodStart = new Date("2026-06-09T00:00:00.000Z");
+    const laterShiftedPeriodEnd = new Date("2026-07-09T00:00:00.000Z");
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "pro",
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    await db.insert(control.billingSubscriptions).values({
+      id: "stripe:sub_resumed",
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_resumed",
+      providerSubscriptionId: "sub_resumed",
+      providerProductId: "liaoran_pro_monthly",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      environment: "test",
+      rawStatusJson: JSON.stringify({ cancel_at_period_end: false }),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    async function postSubscriptionUpdated(input: {
+      previousAttributes: Record<string, unknown>;
+      cancelAtPeriodEnd: boolean;
+      cancelAt: number | null;
+      currentPeriodStart: Date;
+      currentPeriodEnd: Date;
+    }) {
+      const event = {
+        id: `evt_${crypto.randomUUID()}`,
+        type: "customer.subscription.updated",
+        data: {
+          previous_attributes: input.previousAttributes,
+          object: {
+            id: "sub_resumed",
+            customer: "cus_resumed",
+            status: "active",
+            cancel_at_period_end: input.cancelAtPeriodEnd,
+            cancel_at: input.cancelAt,
+            current_period_start: Math.floor(
+              input.currentPeriodStart.getTime() / 1000,
+            ),
+            current_period_end: Math.floor(
+              input.currentPeriodEnd.getTime() / 1000,
+            ),
+            metadata: { userId, plan: "pro" },
+            items: {
+              data: [
+                {
+                  price: {
+                    id: "price_pro",
+                    lookup_key: "liaoran_pro_monthly",
+                  },
+                },
+              ],
+            },
+          },
+        },
+      };
+      const payload = JSON.stringify(event);
+      const signature = await stripeSignature(
+        payload,
+        Math.floor(Date.now() / 1000),
+      );
+
+      return billingRouter.request(
+        "https://example.test/stripe/webhook",
+        {
+          method: "POST",
+          headers: { "stripe-signature": signature },
+          body: payload,
+        },
+        routeEnv(),
+      );
+    }
+
+    const firstUsage = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+    );
+    expect(firstUsage.status).toBe(200);
+    expect(await countControlUsageSnapshots(userId)).toBe(1);
+
+    const cancelResponse = await postSubscriptionUpdated({
+      previousAttributes: { cancel_at: null },
+      cancelAtPeriodEnd: true,
+      cancelAt: Math.floor(periodEnd.getTime() / 1000),
+      currentPeriodStart: shiftedPeriodStart,
+      currentPeriodEnd: shiftedPeriodEnd,
+    });
+    expect(cancelResponse.status).toBe(200);
+    const secondUsage = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+    );
+    expect(secondUsage.status).toBe(200);
+    let entitlement = await readEntitlement(userId);
+    expect(entitlement?.currentPeriodStart).toEqual(periodStart);
+    expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
+    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    let subscription = await readBillingSubscription(userId);
+    expect(subscription).toMatchObject({
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+    });
+    expect(JSON.parse(subscription?.rawStatusJson ?? "{}")).toMatchObject({
+      cancel_at_period_end: true,
+    });
+
+    const resumeResponse = await postSubscriptionUpdated({
+      previousAttributes: { cancel_at: Math.floor(periodEnd.getTime() / 1000) },
+      cancelAtPeriodEnd: false,
+      cancelAt: null,
+      currentPeriodStart: laterShiftedPeriodStart,
+      currentPeriodEnd: laterShiftedPeriodEnd,
+    });
+    expect(resumeResponse.status).toBe(200);
+    const thirdUsage = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+    );
+    expect(thirdUsage.status).toBe(200);
+    entitlement = await readEntitlement(userId);
+    expect(entitlement?.currentPeriodStart).toEqual(periodStart);
+    expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
+    expect(await countControlUsageSnapshots(userId)).toBe(1);
+    subscription = await readBillingSubscription(userId);
+    expect(subscription).toMatchObject({
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+    });
+    expect(JSON.parse(subscription?.rawStatusJson ?? "{}")).toMatchObject({
+      cancel_at_period_end: false,
+    });
+  });
+
+  it("updates the usage period when a subscription enters a new cycle", async () => {
+    const { userId } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date("2026-06-08T00:00:00.000Z");
+    const periodStart = new Date("2026-06-01T00:00:00.000Z");
+    const periodEnd = new Date("2026-07-01T00:00:00.000Z");
+    const nextPeriodEnd = new Date("2026-08-01T00:00:00.000Z");
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "pro",
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    await db.insert(control.billingSubscriptions).values({
+      id: "stripe:sub_cycle",
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_cycle",
+      providerSubscriptionId: "sub_cycle",
+      providerProductId: "liaoran_pro_monthly",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      environment: "test",
+      rawStatusJson: JSON.stringify({ latest_invoice: "in_old" }),
+      createdAt: now,
+      updatedAt: now,
+    });
+    const event = {
+      id: `evt_${crypto.randomUUID()}`,
+      type: "customer.subscription.updated",
+      data: {
+        previous_attributes: {
+          latest_invoice: "in_old",
+          items: {
+            data: [
+              {
+                id: "si_cycle",
+                current_period_start: Math.floor(periodStart.getTime() / 1000),
+                current_period_end: Math.floor(periodEnd.getTime() / 1000),
+              },
+            ],
+          },
+        },
+        object: {
+          id: "sub_cycle",
+          customer: "cus_cycle",
+          status: "active",
+          current_period_start: Math.floor(periodEnd.getTime() / 1000),
+          current_period_end: Math.floor(nextPeriodEnd.getTime() / 1000),
+          latest_invoice: "in_new",
+          metadata: { userId, plan: "pro" },
+          items: {
+            data: [
+              {
+                id: "si_cycle",
+                current_period_start: Math.floor(periodEnd.getTime() / 1000),
+                current_period_end: Math.floor(nextPeriodEnd.getTime() / 1000),
+                price: {
+                  id: "price_pro",
+                  lookup_key: "liaoran_pro_monthly",
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const signature = await stripeSignature(
+      payload,
+      Math.floor(Date.now() / 1000),
+    );
+
+    const response = await billingRouter.request(
+      "https://example.test/stripe/webhook",
+      {
+        method: "POST",
+        headers: { "stripe-signature": signature },
+        body: payload,
+      },
+      routeEnv(),
+    );
+
+    expect(response.status).toBe(200);
+    const entitlement = await readEntitlement(userId);
+    expect(entitlement?.currentPeriodStart).toEqual(periodEnd);
+    expect(entitlement?.currentPeriodEnd).toEqual(nextPeriodEnd);
+    await expect(readBillingSubscription(userId)).resolves.toMatchObject({
+      currentPeriodStart: periodEnd,
+      currentPeriodEnd: nextPeriodEnd,
+    });
+  });
+
+  it("keeps the usage period when an active subscription is canceled immediately", async () => {
+    const { userId, token } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date("2026-06-08T00:00:00.000Z");
+    const periodStart = new Date("2026-06-01T00:00:00.000Z");
+    const periodEnd = new Date("2026-07-01T00:00:00.000Z");
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "pro",
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    await db.insert(control.billingSubscriptions).values({
+      id: "stripe:sub_deleted",
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_deleted",
+      providerSubscriptionId: "sub_deleted",
+      providerProductId: "liaoran_pro_monthly",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      environment: "test",
+      rawStatusJson: JSON.stringify({ status: "active" }),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const firstUsage = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+    );
+    expect(firstUsage.status).toBe(200);
+    expect(await countControlUsageSnapshots(userId)).toBe(1);
+
+    const event = {
+      id: `evt_${crypto.randomUUID()}`,
+      type: "customer.subscription.deleted",
+      data: {
+        object: {
+          id: "sub_deleted",
+          customer: "cus_deleted",
+          status: "canceled",
+          current_period_start: Math.floor(now.getTime() / 1000),
+          current_period_end: Math.floor(
+            new Date("2026-07-08T00:00:00.000Z").getTime() / 1000,
+          ),
+          metadata: { userId, plan: "pro" },
+          items: {
+            data: [
+              {
+                price: {
+                  id: "price_pro",
+                  lookup_key: "liaoran_pro_monthly",
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const payload = JSON.stringify(event);
+    const signature = await stripeSignature(
+      payload,
+      Math.floor(Date.now() / 1000),
+    );
+
+    const response = await billingRouter.request(
+      "https://example.test/stripe/webhook",
+      {
+        method: "POST",
+        headers: { "stripe-signature": signature },
+        body: payload,
+      },
+      routeEnv(),
+    );
+
+    expect(response.status).toBe(200);
+    const secondUsage = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+    );
+    expect(secondUsage.status).toBe(200);
+    const entitlement = await readEntitlement(userId);
+    expect(entitlement).toMatchObject({ plan: "free" });
+    expect(entitlement?.currentPeriodStart).toEqual(periodStart);
+    expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
+    expect(await countControlUsageSnapshots(userId)).toBe(1);
   });
 
   it("skips a webhook event that was already processed", async () => {

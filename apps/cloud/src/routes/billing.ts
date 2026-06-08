@@ -16,6 +16,7 @@ import {
   asBillingLimitError,
   BillingLimitError,
   billingLimitErrorToHttpResponse,
+  entitlementBillingError,
 } from "../lib/billing/errors";
 import { BillingConfigError } from "../lib/billing/config";
 import {
@@ -30,7 +31,10 @@ import {
   constructStripeWebhookEvent,
   processStripeWebhookEvent,
 } from "../lib/billing/stripe-webhook";
-import { findBillingProviderCustomerId } from "../lib/billing/subscriptions";
+import {
+  findBillingProviderCustomerId,
+  resolveBillingSubscriptionSummary,
+} from "../lib/billing/subscriptions";
 import {
   CONTROL_USAGE_SNAPSHOT_MIN_INTERVAL_MS,
   getOrCreateCurrentUsagePeriod,
@@ -44,40 +48,6 @@ type UsagePeriodRow = Awaited<
   ReturnType<typeof getOrCreateCurrentUsagePeriod>
 >;
 
-function errorDetails(error: unknown): Record<string, unknown> {
-  if (error instanceof Error) {
-    return {
-      errorName: error.name,
-      message: error.message,
-    };
-  }
-
-  return { message: String(error) };
-}
-
-function entitlementBillingError(
-  userId: string,
-  error: unknown,
-): BillingLimitError {
-  const isConfigError =
-    error instanceof BillingConfigError &&
-    !/unavailable/i.test(error.message);
-  const code = isConfigError
-    ? "billing_config_invalid"
-    : "billing_entitlement_unavailable";
-
-  return new BillingLimitError(
-    code,
-    isConfigError
-      ? "Billing entitlement configuration is invalid"
-      : "Billing entitlement is unavailable",
-    {
-      userId,
-      ...errorDetails(error),
-    },
-  );
-}
-
 function toBillingUsageResponse(input: {
   entitlement: ResolvedUserEntitlement;
   quotas: BillingPlanQuota;
@@ -85,6 +55,7 @@ function toBillingUsageResponse(input: {
   workspaceBytes: number;
   stripeBillingConfigured: boolean;
   stripeCustomerId: string | null;
+  subscription: BillingUsageResponse["billing"]["subscription"];
 }): BillingUsageResponse {
   return {
     entitlement: {
@@ -99,6 +70,7 @@ function toBillingUsageResponse(input: {
       checkoutAvailable: input.stripeBillingConfigured,
       portalAvailable:
         input.stripeBillingConfigured && Boolean(input.stripeCustomerId),
+      subscription: input.subscription,
     },
     quotas: input.quotas,
     usage: {
@@ -170,13 +142,19 @@ billingRouter.get("/usage", (c) =>
       });
 
       const stripeBillingConfigured = hasStripeBillingConfig(c.env);
-      const stripeCustomerId = stripeBillingConfigured
-        ? await findBillingProviderCustomerId({
-            controlDb: c.env.liaoran_control,
-            userId: user.id,
-            provider: "stripe",
-          })
-        : null;
+      const [stripeCustomerId, subscription] = await Promise.all([
+        stripeBillingConfigured
+          ? findBillingProviderCustomerId({
+              controlDb: c.env.liaoran_control,
+              userId: user.id,
+              provider: "stripe",
+            })
+          : Promise.resolve(null),
+        resolveBillingSubscriptionSummary({
+          controlDb: c.env.liaoran_control,
+          userId: user.id,
+        }),
+      ]);
 
       return c.json(
         toBillingUsageResponse({
@@ -186,6 +164,7 @@ billingRouter.get("/usage", (c) =>
           workspaceBytes: info.totalBytes,
           stripeBillingConfigured,
           stripeCustomerId,
+          subscription,
         }),
       );
     } catch (error) {
@@ -218,8 +197,16 @@ billingRouter.post("/checkout", (c) =>
     }
 
     const now = new Date();
+    const entitlement = await resolveUserEntitlement(
+      c.env.liaoran_control,
+      user.id,
+      now,
+    );
+    if (entitlement.plan !== "free") {
+      return c.json({ error: "A paid subscription is already active" }, 409);
+    }
+
     const config = readStripeBillingConfig(c.env);
-    await resolveUserEntitlement(c.env.liaoran_control, user.id, now);
     const stripeCustomerId = await findBillingProviderCustomerId({
       controlDb: c.env.liaoran_control,
       userId: user.id,

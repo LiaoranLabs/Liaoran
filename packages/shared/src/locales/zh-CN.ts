@@ -486,6 +486,11 @@ export const zhCN: TranslationDictionary = {
   "billing.upgradePro": "升级到 Pro",
   "billing.upgradeMax": "升级到 Max",
   "billing.manageBilling": "管理账单",
+  "billing.subscriptionActive":
+    "当前会员已生效。请通过账单管理页面调整该订阅。",
+  "billing.subscriptionCancelsAt":
+    "订阅已取消，将在 {date} 前保持会员权益。",
+  "billing.subscriptionCanceled": "订阅已结束，当前已回到免费套餐。",
   "billing.redirecting": "正在跳转…",
   "billing.checkoutFailed": "无法启动 Stripe Checkout。",
   "billing.portalFailed": "无法打开账单管理页面。",

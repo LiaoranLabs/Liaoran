@@ -21,7 +21,7 @@ const WEBHOOK_TOLERANCE_SECONDS = 300;
 interface StripeEvent {
   id: string;
   type: string;
-  data: { object: unknown };
+  data: { object: unknown; previous_attributes?: unknown };
 }
 
 function hexToBytes(hex: string): Uint8Array | null {
@@ -120,6 +120,75 @@ function stringField(record: Record<string, unknown>, key: string): string | nul
   return typeof value === "string" && value ? value : null;
 }
 
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function hasOwnField(record: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
+function numberField(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function subscriptionItems(value: unknown): Array<Record<string, unknown>> {
+  const record = recordValue(value);
+  const data = Array.isArray(record?.data) ? record.data : [];
+  return data.flatMap((item) => {
+    const itemRecord = recordValue(item);
+    return itemRecord ? [itemRecord] : [];
+  });
+}
+
+function itemKey(item: Record<string, unknown>, index: number): string {
+  const id = item.id;
+  return typeof id === "string" && id ? id : String(index);
+}
+
+function isSubscriptionCycleUpdate(input: {
+  rawSubscription: unknown;
+  previousAttributes: unknown;
+}): boolean {
+  const subscription = recordValue(input.rawSubscription);
+  const previous = recordValue(input.previousAttributes);
+  if (!previous || !hasOwnField(previous, "latest_invoice")) {
+    return false;
+  }
+
+  const previousItems = subscriptionItems(previous.items);
+  if (previousItems.length === 0) return true;
+
+  const currentItems = subscriptionItems(subscription?.items);
+  const currentByKey = new Map(
+    currentItems.map((item, index) => [itemKey(item, index), item]),
+  );
+
+  return previousItems.every((previousItem, index) => {
+    const currentItem = currentByKey.get(itemKey(previousItem, index));
+    if (!currentItem) return false;
+
+    const previousStart = numberField(previousItem, "current_period_start");
+    const previousEnd = numberField(previousItem, "current_period_end");
+    const currentStart = numberField(currentItem, "current_period_start");
+    if (previousStart == null || previousEnd == null || currentStart == null) {
+      return false;
+    }
+
+    return currentStart === previousEnd && currentStart > previousStart;
+  });
+}
+
+function shouldPreserveSubscriptionUpdatedPeriod(input: {
+  rawSubscription: unknown;
+  previousAttributes: unknown;
+}): boolean {
+  return !isSubscriptionCycleUpdate(input);
+}
+
 function activePlanForSubscription(
   config: StripeBillingConfig,
   subscription: StripeSubscription,
@@ -138,6 +207,7 @@ async function upsertStripeSubscription(input: {
   userId: string;
   subscription: StripeSubscription;
   rawStatusJson?: string | null;
+  preserveCurrentPeriod?: boolean;
   now: Date;
 }): Promise<void> {
   const currentPeriodStart = input.subscription.currentPeriodStart ?? input.now;
@@ -156,6 +226,7 @@ async function upsertStripeSubscription(input: {
       input.subscription.currentPeriodEnd ?? addOneMonth(currentPeriodStart),
     environment: stripeBillingEnvironment(input.config.secretKey),
     rawStatusJson: input.rawStatusJson ?? null,
+    preserveCurrentPeriod: input.preserveCurrentPeriod,
     now: input.now,
   });
   await recomputeUserEntitlementFromBillingSubscriptions({
@@ -194,8 +265,9 @@ async function processCheckoutCompleted(input: {
 async function processSubscriptionEvent(input: {
   controlDb: D1Database;
   config: StripeBillingConfig;
+  eventType: string;
   rawSubscription: unknown;
-  deleted: boolean;
+  previousAttributes?: unknown;
   now: Date;
 }): Promise<void> {
   const subscription = normalizeStripeSubscriptionForWebhook(input.rawSubscription);
@@ -215,6 +287,13 @@ async function processSubscriptionEvent(input: {
     userId,
     subscription,
     rawStatusJson: JSON.stringify(input.rawSubscription),
+    preserveCurrentPeriod:
+      input.eventType === "customer.subscription.updated"
+        ? shouldPreserveSubscriptionUpdatedPeriod({
+            rawSubscription: input.rawSubscription,
+            previousAttributes: input.previousAttributes,
+          })
+        : false,
     now: input.now,
   });
 }
@@ -247,20 +326,16 @@ export async function processStripeWebhookEvent(input: {
       break;
     case "customer.subscription.created":
     case "customer.subscription.updated":
-      await processSubscriptionEvent({
-        controlDb: input.controlDb,
-        config: input.config,
-        rawSubscription: input.event.data.object,
-        deleted: false,
-        now,
-      });
-      break;
     case "customer.subscription.deleted":
+      // All three reconcile the same way — upsert the subscription row and
+      // recompute the entitlement. The event type alone drives the
+      // period-preservation decision inside processSubscriptionEvent.
       await processSubscriptionEvent({
         controlDb: input.controlDb,
         config: input.config,
+        eventType: input.event.type,
         rawSubscription: input.event.data.object,
-        deleted: true,
+        previousAttributes: input.event.data.previous_attributes,
         now,
       });
       break;
