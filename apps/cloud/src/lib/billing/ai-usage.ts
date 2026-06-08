@@ -78,6 +78,10 @@ const COST_METADATA_KEYS = [
   "total_cost",
   "costUsd",
   "cost_usd",
+  "actualCost",
+  "actual_cost",
+  "actualCostUsd",
+  "actual_cost_usd",
   "estimatedCost",
   "estimated_cost",
   "aiGatewayCost",
@@ -181,10 +185,22 @@ type UsageLike = {
   inputTokens?: unknown;
   outputTokens?: unknown;
   cachedInputTokens?: unknown;
+  raw?: unknown;
   inputTokenDetails?: {
     cacheReadTokens?: unknown;
   } | null;
 };
+
+function readActualAiCost(
+  usage: UsageLike | null | undefined,
+  providerMetadata: unknown,
+): number {
+  const metadataCost = readCloudflareAiGatewayCost(providerMetadata);
+  if (metadataCost > 0) return metadataCost;
+
+  const rawUsage = asRecord(usage?.raw);
+  return rawUsage ? readCostFromRecord(rawUsage) : 0;
+}
 
 function normalizeUsageFields(
   usage: UsageLike | null | undefined,
@@ -198,7 +214,7 @@ function normalizeUsageFields(
       usage?.inputTokenDetails?.cacheReadTokens ??
         usage?.cachedInputTokens,
     ),
-    cost: readCloudflareAiGatewayCost(providerMetadata),
+    cost: readActualAiCost(usage, providerMetadata),
     turnCount: 0,
     modelId: normalizeModelId(modelId),
   };

@@ -541,7 +541,7 @@ describe("billing usage periods", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      totalCost: 0,
+      totalCost: 0.0023,
     });
 
     const response = await getBillingUsage(fixture.token, {
@@ -554,10 +554,11 @@ describe("billing usage periods", () => {
     expect(body.entitlement.userId).toBe(fixture.userId);
     expect(body.entitlement.plan).toBe("free");
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 2,
+      aiCreditsUsed: 3,
       aiInputTokens: 1_200,
       aiOutputTokens: 300,
       aiCacheReadTokens: 20,
+      aiCost: 0.0023,
       aiRunCount: 1,
       workspaceBytes: 0,
     });
@@ -567,10 +568,11 @@ describe("billing usage periods", () => {
 
     const [agentTask] = await fixture.db.select().from(userSchema.agentTasks);
     expect(agentTask).toMatchObject({
-      creditsCharged: 2,
+      creditsCharged: 3,
       settledInputTokens: 1_200,
       settledOutputTokens: 300,
       settledCacheReadTokens: 20,
+      settledCost: 0.0023,
     });
   });
 

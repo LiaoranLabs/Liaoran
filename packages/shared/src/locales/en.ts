@@ -423,8 +423,9 @@ export const en: TranslationDictionary = {
   "billing.workspaceSnapshotPending": "Not measured yet",
   "billing.aiUsageDetail": "AI usage detail",
   "billing.aiUsageDetailDescription":
-    "Token counters used to calculate AI Credits for this period.",
+    "Actual provider cost when available, plus token counters used to calculate AI Credits.",
   "billing.aiRuns": "Runs",
+  "billing.aiCost": "Actual cost",
   "billing.aiInputTokens": "Input tokens",
   "billing.aiOutputTokens": "Output tokens",
   "billing.aiCacheReadTokens": "Cache read tokens",

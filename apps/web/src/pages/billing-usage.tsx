@@ -124,9 +124,16 @@ function BillingUsageContent({
       dateStyle: "medium",
       timeStyle: "short",
     });
+    const usd = new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 4,
+      maximumFractionDigits: 6,
+    });
 
     return {
       integer: (value: number) => integer.format(value),
+      usd: (value: number) => usd.format(value),
       bytes: (value: number, unitIndex: number) =>
         (unitIndex === 0 ? wholeBytes : bytes).format(value),
       date: (value: string) => date.format(parseUTC(value)),
@@ -230,6 +237,10 @@ function BillingUsageContent({
             <CompactMetric
               label={t("billing.aiRuns")}
               value={formatters.integer(usage.usage.aiRunCount)}
+            />
+            <CompactMetric
+              label={t("billing.aiCost")}
+              value={formatters.usd(usage.usage.aiCost)}
             />
             <CompactMetric
               label={t("billing.aiInputTokens")}

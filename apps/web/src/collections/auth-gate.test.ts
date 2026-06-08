@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 describe("protected collection startup", () => {
   it("does not fetch protected data endpoints while booting the unauthenticated app", async () => {
     vi.resetModules();
+    vi.stubGlobal("window", {
+      location: { origin: "https://liaoran.test" },
+      navigator: { language: "en-US" },
+    });
+    vi.stubGlobal("document", {
+      getElementById: vi.fn(() => ({})),
+    });
     const get = vi.fn().mockResolvedValue([]);
     vi.doMock("@/api/client", () => ({
       api: {

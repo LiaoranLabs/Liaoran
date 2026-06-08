@@ -357,6 +357,30 @@ describe("billing AI usage", () => {
     });
   });
 
+  it("records actual cost from raw provider usage when metadata is absent", () => {
+    const result = normalizeGenerateTextUsage({
+      usage: {
+        inputTokens: 12,
+        outputTokens: 5,
+        raw: {
+          billing: {
+            actual_cost_usd: "0.0042",
+          },
+        },
+      },
+      response: { modelId: "raw-cost-model" },
+    });
+
+    expect(result).toEqual({
+      inputTokens: 12,
+      outputTokens: 5,
+      cacheReadTokens: 0,
+      cost: 0.0042,
+      turnCount: 0,
+      modelId: "raw-cost-model",
+    });
+  });
+
   it("maps exhausted AI credits to a billing settings response", () => {
     const result = billingLimitErrorToHttpResponse(
       new BillingLimitError(

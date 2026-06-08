@@ -12,6 +12,26 @@ const expect = <T>(actual: T) => ({
   toBeNull: () => assert.strictEqual(actual, null),
 });
 
+function expectLocalDate(
+  actual: Date | null | undefined,
+  expected: {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute?: number;
+  },
+) {
+  assert.ok(actual, "expected a parsed due date");
+  expect(actual.getFullYear()).toBe(expected.year);
+  expect(actual.getMonth()).toBe(expected.month - 1);
+  expect(actual.getDate()).toBe(expected.day);
+  expect(actual.getHours()).toBe(expected.hour);
+  expect(actual.getMinutes()).toBe(expected.minute ?? 0);
+  expect(actual.getSeconds()).toBe(0);
+  expect(actual.getMilliseconds()).toBe(0);
+}
+
 // Stable reference date so chrono's "tomorrow" / "明天" land on a known
 // day. 2026-05-19 is a Tuesday.
 const REF = new Date("2026-05-19T12:00:00");
@@ -20,7 +40,7 @@ function summary(input: string) {
   const out = parseTaskInput(input, { refDate: REF });
   return {
     title: out.title,
-    due: out.dueDate?.toISOString() ?? null,
+    due: out.dueDate,
     priority: out.priority,
     labels: out.labelNames,
     contexts: out.contextNames,
@@ -82,19 +102,19 @@ describe("parseTaskInput — English dates", () => {
   it("keeps the parsed date phrase in the title", () => {
     const out = summary("Call mom tomorrow 3pm #personal @phone p1");
     expect(out.title).toBe("Call mom tomorrow 3pm");
-    expect(out.due).toBe("2026-05-20T15:00:00.000Z");
+    expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
   it("parses 'tomorrow 3pm' with explicit time", () => {
     const out = summary("Call mom tomorrow 3pm");
     expect(out.title).toBe("Call mom tomorrow 3pm");
-    expect(out.due).toBe("2026-05-20T15:00:00.000Z");
+    expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
   it("zeros the time when no time was given", () => {
     const out = summary("Plan trip in 3 weeks");
     expect(out.title).toBe("Plan trip in 3 weeks");
-    expect(out.due).toBe("2026-06-09T00:00:00.000Z");
+    expectLocalDate(out.due, { year: 2026, month: 6, day: 9, hour: 0 });
   });
 
   it("keeps leading date prepositions in the title", () => {
@@ -139,7 +159,7 @@ describe("parseTaskInput — Chinese", () => {
   it("parses Chinese dates via chrono.zh", () => {
     const out = summary("给妈妈打电话 明天下午三点");
     expect(out.title).toBe("给妈妈打电话 明天下午三点");
-    expect(out.due).toBe("2026-05-20T15:00:00.000Z");
+    expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
   });
 
   for (const [phrase, expected] of [
@@ -166,7 +186,7 @@ describe("parseTaskInput — Chinese", () => {
     expect(out.labelNames).toEqual(["购物"]);
     expect(out.contextNames).toEqual(["超市"]);
     expect(out.priority).toBe("urgent");
-    expect(out.dueDate?.toISOString()).toBe("2026-05-20T00:00:00.000Z");
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
   });
 
   it("supports Chinese label/context names alongside hash/at", () => {
@@ -228,7 +248,7 @@ describe("parseTaskInput — +project", () => {
     expect(out.projectName).toBe("Work");
     // The project name stays in the title — only the marker is stripped.
     expect(out.title).toBe("Work meeting tomorrow");
-    expect(out.dueDate?.toISOString()).toBe("2026-05-20T00:00:00.000Z");
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
   });
 
   it("emits a project token whose display is the bare name", () => {
@@ -341,7 +361,7 @@ describe("parseTaskInput — fuzzy project match", () => {
     expect(out.projectName).toBe("Work");
     expect(out.priority).toBe("urgent");
     expect(out.labelNames).toEqual(["release"]);
-    expect(out.dueDate?.toISOString()).toBe("2026-05-20T00:00:00.000Z");
+    expectLocalDate(out.dueDate, { year: 2026, month: 5, day: 20, hour: 0 });
     expect(out.title).toBe("ship the Work doc tomorrow");
   });
 });
@@ -376,7 +396,7 @@ describe("parseTaskInput — combined cases", () => {
   it("handles the full canonical Todoist-style input", () => {
     const out = summary("Call mom tomorrow 3pm #personal @phone p1");
     expect(out.title).toBe("Call mom tomorrow 3pm");
-    expect(out.due).toBe("2026-05-20T15:00:00.000Z");
+    expectLocalDate(out.due, { year: 2026, month: 5, day: 20, hour: 15 });
     expect(out.priority).toBe("urgent");
     expect(out.labels).toEqual(["personal"]);
     expect(out.contexts).toEqual(["phone"]);

@@ -402,6 +402,7 @@ export const messageKeys = [
   "billing.aiUsageDetail",
   "billing.aiUsageDetailDescription",
   "billing.aiRuns",
+  "billing.aiCost",
   "billing.aiInputTokens",
   "billing.aiOutputTokens",
   "billing.aiCacheReadTokens",

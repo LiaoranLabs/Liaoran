@@ -412,8 +412,10 @@ export const zhCN: TranslationDictionary = {
   "billing.workspaceSnapshot": "存储快照",
   "billing.workspaceSnapshotPending": "尚未统计",
   "billing.aiUsageDetail": "AI 用量明细",
-  "billing.aiUsageDetailDescription": "本周期用于计算 AI Credits 的 token 计数。",
+  "billing.aiUsageDetailDescription":
+    "模型网关返回的实际成本，以及用于计算 AI Credits 的 token 计数。",
   "billing.aiRuns": "运行次数",
+  "billing.aiCost": "实际成本",
   "billing.aiInputTokens": "输入 tokens",
   "billing.aiOutputTokens": "输出 tokens",
   "billing.aiCacheReadTokens": "缓存读取 tokens",
