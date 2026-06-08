@@ -372,6 +372,15 @@ export const messageKeys = [
   "settings.agent.loadPreset",
   "settings.agent.defaultPersonaManaged",
 
+  "profile.title",
+  "profile.description",
+  "profile.name",
+  "profile.email",
+  "profile.userId",
+  "profile.plan",
+  "profile.openBilling",
+  "profile.notAvailable",
+
   "billing.title",
   "billing.description",
   "billing.backToSettings",

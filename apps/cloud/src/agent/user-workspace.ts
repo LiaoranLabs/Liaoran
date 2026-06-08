@@ -189,8 +189,8 @@ export class UserWorkspace extends Agent<Env> {
 
   onStart(): void {
     this.mcp.configureOAuthCallback({
-      successRedirect: "/mcp?mcp=connected",
-      errorRedirect: "/mcp?mcp=error",
+      successRedirect: "/settings/mcp?mcp=connected",
+      errorRedirect: "/settings/mcp?mcp=error",
     });
   }
 

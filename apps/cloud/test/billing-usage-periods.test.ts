@@ -840,7 +840,7 @@ describe("billing usage periods", () => {
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toMatchObject({
       code: "billing_config_invalid",
-      billingUrl: "/billing",
+      billingUrl: "/settings/billing",
     });
   });
 
@@ -855,7 +855,7 @@ describe("billing usage periods", () => {
     expect(response.status).toBe(500);
     await expect(response.json()).resolves.toMatchObject({
       code: "billing_entitlement_unavailable",
-      billingUrl: "/billing",
+      billingUrl: "/settings/billing",
     });
   });
 });

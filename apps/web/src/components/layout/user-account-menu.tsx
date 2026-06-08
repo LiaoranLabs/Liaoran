@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -82,7 +81,10 @@ export function UserAccountMenu() {
         sideOffset={8}
         className="w-56"
       >
-        <DropdownMenuLabel className="px-2 py-2">
+        <DropdownMenuItem
+          render={<Link to="/settings/profile" />}
+          className="gap-2 px-2 py-2"
+        >
           <div className="flex min-w-0 items-center gap-2">
             <Avatar size="sm">
               {imageUrl ? (
@@ -101,9 +103,9 @@ export function UserAccountMenu() {
               </p>
             </div>
           </div>
-        </DropdownMenuLabel>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link to="/billing" />}>
+        <DropdownMenuItem render={<Link to="/settings/billing" />}>
           <CreditCard
             className={cn(
               "size-4",
@@ -115,15 +117,15 @@ export function UserAccountMenu() {
             : t("settings.billing.open")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem render={<Link to="/agents" />}>
+        <DropdownMenuItem render={<Link to="/settings/agents" />}>
           <Bot className="size-4" />
           {t("settings.agents")}
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link to="/mcp" />}>
+        <DropdownMenuItem render={<Link to="/settings/mcp" />}>
           <PlugZap className="size-4" />
           {t("settings.mcp")}
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link to="/skills" />}>
+        <DropdownMenuItem render={<Link to="/settings/skills" />}>
           <Sparkles className="size-4" />
           {t("settings.skills")}
         </DropdownMenuItem>

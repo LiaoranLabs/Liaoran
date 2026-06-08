@@ -20,6 +20,7 @@ const AgentPage = lazy(() => import("./pages/agent"));
 const AgentsPage = lazy(() => import("./pages/agents"));
 const McpPage = lazy(() => import("./pages/mcp"));
 const SkillsPage = lazy(() => import("./pages/skills"));
+const ProfilePage = lazy(() => import("./pages/profile"));
 const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
@@ -54,15 +55,15 @@ export function AppRoutes() {
             <Route path="/filters/:filterKey" element={<FilterDetailPage />} />
             <Route path="/labels/:labelName" element={<LabelDetailPage />} />
             <Route path="/agent/:agentId" element={<AgentPage />} />
-            <Route path="/agents" element={<AgentsPage />} />
-            <Route path="/mcp" element={<McpPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
+            <Route path="/settings/agents" element={<AgentsPage />} />
+            <Route path="/settings/mcp" element={<McpPage />} />
+            <Route path="/settings/skills" element={<SkillsPage />} />
+            <Route path="/settings/profile" element={<ProfilePage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
-            <Route path="/billing" element={<BillingUsagePage />} />
-            <Route path="/settings" element={<Navigate to="/inbox" replace />} />
-            <Route path="/settings/billing" element={<Navigate to="/billing" replace />} />
+            <Route path="/settings/billing" element={<BillingUsagePage />} />
+            <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
             <Route path="/workspace" element={<WorkspacePage />} />
           </Route>
         </Route>

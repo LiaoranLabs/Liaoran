@@ -1,6 +1,7 @@
 import { routeAgentRequest } from "agents";
 import { Hono } from "hono";
 import { UnauthenticatedError, getAuthedUser, resolveAuth } from "./lib/auth";
+import { isAgentRuntimePath } from "./lib/agent-runtime-path";
 import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
@@ -118,6 +119,13 @@ const TASK_AGENT_PATH = /^\/agents\/liaoran-task-agent\/([^/]+)/;
 const USER_WORKSPACE_PATH = /^\/agents\/user-workspace\/([^/]+)(?:\/([^/]+))?/;
 app.all("/agents/*", async (c) => {
   const pathname = new URL(c.req.url).pathname;
+  if (!isAgentRuntimePath(pathname)) {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      return c.text("Not found", 404);
+    }
+    return fetchSpaIndex(c);
+  }
+
   const match = TASK_AGENT_PATH.exec(pathname);
   if (match) {
     const agentTaskId = match[1];
@@ -178,5 +186,12 @@ app.all("/agents/*", async (c) => {
 // ../web/dist with `not_found_handling: single-page-application` so any
 // non-API path lands on index.html and React Router takes over.
 app.all("*", (c) => c.env.ASSETS.fetch(c.req.raw));
+
+function fetchSpaIndex(c: { req: { url: string; raw: Request }; env: Env }) {
+  const url = new URL(c.req.url);
+  url.pathname = "/index.html";
+  url.search = "";
+  return c.env.ASSETS.fetch(new Request(url, c.req.raw));
+}
 
 export default app;

@@ -384,6 +384,15 @@ export const zhCN: TranslationDictionary = {
   "settings.agent.loadPreset": "加载预设",
   "settings.agent.defaultPersonaManaged": "此默认 persona 的提示词和工具由系统发布版本管理。",
 
+  "profile.title": "用户资料",
+  "profile.description": "当前了然会话的账户信息。",
+  "profile.name": "名称",
+  "profile.email": "邮箱",
+  "profile.userId": "用户 ID",
+  "profile.plan": "套餐",
+  "profile.openBilling": "打开账单",
+  "profile.notAvailable": "暂无",
+
   "billing.title": "用量与套餐",
   "billing.description": "查看会影响 AI 运行和工作区写入的当前限制。",
   "billing.backToSettings": "返回设置",
@@ -412,8 +421,9 @@ export const zhCN: TranslationDictionary = {
   "billing.overLimit.title": "已有用量限制阻止新的操作",
   "billing.overLimit.body": "升级套餐或等待下个周期后，才能继续执行被限制的操作。",
   "billing.overLimit.badge": "已超限",
-  "billing.upgrade.title": "需要更多额度？",
-  "billing.upgrade.description": "通过 Stripe Checkout 升级。订阅后可在 Stripe Portal 管理账单。",
+  "billing.upgrade.title": "用量与套餐",
+  "billing.upgrade.description":
+    "升级到 Pro 或 Max，获得更多 AI Credits、更大的文件上传限制和更多工作区存储。账单由 Stripe 安全处理。",
   "billing.upgradePro": "升级到 Pro",
   "billing.upgradeMax": "升级到 Max",
   "billing.manageBilling": "管理账单",

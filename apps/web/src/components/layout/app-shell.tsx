@@ -44,7 +44,7 @@ export function AppShell() {
     }
 
     function openAgentSettings() {
-      navigate("/agents");
+      navigate("/settings/agents");
     }
 
     window.addEventListener("keydown", onKeyDown);

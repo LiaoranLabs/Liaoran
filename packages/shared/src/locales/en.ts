@@ -241,7 +241,7 @@ export const en: TranslationDictionary = {
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",
   "settings.language": "Language",
-  "settings.billing.title": "Billing and usage",
+  "settings.billing.title": "Usage and Plan",
   "settings.billing.open": "Billing",
   "settings.mobile.app": "App",
   "settings.mobile.cloud": "Cloud",
@@ -389,7 +389,17 @@ export const en: TranslationDictionary = {
   "settings.agent.loadPreset": "Load preset",
   "settings.agent.defaultPersonaManaged": "Prompt and tools for this default persona are managed by the system release.",
 
-  "billing.title": "Billing and usage",
+  "profile.title": "Profile",
+  "profile.description":
+    "Account information for this Liaoran session.",
+  "profile.name": "Name",
+  "profile.email": "Email",
+  "profile.userId": "User ID",
+  "profile.plan": "Plan",
+  "profile.openBilling": "Open billing",
+  "profile.notAvailable": "Not available",
+
+  "billing.title": "Usage and Plan",
   "billing.description":
     "Track the limits that gate AI runs and workspace writes.",
   "billing.backToSettings": "Back to settings",
@@ -423,9 +433,9 @@ export const en: TranslationDictionary = {
   "billing.overLimit.body":
     "Upgrade or wait for the next period before starting the blocked operation.",
   "billing.overLimit.badge": "Over limit",
-  "billing.upgrade.title": "Need more room?",
+  "billing.upgrade.title": "Usage and Plan",
   "billing.upgrade.description":
-    "Upgrade through Stripe Checkout. You can manage billing details from the Stripe portal after subscribing.",
+    "Upgrade to Pro or Max for more AI Credits, larger file uploads, and more workspace storage. Billing is handled securely by Stripe.",
   "billing.upgradePro": "Upgrade to Pro",
   "billing.upgradeMax": "Upgrade to Max",
   "billing.manageBilling": "Manage billing",
@@ -443,11 +453,11 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.description":
     "This screen will use App Store or Play Billing once the native store provider is wired. Web billing is already available from Liaoran on the web.",
   "billing.limit.aiCredits":
-    "This period's AI Credits are exhausted. Open Billing and usage to review the limit.",
+    "This period's AI Credits are exhausted. Open Usage and Plan to review the limit.",
   "billing.limit.fileTooLarge":
-    "This file is larger than your plan allows. Open Billing and usage to review the file limit.",
+    "This file is larger than your plan allows. Open Usage and Plan to review the file limit.",
   "billing.limit.workspaceCapacity":
-    "This workspace has reached its storage limit. Open Billing and usage to review storage.",
+    "This workspace has reached its storage limit. Open Usage and Plan to review storage.",
   "billing.limit.open": "Billing",
 
   "toolSelect.tools": "Tools",

@@ -593,10 +593,10 @@ export function Sidebar() {
           <div className="mb-3">
             <div className="mb-1 flex items-center justify-between px-2">
               <Link
-                to="/agents"
+                to="/settings/agents"
                 className={cn(
                   "text-xs font-medium uppercase tracking-wide transition-colors",
-                  pathname === "/agents"
+                  pathname === "/settings/agents"
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
                 )}

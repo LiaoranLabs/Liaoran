@@ -73,7 +73,7 @@ export function invalidateByType(
   }
 }
 
-/** AppShell listens for this event and navigates to /agents. Lets toast
+/** AppShell listens for this event and navigates to /settings/agents. Lets toast
  *  actions deep-link without dragging react-router into a non-component
  *  module. */
 const OPEN_AGENT_SETTINGS_EVENT = "liaoran:open-agent-settings";

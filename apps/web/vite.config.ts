@@ -43,7 +43,7 @@ export default defineConfig({
         ws: true,
         changeOrigin: true,
       },
-      "/agents": {
+      "^/agents/(liaoran-task-agent|user-workspace)(/|$)": {
         target: "http://localhost:8787",
         ws: true,
         changeOrigin: true,
