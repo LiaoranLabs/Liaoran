@@ -11,7 +11,6 @@ import {
   Inbox,
   Keyboard,
   Loader2,
-  Map,
   MessageSquare,
   Plus,
   Search,
@@ -49,6 +48,7 @@ import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
+import { UserAccountMenu } from "./user-account-menu";
 
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -640,26 +640,9 @@ export function Sidebar() {
           <Keyboard className="h-4 w-4" />
           <span className="flex-1 text-left">{t("shortcuts.title")}</span>
         </button>
-        <Link
-          to="/onboarding"
-          className={cn(
-            "mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50",
-            pathname === "/onboarding" && "bg-accent text-foreground",
-          )}
-        >
-          <Map className="h-4 w-4" />
-          {t("sidebar.onboarding")}
-        </Link>
-        <Link
-          to="/settings"
-          className={cn(
-            "flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-accent/50",
-            pathname === "/settings" && "bg-accent text-foreground",
-          )}
-        >
-          <Settings className="h-4 w-4" />
-          <span className="flex-1">{t("sidebar.settings")}</span>
-        </Link>
+        <div className="mt-2 border-t border-border/70 pt-2">
+          <UserAccountMenu />
+        </div>
       </div>
 
       <ProjectCreateDialog open={createOpen} onOpenChange={setCreateOpen} />

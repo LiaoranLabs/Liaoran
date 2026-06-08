@@ -11,7 +11,6 @@ const ProtectedAppShell = lazy(() =>
 const LandingPage = lazy(() => import("./pages/landing"));
 const LoginPage = lazy(() => import("./pages/login"));
 const InboxPage = lazy(() => import("./pages/inbox"));
-const OnboardingPage = lazy(() => import("./pages/onboarding"));
 const TodayPage = lazy(() => import("./pages/today"));
 const CalendarPage = lazy(() => import("./pages/calendar"));
 const FiltersPage = lazy(() => import("./pages/filters"));
@@ -46,7 +45,6 @@ export function AppRoutes() {
         </Route>
         <Route element={<ProtectedRoute />}>
           <Route element={<ProtectedAppShell />}>
-            <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/today" element={<TodayPage />} />
             <Route path="/calendar" element={<CalendarPage />} />

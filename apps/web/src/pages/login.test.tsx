@@ -116,7 +116,7 @@ describe("LoginPage social providers", () => {
     await waitFor(() => {
       expect(authMock.signInSocial).toHaveBeenCalledWith({
         provider: "apple",
-        callbackURL: "/onboarding",
+        callbackURL: "/inbox",
       });
     });
   });

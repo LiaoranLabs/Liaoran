@@ -21,7 +21,6 @@ export const en: TranslationDictionary = {
   "header.settings": "Settings",
 
   "sidebar.inbox": "Inbox",
-  "sidebar.onboarding": "Getting started",
   "sidebar.today": "Today",
   "sidebar.calendar": "Calendar",
   "sidebar.search": "Search",
@@ -30,7 +29,6 @@ export const en: TranslationDictionary = {
   "sidebar.agents": "Agents",
   "sidebar.files": "Files",
   "sidebar.newAgent": "New agent",
-  "sidebar.settings": "Settings",
   "sidebar.newProject": "New project",
   "sidebar.chatWithAgent": "Chat with {name}",
   "sidebar.sections": "Sections",
@@ -213,66 +211,6 @@ export const en: TranslationDictionary = {
   "landing.finalCta.title": "Let Liaoran become your personal assistant.",
   "landing.finalCta.body":
     "Start from a goal. Liaoran understands the context, plans the work, coordinates tools and agents, and brings execution results back to you.",
-
-  "onboarding.kicker": "Getting started",
-  "onboarding.title": "Start by capturing",
-  "onboarding.subtitle":
-    "Liaoran is a GTD system. Get everything out of your head into the inbox first — then the loop (clarify, organize, reflect, engage) decides what to do with each item.",
-  "onboarding.primaryCta": "Done — go to inbox",
-  "onboarding.skip": "Skip for now",
-
-  "onboarding.capture.kicker": "Step 1 — the wedge",
-  "onboarding.capture.title": "Get it out of your head",
-  "onboarding.capture.body":
-    "Open loops, half-formed ideas, errands, doubts — anything taking up mental RAM. Don't filter or polish. Capture is the only step you can do wrong (by not doing it).",
-  "onboarding.capture.placeholder": "Type a thought and press Enter…",
-  "onboarding.capture.submit": "Capture",
-  "onboarding.capture.tip":
-    "Pro tip: Press I to open the inbox from anywhere. Capture as it lands.",
-  "onboarding.capture.success": "Captured. It's in your inbox.",
-
-  "onboarding.liaoran.kicker": "Step 2 — your GTD coach",
-  "onboarding.liaoran.title": "Liaoran handles Clarify for you",
-  "onboarding.liaoran.body":
-    "Liaoran is already wired up with the deploy's AI provider — no setup. Hit Clarify on the inbox and Liaoran proposes a status, project, context, and due date for each item. You stay in control: accept, edit, or reject in the To-review queue.",
-
-  "onboarding.flow.kicker": "The GTD loop",
-  "onboarding.flow.title": "Four steps that turn captures into action",
-  "onboarding.flow.description":
-    "Click any step to jump straight there. The order isn't strict — Capture is always first, but the rest run in a continuous loop as work comes in.",
-  "onboarding.loop.capture.title": "1. Capture",
-  "onboarding.loop.capture.body":
-    "Empty your head into the inbox. Anything that takes attention — record it before deciding anything about it.",
-  "onboarding.loop.clarify.title": "2. Clarify",
-  "onboarding.loop.clarify.body":
-    "Decide what each item actually is: a next action, a project, reference material, someday/maybe, or trash. Liaoran can do this pass for you.",
-  "onboarding.loop.organize.title": "3. Organize",
-  "onboarding.loop.organize.body":
-    "Park each clarified item in the right list: next actions by context, projects, waiting-for, someday/maybe, reference. Filters and labels are your buckets.",
-  "onboarding.loop.delegate.title": "4. Engage",
-  "onboarding.loop.delegate.body":
-    "Pick the next right thing — by context, time, energy, priority. Do it, or dispatch it to a specialist agent. The system exists so this step is friction-free.",
-
-  "onboarding.concepts.kicker": "GTD vocabulary",
-  "onboarding.concepts.title": "Six words that unlock the rest",
-  "onboarding.concepts.nextAction.title": "Next action",
-  "onboarding.concepts.nextAction.body":
-    "The very next physical, visible step toward an outcome. Not \"plan trip\" — \"open browser to flights.example.com\".",
-  "onboarding.concepts.project.title": "Project",
-  "onboarding.concepts.project.body":
-    "Any outcome needing more than one action. \"Renew passport\" is a project — there are many next actions hiding inside it.",
-  "onboarding.concepts.context.title": "Context",
-  "onboarding.concepts.context.body":
-    "Where or with-what you can act: @phone, @home, @errands, @computer. A next action is only useful when its context is available.",
-  "onboarding.concepts.someday.title": "Someday / Maybe",
-  "onboarding.concepts.someday.body":
-    "Things you might do but haven't committed to. Out of mind, but not lost — reviewed periodically to see if any have become real.",
-  "onboarding.concepts.reference.title": "Reference",
-  "onboarding.concepts.reference.body":
-    "Information to keep, with no action required. Notes, decisions, links. Filed away so it doesn't clutter your action lists.",
-  "onboarding.concepts.waiting.title": "Waiting for",
-  "onboarding.concepts.waiting.body":
-    "Handed off to someone else, blocked on their response. Tracked so it doesn't fall through the cracks and you know when to nudge.",
 
   "calendar.title": "Calendar",
   "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",

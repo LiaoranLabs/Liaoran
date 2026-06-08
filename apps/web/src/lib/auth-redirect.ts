@@ -8,17 +8,17 @@ export function getRequestedPath(pathname: string, search = "", hash = "") {
 
 export function getPostAuthDestination(state: unknown) {
   if (!state || typeof state !== "object") {
-    return "/onboarding";
+    return "/inbox";
   }
 
   const redirectTo = (state as AuthRedirectState).redirectTo;
 
   if (typeof redirectTo !== "string") {
-    return "/onboarding";
+    return "/inbox";
   }
 
   if (!redirectTo.startsWith("/") || redirectTo.startsWith("//")) {
-    return "/onboarding";
+    return "/inbox";
   }
 
   return redirectTo;

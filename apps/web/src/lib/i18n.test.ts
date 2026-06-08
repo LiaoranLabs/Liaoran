@@ -16,8 +16,8 @@ describe("i18n", () => {
         "projects.title",
         "login.title",
         "login.continue",
-        "onboarding.flow.title",
-        "onboarding.loop.delegate.title",
+        "inbox.empty.title",
+        "inbox.empty.description",
       ] as const) {
         const value = translate(locale, key);
         expect(value).not.toBe(key);

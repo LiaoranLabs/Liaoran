@@ -11,10 +11,10 @@ describe("auth redirect helpers", () => {
     expect(getPostAuthDestination({ redirectTo: "/filters" })).toBe("/filters");
   });
 
-  it("falls back to onboarding for direct login entry or invalid state", () => {
-    expect(getPostAuthDestination(undefined)).toBe("/onboarding");
-    expect(getPostAuthDestination({})).toBe("/onboarding");
-    expect(getPostAuthDestination({ redirectTo: "filters" })).toBe("/onboarding");
-    expect(getPostAuthDestination({ redirectTo: "//evil.example" })).toBe("/onboarding");
+  it("falls back to inbox for direct login entry or invalid state", () => {
+    expect(getPostAuthDestination(undefined)).toBe("/inbox");
+    expect(getPostAuthDestination({})).toBe("/inbox");
+    expect(getPostAuthDestination({ redirectTo: "filters" })).toBe("/inbox");
+    expect(getPostAuthDestination({ redirectTo: "//evil.example" })).toBe("/inbox");
   });
 });
