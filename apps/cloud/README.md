@@ -94,11 +94,32 @@ Paid billing uses Stripe Checkout for plan upgrades, Stripe Billing Portal for c
 
 1. In Stripe, create one recurring Price for each paid plan and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly` and `liaoran_max_monthly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time.
 2. Enable/configure Stripe Billing Portal for the account. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
-3. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe to `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, and `customer.subscription.deleted`.
+3. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe only to the events listed below.
 4. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.
 5. Keep price lookup keys and success/cancel/portal return URLs in `wrangler.jsonc` vars unless deploying a different environment.
 
 Checkout and Portal remain unavailable in `/api/billing/usage` until all required Stripe config is present. This prevents a user from starting a paid checkout path that cannot be reconciled by webhook.
+
+#### Stripe webhook events
+
+In Stripe Dashboard, open **Developers → Webhooks → Add endpoint**, set the endpoint URL to `${BETTER_AUTH_URL}/api/billing/stripe/webhook`, then choose these events:
+
+| Event | Why Liaoran needs it |
+| --- | --- |
+| `checkout.session.completed` | Connects a completed Checkout Session back to the Liaoran `user_id` from `client_reference_id`, retrieves the created subscription, and makes the paid plan visible immediately. |
+| `customer.subscription.created` | Records subscriptions created by Checkout or Stripe-side admin actions into `billing_subscriptions`. |
+| `customer.subscription.updated` | Reconciles renewals, plan changes, trial/grace/status changes, cancellation-at-period-end changes, and billing-period changes. |
+| `customer.subscription.deleted` | Reconciles canceled or expired subscriptions so `user_entitlements` can fall back to the best remaining active subscription or Free. |
+
+Do not add broad `invoice.*`, `payment_intent.*`, or `charge.*` events for now. The current Worker ignores unknown event types after idempotency recording, so extra events only add noise and control-db writes without improving entitlement accuracy. Add new Stripe events only when `processStripeWebhookEvent` has explicit handling for them.
+
+For local Stripe CLI testing, forward the same endpoint:
+
+```bash
+stripe listen --forward-to http://localhost:8787/api/billing/stripe/webhook
+```
+
+Copy the printed `whsec_...` value into `apps/cloud/.dev.vars` as `STRIPE_WEBHOOK_SECRET`.
 
 #### Billing deployment checklist
 
