@@ -7,13 +7,13 @@ import { describe, expect, it } from "vitest";
 const now = new Date("2026-05-15T12:00:00Z");
 
 describe("nextDueFromRecurrence", () => {
-  it("daily fluid catches up from now when previousDue is past", () => {
+  it("daily fluid advances from previousDue when previousDue is past", () => {
     const next = nextDueFromRecurrence(
       { rule: "daily", strategy: "fluid" },
       new Date("2026-01-01T00:00:00Z"), // very stale
       now,
     );
-    expect(next?.toISOString()).toBe("2026-05-16T12:00:00.000Z");
+    expect(next?.toISOString()).toBe("2026-01-02T00:00:00.000Z");
   });
 
   it("daily fluid preserves cadence when previousDue is in the future", () => {

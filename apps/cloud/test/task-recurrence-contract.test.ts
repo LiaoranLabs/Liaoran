@@ -9,6 +9,34 @@ import { getUserDb } from "../src/lib/user-db";
 import { updateTask } from "../src/services/task";
 
 describe("task recurrence contract", () => {
+  it("advances recurrence from the scheduled due date when marked done late", async () => {
+    const userId = crypto.randomUUID();
+    const taskId = crypto.randomUUID();
+    const d1 = getD1Manager(env);
+    await provisionUser(env.liaoran_control, d1, {
+      userId,
+      email: `${userId}@test.local`,
+      name: `Test ${userId.slice(0, 8)}`,
+    });
+    const db = await getUserDb(userId, env.liaoran_control, d1);
+
+    await db.insert(schema.tasks).values({
+      id: taskId,
+      title: "Weekly review",
+      status: "next",
+      dueDate: "2026-05-10T23:59:59.999Z",
+      recurrence: JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+    });
+
+    const updated = await updateTask(db, taskId, { status: "done" });
+
+    expect(updated?.status).toBe("next");
+    expect(new Date(updated?.dueDate as string).toISOString()).toBe(
+      "2026-05-17T23:59:59.999Z",
+    );
+    expect(updated?.completedAt).toBeNull();
+  });
+
   it("clears recurrence when dueDate is cleared", async () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();

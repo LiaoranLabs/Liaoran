@@ -3,13 +3,10 @@ import type { TaskRecurrence } from "./schemas/index";
 /**
  * Compute the next due date for a recurring task.
  *
- * - **Fluid strategy (default)** — anchor is `max(now, previousDue)`.
- *   Late completion catches up from now (don't keep stacking up missed
- *   instances); early completion preserves cadence (a daily task due
- *   Friday, completed Wednesday, next becomes Saturday — not Thursday).
- * - **Strict strategy** — anchor is `previousDue` (falls back to now if
- *   missing). Calendar-locked cadence (e.g. "every Monday's status
- *   report") that should not shift even when the user completes early.
+ * Anchor is `previousDue` when present, falling back to `now` only for
+ * tasks without a scheduled due date. Completing late should not shift
+ * a recurring task to the completion time; it should advance from the
+ * date the user originally set.
  *
  * Returns `null` when `recurrence.until` is set and the next due would
  * fall beyond it — callers treat that as "stop recurring" and let the
@@ -23,18 +20,7 @@ export function nextDueFromRecurrence(
   previousDue: Date | null,
   now: Date,
 ): Date | null {
-  const strategy = recurrence.strategy ?? "fluid";
-  let anchor: Date;
-  if (strategy === "strict") {
-    anchor = previousDue ? new Date(previousDue) : new Date(now);
-  } else {
-    // Fluid: max(now, previousDue). Early completion preserves the
-    // schedule; late completion catches up from now.
-    anchor =
-      previousDue && previousDue.getTime() > now.getTime()
-        ? new Date(previousDue)
-        : new Date(now);
-  }
+  const anchor = previousDue ? new Date(previousDue) : new Date(now);
 
   const next = new Date(anchor);
   switch (recurrence.rule) {

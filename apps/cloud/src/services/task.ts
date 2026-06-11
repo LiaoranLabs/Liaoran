@@ -991,8 +991,8 @@ export async function updateTask(
   // setting a new dueDate / recurrence), override the completion: keep
   // the same row but reset status to "next", advance the due date, and
   // clear completedAt. The done state would otherwise terminate the
-  // recurrence — users expect "complete daily task" to bring it back
-  // tomorrow.
+  // recurrence — users expect completion to advance from the scheduled
+  // due date, not from the time they clicked done.
   if (
     params.status === "done" &&
     params.dueDate === undefined &&
