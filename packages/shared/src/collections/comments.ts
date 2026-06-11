@@ -3,10 +3,14 @@ import type { HttpClient } from "../http/types";
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
+import type { OfflineRuntime } from "../offline/runtime";
+import { offlineCollectionHandlers } from "./offline-handlers";
 
 export interface CreateCommentsCollectionDeps {
   api: HttpClient;
   queryClient: QueryClient;
+  /** Routes mutations through the offline outbox when provided. */
+  offline?: OfflineRuntime;
 }
 
 /**
@@ -26,7 +30,7 @@ export interface CreateCommentsCollectionDeps {
  * loader because the loader closes over the same `api` + `collection`.
  */
 export function createCommentsCollection(deps: CreateCommentsCollectionDeps) {
-  const { api, queryClient } = deps;
+  const { api, queryClient, offline } = deps;
 
   // A mutable cell so the async handlers can reference `collection`
   // after it is assigned, while still allowing TypeScript to infer the
@@ -91,9 +95,21 @@ export function createCommentsCollection(deps: CreateCommentsCollectionDeps) {
         }
         return { refetch: false };
       },
+      // Offline mode queues comment ops; the outbox executor extracts
+      // the wire fields (taskId/text/agentTaskId) from the full
+      // optimistic row stored as the payload.
+      ...(offline
+        ? offlineCollectionHandlers<CommentWithAuthor>({
+            runtime: offline,
+            entity: "comment",
+            cell,
+            getId: (comment) => comment.id,
+          })
+        : null),
     }),
   );
   cell.current = collection;
+  offline?.registerCollection("comment", collection);
   collection.startSyncImmediate();
 
   // Dedupe concurrent calls for the same taskId. Comment threads can

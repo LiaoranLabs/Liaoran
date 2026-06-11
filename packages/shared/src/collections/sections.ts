@@ -3,10 +3,14 @@ import type { HttpClient } from "../http/types";
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
+import type { OfflineRuntime } from "../offline/runtime";
+import { offlineCollectionHandlers } from "./offline-handlers";
 
 export interface CreateSectionsCollectionDeps {
   api: HttpClient;
   queryClient: QueryClient;
+  /** Routes mutations through the offline outbox when provided. */
+  offline?: OfflineRuntime;
 }
 
 /**
@@ -21,7 +25,10 @@ export interface CreateSectionsCollectionDeps {
 export function createSectionsCollection({
   api,
   queryClient,
+  offline,
 }: CreateSectionsCollectionDeps) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const cell: { current: any } = { current: null };
   const collection = createCollection(
     queryCollectionOptions({
       queryClient,
@@ -46,8 +53,20 @@ export function createSectionsCollection({
         queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
+      // Offline mode queues the archive; the post-drain reconcile
+      // refetches every collection, which covers the task cascade.
+      ...(offline
+        ? offlineCollectionHandlers<Section>({
+            runtime: offline,
+            entity: "section",
+            cell,
+            getId: (section) => section.id,
+          })
+        : null),
     }),
   );
+  cell.current = collection;
+  offline?.registerCollection("section", collection);
   // Eager sync (see tasks.ts for why — refetch() is a no-op on dormant collections).
   collection.startSyncImmediate();
   return collection;

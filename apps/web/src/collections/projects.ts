@@ -1,6 +1,7 @@
 import { createProjectsCollection as createShared } from "@liaoran/shared/collections/projects";
 import type { QueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { offlineRuntime } from "@/offline/runtime";
 import { queryClient as sharedQueryClient } from "@/query-client";
 
 // Preserve the existing public type re-export so consumers
@@ -11,4 +12,8 @@ export function createProjectsCollection(queryClient: QueryClient) {
   return createShared({ api, queryClient });
 }
 
-export const projectsCollection = createProjectsCollection(sharedQueryClient);
+export const projectsCollection = createShared({
+  api,
+  queryClient: sharedQueryClient,
+  offline: offlineRuntime,
+});

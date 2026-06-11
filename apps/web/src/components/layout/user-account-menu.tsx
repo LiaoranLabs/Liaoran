@@ -21,6 +21,7 @@ import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { signOut, useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
+import { clearOfflineState } from "@/offline/runtime";
 import { cn } from "@/lib/utils";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
@@ -33,6 +34,9 @@ async function handleSignOut() {
   try {
     await signOut();
     await resetPostHog();
+    // Drop the persisted snapshot, queued mutations and cached session
+    // — the next user on this browser must not see this account's data.
+    await clearOfflineState();
   } finally {
     window.location.assign("/login");
   }
