@@ -11,10 +11,12 @@ import { AppThemeProvider } from "./components/theme-provider";
 import { I18nProvider } from "./lib/i18n";
 import { initPostHog } from "./lib/posthog";
 import { bootOffline } from "./offline/runtime";
+import { registerServiceWorker } from "./pwa";
 import { queryClient } from "./query-client";
 import "@liaoran/shared/styles/globals.css";
 
 initPostHog();
+registerServiceWorker();
 
 function renderApp() {
   createRoot(document.getElementById("root")!).render(
