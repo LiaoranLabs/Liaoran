@@ -341,18 +341,26 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
-    const row = await clarifyService.ackClarifyReview(db, taskId);
-    if (!row) return c.json({ error: "Not found" }, 404);
+    const reviewedRow = await clarifyService.ackClarifyReview(db, taskId);
+    if (!reviewedRow) return c.json({ error: "Not found" }, 404);
     const task = await taskService.getTask(db, taskId);
-    if (task) {
+    const reviewedTask = task
+      ? {
+          ...task,
+          clarifyLastRunId: reviewedRow.clarifyLastRunId,
+          clarifyLastTouchedAt: reviewedRow.clarifyLastTouchedAt,
+          clarifyReviewedAt: reviewedRow.clarifyReviewedAt,
+        }
+      : null;
+    if (reviewedTask) {
       c.executionCtx.waitUntil(
         broadcastToUser(c.env.UserRoom, user.id, {
           type: "task.updated",
-          task,
+          task: reviewedTask,
         }),
       );
     }
-    return c.json({ ok: true });
+    return c.json({ ok: true, task: reviewedTask });
   }),
 );
 

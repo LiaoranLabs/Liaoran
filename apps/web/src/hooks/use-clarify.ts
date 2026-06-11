@@ -1,9 +1,16 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { TaskSchema, type Clarify, type Notification } from "@liaoran/shared";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
+import { tasksCollection } from "@/collections/tasks";
 import { useI18n } from "@/lib/i18n";
-import type { Clarify, Notification } from "@liaoran/shared";
+import { useTaskOverridesStore } from "@/stores/task-overrides";
 
 // Push-driven: use-ws invalidates ["liaoran"] / ["notifications"] on
 // every task. and agent. event.
@@ -73,13 +80,38 @@ function notificationToClarify(
   } as unknown as Clarify;
 }
 
+export interface AckClarifyReviewResult {
+  ok: true;
+  task?: unknown;
+}
+
+export function applyAckClarifyReviewResult(
+  result: AckClarifyReviewResult,
+  queryClient: QueryClient,
+) {
+  const parsed = result.task ? TaskSchema.safeParse(result.task) : null;
+  if (parsed?.success) {
+    tasksCollection.utils.writeUpsert(parsed.data);
+    if (parsed.data.clarifyReviewedAt) {
+      useTaskOverridesStore.getState().setPatch(parsed.data.id, {
+        clarifyReviewedAt: parsed.data.clarifyReviewedAt,
+      });
+    }
+  } else {
+    void queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+  }
+}
+
 export function useAckClarifyReview() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (taskId: string) =>
-      api.post<{ ok: true }>(`/tasks/${taskId}/ack-review`, {}),
-    // The route broadcasts task.updated; use-ws.ts already turns
-    // that into a surgical patch on every cached list + the detail
-    // query. No need to fan out broad invalidates from here.
+      api.post<AckClarifyReviewResult>(`/tasks/${taskId}/ack-review`, {}),
+    onSuccess: (result) =>
+      applyAckClarifyReviewResult(result, queryClient),
+    // The route still broadcasts task.updated for other clients/tabs,
+    // but the initiating client writes the HTTP response immediately
+    // so review badges don't depend on websocket delivery timing.
   });
 }
 

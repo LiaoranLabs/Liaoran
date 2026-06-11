@@ -62,7 +62,7 @@ import {
   type AgentSummary,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
-import { useClarify, useAckClarifyReview } from "@/hooks/use-clarify";
+import { useAutoAckTaskOnMount, useClarify } from "@/hooks/use-clarify";
 import {
   useComments,
   useCreateComment,
@@ -232,6 +232,7 @@ function TaskDetailBody({
   const { t } = useI18n();
   const { data: task, isLoading } = useTask(taskId);
   const update = useUpdateTask();
+  useAutoAckTaskOnMount(task?.id);
 
   if (isLoading || !task) {
     return (
@@ -834,15 +835,10 @@ function TaskCommentsThread({ task }: { task: Task }) {
 export function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
-  const ack = useAckClarifyReview();
-  const { data: run } = useClarify(task.clarifyLastRunId ?? null);
-
   const unreviewed = isAwaitingReviewTask(task);
-
-  useEffect(() => {
-    if (unreviewed) ack.mutate(task.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { data: run } = useClarify(
+    unreviewed ? task.clarifyLastRunId ?? null : null,
+  );
 
   if (!unreviewed || !run?.clarifySummary) return null;
 

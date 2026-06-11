@@ -131,6 +131,17 @@ test("task.updated writes through to tasks collection", () => {
   assert.ok(handled.has("tasks"));
 });
 
+test("task.updated falls back to invalidation when task is not in collection", () => {
+  const { qc, collections } = makeTestCollections();
+  const handled = applyRealtimeUpdate(
+    { type: "task.updated", task: { id: "missing", title: "new" } },
+    { queryClient: qc, collections },
+  );
+
+  assert.equal(collections.tasks.get("missing"), undefined);
+  assert.equal(handled.has("tasks"), false);
+});
+
 test("section.created writes through to sections collection", () => {
   const { qc, collections } = makeTestCollections();
   const section = makeSection("s1", { title: "memory" });

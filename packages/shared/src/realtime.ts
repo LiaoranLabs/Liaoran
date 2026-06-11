@@ -105,10 +105,10 @@ export function applyRealtimeUpdate(
       // invalidateByType will trigger a refetch that picks up the change.
       try {
         collections.tasks.utils.writeUpdate(coerceTaskWireFields(msg.task));
+        handled.add("tasks");
       } catch {
         /* ignore */
       }
-      handled.add("tasks");
       return handled;
 
     case "task.created":
