@@ -41,6 +41,20 @@ function normalize(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function withTimezone(tz, fn) {
+  const previous = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previous;
+    }
+  }
+}
+
 test("plans a reminder for an open task with a future explicit due time", () => {
   const { buildTaskReminderPlan } = loadTaskReminders();
 
@@ -58,35 +72,39 @@ test("plans a reminder for an open task with a future explicit due time", () => 
 });
 
 test("does not schedule date-only due dates", () => {
-  const { buildTaskReminderPlan } = loadTaskReminders();
+  withTimezone("Asia/Shanghai", () => {
+    const { buildTaskReminderPlan } = loadTaskReminders();
 
-  const plan = buildTaskReminderPlan({
-    tasks: [
-      task({
-        dueDate: new Date("2026-06-01T23:59:59.999Z"),
-      }),
-    ],
-    scheduled: [],
-    now: new Date("2026-06-01T08:00:00.000Z"),
+    const plan = buildTaskReminderPlan({
+      tasks: [
+        task({
+          dueDate: new Date("2026-06-01T23:59:59.999Z"),
+        }),
+      ],
+      scheduled: [],
+      now: new Date("2026-06-01T08:00:00.000Z"),
+    });
+
+    assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
   });
-
-  assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
 });
 
 test("does not schedule parser date-only due dates at midnight", () => {
-  const { buildTaskReminderPlan } = loadTaskReminders();
+  withTimezone("Asia/Shanghai", () => {
+    const { buildTaskReminderPlan } = loadTaskReminders();
 
-  const plan = buildTaskReminderPlan({
-    tasks: [
-      task({
-        dueDate: new Date("2026-06-02T00:00:00.000Z"),
-      }),
-    ],
-    scheduled: [],
-    now: new Date("2026-06-01T08:00:00.000Z"),
+    const plan = buildTaskReminderPlan({
+      tasks: [
+        task({
+          dueDate: new Date("2026-06-02T00:00:00.000Z"),
+        }),
+      ],
+      scheduled: [],
+      now: new Date("2026-06-01T08:00:00.000Z"),
+    });
+
+    assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
   });
-
-  assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
 });
 
 test("cancels stale reminders when a task is closed or no longer eligible", () => {

@@ -42,14 +42,21 @@ function isDateOnlyValue(date: Date): boolean {
   // Date-only values come from two paths: picker chips use end-of-day,
   // while quick-add parser output can arrive at local midnight.
   const isEndOfDaySentinel =
-    date.getHours() === 23 &&
-    date.getMinutes() === 59 &&
-    date.getSeconds() === 59;
+    (date.getHours() === 23 &&
+      date.getMinutes() === 59 &&
+      date.getSeconds() === 59) ||
+    (date.getUTCHours() === 23 &&
+      date.getUTCMinutes() === 59 &&
+      date.getUTCSeconds() === 59);
   const isParserDateOnly =
-    date.getHours() === 0 &&
-    date.getMinutes() === 0 &&
-    date.getSeconds() === 0 &&
-    date.getMilliseconds() === 0;
+    (date.getHours() === 0 &&
+      date.getMinutes() === 0 &&
+      date.getSeconds() === 0 &&
+      date.getMilliseconds() === 0) ||
+    (date.getUTCHours() === 0 &&
+      date.getUTCMinutes() === 0 &&
+      date.getUTCSeconds() === 0 &&
+      date.getUTCMilliseconds() === 0);
   return isEndOfDaySentinel || isParserDateOnly;
 }
 
