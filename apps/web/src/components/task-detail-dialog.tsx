@@ -99,6 +99,7 @@ import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
 import { collectClipboardFiles } from "@/lib/clipboard-files";
+import { cn } from "@/lib/utils";
 import {
   findLiaoranAgent,
   isLiaoranAgent,
@@ -307,7 +308,7 @@ function TaskDetailBody({
   }
 
   function handleAttachmentPaste(e: React.ClipboardEvent<HTMLElement>) {
-    const files = collectClipboardFiles(e.clipboardData);
+    const files = collectClipboardFiles(e.clipboardData, e.target);
     if (files.length === 0) return;
     e.preventDefault();
     startAttachmentUpload(files);
@@ -1154,11 +1155,12 @@ function TaskAttachmentsSection({
   return (
     <section
       {...dragProps}
-      className={`rounded-xl border p-4 transition ${
+      className={cn(
+        "rounded-xl border p-4",
         isDragOver
           ? "border-primary/60 bg-primary/5"
-          : "border-border bg-card/30"
-      }`}
+          : "border-border bg-card/30",
+      )}
     >
       <SectionHeader title={t("task.detail.attachments.title")}>
         <input
@@ -1166,6 +1168,7 @@ function TaskAttachmentsSection({
           type="file"
           multiple
           hidden
+          aria-label={t("task.detail.attachments.upload")}
           onChange={(e) => {
             if (e.target.files) onUploadFiles(e.target.files);
             // Reset so picking the same file twice still fires.
@@ -1177,12 +1180,12 @@ function TaskAttachmentsSection({
           disabled={uploadPending}
           onClick={() => fileInputRef.current?.click()}
           title={t("task.detail.attachments.upload")}
-          className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground transition hover:bg-accent/40 disabled:opacity-50"
+          className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground hover:bg-accent/40 disabled:opacity-50"
         >
           {uploadPending ? (
-            <Loader2 className="h-3 w-3 animate-spin" />
+            <Loader2 className="size-3 animate-spin" />
           ) : (
-            <Upload className="h-3 w-3" />
+            <Upload className="size-3" />
           )}
           <span>
             {uploadPending
@@ -1226,7 +1229,7 @@ function TaskAttachmentsSection({
             return (
               <li
                 key={att.id ?? att.uri}
-                className="flex items-center gap-1 rounded-md border border-transparent transition hover:border-border hover:bg-accent/40"
+                className="flex items-center gap-1 rounded-md border border-transparent hover:border-border hover:bg-accent/40"
               >
                 <Link
                   to={att.uri}
@@ -1257,12 +1260,13 @@ function TaskAttachmentsSection({
                     disabled={deleteAttachment.isPending}
                     onClick={() => removeAttachment(att)}
                     title={t("task.detail.attachments.delete")}
-                    className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                    aria-label={t("task.detail.attachments.delete")}
+                    className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                   >
                     {removing ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="size-3.5 animate-spin" />
                     ) : (
-                      <X className="h-3.5 w-3.5" />
+                      <X className="size-3.5" />
                     )}
                   </button>
                 )}

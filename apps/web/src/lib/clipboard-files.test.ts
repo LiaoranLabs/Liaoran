@@ -51,4 +51,24 @@ describe("collectClipboardFiles", () => {
 
     expect(files).toEqual([]);
   });
+
+  it("does not collect files pasted into text editing controls", () => {
+    const pasted = file("screenshot.png", "image/png");
+    const textarea = { nodeName: "TEXTAREA", parentElement: null };
+    const input = { nodeName: "INPUT", parentElement: null };
+    const contentEditable = {
+      nodeName: "DIV",
+      isContentEditable: true,
+      parentElement: null,
+    };
+
+    for (const target of [textarea, input, contentEditable]) {
+      expect(
+        collectClipboardFiles(
+          { files: [pasted], items: [] },
+          target as unknown as EventTarget,
+        ),
+      ).toEqual([]);
+    }
+  });
 });
