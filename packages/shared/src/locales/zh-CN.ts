@@ -821,7 +821,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.liaoran.dispatchUnbound": "{name} 未绑定模型",
   "task.detail.liaoran.dispatchNotBot": "受让人不是智能体",
 
-  "liaoran.bell.title": "了然活动",
+  "liaoran.bell.title": "通知",
   "liaoran.bell.empty": "暂无了然运行",
   "liaoran.bell.clearAll": "全部清除",
   "liaoran.bell.group.now": "进行中",

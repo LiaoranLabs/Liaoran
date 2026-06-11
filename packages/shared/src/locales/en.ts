@@ -839,7 +839,7 @@ export const en: TranslationDictionary = {
   "task.detail.liaoran.dispatchUnbound": "{name} has no model bound",
   "task.detail.liaoran.dispatchNotBot": "Assignee is not an agent",
 
-  "liaoran.bell.title": "Liaoran activity",
+  "liaoran.bell.title": "Notifications",
   "liaoran.bell.empty": "No Liaoran runs yet",
   "liaoran.bell.clearAll": "Clear all",
   "liaoran.bell.group.now": "Now",

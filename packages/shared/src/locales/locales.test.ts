@@ -33,7 +33,6 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     "task.liaoran.diff.label",
     "task.detail.liaoran.banner",
     "task.detail.liaoran.reviewReady",
-    "liaoran.bell.title",
     "liaoran.bell.empty",
   ] as const;
 
@@ -41,6 +40,11 @@ test("Simplified Chinese product and persona copy uses the Chinese brand", () =>
     assert.doesNotMatch(translate("zh-CN", key), /Liaoran/);
     assert.match(translate("zh-CN", key), /了然/);
   }
+});
+
+test("notification bell title stays generic", () => {
+  assert.equal(translate("en", "liaoran.bell.title"), "Notifications");
+  assert.equal(translate("zh-CN", "liaoran.bell.title"), "通知");
 });
 
 test("shared locales expose Auto Liaoran copy for web and mobile", () => {
