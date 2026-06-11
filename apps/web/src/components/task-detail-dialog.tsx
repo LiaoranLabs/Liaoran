@@ -98,6 +98,7 @@ import { isImeComposing } from "@/lib/keyboard";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
 import { useUiStore } from "@/stores/ui";
+import { collectClipboardFiles } from "@/lib/clipboard-files";
 import {
   findLiaoranAgent,
   isLiaoranAgent,
@@ -232,6 +233,7 @@ function TaskDetailBody({
   const { t } = useI18n();
   const { data: task, isLoading } = useTask(taskId);
   const update = useUpdateTask();
+  const uploadAttachments = useUploadTaskAttachments();
   useAutoAckTaskOnMount(task?.id);
 
   if (isLoading || !task) {
@@ -286,8 +288,36 @@ function TaskDetailBody({
     }
   }
 
+  function startAttachmentUpload(files: FileList | File[]) {
+    const arr = Array.from(files);
+    if (arr.length === 0) return;
+    uploadAttachments.mutate(
+      { taskId: task.id, files: arr },
+      {
+        onError: (e) =>
+          showQuotaAwareErrorToast(
+            t,
+            e,
+            interp(t("task.detail.attachments.uploadError"), {
+              error: formatApiError(e, String(e)),
+            }),
+          ),
+      },
+    );
+  }
+
+  function handleAttachmentPaste(e: React.ClipboardEvent<HTMLElement>) {
+    const files = collectClipboardFiles(e.clipboardData);
+    if (files.length === 0) return;
+    e.preventDefault();
+    startAttachmentUpload(files);
+  }
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div
+      onPasteCapture={handleAttachmentPaste}
+      className="flex h-full min-h-0 flex-col"
+    >
       <DialogTitle className="sr-only">{task.title}</DialogTitle>
       <div
         className={`border-b px-6 py-4 pr-14 ${STATUS_HEADER_TONE[task.status]}`}
@@ -317,7 +347,12 @@ function TaskDetailBody({
             />
             <TaskDependencies task={task} />
             <AgentRunsSection task={task} />
-            <TaskAttachmentsSection task={task} onClose={onClose} />
+            <TaskAttachmentsSection
+              task={task}
+              onClose={onClose}
+              onUploadFiles={startAttachmentUpload}
+              uploadPending={uploadAttachments.isPending}
+            />
             <TaskCommentsThread task={task} />
           </div>
         </main>
@@ -1052,9 +1087,13 @@ interface AttachmentRow {
 function TaskAttachmentsSection({
   task,
   onClose,
+  onUploadFiles,
+  uploadPending,
 }: {
   task: Task;
   onClose: () => void;
+  onUploadFiles: (files: FileList | File[]) => void;
+  uploadPending: boolean;
 }) {
   const { t } = useI18n();
   // Hooks must run unconditionally — the empty-state early return
@@ -1062,27 +1101,8 @@ function TaskAttachmentsSection({
   // stable across renders.
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const upload = useUploadTaskAttachments();
   const deleteAttachment = useDeleteTaskAttachment();
   const items = readAttachments(task.attachments) as AttachmentRow[];
-
-  function startUpload(files: FileList | File[]) {
-    const arr = Array.from(files);
-    if (arr.length === 0) return;
-    upload.mutate(
-      { taskId: task.id, files: arr },
-      {
-        onError: (e) =>
-          showQuotaAwareErrorToast(
-            t,
-            e,
-            interp(t("task.detail.attachments.uploadError"), {
-              error: formatApiError(e, String(e)),
-            }),
-          ),
-      },
-    );
-  }
 
   function removeAttachment(att: AttachmentRow) {
     if (!att.id) return;
@@ -1127,7 +1147,7 @@ function TaskAttachmentsSection({
     onDrop: (e: React.DragEvent<HTMLElement>) => {
       e.preventDefault();
       setIsDragOver(false);
-      if (e.dataTransfer.files.length > 0) startUpload(e.dataTransfer.files);
+      if (e.dataTransfer.files.length > 0) onUploadFiles(e.dataTransfer.files);
     },
   };
 
@@ -1147,25 +1167,25 @@ function TaskAttachmentsSection({
           multiple
           hidden
           onChange={(e) => {
-            if (e.target.files) startUpload(e.target.files);
+            if (e.target.files) onUploadFiles(e.target.files);
             // Reset so picking the same file twice still fires.
             e.target.value = "";
           }}
         />
         <button
           type="button"
-          disabled={upload.isPending}
+          disabled={uploadPending}
           onClick={() => fileInputRef.current?.click()}
           title={t("task.detail.attachments.upload")}
           className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-[11px] text-muted-foreground transition hover:bg-accent/40 disabled:opacity-50"
         >
-          {upload.isPending ? (
+          {uploadPending ? (
             <Loader2 className="h-3 w-3 animate-spin" />
           ) : (
             <Upload className="h-3 w-3" />
           )}
           <span>
-            {upload.isPending
+            {uploadPending
               ? t("task.detail.attachments.uploading")
               : t("task.detail.attachments.upload")}
           </span>

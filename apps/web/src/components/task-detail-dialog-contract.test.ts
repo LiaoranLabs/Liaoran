@@ -17,3 +17,11 @@ describe("TaskDetailDialog review ack contract", () => {
     expect(source).toContain("unreviewed ? task.clarifyLastRunId ?? null : null");
   });
 });
+
+describe("TaskDetailDialog attachment paste contract", () => {
+  it("uploads clipboard files from the task detail body without handling text-only paste", () => {
+    expect(source).toContain("onPasteCapture={handleAttachmentPaste}");
+    expect(source).toContain("collectClipboardFiles(e.clipboardData)");
+    expect(source).toContain("if (files.length === 0) return;");
+  });
+});
