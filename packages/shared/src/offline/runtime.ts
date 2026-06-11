@@ -75,7 +75,8 @@ export interface OfflineRuntime {
 }
 
 function defaultOpId(): string {
-  const cryptoApi = globalThis.crypto as Crypto | undefined;
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } })
+    .crypto;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
   return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }

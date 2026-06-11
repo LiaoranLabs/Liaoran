@@ -31,6 +31,9 @@ export interface DrainerDeps {
   backoffMaxMs?: number;
   sleep?(ms: number): Promise<void>;
   now?(): number;
+  /** Fresh ids for resurrected rows. Must produce RFC UUIDs (server
+   *  create inputs validate `.uuid()`). */
+  generateId?(): string;
 }
 
 export interface Drainer {
@@ -44,6 +47,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function fallbackUuid(): string {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = (Math.random() * 16) | 0;
+    const value = char === "x" ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
+function defaultGenerateId(): string {
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } })
+    .crypto;
+  return cryptoApi?.randomUUID ? cryptoApi.randomUUID() : fallbackUuid();
+}
+
 export function createDrainer({
   queue,
   executors,
@@ -55,6 +72,7 @@ export function createDrainer({
   backoffMaxMs = 60_000,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => Date.now(),
+  generateId = defaultGenerateId,
 }: DrainerDeps): Drainer {
   const dropFailed = (op: OutboxOp, message: string): void => {
     status.recordFailedOp(op, message, now());
@@ -63,10 +81,13 @@ export function createDrainer({
   /**
    * The offline edit targeted a row the server has deleted in the
    * meantime. Per the approved conflict policy nothing the user typed
-   * may be lost: re-create the row from its full local state (the
-   * client-supplied id makes this idempotent server-side). For tasks,
-   * a parent project/section that was also deleted makes the create
-   * fail — retry once detached before giving up.
+   * may be lost: re-create the row from its full local state. The
+   * server delete is a tombstone (the row keeps its id with deletedAt
+   * set), so re-creating under the ORIGINAL id would hit the UNIQUE
+   * constraint with no live row to return — the resurrected copy gets
+   * a fresh id and the post-drain refetch reconciles the local one.
+   * For tasks, a parent project/section that was also deleted makes
+   * the create fail — retry once detached before giving up.
    */
   const resurrect = async (op: OutboxOp): Promise<StepOutcome> => {
     const create = executors[op.entity].create;
@@ -75,19 +96,21 @@ export function createDrainer({
       dropFailed(op, "edited row was deleted remotely and could not be restored");
       return "done";
     }
+    const resurrectedRow =
+      isRecord(row) && "id" in row ? { ...row, id: generateId() } : row;
 
     const attempt = (payload: unknown): Promise<void> =>
       create({ ...op, kind: "create", payload });
 
     try {
-      await attempt(row);
+      await attempt(resurrectedRow);
       return "done";
     } catch (error) {
       if (!(error instanceof ApiError)) return "stop";
       if (error.status >= 500) return "stop"; // retried on the next pass
-      if (op.entity === "task" && isRecord(row)) {
+      if (op.entity === "task" && isRecord(resurrectedRow)) {
         try {
-          await attempt({ ...row, projectId: null, sectionId: null });
+          await attempt({ ...resurrectedRow, projectId: null, sectionId: null });
           return "done";
         } catch (retryError) {
           if (!(retryError instanceof ApiError)) return "stop";

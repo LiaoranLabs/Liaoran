@@ -147,7 +147,7 @@ describe("drainer", () => {
     assert.equal(status.getSnapshot().failedOps.length, 0);
   });
 
-  it("resurrects on update-404 using the full local row", async () => {
+  it("resurrects on update-404 under a fresh id with the local row's fields", async () => {
     const queue = arrayQueue([op({ kind: "update", entityId: "t1" })]);
     const localRow = { id: "t1", title: "edited offline", projectId: "p1" };
     const { executors, calls } = recordingExecutors((call) => {
@@ -166,7 +166,13 @@ describe("drainer", () => {
       calls.map((c) => c.kind),
       ["update", "create"],
     );
-    assert.deepEqual(calls[1].payload, localRow);
+    const created = calls[1].payload as { id: string; title: string; projectId: string };
+    // The server tombstones deleted rows under their original id, so a
+    // same-id re-create would hit the UNIQUE constraint with no live
+    // row to return — the resurrected copy must carry a fresh id.
+    assert.notEqual(created.id, "t1");
+    assert.equal(created.title, "edited offline");
+    assert.equal(created.projectId, "p1");
     assert.equal(status.getSnapshot().failedOps.length, 0);
   });
 
@@ -192,11 +198,16 @@ describe("drainer", () => {
 
     assert.equal(queue.size(), 0);
     assert.equal(calls.length, 3);
-    assert.deepEqual(calls[2].payload, {
-      ...localRow,
-      projectId: null,
-      sectionId: null,
-    });
+    const detached = calls[2].payload as {
+      id: string;
+      title: string;
+      projectId: string | null;
+      sectionId: string | null;
+    };
+    assert.notEqual(detached.id, "t1");
+    assert.equal(detached.title, "x");
+    assert.equal(detached.projectId, null);
+    assert.equal(detached.sectionId, null);
     assert.equal(status.getSnapshot().failedOps.length, 0);
   });
 

@@ -241,7 +241,9 @@ describe("offline runtime", () => {
     const post = api.requests.find((r) => r.method === "POST");
     assert.ok(post, "task re-created");
     assert.equal(post.path, "/tasks");
-    assert.equal((post.body as { id: string }).id, "t1");
+    const body = post.body as { id: string; title: string };
+    assert.notEqual(body.id, "t1", "resurrected under a fresh id");
+    assert.equal(body.title, "edited");
     assert.equal(runtime.status.getSnapshot().pendingCount, 0);
   });
 
