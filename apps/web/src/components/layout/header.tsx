@@ -11,6 +11,7 @@ import { Menu } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link } from "react-router";
 import { ClarifyBell } from "@/components/clarify-bell";
+import { SyncStatusIndicator } from "@/components/sync-status-indicator";
 
 export function Header() {
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
@@ -38,6 +39,7 @@ export function Header() {
         </Link>
       </div>
       <div className="flex items-center gap-2" style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}>
+        <SyncStatusIndicator />
         <div className="flex items-center gap-1">
           <LanguageToggle className="rounded-full" />
           <ThemeToggle className="rounded-full" />

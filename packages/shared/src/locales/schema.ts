@@ -28,6 +28,11 @@ export const messageKeys = [
   "header.toggleSidebar",
   "header.signOut",
 
+  "sync.offline",
+  "sync.syncing",
+  "sync.pendingCount",
+  "sync.changesDiscarded",
+
   "sidebar.inbox",
   "sidebar.today",
   "sidebar.calendar",

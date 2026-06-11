@@ -17,6 +17,10 @@ export const zhCN: TranslationDictionary = {
   "brand.agentName": "了然",
 
   "header.toggleSidebar": "切换侧边栏",
+  "sync.offline": "离线",
+  "sync.syncing": "同步中…",
+  "sync.pendingCount": "{count} 条待同步",
+  "sync.changesDiscarded": "有一项更改无法同步，已被丢弃。",
   "header.signOut": "退出登录",
 
   "sidebar.inbox": "收件箱",

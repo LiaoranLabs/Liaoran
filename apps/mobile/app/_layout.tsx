@@ -31,6 +31,7 @@ import { labelsCollection } from "../src/collections/labels";
 import { projectsCollection } from "../src/collections/projects";
 import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
+import { SyncStatusPill } from "../src/components/sync-status-pill";
 import { TabsFab } from "../src/components/tabs-fab";
 import { bootOffline } from "../src/offline/runtime";
 import { queryClient } from "../src/query-client";
@@ -254,6 +255,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                   above the whole navigator and never re-composites /
                   flickers on tab switches; it self-hides off the tabs. */}
                 <TabsFab />
+                <SyncStatusPill />
               </CollectionProvider>
               </OfflineBootGate>
             </QueryClientProvider>
