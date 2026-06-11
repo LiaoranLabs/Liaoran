@@ -28,6 +28,32 @@ function appendSetCookie(response: Response, cookie: string): Response {
   return next;
 }
 
+// Resolves the session and maps an unauthenticated request to a 401,
+// so the response contract lives in one place for every auth helper.
+async function withResolvedAuth<E extends RouteEnv>(
+  c: RouteCtx<E>,
+  fn: (auth: Awaited<ReturnType<typeof resolveAuth>>) => Promise<Response>,
+): Promise<Response> {
+  try {
+    const auth = await resolveAuth(c.env, c.req.raw.headers);
+    return await fn(auth);
+  } catch (e) {
+    if (e instanceof UnauthenticatedError) {
+      return c.json({ error: e.message }, 401);
+    }
+    throw e;
+  }
+}
+
+// For routes that only need the authenticated user, without touching
+// the per-user D1.
+export async function withAuthedUser<E extends RouteEnv>(
+  c: RouteCtx<E>,
+  fn: (user: AuthedUser) => Promise<Response>,
+): Promise<Response> {
+  return withResolvedAuth(c, (auth) => fn(auth.user));
+}
+
 // Resolves the session, ensures the user has a provisioned per-user
 // D1 (lazy-provisions on first protected request), and hands the
 // caller the authenticated user + a Drizzle client pointed at their
@@ -40,46 +66,41 @@ export async function withAuthedUserDb<E extends RouteEnv>(
     db: UserDb,
   ) => Promise<Response>,
 ): Promise<Response> {
-  let auth: Awaited<ReturnType<typeof resolveAuth>>;
-  try {
-    auth = await resolveAuth(c.env, c.req.raw.headers);
-  } catch (e) {
-    if (e instanceof UnauthenticatedError) {
-      return c.json({ error: e.message }, 401);
+  return withResolvedAuth(c, async (auth) => {
+    const d1 = getD1Manager(c.env);
+    const user = auth.user;
+    if (auth.accessTokenClaims) {
+      const db = await getUserDbByDatabaseId(
+        d1,
+        auth.accessTokenClaims.databaseId,
+      );
+      return await fn(user, db);
     }
-    throw e;
-  }
 
-  const d1 = getD1Manager(c.env);
-  const user = auth.user;
-  if (auth.accessTokenClaims) {
-    const db = await getUserDbByDatabaseId(
-      d1,
-      auth.accessTokenClaims.databaseId,
-    );
-    return await fn(user, db);
-  }
-
-  let binding: Awaited<ReturnType<typeof getUserDbBinding>>;
-  try {
-    binding = await getUserDbBinding(user.id, c.env.liaoran_control, d1);
-  } catch (e) {
-    if (e instanceof UserNotProvisionedError) {
-      await provisionUser(c.env.liaoran_control, d1, {
-        userId: user.id,
-        email: user.email,
-        name: user.name,
-      });
+    let binding: Awaited<ReturnType<typeof getUserDbBinding>>;
+    try {
       binding = await getUserDbBinding(user.id, c.env.liaoran_control, d1);
-    } else {
-      throw e;
+    } catch (e) {
+      if (e instanceof UserNotProvisionedError) {
+        await provisionUser(c.env.liaoran_control, d1, {
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+        });
+        binding = await getUserDbBinding(user.id, c.env.liaoran_control, d1);
+      } else {
+        throw e;
+      }
     }
-  }
-  const response = await fn(user, binding.db);
-  const accessToken = await signAccessToken(c.env, {
-    userId: user.id,
-    databaseId: binding.databaseId,
-    sessionId: auth.sessionId,
+    const response = await fn(user, binding.db);
+    const accessToken = await signAccessToken(c.env, {
+      userId: user.id,
+      databaseId: binding.databaseId,
+      sessionId: auth.sessionId,
+    });
+    return appendSetCookie(
+      response,
+      createAccessTokenCookie(c.env, accessToken),
+    );
   });
-  return appendSetCookie(response, createAccessTokenCookie(c.env, accessToken));
 }

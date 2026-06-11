@@ -85,3 +85,19 @@ STRIPE_WEBHOOK_SECRET=
 # STRIPE_CHECKOUT_SUCCESS_URL=http://localhost:5173/settings/billing?checkout=success
 # STRIPE_CHECKOUT_CANCEL_URL=http://localhost:5173/settings/billing?checkout=cancelled
 # STRIPE_PORTAL_RETURN_URL=http://localhost:5173/settings/billing
+
+# --- RevenueCat mobile subscriptions (optional in dev) ---
+# V1 secret API key stays server-side. Public SDK keys are safe to send
+# to native clients but still configured on the Worker so mobile builds
+# do not need per-environment payment config baked in.
+REVENUECAT_SECRET_API_KEY=
+REVENUECAT_WEBHOOK_AUTHORIZATION=
+# Dev-only RevenueCat Test Store public key. Ignored unless IS_DEV=1.
+REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY
+REVENUECAT_IOS_PUBLIC_API_KEY=
+REVENUECAT_ANDROID_PUBLIC_API_KEY=
+# Map RevenueCat entitlement IDs to Liaoran paid plans.
+# REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}
+# Optional: enable safe RevenueCat subscriber diagnostics in Worker logs.
+# REVENUECAT_DEBUG=1
+# REVENUECAT_API_BASE_URL=https://api.revenuecat.com/v1

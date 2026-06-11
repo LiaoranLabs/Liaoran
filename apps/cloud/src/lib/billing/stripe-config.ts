@@ -3,7 +3,7 @@ import {
   PaidBillingPlanSchema,
   type PaidBillingPlan,
 } from "@liaoran/shared";
-import { BillingConfigError } from "./config";
+import { BillingConfigError, envString, requireEnvString } from "./config";
 
 const StripePriceLookupKeysSchema = z.record(
   PaidBillingPlanSchema,
@@ -18,19 +18,6 @@ export interface StripeBillingConfig {
   checkoutCancelUrl: string;
   portalReturnUrl: string;
   apiBaseUrl: string;
-}
-
-function envString(env: unknown, name: string): string | undefined {
-  const value = (env as Record<string, unknown>)[name];
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function requireEnvString(env: unknown, name: string): string {
-  const value = envString(env, name);
-  if (!value) {
-    throw new BillingConfigError(`${name} is required for Stripe billing`);
-  }
-  return value;
 }
 
 function parsePriceLookupKeys(raw: string): Record<PaidBillingPlan, string> {

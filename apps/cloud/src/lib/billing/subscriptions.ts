@@ -9,7 +9,7 @@ import {
 import * as control from "../../db/control/schema";
 import { addOneMonth, createDefaultFreeEntitlement } from "./entitlements";
 
-export type BillingProvider = "stripe" | "apple";
+export type BillingProvider = "stripe" | "apple" | "revenuecat";
 
 const ACTIVE_SUBSCRIPTION_STATUSES = new Set(["active", "trialing", "grace"]);
 const PLAN_RANK: Record<BillingPlan, number> = {
@@ -54,17 +54,28 @@ function isActivePaidSubscription(row: BillingSubscriptionRow): boolean {
   );
 }
 
+// The single business rule for ranking concurrent subscriptions: the
+// higher plan wins, ties broken by the later period end. Shared with the
+// provider webhooks so the rule cannot drift per provider.
+export function isBetterPlanSnapshot(
+  candidate: { plan: BillingPlan; currentPeriodEnd: Date },
+  current: { plan: BillingPlan; currentPeriodEnd: Date },
+): boolean {
+  if (PLAN_RANK[candidate.plan] !== PLAN_RANK[current.plan]) {
+    return PLAN_RANK[candidate.plan] > PLAN_RANK[current.plan];
+  }
+  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime();
+}
+
 function chooseBetterSubscription(
   current: BillingSubscriptionRow | null,
   candidate: BillingSubscriptionRow,
 ): BillingSubscriptionRow {
   if (!current) return candidate;
-  const currentRank = PLAN_RANK[parsePlan(current.plan)];
-  const candidateRank = PLAN_RANK[parsePlan(candidate.plan)];
-  if (candidateRank !== currentRank) {
-    return candidateRank > currentRank ? candidate : current;
-  }
-  return candidate.currentPeriodEnd.getTime() > current.currentPeriodEnd.getTime()
+  return isBetterPlanSnapshot(
+    { plan: parsePlan(candidate.plan), currentPeriodEnd: candidate.currentPeriodEnd },
+    { plan: parsePlan(current.plan), currentPeriodEnd: current.currentPeriodEnd },
+  )
     ? candidate
     : current;
 }

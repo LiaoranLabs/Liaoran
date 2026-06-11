@@ -34,3 +34,12 @@ export function daysBetween(from: Date, to: Date): number {
     (startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY_MS,
   );
 }
+
+/** Parses a date string, returning null when missing or invalid. */
+export function parseDateOrNull(
+  value: string | null | undefined,
+): Date | null {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}

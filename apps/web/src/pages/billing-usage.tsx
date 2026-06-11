@@ -1,4 +1,9 @@
-import type { BillingPlan, BillingUsageResponse } from "@liaoran/shared";
+import {
+  createBillingFormatters,
+  formatBillingPeriod,
+  type BillingPlan,
+  type BillingUsageResponse,
+} from "@liaoran/shared";
 import {
   AlertTriangle,
   CalendarRange,
@@ -26,7 +31,7 @@ import {
   useStartBillingCheckout,
 } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
-import { cn, parseUTC } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free",
@@ -113,34 +118,9 @@ function BillingUsageContent({
     usage.usage.workspaceBytes,
     usage.quotas.workspaceBytes,
   );
-  const formatters = useMemo(() => {
-    const integer = new Intl.NumberFormat(locale);
-    const bytes = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-    const wholeBytes = new Intl.NumberFormat(locale, {
-      maximumFractionDigits: 0,
-    });
-    const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-    const dateTime = new Intl.DateTimeFormat(locale, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-    const usd = new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 4,
-      maximumFractionDigits: 6,
-    });
-
-    return {
-      integer: (value: number) => integer.format(value),
-      usd: (value: number) => usd.format(value),
-      bytes: (value: number, unitIndex: number) =>
-        (unitIndex === 0 ? wholeBytes : bytes).format(value),
-      date: (value: string) => date.format(parseUTC(value)),
-      dateTime: (value: string) => dateTime.format(parseUTC(value)),
-    };
-  }, [locale]);
+  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
+  const period = formatBillingPeriod(usage.entitlement, formatters);
   async function redirectToCheckout(plan: "pro" | "max") {
     try {
       const { url } = await checkout.mutateAsync(plan);
@@ -208,12 +188,8 @@ function BillingUsageContent({
             <CardDescription>{t("billing.periodDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Metric label={t("billing.periodStart")}>
-              {formatters.date(usage.entitlement.currentPeriodStart)}
-            </Metric>
-            <Metric label={t("billing.periodEnd")}>
-              {formatters.date(usage.entitlement.currentPeriodEnd)}
-            </Metric>
+            <Metric label={t("billing.periodStart")}>{period.start}</Metric>
+            <Metric label={t("billing.periodEnd")}>{period.end}</Metric>
             <Metric label={t("billing.maxFileSize")}>
               {formatBytes(usage.quotas.maxFileBytes, formatters)}
             </Metric>

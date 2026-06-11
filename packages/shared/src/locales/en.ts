@@ -450,9 +450,24 @@ export const en: TranslationDictionary = {
   "billing.checkoutFailed": "Could not start Stripe Checkout.",
   "billing.portalFailed": "Could not open the billing portal.",
   "billing.checkoutUnavailable": "Checkout is not configured for this build.",
-  "billing.nativeSubscription.title": "Native subscriptions are not connected yet",
+  "billing.nativeSubscription.title": "App Store and Play Billing",
   "billing.nativeSubscription.description":
-    "This screen will use App Store or Play Billing once the native store provider is wired. Web billing is already available from Liaoran on the web.",
+    "Mobile subscriptions are processed through the app store for this device. Your Liaoran plan still syncs back to your account.",
+  "billing.nativeSubscription.proMonthly": "Upgrade to Pro monthly",
+  "billing.nativeSubscription.proYearly": "Upgrade to Pro yearly",
+  "billing.nativeSubscription.maxMonthly": "Upgrade to Max monthly",
+  "billing.nativeSubscription.maxYearly": "Upgrade to Max yearly",
+  "billing.nativeSubscription.active": "Liaoran {plan} is active on this account.",
+  "billing.nativeSubscription.customerCenter": "Manage subscription",
+  "billing.nativeSubscription.restore": "Restore purchases",
+  "billing.nativeSubscription.processing": "Processing…",
+  "billing.nativeSubscription.synced": "Your subscription has been synced.",
+  "billing.nativeSubscription.purchaseFailed": "Could not complete the purchase.",
+  "billing.nativeSubscription.customerCenterFailed":
+    "Could not open subscription management.",
+  "billing.nativeSubscription.restoreFailed": "Could not restore purchases.",
+  "billing.nativeSubscription.unavailable":
+    "Native subscriptions are not configured for this build.",
   "billing.limit.aiCredits":
     "This period's AI Credits are exhausted. Open Usage and Plan to review the limit.",
   "billing.limit.fileTooLarge":

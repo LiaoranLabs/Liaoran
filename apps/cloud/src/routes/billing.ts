@@ -3,6 +3,7 @@ import {
   type BillingRedirectResponse,
   BillingUsageResponse,
   BillingPlanQuota,
+  type RevenueCatBillingSyncResponse,
 } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
@@ -32,6 +33,16 @@ import {
   processStripeWebhookEvent,
 } from "../lib/billing/stripe-webhook";
 import {
+  readRevenueCatServerBillingConfig,
+  resolveRevenueCatBillingConfigResponse,
+  verifyRevenueCatWebhookAuthorization,
+} from "../lib/billing/revenuecat-config";
+import {
+  constructRevenueCatWebhookEvent,
+  processRevenueCatWebhookEvent,
+  syncRevenueCatSubscriber,
+} from "../lib/billing/revenuecat-webhook";
+import {
   findBillingProviderCustomerId,
   resolveBillingSubscriptionSummary,
 } from "../lib/billing/subscriptions";
@@ -42,7 +53,7 @@ import {
   syncCurrentUsageSnapshotToControlBestEffort,
 } from "../lib/billing/usage-periods";
 import { settleUnsettledCurrentPeriodAgentTasks } from "../lib/billing/ai-usage";
-import { withAuthedUserDb } from "../lib/with-auth";
+import { withAuthedUser, withAuthedUserDb } from "../lib/with-auth";
 
 type UsagePeriodRow = Awaited<
   ReturnType<typeof getOrCreateCurrentUsagePeriod>
@@ -239,6 +250,57 @@ billingRouter.post("/portal", (c) =>
     return c.json({ url } satisfies BillingRedirectResponse);
   }),
 );
+
+billingRouter.get("/revenuecat/config", (c) =>
+  withAuthedUser(c, async (user) =>
+    c.json(resolveRevenueCatBillingConfigResponse(c.env, user.id)),
+  ),
+);
+
+billingRouter.post("/revenuecat/sync", (c) =>
+  withAuthedUser(c, async (user) => {
+    const config = readRevenueCatServerBillingConfig(c.env);
+    await syncRevenueCatSubscriber({
+      controlDb: c.env.liaoran_control,
+      config,
+      userId: user.id,
+    });
+    return c.json({ synced: true } satisfies RevenueCatBillingSyncResponse);
+  }),
+);
+
+billingRouter.post("/revenuecat/webhook", async (c) => {
+  const config = readRevenueCatServerBillingConfig(c.env);
+  if (
+    !verifyRevenueCatWebhookAuthorization({
+      actual: c.req.header("authorization"),
+      expected: config.webhookAuthorization,
+    })
+  ) {
+    return c.json({ error: "Invalid RevenueCat webhook authorization" }, 401);
+  }
+
+  let payload: ReturnType<typeof constructRevenueCatWebhookEvent>;
+  try {
+    payload = constructRevenueCatWebhookEvent(await c.req.json());
+  } catch (error) {
+    return c.json(
+      {
+        error:
+          error instanceof Error ? error.message : "Invalid RevenueCat webhook",
+      },
+      400,
+    );
+  }
+
+  const result = await processRevenueCatWebhookEvent({
+    controlDb: c.env.liaoran_control,
+    config,
+    payload,
+  });
+
+  return c.json({ received: true, processed: result.processed });
+});
 
 billingRouter.post("/stripe/webhook", async (c) => {
   const config = readStripeBillingConfig(c.env);

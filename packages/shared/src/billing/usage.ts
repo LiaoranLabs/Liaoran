@@ -71,6 +71,25 @@ export type BillingRedirectResponse = z.infer<
   typeof BillingRedirectResponseSchema
 >;
 
+export const RevenueCatBillingConfigResponseSchema = z.object({
+  available: z.boolean(),
+  appUserId: z.string(),
+  platformApiKeys: z.object({
+    ios: z.string().nullable(),
+    android: z.string().nullable(),
+  }),
+});
+export type RevenueCatBillingConfigResponse = z.infer<
+  typeof RevenueCatBillingConfigResponseSchema
+>;
+
+export const RevenueCatBillingSyncResponseSchema = z.object({
+  synced: z.boolean(),
+});
+export type RevenueCatBillingSyncResponse = z.infer<
+  typeof RevenueCatBillingSyncResponseSchema
+>;
+
 export const BillingLimitCodeSchema = z.enum([
   "ai_credits_exhausted",
   "workspace_file_too_large",

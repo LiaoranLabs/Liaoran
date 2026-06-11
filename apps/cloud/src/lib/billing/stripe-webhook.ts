@@ -1,4 +1,5 @@
 import type { BillingPlan } from "@liaoran/shared";
+import { timingSafeEqual } from "../timing-safe-equal";
 import { addOneMonth } from "./entitlements";
 import type { StripeBillingConfig } from "./stripe-config";
 import { planForStripeLookupKey } from "./stripe-config";
@@ -31,15 +32,6 @@ function hexToBytes(hex: string): Uint8Array | null {
     bytes[index / 2] = Number.parseInt(hex.slice(index, index + 2), 16);
   }
   return bytes;
-}
-
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let index = 0; index < a.length; index += 1) {
-    diff |= a[index] ^ b[index];
-  }
-  return diff === 0;
 }
 
 async function hmacSha256(secret: string, value: string): Promise<Uint8Array> {

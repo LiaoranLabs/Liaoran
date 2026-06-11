@@ -50,7 +50,20 @@ function formatZodIssues(error: z.ZodError): string {
     .join("; ");
 }
 
-function parseJsonConfig<T>(
+export function envString(env: unknown, name: string): string | null {
+  const value = (env as Record<string, unknown>)[name];
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function requireEnvString(env: unknown, name: string): string {
+  const value = envString(env, name);
+  if (!value) {
+    throw new BillingConfigError(`${name} is required`);
+  }
+  return value;
+}
+
+export function parseJsonConfig<T>(
   bindingName: string,
   raw: string | null | undefined,
   schema: z.ZodType<T>,

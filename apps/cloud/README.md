@@ -55,6 +55,14 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `STRIPE_CHECKOUT_SUCCESS_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout success redirect.                                                                       |
 | `STRIPE_CHECKOUT_CANCEL_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout cancel redirect.                                                                        |
 | `STRIPE_PORTAL_RETURN_URL` | for paid billing | `wrangler.jsonc` `vars` | Billing Portal return URL.                                                                       |
+| `REVENUECAT_SECRET_API_KEY` | for mobile paid billing | secret | RevenueCat v1 secret API key used only by the Worker to fetch subscriber entitlement state. |
+| `REVENUECAT_WEBHOOK_AUTHORIZATION` | for mobile paid billing | secret | Exact Authorization header value configured in RevenueCat's webhook integration. |
+| `REVENUECAT_TEST_PUBLIC_API_KEY` | local RevenueCat Test Store | `.dev.vars` | Dev-only public SDK key used as the iOS/Android fallback when `IS_DEV=1`. Do not use it for release builds. |
+| `REVENUECAT_IOS_PUBLIC_API_KEY` | for iOS subscriptions | Cloudflare var / `.dev.vars` | RevenueCat public iOS SDK key returned to authenticated native clients. |
+| `REVENUECAT_ANDROID_PUBLIC_API_KEY` | for Android subscriptions | Cloudflare var / `.dev.vars` | RevenueCat public Android SDK key returned to authenticated native clients. |
+| `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON` | for mobile paid billing | Cloudflare var / `.dev.vars` | JSON map from RevenueCat entitlement id to Liaoran plan, e.g. `{"liaoran_pro":"pro","liaoran_max":"max"}`. |
+| `REVENUECAT_DEBUG` | optional RevenueCat diagnostics | `.dev.vars` / Cloudflare var | Set to `1` to log safe subscriber diagnostics: configured entitlement ids, RevenueCat entitlement keys, subscription product ids, selected plan, and selected product. Secrets and full subscriber payloads are not logged. |
+| `REVENUECAT_API_BASE_URL` | optional RevenueCat test override | `.dev.vars` | Defaults to `https://api.revenuecat.com/v1`; tests use this to stub RevenueCat. |
 
 In dev, secrets and local-only overrides come from `apps/cloud/.dev.vars` (gitignored, copied from `.dev.vars.example`), while non-secret defaults can stay in `wrangler.jsonc` `vars`. In prod, set secret rows via `wrangler secret put` and keep non-secret vars in `wrangler.jsonc` or the Cloudflare dashboard.
 
@@ -158,6 +166,70 @@ Rollback is code-only in normal cases: the new `billing_subscriptions` and `bill
 
 Migration caveat: this branch squashes billing usage and provider billing into `0001_billing_usage.sql`. Apply it only to environments that have not already applied the earlier pre-provider `0001_billing_usage` migration. If an environment already applied that older migration, create a forward `0002` migration or manually apply the provider billing DDL; `wrangler d1 migrations apply` will not replay an already-recorded migration tag.
 
+### RevenueCat mobile billing
+
+Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events; Liaoran still treats `control-db` as the final entitlement source. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, then recomputes `user_entitlements`.
+
+1. Install the native SDK packages in the React Native app. In this pnpm monorepo the committed dependency update is equivalent to:
+   ```bash
+   cd apps/mobile
+   npm install --save react-native-purchases react-native-purchases-ui
+   ```
+2. In RevenueCat, create one project and connect the iOS and Android apps (`com.liaoran.app`).
+3. Create two entitlements:
+   - `liaoran_pro`
+   - `liaoran_max`
+4. Create four subscription products and attach them to the matching entitlement:
+   - `liaoran_pro_monthly` -> `liaoran_pro`
+   - `liaoran_pro_yearly` -> `liaoran_pro`
+   - `liaoran_max_monthly` -> `liaoran_max`
+   - `liaoran_max_yearly` -> `liaoran_max`
+5. Create the default offering with four custom packages whose identifiers match the product ids above. Liaoran renders its own Pro/Max monthly/yearly purchase buttons, so RevenueCat Paywalls are not required.
+6. Set the Worker vars:
+   - `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}`
+   - `REVENUECAT_IOS_PUBLIC_API_KEY=appl_...`
+   - `REVENUECAT_ANDROID_PUBLIC_API_KEY=goog_...`
+   - Local Test Store only: `REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY`
+   - Local diagnostics only: `REVENUECAT_DEBUG=1`
+7. Create a RevenueCat v1 secret API key and set it as `REVENUECAT_SECRET_API_KEY`.
+8. In RevenueCat **Integrations → Webhooks**, add `${BETTER_AUTH_URL}/api/billing/revenuecat/webhook`. Configure an Authorization header and copy the exact value into `REVENUECAT_WEBHOOK_AUTHORIZATION`. Send both sandbox and production events.
+
+After webhook delivery, the Worker calls RevenueCat v1 `GET /subscribers/{app_user_id}` and grants access from `subscriber.entitlements` entries that match `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON`. It does not derive entitlement state directly from each webhook event. Webhook retries are idempotent through `billing_provider_events`.
+
+RevenueCat v2 API keys are useful for one-off project configuration audits, such as checking products, entitlements, offerings, or packages. Runtime subscriber sync intentionally stays on v1 because v1 returns the current entitlement map directly.
+
+Native purchases require an Expo development build or App Store / Play build. Expo Go can preview the screen, but it cannot complete real store purchases. RNW/web keeps using Stripe; RevenueCat Web Billing is intentionally not enabled here.
+
+The mobile screen uses these SDK entry points:
+- `Purchases.configure({ apiKey, appUserID })`, with `appUserID` set to the Liaoran user id returned by `/api/billing/revenuecat/config`.
+- `Purchases.getOfferings()` plus `Purchases.purchasePackage(...)` for the selected custom package; entitlement truth comes from the Worker via `/api/billing/revenuecat/sync`.
+- `Purchases.restorePurchases()` for restore.
+- `RevenueCatUI.presentCustomerCenter()` for subscription management after a user has purchased or needs store-side subscription help.
+
+#### RevenueCat deployment checklist
+
+```bash
+# Required server-side values.
+pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
+pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
+
+# Public SDK keys and mapping vars can be set in the Cloudflare dashboard
+# or with wrangler vars. For local dev, put them in apps/cloud/.dev.vars.
+# REVENUECAT_TEST_PUBLIC_API_KEY=REDACTED_REVENUECAT_TEST_STORE_KEY
+# REVENUECAT_IOS_PUBLIC_API_KEY=appl_...
+# REVENUECAT_ANDROID_PUBLIC_API_KEY=goog_...
+# REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}
+# REVENUECAT_DEBUG=1
+```
+
+After deploy:
+
+1. Sign in on a native iOS/Android build and open Usage and Plan. `/api/billing/revenuecat/config` should return `available: true` for the platform.
+2. Buy a sandbox Pro or Max monthly/yearly package from the native billing buttons. The app calls `/api/billing/revenuecat/sync` after purchase so the plan can update before the webhook arrives.
+3. Confirm `billing_subscriptions` has a `revenuecat` row with `provider_customer_id`, `provider_subscription_id`, `provider_product_id`, `plan`, `status`, and `environment`.
+4. Confirm `user_entitlements.plan` matches the purchased plan.
+5. Trigger RevenueCat's test webhook or a sandbox renewal/cancellation and confirm `/api/billing/revenuecat/webhook` returns HTTP 200 and creates a `billing_provider_events` row.
+
 ## Deploying to Cloudflare
 
 ### One-time setup per Cloudflare account
@@ -195,6 +267,9 @@ pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
 # Required for paid Stripe billing.
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
+# Required for mobile App Store / Play Billing via RevenueCat.
+pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
+pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
 # apply remote control-plane migrations (auth, billing usage, Stripe billing)
 pnpm --dir apps/cloud db:migrate:control

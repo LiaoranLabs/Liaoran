@@ -3,14 +3,15 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  ACCESS_TOKEN_COOKIE_NAME,
-  signAccessToken,
-} from "../src/lib/access-token";
 import * as control from "../src/db/control/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
-import { provisionUser } from "../src/lib/provision";
 import { billingRouter } from "../src/routes/billing";
+import {
+  authedGet,
+  authedPost,
+  createBillingFixture,
+  jsonResponse,
+  routeEnv,
+} from "./billing-helpers";
 
 const STRIPE_ENV = {
   STRIPE_SECRET_KEY: "sk_test_liaoran",
@@ -25,23 +26,8 @@ const STRIPE_ENV = {
   STRIPE_API_BASE_URL: "https://stripe.test",
 };
 
-async function createStripeBillingFixture(): Promise<{
-  userId: string;
-  token: string;
-}> {
-  const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  const provisioned = await provisionUser(env.liaoran_control, d1, {
-    userId,
-    email: `${userId}@test.local`,
-    name: `Test ${userId.slice(0, 8)}`,
-  });
-  const token = await signAccessToken(env, {
-    userId,
-    databaseId: provisioned.databaseId,
-    sessionId: "stripe-billing-test",
-  });
-  return { userId, token };
+function createStripeBillingFixture() {
+  return createBillingFixture("stripe-billing-test");
 }
 
 function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
@@ -56,43 +42,8 @@ function fakeUserWorkspaceNamespace(totalBytes: number): Env["UserWorkspace"] {
   return namespace as unknown as Env["UserWorkspace"];
 }
 
-function routeEnv(overrides: Partial<Env> = {}): Env {
-  return {
-    ...env,
-    ...STRIPE_ENV,
-    ...overrides,
-  } as unknown as Env;
-}
-
-function authedRequest(
-  path: string,
-  token: string,
-  body?: unknown,
-): RequestInit {
-  return {
-    method: "POST",
-    headers: {
-      Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  };
-}
-
-function authedGet(token: string): RequestInit {
-  return {
-    method: "GET",
-    headers: {
-      Cookie: `${ACCESS_TOKEN_COOKIE_NAME}=${token}`,
-    },
-  };
-}
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
+function stripeRouteEnv(overrides: Partial<Env> = {}): Env {
+  return routeEnv(STRIPE_ENV, overrides);
 }
 
 function requestBody(init?: RequestInit): URLSearchParams {
@@ -172,8 +123,8 @@ describe("Stripe billing", () => {
 
     const response = await billingRouter.request(
       "https://example.test/checkout",
-      authedRequest("/checkout", token, { plan: "pro" }),
-      routeEnv(),
+      authedPost(token, { plan: "pro" }),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
@@ -209,8 +160,8 @@ describe("Stripe billing", () => {
 
     const response = await billingRouter.request(
       "https://example.test/checkout",
-      authedRequest("/checkout", token, { plan: "max" }),
-      routeEnv(),
+      authedPost(token, { plan: "max" }),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(409);
@@ -255,7 +206,7 @@ describe("Stripe billing", () => {
     const response = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(0) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(0) }),
     );
 
     expect(response.status).toBe(200);
@@ -310,8 +261,8 @@ describe("Stripe billing", () => {
 
     const response = await billingRouter.request(
       "https://example.test/portal",
-      authedRequest("/portal", token),
-      routeEnv(),
+      authedPost(token),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
@@ -379,7 +330,7 @@ describe("Stripe billing", () => {
         headers: { "stripe-signature": signature },
         body: payload,
       },
-      routeEnv(),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
@@ -497,14 +448,14 @@ describe("Stripe billing", () => {
           headers: { "stripe-signature": signature },
           body: payload,
         },
-        routeEnv(),
+        stripeRouteEnv(),
       );
     }
 
     const firstUsage = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(firstUsage.status).toBe(200);
     expect(await countControlUsageSnapshots(userId)).toBe(1);
@@ -520,7 +471,7 @@ describe("Stripe billing", () => {
     const secondUsage = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(secondUsage.status).toBe(200);
     let entitlement = await readEntitlement(userId);
@@ -548,7 +499,7 @@ describe("Stripe billing", () => {
     const thirdUsage = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(thirdUsage.status).toBe(200);
     entitlement = await readEntitlement(userId);
@@ -652,7 +603,7 @@ describe("Stripe billing", () => {
         headers: { "stripe-signature": signature },
         body: payload,
       },
-      routeEnv(),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
@@ -701,7 +652,7 @@ describe("Stripe billing", () => {
     const firstUsage = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(firstUsage.status).toBe(200);
     expect(await countControlUsageSnapshots(userId)).toBe(1);
@@ -745,14 +696,14 @@ describe("Stripe billing", () => {
         headers: { "stripe-signature": signature },
         body: payload,
       },
-      routeEnv(),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
     const secondUsage = await billingRouter.request(
       "https://example.test/usage",
       authedGet(token),
-      routeEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(secondUsage.status).toBe(200);
     const entitlement = await readEntitlement(userId);
@@ -799,7 +750,7 @@ describe("Stripe billing", () => {
         headers: { "stripe-signature": signature },
         body: payload,
       },
-      routeEnv(),
+      stripeRouteEnv(),
     );
 
     expect(response.status).toBe(200);
