@@ -23,6 +23,7 @@ import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
+import { clearOfflineState } from "../../src/offline/runtime";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -159,6 +160,9 @@ export default function Settings() {
       /* ignore — clearing locally anyway */
     }
     await tokens.clear();
+    // Drop the offline snapshot + queued mutations: the next account on
+    // this device must not see or sync this user's data.
+    await clearOfflineState().catch(() => undefined);
     qc.clear();
     router.replace("/(auth)/login");
   }

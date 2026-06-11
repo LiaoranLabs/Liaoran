@@ -17,7 +17,7 @@ function collection(name, calls) {
   };
 }
 
-function loadSession({ calls = [] } = {}) {
+function loadSession({ calls = [], meId = "user-1", storedUserId = null } = {}) {
   const source = readFileSync(resolve(mobileRoot, "src/auth/session.ts"), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -25,11 +25,41 @@ function loadSession({ calls = [] } = {}) {
       target: ts.ScriptTarget.ES2022,
     },
   });
+  const secureStore = new Map(
+    storedUserId === null ? [] : [["liaoran-offline-last-user", storedUserId]],
+  );
   const mod = { exports: {} };
   const sandbox = {
     module: mod,
     exports: mod.exports,
     require: (request) => {
+      if (request === "../api/client") {
+        return {
+          api: {
+            get: async (path) => {
+              calls.push(`api.get:${path}`);
+              return { id: meId };
+            },
+          },
+        };
+      }
+      if (request === "../lib/secure-storage") {
+        return {
+          getItemAsync: async (key) => secureStore.get(key) ?? null,
+          setItemAsync: async (key, value) => {
+            secureStore.set(key, value);
+            calls.push(`store.set:${key}=${value}`);
+          },
+          deleteItemAsync: async (key) => {
+            secureStore.delete(key);
+          },
+        };
+      }
+      if (request === "../offline/runtime") {
+        return {
+          clearOfflineState: async () => calls.push("offline.clear"),
+        };
+      }
       if (request === "../collections/comments") {
         return collection("comments", calls);
       }
@@ -107,4 +137,46 @@ test("applySession cancels pre-login collection queries before authenticated ref
   );
   assert.ok(bearerIndex < firstCancelIndex);
   assert.ok(firstCancelIndex < firstRefetchIndex);
+});
+
+test("applySession purges device offline state when a different user signs in", async () => {
+  const calls = [];
+  const { applySession } = loadSession({
+    calls,
+    meId: "user-B",
+    storedUserId: "user-A",
+  });
+
+  await applySession("session-token");
+
+  assert.ok(calls.includes("offline.clear"), "offline state purged");
+  assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-B"));
+  // Purge must land before the authenticated refetch repopulates caches.
+  assert.ok(
+    calls.indexOf("offline.clear") <
+      calls.findIndex((call) => call.endsWith(".refetch")),
+  );
+});
+
+test("applySession keeps offline state when the same user re-authenticates", async () => {
+  const calls = [];
+  const { applySession } = loadSession({
+    calls,
+    meId: "user-A",
+    storedUserId: "user-A",
+  });
+
+  await applySession("session-token");
+
+  assert.ok(!calls.includes("offline.clear"), "queued offline work survives");
+});
+
+test("applySession records the first user without purging", async () => {
+  const calls = [];
+  const { applySession } = loadSession({ calls, meId: "user-A" });
+
+  await applySession("session-token");
+
+  assert.ok(!calls.includes("offline.clear"));
+  assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-A"));
 });

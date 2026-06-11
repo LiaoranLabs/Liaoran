@@ -6,9 +6,10 @@ import "../lib/crypto-polyfill";
 
 import { createTasksCollection } from "@liaoran/shared/collections/tasks";
 import { api } from "../api/client";
+import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 
 // Re-export the filter type for mobile consumers.
 export type { TasksFilter } from "@liaoran/shared/collections/tasks";
 
-export const tasksCollection = createTasksCollection({ api, queryClient });
+export const tasksCollection = createTasksCollection({ api, queryClient, offline: offlineRuntime });
