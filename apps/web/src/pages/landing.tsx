@@ -386,12 +386,12 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
 function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t, locale } = useI18n();
   // The headline is a single set line — it must never wrap. Fluid
-  // viewport-tuned sizes per locale: 9 CJK glyphs run ~1em each, the
-  // latin title is longer but narrower per glyph.
+  // viewport-tuned sizes per locale: 9 CJK glyphs run ~1em each; the
+  // latin title has more glyphs and Fraunces sets them wide.
   const heroTitleSize =
     locale === "zh-CN"
       ? "text-[clamp(2rem,9.5vw,5.25rem)]"
-      : "text-[clamp(1.5rem,7vw,4.5rem)]";
+      : "text-[clamp(1.25rem,6.5vw,4.25rem)]";
 
   return (
     <section className="landing-rules relative overflow-hidden border-b border-border">

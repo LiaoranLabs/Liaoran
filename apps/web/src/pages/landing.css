@@ -1,53 +1,56 @@
 /*
  * Landing-only typography and texture. The landing page is set like
  * print — a display serif carries the voice while the app itself stays
- * on Inter. Latin headlines use Instrument Serif (self-hosted, ~15KB);
- * CJK glyphs fall back to the system Songti family so 了然 reads as
- * set type rather than UI chrome. Everything derives from the theme
- * tokens, so all four themes (daylight/midnight/sepia/forest) keep
- * their character.
+ * on Inter. Latin headlines use Fraunces (self-hosted variable face,
+ * ~70KB; its optical-size axis switches to display forms at headline
+ * sizes automatically); CJK glyphs fall back to the system Songti
+ * family so 了然 reads as set type rather than UI chrome. Everything
+ * derives from the theme tokens, so all four themes
+ * (daylight/midnight/sepia/forest) keep their character.
  */
 
 @font-face {
-  font-family: "Instrument Serif";
+  font-family: "Fraunces";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/InstrumentSerif-Regular.woff2") format("woff2");
+  src: url("/fonts/Fraunces-Variable.woff2") format("woff2");
 }
 
 @font-face {
-  font-family: "Instrument Serif";
+  font-family: "Fraunces";
   font-style: italic;
-  font-weight: 400;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("/fonts/InstrumentSerif-Italic.woff2") format("woff2");
+  src: url("/fonts/Fraunces-Italic-Variable.woff2") format("woff2");
 }
 
 .landing-display {
   font-family:
-    "Instrument Serif",
+    "Fraunces",
     "Songti SC",
     "STSong",
     "Noto Serif SC",
     "SimSun",
     Georgia,
     serif;
-  font-weight: 400;
-  letter-spacing: -0.015em;
+  font-weight: 440;
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
 }
 
 .landing-display-italic {
   font-family:
-    "Instrument Serif",
+    "Fraunces",
     "Songti SC",
     "STSong",
     "Noto Serif SC",
     "SimSun",
     Georgia,
     serif;
-  font-weight: 400;
+  font-weight: 420;
   font-style: italic;
+  font-optical-sizing: auto;
 }
 
 /* Notebook baseline rules — one hairline every 2.75rem, drawn from the
