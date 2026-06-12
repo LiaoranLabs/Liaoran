@@ -432,6 +432,10 @@ export const zhCN: TranslationDictionary = {
     "升级到 Pro 或 Max，获得更多 AI Credits、更大的文件上传限制和更多工作区存储。账单由 Stripe 安全处理。",
   "billing.upgradePro": "升级到 Pro",
   "billing.upgradeMax": "升级到 Max",
+  "billing.upgradeProMonthly": "按月升级到 Pro",
+  "billing.upgradeProYearly": "按年升级到 Pro",
+  "billing.upgradeMaxMonthly": "按月升级到 Max",
+  "billing.upgradeMaxYearly": "按年升级到 Max",
   "billing.manageBilling": "管理账单",
   "billing.subscriptionActive":
     "当前会员已生效。请通过账单管理页面调整该订阅。",

@@ -16,8 +16,16 @@ import {
 const STRIPE_ENV = {
   STRIPE_SECRET_KEY: "sk_test_liaoran",
   STRIPE_WEBHOOK_SECRET: "whsec_liaoran",
-  STRIPE_PRICE_LOOKUP_KEYS_JSON:
-    '{"pro":"liaoran_pro_monthly","max":"liaoran_max_monthly"}',
+  STRIPE_PRICE_LOOKUP_KEYS_JSON: JSON.stringify({
+    pro: {
+      monthly: "liaoran_pro_monthly",
+      yearly: "liaoran_pro_yearly",
+    },
+    max: {
+      monthly: "liaoran_max_monthly",
+      yearly: "liaoran_max_yearly",
+    },
+  }),
   STRIPE_CHECKOUT_SUCCESS_URL:
     "https://liaoran.test/settings/billing?checkout=success",
   STRIPE_CHECKOUT_CANCEL_URL:
@@ -136,8 +144,51 @@ describe("Stripe billing", () => {
     expect(checkoutBody?.get("client_reference_id")).toBe(userId);
     expect(checkoutBody?.get("line_items[0][price]")).toBe("price_pro");
     expect(checkoutBody?.get("metadata[plan]")).toBe("pro");
+    expect(checkoutBody?.get("metadata[interval]")).toBe("monthly");
     expect(checkoutBody?.get("subscription_data[metadata][userId]")).toBe(
       userId,
+    );
+  });
+
+  it("creates a yearly subscription checkout session using the matching Stripe lookup key", async () => {
+    const { token } = await createStripeBillingFixture();
+    const stripeRequests: Array<{ url: string; body: URLSearchParams }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        stripeRequests.push({ url, body: requestBody(init) });
+        if (url.startsWith("https://stripe.test/v1/prices?")) {
+          expect(decodeURIComponent(url)).toContain(
+            "lookup_keys[]=liaoran_max_yearly",
+          );
+          return jsonResponse({
+            data: [{ id: "price_max_yearly", lookup_key: "liaoran_max_yearly" }],
+          });
+        }
+        if (url === "https://stripe.test/v1/checkout/sessions") {
+          return jsonResponse({ url: "https://checkout.stripe.test/yearly" });
+        }
+        return jsonResponse({ error: { message: "unexpected request" } }, 500);
+      }),
+    );
+
+    const response = await billingRouter.request(
+      "https://example.test/checkout",
+      authedPost(token, { plan: "max", interval: "yearly" }),
+      stripeRouteEnv(),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      url: "https://checkout.stripe.test/yearly",
+    });
+    const checkoutBody = stripeRequests.at(-1)?.body;
+    expect(checkoutBody?.get("line_items[0][price]")).toBe("price_max_yearly");
+    expect(checkoutBody?.get("metadata[plan]")).toBe("max");
+    expect(checkoutBody?.get("metadata[interval]")).toBe("yearly");
+    expect(checkoutBody?.get("subscription_data[metadata][priceLookupKey]")).toBe(
+      "liaoran_max_yearly",
     );
   });
 

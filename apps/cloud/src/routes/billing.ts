@@ -227,6 +227,7 @@ billingRouter.post("/checkout", (c) =>
       userId: user.id,
       userEmail: user.email,
       plan: parsed.data.plan,
+      interval: parsed.data.interval,
       stripeCustomerId,
     });
 

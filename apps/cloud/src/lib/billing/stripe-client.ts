@@ -1,4 +1,4 @@
-import type { PaidBillingPlan } from "@liaoran/shared";
+import type { BillingInterval, PaidBillingPlan } from "@liaoran/shared";
 import type { StripeBillingConfig } from "./stripe-config";
 
 export class StripeApiError extends Error {
@@ -27,6 +27,7 @@ export interface StripeCheckoutSessionInput {
   userId: string;
   userEmail?: string;
   plan: PaidBillingPlan;
+  interval: BillingInterval;
   stripeCustomerId?: string | null;
 }
 
@@ -173,7 +174,7 @@ export async function createStripeCheckoutSession(
   input: StripeCheckoutSessionInput,
   fetcher: FetchLike = fetch,
 ): Promise<string> {
-  const lookupKey = config.priceLookupKeys[input.plan];
+  const lookupKey = config.priceLookupKeys[input.plan][input.interval];
   const priceId = await findStripePriceIdByLookupKey(config, lookupKey, fetcher);
   const form = new URLSearchParams();
   appendForm(form, "mode", "subscription");
@@ -184,8 +185,10 @@ export async function createStripeCheckoutSession(
   appendForm(form, "cancel_url", config.checkoutCancelUrl);
   appendForm(form, "metadata[userId]", input.userId);
   appendForm(form, "metadata[plan]", input.plan);
+  appendForm(form, "metadata[interval]", input.interval);
   appendForm(form, "subscription_data[metadata][userId]", input.userId);
   appendForm(form, "subscription_data[metadata][plan]", input.plan);
+  appendForm(form, "subscription_data[metadata][interval]", input.interval);
   appendForm(form, "subscription_data[metadata][priceLookupKey]", lookupKey);
 
   if (input.stripeCustomerId) {

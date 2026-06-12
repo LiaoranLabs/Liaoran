@@ -51,7 +51,7 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
 | `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
 | `STRIPE_WEBHOOK_SECRET` | for paid billing | secret                      | Signing secret for `/api/billing/stripe/webhook`.                                                |
-| `STRIPE_PRICE_LOOKUP_KEYS_JSON` | for paid billing | `wrangler.jsonc` `vars` | JSON map from paid plan to Stripe Price lookup key, e.g. `{"pro":"liaoran_pro_monthly","max":"liaoran_max_monthly"}`. |
+| `STRIPE_PRICE_LOOKUP_KEYS_JSON` | for paid billing | `wrangler.jsonc` `vars` | JSON map from paid plan and billing interval to Stripe Price lookup key, e.g. `{"pro":{"monthly":"liaoran_pro_monthly","yearly":"liaoran_pro_yearly"},"max":{"monthly":"liaoran_max_monthly","yearly":"liaoran_max_yearly"}}`. |
 | `STRIPE_CHECKOUT_SUCCESS_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout success redirect.                                                                       |
 | `STRIPE_CHECKOUT_CANCEL_URL` | for paid billing | `wrangler.jsonc` `vars` | Checkout cancel redirect.                                                                        |
 | `STRIPE_PORTAL_RETURN_URL` | for paid billing | `wrangler.jsonc` `vars` | Billing Portal return URL.                                                                       |
@@ -100,7 +100,7 @@ Until the secret is set, `web_search` answers `web_search is not configured.` in
 
 Paid billing uses Stripe Checkout for plan upgrades, Stripe Billing Portal for customer self-service, and a signed webhook to write provider-specific state into `billing_subscriptions`. The Worker then recomputes the final user plan in `user_entitlements`.
 
-1. In Stripe, create one recurring Price for each paid plan and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly` and `liaoran_max_monthly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time.
+1. In Stripe, create one recurring Price for each paid plan interval and set the Price lookup keys to match `STRIPE_PRICE_LOOKUP_KEYS_JSON` (`liaoran_pro_monthly`, `liaoran_pro_yearly`, `liaoran_max_monthly`, and `liaoran_max_yearly` by default). Keep these lookup keys stable; the Worker resolves the active Price at checkout time.
 2. Enable/configure Stripe Billing Portal for the account. Portal sessions will return to `STRIPE_PORTAL_RETURN_URL`.
 3. Register the webhook endpoint at `${BETTER_AUTH_URL}/api/billing/stripe/webhook` and subscribe only to the events listed below.
 4. Copy the endpoint signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`. Set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in dev via `.dev.vars`; set them in production with `wrangler secret put`.

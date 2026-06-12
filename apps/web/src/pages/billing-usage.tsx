@@ -1,6 +1,7 @@
 import {
   createBillingFormatters,
   formatBillingPeriod,
+  type BillingCheckoutRequest,
   type BillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
@@ -121,9 +122,9 @@ function BillingUsageContent({
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
   const period = formatBillingPeriod(usage.entitlement, formatters);
-  async function redirectToCheckout(plan: "pro" | "max") {
+  async function redirectToCheckout(input: BillingCheckoutRequest) {
     try {
-      const { url } = await checkout.mutateAsync(plan);
+      const { url } = await checkout.mutateAsync(input);
       window.location.assign(url);
     } catch (error) {
       toast.error(
@@ -248,19 +249,43 @@ function BillingUsageContent({
           <Button
             type="button"
             disabled={!canStartCheckout}
-            onClick={() => void redirectToCheckout("pro")}
+            onClick={() =>
+              void redirectToCheckout({ plan: "pro", interval: "monthly" })
+            }
           >
             {checkout.isPending
               ? t("billing.redirecting")
-              : t("billing.upgradePro")}
+              : t("billing.upgradeProMonthly")}
           </Button>
           <Button
             type="button"
             variant="outline"
             disabled={!canStartCheckout}
-            onClick={() => void redirectToCheckout("max")}
+            onClick={() =>
+              void redirectToCheckout({ plan: "pro", interval: "yearly" })
+            }
           >
-            {t("billing.upgradeMax")}
+            {t("billing.upgradeProYearly")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canStartCheckout}
+            onClick={() =>
+              void redirectToCheckout({ plan: "max", interval: "monthly" })
+            }
+          >
+            {t("billing.upgradeMaxMonthly")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!canStartCheckout}
+            onClick={() =>
+              void redirectToCheckout({ plan: "max", interval: "yearly" })
+            }
+          >
+            {t("billing.upgradeMaxYearly")}
           </Button>
           {usage.billing.portalAvailable ? (
             <Button

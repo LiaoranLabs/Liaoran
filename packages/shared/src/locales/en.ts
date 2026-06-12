@@ -443,6 +443,10 @@ export const en: TranslationDictionary = {
     "Upgrade to Pro or Max for more AI Credits, larger file uploads, and more workspace storage. Billing is handled securely by Stripe.",
   "billing.upgradePro": "Upgrade to Pro",
   "billing.upgradeMax": "Upgrade to Max",
+  "billing.upgradeProMonthly": "Upgrade to Pro monthly",
+  "billing.upgradeProYearly": "Upgrade to Pro yearly",
+  "billing.upgradeMaxMonthly": "Upgrade to Max monthly",
+  "billing.upgradeMaxYearly": "Upgrade to Max yearly",
   "billing.manageBilling": "Manage billing",
   "billing.subscriptionActive":
     "Your membership is active. Use the billing portal to manage this subscription.",
