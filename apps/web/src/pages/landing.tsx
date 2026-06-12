@@ -387,7 +387,14 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
 }
 
 function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // The headline is a single set line — it must never wrap. Fluid
+  // viewport-tuned sizes per locale: 9 CJK glyphs run ~1em each, the
+  // latin title is longer but narrower per glyph.
+  const heroTitleSize =
+    locale === "zh-CN"
+      ? "text-[clamp(2rem,9.5vw,5.25rem)]"
+      : "text-[clamp(1.5rem,7vw,4.5rem)]";
 
   return (
     <section className="landing-rules relative overflow-hidden border-b border-border">
@@ -401,8 +408,10 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             {t("brand.displayName")}
           </div>
 
-          <div className="max-w-3xl lg:max-w-[44rem]">
-            <h1 className="landing-reveal landing-display text-balance text-5xl leading-[1.02] text-foreground sm:text-7xl lg:text-[5.25rem]">
+          <div className="w-full">
+            <h1
+              className={`landing-reveal landing-display whitespace-nowrap leading-[1.05] text-foreground ${heroTitleSize}`}
+            >
               {t("landing.hero.title")}
             </h1>
             <p className="landing-reveal landing-reveal-delay-1 mt-8 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
