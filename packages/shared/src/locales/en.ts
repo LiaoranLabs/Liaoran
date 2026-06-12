@@ -39,7 +39,7 @@ export const en: TranslationDictionary = {
 
   "projects.title": "Projects",
   "projects.add": "New project",
-  "projects.empty": "No projects yet. Create one to give multi-step work a workspace.",
+  "projects.empty": "No projects yet. Create one for work that takes more than one step.",
   "project.create.title": "New project",
   "project.create.name": "Name",
   "project.create.namePlaceholder": "Outcome you want to land",
@@ -365,7 +365,7 @@ export const en: TranslationDictionary = {
   "mobile.status.openBlockedReference": "Open, Blocked, Reference",
 
   "settings.agents": "Agents",
-  "settings.agentsDescription": "Your AI teammates. Bind a provider and model before running them on tasks.",
+  "settings.agentsDescription": "Agents that can run task steps. Bind a provider and model before using them.",
   "settings.providers": "AI Providers",
   "settings.providersDescription": "Configure the AI providers your agents can use.",
   "settings.agent.none": "No agents yet.",
@@ -405,7 +405,7 @@ export const en: TranslationDictionary = {
 
   "billing.title": "Usage and Plan",
   "billing.description":
-    "Track the limits that gate AI runs and workspace writes.",
+    "Current limits on AI runs and workspace storage.",
   "billing.backToSettings": "Back to settings",
   "billing.loadFailed": "Could not load billing usage",
   "billing.loadFailedDescription": "Refresh and try again.",

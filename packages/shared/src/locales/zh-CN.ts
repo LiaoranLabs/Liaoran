@@ -39,7 +39,7 @@ export const zhCN: TranslationDictionary = {
 
   "projects.title": "项目",
   "projects.add": "新增项目",
-  "projects.empty": "还没有项目。创建一个来承接多步骤的工作。",
+  "projects.empty": "还没有项目。需要多个步骤才能完成的事，可以建一个项目来管理。",
   "project.create.title": "新增项目",
   "project.create.name": "名称",
   "project.create.namePlaceholder": "你想完成的目标",
@@ -360,7 +360,7 @@ export const zhCN: TranslationDictionary = {
   "mobile.status.openBlockedReference": "开放、阻塞、参考",
 
   "settings.agents": "智能体",
-  "settings.agentsDescription": "你的 AI 伙伴。在让它们处理任务之前，先绑定一个 provider 和模型。",
+  "settings.agentsDescription": "可以执行任务步骤的智能体。使用前先绑定 provider 和模型。",
   "settings.providers": "AI 提供方",
   "settings.providersDescription": "配置智能体可以使用的 AI 提供方。",
   "settings.agent.none": "还没有智能体。",
@@ -513,7 +513,7 @@ export const zhCN: TranslationDictionary = {
   "provider.failedToConnect": "连接失败：",
 
   "inbox.title": "收件箱",
-  "inbox.subtitle": "先把所有事情捕获到这里。离开大脑之后，再慢慢澄清。",
+  "inbox.subtitle": "先把事情都捕获到这里，记下来就不用再惦记，之后慢慢澄清。",
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":
@@ -620,7 +620,7 @@ export const zhCN: TranslationDictionary = {
   "command.goto.filters": "筛选器",
   "command.goto.projects": "项目",
   "shortcuts.title": "快捷键",
-  "shortcuts.subtitle": "不用离开键盘也能在了然里移动。",
+  "shortcuts.subtitle": "全程用键盘就能操作了然。",
   "shortcuts.group.primary": "主要操作",
   "shortcuts.group.navigate": "导航",
   "shortcuts.command": "命令搜索",
