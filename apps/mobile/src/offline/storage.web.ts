@@ -18,12 +18,9 @@ export const offlineStorage: KeyValueStorage = {
     return getStorage()?.getItem(key) ?? null;
   },
   async setItem(key, value) {
-    try {
-      getStorage()?.setItem(key, value);
-    } catch {
-      // Quota exceeded — drop the snapshot write; the outbox save path
-      // will surface the same failure and the app stays online-only.
-    }
+    const storage = getStorage();
+    if (!storage) throw new Error("localStorage unavailable");
+    storage.setItem(key, value);
   },
   async removeItem(key) {
     getStorage()?.removeItem(key);

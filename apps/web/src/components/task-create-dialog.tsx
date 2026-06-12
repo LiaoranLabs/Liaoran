@@ -73,6 +73,7 @@ export function TaskCreateDialog() {
   const { t } = useI18n();
   const open = useUiStore((s) => s.quickAddOpen);
   const close = useUiStore((s) => s.closeQuickAdd);
+  const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
   const captureContext = useCaptureContext();
 
   const create = useCreateTask();
@@ -277,6 +278,7 @@ export function TaskCreateDialog() {
       }
       if (task?.id) {
         await maybeQueueAutoLiaoran(task.id);
+        requestTaskListFocus(task.id);
       }
       close();
     } catch (err) {

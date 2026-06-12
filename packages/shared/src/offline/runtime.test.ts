@@ -121,6 +121,38 @@ describe("offline runtime", () => {
     assert.equal(collection.refetches, 1, "post-drain reconcile fired once");
   });
 
+  it("does not globally refetch lazy comment collections during reconcile", async () => {
+    const store = memoryOutboxStore();
+    const api = fakeApi();
+    const taskCollection = fakeCollection();
+    const commentCollection = fakeCollection();
+    const runtime = createOfflineRuntime({
+      api,
+      queryClient: new QueryClient(),
+      outboxStore: store,
+      connectivity: manualConnectivity(),
+      refetchDebounceMs: 1,
+    });
+    runtime.registerCollection("task", taskCollection);
+    runtime.registerCollection("comment", commentCollection);
+    await runtime.start();
+
+    await runtime.enqueue({
+      entity: "task",
+      kind: "update",
+      entityId: "t1",
+      payload: { title: "renamed" },
+    });
+    await flush();
+
+    assert.equal(taskCollection.refetches, 1);
+    assert.equal(
+      commentCollection.refetches,
+      0,
+      "comment queryFn is intentionally empty and must not wipe loaded threads",
+    );
+  });
+
   it("keeps ops queued while offline and drains on connectivity", async () => {
     const store = memoryOutboxStore();
     let offline = true;

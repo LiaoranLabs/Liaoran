@@ -211,6 +211,33 @@ describe("drainer", () => {
     assert.equal(status.getSnapshot().failedOps.length, 0);
   });
 
+  it("holds resurrected detached retries on transient failures", async () => {
+    const queue = arrayQueue([op({ kind: "update", entityId: "t1" })]);
+    const localRow = { id: "t1", title: "x", projectId: "p-deleted", sectionId: "s1" };
+    const { executors, calls } = recordingExecutors((call) => {
+      if (call.kind === "update") throw new ApiError("not found", 404, {});
+      if (
+        call.kind === "create" &&
+        (call.payload as { projectId: string | null }).projectId !== null
+      ) {
+        throw new ApiError("project not found", 422, {});
+      }
+      if (call.kind === "create") throw new ApiError("temporarily unavailable", 500, {});
+    });
+    const { drainer, status } = makeDrainer({
+      queue,
+      executors,
+      readLocalRow: () => localRow,
+    });
+
+    await drainer.drain();
+
+    assert.equal(calls.length, 3);
+    assert.equal(queue.size(), 1, "queued edit must be retried later");
+    assert.equal(status.getSnapshot().failedOps.length, 0);
+    assert.equal(status.getSnapshot().isOnline, false);
+  });
+
   it("treats delete-404 as already done", async () => {
     const queue = arrayQueue([op({ kind: "delete" })]);
     const { executors } = recordingExecutors(() => {

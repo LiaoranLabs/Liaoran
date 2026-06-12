@@ -558,11 +558,18 @@ export class LiaoranTaskAgent extends Think<Env> {
           role: "user",
           parts: [{ type: "text", text: meta.brief }],
         },
-      ]).catch((err: unknown) => {
-        log.error("LiaoranTaskAgent", "saveMessages failed", err, {
-          agentTaskId: meta.agentTaskId,
-        });
-      }),
+      ])
+        .then(async (result) => {
+          if (result.status === "completed") {
+            await this.settleCompletedStartTaskFallback(meta);
+          }
+        })
+        .catch(async (err: unknown) => {
+          log.error("LiaoranTaskAgent", "saveMessages failed", err, {
+            agentTaskId: meta.agentTaskId,
+          });
+          await this.failStartTaskIfStillActive(meta, err);
+        }),
     );
 
     return { accepted: true };
@@ -673,6 +680,54 @@ export class LiaoranTaskAgent extends Think<Env> {
       agentTaskId: meta.agentTaskId,
     });
     await this.wipe();
+  }
+
+  private async settleCompletedStartTaskFallback(meta: TaskMeta): Promise<void> {
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (!row || row.status !== "running") return;
+
+    log.warn(
+      "LiaoranTaskAgent",
+      "saveMessages completed without terminal hook; settling run",
+      {
+        agentTaskId: meta.agentTaskId,
+        kind: meta.kind,
+        taskId: meta.taskId,
+      },
+    );
+    await this.settleTurn(
+      meta,
+      db,
+      "",
+      this.getTurnUsage(meta.agentTaskId),
+    );
+  }
+
+  private async failStartTaskIfStillActive(
+    meta: TaskMeta,
+    err: unknown,
+  ): Promise<void> {
+    const d1 = getD1Manager(this.env);
+    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (!row || (row.status !== "pending" && row.status !== "running")) {
+      return;
+    }
+
+    await this.flushAccumulatedTurnUsage(meta, db, "start-task-error");
+    const error = err instanceof Error ? err.message : String(err);
+    await agentTaskService.failAgentTask(db, meta.agentTaskId, error);
+    this.ctx.waitUntil(
+      broadcastToUser(this.env.UserRoom, meta.userId, {
+        type: "agent.failed",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+        taskId: meta.taskId,
+        error,
+      }),
+    );
   }
 
   /**

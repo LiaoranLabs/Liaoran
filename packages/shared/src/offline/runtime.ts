@@ -72,6 +72,10 @@ export interface OfflineRuntime {
   stop(): void;
   /** Drops all queued mutations (sign-out). */
   clear(): Promise<void>;
+  /** Waits for any queued durable outbox writes to finish. */
+  flushOutboxWrites(): Promise<void>;
+  /** Reloads the queue after the backing store scope changes. */
+  reloadOutbox(): Promise<void>;
 }
 
 function defaultOpId(): string {
@@ -175,7 +179,8 @@ export function createOfflineRuntime({
     if (refetchTimer) clearTimeout(refetchTimer);
     refetchTimer = setTimeout(() => {
       refetchTimer = null;
-      for (const collection of collections.values()) {
+      for (const [entity, collection] of collections) {
+        if (entity === "comment") continue;
         void Promise.resolve(collection.utils.refetch()).catch(() => undefined);
       }
       void queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
@@ -277,6 +282,18 @@ export function createOfflineRuntime({
       ops = [];
       status.update({ pendingCount: 0 });
       await persist();
+    },
+
+    flushOutboxWrites() {
+      return writeChain.catch(() => undefined);
+    },
+
+    async reloadOutbox() {
+      await writeChain.catch(() => undefined);
+      ops = null;
+      const loaded = await ensureLoaded();
+      for (const op of loaded) writeThrough(op);
+      requestDrain();
     },
   };
 }

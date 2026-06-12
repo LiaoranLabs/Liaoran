@@ -2,6 +2,7 @@ import {
   buildPersistKey,
   createOfflineRuntime,
   createQueryCachePersistence,
+  type QueryCachePersistence,
   type ConnectivitySource,
   type OutboxOp,
   type OutboxStore,
@@ -12,11 +13,25 @@ import { offlineStorage } from "@/lib/offline-storage";
 import { clearCachedSession, readCachedSession } from "@/lib/session-cache";
 import { queryClient } from "@/query-client";
 
-// Scope all offline state to the last authenticated user. Before the
-// first sign-in there is nothing cached, so the anonymous scope only
-// ever holds an empty snapshot.
-const persistKey = buildPersistKey(readCachedSession()?.userId ?? "anonymous");
-const outboxKey = `${persistKey}:outbox`;
+// Scope all offline state to the last authenticated user. The initial
+// import can happen before a first SPA login writes the cached identity,
+// so the scope is mutable and rebound from ProtectedRoute once the real
+// user id is known.
+let activeUserId = readCachedSession()?.userId ?? "anonymous";
+let persistKey = buildPersistKey(activeUserId);
+let outboxKey = `${persistKey}:outbox`;
+
+function createPersistence(): QueryCachePersistence {
+  return createQueryCachePersistence({
+    queryClient,
+    storage: offlineStorage,
+    persistKey,
+  });
+}
+
+export let offlinePersistence = createPersistence();
+let stopPersistence: (() => void) | null = null;
+let persistenceStarted = false;
 
 const outboxStore: OutboxStore = {
   async load() {
@@ -28,7 +43,10 @@ const outboxStore: OutboxStore = {
       return [];
     }
   },
-  save: (ops) => offlineStorage.setItem(outboxKey, JSON.stringify(ops)),
+  save: (ops) => {
+    const key = outboxKey;
+    return offlineStorage.setItem(key, JSON.stringify(ops));
+  },
 };
 
 const connectivity: ConnectivitySource = {
@@ -61,11 +79,59 @@ export const offlineRuntime = createOfflineRuntime({
   exclusiveDrain,
 });
 
-export const offlinePersistence = createQueryCachePersistence({
-  queryClient,
-  storage: offlineStorage,
-  persistKey,
-});
+async function migrateStorageKey(fromKey: string, toKey: string): Promise<void> {
+  if (fromKey === toKey) return;
+  const [existing, source] = await Promise.all([
+    offlineStorage.getItem(toKey).catch(() => null),
+    offlineStorage.getItem(fromKey).catch(() => null),
+  ]);
+  if (existing === null && source !== null) {
+    await offlineStorage.setItem(toKey, source);
+  }
+  await offlineStorage.removeItem(fromKey).catch(() => undefined);
+}
+
+function startPersistence(): void {
+  stopPersistence?.();
+  stopPersistence = offlinePersistence.start();
+  persistenceStarted = true;
+}
+
+/**
+ * First-login SPA flow starts under the anonymous key because session
+ * identity is not available at module import time. Rebind once the user
+ * id is known, migrating any queued anonymous writes into the user scope.
+ */
+export async function bindOfflineSession(userId: string): Promise<void> {
+  if (activeUserId === userId) return;
+
+  await offlineRuntime.flushOutboxWrites();
+  await offlinePersistence.flush().catch(() => undefined);
+  stopPersistence?.();
+  stopPersistence = null;
+
+  const previousUserId = activeUserId;
+  const previousPersistKey = persistKey;
+  const previousOutboxKey = outboxKey;
+  const nextPersistKey = buildPersistKey(userId);
+  const nextOutboxKey = `${nextPersistKey}:outbox`;
+
+  if (previousUserId === "anonymous") {
+    await Promise.all([
+      migrateStorageKey(previousPersistKey, nextPersistKey),
+      migrateStorageKey(previousOutboxKey, nextOutboxKey),
+    ]);
+  }
+
+  activeUserId = userId;
+  persistKey = nextPersistKey;
+  outboxKey = nextOutboxKey;
+  offlinePersistence = createPersistence();
+
+  await offlinePersistence.restore().catch(() => undefined);
+  if (persistenceStarted) startPersistence();
+  await offlineRuntime.reloadOutbox();
+}
 
 /**
  * Boot order matters: hydrate the snapshot first so the queued ops
@@ -77,17 +143,20 @@ export async function bootOffline(): Promise<void> {
   } catch {
     // A broken snapshot must never block boot — collections refetch.
   }
-  offlinePersistence.start();
+  startPersistence();
   await offlineRuntime.start();
   // The 1s persist throttle can miss the final snapshot of a closing
   // tab; flush on pagehide (fires on close, navigate and bfcache).
   window.addEventListener("pagehide", () => {
-    void offlinePersistence.flush();
+    void offlinePersistence.flush().catch(() => undefined);
   });
 }
 
 /** Sign-out: drop everything cached for this user. */
 export async function clearOfflineState(): Promise<void> {
   clearCachedSession();
+  stopPersistence?.();
+  stopPersistence = null;
+  persistenceStarted = false;
   await Promise.allSettled([offlinePersistence.clear(), offlineRuntime.clear()]);
 }

@@ -61,6 +61,15 @@ function defaultGenerateId(): string {
   return cryptoApi?.randomUUID ? cryptoApi.randomUUID() : fallbackUuid();
 }
 
+function shouldHoldQueue(error: ApiError): boolean {
+  return (
+    error.status === 401 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
+}
+
 export function createDrainer({
   queue,
   executors,
@@ -107,13 +116,16 @@ export function createDrainer({
       return "done";
     } catch (error) {
       if (!(error instanceof ApiError)) return "stop";
-      if (error.status >= 500) return "stop"; // retried on the next pass
+      if (shouldHoldQueue(error)) return "stop"; // retried on the next pass
       if (op.entity === "task" && isRecord(resurrectedRow)) {
         try {
           await attempt({ ...resurrectedRow, projectId: null, sectionId: null });
           return "done";
         } catch (retryError) {
           if (!(retryError instanceof ApiError)) return "stop";
+          if (shouldHoldQueue(retryError)) return "stop";
+          dropFailed(op, retryError.message);
+          return "done";
         }
       }
       dropFailed(op, error.message);

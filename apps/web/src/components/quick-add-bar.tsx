@@ -18,6 +18,7 @@ import { tasksCollection } from "@/collections/tasks";
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
 import { useI18n } from "@/lib/i18n";
 import { randomUUID } from "@/lib/uuid";
+import { useUiStore } from "@/stores/ui";
 import {
   attachLabelToTask,
   ensureLabel,
@@ -30,6 +31,7 @@ import {
 export function QuickAddBar() {
   const { t } = useI18n();
   const autoLiaoranQueue = useAutoLiaoran();
+  const requestTaskListFocus = useUiStore((s) => s.requestTaskListFocus);
   const [autoLiaoran, setAutoLiaoran] = useState(false);
   const [value, setValue] = useState("");
 
@@ -94,6 +96,7 @@ export function QuickAddBar() {
         }),
       }),
     );
+    requestTaskListFocus(id);
 
     // Persist labels + server round-trip in the background. The label
     // ensure POSTs return canonical names (server prefixes contexts

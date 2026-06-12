@@ -2,8 +2,9 @@ import { useSession } from "@/lib/auth";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
 import { readCachedSession, writeCachedSession } from "@/lib/session-cache";
+import { bindOfflineSession } from "@/offline/runtime";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 function LoadingScreen() {
@@ -20,9 +21,11 @@ function LoadingScreen() {
 function ProtectedRoute() {
   const { data: session, isPending, error } = useSession();
   const location = useLocation();
+  const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(null);
 
   useEffect(() => {
     if (session?.user) {
+      let cancelled = false;
       // Cache the identity so an offline cold start can (a) scope the
       // persisted snapshot per user and (b) boot without the session
       // endpoint. Cleared on sign-out via clearOfflineState().
@@ -34,7 +37,14 @@ function ProtectedRoute() {
       void identifyPostHogUser(session.user.id, {
         name: session.user.name,
       });
+      void bindOfflineSession(session.user.id).finally(() => {
+        if (!cancelled) setOfflineBoundUserId(session.user.id);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
+    setOfflineBoundUserId(null);
   }, [session?.user?.id]);
 
   if (isPending) return <LoadingScreen />;
@@ -55,6 +65,8 @@ function ProtectedRoute() {
       />
     );
   }
+
+  if (offlineBoundUserId !== session.user.id) return <LoadingScreen />;
 
   return <Outlet />;
 }

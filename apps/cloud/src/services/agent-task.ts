@@ -999,7 +999,7 @@ export async function completeAgentTask(
     .set({
       status: "completed",
       completedAt,
-      summary: result?.summary ?? null,
+      ...(result?.summary !== undefined ? { summary: result.summary } : {}),
       logs: result?.logs == null ? null : JSON.stringify(result.logs),
       ...(usage ? usageIncrementSet(usage, 1) : {}),
     })

@@ -109,7 +109,7 @@ export function bootOffline(): Promise<void> {
     // kill a backgrounded app at any time.
     AppState.addEventListener("change", (state) => {
       if (state === "background" || state === "inactive") {
-        void offlinePersistence.flush();
+        void offlinePersistence.flush().catch(() => undefined);
       }
     });
   })();
