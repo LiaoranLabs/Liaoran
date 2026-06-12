@@ -149,11 +149,11 @@ export const en: TranslationDictionary = {
   "landing.cta.signedIn": "Open Liaoran",
   "landing.hero.title": "Liaoran, Get Things Done",
   "landing.hero.subtitle":
-    "Liaoran is a to-do app with a built-in assistant. Write down everything on your mind, let it sort the mess into clear next steps, and hand the routine work to agents that report back when it's done.",
+    "Liaoran is a to-do app with a built-in assistant. Write down everything on your mind, let it sort things into clear next steps, and hand the routine work to agents that report back when it's done.",
   "landing.hero.secondaryCta": "See how it works",
   "landing.flow.capture.title": "Write everything down",
   "landing.flow.capture.body":
-    "One inbox for tasks, ideas, and promises — typed or spoken. Rough notes are fine; nothing gets lost.",
+    "One inbox collects tasks, ideas, and promises, typed or spoken. Rough notes are fine.",
   "landing.flow.understand.title": "Let Liaoran sort it out",
   "landing.flow.understand.body":
     "The assistant reads each item, fills in dates, projects, and labels, and suggests a concrete next step that you confirm or change.",
@@ -162,23 +162,23 @@ export const en: TranslationDictionary = {
     "Steps that don't need you personally — research, drafts, lookups — can run on agents. You see what they're doing, and anything important waits for your confirmation.",
   "landing.flow.act.title": "Find everything in one place",
   "landing.flow.act.body":
-    "Each project keeps its tasks, notes, files, and results together, so moving work forward never means hunting through five apps.",
+    "Each project keeps its tasks, notes, files, and results in one place, where you can find them again.",
   "landing.features.kicker": "Why Liaoran",
-  "landing.features.title": "A to-do list that pitches in.",
+  "landing.features.title": "From written down to done.",
   "landing.features.subtitle":
-    "Liaoran is built on GTD — capture everything, decide the next action, review weekly — a method people have trusted for twenty years. The assistant takes the busywork out of every step of it.",
+    "Liaoran is built on GTD: capture everything, decide the next action, review weekly. The method has held up for twenty years; the assistant handles the tedious parts.",
   "landing.features.context.title": "The full GTD method, ready to use",
   "landing.features.context.body":
-    "Inbox, projects, next actions, waiting-for, someday, contexts, and reviews — everything the method needs, without the setup homework.",
-  "landing.features.planning.title": "An assistant that does, not just chats",
+    "Inbox, projects, next actions, waiting-for, someday, contexts, and reviews. Everything the method needs is already in place.",
+  "landing.features.planning.title": "Hand steps to agents",
   "landing.features.planning.body":
-    "Give a step to an agent and it actually runs it, then writes the outcome back on the task where you review it. Nothing happens silently.",
-  "landing.features.tools.title": "Knows what each step needs",
+    "Give a step to an agent and it carries it out, then writes the result back on the task for you to review. Every run is logged.",
+  "landing.features.tools.title": "Suggests who handles each step",
   "landing.features.tools.body":
     "For every next step, Liaoran suggests who should handle it — you, an agent, a quick search, or a connected tool — based on the task itself.",
   "landing.features.control.title": "Projects with everything attached",
   "landing.features.control.body":
-    "Files, notes, agent results, and tasks live inside the project they belong to. Open a project and the whole picture is there.",
+    "Files, notes, agent results, and tasks are stored inside the project they belong to.",
   "landing.compare.kicker": "How it compares",
   "landing.compare.title": "Side by side with Todoist, Things, Notion, and the rest.",
   "landing.compare.tableFeature": "Capability",
@@ -190,13 +190,13 @@ export const en: TranslationDictionary = {
   "landing.compare.row.gtd":
     "Complete GTD: inbox, projects, areas, waiting, someday, and reviews",
   "landing.compare.row.notesTasks":
-    "Notes and tasks live together — a note can become a task",
+    "Notes and tasks in one system; a note can become a task",
   "landing.compare.row.reviewLoop":
     "Daily notes and weekly reviews feed the same plan",
   "landing.compare.row.aiCapture":
     "AI turns a rough sentence or voice note into a structured task",
   "landing.compare.row.planning":
-    "Planning draws on your real tasks and projects, not a blank chat",
+    "Planning starts from your existing tasks and project context",
   "landing.compare.row.routing":
     "Each next step can go to you, an agent, a search, or a tool",
   "landing.compare.row.agentExecution":
@@ -210,7 +210,7 @@ export const en: TranslationDictionary = {
   "landing.compare.row.browser":
     "Works in any browser, on any device",
   "landing.compare.row.calmDesign":
-    "Calm, quiet design you can live in every day",
+    "An interface quiet enough to use all day",
   "landing.finalCta.title": "Let Liaoran become your personal assistant.",
   "landing.finalCta.body":
     "Start with a single task. Liaoran helps you think it through, fit it into the plan, and get it done.",

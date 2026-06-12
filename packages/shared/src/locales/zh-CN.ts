@@ -159,25 +159,25 @@ export const zhCN: TranslationDictionary = {
   "landing.flow.plan.title": "把琐事交出去",
   "landing.flow.plan.body":
     "查资料、写草稿、跑流程这类不需要你亲自做的步骤，可以交给 Agent 执行。过程全程可见，重要操作先经你确认。",
-  "landing.flow.act.title": "一个项目，一处齐全",
+  "landing.flow.act.title": "东西都在一个地方",
   "landing.flow.act.body":
-    "每个项目的任务、笔记、文件和执行结果都放在一起，推进工作不用再翻五个应用。",
+    "每个项目的任务、笔记、文件和执行结果都集中在一处，随时能找到。",
   "landing.features.kicker": "为什么选了然",
-  "landing.features.title": "一份会和你一起干活的清单。",
+  "landing.features.title": "从记下来，到做完。",
   "landing.features.subtitle":
-    "了然以 GTD 为底座——把事情都收进来、想清楚下一步、每周回顾，这套方法已被信赖了二十年。而助理把其中每一步的费力活都省掉了。",
+    "了然以 GTD 为底座：把事情都收进来、想清楚下一步、每周回顾。方法本身经过了二十年的检验，费力的部分交给助理。",
   "landing.features.context.title": "完整的 GTD 方法，开箱即用",
   "landing.features.context.body":
-    "收件箱、项目、下一步、等待中、将来再说、情境和回顾——方法需要的一切都已就位，不用先做一套配置功课。",
-  "landing.features.planning.title": "会动手的助理，而不只是聊天",
+    "收件箱、项目、下一步、等待中、将来再说、情境和回顾，方法需要的一切都已就位，不用先学一套配置。",
+  "landing.features.planning.title": "把步骤交给 Agent 执行",
   "landing.features.planning.body":
-    "把一个步骤交给 Agent，它会真的去执行，并把结果写回任务里等你审阅。一切都有记录，不会悄悄发生。",
-  "landing.features.tools.title": "知道每一步该找谁",
+    "把一个步骤交给 Agent，它会去执行，并把结果写回任务，等你审阅。每次执行都有记录。",
+  "landing.features.tools.title": "建议每一步交给谁",
   "landing.features.tools.body":
     "对每个下一步，了然会基于任务本身建议由谁来做：你自己、Agent、一次搜索，还是某个已连接的工具。",
-  "landing.features.control.title": "项目里什么都在",
+  "landing.features.control.title": "资料跟着项目走",
   "landing.features.control.body":
-    "文件、笔记、Agent 的产出和任务都收在所属项目里。打开项目，全貌就在眼前。",
+    "文件、笔记、Agent 的产出和任务，都收在它们所属的项目里。",
   "landing.compare.kicker": "和同类相比",
   "landing.compare.title": "和 Todoist、Things、Notion 这些工具比一比。",
   "landing.compare.tableFeature": "能力",
@@ -195,7 +195,7 @@ export const zhCN: TranslationDictionary = {
   "landing.compare.row.aiCapture":
     "AI 把一句话或一段语音整理成结构化任务",
   "landing.compare.row.planning":
-    "规划基于你真实的任务和项目，而不是一个空白对话框",
+    "规划基于你已有的任务和项目上下文",
   "landing.compare.row.routing":
     "每个下一步都可以交给你、Agent、搜索或工具",
   "landing.compare.row.agentExecution":
