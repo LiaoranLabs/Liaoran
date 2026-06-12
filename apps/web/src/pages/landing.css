@@ -1,0 +1,95 @@
+/*
+ * Landing-only typography and texture. The landing page is set like
+ * print — a display serif carries the voice while the app itself stays
+ * on Inter. Latin headlines use Instrument Serif (self-hosted, ~15KB);
+ * CJK glyphs fall back to the system Songti family so 了然 reads as
+ * set type rather than UI chrome. Everything derives from the theme
+ * tokens, so all four themes (daylight/midnight/sepia/forest) keep
+ * their character.
+ */
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/InstrumentSerif-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/InstrumentSerif-Italic.woff2") format("woff2");
+}
+
+.landing-display {
+  font-family:
+    "Instrument Serif",
+    "Songti SC",
+    "STSong",
+    "Noto Serif SC",
+    "SimSun",
+    Georgia,
+    serif;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.landing-display-italic {
+  font-family:
+    "Instrument Serif",
+    "Songti SC",
+    "STSong",
+    "Noto Serif SC",
+    "SimSun",
+    Georgia,
+    serif;
+  font-weight: 400;
+  font-style: italic;
+}
+
+/* Notebook baseline rules — one hairline every 2.75rem, drawn from the
+ * theme foreground so it survives dark themes. */
+.landing-rules {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(2.75rem - 1px),
+    color-mix(in oklab, var(--color-foreground) 6%, transparent)
+      calc(2.75rem - 1px),
+    color-mix(in oklab, var(--color-foreground) 6%, transparent) 2.75rem
+  );
+}
+
+/* Brand name set vertically, like a book spine. */
+.landing-spine {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* One orchestrated page-load reveal; nothing animates after that. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing-reveal {
+    opacity: 0;
+    transform: translateY(14px);
+    animation: landing-reveal 0.7s cubic-bezier(0.2, 0.6, 0.2, 1) forwards;
+  }
+  .landing-reveal-delay-1 {
+    animation-delay: 0.08s;
+  }
+  .landing-reveal-delay-2 {
+    animation-delay: 0.16s;
+  }
+  .landing-reveal-delay-3 {
+    animation-delay: 0.26s;
+  }
+}
+
+@keyframes landing-reveal {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
