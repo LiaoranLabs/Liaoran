@@ -149,71 +149,71 @@ export const en: TranslationDictionary = {
   "landing.cta.signedIn": "Open Liaoran",
   "landing.hero.title": "Liaoran, Get Things Done",
   "landing.hero.subtitle":
-    "Liaoran is more than a place to record tasks. It understands your goals, helps plan and coordinate the work, follows through on execution, and grows into a personal assistant for work and life.",
-  "landing.hero.secondaryCta": "How Liaoran works",
-  "landing.flow.capture.title": "Capture the work",
+    "Liaoran is a to-do app with a built-in assistant. Write down everything on your mind, let it sort the mess into clear next steps, and hand the routine work to agents that report back when it's done.",
+  "landing.hero.secondaryCta": "See how it works",
+  "landing.flow.capture.title": "Write everything down",
   "landing.flow.capture.body":
-    "Inbox, projects, contexts, dates, and reviews keep every commitment in one place before anything gets automated.",
-  "landing.flow.understand.title": "Choose the next move",
+    "One inbox for tasks, ideas, and promises — typed or spoken. Rough notes are fine; nothing gets lost.",
+  "landing.flow.understand.title": "Let Liaoran sort it out",
   "landing.flow.understand.body":
-    "Liaoran reads task state, project context, search results, and tool capability to decide what should happen next.",
-  "landing.flow.plan.title": "Delegate safely",
+    "The assistant reads each item, fills in dates, projects, and labels, and suggests a concrete next step that you confirm or change.",
+  "landing.flow.plan.title": "Hand off the routine work",
   "landing.flow.plan.body":
-    "When work can be automated, Liaoran can prepare or run it through agents while keeping confirmation and results visible.",
-  "landing.flow.act.title": "Keep the workspace together",
+    "Steps that don't need you personally — research, drafts, lookups — can run on agents. You see what they're doing, and anything important waits for your confirmation.",
+  "landing.flow.act.title": "Find everything in one place",
   "landing.flow.act.body":
-    "Tasks, files, project context, and external systems stay attached to the same goal instead of scattering across apps.",
-  "landing.features.kicker": "What Liaoran adds",
-  "landing.features.title": "Understand the goal. Plan the work. Move it forward.",
+    "Each project keeps its tasks, notes, files, and results together, so moving work forward never means hunting through five apps.",
+  "landing.features.kicker": "Why Liaoran",
+  "landing.features.title": "A to-do list that works on the list with you.",
   "landing.features.subtitle":
-    "GTD gives Liaoran a trusted base. On top of it, Liaoran plans next steps, coordinates agents and external tools, and keeps execution results tied to the work.",
-  "landing.features.context.title": "GTD task management",
+    "Liaoran is built on GTD — capture everything, decide the next action, review weekly — a method people have trusted for twenty years. The assistant takes the busywork out of every step of it.",
+  "landing.features.context.title": "The full GTD method, ready to use",
   "landing.features.context.body":
-    "Capture everything, then organize it into inbox, projects, next actions, waiting, someday, contexts, dates, and reviews.",
-  "landing.features.planning.title": "Agent execution with guardrails",
+    "Inbox, projects, next actions, waiting-for, someday, contexts, and reviews — everything the method needs, without the setup homework.",
+  "landing.features.planning.title": "An assistant that does, not just chats",
   "landing.features.planning.body":
-    "Agents can take on well-scoped next steps, but the task remains the source of truth for status, context, and review.",
-  "landing.features.tools.title": "Context-aware routing",
+    "Give a step to an agent and it actually runs it, then writes the outcome back on the task where you review it. Nothing happens silently.",
+  "landing.features.tools.title": "Knows what each step needs",
   "landing.features.tools.body":
-    "Liaoran decides whether the next step belongs with you, an agent, search, an MCP action, or a project workspace.",
-  "landing.features.control.title": "Project workspaces",
+    "For every next step, Liaoran suggests who should handle it — you, an agent, a quick search, or a connected tool — based on the task itself.",
+  "landing.features.control.title": "Projects with everything attached",
   "landing.features.control.body":
-    "Keep tasks, files, notes, agent outputs, and external-system results attached to the project they belong to.",
-  "landing.compare.kicker": "Positioning",
-  "landing.compare.title": "More than a place to record tasks.",
+    "Files, notes, agent results, and tasks live inside the project they belong to. Open a project and the whole picture is there.",
+  "landing.compare.kicker": "How it compares",
+  "landing.compare.title": "Task apps record. Liaoran moves things forward.",
   "landing.compare.tableFeature": "Capability",
   "landing.compare.tableNote":
-    "✓ means native support, ~ means templates, plugins, or indirect workflows, and - means it is not a core product focus.",
-  "landing.compare.status.yes": "Supported",
-  "landing.compare.status.partial": "Partially supported",
-  "landing.compare.status.no": "Not supported",
+    "● built in · ◐ possible with templates, plugins, or workarounds · — not a focus of the product.",
+  "landing.compare.status.yes": "Built in",
+  "landing.compare.status.partial": "Possible with workarounds",
+  "landing.compare.status.no": "Not a focus",
   "landing.compare.row.gtd":
-    "A trusted GTD base: inbox, projects, areas, waiting, someday, reference, and review",
+    "Complete GTD: inbox, projects, areas, waiting, someday, and reviews",
   "landing.compare.row.notesTasks":
-    "Notes and tasks stay connected, including tasks that start inside notes",
+    "Notes and tasks live together — a note can become a task",
   "landing.compare.row.reviewLoop":
-    "Daily notes and weekly reviews feed the same planning loop",
+    "Daily notes and weekly reviews feed the same plan",
   "landing.compare.row.aiCapture":
-    "AI turns rough text or voice capture into structured task fields",
+    "AI turns a rough sentence or voice note into a structured task",
   "landing.compare.row.planning":
-    "Plans use live tasks, project context, and search instead of a blank prompt",
+    "Planning draws on your real tasks and projects, not a blank chat",
   "landing.compare.row.routing":
-    "Next steps can route to you, an agent, search, a tool, or a workspace",
+    "Each next step can go to you, an agent, a search, or a tool",
   "landing.compare.row.agentExecution":
-    "Agents can execute bounded work and write the result back to the task",
+    "Agents run well-scoped steps and write results back on the task",
   "landing.compare.row.mcp":
-    "External actions connect through MCP/tool integrations with confirmation boundaries",
+    "Connects to outside tools via MCP, with your confirmation for actions",
   "landing.compare.row.workspace":
-    "Project workspaces keep tasks, files, notes, and agent outputs together",
+    "Every project keeps its tasks, files, notes, and results together",
   "landing.compare.row.keyboard":
-    "Fast capture, navigation, and review from the keyboard",
+    "Capture, navigate, and review entirely from the keyboard",
   "landing.compare.row.browser":
-    "Browser-first access across devices, without desktop lock-in",
+    "Works in any browser, on any device",
   "landing.compare.row.calmDesign":
-    "A calm daily-use interface that stays lighter than a database console",
+    "Calm, quiet design you can live in every day",
   "landing.finalCta.title": "Let Liaoran become your personal assistant.",
   "landing.finalCta.body":
-    "Start from a goal. Liaoran understands the context, plans the work, coordinates tools and agents, and brings execution results back to you.",
+    "Start with a single task. Liaoran helps you think it through, fits it into a plan, and pushes it to done — and the more you hand over, the more useful it becomes.",
 
   "calendar.title": "Calendar",
   "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",

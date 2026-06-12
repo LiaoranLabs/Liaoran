@@ -148,71 +148,71 @@ export const zhCN: TranslationDictionary = {
   "landing.cta.signedIn": "打开了然",
   "landing.hero.title": "了然，让事情更简单",
   "landing.hero.subtitle":
-    "了然不只是记录待办。它会理解你的目标，帮你规划安排、协调事务、跟进执行，并逐渐成为你工作和生活中的私人秘书。",
-  "landing.hero.secondaryCta": "了然如何工作",
-  "landing.flow.capture.title": "捕获所有事项",
+    "了然是一款自带助理的待办应用。把脑子里的事都记下来，它会帮你整理成清晰的下一步，琐碎的环节交给 Agent 去办，办完向你汇报。",
+  "landing.hero.secondaryCta": "看看它如何工作",
+  "landing.flow.capture.title": "先把事情都记下来",
   "landing.flow.capture.body":
-    "先用收件箱、项目、上下文、日期和回顾承接所有承诺；在自动化之前，任务系统本身必须可信。",
-  "landing.flow.understand.title": "判断下一步",
+    "一个收件箱装下所有任务、想法和承诺，打字或语音都行。写得潦草也没关系，不会丢。",
+  "landing.flow.understand.title": "让了然帮你理清",
   "landing.flow.understand.body":
-    "了然会读取任务状态、项目上下文、搜索结果和工具能力，判断接下来应该由谁、用什么方式处理。",
-  "landing.flow.plan.title": "安全地委派",
+    "助理会读懂每一条，补全日期、项目和标签，并给出一个具体的下一步，由你确认或修改。",
+  "landing.flow.plan.title": "把琐事交出去",
   "landing.flow.plan.body":
-    "可自动化的工作可以交给 Agent 准备或执行，同时保留确认边界、过程记录和结果回写。",
-  "landing.flow.act.title": "沉淀到工作空间",
+    "查资料、写草稿、跑流程这类不需要你亲自做的步骤，可以交给 Agent 执行。过程全程可见，重要操作先经你确认。",
+  "landing.flow.act.title": "一个项目，一处齐全",
   "landing.flow.act.body":
-    "任务、文件、项目上下文和外部系统围绕同一个目标组织，不再散落在多个应用里。",
-  "landing.features.kicker": "了然增加了什么",
-  "landing.features.title": "理解目标，规划并推进",
+    "每个项目的任务、笔记、文件和执行结果都放在一起，推进工作不用再翻五个应用。",
+  "landing.features.kicker": "为什么选了然",
+  "landing.features.title": "一份会和你一起干活的清单。",
   "landing.features.subtitle":
-    "GTD 是可信底座；在此之上，了然会安排下一步、协调 Agent 和外部工具，并持续跟进执行结果。",
-  "landing.features.context.title": "GTD 任务管理",
+    "了然以 GTD 为底座——把事情都收进来、想清楚下一步、每周回顾，这套方法已被信赖了二十年。而助理把其中每一步的费力活都省掉了。",
+  "landing.features.context.title": "完整的 GTD 方法，开箱即用",
   "landing.features.context.body":
-    "把所有事项先捕获下来，再整理到收件箱、项目、下一步、等待中、将来再说、上下文、日期和回顾。",
-  "landing.features.planning.title": "带边界的 Agent 执行",
+    "收件箱、项目、下一步、等待中、将来再说、情境和回顾——方法需要的一切都已就位，不用先做一套配置功课。",
+  "landing.features.planning.title": "会动手的助理，而不只是聊天",
   "landing.features.planning.body":
-    "Agent 可以处理边界明确的下一步，但任务仍然是状态、上下文和审核结果的事实来源。",
-  "landing.features.tools.title": "基于上下文的路由",
+    "把一个步骤交给 Agent，它会真的去执行，并把结果写回任务里等你审阅。一切都有记录，不会悄悄发生。",
+  "landing.features.tools.title": "知道每一步该找谁",
   "landing.features.tools.body":
-    "了然会判断下一步该由你处理、交给 Agent、使用搜索、调用 MCP action，还是沉淀到项目工作空间。",
-  "landing.features.control.title": "项目工作空间",
+    "对每个下一步，了然会基于任务本身建议由谁来做：你自己、Agent、一次搜索，还是某个已连接的工具。",
+  "landing.features.control.title": "项目里什么都在",
   "landing.features.control.body":
-    "任务、文件、笔记、Agent 输出和外部系统结果，都保留在它们所属的项目里。",
-  "landing.compare.kicker": "定位",
-  "landing.compare.title": "不只是记录待办。",
+    "文件、笔记、Agent 的产出和任务都收在所属项目里。打开项目，全貌就在眼前。",
+  "landing.compare.kicker": "和同类相比",
+  "landing.compare.title": "别的应用记录任务，了然推进任务。",
   "landing.compare.tableFeature": "能力",
   "landing.compare.tableNote":
-    "✓ 表示原生支持，~ 表示可通过模板、插件或间接流程完成，- 表示不是产品核心。",
-  "landing.compare.status.yes": "支持",
-  "landing.compare.status.partial": "部分支持",
-  "landing.compare.status.no": "不支持",
+    "● 内置支持 · ◐ 可通过模板、插件或变通实现 · — 非产品重点。",
+  "landing.compare.status.yes": "内置支持",
+  "landing.compare.status.partial": "可变通实现",
+  "landing.compare.status.no": "非产品重点",
   "landing.compare.row.gtd":
-    "可信的 GTD 底座：收件箱、项目、关注领域、等待中、将来再说、参考资料和回顾",
+    "完整的 GTD：收件箱、项目、领域、等待中、将来再说和回顾",
   "landing.compare.row.notesTasks":
-    "笔记和任务保持连接，包括从笔记中产生并同步的任务",
+    "笔记和任务在一起，一条笔记可以直接变成任务",
   "landing.compare.row.reviewLoop":
-    "每日记录和每周回顾进入同一个规划循环",
+    "每日记录和每周回顾汇入同一份计划",
   "landing.compare.row.aiCapture":
-    "AI 把粗略的文字或语音捕获整理成结构化任务字段",
+    "AI 把一句话或一段语音整理成结构化任务",
   "landing.compare.row.planning":
-    "计划基于真实任务、项目上下文和搜索结果，而不是空白提示词",
+    "规划基于你真实的任务和项目，而不是一个空白对话框",
   "landing.compare.row.routing":
-    "下一步可以路由给你、Agent、搜索、工具或项目工作空间",
+    "每个下一步都可以交给你、Agent、搜索或工具",
   "landing.compare.row.agentExecution":
-    "Agent 可以执行边界明确的工作，并把结果回写到任务",
+    "Agent 执行边界明确的步骤，并把结果写回任务",
   "landing.compare.row.mcp":
-    "通过 MCP / 工具集成连接外部系统，同时保留确认边界",
+    "通过 MCP 连接外部工具，关键操作需你确认",
   "landing.compare.row.workspace":
-    "项目工作空间把任务、文件、笔记和 Agent 输出放在一起",
+    "每个项目的任务、文件、笔记和结果都集中存放",
   "landing.compare.row.keyboard":
-    "用键盘完成快速捕获、导航和回顾",
+    "捕获、导航、回顾全程可用键盘完成",
   "landing.compare.row.browser":
-    "以浏览器为入口，核心流程不绑定某一台设备",
+    "任何设备的浏览器都能用",
   "landing.compare.row.calmDesign":
-    "适合每天使用的安静界面，不把用户逼进数据库控制台",
+    "安静克制的设计，适合每天长时间使用",
   "landing.finalCta.title": "让了然成为你的私人秘书。",
   "landing.finalCta.body":
-    "从一个目标开始，让了然理解上下文、规划安排、协调工具和 Agent，并把执行结果带回给你。",
+    "从一个任务开始。了然帮你想清楚、排进计划、推进到完成——你交给它的越多，它越好用。",
 
   "calendar.title": "日历",
   "calendar.subtitle": "已安排的事项。把任务拖到其他日期即可改期。",
