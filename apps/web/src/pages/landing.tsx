@@ -241,9 +241,6 @@ const compareRows: Array<{
 const inkButtonClassName =
   "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-sm font-medium text-background transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-const paperButtonClassName =
-  "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-background px-6 text-sm font-medium text-foreground transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-background focus-visible:ring-offset-2 focus-visible:ring-offset-foreground";
-
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
 
@@ -599,29 +596,6 @@ function LandingComparison() {
   );
 }
 
-function LandingCTA({ ctaHref, ctaLabelKey }: LandingSectionProps) {
-  const { t } = useI18n();
-
-  return (
-    <section className="bg-foreground text-background">
-      <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8">
-        <h2 className="landing-display max-w-3xl text-balance text-4xl leading-[1.08] sm:text-6xl">
-          {t("landing.finalCta.title")}
-        </h2>
-        <p className="mt-7 max-w-2xl text-base leading-7 text-background/70 sm:text-lg sm:leading-8">
-          {t("landing.finalCta.body")}
-        </p>
-        <div className="mt-12">
-          <LandingActionLink href={ctaHref} className={paperButtonClassName}>
-            {t(ctaLabelKey)}
-            <span aria-hidden="true">→</span>
-          </LandingActionLink>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function LandingFooter() {
   const { t } = useI18n();
 
@@ -669,7 +643,6 @@ export default function LandingPage() {
         <LandingFlow />
         <LandingFeatures />
         <LandingComparison />
-        <LandingCTA ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />
       </main>
       <LandingFooter />
     </div>
