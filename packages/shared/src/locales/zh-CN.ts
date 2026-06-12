@@ -179,7 +179,7 @@ export const zhCN: TranslationDictionary = {
   "landing.features.control.body":
     "文件、笔记、Agent 的产出和任务都收在所属项目里。打开项目，全貌就在眼前。",
   "landing.compare.kicker": "和同类相比",
-  "landing.compare.title": "别的应用记录任务，了然推进任务。",
+  "landing.compare.title": "和 Todoist、Things、Notion 这些工具比一比。",
   "landing.compare.tableFeature": "能力",
   "landing.compare.tableNote":
     "● 内置支持 · ◐ 可通过模板、插件或变通实现 · — 非产品重点。",
@@ -212,7 +212,7 @@ export const zhCN: TranslationDictionary = {
     "安静克制的设计，适合每天长时间使用",
   "landing.finalCta.title": "让了然成为你的私人秘书。",
   "landing.finalCta.body":
-    "从一个任务开始。了然帮你想清楚、排进计划、推进到完成——你交给它的越多，它越好用。",
+    "从一个任务开始，了然帮你想清楚、排进计划、一直跟到做完。",
 
   "calendar.title": "日历",
   "calendar.subtitle": "已安排的事项。把任务拖到其他日期即可改期。",

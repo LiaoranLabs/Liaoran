@@ -164,7 +164,7 @@ export const en: TranslationDictionary = {
   "landing.flow.act.body":
     "Each project keeps its tasks, notes, files, and results together, so moving work forward never means hunting through five apps.",
   "landing.features.kicker": "Why Liaoran",
-  "landing.features.title": "A to-do list that works on the list with you.",
+  "landing.features.title": "A to-do list that pitches in.",
   "landing.features.subtitle":
     "Liaoran is built on GTD — capture everything, decide the next action, review weekly — a method people have trusted for twenty years. The assistant takes the busywork out of every step of it.",
   "landing.features.context.title": "The full GTD method, ready to use",
@@ -180,7 +180,7 @@ export const en: TranslationDictionary = {
   "landing.features.control.body":
     "Files, notes, agent results, and tasks live inside the project they belong to. Open a project and the whole picture is there.",
   "landing.compare.kicker": "How it compares",
-  "landing.compare.title": "Task apps record. Liaoran moves things forward.",
+  "landing.compare.title": "Side by side with Todoist, Things, Notion, and the rest.",
   "landing.compare.tableFeature": "Capability",
   "landing.compare.tableNote":
     "● built in · ◐ possible with templates, plugins, or workarounds · — not a focus of the product.",
@@ -213,7 +213,7 @@ export const en: TranslationDictionary = {
     "Calm, quiet design you can live in every day",
   "landing.finalCta.title": "Let Liaoran become your personal assistant.",
   "landing.finalCta.body":
-    "Start with a single task. Liaoran helps you think it through, fits it into a plan, and pushes it to done — and the more you hand over, the more useful it becomes.",
+    "Start with a single task. Liaoran helps you think it through, fit it into the plan, and get it done.",
 
   "calendar.title": "Calendar",
   "calendar.subtitle": "What's scheduled. Drag a task onto another day to reschedule.",
