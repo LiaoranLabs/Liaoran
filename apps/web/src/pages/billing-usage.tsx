@@ -1,95 +1,62 @@
 import {
   createBillingFormatters,
   formatBillingPeriod,
-  type BillingCheckoutRequest,
-  type BillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import {
   AlertTriangle,
-  CalendarRange,
-  CreditCard,
-  Database,
-  Gauge,
+  ChevronLeft,
+  ChevronRight,
   HardDrive,
+  Info,
   Sparkles,
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { toast } from "sonner";
+import { Link } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useBillingUsage,
-  useOpenBillingPortal,
-  useStartBillingCheckout,
-} from "@/hooks/use-billing-usage";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-
-const PLAN_LABELS: Record<BillingPlan, string> = {
-  free: "Free",
-  pro: "Pro",
-  max: "Max",
-};
 
 export default function BillingUsagePage() {
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
 
   return (
-    <div className="space-y-6 p-6">
-      <div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Gauge className="size-5" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {t("billing.title")}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {t("billing.description")}
-              </p>
-            </div>
-          </div>
-          {usage.data ? (
-            <Badge className="mt-1 h-6 px-2.5" variant="secondary">
-              {PLAN_LABELS[usage.data.entitlement.plan]}
-            </Badge>
-          ) : null}
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <Button
+            render={<Link to="/settings/billing" />}
+            variant="ghost"
+            size="sm"
+            className="-ml-2 mb-2"
+          >
+            <ChevronLeft className="size-4" />
+            {t("billing.backToBilling")}
+          </Button>
+          <h1 className="text-2xl font-semibold text-foreground">
+            {t("billing.usagePageTitle")}
+          </h1>
+          <p className="mt-2 max-w-2xl text-pretty text-sm leading-6 text-muted-foreground">
+            {t("billing.usagePageDescription")}
+          </p>
         </div>
-      </div>
+      </header>
 
       {usage.isLoading ? (
         <BillingUsageSkeleton />
       ) : usage.isError ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-destructive">
-              <AlertTriangle className="size-5" />
-              {t("billing.loadFailed")}
-            </CardTitle>
-            <CardDescription>
-              {usage.error instanceof Error
-                ? usage.error.message
-                : t("billing.loadFailedDescription")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button type="button" variant="outline" onClick={() => usage.refetch()}>
-              {t("billing.retry")}
-            </Button>
-          </CardContent>
-        </Card>
+        <LoadFailed
+          message={
+            usage.error instanceof Error
+              ? usage.error.message
+              : t("billing.loadFailedDescription")
+          }
+          onRetry={() => usage.refetch()}
+        />
       ) : usage.data ? (
         <BillingUsageContent usage={usage.data} locale={locale} />
       ) : null}
@@ -105,12 +72,15 @@ function BillingUsageContent({
   locale: string;
 }) {
   const { t } = useI18n();
-  const checkout = useStartBillingCheckout();
-  const portal = useOpenBillingPortal();
-  const isPaidMember = usage.entitlement.plan !== "free";
-  const checkoutBusy = checkout.isPending || portal.isPending;
-  const canStartCheckout =
-    !isPaidMember && usage.billing.checkoutAvailable && !checkoutBusy;
+  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
+  const period = formatBillingPeriod(usage.entitlement, formatters);
+  const aiCreditLimit = formatters.integer(usage.quotas.aiCredits);
+  const aiCreditUsed = formatters.integer(usage.usage.aiCreditsUsed);
+  const aiCreditRemaining = formatters.integer(
+    Math.max(usage.quotas.aiCredits - usage.usage.aiCreditsUsed, 0),
+  );
+  const workspaceLimit = formatBytes(usage.quotas.workspaceBytes, formatters);
+  const workspaceUsed = formatBytes(usage.usage.workspaceBytes, formatters);
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
     usage.quotas.aiCredits,
@@ -119,37 +89,11 @@ function BillingUsageContent({
     usage.usage.workspaceBytes,
     usage.quotas.workspaceBytes,
   );
-  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
-  const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
-  const period = formatBillingPeriod(usage.entitlement, formatters);
-  async function redirectToCheckout(input: BillingCheckoutRequest) {
-    try {
-      const { url } = await checkout.mutateAsync(input);
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("billing.checkoutFailed"),
-      );
-    }
-  }
-
-  async function redirectToPortal() {
-    try {
-      const { url } = await portal.mutateAsync();
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("billing.portalFailed"),
-      );
-    }
-  }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {(usage.overLimit.aiCredits || usage.overLimit.workspaceBytes) && (
-        <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div className="space-y-1">
             <p className="font-medium">{t("billing.overLimit.title")}</p>
@@ -158,277 +102,298 @@ function BillingUsageContent({
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <UsageCard
-          title={t("billing.aiCredits")}
-          description={t("billing.aiCreditsDescription")}
-          icon={<Sparkles className="size-5" />}
-          used={formatters.integer(usage.usage.aiCreditsUsed)}
-          limit={formatters.integer(usage.quotas.aiCredits)}
-          percent={aiPercent}
-          overLimit={usage.overLimit.aiCredits}
-        />
-        <UsageCard
-          title={t("billing.workspace")}
-          description={t("billing.workspaceDescription")}
-          icon={<HardDrive className="size-5" />}
-          used={formatBytes(usage.usage.workspaceBytes, formatters)}
-          limit={formatBytes(usage.quotas.workspaceBytes, formatters)}
-          percent={workspacePercent}
-          overLimit={usage.overLimit.workspaceBytes}
-        />
-      </div>
+      <SettingsSection
+        title={t("billing.creditsSection")}
+        action={
+          <Button type="button" variant="outline" disabled>
+            {t("billing.addCredits")}
+          </Button>
+        }
+      >
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <ListRow
+            title={t("billing.aiCredits")}
+            value={t("billing.workspaceCreditsAvailable").replace(
+              "{amount}",
+              aiCreditRemaining,
+            )}
+          />
+          <ListRow
+            className="border-t border-border"
+            title={t("billing.automaticReload")}
+            description={t("billing.automaticReloadDescription")}
+            value={
+              <Button type="button" variant="outline" disabled>
+                {t("billing.enable")}
+              </Button>
+            }
+          />
+        </div>
+      </SettingsSection>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_0.9fr]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <CalendarRange className="size-5 text-primary" />
-              {t("billing.period")}
-            </CardTitle>
-            <CardDescription>{t("billing.periodDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-2">
-            <Metric label={t("billing.periodStart")}>{period.start}</Metric>
-            <Metric label={t("billing.periodEnd")}>{period.end}</Metric>
-            <Metric label={t("billing.maxFileSize")}>
-              {formatBytes(usage.quotas.maxFileBytes, formatters)}
-            </Metric>
-            <Metric label={t("billing.workspaceSnapshot")}>
-              {usage.usage.workspaceSnapshotAt
-                ? formatters.dateTime(usage.usage.workspaceSnapshotAt)
-                : t("billing.workspaceSnapshotPending")}
-            </Metric>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Database className="size-5 text-primary" />
-              {t("billing.aiUsageDetail")}
-            </CardTitle>
-            <CardDescription>{t("billing.aiUsageDetailDescription")}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <CompactMetric
-              label={t("billing.aiRuns")}
-              value={formatters.integer(usage.usage.aiRunCount)}
-            />
-            <CompactMetric
-              label={t("billing.aiCost")}
-              value={formatters.usd(usage.usage.aiCost)}
-            />
-            <CompactMetric
-              label={t("billing.aiInputTokens")}
-              value={formatters.integer(usage.usage.aiInputTokens)}
-            />
-            <CompactMetric
-              label={t("billing.aiOutputTokens")}
-              value={formatters.integer(usage.usage.aiOutputTokens)}
-            />
-            <CompactMetric
-              label={t("billing.aiCacheReadTokens")}
-              value={formatters.integer(usage.usage.aiCacheReadTokens)}
-            />
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("billing.upgrade.title")}</CardTitle>
-          <CardDescription>{t("billing.upgrade.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {subscriptionNotice ? (
-            <p className="basis-full text-sm text-muted-foreground">
-              {subscriptionNotice}
-            </p>
-          ) : null}
-          <Button
-            type="button"
-            disabled={!canStartCheckout}
-            onClick={() =>
-              void redirectToCheckout({ plan: "pro", interval: "monthly" })
-            }
-          >
-            {checkout.isPending
-              ? t("billing.redirecting")
-              : t("billing.upgradeProMonthly")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canStartCheckout}
-            onClick={() =>
-              void redirectToCheckout({ plan: "pro", interval: "yearly" })
-            }
-          >
-            {t("billing.upgradeProYearly")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canStartCheckout}
-            onClick={() =>
-              void redirectToCheckout({ plan: "max", interval: "monthly" })
-            }
-          >
-            {t("billing.upgradeMaxMonthly")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!canStartCheckout}
-            onClick={() =>
-              void redirectToCheckout({ plan: "max", interval: "yearly" })
-            }
-          >
-            {t("billing.upgradeMaxYearly")}
-          </Button>
-          {usage.billing.portalAvailable ? (
+      <SettingsSection
+        title={t("billing.breakdown")}
+        action={
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" disabled>
+              {t("billing.week")}
+            </Button>
             <Button
               type="button"
-              variant="ghost"
-              disabled={checkoutBusy}
-              onClick={() => void redirectToPortal()}
+              variant="outline"
+              size="icon-sm"
+              disabled
+              aria-label={t("billing.previousPeriod")}
             >
-              <CreditCard className="size-4" />
-              {portal.isPending
-                ? t("billing.redirecting")
-                : t("billing.manageBilling")}
+              <ChevronLeft className="size-4" />
             </Button>
-          ) : null}
-        </CardContent>
-      </Card>
+            <span className="min-w-0 text-sm text-muted-foreground">
+              {period.start} - {period.end}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled
+              aria-label={t("billing.nextPeriod")}
+            >
+              <ChevronRight className="size-4" />
+            </Button>
+          </div>
+        }
+      >
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          <UsageListRow
+            icon={<Sparkles className="size-4" />}
+            title={t("billing.aiUsageAndCredits")}
+            description={t("billing.aiUsageSummary")
+              .replace("{used}", aiCreditUsed)
+              .replace("{limit}", aiCreditLimit)}
+            percent={aiPercent}
+            overLimit={usage.overLimit.aiCredits}
+            detail={formatPercent(aiPercent)}
+          />
+          <UsageListRow
+            className="border-t border-border"
+            icon={<HardDrive className="size-4" />}
+            title={t("billing.workspaceUsage")}
+            description={t("billing.workspaceUsageSummary")
+              .replace("{used}", workspaceUsed)
+              .replace("{limit}", workspaceLimit)}
+            percent={workspacePercent}
+            overLimit={usage.overLimit.workspaceBytes}
+            detail={formatPercent(workspacePercent)}
+          />
+          <InfoGrid className="border-t border-border">
+            <CompactMetric label={t("billing.aiRuns")} value={formatters.integer(usage.usage.aiRunCount)} />
+            <CompactMetric label={t("billing.aiCost")} value={formatters.usd(usage.usage.aiCost)} />
+            <CompactMetric label={t("billing.aiInputTokens")} value={formatters.integer(usage.usage.aiInputTokens)} />
+            <CompactMetric label={t("billing.aiOutputTokens")} value={formatters.integer(usage.usage.aiOutputTokens)} />
+            <CompactMetric label={t("billing.aiCacheReadTokens")} value={formatters.integer(usage.usage.aiCacheReadTokens)} />
+            <CompactMetric
+              label={t("billing.workspaceSnapshot")}
+              value={
+                usage.usage.workspaceSnapshotAt
+                  ? formatters.dateTime(usage.usage.workspaceSnapshotAt)
+                  : t("billing.workspaceSnapshotPending")
+              }
+            />
+          </InfoGrid>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title={t("billing.history")}>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <p className="text-sm text-muted-foreground">
+            {t("billing.noUsageYet")}
+          </p>
+        </div>
+      </SettingsSection>
     </div>
   );
 }
 
-function UsageCard({
+function SettingsSection({
   title,
-  description,
-  icon,
-  used,
-  limit,
-  percent,
-  overLimit,
+  action,
+  children,
 }: {
   title: string;
-  description: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <h2 className="text-sm font-medium text-foreground">{title}</h2>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
+function ListRow({
+  title,
+  description,
+  value,
+  className,
+}: {
+  title: string;
+  description?: string;
+  value: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex items-center justify-between gap-4 p-4", className)}>
+      <div className="min-w-0">
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        {description ? (
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      <div className="shrink-0 text-sm font-medium text-foreground">{value}</div>
+    </div>
+  );
+}
+
+function UsageListRow({
+  icon,
+  title,
+  description,
+  percent,
+  overLimit,
+  detail,
+  className,
+}: {
   icon: ReactNode;
-  used: string;
-  limit: string;
+  title: string;
+  description: string;
   percent: number;
   overLimit: boolean;
+  detail: string;
+  className?: string;
 }) {
   const { t } = useI18n();
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <span
-            className={cn(
-              "inline-flex size-8 items-center justify-center rounded-lg",
-              overLimit
-                ? "bg-destructive/10 text-destructive"
-                : "bg-primary/10 text-primary",
-            )}
-          >
-            {icon}
-          </span>
-          {title}
-        </CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
-          <div className="text-2xl font-semibold tracking-tight">{used}</div>
-          <div className="pb-1 text-sm text-muted-foreground">
-            {t("billing.usedOfLimit").replace("{limit}", limit)}
+    <div className={cn("grid gap-4 p-4 sm:grid-cols-[1fr_12rem]", className)}>
+      <div className="flex min-w-0 gap-3">
+        <span
+          className={cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-lg",
+            overLimit
+              ? "bg-destructive/10 text-destructive"
+              : "bg-muted text-muted-foreground",
+          )}
+        >
+          {icon}
+        </span>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-medium text-foreground">{title}</h3>
+            {overLimit ? (
+              <Badge variant="destructive">{t("billing.overLimit.badge")}</Badge>
+            ) : null}
           </div>
+          <p className="mt-1 text-pretty text-sm leading-6 text-muted-foreground">
+            {description}
+          </p>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-muted">
+      </div>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
           <div
             className={cn(
-              "h-full rounded-full transition-[width]",
+              "h-full rounded-full",
               overLimit ? "bg-destructive" : "bg-primary",
             )}
             style={{ width: `${Math.min(percent, 100)}%` }}
           />
         </div>
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>{formatPercent(percent)}</span>
-          {overLimit ? (
-            <span className="font-medium text-destructive">
-              {t("billing.overLimit.badge")}
-            </span>
-          ) : null}
-        </div>
-      </CardContent>
-    </Card>
+        <span className="w-11 shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+          {detail}
+        </span>
+      </div>
+    </div>
   );
 }
 
-function Metric({
-  label,
+function InfoGrid({
+  className,
   children,
 }: {
-  label: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-muted/20 px-3 py-2">
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 break-words text-sm font-medium text-foreground">
-        {children}
-      </div>
+    <div className={cn("grid gap-0 sm:grid-cols-2 lg:grid-cols-3", className)}>
+      {children}
     </div>
   );
 }
 
 function CompactMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-border pb-3 text-sm last:border-b-0 last:pb-0">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium text-foreground">{value}</span>
+    <div className="min-w-0 border-b border-border p-4 sm:border-r sm:last:border-r-0 lg:[&:nth-child(3n)]:border-r-0">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Info className="size-3" />
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="mt-1 truncate text-sm font-medium text-foreground">
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function LoadFailed({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4">
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-medium text-destructive">
+            {t("billing.loadFailed")}
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-destructive/85">
+            {message}
+          </p>
+          <Button
+            type="button"
+            className="mt-3"
+            variant="outline"
+            onClick={onRetry}
+          >
+            {t("billing.retry")}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
 
 function BillingUsageSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Skeleton className="h-48 rounded-xl" />
-        <Skeleton className="h-48 rounded-xl" />
+    <div className="space-y-8">
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-28 rounded-lg" />
+        <Skeleton className="h-32 rounded-xl" />
       </div>
-      <Skeleton className="h-56 rounded-xl" />
-      <Skeleton className="h-32 rounded-xl" />
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-28 rounded-lg" />
+        <Skeleton className="h-72 rounded-xl" />
+      </div>
     </div>
   );
-}
-
-function subscriptionStatusNotice(
-  usage: BillingUsageResponse,
-  formatDate: (value: string) => string,
-  t: ReturnType<typeof useI18n>["t"],
-): string | null {
-  const subscription = usage.billing.subscription;
-  if (!subscription) return null;
-  if (subscription.cancelAtPeriodEnd) {
-    return t("billing.subscriptionCancelsAt").replace(
-      "{date}",
-      formatDate(subscription.currentPeriodEnd),
-    );
-  }
-  if (subscription.status === "canceled" || subscription.status === "cancelled") {
-    return t("billing.subscriptionCanceled");
-  }
-  return usage.entitlement.plan !== "free"
-    ? t("billing.subscriptionActive")
-    : null;
 }
 
 function usagePercent(used: number, limit: number): number {
