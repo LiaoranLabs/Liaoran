@@ -8,6 +8,9 @@ export type BillingPlan = z.infer<typeof BillingPlanSchema>;
 export const PaidBillingPlanSchema = BillingPlanSchema.exclude(["free"]);
 export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
 
+export const BillingIntervalSchema = z.enum(["monthly", "yearly"]);
+export type BillingInterval = z.infer<typeof BillingIntervalSchema>;
+
 export const BillingPlanQuotaSchema = z.object({
   aiCredits: z.number().int().nonnegative(),
   workspaceBytes: z.number().int().nonnegative(),
@@ -59,6 +62,7 @@ export type BillingUsageResponse = z.infer<typeof BillingUsageResponseSchema>;
 
 export const BillingCheckoutRequestSchema = z.object({
   plan: PaidBillingPlanSchema,
+  interval: BillingIntervalSchema.default("monthly"),
 });
 export type BillingCheckoutRequest = z.infer<
   typeof BillingCheckoutRequestSchema

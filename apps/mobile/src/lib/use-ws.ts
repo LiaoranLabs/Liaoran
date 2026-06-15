@@ -9,12 +9,16 @@ import { labelsCollection } from "../collections/labels";
 import { projectsCollection } from "../collections/projects";
 import { sectionsCollection } from "../collections/sections";
 import { tasksCollection } from "../collections/tasks";
+import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
 
 // Module-singleton socket so concurrent useWsConnection calls — e.g.,
 // remounting the root layout via Fast Refresh — don't open duplicates.
 let ws: WebSocket | null = null;
+// Only RE-connects need the catch-up refetch — broadcasts sent while
+// the socket was down are gone; the boot fetch covers the first connect.
+let hadConnection = false;
 
 function handleMessage(msg: WsServerMessage) {
   // Shared cross-platform write-through for the collection-mirrored
@@ -75,6 +79,14 @@ export function useWsConnection() {
       return;
     }
     ws = new WebSocket(buildWsUrl(bearer));
+    ws.onopen = () => {
+      // The live socket is the strongest online signal: flush the
+      // offline outbox, and on re-connects refetch collections to
+      // recover broadcasts missed while disconnected.
+      offlineRuntime.notifyWsConnected();
+      if (hadConnection) offlineRuntime.reconcile();
+      hadConnection = true;
+    };
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(evt.data as string) as WsServerMessage;

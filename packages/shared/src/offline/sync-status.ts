@@ -1,0 +1,75 @@
+import type { FailedOp, OutboxOp } from "./types.ts";
+
+export interface SyncStatusSnapshot {
+  isOnline: boolean;
+  pendingCount: number;
+  isSyncing: boolean;
+  lastSyncedAt: number | null;
+  /** Mutations dropped on terminal server rejection, for one-time UX surfacing. */
+  failedOps: readonly FailedOp[];
+}
+
+export interface SyncStatusStore {
+  getSnapshot(): SyncStatusSnapshot;
+  subscribe(listener: () => void): () => void;
+  update(partial: Partial<Omit<SyncStatusSnapshot, "failedOps">>): void;
+  recordFailedOp(op: OutboxOp, message: string, failedAt: number): void;
+  /** Returns failures recorded since the last take — for one-shot toasts. */
+  takeFailedOps(): readonly FailedOp[];
+}
+
+export function createSyncStatusStore(): SyncStatusStore {
+  let snapshot: SyncStatusSnapshot = {
+    isOnline: true,
+    pendingCount: 0,
+    isSyncing: false,
+    lastSyncedAt: null,
+    failedOps: [],
+  };
+  const listeners = new Set<() => void>();
+
+  const emit = (): void => {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch {
+        // A broken subscriber must not break sync bookkeeping.
+      }
+    }
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    update(partial) {
+      const next = { ...snapshot, ...partial };
+      if (
+        next.isOnline === snapshot.isOnline &&
+        next.pendingCount === snapshot.pendingCount &&
+        next.isSyncing === snapshot.isSyncing &&
+        next.lastSyncedAt === snapshot.lastSyncedAt
+      ) {
+        return;
+      }
+      snapshot = next;
+      emit();
+    },
+    recordFailedOp(op, message, failedAt) {
+      snapshot = {
+        ...snapshot,
+        failedOps: [...snapshot.failedOps, { op, message, failedAt }],
+      };
+      emit();
+    },
+    takeFailedOps() {
+      const taken = snapshot.failedOps;
+      if (taken.length === 0) return taken;
+      snapshot = { ...snapshot, failedOps: [] };
+      emit();
+      return taken;
+    },
+  };
+}

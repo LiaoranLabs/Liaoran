@@ -101,8 +101,23 @@ export const useCaptureTask = () =>
   useCollectionMutation<string, Task>({
     run: async (raw) => {
       const id = randomUUID();
-      await captureTaskAction({ raw, id }).isPersisted.promise;
-      return tasksCollection.get(id) as Task;
+      try {
+        await captureTaskAction({ raw, id }).isPersisted.promise;
+        return tasksCollection.get(id) as Task;
+      } catch (error) {
+        // Server rejections surface normally; a network-level failure
+        // means we're offline — fall back to a plain queued create
+        // (losing only the server-side text parse) so the capture
+        // survives. The optimistic action rolled its row back, so use
+        // a fresh id.
+        if (error instanceof ApiError) throw error;
+        const offlineId = randomUUID();
+        const tx = tasksCollection.insert(
+          buildOptimisticTask(offlineId, { title: raw }),
+        );
+        await tx.isPersisted.promise;
+        return tasksCollection.get(offlineId) as Task;
+      }
     },
     errorToast: "Couldn't capture task.",
   });
@@ -275,32 +290,13 @@ export interface DeleteTaskResult {
   task?: Task;
 }
 
-const deleteTaskAction = createOptimisticAction<string>({
-  onMutate: (taskId) => {
-    // Optimistically remove. If the server says "archived", we'll
-    // re-insert it inside mutationFn from the returned task.
-    tasksCollection.delete(taskId);
-  },
-  mutationFn: async (taskId) => {
-    const result = await api.delete<DeleteTaskResult>(`/tasks/${taskId}`);
-    if (result.action === "archived" && result.task) {
-      // Server soft-deleted — write the archived row back. writeInsert
-      // bypasses onInsert so we don't re-POST. This also promotes the
-      // archived state to canonical so it survives action resolution.
-      tasksCollection.utils.writeInsert(result.task);
-    } else {
-      // Hard delete — promote the optimistic delete to canonical;
-      // otherwise the task reappears when the action's optimistic
-      // state drops on resolution.
-      try {
-        tasksCollection.utils.writeDelete(taskId);
-      } catch {
-        /* already gone — fine */
-      }
-    }
-    queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
-  },
-});
+// Deletes route through the collection's offline-aware onDelete: the
+// op is durably queued (replayed when reachable) and the row leaves
+// the synced store immediately. The server may soft-archive instead of
+// hard-delete; the post-drain reconcile (or the task.updated WS event)
+// restores the archived row, so the caller's "archived vs deleted"
+// answer can lag a refetch behind the server — acceptable for the
+// undo-style UX built on top of it.
 
 /**
  * Upload one or more files as task attachments. The server writes each
@@ -362,11 +358,7 @@ export function useDeleteTaskAttachment() {
 export const useDeleteTask = () =>
   useCollectionMutation<string, DeleteTaskResult>({
     run: async (taskId) => {
-      await deleteTaskAction(taskId).isPersisted.promise;
-      // After the action settles, the row is either gone (hard delete) or
-      // back in the collection as an archived task (soft delete — the
-      // action re-inserted it via writeInsert). Use its presence to
-      // distinguish the two outcomes for the caller.
+      await tasksCollection.delete(taskId).isPersisted.promise;
       const stillPresent = tasksCollection.get(taskId);
       return {
         ok: true,

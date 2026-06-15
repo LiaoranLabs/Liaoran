@@ -9,6 +9,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
@@ -124,9 +125,12 @@ export function TaskItem({
   // Past this point, use `effectiveTask` instead of `task` for any
   // status-derived flag the row reads (isDone / isArchived etc).
   task = effectiveTask;
+  const rowRef = useRef<HTMLDivElement>(null);
   const ackLiaoran = useAckClarifyReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
+  const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
+  const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
   // To-review surface fetches the Clarify summary so each row can render
   // a "Liaoran proposed: status, project, due" pill list. React Query
   // dedups across rows that share the same clarifyLastRunId (the common
@@ -198,8 +202,16 @@ export function TaskItem({
     e.stopPropagation();
   }
 
+  useEffect(() => {
+    if (taskListFocusTaskId !== task.id) return;
+    if (!consumeTaskListFocus(task.id)) return;
+    rowRef.current?.focus({ preventScroll: true });
+    rowRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [consumeTaskListFocus, task.id, taskListFocusTaskId]);
+
   return (
     <div
+      ref={rowRef}
       role="button"
       tabIndex={0}
       onClick={() => openTaskDetail(task.id)}
@@ -230,7 +242,7 @@ export function TaskItem({
         }
       }}
       className={cn(
-        "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30",
+        "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         isDone && "opacity-70",
         isArchived && "opacity-60",
         reviewStripeClass,

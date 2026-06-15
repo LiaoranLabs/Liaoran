@@ -21,7 +21,9 @@ import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { signOut, useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
+import { clearOfflineState } from "@/offline/runtime";
 import { cn } from "@/lib/utils";
+import { runSignOutFlow } from "./sign-out-flow";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free Plan",
@@ -30,12 +32,12 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
 };
 
 async function handleSignOut() {
-  try {
-    await signOut();
-    await resetPostHog();
-  } finally {
-    window.location.assign("/login");
-  }
+  await runSignOutFlow({
+    signOut,
+    resetPostHog,
+    clearOfflineState,
+    redirect: () => window.location.assign("/login"),
+  });
 }
 
 export function UserAccountMenu() {

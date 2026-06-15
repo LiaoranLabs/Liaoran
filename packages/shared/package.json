@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./http": "./src/http/index.ts",
     "./collections/*": "./src/collections/*.ts",
+    "./offline/*": "./src/offline/*.ts",
     "./hooks/*": "./src/hooks/*.ts",
     "./locales": "./src/locales/index.ts",
     "./locales/*": "./src/locales/*.ts",

@@ -1,8 +1,8 @@
 import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
+  type BillingCheckoutRequest,
   type BillingRedirectResponse,
-  type PaidBillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -22,11 +22,11 @@ export function useBillingUsage() {
 export function useStartBillingCheckout() {
   return useMutation({
     mutationFn: async (
-      plan: PaidBillingPlan,
+      { plan, interval }: BillingCheckoutRequest,
     ): Promise<BillingRedirectResponse> => {
       const response = await api.post<BillingRedirectResponse>(
         "/billing/checkout",
-        { plan },
+        { plan, interval },
       );
       return BillingRedirectResponseSchema.parse(response);
     },

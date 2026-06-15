@@ -644,5 +644,5 @@ export {
   AgentMemoryIndexEntry,
   CreateMemoryInput,
   UpdateMemoryInput,
-} from "./memory";
-export type { MemoryType, AgentMemory } from "./memory";
+} from "./memory.ts";
+export type { MemoryType, AgentMemory } from "./memory.ts";

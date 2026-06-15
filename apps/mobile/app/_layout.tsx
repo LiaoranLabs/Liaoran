@@ -11,7 +11,7 @@ import { router, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -31,7 +31,9 @@ import { labelsCollection } from "../src/collections/labels";
 import { projectsCollection } from "../src/collections/projects";
 import { sectionsCollection } from "../src/collections/sections";
 import { tasksCollection } from "../src/collections/tasks";
+import { SyncStatusPill } from "../src/components/sync-status-pill";
 import { TabsFab } from "../src/components/tabs-fab";
+import { bootOffline } from "../src/offline/runtime";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import {
@@ -51,6 +53,34 @@ WebBrowser.maybeCompleteAuthSession();
 function RealtimeBridge() {
   useWsConnection();
   return null;
+}
+
+// Blocks the app shell until the persisted offline snapshot has
+// hydrated and the mutation outbox has replayed pending edits over it
+// — otherwise an offline cold start briefly renders an empty task
+// list. bootOffline() is a local file read, so the gate is invisible
+// in practice; failures fall through to online-only behavior.
+function OfflineBootGate({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void bootOffline()
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!ready) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator />
+      </View>
+    );
+  }
+  return <>{children}</>;
 }
 
 function AuthRouteGate() {
@@ -164,6 +194,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
         <SafeAreaProvider>
           <KeyboardProvider>
             <QueryClientProvider client={queryClient}>
+              <OfflineBootGate>
               <CollectionProvider
                 value={{
                   tasks: tasksCollection,
@@ -224,7 +255,9 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                   above the whole navigator and never re-composites /
                   flickers on tab switches; it self-hides off the tabs. */}
                 <TabsFab />
+                <SyncStatusPill />
               </CollectionProvider>
+              </OfflineBootGate>
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>

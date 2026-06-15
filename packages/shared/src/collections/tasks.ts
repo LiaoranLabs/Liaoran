@@ -4,6 +4,8 @@ import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import type { QueryClient } from "@tanstack/react-query";
 import { stripNullFields } from "../util/strip-null-fields";
+import type { OfflineRuntime } from "../offline/runtime";
+import { offlineCollectionHandlers } from "./offline-handlers";
 
 // CreateTaskInput rejects null for these array-typed fields (the DB-row
 // shape allows null, the wire shape does not). Strip before POSTing.
@@ -16,6 +18,12 @@ const TASK_CREATE_NULL_FIELDS = [
 export interface CreateTasksCollectionDeps {
   api: HttpClient;
   queryClient: QueryClient;
+  /**
+   * When provided, mutations route through the durable offline outbox
+   * (enqueue + write-through + background replay) instead of inline
+   * API calls. Absent → legacy online-only behavior, unchanged.
+   */
+  offline?: OfflineRuntime;
 }
 
 /**
@@ -29,7 +37,12 @@ export interface CreateTasksCollectionDeps {
 export function createTasksCollection({
   api,
   queryClient,
+  offline,
 }: CreateTasksCollectionDeps) {
+  // Mutable cell so offline handlers can reach the collection after it
+  // is assigned — same pattern as the comments collection.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const cell: { current: any } = { current: null };
   const collection = createCollection(
     queryCollectionOptions({
       queryClient,
@@ -67,8 +80,21 @@ export function createTasksCollection({
         }
         queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
       },
+      // Offline mode replaces the inline handlers wholesale: mutations
+      // are durably queued and replayed by the drainer; the post-drain
+      // refetch covers the tasks-query invalidation.
+      ...(offline
+        ? offlineCollectionHandlers<Task>({
+            runtime: offline,
+            entity: "task",
+            cell,
+            getId: (task) => task.id,
+          })
+        : null),
     }),
   );
+  cell.current = collection;
+  offline?.registerCollection("task", collection);
   // Start sync eagerly so that collection.utils.refetch() works
   // immediately without waiting for a subscriber. queryCollection's
   // refetch util iterates hashToQueryKey, which is only populated by

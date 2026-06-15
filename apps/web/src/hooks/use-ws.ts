@@ -7,8 +7,13 @@ import { labelsCollection } from "@/collections/labels";
 import { projectsCollection } from "@/collections/projects";
 import { sectionsCollection } from "@/collections/sections";
 import { tasksCollection } from "@/collections/tasks";
+import { offlineRuntime } from "@/offline/runtime";
 
 let ws: WebSocket | null = null;
+// Broadcasts sent while the socket was down are gone forever — only a
+// RE-connect needs the catch-up refetch (the boot fetch covers the
+// first connect).
+let hadConnection = false;
 
 // `agent.log` events are no longer broadcast over the UserRoom WS — the
 // terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
@@ -137,6 +142,15 @@ export function useWsConnection() {
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+    ws.onopen = () => {
+      // A live socket is the strongest online signal we have: flush
+      // the offline outbox, and on re-connects refetch to recover any
+      // broadcasts missed while disconnected.
+      offlineRuntime.notifyWsConnected();
+      if (hadConnection) offlineRuntime.reconcile();
+      hadConnection = true;
+    };
 
     ws.onmessage = (evt) => {
       try {

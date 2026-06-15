@@ -1,26 +1,39 @@
 import { z } from "zod";
 import {
+  BillingIntervalSchema,
   PaidBillingPlanSchema,
+  type BillingInterval,
   type PaidBillingPlan,
 } from "@liaoran/shared";
 import { BillingConfigError, envString, requireEnvString } from "./config";
 
-const StripePriceLookupKeysSchema = z.record(
-  PaidBillingPlanSchema,
-  z.string().min(1),
-);
+const StripePriceLookupKeysSchema = z.object({
+  pro: z.object({
+    monthly: z.string().min(1),
+    yearly: z.string().min(1),
+  }),
+  max: z.object({
+    monthly: z.string().min(1),
+    yearly: z.string().min(1),
+  }),
+});
+
+type StripePriceLookupKeys = Record<
+  PaidBillingPlan,
+  Record<BillingInterval, string>
+>;
 
 export interface StripeBillingConfig {
   secretKey: string;
   webhookSecret: string;
-  priceLookupKeys: Record<PaidBillingPlan, string>;
+  priceLookupKeys: StripePriceLookupKeys;
   checkoutSuccessUrl: string;
   checkoutCancelUrl: string;
   portalReturnUrl: string;
   apiBaseUrl: string;
 }
 
-function parsePriceLookupKeys(raw: string): Record<PaidBillingPlan, string> {
+function parsePriceLookupKeys(raw: string): StripePriceLookupKeys {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -34,7 +47,7 @@ function parsePriceLookupKeys(raw: string): Record<PaidBillingPlan, string> {
   const result = StripePriceLookupKeysSchema.safeParse(parsed);
   if (!result.success) {
     throw new BillingConfigError(
-      "STRIPE_PRICE_LOOKUP_KEYS_JSON must map pro/max to Stripe price lookup keys",
+      "STRIPE_PRICE_LOOKUP_KEYS_JSON must map pro/max monthly/yearly to Stripe price lookup keys",
       { cause: result.error },
     );
   }
@@ -70,7 +83,9 @@ export function planForStripeLookupKey(
 ): PaidBillingPlan | null {
   if (!lookupKey) return null;
   for (const plan of PaidBillingPlanSchema.options) {
-    if (config.priceLookupKeys[plan] === lookupKey) return plan;
+    for (const interval of BillingIntervalSchema.options) {
+      if (config.priceLookupKeys[plan][interval] === lookupKey) return plan;
+    }
   }
   return null;
 }

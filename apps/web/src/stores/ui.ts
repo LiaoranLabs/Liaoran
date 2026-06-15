@@ -8,6 +8,9 @@ type UiState = {
   taskDetailId: string | null;
   openTaskDetail: (taskId: string) => void;
   closeTaskDetail: () => void;
+  taskListFocusTaskId: string | null;
+  requestTaskListFocus: (taskId: string) => void;
+  consumeTaskListFocus: (taskId: string) => boolean;
   terminalAgentTaskId: string | null;
   openAgentTerminal: (agentTaskId: string) => void;
   closeAgentTerminal: () => void;
@@ -31,12 +34,20 @@ function getInitialLocale(): Locale {
 
 export const useUiStore = create<UiState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       sidebarOpen: true,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       taskDetailId: null,
       openTaskDetail: (taskId) => set({ taskDetailId: taskId }),
       closeTaskDetail: () => set({ taskDetailId: null }),
+      taskListFocusTaskId: null,
+      requestTaskListFocus: (taskId) =>
+        set({ taskListFocusTaskId: taskId }),
+      consumeTaskListFocus: (taskId) => {
+        if (get().taskListFocusTaskId !== taskId) return false;
+        set({ taskListFocusTaskId: null });
+        return true;
+      },
       terminalAgentTaskId: null,
       openAgentTerminal: (agentTaskId) =>
         set({ terminalAgentTaskId: agentTaskId }),
