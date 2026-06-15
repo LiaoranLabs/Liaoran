@@ -61,12 +61,15 @@ export function offlineCollectionHandlers<T extends object>({
       transaction: InsertTransactionLike<T>;
     }) => {
       for (const m of transaction.mutations) {
-        await runtime.enqueue({
-          entity,
-          kind: "create",
-          entityId: getId(m.modified),
-          payload: m.modified,
-        });
+        await runtime.enqueue(
+          {
+            entity,
+            kind: "create",
+            entityId: getId(m.modified),
+            payload: m.modified,
+          },
+          { preferServer: true },
+        );
         cell.current?.utils.writeUpsert(m.modified);
       }
       return { refetch: false };

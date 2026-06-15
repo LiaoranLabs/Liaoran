@@ -58,17 +58,18 @@ const connectivity: ConnectivitySource = {
 };
 
 /**
- * Only one tab may replay the shared queue at a time. Browsers without
- * the Web Locks API fall back to unguarded drains — safe because every
- * op replay is idempotent (client ids / field deltas), just wasteful.
+ * Only one tab may mutate the shared queue at a time. This covers both
+ * replay and whole-array saves; otherwise two tabs can each append to
+ * stale in-memory queues and the later save overwrites the earlier op.
+ * The lock name intentionally reuses the former drain-only lock so a
+ * mixed deploy still serializes new writes with old drain passes.
  */
-const exclusiveDrain = async (run: () => Promise<void>): Promise<void> => {
+const withOutboxLock = async <T,>(run: () => Promise<T>): Promise<T> => {
   const locks = navigator.locks;
   if (!locks) {
-    await run();
-    return;
+    return run();
   }
-  await locks.request("liaoran-outbox-drain", run);
+  return locks.request("liaoran-outbox-drain", run);
 };
 
 export const offlineRuntime = createOfflineRuntime({
@@ -76,7 +77,8 @@ export const offlineRuntime = createOfflineRuntime({
   queryClient,
   outboxStore,
   connectivity,
-  exclusiveDrain,
+  exclusiveDrain: withOutboxLock,
+  exclusiveOutboxMutation: withOutboxLock,
 });
 
 async function migrateStorageKey(fromKey: string, toKey: string): Promise<void> {

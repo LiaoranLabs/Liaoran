@@ -90,7 +90,117 @@ function fakeApi(
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
 
+function serialExclusive() {
+  let chain: Promise<unknown> = Promise.resolve();
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const next = chain.then(run, run);
+    chain = next.catch(() => undefined);
+    return next;
+  };
+}
+
 describe("offline runtime", () => {
+  it("keeps online inserts server-backed before resolving persistence", async () => {
+    const store = memoryOutboxStore();
+    let releaseCreate = () => {};
+    const createGate = new Promise<void>((resolve) => {
+      releaseCreate = resolve;
+    });
+    let createStarted = false;
+    const api = fakeApi();
+    const runtime = createOfflineRuntime({
+      api,
+      queryClient: new QueryClient(),
+      outboxStore: store,
+      connectivity: manualConnectivity(),
+      executors: {
+        task: {
+          create: async () => {
+            createStarted = true;
+            await createGate;
+          },
+        },
+        project: {},
+        section: {},
+        label: {},
+        comment: {},
+      },
+      refetchDebounceMs: 1,
+    });
+
+    let resolved = false;
+    const persisted = runtime
+      .enqueue(
+        {
+          entity: "task",
+          kind: "create",
+          entityId: "t-online",
+          payload: { id: "t-online", title: "server first" },
+        },
+        { preferServer: true },
+      )
+      .then(() => {
+        resolved = true;
+      });
+
+    await flush();
+    assert.equal(createStarted, true, "server create started immediately");
+    assert.equal(
+      resolved,
+      false,
+      "insert persistence must wait for the server create",
+    );
+
+    releaseCreate();
+    await persisted;
+
+    assert.equal(resolved, true);
+    assert.deepEqual(
+      await store.load(),
+      [],
+      "successful online insert skipped the outbox",
+    );
+  });
+
+  it("serializes shared-store enqueues so concurrent tabs do not overwrite each other", async () => {
+    const store = memoryOutboxStore();
+    const api = fakeApi(() => {
+      throw new TypeError("offline");
+    });
+    const exclusiveOutboxMutation = serialExclusive();
+    const deps = {
+      api,
+      queryClient: new QueryClient(),
+      outboxStore: store,
+      connectivity: manualConnectivity(),
+      exclusiveOutboxMutation,
+      refetchDebounceMs: 1,
+    };
+    const firstRuntime = createOfflineRuntime(deps);
+    const secondRuntime = createOfflineRuntime(deps);
+
+    await Promise.all([
+      firstRuntime.enqueue({
+        entity: "task",
+        kind: "update",
+        entityId: "t-first",
+        payload: { title: "first" },
+      }),
+      secondRuntime.enqueue({
+        entity: "task",
+        kind: "update",
+        entityId: "t-second",
+        payload: { title: "second" },
+      }),
+    ]);
+    await flush();
+
+    assert.deepEqual(
+      (await store.load()).map((queued) => queued.entityId).sort(),
+      ["t-first", "t-second"],
+    );
+  });
+
   it("enqueues durably, drains when online, and reconciles once", async () => {
     const store = memoryOutboxStore();
     const api = fakeApi();

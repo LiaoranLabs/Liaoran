@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { ApiError } from "../http/errors.ts";
 import type { HttpClient } from "../http/types.ts";
 import { TaskSchema } from "../schemas/index.ts";
 import { createDrainer, type DrainQueue } from "./drainer.ts";
@@ -36,6 +37,17 @@ export interface EnqueueInput {
   payload?: unknown;
 }
 
+export interface EnqueueOptions {
+  /**
+   * When the queue is empty and the client is online, execute this op
+   * against the server before resolving instead of only durably
+   * enqueueing it. Inserts use this so `tx.isPersisted` still means
+   * "the row exists server-side" for follow-up calls such as labels
+   * and attachment uploads.
+   */
+  preferServer?: boolean;
+}
+
 export interface OfflineRuntimeDeps {
   api: HttpClient;
   queryClient: QueryClient;
@@ -47,6 +59,12 @@ export interface OfflineRuntimeDeps {
    * shared queue). Default: run directly.
    */
   exclusiveDrain?: (run: () => Promise<void>) => Promise<void>;
+  /**
+   * Optional cross-context exclusivity wrapper around whole-array
+   * outbox writes. Web uses the same Web Locks key as drains so tabs
+   * cannot save stale snapshots over each other.
+   */
+  exclusiveOutboxMutation?: <T>(run: () => Promise<T>) => Promise<T>;
   executors?: ExecutorMap;
   refetchDebounceMs?: number;
   now?: () => number;
@@ -57,7 +75,7 @@ export interface OfflineRuntime {
   status: SyncStatusStore;
   registerCollection(entity: OutboxEntity, collection: OfflineCollection): void;
   /** Durably queues a mutation and kicks the drainer. */
-  enqueue(input: EnqueueInput): Promise<void>;
+  enqueue(input: EnqueueInput, options?: EnqueueOptions): Promise<void>;
   requestDrain(): void;
   /**
    * Debounced fetch-all refetch of every registered collection (plus
@@ -83,6 +101,16 @@ function defaultOpId(): string {
     .crypto;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
   return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function shouldQueueAfterDirectFailure(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return (
+    error.status === 401 ||
+    error.status === 408 ||
+    error.status === 429 ||
+    error.status >= 500
+  );
 }
 
 /**
@@ -111,6 +139,7 @@ export function createOfflineRuntime({
   outboxStore,
   connectivity,
   exclusiveDrain = (run) => run(),
+  exclusiveOutboxMutation = (run) => run(),
   executors,
   refetchDebounceMs = 500,
   now = () => Date.now(),
@@ -118,6 +147,7 @@ export function createOfflineRuntime({
 }: OfflineRuntimeDeps): OfflineRuntime {
   const status = createSyncStatusStore();
   const collections = new Map<OutboxEntity, OfflineCollection>();
+  const executorMap = executors ?? createDefaultExecutors(api);
 
   let ops: OutboxOp[] | null = null;
   let draining = false;
@@ -133,8 +163,7 @@ export function createOfflineRuntime({
     return writeChain;
   };
 
-  const ensureLoaded = async (): Promise<OutboxOp[]> => {
-    if (ops) return ops;
+  const reloadOpsFromStore = async (): Promise<OutboxOp[]> => {
     try {
       ops = await outboxStore.load();
     } catch {
@@ -142,6 +171,11 @@ export function createOfflineRuntime({
     }
     status.update({ pendingCount: ops.length });
     return ops;
+  };
+
+  const ensureLoaded = async (): Promise<OutboxOp[]> => {
+    if (ops) return ops;
+    return reloadOpsFromStore();
   };
 
   const writeThrough = (op: OutboxOp): void => {
@@ -200,7 +234,7 @@ export function createOfflineRuntime({
 
   const drainer = createDrainer({
     queue,
-    executors: executors ?? createDefaultExecutors(api),
+    executors: executorMap,
     status,
     readLocalRow: (entity, entityId) => collections.get(entity)?.get(entityId),
     onDrained: reconcile,
@@ -209,9 +243,10 @@ export function createOfflineRuntime({
 
   const requestDrain = (): void => {
     void (async () => {
-      await ensureLoaded();
-      if ((ops?.length ?? 0) === 0) return;
       await exclusiveDrain(async () => {
+        await writeChain.catch(() => undefined);
+        await reloadOpsFromStore();
+        if ((ops?.length ?? 0) === 0) return;
         draining = true;
         try {
           await drainer.drain();
@@ -231,19 +266,43 @@ export function createOfflineRuntime({
       collections.set(entity, collection);
     },
 
-    async enqueue(input) {
-      const loaded = await ensureLoaded();
+    async enqueue(input, options) {
       const op: OutboxOp = {
         ...input,
         opId: generateOpId(),
         enqueuedAt: now(),
         attempts: 0,
       };
+
+      if (options?.preferServer && connectivity.isOnline() && !draining) {
+        let queueWasEmpty = false;
+        await exclusiveOutboxMutation(async () => {
+          await writeChain.catch(() => undefined);
+          queueWasEmpty = (await reloadOpsFromStore()).length === 0;
+        });
+        const execute = executorMap[op.entity][op.kind];
+        if (queueWasEmpty && execute) {
+          try {
+            await execute(op);
+            status.update({ isOnline: true });
+            reconcile();
+            return;
+          } catch (error) {
+            if (!shouldQueueAfterDirectFailure(error)) throw error;
+            status.update({ isOnline: false });
+          }
+        }
+      }
+
       // While a drain pass is executing the head op, that op must not
       // be coalesced into (its request may already be in flight).
-      ops = appendWithCoalescing(loaded, op, draining ? 1 : 0);
-      status.update({ pendingCount: ops.length });
-      await persist();
+      await exclusiveOutboxMutation(async () => {
+        await writeChain.catch(() => undefined);
+        const loaded = await reloadOpsFromStore();
+        ops = appendWithCoalescing(loaded, op, draining ? 1 : 0);
+        status.update({ pendingCount: ops.length });
+        await persist();
+      });
       requestDrain();
     },
 
@@ -279,9 +338,12 @@ export function createOfflineRuntime({
     },
 
     async clear() {
-      ops = [];
-      status.update({ pendingCount: 0 });
-      await persist();
+      await exclusiveOutboxMutation(async () => {
+        await writeChain.catch(() => undefined);
+        ops = [];
+        status.update({ pendingCount: 0 });
+        await persist();
+      });
     },
 
     flushOutboxWrites() {

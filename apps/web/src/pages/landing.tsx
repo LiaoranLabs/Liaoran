@@ -1,313 +1,156 @@
 import type { ReactNode } from "react";
+import { useId, useState } from "react";
+import { Check, CircleCheck, Infinity as InfinityIcon, Minus } from "lucide-react";
 import { Link } from "react-router";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import type { TranslationKey } from "@/locales";
 import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
+import { cn } from "@/lib/utils";
 import "./landing.css";
 
-// The landing is set like a printed prospectus: one display serif,
-// hairline rules, numbered ledger rows, no icon grids, no tinted
-// cards. Every visual derives from the theme tokens so the four app
-// themes keep their character.
-
-const flowItems: Array<{
-  titleKey: TranslationKey;
-  bodyKey: TranslationKey;
+const planColumns: Array<{
+  nameKey: TranslationKey;
+  priceKey: TranslationKey;
+  priceYearlyKey?: TranslationKey;
+  billingKey: TranslationKey;
+  billingYearlyKey?: TranslationKey;
+  ctaKey: TranslationKey;
+  featureKeys: TranslationKey[];
 }> = [
   {
-    titleKey: "landing.flow.capture.title",
-    bodyKey: "landing.flow.capture.body",
+    nameKey: "landing.plans.free.name",
+    priceKey: "landing.plans.free.price",
+    billingKey: "landing.plans.free.billing",
+    ctaKey: "landing.plans.free.cta",
+    featureKeys: [
+      "landing.plans.free.uploadSize",
+      "landing.plans.free.tasksCount",
+      "landing.plans.free.projectCount",
+      "landing.plans.free.liaoranAgent",
+    ],
   },
   {
-    titleKey: "landing.flow.understand.title",
-    bodyKey: "landing.flow.understand.body",
+    nameKey: "landing.plans.pro.name",
+    priceKey: "landing.plans.pro.price",
+    priceYearlyKey: "landing.plans.pro.priceYearly",
+    billingKey: "landing.plans.pro.billing",
+    billingYearlyKey: "landing.plans.pro.billingYearly",
+    ctaKey: "landing.plans.pro.cta",
+    featureKeys: [
+      "landing.plans.pro.includes",
+      "landing.plans.pro.uploadSize",
+      "landing.plans.pro.customAgent",
+      "landing.plans.pro.mcpAccess",
+    ],
   },
   {
-    titleKey: "landing.flow.plan.title",
-    bodyKey: "landing.flow.plan.body",
-  },
-  {
-    titleKey: "landing.flow.act.title",
-    bodyKey: "landing.flow.act.body",
+    nameKey: "landing.plans.max.name",
+    priceKey: "landing.plans.max.price",
+    priceYearlyKey: "landing.plans.max.priceYearly",
+    billingKey: "landing.plans.max.billing",
+    billingYearlyKey: "landing.plans.max.billingYearly",
+    ctaKey: "landing.plans.max.cta",
+    featureKeys: [
+      "landing.plans.max.includes",
+      "landing.plans.max.uploadSize",
+      "landing.plans.max.customAgent",
+      "landing.plans.max.sandbox",
+    ],
   },
 ];
 
-const featureIndexes = ["a", "b", "c", "d"] as const;
-
-const featureItems: Array<{
-  titleKey: TranslationKey;
-  bodyKey: TranslationKey;
-}> = [
-  {
-    titleKey: "landing.features.context.title",
-    bodyKey: "landing.features.context.body",
-  },
-  {
-    titleKey: "landing.features.planning.title",
-    bodyKey: "landing.features.planning.body",
-  },
-  {
-    titleKey: "landing.features.tools.title",
-    bodyKey: "landing.features.tools.body",
-  },
-  {
-    titleKey: "landing.features.control.title",
-    bodyKey: "landing.features.control.body",
-  },
-];
-
-const compareColumns = [
-  "Liaoran",
-  "Todoist",
-  "Things",
-  "OmniFocus",
-  "Nirvana",
-  "Amplenote",
-  "Notion",
-  "Obsidian",
-] as const;
-
-type CompareColumn = (typeof compareColumns)[number];
-type CompareStatus = "yes" | "partial" | "no";
-
-const compareRows: Array<{
+type PlanComparisonRow = {
   labelKey: TranslationKey;
-  values: Record<CompareColumn, CompareStatus>;
-}> = [
+  freeKey: TranslationKey;
+  proKey: TranslationKey;
+  maxKey: TranslationKey;
+};
+
+const planComparisonRows: PlanComparisonRow[] = [
   {
-    labelKey: "landing.compare.row.gtd",
-    values: {
-      Liaoran: "yes",
-      Todoist: "partial",
-      Things: "partial",
-      OmniFocus: "yes",
-      Nirvana: "yes",
-      Amplenote: "partial",
-      Notion: "no",
-      Obsidian: "no",
-    },
+    labelKey: "landing.compare.row.uploadSize",
+    freeKey: "landing.compare.value.uploadSizeFree",
+    proKey: "landing.compare.value.uploadSizePro",
+    maxKey: "landing.compare.value.uploadSizeMax",
   },
   {
-    labelKey: "landing.compare.row.notesTasks",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "partial",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.workspaceLimit",
+    freeKey: "landing.compare.value.unlimited",
+    proKey: "landing.compare.value.unlimited",
+    maxKey: "landing.compare.value.unlimited",
   },
   {
-    labelKey: "landing.compare.row.reviewLoop",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "partial",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.tasksCount",
+    freeKey: "landing.compare.value.tasksFree",
+    proKey: "landing.compare.value.unlimited",
+    maxKey: "landing.compare.value.unlimited",
   },
   {
-    labelKey: "landing.compare.row.aiCapture",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "no",
-      Notion: "no",
-      Obsidian: "no",
-    },
+    labelKey: "landing.compare.row.skills",
+    freeKey: "landing.compare.value.noSupport",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.planning",
-    values: {
-      Liaoran: "yes",
-      Todoist: "partial",
-      Things: "partial",
-      OmniFocus: "partial",
-      Nirvana: "partial",
-      Amplenote: "partial",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.mcpAccess",
+    freeKey: "landing.compare.value.noSupport",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.routing",
-    values: {
-      Liaoran: "yes",
-      Todoist: "partial",
-      Things: "partial",
-      OmniFocus: "partial",
-      Nirvana: "partial",
-      Amplenote: "partial",
-      Notion: "partial",
-      Obsidian: "no",
-    },
+    labelKey: "landing.compare.row.projectCount",
+    freeKey: "landing.compare.value.projectsFree",
+    proKey: "landing.compare.value.unlimited",
+    maxKey: "landing.compare.value.unlimited",
   },
   {
-    labelKey: "landing.compare.row.agentExecution",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "no",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.liaoranAgent",
+    freeKey: "landing.compare.value.support",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.mcp",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "no",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.customAgent",
+    freeKey: "landing.compare.value.noSupport",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.workspace",
-    values: {
-      Liaoran: "yes",
-      Todoist: "no",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "no",
-      Amplenote: "partial",
-      Notion: "yes",
-      Obsidian: "yes",
-    },
+    labelKey: "landing.compare.row.triageIntelligence",
+    freeKey: "landing.compare.value.support",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.keyboard",
-    values: {
-      Liaoran: "yes",
-      Todoist: "partial",
-      Things: "partial",
-      OmniFocus: "partial",
-      Nirvana: "partial",
-      Amplenote: "partial",
-      Notion: "no",
-      Obsidian: "yes",
-    },
+    labelKey: "landing.compare.row.agentPlatform",
+    freeKey: "landing.compare.value.support",
+    proKey: "landing.compare.value.support",
+    maxKey: "landing.compare.value.support",
   },
   {
-    labelKey: "landing.compare.row.browser",
-    values: {
-      Liaoran: "yes",
-      Todoist: "yes",
-      Things: "no",
-      OmniFocus: "no",
-      Nirvana: "yes",
-      Amplenote: "yes",
-      Notion: "yes",
-      Obsidian: "no",
-    },
-  },
-  {
-    labelKey: "landing.compare.row.calmDesign",
-    values: {
-      Liaoran: "yes",
-      Todoist: "yes",
-      Things: "yes",
-      OmniFocus: "partial",
-      Nirvana: "partial",
-      Amplenote: "partial",
-      Notion: "partial",
-      Obsidian: "partial",
-    },
+    labelKey: "landing.compare.row.sandbox",
+    freeKey: "landing.compare.value.noSupport",
+    proKey: "landing.compare.value.noSupport",
+    maxKey: "landing.compare.value.support",
   },
 ];
 
-// Ink buttons: the page's only filled elements. Foreground-on-background
-// (and the inverse on the closing band) instead of the app's primary
-// tint — print uses ink, not brand chips.
 const inkButtonClassName =
   "inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-sm font-medium text-background transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
 
+const secondaryButtonClassName =
+  "inline-flex h-11 items-center justify-center gap-2.5 rounded-full border border-border bg-background px-6 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
 const headerIconButtonClassName =
   "size-9 rounded-full border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-muted/60 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground";
-
-function SectionLabel({
-  number,
-  labelKey,
-}: {
-  number: string;
-  labelKey: TranslationKey;
-}) {
-  const { t } = useI18n();
-  return (
-    <div className="flex items-baseline gap-4">
-      <span
-        className="landing-display-italic text-lg text-muted-foreground"
-        aria-hidden="true"
-      >
-        {number}
-      </span>
-      <span className="text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">
-        {t(labelKey)}
-      </span>
-      <span
-        className="h-px flex-1 translate-y-[-0.2em] bg-border"
-        aria-hidden="true"
-      />
-    </div>
-  );
-}
-
-function CompareStatusMark({
-  status,
-  inverted,
-}: {
-  status: CompareStatus;
-  inverted: boolean;
-}) {
-  const { t } = useI18n();
-  const labelKey: TranslationKey = `landing.compare.status.${status}`;
-  const glyph = status === "yes" ? "●" : status === "partial" ? "◐" : "—";
-  const tone =
-    status === "yes"
-      ? inverted
-        ? "text-background"
-        : "text-foreground"
-      : status === "partial"
-        ? inverted
-          ? "text-background/60"
-          : "text-muted-foreground"
-        : inverted
-          ? "text-background/30"
-          : "text-muted-foreground/40";
-
-  return (
-    <span
-      className={`text-[11px] leading-none ${tone}`}
-      role="img"
-      aria-label={t(labelKey)}
-      title={t(labelKey)}
-    >
-      {glyph}
-    </span>
-  );
-}
 
 type LandingSectionProps = {
   ctaHref: string;
@@ -350,17 +193,6 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
             {t("brand.displayName")}
           </span>
         </Link>
-        <nav className="hidden items-center gap-7 md:flex">
-          <a href="#how-it-works" className={quietLinkClassName}>
-            {t("landing.nav.howItWorks")}
-          </a>
-          <a href="#capabilities" className={quietLinkClassName}>
-            {t("landing.nav.features")}
-          </a>
-          <a href="#compare" className={quietLinkClassName}>
-            {t("landing.nav.compare")}
-          </a>
-        </nav>
         <div className="flex shrink-0 items-center gap-3">
           <div className="flex items-center">
             <LanguageToggle className={headerIconButtonClassName} />
@@ -385,21 +217,17 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
 
 function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   const { t, locale } = useI18n();
-  // The headline is a single set line — it must never wrap. Fluid
-  // viewport-tuned sizes per locale: 9 CJK glyphs run ~1em each; the
-  // latin title has more glyphs and Fraunces sets them wide.
   const heroTitleSize =
     locale === "zh-CN"
       ? "text-[clamp(2rem,9.5vw,5.25rem)]"
       : "text-[clamp(1.25rem,6.5vw,4.25rem)]";
 
   return (
-    <section className="landing-rules relative overflow-hidden border-b border-border">
+    <section className="relative overflow-hidden border-b border-border">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="relative flex min-h-[34rem] items-center py-20 sm:py-28">
-          {/* Brand name as a book spine — the one ornament. */}
           <div
-            className="landing-spine landing-display pointer-events-none absolute inset-y-12 right-0 hidden select-none border-l border-border pl-6 text-[7rem] leading-none text-foreground/[0.07] lg:block"
+            className="landing-spine landing-display pointer-events-none absolute inset-y-12 right-0 hidden select-none text-[7rem] leading-none text-foreground/[0.07] lg:block"
             aria-hidden="true"
           >
             {t("brand.displayName")}
@@ -420,7 +248,7 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
                 <span aria-hidden="true">→</span>
               </LandingActionLink>
               <a
-                href="#how-it-works"
+                href="#compare"
                 className="text-sm font-medium text-foreground underline decoration-border decoration-1 underline-offset-[6px] transition-colors hover:decoration-foreground"
               >
                 {t("landing.hero.secondaryCta")}
@@ -434,86 +262,148 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
   );
 }
 
-function LandingFlow() {
+function PlanCard({
+  plan,
+  href,
+}: {
+  plan: (typeof planColumns)[number];
+  href: string;
+}) {
+  const { t } = useI18n();
+  const billedYearlyId = useId();
+  const [billedYearly, setBilledYearly] = useState(true);
+  const hasInterval = Boolean(plan.priceYearlyKey);
+  const showYearly = hasInterval && billedYearly;
+  const priceKey =
+    showYearly && plan.priceYearlyKey ? plan.priceYearlyKey : plan.priceKey;
+  const billingKey =
+    showYearly && plan.billingYearlyKey
+      ? plan.billingYearlyKey
+      : plan.billingKey;
+
+  return (
+    <article className="flex min-h-full flex-col rounded-lg border border-border bg-background p-5 text-foreground">
+      <hgroup>
+        <h3 className="landing-display text-3xl leading-none">
+          {t(plan.nameKey)}
+        </h3>
+        <p className="mt-4 flex items-baseline gap-1 text-2xl font-semibold leading-none tabular-nums">
+          {t(priceKey)}
+          {hasInterval ? (
+            <span className="text-sm font-normal text-muted-foreground">
+              {t("landing.plans.perMonthSuffix")}
+            </span>
+          ) : null}
+        </p>
+      </hgroup>
+
+      <p
+        className="mt-4 text-pretty text-sm leading-6 text-muted-foreground"
+      >
+        {t(billingKey)}
+      </p>
+
+      {hasInterval ? (
+        <div className="mt-4 flex items-center gap-2">
+          <Switch
+            id={billedYearlyId}
+            checked={billedYearly}
+            onCheckedChange={(checked) => setBilledYearly(checked === true)}
+          />
+          <Label
+            htmlFor={billedYearlyId}
+            className="cursor-pointer text-sm font-normal text-muted-foreground"
+          >
+            {t("landing.plans.billedYearly")}
+          </Label>
+        </div>
+      ) : null}
+
+      <ul className="mt-6 flex flex-1 flex-col gap-4">
+        {plan.featureKeys.map((featureKey) => (
+          <li key={featureKey} className="flex gap-3 text-sm leading-6">
+            <CircleCheck
+              className="mt-1 size-4 shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <span className="text-pretty text-muted-foreground">
+              {t(featureKey)}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="pt-11">
+        <LandingActionLink
+          href={href}
+          className={cn(secondaryButtonClassName, "h-10 w-full px-4")}
+        >
+          {t(plan.ctaKey)}
+        </LandingActionLink>
+      </div>
+    </article>
+  );
+}
+
+function LandingPlans({
+  ctaHref,
+  billingHref,
+}: {
+  ctaHref: string;
+  billingHref: string;
+}) {
   const { t } = useI18n();
 
   return (
-    <section id="how-it-works" className="scroll-mt-20 border-b border-border">
+    <section id="plans" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <SectionLabel number="01" labelKey="landing.nav.howItWorks" />
-        <ol className="mt-4">
-          {flowItems.map(({ titleKey, bodyKey }, index) => (
-            <li
-              key={titleKey}
-              className="grid gap-3 border-b border-border py-9 last:border-b-0 md:grid-cols-12 md:gap-8"
-            >
-              <span
-                className="landing-display-italic text-3xl leading-none text-muted-foreground/60 md:col-span-1 md:text-4xl"
-                aria-hidden="true"
-              >
-                {index + 1}
-              </span>
-              <h2 className="landing-display text-2xl leading-snug text-foreground sm:text-3xl md:col-span-4">
-                {t(titleKey)}
-              </h2>
-              <p className="max-w-xl text-sm leading-7 text-muted-foreground sm:text-base md:col-span-7 md:justify-self-end">
-                {t(bodyKey)}
-              </p>
-            </li>
+        <h2 className="landing-display text-balance text-5xl leading-tight text-foreground sm:text-6xl">
+          {t("landing.plans.title")}
+        </h2>
+
+        <div className="mt-10 grid gap-4 md:grid-cols-3">
+          {planColumns.map((plan, index) => (
+            <PlanCard
+              key={plan.nameKey}
+              plan={plan}
+              href={index === 0 ? ctaHref : billingHref}
+            />
           ))}
-        </ol>
+        </div>
       </div>
     </section>
   );
 }
 
-function LandingFeatures() {
+const compareValueIcons: Partial<Record<TranslationKey, "unlimited" | "yes" | "no">> = {
+  "landing.compare.value.unlimited": "unlimited",
+  "landing.compare.value.uploadSizePro": "unlimited",
+  "landing.compare.value.uploadSizeMax": "unlimited",
+  "landing.compare.value.support": "yes",
+  "landing.compare.value.noSupport": "no",
+};
+
+function CompareValue({ valueKey }: { valueKey: TranslationKey }) {
   const { t } = useI18n();
+  const icon = compareValueIcons[valueKey];
+
+  if (!icon) {
+    return <>{t(valueKey)}</>;
+  }
+
+  const Icon = icon === "unlimited" ? InfinityIcon : icon === "yes" ? Check : Minus;
 
   return (
-    <section id="capabilities" className="scroll-mt-20 border-b border-border">
-      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <SectionLabel number="02" labelKey="landing.nav.features" />
-        <div className="mt-10 grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <div className="lg:sticky lg:top-28">
-              <p className="text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">
-                {t("landing.features.kicker")}
-              </p>
-              <h2 className="landing-display mt-4 text-balance text-4xl leading-tight text-foreground sm:text-5xl">
-                {t("landing.features.title")}
-              </h2>
-              <p className="mt-6 max-w-md text-base leading-7 text-muted-foreground">
-                {t("landing.features.subtitle")}
-              </p>
-            </div>
-          </div>
-          <div className="lg:col-span-7">
-            {featureItems.map(({ titleKey, bodyKey }, index) => (
-              <article
-                key={titleKey}
-                className="grid grid-cols-[3.5rem_1fr] border-b border-border py-8 first:pt-0 last:border-b-0"
-              >
-                <span
-                  className="landing-display-italic text-2xl leading-none text-muted-foreground/60"
-                  aria-hidden="true"
-                >
-                  {featureIndexes[index]}.
-                </span>
-                <div>
-                  <h3 className="landing-display text-2xl leading-snug text-foreground">
-                    {t(titleKey)}
-                  </h3>
-                  <p className="mt-3 max-w-lg text-sm leading-7 text-muted-foreground sm:text-base">
-                    {t(bodyKey)}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
+    <>
+      <Icon
+        className={cn(
+          "mx-auto size-4",
+          icon === "no" ? "text-muted-foreground/40" : "text-foreground",
+        )}
+        aria-hidden="true"
+      />
+      <span className="sr-only">{t(valueKey)}</span>
+    </>
   );
 }
 
@@ -523,66 +413,46 @@ function LandingComparison() {
   return (
     <section id="compare" className="scroll-mt-20 border-b border-border">
       <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-        <SectionLabel number="03" labelKey="landing.nav.compare" />
-        <div className="mt-10 max-w-3xl">
-          <p className="text-xs font-medium uppercase tracking-[0.22em] text-muted-foreground">
-            {t("landing.compare.kicker")}
-          </p>
-          <h2 className="landing-display mt-4 text-balance text-4xl leading-tight text-foreground sm:text-5xl">
-            {t("landing.compare.title")}
-          </h2>
+        <div className="max-w-3xl">
+          <div>
+            <h2 className="landing-display text-balance text-4xl leading-tight text-foreground sm:text-5xl">
+              {t("landing.compare.title")}
+            </h2>
+          </div>
         </div>
-        <div className="mt-12 overflow-x-auto border-y border-border">
-          <table className="w-full min-w-[960px] border-collapse text-sm sm:min-w-[1060px]">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="w-[260px] bg-background px-4 py-4 text-left text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground sm:w-[360px] md:sticky md:left-0 md:z-10">
+        <div className="mt-12 overflow-x-auto">
+          <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
+            <thead className="bg-background">
+              <tr className="bg-background shadow-[0_1px_0_var(--color-border)]">
+                <th className="w-[240px] bg-background px-4 py-4 text-left text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground sm:w-[320px]">
                   {t("landing.compare.tableFeature")}
                 </th>
-                {compareColumns.map((column) => {
-                  const isLiaoran = column === "Liaoran";
-                  return (
-                    <th
-                      key={column}
-                      className={
-                        isLiaoran
-                          ? "landing-display w-[96px] bg-foreground px-3 py-4 text-center text-base font-normal normal-case tracking-normal text-background sm:w-[110px]"
-                          : "w-[86px] px-3 py-4 text-center text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground sm:w-[100px]"
-                      }
-                    >
-                      {column}
-                    </th>
-                  );
-                })}
+                {planColumns.map((plan) => (
+                  <th
+                    key={plan.nameKey}
+                    className="w-[160px] bg-background px-4 py-4 text-center text-sm font-medium text-foreground sm:w-[190px]"
+                  >
+                    {t(plan.nameKey)}
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {compareRows.map(({ labelKey, values }) => (
-                <tr
-                  key={labelKey}
-                  className="border-b border-border last:border-b-0"
-                >
-                  <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground md:sticky md:left-0 md:z-10 md:shadow-[1px_0_0_var(--color-border)]">
-                    {t(labelKey)}
+              {planComparisonRows.map((row) => (
+                <tr key={row.labelKey}>
+                  <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground">
+                    {t(row.labelKey)}
                   </td>
-                  {compareColumns.map((column) => {
-                    const isLiaoran = column === "Liaoran";
-                    return (
+                  {[row.freeKey, row.proKey, row.maxKey].map(
+                    (valueKey, index) => (
                       <td
-                        key={column}
-                        className={
-                          isLiaoran
-                            ? "bg-foreground px-3 py-4 text-center"
-                            : "px-3 py-4 text-center"
-                        }
+                        key={`${row.labelKey}-${valueKey}-${index}`}
+                        className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
                       >
-                        <CompareStatusMark
-                          status={values[column]}
-                          inverted={isLiaoran}
-                        />
+                        <CompareValue valueKey={valueKey} />
                       </td>
-                    );
-                  })}
+                    ),
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -606,11 +476,8 @@ function LandingFooter() {
           {t("brand.displayName")}
         </span>
         <div className="flex flex-wrap items-baseline gap-6">
-          <a href="#how-it-works" className={quietLinkClassName}>
-            {t("landing.nav.howItWorks")}
-          </a>
-          <a href="#capabilities" className={quietLinkClassName}>
-            {t("landing.nav.features")}
+          <a href="#plans" className={quietLinkClassName}>
+            {t("landing.nav.plans")}
           </a>
           <a href="#compare" className={quietLinkClassName}>
             {t("landing.nav.compare")}
@@ -623,25 +490,24 @@ function LandingFooter() {
     </footer>
   );
 }
-
 export default function LandingPage() {
   const { data } = useSession();
   const isSignedIn = Boolean(data?.user);
   const ctaHref = getLandingCtaHref({ isSignedIn });
+  const billingHref = isSignedIn ? "/settings/billing" : "/login";
   const ctaLabelKey: TranslationKey = isSignedIn
     ? "landing.cta.signedIn"
     : "landing.cta.signedOut";
 
   return (
     <div
-      className="h-screen overflow-y-auto bg-background text-foreground"
+      className="h-dvh overflow-y-auto bg-background text-foreground"
       data-testid="landing-page"
     >
       <LandingHeader ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />
       <main>
         <LandingHero ctaHref={ctaHref} ctaLabelKey={ctaLabelKey} />
-        <LandingFlow />
-        <LandingFeatures />
+        <LandingPlans ctaHref={ctaHref} billingHref={billingHref} />
         <LandingComparison />
       </main>
       <LandingFooter />

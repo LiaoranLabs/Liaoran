@@ -53,19 +53,6 @@
   font-optical-sizing: auto;
 }
 
-/* Notebook baseline rules — one hairline every 2.75rem, drawn from the
- * theme foreground so it survives dark themes. */
-.landing-rules {
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent calc(2.75rem - 1px),
-    color-mix(in oklab, var(--color-foreground) 6%, transparent)
-      calc(2.75rem - 1px),
-    color-mix(in oklab, var(--color-foreground) 6%, transparent) 2.75rem
-  );
-}
-
 /* Brand name set vertically, like a book spine. */
 .landing-spine {
   writing-mode: vertical-rl;
