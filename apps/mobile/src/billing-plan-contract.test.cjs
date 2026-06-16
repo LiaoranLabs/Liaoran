@@ -22,6 +22,15 @@ test("mobile billing reuses landing plan feature copy", () => {
   ]) {
     assert.match(billingSource, new RegExp(key.replaceAll(".", "\\.")));
   }
+  for (const key of [
+    "landing.plans.free.skills",
+    "landing.plans.free.mcpAccess",
+    "landing.plans.free.customAgent",
+    "landing.plans.free.sandbox",
+    "landing.plans.pro.sandbox",
+  ]) {
+    assert.doesNotMatch(billingSource, new RegExp(key.replaceAll(".", "\\.")));
+  }
 });
 
 test("mobile billing sends plan and interval through checkout paths", () => {

@@ -99,14 +99,10 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.free.uploadSize",
       "landing.plans.free.workspaceLimit",
       "landing.plans.free.tasksCount",
-      "landing.plans.free.skills",
-      "landing.plans.free.mcpAccess",
       "landing.plans.free.projectCount",
       "landing.plans.free.liaoranAgent",
-      "landing.plans.free.customAgent",
       "landing.plans.free.triageIntelligence",
       "landing.plans.free.agentPlatform",
-      "landing.plans.free.sandbox",
     ],
   },
   {
@@ -129,7 +125,6 @@ const PLAN_COLUMNS: MobilePlanColumn[] = [
       "landing.plans.pro.customAgent",
       "landing.plans.pro.triageIntelligence",
       "landing.plans.pro.agentPlatform",
-      "landing.plans.pro.sandbox",
     ],
   },
   {
