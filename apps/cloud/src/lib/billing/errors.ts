@@ -112,6 +112,33 @@ export function billingLimitErrorToHttpResponse(
           billingUrl,
         },
       };
+    case "feature_not_in_plan":
+      return {
+        status: 402,
+        body: {
+          error: "This feature is not included in your current plan.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    case "task_count_exceeded":
+      return {
+        status: 402,
+        body: {
+          error: "This plan has reached its task limit.",
+          code: error.code,
+          billingUrl,
+        },
+      };
+    case "project_count_exceeded":
+      return {
+        status: 402,
+        body: {
+          error: "This plan has reached its project limit.",
+          code: error.code,
+          billingUrl,
+        },
+      };
     case "workspace_file_too_large":
       return {
         status: 413,

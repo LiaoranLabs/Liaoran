@@ -171,8 +171,8 @@ export const en: TranslationDictionary = {
   "landing.plans.pro.name": "Pro",
   "landing.plans.pro.price": "$10",
   "landing.plans.pro.priceYearly": "$8",
-  "landing.plans.pro.billing": "Per month, billed monthly",
-  "landing.plans.pro.billingYearly": "Per month, billed yearly",
+  "landing.plans.pro.billing": "billed monthly",
+  "landing.plans.pro.billingYearly": "billed yearly",
   "landing.plans.pro.cta": "Subscribe to Pro",
   "landing.plans.pro.includes": "All Free features +",
   "landing.plans.pro.uploadSize": "Unlimited upload size",
@@ -189,8 +189,8 @@ export const en: TranslationDictionary = {
   "landing.plans.max.name": "Max",
   "landing.plans.max.price": "$20",
   "landing.plans.max.priceYearly": "$18",
-  "landing.plans.max.billing": "Per month, billed monthly",
-  "landing.plans.max.billingYearly": "Per month, billed yearly",
+  "landing.plans.max.billing": "billed monthly",
+  "landing.plans.max.billingYearly": "billed yearly",
   "landing.plans.max.cta": "Subscribe to Max",
   "landing.plans.max.includes": "All Pro features +",
   "landing.plans.max.uploadSize": "Unlimited upload size",
@@ -502,6 +502,8 @@ export const en: TranslationDictionary = {
   "billing.upgradeProYearly": "Upgrade to Pro yearly",
   "billing.upgradeMaxMonthly": "Upgrade to Max monthly",
   "billing.upgradeMaxYearly": "Upgrade to Max yearly",
+  "billing.monthly": "Monthly",
+  "billing.yearly": "Yearly",
   "billing.manageBilling": "Manage billing",
   "billing.subscriptionActive":
     "Your membership is active. Use the billing portal to manage this subscription.",
@@ -533,6 +535,12 @@ export const en: TranslationDictionary = {
     "Native subscriptions are not configured for this build.",
   "billing.limit.aiCredits":
     "This period's AI Credits are exhausted. Open Usage and Plan to review the limit.",
+  "billing.limit.featureNotInPlan":
+    "This feature is not included in your current plan. Open Billing to upgrade.",
+  "billing.limit.taskCount":
+    "This plan has reached its task limit. Open Billing to upgrade.",
+  "billing.limit.projectCount":
+    "This plan has reached its project limit. Open Billing to upgrade.",
   "billing.limit.fileTooLarge":
     "This file is larger than your plan allows. Open Usage and Plan to review the file limit.",
   "billing.limit.workspaceCapacity":

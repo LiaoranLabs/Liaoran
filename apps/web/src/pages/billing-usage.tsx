@@ -1,6 +1,7 @@
 import {
   createBillingFormatters,
   formatBillingPeriod,
+  isUnlimitedBillingQuota,
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import {
@@ -79,7 +80,11 @@ function BillingUsageContent({
   const aiCreditRemaining = formatters.integer(
     Math.max(usage.quotas.aiCredits - usage.usage.aiCreditsUsed, 0),
   );
-  const workspaceLimit = formatBytes(usage.quotas.workspaceBytes, formatters);
+  const workspaceLimit = formatQuotaBytes(
+    usage.quotas.workspaceBytes,
+    formatters,
+    t("billing.unlimited"),
+  );
   const workspaceUsed = formatBytes(usage.usage.workspaceBytes, formatters);
   const aiPercent = usagePercent(
     usage.usage.aiCreditsUsed,
@@ -417,4 +422,14 @@ function formatBytes(
     unitIndex += 1;
   }
   return `${formatters.bytes(value, unitIndex)} ${units[unitIndex]}`;
+}
+
+function formatQuotaBytes(
+  bytes: number,
+  formatters: { bytes: (value: number, unitIndex: number) => string },
+  unlimitedLabel: string,
+): string {
+  return isUnlimitedBillingQuota(bytes)
+    ? unlimitedLabel
+    : formatBytes(bytes, formatters);
 }

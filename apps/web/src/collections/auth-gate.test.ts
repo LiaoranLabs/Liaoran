@@ -7,8 +7,18 @@ describe("protected collection startup", () => {
       location: { origin: "https://liaoran.test" },
       navigator: { language: "en-US" },
     });
+    const head = { appendChild: vi.fn() };
     vi.stubGlobal("document", {
       getElementById: vi.fn(() => ({})),
+      getElementsByTagName: vi.fn((tagName: string) =>
+        tagName === "head" ? [head] : [],
+      ),
+      createElement: vi.fn(() => ({
+        appendChild: vi.fn(),
+        setAttribute: vi.fn(),
+        styleSheet: undefined,
+      })),
+      createTextNode: vi.fn((text: string) => ({ text })),
     });
     const get = vi.fn().mockResolvedValue([]);
     vi.doMock("@/api/client", () => ({

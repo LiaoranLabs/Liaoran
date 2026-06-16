@@ -1,3 +1,4 @@
+import { BILLING_UNLIMITED_QUOTA } from "@liaoran/shared";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
@@ -13,20 +14,20 @@ import {
 
 const FREE_QUOTA = {
   aiCredits: 100,
-  workspaceBytes: 104_857_600,
-  maxFileBytes: 5_242_880,
+  workspaceBytes: BILLING_UNLIMITED_QUOTA,
+  maxFileBytes: 10_485_760,
 };
 
 const PRO_QUOTA = {
   aiCredits: 3_000,
-  workspaceBytes: 5_368_709_120,
-  maxFileBytes: 52_428_800,
+  workspaceBytes: BILLING_UNLIMITED_QUOTA,
+  maxFileBytes: BILLING_UNLIMITED_QUOTA,
 };
 
 const MAX_QUOTA = {
   aiCredits: 15_000,
-  workspaceBytes: 53_687_091_200,
-  maxFileBytes: 524_288_000,
+  workspaceBytes: BILLING_UNLIMITED_QUOTA,
+  maxFileBytes: BILLING_UNLIMITED_QUOTA,
 };
 
 describe("billing config", () => {

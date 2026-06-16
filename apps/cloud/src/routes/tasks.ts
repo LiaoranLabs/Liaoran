@@ -17,6 +17,7 @@ import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
+import { assertCanCreateTask } from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
 import { sanitizeUploadFilename } from "../lib/filename";
 import {
@@ -68,6 +69,20 @@ tasksRouter.get("/", (c) =>
 tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
+    try {
+      await assertCanCreateTask({
+        controlDb: c.env.liaoran_control,
+        userId: user.id,
+        db,
+        candidateTaskId: input.id,
+      });
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
+    }
     const row = await taskService.quickCapture(db, { raw: input.raw, id: input.id });
     if (row) {
       c.executionCtx.waitUntil(
@@ -95,6 +110,20 @@ tasksRouter.post("/query", zValidator("json", TaskQueryInput), (c) =>
 tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
+    try {
+      await assertCanCreateTask({
+        controlDb: c.env.liaoran_control,
+        userId: user.id,
+        db,
+        candidateTaskId: input.id,
+      });
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
+    }
     const row = await taskService.createTask(db, {
       id: input.id,
       title: input.title,

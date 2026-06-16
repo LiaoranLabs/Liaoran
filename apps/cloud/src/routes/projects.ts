@@ -3,6 +3,14 @@ import { zValidator } from "@hono/zod-validator";
 import { CreateProjectInput, UpdateProjectInput } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import { Hono } from "hono";
+import {
+  BillingLimitError,
+  billingLimitErrorToHttpResponse,
+} from "../lib/billing/errors";
+import {
+  assertCanCreateProject,
+  assertCanUseBillingFeature,
+} from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
 import { purgeProjectArtifacts } from "../lib/purge-artifacts";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -71,6 +79,18 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
     try {
+      await assertCanCreateProject({
+        controlDb: c.env.liaoran_control,
+        userId: user.id,
+        db,
+      });
+      if ((input.personas ?? []).length > 0) {
+        await assertCanUseBillingFeature({
+          controlDb: c.env.liaoran_control,
+          userId: user.id,
+          feature: "customAgents",
+        });
+      }
       const { project, pmAgentId } = await projectService.createProject(db, {
         name: input.name,
         description: input.description,
@@ -88,6 +108,10 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
         201,
       );
     } catch (e) {
+      if (e instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(e);
+        return c.json(response.body, response.status);
+      }
       if (e instanceof projectService.UserInputError) {
         return c.json({ error: e.message }, 400);
       }

@@ -285,12 +285,19 @@ function PlanCard({
               {t("landing.plans.perMonthSuffix")}
             </span>
           ) : null}
+          {hasInterval ? (
+            <span className="ml-2 text-sm font-normal leading-6 text-muted-foreground">
+              {t(billingKey)}
+            </span>
+          ) : null}
         </p>
       </hgroup>
 
-      <p className="mt-4 text-pretty text-sm leading-6 text-muted-foreground">
-        {t(billingKey)}
-      </p>
+      {!hasInterval ? (
+        <p className="mt-4 text-pretty text-sm leading-6 text-muted-foreground">
+          {t(billingKey)}
+        </p>
+      ) : null}
 
       {hasInterval ? (
         <div className="mt-4 flex items-center gap-2">

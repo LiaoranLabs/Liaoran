@@ -53,6 +53,12 @@ export function formatQuotaError(t: Translate, error: unknown): string | null {
   switch (quotaError.code) {
     case "ai_credits_exhausted":
       return t("billing.limit.aiCredits");
+    case "feature_not_in_plan":
+      return t("billing.limit.featureNotInPlan");
+    case "task_count_exceeded":
+      return t("billing.limit.taskCount");
+    case "project_count_exceeded":
+      return t("billing.limit.projectCount");
     case "workspace_file_too_large":
       return t("billing.limit.fileTooLarge");
     case "workspace_capacity_exceeded":

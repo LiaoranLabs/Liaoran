@@ -16,6 +16,7 @@ import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
+import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
@@ -151,6 +152,19 @@ agentsRouter.get("/", (c) =>
 agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const input = c.req.valid("json");
+    try {
+      await assertCanUseBillingFeature({
+        controlDb: c.env.liaoran_control,
+        userId: user.id,
+        feature: "customAgents",
+      });
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
+    }
     const persona = DEFAULT_PERSONAS[input.persona];
     const systemPrompt = input.systemPrompt ?? persona?.systemPrompt ?? "";
     // Persona resolver returns []; honor whatever the caller passed.

@@ -22,7 +22,11 @@ import type { LanguageModel, ToolSet, UIMessage } from "ai";
 import { createWorkersAI } from "workers-ai-provider";
 
 import { postAgentComment } from "../lib/agent-comment";
-import { buildToolSet, type ToolDeps } from "../lib/agent-tools";
+import {
+  buildToolSet,
+  CLOUD_TOOL_NAMES,
+  type ToolDeps,
+} from "../lib/agent-tools";
 import {
   buildMcpToolSet,
   MCP_TOOL_TOGGLE,
@@ -36,6 +40,10 @@ import {
   type NormalizedAiUsage,
 } from "../lib/billing/ai-usage";
 import { BillingLimitError } from "../lib/billing/errors";
+import {
+  assertCanUseBillingFeature,
+  type BillingFeature,
+} from "../lib/billing/plan-features";
 import { persistBlockedAiTurn } from "./billing-block";
 import {
   buildAgentSystemPrompt,
@@ -382,6 +390,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const deps: ToolDeps = {
       db,
+      controlDb: this.env.liaoran_control,
       workspace: this.workspace,
       userId: meta.userId,
       userName: userRow?.name ?? null,
@@ -440,14 +449,30 @@ export class LiaoranTaskAgent extends Think<Env> {
           .catch(() => "")
       : "";
 
-    const skillsContext = await agentSkillsService
-      .buildSkillsContext(this.workspace, {
-        limit: 8,
-        budgetChars: 6000,
+    const featureAllowed = async (feature: BillingFeature) =>
+      assertCanUseBillingFeature({
+        controlDb: this.env.liaoran_control,
+        userId: meta.userId,
+        feature,
       })
-      .catch(() => "");
+        .then(() => true)
+        .catch((error) => {
+          if (error instanceof BillingLimitError) return false;
+          throw error;
+        });
+    const skillsAllowed = await featureAllowed("skills");
+    const mcpAllowed = await featureAllowed("mcpAccess");
+
+    const skillsContext = skillsAllowed
+      ? await agentSkillsService
+          .buildSkillsContext(this.workspace, {
+            limit: 8,
+            budgetChars: 6000,
+          })
+          .catch(() => "")
+      : "";
     let mcpToolSet: ToolSet = {};
-    if (mcpEnabled) {
+    if (mcpEnabled && mcpAllowed) {
       const mcpManager = userStub as unknown as Pick<
         UserWorkspace,
         "listReadyMcpTools" | "callMcpTool"
@@ -464,11 +489,14 @@ export class LiaoranTaskAgent extends Think<Env> {
       );
     }
     const mcpToolNames = Object.keys(mcpToolSet);
+    const allowedCloudTools = (
+      baseAllowedTools ?? CLOUD_TOOL_NAMES
+    ).filter((toolName) => skillsAllowed || toolName !== "invoke_skills");
     const activeTools =
       configuredTools.length > 0
         ? Array.from(
             new Set([
-              ...(baseAllowedTools ?? []),
+              ...allowedCloudTools,
               ...(skillsContext ? ["invoke_skills"] : []),
               ...mcpToolNames,
             ]),
@@ -494,7 +522,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         responseLanguage,
       }),
       tools: {
-        ...buildToolSet(deps, baseAllowedTools),
+        ...buildToolSet(deps, allowedCloudTools),
         ...mcpToolSet,
       },
       ...(activeTools ? { activeTools } : {}),

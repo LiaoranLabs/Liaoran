@@ -5,31 +5,35 @@ const hookSource = readFileSync(
   new URL("../hooks/use-billing-usage.ts", import.meta.url),
   "utf8",
 );
-const pageSource = readFileSync(
+const billingPageSource = readFileSync(
+  new URL("./billing.tsx", import.meta.url),
+  "utf8",
+);
+const usagePageSource = readFileSync(
   new URL("./billing-usage.tsx", import.meta.url),
   "utf8",
 );
-
 describe("billing checkout interval contract", () => {
   it("posts both plan and interval to Stripe checkout", () => {
     expect(hookSource).toContain("BillingCheckoutRequest");
     expect(hookSource).toContain("{ plan, interval }");
   });
 
-  it("renders monthly and yearly checkout actions for Pro and Max", () => {
-    for (const key of [
-      "billing.upgradeProMonthly",
-      "billing.upgradeProYearly",
-      "billing.upgradeMaxMonthly",
-      "billing.upgradeMaxYearly",
-    ]) {
-      expect(pageSource).toContain(key);
-    }
-    expect(pageSource).toContain(
-      'redirectToCheckout({ plan: "pro", interval: "yearly" })',
+  it("keeps checkout actions on the billing page and out of usage", () => {
+    expect(billingPageSource).toContain(
+      'redirectToCheckout({ plan: "pro", interval })',
     );
-    expect(pageSource).toContain(
-      'redirectToCheckout({ plan: "max", interval: "yearly" })',
+    expect(billingPageSource).toContain(
+      'redirectToCheckout({ plan: "max", interval })',
     );
+    expect(billingPageSource).toContain('interval: "yearly"');
+    expect(usagePageSource).not.toContain("redirectToCheckout");
   });
+
+  it("renders unlimited quota sentinels as plan copy instead of bytes", () => {
+    expect(usagePageSource).toContain("isUnlimitedBillingQuota");
+    expect(usagePageSource).toContain("formatQuotaBytes");
+    expect(usagePageSource).toContain('t("billing.unlimited")');
+  });
+
 });

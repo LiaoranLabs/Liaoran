@@ -20,6 +20,7 @@ import type { UserDb } from "../user-db";
  */
 export interface ToolDeps {
   db: UserDb;
+  controlDb: D1Database;
   workspace: Workspace;
   userId: string;
   /** Display name of the workspace owner (the human user). Resolved

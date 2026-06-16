@@ -1,0 +1,170 @@
+import { env } from "cloudflare:test";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { describe, expect, it } from "vitest";
+
+import * as control from "../src/db/control/schema";
+import * as schema from "../src/db/user/schema";
+import { BillingLimitError } from "../src/lib/billing/errors";
+import {
+  assertCanCreateProject,
+  assertCanCreateTask,
+  assertPlanFeature,
+  PLAN_FEATURES,
+} from "../src/lib/billing/plan-features";
+import { getD1Manager } from "../src/lib/d1-manager";
+import { provisionUser } from "../src/lib/provision";
+import { getUserDb } from "../src/lib/user-db";
+
+const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
+const PERIOD_END = new Date("2026-07-01T00:00:00.000Z");
+const NOW = new Date("2026-06-15T00:00:00.000Z");
+
+async function provisionBillingUser(plan: "free" | "pro" | "max") {
+  const userId = crypto.randomUUID();
+  const d1 = getD1Manager(env);
+  await provisionUser(env.liaoran_control, d1, {
+    userId,
+    email: `${userId}@test.local`,
+    name: `Test ${userId.slice(0, 8)}`,
+  });
+
+  const controlDb = drizzle(env.liaoran_control, { schema: control });
+  await controlDb
+    .update(control.userEntitlements)
+    .set({
+      plan,
+      currentPeriodStart: PERIOD_START,
+      currentPeriodEnd: PERIOD_END,
+      quotaOverrideJson: null,
+      updatedAt: NOW,
+    })
+    .where(eq(control.userEntitlements.userId, userId));
+
+  return {
+    userId,
+    db: await getUserDb(userId, env.liaoran_control, d1),
+  };
+}
+
+async function seedTasks(
+  db: Awaited<ReturnType<typeof getUserDb>>,
+  count: number,
+) {
+  const rows = Array.from({ length: count }, (_, i) => ({
+    id: crypto.randomUUID(),
+    title: `Task ${i}`,
+    status: "inbox",
+    kind: "user",
+  }));
+  for (let i = 0; i < rows.length; i += 20) {
+    await db.insert(schema.tasks).values(rows.slice(i, i + 20));
+  }
+}
+
+async function seedProjects(
+  db: Awaited<ReturnType<typeof getUserDb>>,
+  count: number,
+) {
+  for (let i = 0; i < count; i += 1) {
+    await db.insert(schema.projects).values({
+      id: crypto.randomUUID(),
+      name: `Project ${i}`,
+      status: "active",
+    });
+  }
+}
+
+describe("billing plan features", () => {
+  it("matches the published plan feature matrix", () => {
+    expect(PLAN_FEATURES.free).toMatchObject({
+      maxTasks: 300,
+      maxProjects: 5,
+      skills: false,
+      mcpAccess: false,
+      customAgents: false,
+      sandbox: false,
+    });
+    expect(PLAN_FEATURES.pro).toMatchObject({
+      maxTasks: null,
+      maxProjects: null,
+      skills: true,
+      mcpAccess: true,
+      customAgents: true,
+      sandbox: false,
+    });
+    expect(PLAN_FEATURES.max).toMatchObject({
+      maxTasks: null,
+      maxProjects: null,
+      skills: true,
+      mcpAccess: true,
+      customAgents: true,
+      sandbox: true,
+    });
+  });
+
+  it("blocks Free users at the published task count", async () => {
+    const { userId, db } = await provisionBillingUser("free");
+    await seedTasks(db, 300);
+
+    await expect(
+      assertCanCreateTask({ controlDb: env.liaoran_control, userId, db }),
+    ).rejects.toMatchObject({
+      code: "task_count_exceeded",
+    });
+  });
+
+  it("allows idempotent task-create replays at the Free task limit", async () => {
+    const { userId, db } = await provisionBillingUser("free");
+    const existingTaskId = crypto.randomUUID();
+    await db.insert(schema.tasks).values({
+      id: existingTaskId,
+      title: "Existing task",
+      status: "inbox",
+      kind: "user",
+    });
+    await seedTasks(db, 299);
+
+    await expect(
+      assertCanCreateTask({
+        controlDb: env.liaoran_control,
+        userId,
+        db,
+        candidateTaskId: existingTaskId,
+      }),
+    ).resolves.toEqual(expect.objectContaining({ plan: "free" }));
+  });
+
+  it("allows Pro users to create tasks above the Free limit", async () => {
+    const { userId, db } = await provisionBillingUser("pro");
+    await seedTasks(db, 300);
+
+    await expect(
+      assertCanCreateTask({ controlDb: env.liaoran_control, userId, db }),
+    ).resolves.toEqual(expect.objectContaining({ plan: "pro" }));
+  });
+
+  it("blocks Free users at the published project count", async () => {
+    const { userId, db } = await provisionBillingUser("free");
+    await seedProjects(db, 5);
+
+    await expect(
+      assertCanCreateProject({ controlDb: env.liaoran_control, userId, db }),
+    ).rejects.toMatchObject({
+      code: "project_count_exceeded",
+    });
+  });
+
+  it("blocks Free-only disabled features", () => {
+    for (const feature of [
+      "skills",
+      "mcpAccess",
+      "customAgents",
+      "sandbox",
+    ] as const) {
+      expect(() => assertPlanFeature("free", feature)).toThrow(
+        BillingLimitError,
+      );
+    }
+  });
+});

@@ -32,6 +32,7 @@ import {
   BillingLimitError,
   billingLimitErrorToHttpResponse,
 } from "../lib/billing/errors";
+import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import {
   deleteProviderSetting,
   readMaskedProviderSettings,
@@ -230,6 +231,19 @@ aiRouter.post("/mcp-servers", (c) =>
     }
     if (body.headers && body.headers.length > 20) {
       return c.json({ error: "too many MCP headers" }, 400);
+    }
+    try {
+      await assertCanUseBillingFeature({
+        controlDb: c.env.liaoran_control,
+        userId: user.id,
+        feature: "mcpAccess",
+      });
+    } catch (error) {
+      if (error instanceof BillingLimitError) {
+        const response = billingLimitErrorToHttpResponse(error);
+        return c.json(response.body, response.status);
+      }
+      throw error;
     }
 
     const stub = (await getAgentByName(

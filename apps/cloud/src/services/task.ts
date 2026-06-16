@@ -196,6 +196,23 @@ async function syncContextLabels(
   await setContextLabelsForTask(db, taskId, contexts);
 }
 
+function isUniqueConstraintError(error: unknown): boolean {
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (current && typeof current === "object" && !seen.has(current)) {
+    seen.add(current);
+    const message = (current as { message?: unknown }).message;
+    if (
+      typeof message === "string" &&
+      /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(message)
+    ) {
+      return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
 export async function createTask(db: Db, params: CreateTaskParams) {
   const id = params.id ?? crypto.randomUUID();
   const status = params.status ?? "inbox";
@@ -231,11 +248,14 @@ export async function createTask(db: Db, params: CreateTaskParams) {
     });
     await syncContextLabels(db, id, contexts ?? []);
   } catch (err) {
-    if (err instanceof Error && /UNIQUE constraint failed/i.test(err.message)) {
+    if (isUniqueConstraintError(err)) {
       // Idempotent retry: same client-provided UUID arrived twice
       // (network retry, hot reload). Return the row already on disk.
       const existing = await getTask(db, id);
       if (existing) return existing;
+      throw new Error("UNIQUE constraint failed: tasks.id", {
+        cause: err,
+      });
     }
     throw err;
   }

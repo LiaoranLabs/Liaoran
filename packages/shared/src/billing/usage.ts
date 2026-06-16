@@ -11,6 +11,12 @@ export type PaidBillingPlan = z.infer<typeof PaidBillingPlanSchema>;
 export const BillingIntervalSchema = z.enum(["monthly", "yearly"]);
 export type BillingInterval = z.infer<typeof BillingIntervalSchema>;
 
+export const BILLING_UNLIMITED_QUOTA = Number.MAX_SAFE_INTEGER;
+
+export function isUnlimitedBillingQuota(value: number): boolean {
+  return value >= BILLING_UNLIMITED_QUOTA;
+}
+
 export const BillingPlanQuotaSchema = z.object({
   aiCredits: z.number().int().nonnegative(),
   workspaceBytes: z.number().int().nonnegative(),
@@ -96,6 +102,9 @@ export type RevenueCatBillingSyncResponse = z.infer<
 
 export const BillingLimitCodeSchema = z.enum([
   "ai_credits_exhausted",
+  "feature_not_in_plan",
+  "task_count_exceeded",
+  "project_count_exceeded",
   "workspace_file_too_large",
   "workspace_capacity_exceeded",
   "billing_config_invalid",
