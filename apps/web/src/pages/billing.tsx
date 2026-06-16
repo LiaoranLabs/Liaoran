@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useBillingUsage,
+  useOpenBillingPortal,
   useStartBillingCheckout,
 } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
@@ -41,12 +42,18 @@ const NEXT_PLAN: Partial<Record<BillingPlan, Exclude<BillingPlan, "free">>> = {
   pro: "max",
 };
 
+const PLAN_RANK: Record<BillingPlan, number> = {
+  free: 0,
+  pro: 1,
+  max: 2,
+};
+
 export default function BillingPage() {
   const { t, locale } = useI18n();
   const usage = useBillingUsage();
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
+    <div className="relative mx-auto flex w-full max-w-5xl flex-col gap-8 p-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-6">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-foreground">
@@ -77,6 +84,13 @@ export default function BillingPage() {
       ) : usage.data ? (
         <BillingContent usage={usage.data} locale={locale} />
       ) : null}
+
+      {usage.data ? (
+        <div className="pointer-events-none absolute bottom-1 right-2 max-w-[70vw] truncate text-[10px] leading-none text-muted-foreground/40">
+          uid:{usage.data.entitlement.userId} file:
+          {usage.data.billing.debug.sqliteFileId ?? "n/a"}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -90,11 +104,18 @@ function BillingContent({
 }) {
   const { t } = useI18n();
   const checkout = useStartBillingCheckout();
-  const checkoutBusy = checkout.isPending;
+  const portal = useOpenBillingPortal();
+  const checkoutBusy = checkout.isPending || portal.isPending;
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
+  const cancellationPending =
+    usage.billing.subscription?.cancelAtPeriodEnd === true;
   const nextPlan = NEXT_PLAN[usage.entitlement.plan];
   const upgradePlan = planColumns.find((plan) => plan.id === nextPlan);
+  const canUseCheckoutForNextPlan = usage.entitlement.plan === "free";
+  const canSwitchPlanOnWeb =
+    usage.entitlement.plan === "free" ||
+    usage.billing.subscription?.provider === "stripe";
   const canStartCheckout = usage.billing.checkoutAvailable && !checkoutBusy;
   const [plansOpen, setPlansOpen] = useState(false);
 
@@ -111,21 +132,83 @@ function BillingContent({
     }
   }
 
+  async function redirectToPortal() {
+    try {
+      const { url } = await portal.mutateAsync();
+      window.location.assign(url);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t("billing.portalFailed"),
+      );
+    }
+  }
+
+  const actionLabelFor = (plan: BillingPlan) =>
+    PLAN_RANK[plan] < PLAN_RANK[usage.entitlement.plan]
+      ? "billing.downgradePlan"
+      : "billing.upgradePlan";
+
+  const planActionFor = (plan: Exclude<BillingPlan, "free">): PlanAction => {
+    if (usage.entitlement.plan === "free") {
+      return {
+        disabled: checkoutBusy,
+        onClick: ({ interval }) =>
+          void redirectToCheckout({ plan, interval }),
+      };
+    }
+
+    if (usage.entitlement.plan === plan) {
+      if (cancellationPending && canSwitchPlanOnWeb) {
+        return {
+          disabled: checkoutBusy,
+          labelKey: "billing.resumeSubscription",
+          onClick: () => void redirectToPortal(),
+        };
+      }
+      return {
+        disabled: true,
+        labelKey: "billing.currentPlan",
+      };
+    }
+
+    if (!canSwitchPlanOnWeb) {
+      return {
+        disabled: true,
+        labelKey: "billing.manageInMobileApp",
+      };
+    }
+
+    return {
+      disabled: checkoutBusy,
+      labelKey: actionLabelFor(plan),
+      onClick: () => void redirectToPortal(),
+    };
+  };
+
   const planActions: Record<BillingPlanId, PlanAction> = {
-    free: {
-      href: "/today",
-      disabled: usage.entitlement.plan === "free",
-    },
-    pro: {
-      disabled: checkoutBusy,
-      onClick: ({ interval }) =>
-        void redirectToCheckout({ plan: "pro", interval }),
-    },
-    max: {
-      disabled: checkoutBusy,
-      onClick: ({ interval }) =>
-        void redirectToCheckout({ plan: "max", interval }),
-    },
+    free:
+      usage.entitlement.plan === "free"
+        ? {
+            href: "/today",
+            disabled: true,
+            labelKey: "billing.currentPlan",
+          }
+        : canSwitchPlanOnWeb
+          ? {
+              disabled: cancellationPending || checkoutBusy,
+              labelKey: cancellationPending
+                ? "billing.cancellationScheduled"
+                : "billing.cancelSubscription",
+              onClick: cancellationPending
+                ? undefined
+                : () => void redirectToPortal(),
+            }
+          : {
+              disabled: true,
+              labelKey: "billing.manageInMobileApp",
+            },
+    pro: planActionFor("pro"),
+    max: planActionFor("max"),
   };
 
   return (
@@ -146,7 +229,11 @@ function BillingContent({
             badge={
               usage.entitlement.plan === "free"
                 ? undefined
-                : t("billing.activeBadge")
+                : t(
+                    cancellationPending
+                      ? "billing.cancellationScheduled"
+                      : "billing.activeBadge",
+                  )
             }
             stats={[]}
             action={
@@ -190,17 +277,31 @@ function BillingContent({
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
-                    disabled={!canStartCheckout}
-                    onClick={() =>
-                      void redirectToCheckout({
-                        plan: nextPlan,
-                        interval: "yearly",
-                      })
+                    disabled={
+                      canUseCheckoutForNextPlan
+                        ? !canStartCheckout
+                        : checkoutBusy || !canSwitchPlanOnWeb
                     }
+                    onClick={() => {
+                      if (canUseCheckoutForNextPlan) {
+                        void redirectToCheckout({
+                          plan: nextPlan,
+                          interval: "yearly",
+                        });
+                        return;
+                      }
+                      void redirectToPortal();
+                    }}
                   >
-                    {checkout.isPending
+                    {checkoutBusy
                       ? t("billing.redirecting")
-                      : t("billing.upgradeNow")}
+                      : t(
+                          canUseCheckoutForNextPlan
+                            ? "billing.upgradeNow"
+                            : canSwitchPlanOnWeb
+                              ? actionLabelFor(nextPlan)
+                              : "billing.manageInMobileApp",
+                        )}
                   </Button>
                 </div>
               }
@@ -412,6 +513,9 @@ function subscriptionStatusNotice(
       "{date}",
       formatDate(subscription.currentPeriodEnd),
     );
+  }
+  if (subscription.provider !== "stripe") {
+    return t("billing.mobileSubscriptionWebNotice");
   }
   if (subscription.status === "canceled" || subscription.status === "cancelled") {
     return t("billing.subscriptionCanceled");

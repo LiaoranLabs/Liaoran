@@ -64,17 +64,26 @@ export async function withAuthedUserDb<E extends RouteEnv>(
   fn: (
     user: AuthedUser,
     db: UserDb,
+    binding: { databaseId: string; localD1FileId: string | null },
   ) => Promise<Response>,
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
     const d1 = getD1Manager(c.env);
     const user = auth.user;
+    const localD1FileId = (databaseId: string) =>
+      c.env.IS_DEV === "1" && c.env.LOCAL_D1
+        ? c.env.LOCAL_D1.idFromName(databaseId).toString()
+        : null;
+
     if (auth.accessTokenClaims) {
       const db = await getUserDbByDatabaseId(
         d1,
         auth.accessTokenClaims.databaseId,
       );
-      return await fn(user, db);
+      return await fn(user, db, {
+        databaseId: auth.accessTokenClaims.databaseId,
+        localD1FileId: localD1FileId(auth.accessTokenClaims.databaseId),
+      });
     }
 
     let binding: Awaited<ReturnType<typeof getUserDbBinding>>;
@@ -92,7 +101,10 @@ export async function withAuthedUserDb<E extends RouteEnv>(
         throw e;
       }
     }
-    const response = await fn(user, binding.db);
+    const response = await fn(user, binding.db, {
+      databaseId: binding.databaseId,
+      localD1FileId: localD1FileId(binding.databaseId),
+    });
     const accessToken = await signAccessToken(c.env, {
       userId: user.id,
       databaseId: binding.databaseId,

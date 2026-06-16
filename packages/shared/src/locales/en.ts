@@ -505,6 +505,14 @@ export const en: TranslationDictionary = {
   "billing.monthly": "Monthly",
   "billing.yearly": "Yearly",
   "billing.manageBilling": "Manage billing",
+  "billing.manageInMobileApp": "Manage in mobile app",
+  "billing.mobileSubscriptionWebNotice":
+    "This subscription was purchased on mobile. Manage plan changes from the mobile app or your app store subscription settings.",
+  "billing.upgradePlan": "Upgrade",
+  "billing.downgradePlan": "Downgrade",
+  "billing.cancelSubscription": "Cancel Subscription",
+  "billing.resumeSubscription": "Resume Subscription",
+  "billing.cancellationScheduled": "Cancellation scheduled",
   "billing.subscriptionActive":
     "Your membership is active. Use the billing portal to manage this subscription.",
   "billing.subscriptionCancelsAt":

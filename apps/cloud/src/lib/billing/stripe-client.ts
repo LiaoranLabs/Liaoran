@@ -122,9 +122,10 @@ async function stripePostRedirectUrl(
 function normalizeSubscription(raw: unknown): StripeSubscription {
   const record = raw as Record<string, unknown>;
   const items = record.items as
-    | { data?: Array<{ price?: Record<string, unknown> }> }
+    | { data?: Array<{ id?: unknown; price?: Record<string, unknown> }> }
     | undefined;
-  const price = items?.data?.[0]?.price;
+  const item = items?.data?.[0];
+  const price = item?.price;
   const id = readString(record.id);
   const customerId = readString(record.customer);
   const status = readString(record.status);

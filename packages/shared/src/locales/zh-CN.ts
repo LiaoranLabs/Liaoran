@@ -493,6 +493,14 @@ export const zhCN: TranslationDictionary = {
   "billing.monthly": "按月",
   "billing.yearly": "按年",
   "billing.manageBilling": "管理账单",
+  "billing.manageInMobileApp": "在手机端管理",
+  "billing.mobileSubscriptionWebNotice":
+    "此订阅是在手机端购买的。请在手机应用或应用商店订阅设置中修改套餐。",
+  "billing.upgradePlan": "升级",
+  "billing.downgradePlan": "降级",
+  "billing.cancelSubscription": "取消订阅",
+  "billing.resumeSubscription": "撤回取消",
+  "billing.cancellationScheduled": "已安排取消",
   "billing.subscriptionActive":
     "当前会员已生效。请通过账单管理页面调整该订阅。",
   "billing.subscriptionCancelsAt":

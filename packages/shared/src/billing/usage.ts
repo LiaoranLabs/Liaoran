@@ -47,6 +47,12 @@ export const BillingUsageResponseSchema = z.object({
     checkoutAvailable: z.boolean(),
     portalAvailable: z.boolean(),
     subscription: BillingSubscriptionSummarySchema.nullable().default(null),
+    debug: z
+      .object({
+        sqliteDbName: z.string(),
+        sqliteFileId: z.string().nullable(),
+      })
+      .default({ sqliteDbName: "unknown", sqliteFileId: null }),
   }),
   quotas: BillingPlanQuotaSchema,
   usage: z.object({

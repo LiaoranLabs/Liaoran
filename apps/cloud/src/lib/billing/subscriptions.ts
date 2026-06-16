@@ -99,7 +99,33 @@ function cancelAtPeriodEnd(row: BillingSubscriptionRow): boolean {
   if (!row.rawStatusJson) return false;
   try {
     const parsed = JSON.parse(row.rawStatusJson) as Record<string, unknown>;
-    return parsed.cancel_at_period_end === true;
+    const nestedSubscription =
+      typeof parsed.subscription === "object" && parsed.subscription !== null
+        ? (parsed.subscription as Record<string, unknown>)
+        : null;
+    const cancelAt =
+      typeof parsed.cancel_at === "number"
+        ? parsed.cancel_at
+        : typeof parsed.cancelAt === "number"
+          ? parsed.cancelAt
+          : typeof nestedSubscription?.cancel_at === "number"
+            ? nestedSubscription.cancel_at
+            : typeof nestedSubscription?.cancelAt === "number"
+              ? nestedSubscription.cancelAt
+              : null;
+    const endedAt =
+      parsed.ended_at ?? parsed.endedAt ??
+      nestedSubscription?.ended_at ?? nestedSubscription?.endedAt;
+    return (
+      parsed.cancel_at_period_end === true ||
+      parsed.cancelAtPeriodEnd === true ||
+      nestedSubscription?.cancel_at_period_end === true ||
+      nestedSubscription?.cancelAtPeriodEnd === true ||
+      (typeof cancelAt === "number" &&
+        Number.isFinite(cancelAt) &&
+        cancelAt > 0 &&
+        endedAt == null)
+    );
   } catch {
     return false;
   }

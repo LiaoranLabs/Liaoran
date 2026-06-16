@@ -281,6 +281,64 @@ describe("Stripe billing", () => {
     });
   });
 
+  it("treats Stripe cancel_at as a scheduled cancellation", async () => {
+    const { userId, token } = await createStripeBillingFixture();
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const now = new Date("2026-06-16T11:49:54.000Z");
+    const currentPeriodStart = new Date("2026-06-16T09:44:59.000Z");
+    const currentPeriodEnd = new Date("2026-07-16T09:44:59.000Z");
+    await db
+      .update(control.userEntitlements)
+      .set({
+        plan: "max",
+        currentPeriodStart,
+        currentPeriodEnd,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      })
+      .where(eq(control.userEntitlements.userId, userId));
+    await db.insert(control.billingSubscriptions).values({
+      id: `stripe:sub_cancel_at_${userId}`,
+      userId,
+      provider: "stripe",
+      providerCustomerId: "cus_cancel_at",
+      providerSubscriptionId: `sub_cancel_at_${userId}`,
+      providerProductId: "liaoran_max_yearly",
+      plan: "max",
+      status: "active",
+      currentPeriodStart,
+      currentPeriodEnd,
+      environment: "test",
+      rawStatusJson: JSON.stringify({
+        cancel_at_period_end: false,
+        cancel_at: Math.floor(currentPeriodEnd.getTime() / 1000),
+        canceled_at: Math.floor(now.getTime() / 1000),
+        ended_at: null,
+      }),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    const response = await billingRouter.request(
+      "https://example.test/usage",
+      authedGet(token),
+      stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(0) }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      billing: {
+        subscription: {
+          provider: "stripe",
+          plan: "max",
+          status: "active",
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: currentPeriodEnd.toISOString(),
+        },
+      },
+    });
+  });
+
   it("creates a billing portal session for an existing Stripe customer", async () => {
     const { userId, token } = await createStripeBillingFixture();
     const db = drizzle(env.liaoran_control, { schema: control });
@@ -525,6 +583,13 @@ describe("Stripe billing", () => {
       stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(secondUsage.status).toBe(200);
+    await expect(secondUsage.clone().json()).resolves.toMatchObject({
+      billing: {
+        subscription: {
+          cancelAtPeriodEnd: true,
+        },
+      },
+    });
     let entitlement = await readEntitlement(userId);
     expect(entitlement?.currentPeriodStart).toEqual(periodStart);
     expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);
@@ -553,6 +618,13 @@ describe("Stripe billing", () => {
       stripeRouteEnv({ UserWorkspace: fakeUserWorkspaceNamespace(2_048) }),
     );
     expect(thirdUsage.status).toBe(200);
+    await expect(thirdUsage.clone().json()).resolves.toMatchObject({
+      billing: {
+        subscription: {
+          cancelAtPeriodEnd: false,
+        },
+      },
+    });
     entitlement = await readEntitlement(userId);
     expect(entitlement?.currentPeriodStart).toEqual(periodStart);
     expect(entitlement?.currentPeriodEnd).toEqual(periodEnd);

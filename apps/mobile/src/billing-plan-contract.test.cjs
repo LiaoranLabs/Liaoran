@@ -31,8 +31,30 @@ test("mobile billing sends plan and interval through checkout paths", () => {
   assert.match(billingSource, /onSelectPlan=\{\(plan\) =>/);
   assert.match(billingSource, /redirectToCheckout\(plan, billingInterval\)/);
   assert.match(billingSource, /revenueCatPackageForPlan\(plan, billingInterval\)/);
-  assert.match(billingSource, /t\(plan\.ctaKey\)/);
+  assert.match(billingSource, /actionLabelFor\(currentPlan, plan\.id\)/);
   assert.match(billingSource, /candidate\.identifier\.endsWith\(`_\$\{interval\}`\)/);
+});
+
+test("paid plan changes use subscription management instead of direct downgrade checkout", () => {
+  assert.match(billingSource, /api\.post\("\/billing\/portal"\)/);
+  assert.doesNotMatch(billingSource, /\/billing\/subscription/);
+  assert.match(billingSource, /presentRevenueCatCustomerCenter/);
+  assert.match(billingSource, /onManagePlan=/);
+  assert.match(billingSource, /Alert\.alert\(t\("billing\.nativeSubscription\.unavailable"\)\)/);
+  assert.match(billingSource, /supportsNativeSubscription\s*\?\s*\(\) => void openNativeCustomerCenter\(\)/);
+  assert.match(billingSource, /currentPlan === "free" && plan\.id !== "free"/);
+  assert.match(billingSource, /canManageCurrentPaidPlan/);
+  assert.match(billingSource, /canCancelPaidPlan/);
+  assert.match(billingSource, /canSwitchPaidPlan/);
+  assert.match(billingSource, /cancellationPending/);
+  assert.match(billingSource, /canShowCancellationScheduled/);
+  assert.match(billingSource, /usage\.entitlement\.plan !== "free"[\s\S]*openNativeCustomerCenter/);
+  assert.match(billingSource, /billing\.cancelSubscription/);
+  assert.match(billingSource, /billing\.resumeSubscription/);
+  assert.match(billingSource, /billing\.cancellationScheduled/);
+  assert.match(billingSource, /billing\.upgradePlan/);
+  assert.match(billingSource, /billing\.downgradePlan/);
+  assert.match(billingSource, /billing\.nativeSubscription\.customerCenter/);
 });
 
 test("mobile billing keeps upgrade actions inside plan cards", () => {

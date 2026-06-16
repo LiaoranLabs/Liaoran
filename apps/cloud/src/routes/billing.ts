@@ -67,6 +67,8 @@ function toBillingUsageResponse(input: {
   stripeBillingConfigured: boolean;
   stripeCustomerId: string | null;
   subscription: BillingUsageResponse["billing"]["subscription"];
+  sqliteDbName: string;
+  sqliteFileId: string | null;
 }): BillingUsageResponse {
   return {
     entitlement: {
@@ -82,6 +84,10 @@ function toBillingUsageResponse(input: {
       portalAvailable:
         input.stripeBillingConfigured && Boolean(input.stripeCustomerId),
       subscription: input.subscription,
+      debug: {
+        sqliteDbName: input.sqliteDbName,
+        sqliteFileId: input.sqliteFileId,
+      },
     },
     quotas: input.quotas,
     usage: {
@@ -104,7 +110,7 @@ function toBillingUsageResponse(input: {
 export const billingRouter = new Hono<{ Bindings: Env }>();
 
 billingRouter.get("/usage", (c) =>
-  withAuthedUserDb(c, async (user, db) => {
+  withAuthedUserDb(c, async (user, db, binding) => {
     try {
       const now = new Date();
       let entitlement: ResolvedUserEntitlement;
@@ -176,6 +182,8 @@ billingRouter.get("/usage", (c) =>
           stripeBillingConfigured,
           stripeCustomerId,
           subscription,
+          sqliteDbName: binding.databaseId,
+          sqliteFileId: binding.localD1FileId,
         }),
       );
     } catch (error) {
