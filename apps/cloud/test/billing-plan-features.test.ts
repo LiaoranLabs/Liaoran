@@ -10,7 +10,7 @@ import {
   assertCanCreateProject,
   assertCanCreateTask,
   assertPlanFeature,
-  PLAN_FEATURES,
+  getPlanFeatures,
 } from "../src/lib/billing/plan-features";
 import { getD1Manager } from "../src/lib/d1-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -77,7 +77,7 @@ async function seedProjects(
 
 describe("billing plan features", () => {
   it("matches the published plan feature matrix", () => {
-    expect(PLAN_FEATURES.free).toMatchObject({
+    expect(getPlanFeatures(env, "free")).toMatchObject({
       maxTasks: 300,
       maxProjects: 5,
       skills: false,
@@ -85,7 +85,7 @@ describe("billing plan features", () => {
       customAgents: false,
       sandbox: false,
     });
-    expect(PLAN_FEATURES.pro).toMatchObject({
+    expect(getPlanFeatures(env, "pro")).toMatchObject({
       maxTasks: null,
       maxProjects: null,
       skills: true,
@@ -93,7 +93,7 @@ describe("billing plan features", () => {
       customAgents: true,
       sandbox: false,
     });
-    expect(PLAN_FEATURES.max).toMatchObject({
+    expect(getPlanFeatures(env, "max")).toMatchObject({
       maxTasks: null,
       maxProjects: null,
       skills: true,
@@ -108,7 +108,12 @@ describe("billing plan features", () => {
     await seedTasks(db, 300);
 
     await expect(
-      assertCanCreateTask({ controlDb: env.liaoran_control, userId, db }),
+      assertCanCreateTask({
+        env,
+        controlDb: env.liaoran_control,
+        userId,
+        db,
+      }),
     ).rejects.toMatchObject({
       code: "task_count_exceeded",
     });
@@ -127,6 +132,7 @@ describe("billing plan features", () => {
 
     await expect(
       assertCanCreateTask({
+        env,
         controlDb: env.liaoran_control,
         userId,
         db,
@@ -140,7 +146,12 @@ describe("billing plan features", () => {
     await seedTasks(db, 300);
 
     await expect(
-      assertCanCreateTask({ controlDb: env.liaoran_control, userId, db }),
+      assertCanCreateTask({
+        env,
+        controlDb: env.liaoran_control,
+        userId,
+        db,
+      }),
     ).resolves.toEqual(expect.objectContaining({ plan: "pro" }));
   });
 
@@ -149,7 +160,12 @@ describe("billing plan features", () => {
     await seedProjects(db, 5);
 
     await expect(
-      assertCanCreateProject({ controlDb: env.liaoran_control, userId, db }),
+      assertCanCreateProject({
+        env,
+        controlDb: env.liaoran_control,
+        userId,
+        db,
+      }),
     ).rejects.toMatchObject({
       code: "project_count_exceeded",
     });
@@ -162,7 +178,9 @@ describe("billing plan features", () => {
       "customAgents",
       "sandbox",
     ] as const) {
-      expect(() => assertPlanFeature("free", feature)).toThrow(
+      expect(() =>
+        assertPlanFeature("free", getPlanFeatures(env, "free"), feature),
+      ).toThrow(
         BillingLimitError,
       );
     }

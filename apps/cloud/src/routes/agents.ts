@@ -154,6 +154,7 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
     const input = c.req.valid("json");
     try {
       await assertCanUseBillingFeature({
+        env: c.env,
         controlDb: c.env.liaoran_control,
         userId: user.id,
         feature: "customAgents",

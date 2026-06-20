@@ -9,6 +9,7 @@ import {
   parseAiCreditRules,
   parsePlanQuotas,
   readAiCreditRules,
+  readPlanConfig,
   readPlanQuotas,
 } from "../src/lib/billing/config";
 
@@ -30,8 +31,43 @@ const MAX_QUOTA = {
   maxFileBytes: BILLING_UNLIMITED_QUOTA,
 };
 
+const FREE_CONFIG = {
+  ...FREE_QUOTA,
+  maxTasks: 300,
+  maxProjects: 5,
+  skills: false,
+  mcpAccess: false,
+  customAgents: false,
+  sandbox: false,
+};
+
+const PRO_CONFIG = {
+  ...PRO_QUOTA,
+  maxTasks: null,
+  maxProjects: null,
+  skills: true,
+  mcpAccess: true,
+  customAgents: true,
+  sandbox: false,
+};
+
+const MAX_CONFIG = {
+  ...MAX_QUOTA,
+  maxTasks: null,
+  maxProjects: null,
+  skills: true,
+  mcpAccess: true,
+  customAgents: true,
+  sandbox: true,
+};
+
 describe("billing config", () => {
   it("reads the explicit Wrangler quota and credit defaults", () => {
+    expect(readPlanConfig(env)).toEqual({
+      free: FREE_CONFIG,
+      pro: PRO_CONFIG,
+      max: MAX_CONFIG,
+    });
     expect(readPlanQuotas(env)).toEqual({
       free: FREE_QUOTA,
       pro: PRO_QUOTA,
@@ -53,10 +89,10 @@ describe("billing config", () => {
     expect(() => parseAiCreditRules("{")).toThrow(/AI_CREDIT_RULES_JSON/);
   });
 
-  it("rejects missing plans in the quota map", () => {
+  it("rejects missing plans in the plan config", () => {
     const missingMax = JSON.stringify({
-      free: FREE_QUOTA,
-      pro: PRO_QUOTA,
+      free: FREE_CONFIG,
+      pro: PRO_CONFIG,
     });
 
     expect(() => parsePlanQuotas(missingMax)).toThrow(BillingConfigError);
@@ -65,13 +101,24 @@ describe("billing config", () => {
 
   it("rejects invalid quota and credit rule numbers", () => {
     const invalidQuota = JSON.stringify({
-      free: { ...FREE_QUOTA, aiCredits: -1 },
-      pro: PRO_QUOTA,
-      max: MAX_QUOTA,
+      free: { ...FREE_CONFIG, aiCredits: -1 },
+      pro: PRO_CONFIG,
+      max: MAX_CONFIG,
     });
 
     expect(() => parsePlanQuotas(invalidQuota)).toThrow(BillingConfigError);
     expect(() => parsePlanQuotas(invalidQuota)).toThrow(/free\.aiCredits/);
+
+    const invalidFeature = JSON.stringify({
+      free: { ...FREE_CONFIG, skills: "yes" },
+      pro: PRO_CONFIG,
+      max: MAX_CONFIG,
+    });
+
+    expect(() => parsePlanQuotas(invalidFeature)).toThrow(
+      BillingConfigError,
+    );
+    expect(() => parsePlanQuotas(invalidFeature)).toThrow(/free\.skills/);
 
     const invalidRules = JSON.stringify({
       creditCostUsd: 0,

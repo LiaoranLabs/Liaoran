@@ -4,6 +4,10 @@ import { and, count, eq, isNull } from "drizzle-orm";
 import * as schema from "../../db/user/schema";
 import type { UserDb } from "../user-db";
 import {
+  readPlanConfig,
+  type BillingPlanFeatures,
+} from "./config";
+import {
   resolveUserEntitlement,
   type ResolvedUserEntitlement,
 } from "./entitlements";
@@ -19,51 +23,27 @@ export type BillingFeature =
   | "customAgents"
   | "sandbox";
 
-export interface BillingPlanFeatures {
-  maxTasks: number | null;
-  maxProjects: number | null;
-  skills: boolean;
-  mcpAccess: boolean;
-  customAgents: boolean;
-  sandbox: boolean;
-}
-
-export const PLAN_FEATURES = {
-  free: {
-    maxTasks: 300,
-    maxProjects: 5,
-    skills: false,
-    mcpAccess: false,
-    customAgents: false,
-    sandbox: false,
-  },
-  pro: {
-    maxTasks: null,
-    maxProjects: null,
-    skills: true,
-    mcpAccess: true,
-    customAgents: true,
-    sandbox: false,
-  },
-  max: {
-    maxTasks: null,
-    maxProjects: null,
-    skills: true,
-    mcpAccess: true,
-    customAgents: true,
-    sandbox: true,
-  },
-} as const satisfies Record<BillingPlan, BillingPlanFeatures>;
-
-export function getPlanFeatures(plan: BillingPlan): BillingPlanFeatures {
-  return PLAN_FEATURES[plan];
+export function getPlanFeatures(
+  env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
+  plan: BillingPlan,
+): BillingPlanFeatures {
+  const config = readPlanConfig(env)[plan];
+  return {
+    maxTasks: config.maxTasks,
+    maxProjects: config.maxProjects,
+    skills: config.skills,
+    mcpAccess: config.mcpAccess,
+    customAgents: config.customAgents,
+    sandbox: config.sandbox,
+  };
 }
 
 export function assertPlanFeature(
   plan: BillingPlan,
+  features: BillingPlanFeatures,
   feature: BillingFeature,
 ): void {
-  if (PLAN_FEATURES[plan][feature]) return;
+  if (features[feature]) return;
   throw new BillingLimitError(
     "feature_not_in_plan",
     `${feature} is not included in the ${plan} plan`,
@@ -72,6 +52,7 @@ export function assertPlanFeature(
 }
 
 export interface PlanFeatureGuardInput {
+  env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   controlDb: D1Database;
   userId: string;
   db: UserDb;
@@ -101,10 +82,16 @@ async function resolveGuardContext(
   } catch (error) {
     throw entitlementBillingError(input.userId, error);
   }
+  let features: BillingPlanFeatures;
+  try {
+    features = getPlanFeatures(input.env, entitlement.plan);
+  } catch (error) {
+    throw entitlementBillingError(input.userId, error);
+  }
   return {
     entitlement,
     plan: entitlement.plan,
-    features: getPlanFeatures(entitlement.plan),
+    features,
   };
 }
 
@@ -202,6 +189,6 @@ export async function assertCanUseBillingFeature(
   input: Omit<PlanFeatureGuardInput, "db"> & { feature: BillingFeature },
 ): Promise<PlanFeatureGuardContext> {
   const context = await resolveGuardContext(input);
-  assertPlanFeature(context.plan, input.feature);
+  assertPlanFeature(context.plan, context.features, input.feature);
   return context;
 }

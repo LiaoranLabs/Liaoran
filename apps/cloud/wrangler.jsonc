@@ -15,7 +15,7 @@
 	"keep_vars": true,
 	"vars": {
 		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
-		"BILLING_PLAN_QUOTAS_JSON": "{\"free\":{\"aiCredits\":100,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":10485760},\"pro\":{\"aiCredits\":3000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991},\"max\":{\"aiCredits\":15000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991}}",
+		"BILLING_PLAN_QUOTAS_JSON": "{\"free\":{\"aiCredits\":100,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":10485760,\"maxTasks\":300,\"maxProjects\":5,\"skills\":false,\"mcpAccess\":false,\"customAgents\":false,\"sandbox\":false},\"pro\":{\"aiCredits\":3000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":false},\"max\":{\"aiCredits\":15000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":true}}",
 		"AI_CREDIT_RULES_JSON": "{\"creditCostUsd\":0.001,\"minimumCreditsPerRun\":1,\"rounding\":\"ceil\",\"fallbackTokensPerCredit\":1000}",
 		"STRIPE_PRICE_LOOKUP_KEYS_JSON": "{\"pro\":{\"monthly\":\"liaoran_pro_monthly\",\"yearly\":\"liaoran_pro_yearly\"},\"max\":{\"monthly\":\"liaoran_max_monthly\",\"yearly\":\"liaoran_max_yearly\"}}",
 		"STRIPE_CHECKOUT_SUCCESS_URL": "https://liaoran.com/settings/billing?checkout=success",

@@ -390,6 +390,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const deps: ToolDeps = {
       db,
+      billingEnv: this.env,
       controlDb: this.env.liaoran_control,
       workspace: this.workspace,
       userId: meta.userId,
@@ -451,6 +452,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const featureAllowed = async (feature: BillingFeature) =>
       assertCanUseBillingFeature({
+        env: this.env,
         controlDb: this.env.liaoran_control,
         userId: meta.userId,
         feature,

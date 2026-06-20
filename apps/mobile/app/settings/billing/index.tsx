@@ -19,7 +19,6 @@ import * as WebBrowser from "expo-web-browser";
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarRange,
   Check,
   ChevronDown,
   ChevronRight,
@@ -41,7 +40,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../../src/api/client";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { useI18n } from "../../../src/lib/i18n";
-import { formatCopy } from "../../../src/lib/i18n-format";
 import { cn } from "../../../src/lib/utils";
 import {
   REVENUECAT_PACKAGE_OPTIONS,
@@ -57,16 +55,16 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
   max: "Max",
 };
 
-const NEXT_PLAN: Partial<Record<BillingPlan, PaidBillingPlan>> = {
-  free: "pro",
-  pro: "max",
-};
-
 const PLAN_RANK: Record<BillingPlan, number> = {
   free: 0,
   pro: 1,
   max: 2,
 };
+
+const REVENUECAT_NATIVE_STORE_PLATFORM = {
+  app_store: "ios",
+  play_store: "android",
+} as const;
 
 function actionLabelFor(currentPlan: BillingPlan, targetPlan: BillingPlan): TranslationKey {
   if (targetPlan === "free" && currentPlan !== "free") {
@@ -212,13 +210,33 @@ function BillingContent({
   const [showYearly, setShowYearly] = useState(true);
   const supportsStripeRedirect = Platform.OS === "web";
   const supportsNativeSubscription = isNativeRevenueCatPlatform();
+  const stripeManagedOnNative =
+    !supportsStripeRedirect &&
+    usage.billing.subscription?.provider === "stripe";
+  const currentRevenueCatStore =
+    usage.billing.subscription?.provider === "revenuecat"
+      ? usage.billing.subscription.providerStore
+      : null;
+  const currentRevenueCatStorePlatform =
+    currentRevenueCatStore === "app_store" ||
+    currentRevenueCatStore === "play_store"
+      ? REVENUECAT_NATIVE_STORE_PLATFORM[currentRevenueCatStore]
+      : null;
+  const revenueCatManagedOnOtherStore =
+    !supportsStripeRedirect &&
+    usage.billing.subscription?.provider === "revenuecat" &&
+    currentRevenueCatStorePlatform != null &&
+    currentRevenueCatStorePlatform !== Platform.OS;
+  const managedOutsideCurrentNativeStore =
+    stripeManagedOnNative || revenueCatManagedOnOtherStore;
   const nativeBusy = nativeActionPending || revenueCatSync.isPending;
-  const nextPlan = NEXT_PLAN[usage.entitlement.plan];
-  const upgradePlan = PLAN_COLUMNS.find((plan) => plan.id === nextPlan);
   const billingInterval: BillingInterval = showYearly ? "yearly" : "monthly";
-  const canUseCheckoutForNextPlan = usage.entitlement.plan === "free";
   const cancellationPending =
     usage.billing.subscription?.cancelAtPeriodEnd === true;
+  const currentRevenueCatProductId =
+    usage.billing.subscription?.provider === "revenuecat"
+      ? usage.billing.subscription.providerProductId
+      : null;
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const cancellationDescription =
     cancellationPending && usage.billing.subscription
@@ -292,14 +310,38 @@ function BillingContent({
     }
   }
 
-  const purchaseNativePackage = (packageIdentifier: RevenueCatPackageIdentifier) =>
+  const purchaseNativePackage = (
+    packageIdentifier: RevenueCatPackageIdentifier,
+    oldProductIdentifier: string | null = null,
+  ) =>
     runNativeAction({
       failedTitle: t("billing.nativeSubscription.purchaseFailed"),
       run: async (config) => ({
-        sync: (await purchaseRevenueCatPackage(config, packageIdentifier))
-          .purchased,
+        sync: (
+          await purchaseRevenueCatPackage(
+            config,
+            packageIdentifier,
+            oldProductIdentifier,
+          )
+        ).purchased,
       }),
     });
+
+  const purchaseNativePlan = (plan: PaidBillingPlan) => {
+    if (
+      Platform.OS === "android" &&
+      usage.entitlement.plan !== "free" &&
+      !currentRevenueCatProductId
+    ) {
+      Alert.alert(t("billing.nativeSubscription.productChangeUnavailable"));
+      return;
+    }
+
+    void purchaseNativePackage(
+      revenueCatPackageForPlan(plan, billingInterval),
+      usage.entitlement.plan === "free" ? null : currentRevenueCatProductId,
+    );
+  };
 
   const openNativeCustomerCenter = () =>
     runNativeAction({
@@ -309,6 +351,35 @@ function BillingContent({
         return { sync: true };
       },
     });
+
+  const showStripeManagedOnWebNotice = () => {
+    Alert.alert(
+      t("billing.manageInWeb"),
+      t("billing.stripeSubscriptionMobileNotice"),
+    );
+  };
+
+  const showRevenueCatOtherStoreNotice = () => {
+    Alert.alert(
+      t("billing.manageInOriginalStore"),
+      t("billing.nativeSubscription.originalStoreNotice"),
+    );
+  };
+
+  const manageCurrentPaidPlan =
+    usage.entitlement.plan === "free"
+      ? undefined
+      : supportsStripeRedirect
+        ? usage.billing.portalAvailable
+          ? () => void redirectToPortal()
+          : undefined
+        : stripeManagedOnNative
+          ? showStripeManagedOnWebNotice
+        : revenueCatManagedOnOtherStore
+          ? showRevenueCatOtherStoreNotice
+        : supportsNativeSubscription
+          ? () => void openNativeCustomerCenter()
+          : undefined;
 
   return (
     <ScrollView className="flex-1">
@@ -330,7 +401,7 @@ function BillingContent({
                 ? usage.entitlement.plan === "free"
                   ? usage.billing.checkoutAvailable
                   : usage.billing.portalAvailable
-                : usage.entitlement.plan === "free" &&
+                : !managedOutsideCurrentNativeStore &&
                   supportsNativeSubscription &&
                   revenueCatConfig.data?.available === true
             }
@@ -339,21 +410,15 @@ function BillingContent({
             manageLabelKey={
               supportsStripeRedirect
                 ? "billing.manageBilling"
+                : stripeManagedOnNative
+                  ? "billing.manageInWeb"
+                : revenueCatManagedOnOtherStore
+                  ? "billing.manageInOriginalStore"
                 : "billing.nativeSubscription.customerCenter"
             }
             showYearly={showYearly}
             onToggleYearly={() => setShowYearly((value) => !value)}
-            onManagePlan={
-              usage.entitlement.plan === "free"
-                ? undefined
-                : supportsStripeRedirect
-                  ? usage.billing.portalAvailable
-                    ? () => void redirectToPortal()
-                    : undefined
-                  : supportsNativeSubscription
-                    ? () => void openNativeCustomerCenter()
-                    : undefined
-            }
+            onManagePlan={manageCurrentPaidPlan}
             onSelectPlan={(plan) => {
               if (supportsStripeRedirect) {
                 if (usage.entitlement.plan === "free") {
@@ -364,64 +429,17 @@ function BillingContent({
                 return;
               }
               if (supportsNativeSubscription) {
-                if (usage.entitlement.plan !== "free") {
-                  void openNativeCustomerCenter();
+                if (stripeManagedOnNative) {
+                  showStripeManagedOnWebNotice();
                   return;
                 }
-                void purchaseNativePackage(
-                  revenueCatPackageForPlan(plan, billingInterval),
-                );
+                if (revenueCatManagedOnOtherStore) {
+                  showRevenueCatOtherStoreNotice();
+                  return;
+                }
+                purchaseNativePlan(plan);
               }
             }}
-          />
-        ) : null}
-
-        {nextPlan && upgradePlan ? (
-          <NextPlanCard
-            plan={upgradePlan}
-            checkoutPending={
-              canUseCheckoutForNextPlan
-                ? checkout.isPending || nativeBusy
-                : supportsStripeRedirect
-                  ? portal.isPending
-                : portal.isPending || nativeBusy
-            }
-            checkoutAvailable={
-              canUseCheckoutForNextPlan
-                ? supportsStripeRedirect
-                  ? usage.billing.checkoutAvailable
-                : supportsNativeSubscription &&
-                  revenueCatConfig.data?.available === true
-                : supportsStripeRedirect
-                  ? usage.billing.portalAvailable
-                  : supportsNativeSubscription
-            }
-            actionLabelKey={
-              canUseCheckoutForNextPlan
-                ? "billing.upgradeNow"
-                : supportsStripeRedirect
-                  ? actionLabelFor(usage.entitlement.plan, nextPlan)
-                  : "billing.nativeSubscription.customerCenter"
-            }
-            showYearly={showYearly}
-            onToggleYearly={() => setShowYearly((value) => !value)}
-            onStripeCheckout={
-              supportsStripeRedirect && canUseCheckoutForNextPlan
-                ? () => void redirectToCheckout(nextPlan, billingInterval)
-                : supportsStripeRedirect
-                  ? () => void redirectToPortal()
-                : undefined
-            }
-            onNativePurchase={
-              supportsNativeSubscription && canUseCheckoutForNextPlan
-                ? () =>
-                    void purchaseNativePackage(
-                      revenueCatPackageForPlan(nextPlan, billingInterval),
-                    )
-                : supportsNativeSubscription
-                  ? () => void openNativeCustomerCenter()
-                : undefined
-            }
           />
         ) : null}
 
@@ -477,19 +495,21 @@ function PlanSummaryCard({
           </Text>
         </View>
       </View>
-      <Pressable
-        onPress={onTogglePlans}
-        className="mt-4 min-h-10 flex-row items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2 active:opacity-80"
-      >
-        <Text className="text-foreground text-sm font-semibold">
-          {t("billing.managePlan")}
-        </Text>
-        <UiIcon
-          as={expanded ? ChevronUp : ChevronDown}
-          className="text-muted-foreground"
-          size={16}
-        />
-      </Pressable>
+      <View className="mt-4 flex-row flex-wrap gap-2">
+        <Pressable
+          onPress={onTogglePlans}
+          className="min-h-10 flex-1 flex-row items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2 active:opacity-80"
+        >
+          <Text className="text-foreground text-sm font-semibold">
+            {t("billing.managePlan")}
+          </Text>
+          <UiIcon
+            as={expanded ? ChevronUp : ChevronDown}
+            className="text-muted-foreground"
+            size={16}
+          />
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -597,12 +617,11 @@ function PlanCatalogCard({
     showYearly && plan.billingYearlyKey ? plan.billingYearlyKey : plan.billingKey;
   const canSubscribe = currentPlan === "free" && plan.id !== "free";
   const canManageCurrentPaidPlan = current && plan.id !== "free";
-  const canCancelPaidPlan =
-    currentPlan !== "free" && plan.id === "free" && !cancellationPending;
-  const canShowCancellationScheduled =
-    currentPlan !== "free" && plan.id === "free" && cancellationPending;
   const canSwitchPaidPlan =
     currentPlan !== "free" && plan.id !== "free" && !current;
+  const managedExternally =
+    manageLabelKey === "billing.manageInWeb" ||
+    manageLabelKey === "billing.manageInOriginalStore";
   const actionLabelKey = actionLabelFor(currentPlan, plan.id);
   return (
     <View className="rounded-xl border border-border bg-card p-4">
@@ -679,32 +698,15 @@ function PlanCatalogCard({
                 label={
                   managePending
                     ? t("billing.redirecting")
-                    : t(
-                        cancellationPending
-                          ? "billing.resumeSubscription"
-                          : manageLabelKey,
-                      )
-                }
-                disabled={managePending || !onManagePlan}
-                onPress={() => onManagePlan?.()}
-              />
-            </View>
-          ) : canShowCancellationScheduled ? (
-            <View className="mt-5">
-              <ActionButton
-                label={t("billing.cancellationScheduled")}
-                disabled
-                onPress={() => {}}
-                variant="outline"
-              />
-            </View>
-          ) : canCancelPaidPlan ? (
-            <View className="mt-5">
-              <ActionButton
-                label={
-                  managePending
-                    ? t("billing.redirecting")
-                    : t("billing.cancelSubscription")
+                    : managedExternally
+                      ? t(manageLabelKey)
+                      : t(
+                          cancellationPending
+                            ? "billing.resumeSubscription"
+                            : onManagePlan
+                              ? "billing.cancelSubscription"
+                              : manageLabelKey,
+                        )
                 }
                 disabled={managePending || !onManagePlan}
                 onPress={() => onManagePlan?.()}
@@ -716,7 +718,7 @@ function PlanCatalogCard({
                 label={
                   checkoutPending
                     ? t("billing.redirecting")
-                    : t(actionLabelKey)
+                    : t(managedExternally ? manageLabelKey : actionLabelKey)
                 }
                 disabled={checkoutPending || (!checkoutAvailable && !onManagePlan)}
                 onPress={() => {
@@ -755,72 +757,6 @@ function PlanCatalogCard({
             </View>
           ) : null}
         </>
-      ) : null}
-    </View>
-  );
-}
-
-function NextPlanCard({
-  plan,
-  checkoutPending,
-  checkoutAvailable,
-  actionLabelKey,
-  showYearly,
-  onToggleYearly,
-  onStripeCheckout,
-  onNativePurchase,
-}: {
-  plan: MobilePlanColumn;
-  checkoutPending: boolean;
-  checkoutAvailable: boolean;
-  actionLabelKey: TranslationKey;
-  showYearly: boolean;
-  onToggleYearly: () => void;
-  onStripeCheckout?: () => void;
-  onNativePurchase?: () => void;
-}) {
-  const { t } = useI18n();
-  const action = onStripeCheckout ?? onNativePurchase;
-  const priceKey =
-    showYearly && plan.priceYearlyKey ? plan.priceYearlyKey : plan.priceKey;
-  const billingKey =
-    showYearly && plan.billingYearlyKey ? plan.billingYearlyKey : plan.billingKey;
-  return (
-    <View className="rounded-xl border border-border bg-card p-4">
-      <Text className="text-foreground text-base font-semibold">
-        {formatCopy(t("billing.upgradeToPlan"), { plan: t(plan.nameKey) })}
-      </Text>
-      <View className="mt-3 flex-row items-center justify-between gap-3">
-        <Text className="min-w-0 flex-1 text-foreground text-2xl font-semibold">
-          {t(priceKey)}
-          <Text className="text-muted-foreground text-sm font-normal">
-            {t("landing.plans.perMonthSuffix")}{" "}
-            {t(billingKey)}
-          </Text>
-        </Text>
-        <BillingIntervalToggle
-          showYearly={showYearly}
-          onToggleYearly={onToggleYearly}
-        />
-      </View>
-      <View className="mt-5 gap-3">
-        {plan.featureKeys.map((key) => (
-          <FeatureBadgeRow key={key} label={t(key)} />
-        ))}
-      </View>
-      <View className="mt-5">
-        <ActionButton
-          label={
-            checkoutPending ? t("billing.redirecting") : t(actionLabelKey)
-          }
-          disabled={!checkoutAvailable || checkoutPending || !action}
-          onPress={() => action?.()}
-        />
-      </View>
-      {!checkoutAvailable ? (
-        <Text className="text-muted-foreground text-xs mt-3">
-          {t("billing.checkoutUnavailable")}
-        </Text>
       ) : null}
     </View>
   );
@@ -937,11 +873,13 @@ function ActionButton({
   onPress,
   disabled,
   variant = "primary",
+  className,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   variant?: "primary" | "outline" | "ghost";
+  className?: string;
 }) {
   const buttonClassName =
     variant === "primary"
@@ -956,7 +894,7 @@ function ActionButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      className={`min-h-11 items-center justify-center rounded-xl border px-4 py-3 active:opacity-80 ${buttonClassName} ${
+      className={`min-h-11 items-center justify-center rounded-xl border px-4 py-3 active:opacity-80 ${buttonClassName} ${className ?? ""} ${
         disabled ? "opacity-45" : ""
       }`}
     >

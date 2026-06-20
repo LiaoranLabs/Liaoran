@@ -80,12 +80,14 @@ projectsRouter.post("/", zValidator("json", CreateProjectInput), (c) =>
     const input = c.req.valid("json");
     try {
       await assertCanCreateProject({
+        env: c.env,
         controlDb: c.env.liaoran_control,
         userId: user.id,
         db,
       });
       if ((input.personas ?? []).length > 0) {
         await assertCanUseBillingFeature({
+          env: c.env,
           controlDb: c.env.liaoran_control,
           userId: user.id,
           feature: "customAgents",

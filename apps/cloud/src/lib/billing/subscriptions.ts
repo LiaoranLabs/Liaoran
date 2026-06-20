@@ -131,6 +131,51 @@ function cancelAtPeriodEnd(row: BillingSubscriptionRow): boolean {
   }
 }
 
+function revenueCatProviderStore(row: BillingSubscriptionRow): string | null {
+  if (row.provider !== "revenuecat" || !row.rawStatusJson) return null;
+  try {
+    const parsed = JSON.parse(row.rawStatusJson) as Record<string, unknown>;
+    const selected =
+      typeof parsed.selected === "object" && parsed.selected !== null
+        ? (parsed.selected as Record<string, unknown>)
+        : null;
+    const selectedSubscription =
+      typeof selected?.subscription === "object" &&
+      selected.subscription !== null
+        ? (selected.subscription as Record<string, unknown>)
+        : null;
+    if (typeof selectedSubscription?.store === "string") {
+      return selectedSubscription.store;
+    }
+
+    const customerInfo =
+      typeof parsed.customer_info === "object" && parsed.customer_info !== null
+        ? (parsed.customer_info as Record<string, unknown>)
+        : null;
+    const subscriber =
+      typeof customerInfo?.subscriber === "object" &&
+      customerInfo.subscriber !== null
+        ? (customerInfo.subscriber as Record<string, unknown>)
+        : null;
+    const subscriptions =
+      typeof subscriber?.subscriptions === "object" &&
+      subscriber.subscriptions !== null
+        ? (subscriber.subscriptions as Record<string, unknown>)
+        : null;
+    const productSubscription =
+      row.providerProductId &&
+      typeof subscriptions?.[row.providerProductId] === "object" &&
+      subscriptions[row.providerProductId] !== null
+        ? (subscriptions[row.providerProductId] as Record<string, unknown>)
+        : null;
+    return typeof productSubscription?.store === "string"
+      ? productSubscription.store
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function toBillingSubscriptionSummary(
   row: BillingSubscriptionRow,
 ): BillingSubscriptionSummary {
@@ -140,6 +185,8 @@ function toBillingSubscriptionSummary(
     status: row.status,
     cancelAtPeriodEnd: cancelAtPeriodEnd(row),
     currentPeriodEnd: row.currentPeriodEnd.toISOString(),
+    providerProductId: row.providerProductId,
+    providerStore: revenueCatProviderStore(row),
   };
 }
 

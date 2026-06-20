@@ -15,6 +15,7 @@ export const en: TranslationDictionary = {
 
   "brand.displayName": "Liaoran",
   "brand.agentName": "Liaoran",
+  "brand.documentTitle": "Liaoran - Get Things Done · 了然 - 让事情更简单",
 
   "header.toggleSidebar": "Toggle sidebar",
   "sync.offline": "Offline",
@@ -506,8 +507,12 @@ export const en: TranslationDictionary = {
   "billing.yearly": "Yearly",
   "billing.manageBilling": "Manage billing",
   "billing.manageInMobileApp": "Manage in mobile app",
+  "billing.manageInWeb": "Manage on web",
+  "billing.manageInOriginalStore": "Manage in original app store",
   "billing.mobileSubscriptionWebNotice":
     "This subscription was purchased on mobile. Manage plan changes from the mobile app or your app store subscription settings.",
+  "billing.stripeSubscriptionMobileNotice":
+    "This subscription was purchased on the web with Stripe. Open Liaoran in a web browser to cancel, resume, upgrade, or downgrade it.",
   "billing.upgradePlan": "Upgrade",
   "billing.downgradePlan": "Downgrade",
   "billing.cancelSubscription": "Cancel Subscription",
@@ -536,6 +541,10 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.processing": "Processing…",
   "billing.nativeSubscription.synced": "Your subscription has been synced.",
   "billing.nativeSubscription.purchaseFailed": "Could not complete the purchase.",
+  "billing.nativeSubscription.productChangeUnavailable":
+    "Could not identify the current app-store subscription. Open your app store subscription settings to change plans.",
+  "billing.nativeSubscription.originalStoreNotice":
+    "This subscription was purchased through a different app store. Use the original device and store account to cancel, resume, upgrade, or downgrade it.",
   "billing.nativeSubscription.customerCenterFailed":
     "Could not open subscription management.",
   "billing.nativeSubscription.restoreFailed": "Could not restore purchases.",

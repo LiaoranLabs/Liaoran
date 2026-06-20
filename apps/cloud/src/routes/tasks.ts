@@ -71,6 +71,7 @@ tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
     const input = c.req.valid("json");
     try {
       await assertCanCreateTask({
+        env: c.env,
         controlDb: c.env.liaoran_control,
         userId: user.id,
         db,
@@ -112,6 +113,7 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
     const input = c.req.valid("json");
     try {
       await assertCanCreateTask({
+        env: c.env,
         controlDb: c.env.liaoran_control,
         userId: user.id,
         db,

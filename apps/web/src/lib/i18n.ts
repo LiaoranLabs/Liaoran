@@ -23,7 +23,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = translate(locale, "brand.displayName");
+    document.title = translate(locale, "brand.documentTitle");
   }, [locale]);
 
   const value = useMemo<I18nContextValue>(() => ({

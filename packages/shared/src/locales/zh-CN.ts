@@ -15,6 +15,7 @@ export const zhCN: TranslationDictionary = {
 
   "brand.displayName": "了然",
   "brand.agentName": "了然",
+  "brand.documentTitle": "了然 - 让事情更简单 · Liaoran - Get Things Done",
 
   "header.toggleSidebar": "切换侧边栏",
   "sync.offline": "离线",
@@ -132,7 +133,7 @@ export const zhCN: TranslationDictionary = {
   "auth.signUpError": "注册失败。请尝试其他邮箱。",
 
   "login.logoAlt": "了然标志",
-  "login.title": "了然，GTD 任务管理",
+  "login.title": "了然，让事情更简单",
   "login.namePlaceholder": "你的名字",
   "login.continue": "进入了然",
   "login.signingIn": "进入中…",
@@ -494,8 +495,12 @@ export const zhCN: TranslationDictionary = {
   "billing.yearly": "按年",
   "billing.manageBilling": "管理账单",
   "billing.manageInMobileApp": "在手机端管理",
+  "billing.manageInWeb": "在 Web 端管理",
+  "billing.manageInOriginalStore": "在原购买平台管理",
   "billing.mobileSubscriptionWebNotice":
     "此订阅是在手机端购买的。请在手机应用或应用商店订阅设置中修改套餐。",
+  "billing.stripeSubscriptionMobileNotice":
+    "此订阅是在 Web 端通过 Stripe 购买的。请在浏览器中打开了然来取消、撤回取消、升级或降级套餐。",
   "billing.upgradePlan": "升级",
   "billing.downgradePlan": "降级",
   "billing.cancelSubscription": "取消订阅",
@@ -523,6 +528,10 @@ export const zhCN: TranslationDictionary = {
   "billing.nativeSubscription.processing": "处理中…",
   "billing.nativeSubscription.synced": "订阅状态已同步。",
   "billing.nativeSubscription.purchaseFailed": "无法完成购买。",
+  "billing.nativeSubscription.productChangeUnavailable":
+    "无法识别当前应用商店订阅。请打开应用商店订阅设置修改套餐。",
+  "billing.nativeSubscription.originalStoreNotice":
+    "此订阅是在另一个应用商店购买的。请使用原购买设备和商店账号来取消、撤回取消、升级或降级套餐。",
   "billing.nativeSubscription.customerCenterFailed": "无法打开订阅管理。",
   "billing.nativeSubscription.restoreFailed": "无法恢复购买。",
   "billing.nativeSubscription.unavailable": "当前构建未配置原生订阅。",

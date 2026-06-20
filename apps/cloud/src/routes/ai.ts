@@ -234,6 +234,7 @@ aiRouter.post("/mcp-servers", (c) =>
     }
     try {
       await assertCanUseBillingFeature({
+        env: c.env,
         controlDb: c.env.liaoran_control,
         userId: user.id,
         feature: "mcpAccess",

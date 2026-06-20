@@ -15,6 +15,7 @@ export type PlanAction = {
   href?: string;
   onClick?: (input: { interval: "monthly" | "yearly" }) => void;
   disabled?: boolean;
+  hidden?: boolean;
   labelKey?: TranslationKey;
 };
 
@@ -190,6 +191,8 @@ function PlanActionButton({
   interval: "monthly" | "yearly";
 }) {
   const { t } = useI18n();
+  if (action.hidden) return null;
+
   const label = t(action.labelKey ?? fallbackLabelKey);
 
   if (action.onClick) {
@@ -324,13 +327,15 @@ function PlanCard({
         ))}
       </ul>
 
-      <div className="pt-11">
-        <PlanActionButton
-          action={action}
-          fallbackLabelKey={plan.ctaKey}
-          interval={showYearly ? "yearly" : "monthly"}
-        />
-      </div>
+      {action.hidden ? null : (
+        <div className="pt-11">
+          <PlanActionButton
+            action={action}
+            fallbackLabelKey={plan.ctaKey}
+            interval={showYearly ? "yearly" : "monthly"}
+          />
+        </div>
+      )}
     </article>
   );
 }

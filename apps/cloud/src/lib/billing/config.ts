@@ -19,16 +19,43 @@ export interface AiCreditRules {
   fallbackTokensPerCredit: number;
 }
 
+export interface BillingPlanFeatures {
+  maxTasks: number | null;
+  maxProjects: number | null;
+  skills: boolean;
+  mcpAccess: boolean;
+  customAgents: boolean;
+  sandbox: boolean;
+}
+
 export type PlanQuotaMap = Record<BillingPlan, BillingPlanQuota>;
+export type PlanConfigMap = Record<
+  BillingPlan,
+  BillingPlanQuota & BillingPlanFeatures
+>;
 
 const StrictBillingPlanQuotaSchema = BillingPlanQuotaSchema.strict();
 const BillingPlanQuotaOverrideSchema = BillingPlanQuotaSchema.partial().strict();
-
-const PlanQuotaMapSchema = z
+const BillingPlanFeaturesSchema = z
   .object({
-    free: StrictBillingPlanQuotaSchema,
-    pro: StrictBillingPlanQuotaSchema,
-    max: StrictBillingPlanQuotaSchema,
+    maxTasks: z.number().int().nonnegative().nullable(),
+    maxProjects: z.number().int().nonnegative().nullable(),
+    skills: z.boolean(),
+    mcpAccess: z.boolean(),
+    customAgents: z.boolean(),
+    sandbox: z.boolean(),
+  })
+  .strict();
+
+const BillingPlanConfigSchema = StrictBillingPlanQuotaSchema.merge(
+  BillingPlanFeaturesSchema,
+);
+
+const PlanConfigMapSchema = z
+  .object({
+    free: BillingPlanConfigSchema,
+    pro: BillingPlanConfigSchema,
+    max: BillingPlanConfigSchema,
   })
   .strict();
 
@@ -48,6 +75,16 @@ function formatZodIssues(error: z.ZodError): string {
       return `${path}: ${issue.message}`;
     })
     .join("; ");
+}
+
+function quotaFromPlanConfig(
+  planConfig: BillingPlanQuota & BillingPlanFeatures,
+): BillingPlanQuota {
+  return {
+    aiCredits: planConfig.aiCredits,
+    workspaceBytes: planConfig.workspaceBytes,
+    maxFileBytes: planConfig.maxFileBytes,
+  };
 }
 
 export function envString(env: unknown, name: string): string | null {
@@ -91,14 +128,31 @@ export function parseJsonConfig<T>(
   return result.data;
 }
 
-export function parsePlanQuotas(
+export function parsePlanConfig(
   raw: string | null | undefined,
-): PlanQuotaMap {
+): PlanConfigMap {
   return parseJsonConfig(
     "BILLING_PLAN_QUOTAS_JSON",
     raw,
-    PlanQuotaMapSchema,
+    PlanConfigMapSchema,
   );
+}
+
+export function readPlanConfig(
+  env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
+): PlanConfigMap {
+  return parsePlanConfig(env.BILLING_PLAN_QUOTAS_JSON);
+}
+
+export function parsePlanQuotas(
+  raw: string | null | undefined,
+): PlanQuotaMap {
+  const config = parsePlanConfig(raw);
+  return {
+    free: quotaFromPlanConfig(config.free),
+    pro: quotaFromPlanConfig(config.pro),
+    max: quotaFromPlanConfig(config.max),
+  };
 }
 
 export function readPlanQuotas(

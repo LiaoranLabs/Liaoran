@@ -20,6 +20,7 @@ import type { UserDb } from "../user-db";
  */
 export interface ToolDeps {
   db: UserDb;
+  billingEnv: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   controlDb: D1Database;
   workspace: Workspace;
   userId: string;

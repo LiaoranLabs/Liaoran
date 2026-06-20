@@ -63,8 +63,8 @@ test("purchases a selected RevenueCat custom package from the current offering",
             ],
           },
         }),
-        purchasePackage: async (pkg) => {
-          purchaseCalls.push(pkg);
+        purchasePackage: async (...args) => {
+          purchaseCalls.push(args);
           return { customerInfo: {} };
         },
       },
@@ -78,7 +78,49 @@ test("purchases a selected RevenueCat custom package from the current offering",
   );
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
-  assert.deepEqual(purchaseCalls, [packageToBuy]);
+  assert.deepEqual(purchaseCalls, [[packageToBuy, null, null]]);
+});
+
+test("passes the current product id for Android RevenueCat plan changes", async () => {
+  const packageToBuy = { identifier: "liaoran_max_monthly" };
+  const purchaseCalls = [];
+  const revenueCat = loadRevenueCat({
+    platform: "android",
+    purchasesModule: {
+      default: {
+        setLogLevel: async () => {},
+        configure: () => {},
+        getOfferings: async () => ({
+          current: {
+            availablePackages: [packageToBuy],
+          },
+        }),
+        purchasePackage: async (...args) => {
+          purchaseCalls.push(args);
+          return { customerInfo: {} };
+        },
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+
+  const result = await revenueCat.purchaseRevenueCatPackage(
+    billingConfig(),
+    "liaoran_max_monthly",
+    "liaoran_pro_monthly",
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(purchaseCalls)), [
+    [
+      packageToBuy,
+      null,
+      {
+        oldProductIdentifier: "liaoran_pro_monthly",
+        replacementMode: "WITHOUT_PRORATION",
+      },
+    ],
+  ]);
 });
 
 test("does not sync when the user cancels a RevenueCat package purchase", async () => {

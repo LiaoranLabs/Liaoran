@@ -44,6 +44,9 @@ describe("billing checkout interval contract", () => {
     expect(billingPageSource).toContain('"billing.resumeSubscription"');
     expect(billingPageSource).toContain('"billing.cancellationScheduled"');
     expect(billingPageSource).toContain("cancellationPending");
+    expect(billingPageSource).toContain("const currentPlanActions");
+    expect(billingPageSource).toContain("action={currentPlanActions}");
+    expect(billingPageSource).toContain("hidden: true");
     expect(billingPageSource).not.toContain(
       'usage.billing.subscription?.provider !== "stripe"',
     );

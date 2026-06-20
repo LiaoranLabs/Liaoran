@@ -158,16 +158,25 @@ function BillingContent({
     }
 
     if (usage.entitlement.plan === plan) {
-      if (cancellationPending && canSwitchPlanOnWeb) {
+      if (!canSwitchPlanOnWeb) {
+        return {
+          disabled: true,
+          labelKey: "billing.manageInMobileApp",
+        };
+      }
+
+      if (cancellationPending) {
         return {
           disabled: checkoutBusy,
           labelKey: "billing.resumeSubscription",
           onClick: () => void redirectToPortal(),
         };
       }
+
       return {
-        disabled: true,
-        labelKey: "billing.currentPlan",
+        disabled: checkoutBusy,
+        labelKey: "billing.cancelSubscription",
+        onClick: () => void redirectToPortal(),
       };
     }
 
@@ -193,23 +202,24 @@ function BillingContent({
             disabled: true,
             labelKey: "billing.currentPlan",
           }
-        : canSwitchPlanOnWeb
-          ? {
-              disabled: cancellationPending || checkoutBusy,
-              labelKey: cancellationPending
-                ? "billing.cancellationScheduled"
-                : "billing.cancelSubscription",
-              onClick: cancellationPending
-                ? undefined
-                : () => void redirectToPortal(),
-            }
-          : {
-              disabled: true,
-              labelKey: "billing.manageInMobileApp",
-            },
+        : {
+            hidden: true,
+          },
     pro: planActionFor("pro"),
     max: planActionFor("max"),
   };
+
+  const currentPlanActions = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-expanded={plansOpen}
+      onClick={() => setPlansOpen((open) => !open)}
+    >
+      {t("billing.managePlan")}
+    </Button>
+  );
 
   return (
     <div className="space-y-8">
@@ -236,17 +246,7 @@ function BillingContent({
                   )
             }
             stats={[]}
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-expanded={plansOpen}
-                onClick={() => setPlansOpen((open) => !open)}
-              >
-                {t("billing.managePlan")}
-              </Button>
-            }
+            action={currentPlanActions}
           />
         </div>
         {plansOpen ? (

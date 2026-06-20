@@ -54,6 +54,7 @@ let configured:
       appUserId: string;
     }
   | null = null;
+let logHandlerInstalled = false;
 
 export function isNativeRevenueCatPlatform(): boolean {
   return Platform.OS === "ios" || Platform.OS === "android";
@@ -72,6 +73,36 @@ async function loadRevenueCat(): Promise<RevenueCatModule> {
   return modulePromise;
 }
 
+function installRevenueCatDevLogHandler(module: RevenueCatModule): void {
+  if (logHandlerInstalled) return;
+
+  module.default.setLogHandler((level, message) => {
+    const formatted = `[RevenueCat] ${message}`;
+    if (message.includes("Purchase was cancelled")) {
+      console.info(formatted);
+      return;
+    }
+
+    switch (level) {
+      case module.LOG_LEVEL.DEBUG:
+        console.debug(formatted);
+        break;
+      case module.LOG_LEVEL.INFO:
+        console.info(formatted);
+        break;
+      case module.LOG_LEVEL.WARN:
+        console.warn(formatted);
+        break;
+      case module.LOG_LEVEL.ERROR:
+        console.error(formatted);
+        break;
+      default:
+        console.log(formatted);
+    }
+  });
+  logHandlerInstalled = true;
+}
+
 async function loadRevenueCatUI(): Promise<RevenueCatUIModule> {
   uiModulePromise ??= import("react-native-purchases-ui");
   return uiModulePromise;
@@ -88,6 +119,7 @@ async function configureRevenueCat(
   const module = await loadRevenueCat();
   const Purchases = module.default;
   if (__DEV__) {
+    installRevenueCatDevLogHandler(module);
     await Purchases.setLogLevel(module.LOG_LEVEL.DEBUG).catch(() => undefined);
   }
 
@@ -128,14 +160,24 @@ function findOfferingPackage(
 export async function purchaseRevenueCatPackage(
   config: RevenueCatBillingConfigResponse,
   packageIdentifier: RevenueCatPackageIdentifier,
+  oldProductIdentifier: string | null = null,
 ): Promise<{ purchased: boolean }> {
   const Purchases = await configureRevenueCat(config);
   const offerings = (await Purchases.getOfferings()) as RevenueCatOfferings;
   const selectedPackage = findOfferingPackage(offerings, packageIdentifier);
+  const productChangeInfo =
+    Platform.OS === "android" && oldProductIdentifier
+      ? {
+          oldProductIdentifier,
+          replacementMode: "WITHOUT_PRORATION",
+        }
+      : null;
 
   try {
     await Purchases.purchasePackage(
       selectedPackage as Parameters<typeof Purchases.purchasePackage>[0],
+      null,
+      productChangeInfo,
     );
     return { purchased: true };
   } catch (error) {

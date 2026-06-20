@@ -30,6 +30,8 @@ export const BillingSubscriptionSummarySchema = z.object({
   status: z.string(),
   cancelAtPeriodEnd: z.boolean(),
   currentPeriodEnd: z.string(),
+  providerProductId: z.string().nullable().default(null),
+  providerStore: z.string().nullable().default(null),
 });
 export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema

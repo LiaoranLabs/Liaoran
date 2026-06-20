@@ -24,6 +24,7 @@ export const messageKeys = [
 
   "brand.displayName",
   "brand.agentName",
+  "brand.documentTitle",
 
   "header.toggleSidebar",
   "header.signOut",
@@ -500,7 +501,10 @@ export const messageKeys = [
   "billing.yearly",
   "billing.manageBilling",
   "billing.manageInMobileApp",
+  "billing.manageInWeb",
+  "billing.manageInOriginalStore",
   "billing.mobileSubscriptionWebNotice",
+  "billing.stripeSubscriptionMobileNotice",
   "billing.upgradePlan",
   "billing.downgradePlan",
   "billing.cancelSubscription",
@@ -525,6 +529,8 @@ export const messageKeys = [
   "billing.nativeSubscription.processing",
   "billing.nativeSubscription.synced",
   "billing.nativeSubscription.purchaseFailed",
+  "billing.nativeSubscription.productChangeUnavailable",
+  "billing.nativeSubscription.originalStoreNotice",
   "billing.nativeSubscription.customerCenterFailed",
   "billing.nativeSubscription.restoreFailed",
   "billing.nativeSubscription.unavailable",

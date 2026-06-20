@@ -11,6 +11,10 @@ const billingUsageSource = readFileSync(
   join(__dirname, "../app/settings/billing/usage.tsx"),
   "utf8",
 );
+const planSummaryCardSource = billingSource.slice(
+  billingSource.indexOf("function PlanSummaryCard("),
+  billingSource.indexOf("function PlanCatalog("),
+);
 
 test("mobile billing reuses landing plan feature copy", () => {
   for (const key of [
@@ -36,7 +40,6 @@ test("mobile billing reuses landing plan feature copy", () => {
 test("mobile billing sends plan and interval through checkout paths", () => {
   assert.match(billingSource, /type BillingCheckoutRequest/);
   assert.match(billingSource, /api\.post\("\/billing\/checkout", input\)/);
-  assert.match(billingSource, /revenueCatPackageForPlan\(nextPlan, billingInterval\)/);
   assert.match(billingSource, /onSelectPlan=\{\(plan\) =>/);
   assert.match(billingSource, /redirectToCheckout\(plan, billingInterval\)/);
   assert.match(billingSource, /revenueCatPackageForPlan\(plan, billingInterval\)/);
@@ -53,23 +56,39 @@ test("paid plan changes use subscription management instead of direct downgrade 
   assert.match(billingSource, /supportsNativeSubscription\s*\?\s*\(\) => void openNativeCustomerCenter\(\)/);
   assert.match(billingSource, /currentPlan === "free" && plan\.id !== "free"/);
   assert.match(billingSource, /canManageCurrentPaidPlan/);
-  assert.match(billingSource, /canCancelPaidPlan/);
+  assert.doesNotMatch(billingSource, /canCancelPaidPlan/);
   assert.match(billingSource, /canSwitchPaidPlan/);
   assert.match(billingSource, /cancellationPending/);
-  assert.match(billingSource, /canShowCancellationScheduled/);
+  assert.doesNotMatch(billingSource, /canShowCancellationScheduled/);
   assert.match(billingSource, /usage\.entitlement\.plan !== "free"[\s\S]*openNativeCustomerCenter/);
+  assert.match(billingSource, /manageCurrentPaidPlan/);
+  assert.match(billingSource, /function PlanSummaryCard\(/);
+  assert.match(billingSource, /<PlanCatalog[\s\S]*onManagePlan=\{manageCurrentPaidPlan\}/);
+  assert.doesNotMatch(planSummaryCardSource, /onManagePlan/);
+  assert.doesNotMatch(planSummaryCardSource, /billing\.cancelSubscription/);
   assert.match(billingSource, /billing\.cancelSubscription/);
   assert.match(billingSource, /billing\.resumeSubscription/);
   assert.match(billingSource, /billing\.cancellationScheduled/);
   assert.match(billingSource, /billing\.upgradePlan/);
   assert.match(billingSource, /billing\.downgradePlan/);
   assert.match(billingSource, /billing\.nativeSubscription\.customerCenter/);
+  assert.match(billingSource, /stripeManagedOnNative/);
+  assert.match(billingSource, /usage\.billing\.subscription\?\.provider === "stripe"/);
+  assert.match(billingSource, /showStripeManagedOnWebNotice/);
+  assert.match(billingSource, /billing\.stripeSubscriptionMobileNotice/);
+  assert.match(billingSource, /billing\.manageInWeb/);
+  assert.match(billingSource, /currentRevenueCatProductId/);
+  assert.match(billingSource, /purchaseNativePlan\(plan\)/);
+  assert.match(billingSource, /billing\.nativeSubscription\.productChangeUnavailable/);
 });
 
 test("mobile billing keeps upgrade actions inside plan cards", () => {
   assert.doesNotMatch(billingSource, /function BillingActionsCard/);
   assert.doesNotMatch(billingSource, /function StripeBillingActions/);
   assert.doesNotMatch(billingSource, /function NativeBillingActions/);
+  assert.doesNotMatch(billingSource, /function NextPlanCard/);
+  assert.doesNotMatch(billingSource, /NEXT_PLAN/);
+  assert.doesNotMatch(billingSource, /billing\.upgradeToPlan/);
   assert.doesNotMatch(billingSource, /billing\.upgrade\.title/);
   assert.doesNotMatch(billingSource, /billing\.upgrade\.description/);
 });

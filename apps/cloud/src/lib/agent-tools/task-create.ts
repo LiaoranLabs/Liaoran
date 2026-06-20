@@ -50,6 +50,7 @@ export function createTaskCreateTool(deps: ToolDeps) {
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
       await assertCanCreateTask({
+        env: deps.billingEnv,
         controlDb: deps.controlDb,
         userId: deps.userId,
         db: deps.db,
