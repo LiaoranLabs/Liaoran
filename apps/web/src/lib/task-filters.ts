@@ -86,6 +86,16 @@ function resolveDueDateBefore(
   return before;
 }
 
+function taskDateForTodayScope(
+  task: Pick<Task, "status" | "dueDate" | "reviewAt">,
+): Date | null {
+  const value =
+    task.status === "someday" ? task.reviewAt ?? task.dueDate : task.dueDate;
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
 function matchesLockedScope(task: Task, scope: LockedScope, now: Date): boolean {
   if (scope.builtInFilterKey) {
     const def = FILTERS_BY_KEY[scope.builtInFilterKey];
@@ -102,8 +112,8 @@ function matchesLockedScope(task: Task, scope: LockedScope, now: Date): boolean 
   if (scope.projectId && task.projectId !== scope.projectId) return false;
   const cutoff = resolveDueDateBefore(scope.dueDateBefore, now);
   if (cutoff) {
-    if (!task.dueDate) return false;
-    const due = task.dueDate instanceof Date ? task.dueDate : new Date(task.dueDate);
+    const due = taskDateForTodayScope(task);
+    if (!due) return false;
     if (due.getTime() > cutoff.getTime()) return false;
   }
   return true;
@@ -189,8 +199,8 @@ export function groupOverdueVsToday(
   const today: Task[] = [];
   for (const task of tasks) {
     if (task.status === "done" || task.status === "archived") continue;
-    if (!task.dueDate) continue;
-    const due = task.dueDate instanceof Date ? task.dueDate : new Date(task.dueDate);
+    const due = taskDateForTodayScope(task);
+    if (!due) continue;
     if (due.getTime() < startToday.getTime()) overdue.push(task);
     else if (due.getTime() < startTomorrow.getTime()) today.push(task);
   }

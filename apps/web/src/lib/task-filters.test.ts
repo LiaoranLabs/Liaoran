@@ -108,6 +108,46 @@ describe("applyFilters", () => {
     expect(out.map((t) => t.id).sort()).toEqual(["today", "yesterday"]);
   });
 
+  it("applies lockedScope.dueDateBefore='endOfToday' to someday review dates", () => {
+    const localNow = new Date(2026, 4, 3, 12); // May 3, noon, local
+    const tasks = [
+      makeTask({
+        id: "reviewYesterday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 2, 8),
+      }),
+      makeTask({
+        id: "reviewToday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 3, 20),
+      }),
+      makeTask({
+        id: "reviewTomorrow",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 4, 8),
+      }),
+      makeTask({
+        id: "unreviewedSomeday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: null,
+      }),
+    ];
+    const out = applyFilters(
+      tasks,
+      { dueDateBefore: "endOfToday" },
+      {},
+      localNow,
+    );
+    expect(out.map((t) => t.id).sort()).toEqual([
+      "reviewToday",
+      "reviewYesterday",
+    ]);
+  });
+
   it("locked scope does NOT constrain archived/done — user Status filter does", () => {
     const tasks = [
       makeTask({ id: "a", projectId: "p1", status: "done" }),
@@ -213,6 +253,38 @@ describe("groupOverdueVsToday", () => {
     const { overdue, today } = groupOverdueVsToday(tasks, now);
     expect(overdue.map((t) => t.id)).toEqual(["yesterday"]);
     expect(today.map((t) => t.id).sort()).toEqual(["earlyToday", "lateToday"]);
+  });
+
+  it("buckets someday tasks by reviewAt when dueDate is empty", () => {
+    const tasks = [
+      makeTask({
+        id: "reviewYesterday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 2, 22),
+      }),
+      makeTask({
+        id: "reviewToday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 3, 5),
+      }),
+      makeTask({
+        id: "reviewTomorrow",
+        status: "someday",
+        dueDate: null,
+        reviewAt: new Date(2026, 4, 4, 5),
+      }),
+      makeTask({
+        id: "unreviewedSomeday",
+        status: "someday",
+        dueDate: null,
+        reviewAt: null,
+      }),
+    ];
+    const { overdue, today } = groupOverdueVsToday(tasks, now);
+    expect(overdue.map((t) => t.id)).toEqual(["reviewYesterday"]);
+    expect(today.map((t) => t.id)).toEqual(["reviewToday"]);
   });
 
   it("excludes tasks with no due date", () => {
