@@ -146,10 +146,9 @@ export const en: TranslationDictionary = {
   "landing.nav.plans": "Plans",
   "landing.nav.compare": "Compare",
   "landing.cta.signedOut": "Get started",
-  "landing.cta.signedIn": "Open Liaoran",
+  "landing.cta.signedIn": "Open",
   "landing.hero.title": "Liaoran, Get Things Done",
-  "landing.hero.subtitle":
-    "Liaoran is a to-do app with a built-in assistant. Write down everything on your mind, let it sort things into clear next steps, and hand the routine work to agents that report back when it's done.",
+  "landing.hero.subtitle": "Yet Another TODO App. Or Maybe Not.",
   "landing.hero.secondaryCta": "Compare Liaoran",
   "landing.plans.title": "Pricing",
   "landing.plans.billedYearly": "Billed yearly",

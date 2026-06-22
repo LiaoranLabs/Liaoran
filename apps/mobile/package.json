@@ -4,6 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "assets:logo": "node ../../scripts/generate-logo-assets.cjs",
     "start": "expo start",
     "build:rnw": "expo export --platform web --clear && node scripts/write-rnw-cloudflare-files.cjs",
     "deploy:rnw": "pnpm run build:rnw && pnpm --dir ../cloud exec wrangler pages deploy --cwd ../mobile ./dist --project-name liaoran-mobile",

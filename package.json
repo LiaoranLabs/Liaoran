@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.32.1",
   "scripts": {
+    "assets:logo": "node scripts/generate-logo-assets.cjs",
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",

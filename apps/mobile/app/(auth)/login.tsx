@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  Image,
   Pressable,
   Text,
   TextInput,
@@ -32,6 +31,7 @@ import {
 import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-button-styles";
 import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
 import { useI18n } from "../../src/lib/i18n";
+import Logo from "../../../../logo.svg";
 
 type SocialProviderButtonStyles = ReturnType<
   typeof getSocialProviderButtonStyles
@@ -43,12 +43,7 @@ interface AuthModes {
 }
 
 const AUTH_MODES_AUTO_RETRY_COOLDOWN_MS = 15_000;
-const LOGO_SOURCE = require("../../assets/icon.png");
 const LOGIN_LOGO_SIZE = 64;
-const LOGIN_LOGO_STYLE = {
-  height: LOGIN_LOGO_SIZE,
-  width: LOGIN_LOGO_SIZE,
-} as const;
 const SOCIAL_LOGIN_BUTTON_FRAME_STYLE = {
   width: "100%",
 } as const;
@@ -204,12 +199,11 @@ export default function Login() {
       edges={["top", "bottom"]}
     >
       <View className="w-full max-w-sm items-center gap-2">
-        <Image
-          source={LOGO_SOURCE}
+        <Logo
           accessibilityLabel={t("login.logoAlt")}
           className="mb-2"
-          resizeMode="contain"
-          style={LOGIN_LOGO_STYLE}
+          height={LOGIN_LOGO_SIZE}
+          width={LOGIN_LOGO_SIZE}
         />
         <Text className="text-foreground text-3xl font-semibold">
           {t("brand.displayName")}

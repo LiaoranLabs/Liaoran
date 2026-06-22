@@ -13,7 +13,7 @@ module.exports = {
     slug: "liaoran",
     version: "0.1.0",
     orientation: "portrait",
-    icon: "./assets/icon.png",
+    icon: "../../logo.svg",
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.liaoran.app",
@@ -35,14 +35,14 @@ module.exports = {
       package: "com.liaoran.app",
       softwareKeyboardLayoutMode: "resize",
       adaptiveIcon: {
-        foregroundImage: "./assets/adaptive-icon.png",
+        foregroundImage: "../../logo.svg",
         backgroundColor: "#0f1011",
       },
       // versionCode auto-increments via eas.json's production profile
       // (autoIncrement: true) — no manual bumps needed before submit.
     },
     web: {
-      favicon: "./assets/favicon.png",
+      favicon: "../../logo.svg",
     },
     plugins: [
       "expo-router",

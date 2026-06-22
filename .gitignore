@@ -11,6 +11,15 @@ apps/desktop/server/
 apps/desktop/web/
 apps/desktop/.packaged/
 
+# Generated logo derivatives. Root /logo.svg is the only tracked product logo.
+apps/desktop/build/icon.png
+apps/desktop/build/icon.svg
+apps/mobile/assets/adaptive-icon.png
+apps/mobile/assets/favicon.png
+apps/mobile/assets/icon.png
+apps/web/public/icons/
+apps/web/public/logo.svg
+
 # Turbo
 .turbo/
 

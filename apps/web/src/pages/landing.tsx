@@ -57,14 +57,14 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
 
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex min-w-0 items-center gap-3">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+        <Link to="/" className="flex shrink-0 items-center gap-2.5 sm:gap-3">
           <img src="/logo.svg" alt={t("login.logoAlt")} className="size-7" />
-          <span className="landing-display truncate text-xl text-foreground">
+          <span className="landing-display whitespace-nowrap text-xl text-foreground">
             {t("brand.displayName")}
           </span>
         </Link>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <div className="flex items-center">
             <LanguageToggle className={headerIconButtonClassName} />
             <ThemeToggle
@@ -75,7 +75,7 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
           </div>
           <LandingActionLink
             href={ctaHref}
-            className={`${inkButtonClassName} h-9 px-4`}
+            className={`${inkButtonClassName} h-9 px-3 max-[360px]:hidden sm:px-4`}
           >
             {t(ctaLabelKey)}
             <span aria-hidden="true">→</span>
@@ -105,14 +105,16 @@ function LandingHero({ ctaHref, ctaLabelKey }: LandingSectionProps) {
           </div>
 
           <div className="w-full">
-            <h1
-              className={`landing-reveal landing-display whitespace-nowrap leading-[1.05] text-foreground ${heroTitleSize}`}
-            >
-              {t("landing.hero.title")}
-            </h1>
-            <p className="landing-reveal landing-reveal-delay-1 mt-8 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-              {t("landing.hero.subtitle")}
-            </p>
+            <div className="mx-auto w-fit max-w-full sm:mx-0">
+              <h1
+                className={`landing-reveal landing-display whitespace-nowrap leading-[1.05] text-foreground ${heroTitleSize}`}
+              >
+                {t("landing.hero.title")}
+              </h1>
+              <p className="landing-reveal landing-reveal-delay-1 mt-8 text-right text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
+                {t("landing.hero.subtitle")}
+              </p>
+            </div>
             <div className="landing-reveal landing-reveal-delay-2 mt-10 flex flex-wrap items-center gap-6">
               <LandingActionLink href={ctaHref} className={inkButtonClassName}>
                 {t(ctaLabelKey)}
