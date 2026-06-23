@@ -1,12 +1,12 @@
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   Check,
   ChevronRight,
   Folder,
-  Inbox,
+  FolderX,
   Search,
   X,
 } from "lucide-react-native";
@@ -29,6 +29,7 @@ import {
   type ProjectFilterSelection,
 } from "../src/lib/task-filters";
 import { useI18n } from "../src/lib/i18n";
+import { safeBack } from "../src/lib/navigation";
 import {
   MOBILE_STATUS_GROUPS,
   mobileStatusGroupForStatus,
@@ -95,6 +96,12 @@ export default function FilterRoute() {
   // Keep the tab param for route compatibility; useFilters ignores the
   // key beyond API shape.
   const tabKey = typeof params.tab === "string" ? params.tab : "tasks";
+  const fallbackRoute =
+    tabKey === "today"
+      ? "/(tabs)/today"
+      : tabKey === "calendar"
+        ? "/(tabs)/calendar"
+        : "/(tabs)/tasks";
 
   // Live filter: every change writes straight to the shared store so
   // every task tab updates as the user edits. No Apply needed.
@@ -177,7 +184,7 @@ export default function FilterRoute() {
           keyExtractor={projectRowKey}
           renderItem={({ item }) => {
             const selected = projectRowMatches(item, draft.projectIds);
-            const Icon = item.kind === "none" ? Inbox : Folder;
+            const Icon = item.kind === "none" ? FolderX : Folder;
             return (
               <Pressable
                 onPress={() => {
@@ -215,7 +222,7 @@ export default function FilterRoute() {
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => safeBack(fallbackRoute)}
             hitSlop={8}
             accessibilityLabel={t("mobile.common.close")}
           >
@@ -310,7 +317,7 @@ export default function FilterRoute() {
                 placeholder={t("mobile.filters.searchPlaceholder")}
                 className="flex-1 text-foreground ml-2"
                 returnKeyType="done"
-                onSubmitEditing={() => router.back()}
+                onSubmitEditing={() => safeBack(fallbackRoute)}
                 // RN's TextInput has font-derived padding on both
                 // platforms; explicit fontSize+lineHeight + zeroed
                 // padding/margin gives the bounding box a single,

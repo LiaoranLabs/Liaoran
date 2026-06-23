@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   Circle,
   Folder,
-  Inbox,
+  FolderX,
   Moon,
   Pause,
   Play,
@@ -171,7 +171,7 @@ export function TaskFilterToolbar({
       {
         value: "none",
         label: t("filters.projectNone"),
-        icon: Inbox,
+        icon: FolderX,
         muted: true,
       },
       ...projects.map((p) => ({ value: p.id, label: p.name, icon: Folder })),

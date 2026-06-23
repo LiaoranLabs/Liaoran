@@ -25,6 +25,7 @@ import {
 } from "@liaoran/shared/files/workspace-upload";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n, type TranslateFn } from "../../src/lib/i18n";
+import { safeBack } from "../../src/lib/navigation";
 import { useWorkspaceSkills } from "../../src/lib/use-workspace-skills";
 import {
   useUploadWorkspaceFiles,
@@ -154,7 +155,7 @@ export default function SkillsSettingsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => safeBack("/(tabs)/settings")} hitSlop={8}>
           <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">

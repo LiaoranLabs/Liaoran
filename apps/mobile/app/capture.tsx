@@ -10,7 +10,7 @@ import {
   ensureLabel as ensureLabelRow,
 } from "../src/lib/task-labels";
 import * as Crypto from "expo-crypto";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   AtSign,
   Calendar,
@@ -47,6 +47,7 @@ import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
 import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
 import { useI18n } from "../src/lib/i18n";
+import { safeBack } from "../src/lib/navigation";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
 import { getMutedPlaceholderTextColor } from "../src/styles/themes/placeholders";
@@ -222,6 +223,7 @@ export default function CaptureRoute() {
   const params = useLocalSearchParams<{ dueDate?: string; projectId?: string }>();
   const seedDue = parseDueDate(params.dueDate);
   const seedProjectId = parseProjectId(params.projectId);
+  const fallbackRoute = seedDue ? "/(tabs)/today" : "/(tabs)/tasks";
 
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
@@ -229,7 +231,7 @@ export default function CaptureRoute() {
   const inputRef = useRef<TextInput>(null);
   const descriptionRef = useRef<TextInput>(null);
   const lastParsedProjectKeyRef = useRef<string | null>(null);
-  // Guards against a double Save tap during the router.back() transition.
+  // Guards against a double Save tap during the back navigation transition.
   // Pressable can fire onPress again while the screen is unmounting if
   // the user taps fast; without this each tap would generate a fresh
   // UUID + POST /tasks and duplicate the row.
@@ -381,7 +383,7 @@ export default function CaptureRoute() {
         }),
       }),
     );
-    router.back();
+    safeBack(fallbackRoute);
     setAutoLiaoran(false);
 
     // Persist labels, server round-trip, and attachments in the
@@ -465,12 +467,12 @@ export default function CaptureRoute() {
         {
           text: t("mobile.common.discard"),
           style: "destructive",
-          onPress: () => router.back(),
+          onPress: () => safeBack(fallbackRoute),
         },
       ]);
       return;
     }
-    router.back();
+    safeBack(fallbackRoute);
   }
 
   return (

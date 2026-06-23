@@ -1,5 +1,13 @@
 #!/usr/bin/env node
-const { copyFileSync, existsSync, mkdirSync } = require("node:fs");
+const {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} = require("node:fs");
+const { tmpdir } = require("node:os");
 const { dirname, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
@@ -10,12 +18,18 @@ const svgCopies = [
   resolve(rootDir, "apps/web/public/logo.svg"),
 ];
 
+const CANVAS_SIZE = 1024;
+const ADAPTIVE_ICON_SCALE = 0.625;
+
 const pngOutputs = [
-  resolve(rootDir, "apps/web/public/icons/icon-1024.png"),
-  resolve(rootDir, "apps/mobile/assets/icon.png"),
-  resolve(rootDir, "apps/mobile/assets/adaptive-icon.png"),
-  resolve(rootDir, "apps/mobile/assets/favicon.png"),
-  resolve(rootDir, "apps/desktop/build/icon.png"),
+  { target: resolve(rootDir, "apps/web/public/icons/icon-1024.png") },
+  { target: resolve(rootDir, "apps/mobile/assets/icon.png") },
+  {
+    target: resolve(rootDir, "apps/mobile/assets/adaptive-icon.png"),
+    scale: ADAPTIVE_ICON_SCALE,
+  },
+  { target: resolve(rootDir, "apps/mobile/assets/favicon.png") },
+  { target: resolve(rootDir, "apps/desktop/build/icon.png") },
 ];
 
 function ensureParent(file) {
@@ -52,54 +66,60 @@ function commandExists(command) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-async function renderWithSharp(sharp, target) {
-  await sharp(sourceLogo)
-    .resize(1024, 1024, {
-      fit: "contain",
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-    })
-    .png()
-    .toFile(target);
+function buildCanvasSvg(scale = 1) {
+  const source = readFileSync(sourceLogo, "utf8");
+  const viewBox = source
+    .match(/viewBox="([^"]+)"/)?.[1]
+    ?.split(/\s+/)
+    .map(Number);
+  if (!viewBox || viewBox.length !== 4) {
+    throw new Error(`Missing or unsupported viewBox in ${sourceLogo}`);
+  }
+  const [, , sourceWidth, sourceHeight] = viewBox;
+  const inner = source
+    .replace(/<\?xml[^>]*>\s*/i, "")
+    .replace(/<svg\b[^>]*>/i, "")
+    .replace(/<\/svg>\s*$/i, "");
+  const fittedSize = CANVAS_SIZE * scale;
+  const transformScale = fittedSize / Math.max(sourceWidth, sourceHeight);
+  const x = (CANVAS_SIZE - sourceWidth * transformScale) / 2;
+  const y = (CANVAS_SIZE - sourceHeight * transformScale) / 2;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}" viewBox="0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}">
+  <g transform="translate(${x} ${y}) scale(${transformScale})">
+${inner}
+  </g>
+</svg>
+`;
 }
 
-function renderWithCommand(command, target) {
-  if (command === "rsvg-convert") {
-    return spawnSync(command, [
-      "-w",
-      "1024",
-      "-h",
-      "1024",
-      sourceLogo,
-      "-o",
-      target,
-    ]);
+async function renderWithSharp(sharp, target, scale) {
+  await sharp(Buffer.from(buildCanvasSvg(scale))).png().toFile(target);
+}
+
+function renderWithCommand(command, target, scale) {
+  const tempSvg = resolve(
+    tmpdir(),
+    `liaoran-logo-${process.pid}-${scale}.svg`,
+  );
+  writeFileSync(tempSvg, buildCanvasSvg(scale));
+  try {
+    if (command === "rsvg-convert") {
+      return spawnSync(command, [
+        "-w",
+        String(CANVAS_SIZE),
+        "-h",
+        String(CANVAS_SIZE),
+        tempSvg,
+        "-o",
+        target,
+      ]);
+    }
+    return spawnSync(command, [tempSvg, target]);
+  } finally {
+    unlinkSync(tempSvg);
   }
-  if (command === "magick") {
-    return spawnSync(command, [
-      sourceLogo,
-      "-resize",
-      "1024x1024",
-      "-background",
-      "none",
-      "-gravity",
-      "center",
-      "-extent",
-      "1024x1024",
-      target,
-    ]);
-  }
-  return spawnSync(command, [
-    sourceLogo,
-    "-resize",
-    "1024x1024",
-    "-background",
-    "none",
-    "-gravity",
-    "center",
-    "-extent",
-    "1024x1024",
-    target,
-  ]);
 }
 
 async function generatePngAssets() {
@@ -120,12 +140,12 @@ async function generatePngAssets() {
     return;
   }
 
-  for (const target of pngOutputs) {
+  for (const { target, scale = 1 } of pngOutputs) {
     ensureParent(target);
     if (sharp) {
-      await renderWithSharp(sharp, target);
+      await renderWithSharp(sharp, target, scale);
     } else {
-      const result = renderWithCommand(command, target);
+      const result = renderWithCommand(command, target, scale);
       if (result.status !== 0) {
         const stderr = result.stderr?.toString().trim();
         throw new Error(

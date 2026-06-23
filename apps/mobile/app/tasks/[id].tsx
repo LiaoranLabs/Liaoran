@@ -46,6 +46,7 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useAgentTasks } from "../../src/lib/use-agents";
 import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
 import { useI18n } from "../../src/lib/i18n";
+import { safeBack } from "../../src/lib/navigation";
 import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
@@ -97,12 +98,7 @@ function buildSuffix(
 }
 
 function closeTaskDetail() {
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-
-  router.replace("/(tabs)/today");
+  safeBack("/(tabs)/today");
 }
 
 interface AutoGrowingTitleInputProps {

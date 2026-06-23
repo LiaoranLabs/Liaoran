@@ -7,7 +7,6 @@ import {
   type BillingUsageResponse,
 } from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
-import { router } from "expo-router";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,6 +28,7 @@ import { api } from "../../../src/api/client";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { useI18n } from "../../../src/lib/i18n";
 import { formatCopy } from "../../../src/lib/i18n-format";
+import { safeBack } from "../../../src/lib/navigation";
 
 export default function BillingUsageScreen() {
   const { t, locale } = useI18n();
@@ -37,7 +37,7 @@ export default function BillingUsageScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => safeBack("/settings/billing")} hitSlop={8}>
           <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">

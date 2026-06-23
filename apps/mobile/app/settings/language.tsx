@@ -1,9 +1,9 @@
-import { router } from "expo-router";
 import { ArrowLeft, Check, Languages } from "lucide-react-native";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useI18n } from "../../src/lib/i18n";
+import { safeBack } from "../../src/lib/navigation";
 
 export default function LanguageSettingsScreen() {
   const { locale, locales, localeLabels, setLocale, t } = useI18n();
@@ -11,7 +11,7 @@ export default function LanguageSettingsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => safeBack("/(tabs)/settings")} hitSlop={8}>
           <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">

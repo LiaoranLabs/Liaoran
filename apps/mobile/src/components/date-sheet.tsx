@@ -8,6 +8,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import {
   Calendar,
   Check,
+  ChevronLeft,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -18,7 +19,15 @@ import {
   X,
 } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 import { formatTaskDatePickerTime } from "@liaoran/shared/util/date-display";
@@ -30,6 +39,17 @@ import type { Theme } from "../styles/themes/colors";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 
 export type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input";
+
+const webDatePickerStyles = StyleSheet.create({
+  weekdayCell: {
+    flex: 1,
+    textAlign: "center",
+  },
+  dayCell: {
+    flex: 1,
+    aspectRatio: 1,
+  },
+});
 
 interface DateSheetProps {
   open: boolean;
@@ -54,6 +74,44 @@ function isSameDay(a: Date | null, b: Date | null): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
+}
+
+function startOfMonth(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), 1);
+}
+
+function addMonths(d: Date, amount: number): Date {
+  return new Date(d.getFullYear(), d.getMonth() + amount, 1);
+}
+
+function calendarDaysForMonth(month: Date): Date[] {
+  const first = startOfMonth(month);
+  const start = new Date(first);
+  start.setDate(first.getDate() - first.getDay());
+  return Array.from({ length: 42 }, (_, index) => {
+    const day = new Date(start);
+    day.setDate(start.getDate() + index);
+    return day;
+  });
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function formatTimeInputValue(d: Date): string {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function parseTimeInputValue(base: Date, raw: string): Date | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  const out = new Date(base);
+  out.setHours(hours, minutes, 0, 0);
+  return out;
 }
 
 function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
@@ -132,6 +190,14 @@ function ThemedDateTimePicker({
   androidDisplay = "default",
   onChange,
 }: ThemedPickerProps) {
+  if (Platform.OS === "web") {
+    return mode === "date" ? (
+      <WebDatePicker value={value} onChange={onChange} />
+    ) : (
+      <WebTimePicker value={value} onChange={onChange} />
+    );
+  }
+
   const colors = theme?.colors;
   const pickerStyle = colors
     ? { backgroundColor: colors.background }
@@ -166,6 +232,152 @@ function ThemedDateTimePicker({
       neutralButton={{ textColor: colors?.mutedForeground }}
       style={pickerStyle}
     />
+  );
+}
+
+function WebDatePicker({
+  value,
+  onChange,
+}: {
+  value: Date;
+  onChange: (event: unknown, selected?: Date) => void;
+}) {
+  const { locale } = useI18n();
+  const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(value));
+
+  useEffect(() => {
+    setVisibleMonth(startOfMonth(value));
+  }, [value]);
+
+  const days = useMemo(
+    () => calendarDaysForMonth(visibleMonth),
+    [visibleMonth],
+  );
+  const weeks = useMemo(() => {
+    const rows: Date[][] = [];
+    for (let i = 0; i < days.length; i += 7) rows.push(days.slice(i, i + 7));
+    return rows;
+  }, [days]);
+  const weekdayLabels = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, index) =>
+        new Date(2026, 5, 21 + index).toLocaleDateString(locale, {
+          weekday: "short",
+        }),
+      ),
+    [locale],
+  );
+  const monthLabel = visibleMonth.toLocaleDateString(locale, {
+    month: "long",
+    year: "numeric",
+  });
+  const today = new Date();
+
+  return (
+    <View className="px-3 pb-3">
+      <View className="flex-row items-center justify-between py-2">
+        <Pressable
+          onPress={() => setVisibleMonth((prev) => addMonths(prev, -1))}
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
+          hitSlop={6}
+        >
+          <UiIcon as={ChevronLeft} className="text-muted-foreground" size={18} />
+        </Pressable>
+        <Text className="text-foreground text-sm font-semibold">
+          {monthLabel}
+        </Text>
+        <Pressable
+          onPress={() => setVisibleMonth((prev) => addMonths(prev, 1))}
+          className="h-9 w-9 items-center justify-center rounded-full active:bg-muted/20"
+          hitSlop={6}
+        >
+          <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
+        </Pressable>
+      </View>
+
+      <View className="flex-row pb-1">
+        {weekdayLabels.map((label) => (
+          <Text
+            key={label}
+            className="text-muted-foreground text-xs font-medium"
+            style={webDatePickerStyles.weekdayCell}
+          >
+            {label}
+          </Text>
+        ))}
+      </View>
+
+      {weeks.map((week) => (
+        <View
+          key={week[0]?.toISOString()}
+          className="flex-row"
+        >
+          {week.map((day) => {
+            const selected = isSameDay(day, value);
+            const currentMonth = day.getMonth() === visibleMonth.getMonth();
+            const isToday = isSameDay(day, today);
+            return (
+              <Pressable
+                key={day.toISOString()}
+                onPress={() => onChange({ type: "set" }, day)}
+                className={cn(
+                  "items-center justify-center rounded-full active:opacity-70",
+                  selected
+                    ? "bg-primary"
+                    : isToday
+                      ? "border border-primary/50"
+                      : "border border-transparent",
+                )}
+                style={webDatePickerStyles.dayCell}
+              >
+                <Text
+                  className={cn(
+                    "text-sm",
+                    selected
+                      ? "text-primary-foreground font-semibold"
+                      : currentMonth
+                        ? "text-foreground"
+                        : "text-muted-foreground/40",
+                  )}
+                >
+                  {day.getDate()}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function WebTimePicker({
+  value,
+  onChange,
+}: {
+  value: Date;
+  onChange: (event: unknown, selected?: Date) => void;
+}) {
+  const [draft, setDraft] = useState(() => formatTimeInputValue(value));
+
+  useEffect(() => {
+    setDraft(formatTimeInputValue(value));
+  }, [value]);
+
+  return (
+    <View className="px-4 pb-3">
+      <TextInput
+        value={draft}
+        onChangeText={(next) => {
+          setDraft(next);
+          const selected = parseTimeInputValue(value, next);
+          if (selected) onChange({ type: "set" }, selected);
+        }}
+        placeholder="09:00"
+        keyboardType="numbers-and-punctuation"
+        className="rounded-md border border-border bg-card px-3 py-2 text-foreground text-base"
+      />
+    </View>
   );
 }
 

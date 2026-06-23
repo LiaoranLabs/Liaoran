@@ -25,6 +25,7 @@ import {
   type WorkspaceFileEntry,
 } from "../../src/lib/use-workspace-files";
 import { sortFileEntries } from "../../src/lib/file-list";
+import { safeBack } from "../../src/lib/navigation";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -84,7 +85,7 @@ export default function WorkspaceRoute() {
 
   function navigateBack() {
     if (dir === "/") {
-      router.back();
+      safeBack("/(tabs)/settings");
       return;
     }
     navigateToDir(parentDir(dir));

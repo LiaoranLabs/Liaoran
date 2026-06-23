@@ -25,6 +25,7 @@ import {
   type ProjectFileEntry,
 } from "../../../src/lib/use-project-files";
 import { sortFileEntries } from "../../../src/lib/file-list";
+import { safeBack } from "../../../src/lib/navigation";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -118,7 +119,7 @@ export default function ProjectWorkspace() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => safeBack("/workspace")} hitSlop={8}>
           <ArrowLeft size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold" numberOfLines={1}>

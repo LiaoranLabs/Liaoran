@@ -17,6 +17,7 @@ import {
   type AgentSummary,
 } from "../src/lib/use-agents";
 import { useI18n } from "../src/lib/i18n";
+import { safeBack } from "../src/lib/navigation";
 
 export default function ManageAgents() {
   const { t } = useI18n();
@@ -43,7 +44,11 @@ export default function ManageAgents() {
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="relative px-4 pb-2 items-center justify-center border-b border-border">
         <View className="absolute left-2 top-0 bottom-2 justify-center">
-          <Pressable onPress={() => router.back()} hitSlop={8} className="p-2">
+          <Pressable
+            onPress={() => safeBack("/(tabs)/settings")}
+            hitSlop={8}
+            className="p-2"
+          >
             <UiIcon as={ArrowLeft} className="text-foreground" size={22} />
           </Pressable>
         </View>

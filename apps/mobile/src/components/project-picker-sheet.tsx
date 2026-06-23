@@ -1,10 +1,11 @@
 import { sortProjectsByOrder, type Project } from "@liaoran/shared";
-import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import { Check, Folder, Inbox, X } from "lucide-react-native";
-import { useCallback, useMemo } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Check, Folder, FolderX, Plus, Search, X } from "lucide-react-native";
+import { useCallback, useMemo, useState } from "react";
+import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
+import { useCreateProject, useProjects } from "../hooks/use-projects";
+import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
 
 interface ProjectPickerSheetProps {
@@ -17,14 +18,14 @@ interface ProjectPickerSheetProps {
 interface ProjectPickerRowProps {
   project: Project | null;
   selected: boolean;
-  inboxLabel: string;
+  noProjectLabel: string;
   onPressProject: (projectId: string | null) => void;
 }
 
 function ProjectPickerRow({
   project,
   selected,
-  inboxLabel,
+  noProjectLabel,
   onPressProject,
 }: ProjectPickerRowProps) {
   return (
@@ -33,20 +34,30 @@ function ProjectPickerRow({
       className="flex-row items-center px-4 py-3 active:bg-muted/20"
     >
       {project == null ? (
-        <UiIcon as={Inbox} className="text-muted-foreground" size={18}  />
+        <UiIcon as={FolderX} className="text-muted-foreground" size={18} />
       ) : (
-        <UiIcon as={Folder} className="text-muted-foreground" size={18}  />
+        <UiIcon as={Folder} className="text-muted-foreground" size={18} />
       )}
       <Text className="text-foreground text-base ml-3 flex-1">
-        {project?.name ?? inboxLabel}
+        {project?.name ?? noProjectLabel}
       </Text>
-      {selected && <UiIcon as={Check} className="text-primary" size={18}  />}
+      {selected && <UiIcon as={Check} className="text-primary" size={18} />}
     </Pressable>
   );
 }
 
 function ProjectPickerSeparator() {
   return <View className="h-px bg-border mx-4" />;
+}
+
+function projectNameKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function projectMatchesQuery(project: Project, query: string): boolean {
+  const normalized = projectNameKey(query);
+  if (!normalized) return true;
+  return project.name.toLowerCase().includes(normalized);
 }
 
 export function ProjectPickerSheet({
@@ -56,21 +67,81 @@ export function ProjectPickerSheet({
   onClose,
 }: ProjectPickerSheetProps) {
   const { t } = useI18n();
+  const createProject = useCreateProject();
+  const [query, setQuery] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
   // Picker excludes archived projects — assigning a task to one is
   // unusual enough that the default exclude is fine.
   const { data: projects } = useProjects();
-  const projectOptions = useMemo(
-    () => [null, ...sortProjectsByOrder(projects ?? [])] as (Project | null)[],
+  const sortedProjects = useMemo(
+    () => sortProjectsByOrder(projects ?? []),
     [projects],
   );
-  const inboxLabel = t("mobile.project.inboxNoProject");
+  const filteredProjects = useMemo(
+    () =>
+      sortedProjects.filter((project) => projectMatchesQuery(project, query)),
+    [query, sortedProjects],
+  );
+  const normalizedQuery = query.trim();
+  const exactQueryMatch = useMemo(
+    () =>
+      normalizedQuery
+        ? sortedProjects.find(
+            (project) =>
+              projectNameKey(project.name) === projectNameKey(normalizedQuery),
+          )
+        : undefined,
+    [normalizedQuery, sortedProjects],
+  );
+  const canCreateProject = normalizedQuery.length > 0 && !exactQueryMatch;
+  const projectOptions = useMemo(
+    () =>
+      [null, ...filteredProjects] as (Project | null)[],
+    [filteredProjects],
+  );
+  const noProjectLabel = t("mobile.project.noProject");
+
+  const resetTransientState = useCallback(() => {
+    setQuery("");
+    setCreateError(null);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    resetTransientState();
+    onClose();
+  }, [onClose, resetTransientState]);
+
   const handleSelectProject = useCallback(
     (projectId: string | null) => {
       onSelect(projectId);
-      onClose();
+      handleClose();
     },
-    [onClose, onSelect],
+    [handleClose, onSelect],
   );
+  const handleCreateProject = useCallback(async () => {
+    const name = normalizedQuery;
+    if (!name || createProject.isPending) return;
+    if (exactQueryMatch) {
+      handleSelectProject(exactQueryMatch.id);
+      return;
+    }
+    setCreateError(null);
+    try {
+      const created = await createProject.mutateAsync({ name });
+      onSelect(created.id);
+      handleClose();
+    } catch {
+      setCreateError(t("task.detail.createProjectFailed"));
+    }
+  }, [
+    createProject,
+    exactQueryMatch,
+    handleClose,
+    handleSelectProject,
+    normalizedQuery,
+    onSelect,
+    t,
+  ]);
   const renderProjectItem = useCallback(
     ({ item }: { item: Project | null }) => {
       const selected =
@@ -79,19 +150,19 @@ export function ProjectPickerSheet({
         <ProjectPickerRow
           project={item}
           selected={selected}
-          inboxLabel={inboxLabel}
+          noProjectLabel={noProjectLabel}
           onPressProject={handleSelectProject}
         />
       );
     },
-    [handleSelectProject, inboxLabel, selectedProjectId],
+    [handleSelectProject, noProjectLabel, selectedProjectId],
   );
 
   return (
-    <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.7}>
+    <BottomSheet open={open} onClose={handleClose} maxHeightRatio={0.7}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={onClose} hitSlop={8}>
-          <UiIcon as={X} className="text-muted-foreground" size={22}  />
+        <Pressable onPress={handleClose} hitSlop={8}>
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">
           {t("mobile.sheet.project")}
@@ -102,8 +173,63 @@ export function ProjectPickerSheet({
       <FlatList
         style={{ flexShrink: 1 }}
         data={projectOptions}
-        keyExtractor={(p) => p?.id ?? "__inbox__"}
+        keyExtractor={(p) => p?.id ?? "__no_project__"}
         renderItem={renderProjectItem}
+        ListHeaderComponent={
+          <View className="border-b border-border">
+            <View className="px-4 py-3">
+              <View className="flex-row items-center rounded-md bg-muted/20 px-3">
+                <UiIcon
+                  as={Search}
+                  className="text-muted-foreground"
+                  size={16}
+                />
+                <TextInput
+                  value={query}
+                  onChangeText={(next) => {
+                    setQuery(next);
+                    if (createError) setCreateError(null);
+                  }}
+                  onSubmitEditing={() => void handleCreateProject()}
+                  placeholder={t("task.detail.projectPickerPlaceholder")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!createProject.isPending}
+                  returnKeyType="done"
+                  className="ml-2 flex-1 text-foreground"
+                  style={{
+                    fontSize: 16,
+                    lineHeight: 20,
+                    paddingVertical: 10,
+                    textAlignVertical: "center",
+                    includeFontPadding: false,
+                  }}
+                />
+              </View>
+            </View>
+            {canCreateProject && (
+              <Pressable
+                onPress={() => void handleCreateProject()}
+                disabled={createProject.isPending}
+                className="flex-row items-center px-4 py-3 active:bg-muted/20"
+              >
+                <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">
+                  <UiIcon as={Plus} className="text-primary" size={14} />
+                </View>
+                <Text className="text-foreground text-base ml-3 flex-1">
+                  {formatCopy(t("task.detail.createProjectFromQuery"), {
+                    name: normalizedQuery,
+                  })}
+                </Text>
+              </Pressable>
+            )}
+            {createError && (
+              <Text className="px-4 pb-3 text-sm text-destructive">
+                {createError}
+              </Text>
+            )}
+          </View>
+        }
         ItemSeparatorComponent={ProjectPickerSeparator}
       />
     </BottomSheet>

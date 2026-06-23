@@ -302,7 +302,7 @@ export function TaskMetaRows({
     projectId == null
       ? chipLayout === "grid"
         ? t("mobile.sheet.project")
-        : t("mobile.meta.inbox")
+        : t("mobile.project.noProject")
       : projects?.find((p) => p.id === projectId)?.name ?? "—";
   const sectionTitle =
     sectionId == null

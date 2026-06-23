@@ -2,7 +2,7 @@
 // and the classic downloadAsync surface under /legacy. The legacy
 // import is the smallest delta for "download → share" flows.
 import * as FileSystem from "expo-file-system/legacy";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import {
   classifyFilePreview,
@@ -29,6 +29,7 @@ import {
   useDeleteProjectFile,
   useProjectFile,
 } from "../../../src/lib/use-project-files";
+import { safeBack } from "../../../src/lib/navigation";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -39,6 +40,11 @@ function formatBytes(n: number): string {
 function basename(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx >= 0 ? path.slice(idx + 1) : path;
+}
+
+function parentDir(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx > 0 ? path.slice(0, idx) : "/";
 }
 
 export default function ProjectFileView() {
@@ -90,7 +96,11 @@ export default function ProjectFileView() {
           del.mutate(
             { projectId, path },
             {
-              onSuccess: () => router.back(),
+              onSuccess: () =>
+                safeBack({
+                  pathname: "/projects/[projectId]/workspace",
+                  params: { projectId, dir: path ? parentDir(path) : "/" },
+                }),
               onError: (e) =>
                 Alert.alert(
                   "Delete failed",
@@ -144,7 +154,15 @@ export default function ProjectFileView() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable
+          onPress={() =>
+            safeBack({
+              pathname: "/projects/[projectId]/workspace",
+              params: { projectId, dir: path ? parentDir(path) : "/" },
+            })
+          }
+          hitSlop={8}
+        >
           <ArrowLeft size={22} />
         </Pressable>
         <Text

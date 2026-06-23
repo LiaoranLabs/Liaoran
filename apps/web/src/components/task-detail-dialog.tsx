@@ -70,8 +70,8 @@ import {
 } from "@/hooks/use-comments";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { usePersonas } from "@/hooks/use-personas";
-import { useProjects } from "@/hooks/use-projects";
-import { useSections } from "@/hooks/use-sections";
+import { useCreateProject, useProjects } from "@/hooks/use-projects";
+import { useCreateSection, useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
   useClarifyHistoryForTask,
@@ -82,6 +82,7 @@ import {
 } from "@/hooks/use-tasks";
 import { TaskDependencies } from "@/components/task-dependencies";
 import { TaskLabelsEditor } from "@/components/task-labels-editor";
+import { CreatableMetaSelect } from "@/components/task/creatable-meta-select";
 import {
   DateField,
   MetaSelect,
@@ -589,6 +590,28 @@ function TaskMetaGrid({
 }) {
   const { data: projects = [] } = useProjects();
   const { data: sections = [] } = useSections(task.projectId ?? null);
+  const createProject = useCreateProject();
+  const createSection = useCreateSection();
+
+  async function createProjectFromQuery(name: string) {
+    const project = await createProject.mutateAsync({ name });
+    patch({ projectId: project.id, sectionId: null });
+    return null;
+  }
+
+  async function createSectionFromQuery(title: string) {
+    if (!task.projectId) return null;
+    const orderNum =
+      sections.reduce((max, section) => Math.max(max, section.orderNum ?? 0), 0) +
+      65536;
+    const section = await createSection.mutateAsync({
+      projectId: task.projectId,
+      title,
+      orderNum,
+    });
+    patch({ sectionId: section.id });
+    return null;
+  }
 
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3">
@@ -620,18 +643,28 @@ function TaskMetaGrid({
         }))}
         nullable
       />
-      <MetaSelect
+      <CreatableMetaSelect
         labelKey="task.detail.project"
         value={task.projectId ?? null}
         onChange={(v) => patch({ projectId: v, sectionId: null })}
         options={projects.map((p) => ({ value: p.id, label: p.name }))}
+        onCreate={createProjectFromQuery}
+        searchPlaceholderKey="task.detail.projectPickerPlaceholder"
+        createLabelKey="task.detail.createProjectFromQuery"
+        createErrorKey="task.detail.createProjectFailed"
+        emptyKey="task.detail.noProjectMatches"
         nullable
       />
-      <MetaSelect
+      <CreatableMetaSelect
         labelKey="task.detail.section"
         value={task.sectionId ?? null}
         onChange={(v) => patch({ sectionId: v })}
         options={sections.map((s) => ({ value: s.id, label: s.title }))}
+        onCreate={createSectionFromQuery}
+        searchPlaceholderKey="task.detail.sectionPickerPlaceholder"
+        createLabelKey="task.detail.createSectionFromQuery"
+        createErrorKey="task.detail.createSectionFailed"
+        emptyKey="task.detail.noSectionMatches"
         nullable
         disabled={!task.projectId}
       />

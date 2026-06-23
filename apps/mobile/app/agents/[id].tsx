@@ -1,5 +1,5 @@
 import type { BotConfig } from "@liaoran/shared";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   ChevronDown,
@@ -32,6 +32,7 @@ import {
 } from "../../src/lib/use-agents";
 import { useAiProviderDefault } from "../../src/lib/use-providers";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { safeBack } from "../../src/lib/navigation";
 
 export default function AgentForm() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -131,7 +132,7 @@ export default function AgentForm() {
 
     const onError = (err: unknown) =>
       setError(err instanceof Error ? err.message : String(err));
-    const onSuccess = () => router.back();
+    const onSuccess = () => safeBack("/manage-agents");
 
     const body = {
       name: trimmedName,
@@ -158,7 +159,7 @@ export default function AgentForm() {
       <SafeAreaView className="flex-1 bg-background items-center justify-center">
         <Text className="text-muted-foreground text-sm">Agent not found.</Text>
         <Pressable
-          onPress={() => router.back()}
+          onPress={() => safeBack("/manage-agents")}
           className="mt-4 border border-border rounded-md px-4 py-2"
         >
           <Text className="text-muted-foreground text-sm">Close</Text>
@@ -174,7 +175,7 @@ export default function AgentForm() {
         className="flex-1"
       >
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-          <Pressable onPress={() => router.back()} hitSlop={8}>
+          <Pressable onPress={() => safeBack("/manage-agents")} hitSlop={8}>
             <UiIcon as={ArrowLeft} className="text-muted-foreground" size={22}  />
           </Pressable>
           <Text className="text-foreground text-base font-semibold">

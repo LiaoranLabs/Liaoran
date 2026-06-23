@@ -6,7 +6,7 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { Folder, Inbox, type LucideIcon } from "lucide-react-native";
+import { Folder, FolderX, type LucideIcon } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import {
   FlatList,
@@ -252,7 +252,7 @@ export function TaskProjectListScreen({
             ListEmptyComponent={emptyComponent}
             renderSectionHeader={({ section }) => {
               const project = (section as unknown as ProjectSection).project;
-              const SectionIcon = project ? Folder : Inbox;
+              const SectionIcon = project ? Folder : FolderX;
               return (
                 <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
                   <SectionIcon size={14} />

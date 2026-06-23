@@ -19,7 +19,7 @@ import {
   Circle,
   Clock,
   Folder,
-  Inbox,
+  FolderX,
   ListFilter,
   Minus,
   Moon,
@@ -349,7 +349,7 @@ export function FilterableListHeader({
       key: "none",
       label: t("filters.projectNone"),
       selected: filters.projectIds.includes("none"),
-      icon: Inbox,
+      icon: FolderX,
       onPress: () =>
         patchFilters({ projectIds: toggleSelected(filters.projectIds, "none") }),
     },

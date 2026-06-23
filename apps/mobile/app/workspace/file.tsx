@@ -1,5 +1,5 @@
 import * as FileSystem from "expo-file-system/legacy";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
 import {
   classifyFilePreview,
@@ -26,6 +26,7 @@ import {
   useDeleteWorkspaceFile,
   useWorkspaceFile,
 } from "../../src/lib/use-workspace-files";
+import { safeBack } from "../../src/lib/navigation";
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -36,6 +37,11 @@ function formatBytes(n: number): string {
 function basename(path: string): string {
   const idx = path.lastIndexOf("/");
   return idx >= 0 ? path.slice(idx + 1) : path;
+}
+
+function parentDir(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx > 0 ? path.slice(0, idx) : "/";
 }
 
 export default function WorkspaceFileView() {
@@ -85,7 +91,11 @@ export default function WorkspaceFileView() {
           del.mutate(
             { path },
             {
-              onSuccess: () => router.back(),
+              onSuccess: () =>
+                safeBack({
+                  pathname: "/workspace",
+                  params: { dir: path ? parentDir(path) : "/" },
+                }),
               onError: (e) =>
                 Alert.alert(
                   "Delete failed",
@@ -136,7 +146,15 @@ export default function WorkspaceFileView() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable
+          onPress={() =>
+            safeBack({
+              pathname: "/workspace",
+              params: { dir: path ? parentDir(path) : "/" },
+            })
+          }
+          hitSlop={8}
+        >
           <ArrowLeft size={22} />
         </Pressable>
         <Text

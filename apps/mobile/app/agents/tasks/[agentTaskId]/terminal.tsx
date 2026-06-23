@@ -2,7 +2,7 @@ import { buildActivityTimeline } from "@liaoran/shared/agent/activity";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { buildTimeline } from "@liaoran/shared/agent/timeline";
 import type { UIMessage } from "ai";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -33,6 +33,7 @@ import { tokens } from "../../../../src/auth/tokens";
 import { TimelineRow } from "../../../../src/components/agent-terminal-feed";
 import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useI18n } from "../../../../src/lib/i18n";
+import { safeBack } from "../../../../src/lib/navigation";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
 import { useAutoAckTaskOnMount } from "../../../../src/lib/use-clarify-review";
 import { cn } from "../../../../src/lib/utils";
@@ -208,7 +209,7 @@ function AgentTerminal({
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
       <View className="flex-1">
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-          <Pressable onPress={() => router.back()} hitSlop={8}>
+          <Pressable onPress={() => safeBack("/(tabs)/today")} hitSlop={8}>
             <ArrowLeft size={22} />
           </Pressable>
           <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">

@@ -4,7 +4,6 @@ import {
   type Project,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import { router } from "expo-router";
 import {
   ArrowLeft,
   Folder,
@@ -35,6 +34,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../src/api/client";
 import { projectsCollection } from "../src/collections/projects";
 import { Icon as UiIcon } from "../src/components/ui/icon";
+import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
 
@@ -331,7 +331,7 @@ export default function ManageProjects() {
       <View className="relative px-4 pb-2 items-center justify-center border-b border-border">
         <View className="absolute left-2 top-0 bottom-2 justify-center">
           <Pressable
-            onPress={() => router.back()}
+            onPress={() => safeBack("/(tabs)/settings")}
             hitSlop={8}
             accessibilityLabel="Back"
             className="p-2"
