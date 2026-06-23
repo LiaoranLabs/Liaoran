@@ -7,13 +7,14 @@
 //
 // Defaults to `http://localhost:8787` which the iOS Simulator reaches
 // directly.
+const path = require("path");
 module.exports = {
   expo: {
     name: "Liaoran",
     slug: "liaoran",
     version: "0.1.0",
     orientation: "portrait",
-    icon: "../../logo.svg",
+    icon: path.join(__dirname, "assets/icon.png"),
     userInterfaceStyle: "automatic",
     ios: {
       bundleIdentifier: "com.liaoran.app",
@@ -35,14 +36,14 @@ module.exports = {
       package: "com.liaoran.app",
       softwareKeyboardLayoutMode: "resize",
       adaptiveIcon: {
-        foregroundImage: "../../logo.svg",
+        foregroundImage: path.join(__dirname, "assets/adaptive-icon.png"),
         backgroundColor: "#0f1011",
       },
       // versionCode auto-increments via eas.json's production profile
       // (autoIncrement: true) — no manual bumps needed before submit.
     },
     web: {
-      favicon: "../../logo.svg",
+      favicon: path.join(__dirname, "assets/favicon.png"),
     },
     plugins: [
       "expo-router",
