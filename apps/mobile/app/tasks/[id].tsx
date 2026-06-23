@@ -8,7 +8,7 @@ import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { Check, Sparkles, X } from "lucide-react-native";
+import { Check, ChevronDown, Sparkles, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -318,25 +318,36 @@ export default function TaskDetail() {
 
           <Pressable
             onPress={() => setStatusSheetOpen(true)}
-            className="flex-row items-center px-4 py-3.5 border-b border-border active:bg-muted/20"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: statusSheetOpen }}
+            className="flex-row items-center border-t border-b border-border px-4 py-3.5 active:bg-muted/20"
           >
             <UiIcon
               as={VariantIcon}
               className={variantDisplay.textClassName}
               size={20}
             />
-            <Text className="text-muted-foreground text-base ml-3 w-24">
-              {t("task.detail.status")}
-            </Text>
-            <Text
-              className="text-foreground text-lg flex-1"
-              numberOfLines={1}
-            >
-              <Text className={`${variantDisplay.textClassName} font-semibold`}>
+            <View className="ml-2 min-w-0 flex-1 flex-row items-center">
+              <Text
+                className={`${variantDisplay.textClassName} min-w-0 shrink text-base font-semibold`}
+                numberOfLines={1}
+              >
                 {t(variantDisplay.labelKey)}
               </Text>
-              {suffix}
-            </Text>
+              {suffix ? (
+                <Text
+                  className="min-w-0 shrink text-muted-foreground text-base"
+                  numberOfLines={1}
+                >
+                  {suffix}
+                </Text>
+              ) : null}
+            </View>
+            <UiIcon
+              as={ChevronDown}
+              className="ml-3 text-muted-foreground"
+              size={18}
+            />
           </Pressable>
 
           {task.status === "blocked" && (
