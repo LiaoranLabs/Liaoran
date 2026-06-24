@@ -53,6 +53,103 @@ test("purchases a selected RevenueCat custom package from the current offering",
   const revenueCat = loadRevenueCat({
     purchasesModule: {
       default: {
+        setLogHandler: () => {},
+        setLogLevel: async () => {},
+        configure: () => {},
+        getOfferings: async () => ({
+          current: {
+            availablePackages: [
+              { identifier: "liaoran_pro_monthly" },
+              packageToBuy,
+            ],
+          },
+        }),
+        purchasePackage: async (...args) => {
+          purchaseCalls.push(args);
+          return { customerInfo: {} };
+        },
+      },
+      LOG_LEVEL: { DEBUG: "debug" },
+    },
+  });
+
+  const result = await revenueCat.purchaseRevenueCatPackage(
+    billingConfig(),
+    "liaoran_max_yearly",
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
+  assert.deepEqual(purchaseCalls, [[packageToBuy, null, null]]);
+});
+
+test("maps plan intervals to RevenueCat package identifiers", () => {
+  const iosRevenueCat = loadRevenueCat({ platform: "ios" });
+  const androidRevenueCat = loadRevenueCat({ platform: "android" });
+
+  assert.equal(
+    iosRevenueCat.revenueCatPackageForPlan("pro", "monthly"),
+    "liaoran_pro_monthly",
+  );
+  assert.equal(
+    iosRevenueCat.revenueCatPackageForPlan("max", "yearly"),
+    "liaoran_max_yearly",
+  );
+  assert.equal(
+    androidRevenueCat.revenueCatPackageForPlan("pro", "monthly"),
+    "liaoran_pro_monthly",
+  );
+  assert.equal(
+    androidRevenueCat.revenueCatPackageForPlan("max", "yearly"),
+    "liaoran_max_yearly",
+  );
+});
+
+test("detects whether RevenueCat is configured for the current platform", () => {
+  const iosRevenueCat = loadRevenueCat({ platform: "ios" });
+  const androidRevenueCat = loadRevenueCat({ platform: "android" });
+
+  assert.equal(
+    iosRevenueCat.isRevenueCatConfiguredForCurrentPlatform({
+      available: true,
+      appUserId: "user-1",
+      platformApiKeys: { ios: "appl_public_key", android: null },
+    }),
+    true,
+  );
+  assert.equal(
+    androidRevenueCat.isRevenueCatConfiguredForCurrentPlatform({
+      available: true,
+      appUserId: "user-1",
+      platformApiKeys: { ios: "appl_public_key", android: null },
+    }),
+    false,
+  );
+  assert.equal(
+    androidRevenueCat.isRevenueCatConfiguredForCurrentPlatform({
+      available: true,
+      appUserId: "user-1",
+      platformApiKeys: { ios: null, android: "goog_public_key" },
+    }),
+    true,
+  );
+  assert.equal(
+    androidRevenueCat.isRevenueCatConfiguredForCurrentPlatform({
+      available: false,
+      appUserId: "user-1",
+      platformApiKeys: { ios: null, android: "goog_public_key" },
+    }),
+    false,
+  );
+});
+
+test("purchases a selected Android RevenueCat package mapped through the offering", async () => {
+  const packageToBuy = { identifier: "liaoran_max_yearly" };
+  const purchaseCalls = [];
+  const revenueCat = loadRevenueCat({
+    platform: "android",
+    purchasesModule: {
+      default: {
+        setLogHandler: () => {},
         setLogLevel: async () => {},
         configure: () => {},
         getOfferings: async () => ({
@@ -88,6 +185,7 @@ test("passes the current product id for Android RevenueCat plan changes", async 
     platform: "android",
     purchasesModule: {
       default: {
+        setLogHandler: () => {},
         setLogLevel: async () => {},
         configure: () => {},
         getOfferings: async () => ({
@@ -107,7 +205,7 @@ test("passes the current product id for Android RevenueCat plan changes", async 
   const result = await revenueCat.purchaseRevenueCatPackage(
     billingConfig(),
     "liaoran_max_monthly",
-    "liaoran_pro_monthly",
+    "liaoran_pro:monthly-auto",
   );
 
   assert.deepEqual(JSON.parse(JSON.stringify(result)), { purchased: true });
@@ -116,7 +214,7 @@ test("passes the current product id for Android RevenueCat plan changes", async 
       packageToBuy,
       null,
       {
-        oldProductIdentifier: "liaoran_pro_monthly",
+        oldProductIdentifier: "liaoran_pro:monthly-auto",
         replacementMode: "WITHOUT_PRORATION",
       },
     ],
@@ -127,6 +225,7 @@ test("does not sync when the user cancels a RevenueCat package purchase", async 
   const revenueCat = loadRevenueCat({
     purchasesModule: {
       default: {
+        setLogHandler: () => {},
         setLogLevel: async () => {},
         configure: () => {},
         getOfferings: async () => ({

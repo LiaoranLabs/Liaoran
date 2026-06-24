@@ -81,6 +81,12 @@ function ThemedBottomSheet({
   const maxHeight = `${Math.round(maxHeightRatio * 100)}%` as const;
   const translateY = useRef(new Animated.Value(0)).current;
   const themeStyle = theme ? vars(theme.nativeVars) : undefined;
+  const keyboardBehavior: "height" | "padding" | undefined =
+    Platform.OS === "ios"
+      ? "padding"
+      : Platform.OS === "android"
+        ? "height"
+        : undefined;
 
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -127,10 +133,7 @@ function ThemedBottomSheet({
       onDismiss={onDismiss}
       statusBarTranslucent
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.root}
-      >
+      <KeyboardAvoidingView behavior={keyboardBehavior} style={styles.root}>
         <View style={[styles.root, themeStyle]}>
           {/* Backdrop sibling — covers screen, dismisses on tap. */}
           <Pressable

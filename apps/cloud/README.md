@@ -179,12 +179,24 @@ Mobile billing uses RevenueCat for App Store and Play Billing purchases. Revenue
 3. Create two entitlements:
    - `liaoran_pro`
    - `liaoran_max`
-4. Create four subscription products and attach them to the matching entitlement:
-   - `liaoran_pro_monthly` -> `liaoran_pro`
-   - `liaoran_pro_yearly` -> `liaoran_pro`
-   - `liaoran_max_monthly` -> `liaoran_max`
-   - `liaoran_max_yearly` -> `liaoran_max`
-5. Create the default offering with four custom packages whose identifiers match the product ids above. Liaoran renders its own Pro/Max monthly/yearly purchase buttons, so RevenueCat Paywalls are not required.
+4. Create or import the store products and attach them to the matching entitlement:
+   - iOS App Store products:
+     - `liaoran_pro_monthly` -> `liaoran_pro`
+     - `liaoran_pro_yearly` -> `liaoran_pro`
+     - `liaoran_max_monthly` -> `liaoran_max`
+     - `liaoran_max_yearly` -> `liaoran_max`
+   - Google Play products/base plans:
+     - `liaoran_pro:monthly-auto` -> `liaoran_pro`
+     - `liaoran_pro:yearly-auto` -> `liaoran_pro`
+     - `liaoran_max:monthly-auto` -> `liaoran_max`
+     - `liaoran_max:yearly-auto` -> `liaoran_max`
+5. Create the default offering with four custom packages. The package identifiers are the stable IDs used by the mobile code; each package maps to equivalent iOS and Android store products in RevenueCat:
+   - `liaoran_pro_monthly`: iOS `liaoran_pro_monthly`, Android `liaoran_pro:monthly-auto`
+   - `liaoran_pro_yearly`: iOS `liaoran_pro_yearly`, Android `liaoran_pro:yearly-auto`
+   - `liaoran_max_monthly`: iOS `liaoran_max_monthly`, Android `liaoran_max:monthly-auto`
+   - `liaoran_max_yearly`: iOS `liaoran_max_yearly`, Android `liaoran_max:yearly-auto`
+
+   Liaoran renders its own Pro/Max monthly/yearly purchase buttons, so RevenueCat Paywalls are not required. Do not use the Google Play `product:base-plan` strings as package identifiers in code; they belong in the RevenueCat Offering's product mapping and in RevenueCat subscriber snapshots.
 6. Set the Worker vars:
    - `REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON={"liaoran_pro":"pro","liaoran_max":"max"}`
    - `REVENUECAT_IOS_PUBLIC_API_KEY=appl_...`

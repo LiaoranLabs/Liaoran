@@ -66,7 +66,7 @@ function revenueCatSubscriber(input: {
   unsubscribeDetectedAt?: string | null;
 }) {
   const entitlementId = input.entitlementId ?? "liaoran_max";
-  const productId = input.productId ?? "liaoran_max_monthly";
+  const productId = input.productId ?? "liaoran_max:monthly-auto";
   const expiresDate = input.expiresDate ?? "2026-07-01T00:00:00Z";
   return {
     request_date: "2026-06-01T00:00:01Z",
@@ -202,7 +202,7 @@ describe("RevenueCat billing", () => {
       provider: "revenuecat",
       providerCustomerId: userId,
       providerSubscriptionId: userId,
-      providerProductId: "liaoran_max_monthly",
+      providerProductId: "liaoran_max:monthly-auto",
       plan: "max",
       status: "active",
       environment: "sandbox",
@@ -231,7 +231,7 @@ describe("RevenueCat billing", () => {
           revenueCatSubscriber({
             userId,
             entitlementId: "liaoran_pro",
-            productId: "liaoran_pro_yearly",
+            productId: "liaoran_pro:yearly-auto",
           }),
         ),
       ),
@@ -262,9 +262,9 @@ describe("RevenueCat billing", () => {
         userId,
         configuredEntitlementIds: { pro: "liaoran_pro", max: "liaoran_max" },
         revenueCatEntitlementIds: ["liaoran_pro"],
-        revenueCatSubscriptionProductIds: ["liaoran_pro_yearly"],
+        revenueCatSubscriptionProductIds: ["liaoran_pro:yearly-auto"],
         selectedPlan: "pro",
-        selectedProductId: "liaoran_pro_yearly",
+        selectedProductId: "liaoran_pro:yearly-auto",
       }),
     );
     expect(logSpy.mock.calls.join("\n")).not.toContain("sk_rc_liaoran");
@@ -280,7 +280,7 @@ describe("RevenueCat billing", () => {
       provider: "revenuecat",
       providerCustomerId: userId,
       providerSubscriptionId: userId,
-      providerProductId: "liaoran_pro_monthly",
+      providerProductId: "liaoran_pro:monthly-auto",
       plan: "pro",
       status: "active",
       currentPeriodStart: now,

@@ -26,7 +26,7 @@ import {
   Gauge,
   Sparkles,
 } from "lucide-react-native";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -43,11 +43,12 @@ import { useI18n } from "../../../src/lib/i18n";
 import { safeBack } from "../../../src/lib/navigation";
 import { cn } from "../../../src/lib/utils";
 import {
-  REVENUECAT_PACKAGE_OPTIONS,
   type RevenueCatPackageIdentifier,
+  isRevenueCatConfiguredForCurrentPlatform,
   isNativeRevenueCatPlatform,
   presentRevenueCatCustomerCenter,
   purchaseRevenueCatPackage,
+  revenueCatPackageForPlan,
 } from "../../../src/lib/revenuecat";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
@@ -211,6 +212,8 @@ function BillingContent({
   const [showYearly, setShowYearly] = useState(true);
   const supportsStripeRedirect = Platform.OS === "web";
   const supportsNativeSubscription = isNativeRevenueCatPlatform();
+  const revenueCatConfiguredForCurrentPlatform =
+    isRevenueCatConfiguredForCurrentPlatform(revenueCatConfig.data);
   const stripeManagedOnNative =
     !supportsStripeRedirect &&
     usage.billing.subscription?.provider === "stripe";
@@ -290,7 +293,7 @@ function BillingContent({
     onSynced?: () => void;
   }) {
     const config = revenueCatConfig.data;
-    if (!config?.available) {
+    if (!config || !isRevenueCatConfiguredForCurrentPlatform(config)) {
       Alert.alert(t("billing.nativeSubscription.unavailable"));
       return;
     }
@@ -378,7 +381,7 @@ function BillingContent({
           ? showStripeManagedOnWebNotice
         : revenueCatManagedOnOtherStore
           ? showRevenueCatOtherStoreNotice
-        : supportsNativeSubscription
+        : supportsNativeSubscription && revenueCatConfiguredForCurrentPlatform
           ? () => void openNativeCustomerCenter()
           : undefined;
 
@@ -404,7 +407,7 @@ function BillingContent({
                   : usage.billing.portalAvailable
                 : !managedOutsideCurrentNativeStore &&
                   supportsNativeSubscription &&
-                  revenueCatConfig.data?.available === true
+                  revenueCatConfiguredForCurrentPlatform
             }
             checkoutPending={checkout.isPending || portal.isPending || nativeBusy}
             managePending={portal.isPending || nativeBusy}
@@ -541,14 +544,8 @@ function PlanCatalog({
   const [collapsedPlans, setCollapsedPlans] = useState<
     Partial<Record<BillingPlan, boolean>>
   >({});
-
-  useEffect(() => {
-    setCollapsedPlans((previous) =>
-      previous[currentPlan] === undefined
-        ? { ...previous, [currentPlan]: true }
-        : previous,
-    );
-  }, [currentPlan]);
+  const isPlanCollapsed = (plan: BillingPlan) =>
+    collapsedPlans[plan] ?? plan === currentPlan;
 
   return (
     <View className="gap-3">
@@ -564,11 +561,11 @@ function PlanCatalog({
           managePending={managePending}
           manageLabelKey={manageLabelKey}
           showYearly={showYearly}
-          collapsed={collapsedPlans[plan.id] === true}
+          collapsed={isPlanCollapsed(plan.id)}
           onToggleCollapsed={() =>
             setCollapsedPlans((previous) => ({
               ...previous,
-              [plan.id]: !(previous[plan.id] === true),
+              [plan.id]: !(previous[plan.id] ?? plan.id === currentPlan),
             }))
           }
           onToggleYearly={onToggleYearly}
@@ -954,18 +951,4 @@ function useSyncRevenueCatBilling() {
       return RevenueCatBillingSyncResponseSchema.parse(response);
     },
   });
-}
-
-function revenueCatPackageForPlan(
-  plan: PaidBillingPlan,
-  interval: BillingInterval,
-): RevenueCatPackageIdentifier {
-  const option = REVENUECAT_PACKAGE_OPTIONS.find(
-    (candidate) =>
-      candidate.plan === plan && candidate.identifier.endsWith(`_${interval}`),
-  );
-  if (!option) {
-    throw new Error(`Missing RevenueCat package for ${plan} ${interval}.`);
-  }
-  return option.identifier;
 }

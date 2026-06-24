@@ -1,4 +1,5 @@
 import {
+  type BillingInterval,
   type PaidBillingPlan,
   type RevenueCatBillingConfigResponse,
 } from "@liaoran/shared";
@@ -13,33 +14,38 @@ type RevenueCatOfferings = {
   } | null;
 };
 
-// The single catalog of purchasable packages: identifiers must match the
-// RevenueCat dashboard, and each entry carries its own button label key
-// so adding a package is a one-place change.
+// The single catalog of purchasable RevenueCat packages. Store-specific
+// product IDs stay in the RevenueCat Offering configuration; code selects
+// packages by stable RevenueCat package identifiers.
 export const REVENUECAT_PACKAGE_OPTIONS = [
   {
     identifier: "liaoran_pro_monthly",
     plan: "pro",
+    interval: "monthly",
     labelKey: "billing.nativeSubscription.proMonthly",
   },
   {
     identifier: "liaoran_pro_yearly",
     plan: "pro",
+    interval: "yearly",
     labelKey: "billing.nativeSubscription.proYearly",
   },
   {
     identifier: "liaoran_max_monthly",
     plan: "max",
+    interval: "monthly",
     labelKey: "billing.nativeSubscription.maxMonthly",
   },
   {
     identifier: "liaoran_max_yearly",
     plan: "max",
+    interval: "yearly",
     labelKey: "billing.nativeSubscription.maxYearly",
   },
 ] as const satisfies ReadonlyArray<{
   identifier: string;
   plan: PaidBillingPlan;
+  interval: BillingInterval;
   labelKey: string;
 }>;
 
@@ -60,12 +66,31 @@ export function isNativeRevenueCatPlatform(): boolean {
   return Platform.OS === "ios" || Platform.OS === "android";
 }
 
-function revenueCatPlatformApiKey(
+export function revenueCatPackageForPlan(
+  plan: PaidBillingPlan,
+  interval: BillingInterval,
+): RevenueCatPackageIdentifier {
+  const option = REVENUECAT_PACKAGE_OPTIONS.find(
+    (candidate) => candidate.plan === plan && candidate.interval === interval,
+  );
+  if (!option) {
+    throw new Error(`Missing RevenueCat package for ${plan} ${interval}.`);
+  }
+  return option.identifier;
+}
+
+export function revenueCatPlatformApiKey(
   config: RevenueCatBillingConfigResponse,
 ): string | null {
   if (Platform.OS === "ios") return config.platformApiKeys.ios;
   if (Platform.OS === "android") return config.platformApiKeys.android;
   return null;
+}
+
+export function isRevenueCatConfiguredForCurrentPlatform(
+  config: RevenueCatBillingConfigResponse | null | undefined,
+): boolean {
+  return Boolean(config?.available && revenueCatPlatformApiKey(config));
 }
 
 async function loadRevenueCat(): Promise<RevenueCatModule> {
@@ -112,7 +137,7 @@ async function configureRevenueCat(
   config: RevenueCatBillingConfigResponse,
 ): Promise<RevenueCatModule["default"]> {
   const apiKey = revenueCatPlatformApiKey(config);
-  if (!config.available || !apiKey) {
+  if (!isRevenueCatConfiguredForCurrentPlatform(config) || !apiKey) {
     throw new Error("RevenueCat is not configured for this platform.");
   }
 
