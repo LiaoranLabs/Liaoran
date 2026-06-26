@@ -13,6 +13,8 @@ describe("access token JWT", () => {
       env,
       {
         userId: "user-1",
+        email: "user@test.local",
+        name: "User One",
         databaseId: "database-1",
         sessionId: "session-1",
       },
@@ -23,6 +25,8 @@ describe("access token JWT", () => {
 
     expect(claims).toEqual({
       userId: "user-1",
+      email: "user@test.local",
+      name: "User One",
       databaseId: "database-1",
       sessionId: "session-1",
       expiresAt: 100 + 10 * 60,

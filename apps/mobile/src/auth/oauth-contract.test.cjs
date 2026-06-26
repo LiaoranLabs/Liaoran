@@ -175,24 +175,24 @@ test("RNW OAuth flow can launch Apple sign-in", async () => {
   );
 });
 
-test("RNW callback can fetch the current cookie-backed session token", async () => {
+test("RNW callback can fetch a cookie-backed access JWT", async () => {
   const calls = [];
-  const { fetchCallbackSession } = loadOauth({
+  const { fetchCookieAccessToken } = loadOauth({
     platform: "web",
     fetch: async (...args) => {
       calls.push(args);
       return {
         ok: true,
-        json: async () => ({ token: "cookie-token", userId: "user-4" }),
+        json: async () => ({ token: "cookie-access-token", expiresAt: 123 }),
       };
     },
   });
 
-  const data = await fetchCallbackSession();
+  const token = await fetchCookieAccessToken();
 
-  assert.equal(data.token, "cookie-token");
-  assert.equal(data.userId, "user-4");
+  assert.equal(token, "cookie-access-token");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], "https://liaoran.com/api/auth/mobile-session-token");
+  assert.equal(calls[0][0], "https://liaoran.com/api/auth/access-token");
+  assert.equal(calls[0][1].method, "POST");
   assert.equal(calls[0][1].credentials, "include");
 });

@@ -1,4 +1,4 @@
-// Only call once `bearer` is known: useAgentChat caches its first
+// Only call once `accessToken` is known: useAgentChat caches its first
 // /get-messages promise by chat-id, so a fetch fired before headers
 // exist caches a 401 forever. The terminal route gates rendering on it.
 import { useAgentTaskChat as useShared } from "@liaoran/shared/hooks/use-agent-task-chat";
@@ -18,10 +18,10 @@ const CLOUD_WS = (() => {
 
 export function useAgentTaskChat(
   agentTaskId: string | null | undefined,
-  bearer: string,
+  accessToken: string,
 ) {
   return useShared({
     agentTaskId,
-    auth: { token: bearer, ...CLOUD_WS },
+    auth: { token: accessToken, ...CLOUD_WS },
   });
 }

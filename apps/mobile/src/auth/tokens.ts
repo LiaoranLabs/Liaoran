@@ -2,18 +2,26 @@ import * as SecureStore from "../lib/secure-storage";
 
 // Native uses iOS Keychain / Android Keystore through the storage adapter.
 // Web uses localStorage because expo-secure-store has no browser backend.
-// The bearer key is read on every authenticated request and passed as
-// `Authorization: Bearer ...`.
-const BEARER_KEY = "bearer";
+const ACCESS_TOKEN_KEY = "accessToken";
+const SESSION_TOKEN_KEY = "sessionToken";
 
 export const tokens = {
-  async setBearer(token: string): Promise<void> {
-    await SecureStore.setItemAsync(BEARER_KEY, token);
+  async setAccessToken(token: string): Promise<void> {
+    await SecureStore.setItemAsync(ACCESS_TOKEN_KEY, token);
   },
-  async getBearer(): Promise<string | null> {
-    return SecureStore.getItemAsync(BEARER_KEY);
+  async getAccessToken(): Promise<string | null> {
+    return SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+  },
+  async setSessionToken(token: string): Promise<void> {
+    await SecureStore.setItemAsync(SESSION_TOKEN_KEY, token);
+  },
+  async getSessionToken(): Promise<string | null> {
+    return SecureStore.getItemAsync(SESSION_TOKEN_KEY);
   },
   async clear(): Promise<void> {
-    await SecureStore.deleteItemAsync(BEARER_KEY);
+    await Promise.all([
+      SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
+      SecureStore.deleteItemAsync(SESSION_TOKEN_KEY),
+    ]);
   },
 };

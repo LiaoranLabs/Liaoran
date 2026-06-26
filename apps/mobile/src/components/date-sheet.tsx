@@ -271,7 +271,7 @@ function WebDatePicker({
     month: "long",
     year: "numeric",
   });
-  const today = new Date();
+  const today = useMemo(() => new Date(), []);
 
   return (
     <View className="px-3 pb-3">

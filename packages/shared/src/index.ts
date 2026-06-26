@@ -1,4 +1,5 @@
 export * from "./schemas/index";
+export * from "./backoffice";
 export * from "./billing/format";
 export * from "./billing/usage";
 export * from "./offline/types";

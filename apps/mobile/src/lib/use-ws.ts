@@ -53,7 +53,7 @@ function handleMessage(msg: WsServerMessage) {
 
 function buildWsUrl(token: string): string {
   // CLOUD_URL is http(s)://host — swap scheme for ws(s) and attach the
-  // bearer as a query param (RN WebSocket can't set headers).
+  // access token as a query param (RN WebSocket can't set headers).
   const http = new URL(CLOUD_URL);
   const scheme = http.protocol === "https:" ? "wss:" : "ws:";
   return `${scheme}//${http.host}/ws?token=${encodeURIComponent(token)}`;
@@ -73,12 +73,12 @@ export function useWsConnection() {
 
   const connect = useCallback(async () => {
     if (ws?.readyState === WebSocket.OPEN) return;
-    const bearer = await tokens.getBearer();
-    if (!bearer) {
+    const accessToken = await tokens.getAccessToken();
+    if (!accessToken) {
       reconnectTimer.current = setTimeout(() => void connect(), 5000);
       return;
     }
-    ws = new WebSocket(buildWsUrl(bearer));
+    ws = new WebSocket(buildWsUrl(accessToken));
     ws.onopen = () => {
       // The live socket is the strongest online signal: flush the
       // offline outbox, and on re-connects refetch collections to

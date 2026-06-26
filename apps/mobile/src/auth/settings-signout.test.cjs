@@ -14,7 +14,7 @@ test("settings sign-out revokes remote push token before clearing auth", () => {
   assert.match(source, /revokeRemotePushToken/);
 
   const revokeIndex = source.indexOf("await revokeRemotePushToken()");
-  const signOutIndex = source.indexOf('api.post("/auth/sign-out")');
+  const signOutIndex = source.indexOf("await signOutSession()");
   const clearIndex = source.indexOf("await tokens.clear()");
 
   assert.notEqual(revokeIndex, -1);

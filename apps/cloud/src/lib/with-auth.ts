@@ -1,16 +1,10 @@
 import type { Context } from "hono";
 import { UnauthenticatedError, resolveAuth } from "./auth";
 import type { AuthedUser } from "./auth-server";
-import {
-  createAccessTokenCookie,
-  signAccessToken,
-} from "./access-token";
+import { BackofficeHttpError } from "./backoffice/admin";
 import { getD1Manager } from "./d1-manager";
-import { provisionUser } from "./provision";
 import {
   type UserDb,
-  UserNotProvisionedError,
-  getUserDbBinding,
   getUserDbByDatabaseId,
 } from "./user-db";
 
@@ -21,12 +15,6 @@ export type RouteEnv = Env;
 export type RouteCtx<E extends RouteEnv = RouteEnv> = Context<{
   Bindings: E;
 }>;
-
-function appendSetCookie(response: Response, cookie: string): Response {
-  const next = new Response(response.body, response);
-  next.headers.append("Set-Cookie", cookie);
-  return next;
-}
 
 // Resolves the session and maps an unauthenticated request to a 401,
 // so the response contract lives in one place for every auth helper.
@@ -40,6 +28,9 @@ async function withResolvedAuth<E extends RouteEnv>(
   } catch (e) {
     if (e instanceof UnauthenticatedError) {
       return c.json({ error: e.message }, 401);
+    }
+    if (e instanceof BackofficeHttpError) {
+      return c.json({ error: e.message }, e.status);
     }
     throw e;
   }
@@ -69,50 +60,15 @@ export async function withAuthedUserDb<E extends RouteEnv>(
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
     const d1 = getD1Manager(c.env);
-    const user = auth.user;
     const localD1FileId = (databaseId: string) =>
       c.env.IS_DEV === "1" && c.env.LOCAL_D1
         ? c.env.LOCAL_D1.idFromName(databaseId).toString()
         : null;
-
-    if (auth.accessTokenClaims) {
-      const db = await getUserDbByDatabaseId(
-        d1,
-        auth.accessTokenClaims.databaseId,
-      );
-      return await fn(user, db, {
-        databaseId: auth.accessTokenClaims.databaseId,
-        localD1FileId: localD1FileId(auth.accessTokenClaims.databaseId),
-      });
-    }
-
-    let binding: Awaited<ReturnType<typeof getUserDbBinding>>;
-    try {
-      binding = await getUserDbBinding(user.id, c.env.liaoran_control, d1);
-    } catch (e) {
-      if (e instanceof UserNotProvisionedError) {
-        await provisionUser(c.env.liaoran_control, d1, {
-          userId: user.id,
-          email: user.email,
-          name: user.name,
-        });
-        binding = await getUserDbBinding(user.id, c.env.liaoran_control, d1);
-      } else {
-        throw e;
-      }
-    }
-    const response = await fn(user, binding.db, {
-      databaseId: binding.databaseId,
-      localD1FileId: localD1FileId(binding.databaseId),
+    const databaseId = auth.accessTokenClaims.databaseId;
+    const db = await getUserDbByDatabaseId(d1, databaseId);
+    return await fn(auth.user, db, {
+      databaseId,
+      localD1FileId: localD1FileId(databaseId),
     });
-    const accessToken = await signAccessToken(c.env, {
-      userId: user.id,
-      databaseId: binding.databaseId,
-      sessionId: auth.sessionId,
-    });
-    return appendSetCookie(
-      response,
-      createAccessTokenCookie(c.env, accessToken),
-    );
   });
 }

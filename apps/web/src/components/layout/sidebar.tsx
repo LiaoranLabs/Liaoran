@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Settings,
+  Shield,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortProjectsByOrder } from "@liaoran/shared";
@@ -39,6 +40,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
+import { useBackofficeMe } from "@/hooks/use-backoffice";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
 import { useProjectFiles } from "@/hooks/use-project-files";
 import { useProjects } from "@/hooks/use-projects";
@@ -313,6 +315,7 @@ export function Sidebar() {
     [projects],
   );
   const { data: tasks = [] } = useTasks({ includeArchived: false });
+  const backofficeMe = useBackofficeMe();
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
     projectId ? new Set([projectId]) : new Set(),
   );
@@ -436,6 +439,15 @@ export function Sidebar() {
       label: t("sidebar.workspace"),
       icon: FolderTree,
     },
+    ...(backofficeMe.data?.admin
+      ? [
+          {
+            to: "/backoffice",
+            label: t("sidebar.backoffice"),
+            icon: Shield,
+          },
+        ]
+      : []),
   ];
 
   return (

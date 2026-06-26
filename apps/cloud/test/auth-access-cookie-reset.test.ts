@@ -16,7 +16,7 @@ describe("access token reset on auth transitions", () => {
     "/api/auth/session",
     "/api/auth/get-session",
     "/api/auth-modes",
-    "/api/auth/mobile-session-token",
+    "/api/auth/access-token",
   ])("keeps the access cookie on non-transition path %s", (pathname) => {
     expect(shouldClearAccessTokenForAuthPath(pathname)).toBe(false);
   });

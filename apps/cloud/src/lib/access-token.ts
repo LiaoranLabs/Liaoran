@@ -19,9 +19,11 @@ type AccessTokenCookieEnv = { IS_DEV?: string };
 type AccessTokenPayload = {
   aud: string;
   db: string;
+  email: string;
   exp: number;
   iat: number;
   iss: string;
+  name: string;
   nbf: number;
   sid: string;
   sub: string;
@@ -34,6 +36,8 @@ type AccessTokenHeader = {
 
 export type AccessTokenClaims = {
   userId: string;
+  email: string;
+  name: string;
   databaseId: string;
   sessionId: string;
   expiresAt: number;
@@ -41,6 +45,8 @@ export type AccessTokenClaims = {
 
 export type SignAccessTokenInput = {
   userId: string;
+  email?: string;
+  name?: string | null;
   databaseId: string;
   sessionId: string;
 };
@@ -202,6 +208,11 @@ function readString(
   return field;
 }
 
+function readOptionalString(value: Record<string, unknown>, key: string): string {
+  const field = value[key];
+  return typeof field === "string" ? field : "";
+}
+
 function readNumber(
   value: Record<string, unknown>,
   key: string,
@@ -227,9 +238,11 @@ export async function signAccessToken(
   const payload: AccessTokenPayload = {
     aud: ACCESS_TOKEN_AUD,
     db: input.databaseId,
+    email: input.email ?? "",
     exp: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
     iat: issuedAt,
     iss: ACCESS_TOKEN_ISS,
+    name: input.name ?? "",
     nbf: issuedAt,
     sid: input.sessionId,
     sub: input.userId,
@@ -280,6 +293,8 @@ export async function verifyAccessToken(
 
   return {
     userId: readString(payload, "sub", "subject"),
+    email: readOptionalString(payload, "email"),
+    name: readOptionalString(payload, "name"),
     databaseId: readString(payload, "db", "database id"),
     sessionId: readString(payload, "sid", "session id"),
     expiresAt,

@@ -17,7 +17,15 @@ function collection(name, calls) {
   };
 }
 
-function loadSession({ calls = [], meId = "user-1", storedUserId = null } = {}) {
+function loadSession({
+  calls = [],
+  meId = "user-1",
+  storedUserId = null,
+  exchangeSessionForAccessToken = async (token) => {
+    calls.push(`exchange:${token}`);
+    return "access-token";
+  },
+} = {}) {
   const source = readFileSync(resolve(mobileRoot, "src/auth/session.ts"), "utf8");
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
@@ -91,9 +99,12 @@ function loadSession({ calls = [], meId = "user-1", storedUserId = null } = {}) 
       if (request === "./tokens") {
         return {
           tokens: {
-            setBearer: async (token) => calls.push(`bearer.set:${token}`),
+            setAccessToken: async (token) => calls.push(`access.set:${token}`),
           },
         };
+      }
+      if (request === "./access-token") {
+        return { exchangeSessionForAccessToken };
       }
       return require(request);
     },
@@ -103,15 +114,27 @@ function loadSession({ calls = [], meId = "user-1", storedUserId = null } = {}) 
   return mod.exports;
 }
 
-test("applySession registers remote push after storing the bearer", async () => {
+test("applySession stores an access JWT exchanged from the Better Auth session", async () => {
   const calls = [];
   const { applySession } = loadSession({ calls });
 
   await applySession("session-token");
 
-  assert.equal(calls[0], "bearer.set:session-token");
+  assert.equal(calls[0], "exchange:session-token");
+  assert.equal(calls[1], "access.set:access-token");
+});
+
+test("applySession registers remote push after storing the access JWT", async () => {
+  const calls = [];
+  const { applySession } = loadSession({ calls });
+
+  await applySession("session-token");
+
+  assert.equal(calls[1], "access.set:access-token");
   assert.ok(calls.includes("push.register"));
-  assert.ok(calls.indexOf("push.register") > calls.indexOf("bearer.set:session-token"));
+  assert.ok(
+    calls.indexOf("push.register") > calls.indexOf("access.set:access-token"),
+  );
 });
 
 test("applySession cancels pre-login collection queries before authenticated refetch", async () => {
@@ -130,12 +153,12 @@ test("applySession cancels pre-login collection queries before authenticated ref
     expectedCollections.map((name) => `${name}.refetch`),
   );
 
-  const bearerIndex = calls.indexOf("bearer.set:session-token");
+  const accessTokenIndex = calls.indexOf("access.set:access-token");
   const firstCancelIndex = calls.findIndex((call) => call.startsWith("cancel:"));
   const firstRefetchIndex = calls.findIndex((call) =>
     call.endsWith(".refetch"),
   );
-  assert.ok(bearerIndex < firstCancelIndex);
+  assert.ok(accessTokenIndex < firstCancelIndex);
   assert.ok(firstCancelIndex < firstRefetchIndex);
 });
 

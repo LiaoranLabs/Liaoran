@@ -95,18 +95,19 @@ export function consumeRememberedOAuthCallback(): CallbackData | null {
   }
 }
 
-export async function fetchCallbackSession(): Promise<CallbackData | null> {
+export async function fetchCookieAccessToken(): Promise<string | null> {
   if (typeof fetch !== "function") return null;
-  const response = await fetch(`${CLOUD_URL}/api/auth/mobile-session-token`, {
+  const response = await fetch(`${CLOUD_URL}/api/auth/access-token`, {
+    method: "POST",
     credentials: "include",
   });
   if (!response.ok) return null;
-  const parsed = (await response.json()) as Partial<CallbackData>;
-  if (typeof parsed.token !== "string" || !parsed.token) return null;
-  return {
-    token: parsed.token,
-    userId: typeof parsed.userId === "string" ? parsed.userId : null,
-  };
+  const parsed = (await response.json().catch(() => null)) as {
+    token?: unknown;
+  } | null;
+  return typeof parsed?.token === "string" && parsed.token
+    ? parsed.token
+    : null;
 }
 
 // Hits the cloud's mobile OAuth launcher, which POSTs to better-auth's

@@ -31,7 +31,7 @@ async function getInstallationId(): Promise<string> {
 
 export async function registerRemotePushToken(): Promise<void> {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return;
-  if (!(await tokens.getBearer())) return;
+  if (!(await tokens.getAccessToken())) return;
 
   const notifications = await loadNotifications();
   if (!notifications) return;
@@ -54,7 +54,7 @@ export async function registerRemotePushToken(): Promise<void> {
 
 export async function revokeRemotePushToken(): Promise<void> {
   if (Platform.OS !== "ios" && Platform.OS !== "android") return;
-  if (!(await tokens.getBearer())) return;
+  if (!(await tokens.getAccessToken())) return;
 
   const token = await SecureStore.getItemAsync(LAST_PUSH_TOKEN_KEY);
   if (!token) return;

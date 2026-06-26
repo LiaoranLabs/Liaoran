@@ -20,16 +20,6 @@ import type { MetaSelectOption } from "./meta-field";
 
 type CreatableMetaSelectResult = string | null | undefined;
 
-function formatCopy(
-  template: string,
-  values: Record<string, string | number>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (match, key) => {
-    const value = values[key];
-    return value == null ? match : String(value);
-  });
-}
-
 function MetaOptionContent({
   label,
   option,
@@ -92,7 +82,10 @@ export function CreatableMetaSelect({
   );
   const normalizedQuery = query.trim();
   const queryKey = normalizedQuery.toLowerCase();
-  const selectedOption = options.find((opt) => opt.value === value);
+  const selectedOption = useMemo(
+    () => options.find((opt) => opt.value === value),
+    [options, value],
+  );
   const selectedLabel = selectedOption ? labelOf(selectedOption) : noneLabel;
   const filteredOptions = useMemo(
     () =>
@@ -118,16 +111,22 @@ export function CreatableMetaSelect({
     setCreateError(null);
   }, []);
 
-  function handleOpenChange(nextOpen: boolean) {
-    setOpen(nextOpen);
-    if (!nextOpen) resetTransientState();
-  }
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      setOpen(nextOpen);
+      if (!nextOpen) resetTransientState();
+    },
+    [resetTransientState],
+  );
 
-  function choose(nextValue: string | null) {
-    onChange(nextValue);
-    setOpen(false);
-    resetTransientState();
-  }
+  const choose = useCallback(
+    (nextValue: string | null) => {
+      onChange(nextValue);
+      setOpen(false);
+      resetTransientState();
+    },
+    [onChange, resetTransientState],
+  );
 
   async function handleCreateQuery() {
     if (!normalizedQuery || creating) return;
@@ -221,7 +220,7 @@ export function CreatableMetaSelect({
                 )}
               </span>
               <span className="min-w-0 truncate">
-                {formatCopy(t(createLabelKey), { name: normalizedQuery })}
+                {t(createLabelKey).replace("{name}", normalizedQuery)}
               </span>
             </button>
           )}

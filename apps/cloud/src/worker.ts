@@ -6,16 +6,13 @@ import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
-import {
-  UserNotProvisionedError,
-  getUserDb,
-  getUserDbByDatabaseId,
-} from "./lib/user-db";
+import { getUserDbByDatabaseId } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
 import { aiRouter } from "./routes/ai";
 import { artifactsRouter } from "./routes/artifacts";
 import { authRouter } from "./routes/auth";
+import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
 import { commentsRouter } from "./routes/comments";
 import { inboxExtraRouter } from "./routes/inbox-extra";
@@ -88,6 +85,7 @@ app.route("/", artifactsRouter);
 
 // REST API — every router under /api/<resource>.
 app.route("/api/ai", aiRouter);
+app.route("/api/backoffice", backofficeRouter);
 app.route("/api/billing", billingRouter);
 app.route("/api/users", usersRouter);
 app.route("/api/projects", projectsRouter);
@@ -145,17 +143,16 @@ app.all("/agents/*", async (c) => {
     try {
       const auth = await resolveAuth(c.env, authHeaders);
       const d1 = getD1Manager(c.env);
-      const db = auth.accessTokenClaims
-        ? await getUserDbByDatabaseId(d1, auth.accessTokenClaims.databaseId)
-        : await getUserDb(auth.user.id, c.env.liaoran_control, d1);
+      const db = await getUserDbByDatabaseId(
+        d1,
+        auth.accessTokenClaims.databaseId,
+      );
       exists = !!(await agentTaskService.getAgentTask(db, agentTaskId));
     } catch (e) {
       if (e instanceof UnauthenticatedError) {
         return c.json({ error: e.message }, 401);
       }
-      // UserNotProvisionedError → treat as "row doesn't exist"; a
-      // brand-new user can't own an agent_task yet.
-      if (!(e instanceof UserNotProvisionedError)) throw e;
+      throw e;
     }
     if (!exists) return c.text("agent_task not found", 404);
   }

@@ -55,8 +55,8 @@ export default function ProjectFileView() {
   const del = useDeleteProjectFile();
 
   // RN's <Image> and the native preview frame both accept a `headers`
-  // field on source; resolve the bearer once on mount and cache in state.
-  const [bearer, setBearer] = useState<string | null>(null);
+  // field on source; resolve the access token once on mount and cache it.
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [htmlModeState, setHtmlModeState] = useState<{
     mode: "preview" | "source";
@@ -69,8 +69,8 @@ export default function ProjectFileView() {
   }
   useEffect(() => {
     let cancelled = false;
-    void tokens.getBearer().then((t) => {
-      if (!cancelled) setBearer(t);
+    void tokens.getAccessToken().then((t) => {
+      if (!cancelled) setAccessToken(t);
     });
     return () => {
       cancelled = true;
@@ -81,8 +81,9 @@ export default function ProjectFileView() {
   const kind = classifyFilePreview(path, stat?.mimeType);
   const bytesUrl = `${CLOUD_URL}/api/projects/${projectId}/file/bytes?path=${encodeURIComponent(path)}`;
   const authHeaders = useMemo(
-    () => (bearer ? { Authorization: `Bearer ${bearer}` } : undefined),
-    [bearer],
+    () =>
+      accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    [accessToken],
   );
 
   function handleDelete() {
@@ -116,7 +117,7 @@ export default function ProjectFileView() {
   // fetch then hand off to the system share sheet (iOS) / intent
   // picker (Android). `Sharing.shareAsync` accepts a `file://` URI.
   async function openExternally() {
-    if (!bearer) {
+    if (!accessToken) {
       Alert.alert("Not signed in", "Sign in again before opening this file.");
       return;
     }
@@ -132,7 +133,7 @@ export default function ProjectFileView() {
       const safeName = basename(path).replace(/[^a-zA-Z0-9._-]/g, "_") || "file";
       const localUri = `${FileSystem.cacheDirectory ?? ""}${safeName}`;
       const result = await FileSystem.downloadAsync(bytesUrl, localUri, {
-        headers: { Authorization: `Bearer ${bearer}` },
+        headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (result.status >= 400) {
         throw new Error(`HTTP ${result.status}`);
@@ -301,9 +302,9 @@ export default function ProjectFileView() {
           </Text>
           <Pressable
             onPress={() => void openExternally()}
-            disabled={downloading || bearer == null}
+            disabled={downloading || accessToken == null}
             className="mt-5 flex-row items-center gap-2 rounded-md border border-border bg-card px-4 py-2 active:opacity-70"
-            style={{ opacity: downloading || bearer == null ? 0.5 : 1 }}
+            style={{ opacity: downloading || accessToken == null ? 0.5 : 1 }}
           >
             {downloading ? (
               <ActivityIndicator size="small" />

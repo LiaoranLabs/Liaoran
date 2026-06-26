@@ -19,6 +19,7 @@ import { useEffect, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
+import { signOutSession } from "../../src/auth/access-token";
 import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
@@ -142,7 +143,7 @@ export default function Settings() {
     retry: false,
   });
 
-  // If /users/me 401s, the bearer is gone (api's on401 already cleared it).
+  // If /users/me 401s, the access token refresh failed.
   // Bounce back to the login screen so the user can re-auth instead of
   // staring at a Settings page that's permanently dashes.
   useEffect(() => {
@@ -155,7 +156,7 @@ export default function Settings() {
   async function handleSignOut() {
     await revokeRemotePushToken().catch(() => undefined);
     try {
-      await api.post("/auth/sign-out");
+      await signOutSession();
     } catch {
       /* ignore — clearing locally anyway */
     }

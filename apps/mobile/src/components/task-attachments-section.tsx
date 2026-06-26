@@ -225,7 +225,7 @@ export function TaskAttachmentPickerChip({ task }: { task: Task }) {
 async function handleOpen(uri: string): Promise<void> {
   // uri is the web-style path "/projects/:id/file?path=…"; mobile needs
   // an absolute URL. The user's browser session (if any) is what
-  // authenticates — bearer-only mobile sessions will hit the cloud's
+  // authenticates — access-token mobile sessions will hit the cloud's
   // login page first.
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);

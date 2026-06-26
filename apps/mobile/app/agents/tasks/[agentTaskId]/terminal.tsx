@@ -82,35 +82,35 @@ export default function AgentTerminalRoute() {
   const params = useLocalSearchParams<{ agentTaskId: string }>();
   const agentTaskId = params.agentTaskId;
 
-  const [bearer, setBearer] = useState<string | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void tokens.getBearer().then((t) => {
-      if (!cancelled) setBearer(t);
+    void tokens.getAccessToken().then((t) => {
+      if (!cancelled) setAccessToken(t);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (!bearer) {
+  if (!accessToken) {
     return (
       <SafeAreaView className="flex-1 bg-background items-center justify-center">
         <ActivityIndicator />
       </SafeAreaView>
     );
   }
-  return <AgentTerminal agentTaskId={agentTaskId} bearer={bearer} />;
+  return <AgentTerminal agentTaskId={agentTaskId} accessToken={accessToken} />;
 }
 
 function AgentTerminal({
   agentTaskId,
-  bearer,
+  accessToken,
 }: {
   agentTaskId: string;
-  bearer: string;
+  accessToken: string;
 }) {
-  const chat = useAgentTaskChat(agentTaskId, bearer);
+  const chat = useAgentTaskChat(agentTaskId, accessToken);
   const { data: row } = useAgentTaskDetail(agentTaskId);
   const stop = useStopAgentTask();
   const { t } = useI18n();

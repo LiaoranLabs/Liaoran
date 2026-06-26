@@ -36,7 +36,7 @@ interface DeleteAttachmentVars {
 
 /**
  * Mobile equivalent of `useUploadTaskAttachments` in apps/web. Posts a
- * multipart/form-data body to `/api/tasks/:id/attachments`. Bearer
+ * multipart/form-data body to `/api/tasks/:id/attachments`. Access-token
  * auth, not cookies — the api client's `Origin: liaoran://` quirk
  * isn't needed because the worker's CSRF middleware only guards
  * Better-Auth endpoints.
@@ -48,8 +48,8 @@ interface DeleteAttachmentVars {
 export function useUploadTaskAttachments() {
   return useMutation<AttachmentUploadResult, Error, UploadVars>({
     mutationFn: async ({ taskId, assets }) => {
-      const bearer = await tokens.getBearer();
-      if (!bearer) throw new Error("Not signed in");
+      const accessToken = await tokens.getAccessToken();
+      if (!accessToken) throw new Error("Not signed in");
 
       const form = new FormData();
       for (const asset of assets) {
@@ -65,7 +65,7 @@ export function useUploadTaskAttachments() {
       const res = await fetch(`${CLOUD_URL}/api/tasks/${taskId}/attachments`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${bearer}`,
+          Authorization: `Bearer ${accessToken}`,
           Origin: "liaoran://",
           // DO NOT set Content-Type — RN's fetch fills in the multipart
           // boundary header automatically when body is a FormData.

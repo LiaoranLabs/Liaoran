@@ -1,22 +1,27 @@
-import { ApiError, extractErrorMessage } from "./errors";
-import type { HttpClient, HttpClientConfig } from "./types";
+import { ApiError, extractErrorMessage } from "./errors.ts";
+import type { HttpClient, HttpClientConfig } from "./types.ts";
 
 export function createHttpClient(config: HttpClientConfig): HttpClient {
   const fetchImpl = config.fetchImpl ?? fetch;
 
   async function send<T>(path: string, init: RequestInit): Promise<T> {
-    const initial: RequestInit = {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init.headers },
+    const fetchOnce = async (): Promise<Response> => {
+      const initial: RequestInit = {
+        ...init,
+        headers: { "Content-Type": "application/json", ...init.headers },
+      };
+      const finalInit = config.requestInterceptor
+        ? await config.requestInterceptor(initial)
+        : initial;
+      return fetchImpl(`${config.baseUrl}${path}`, finalInit);
     };
-    const finalInit = config.requestInterceptor
-      ? await config.requestInterceptor(initial)
-      : initial;
 
-    const res = await fetchImpl(`${config.baseUrl}${path}`, finalInit);
-
+    let res = await fetchOnce();
     if (res.status === 401 && config.on401) {
-      await config.on401();
+      const shouldRetry = await config.on401();
+      if (shouldRetry === true) {
+        res = await fetchOnce();
+      }
     }
 
     if (!res.ok) {
@@ -47,6 +52,10 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
         method: "PUT",
         body: data == null ? undefined : JSON.stringify(data),
       }),
-    delete: <T>(path: string) => send<T>(path, { method: "DELETE" }),
+    delete: <T>(path: string, data?: unknown) =>
+      send<T>(path, {
+        method: "DELETE",
+        body: data == null ? undefined : JSON.stringify(data),
+      }),
   };
 }

@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import {
   consumeRememberedOAuthCallback,
-  fetchCallbackSession,
+  fetchCookieAccessToken,
   rememberOAuthCallback,
 } from "../../src/auth/oauth";
-import { applySession } from "../../src/auth/session";
+import { applyAccessToken, applySession } from "../../src/auth/session";
 
 export default function AuthCallback() {
   const [error, setError] = useState<string | null>(null);
@@ -20,15 +20,17 @@ export default function AuthCallback() {
       const completion = WebBrowser.maybeCompleteAuthSession();
       if (completion.type === "success") return;
 
-      const callbackData =
-        consumeRememberedOAuthCallback() ??
-        data ??
-        (await fetchCallbackSession());
+      const callbackData = consumeRememberedOAuthCallback() ?? data;
       if (!callbackData) {
-        setError("OAuth callback is missing a session token.");
-        return;
+        const accessToken = await fetchCookieAccessToken();
+        if (!accessToken) {
+          setError("OAuth callback is missing a session token.");
+          return;
+        }
+        await applyAccessToken(accessToken);
+      } else {
+        await applySession(callbackData.token);
       }
-      await applySession(callbackData.token);
       router.replace("/(tabs)/today");
     }
 

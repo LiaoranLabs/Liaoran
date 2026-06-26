@@ -26,7 +26,7 @@ export function decideAuthRoute({
   if (isPublicAuthRoute(segments)) return "allow";
   if (status === "checking") return "loading";
 
-  // Once signed in, the bearer is global — navigating between protected
+  // Once signed in, the access token is global — navigating between protected
   // routes/tabs must NOT re-gate and flash the loading overlay. The route
   // key changes per tab (e.g. "(tabs)/today" vs "(tabs)/inbox"), so the
   // old `checkedRouteKey !== routeKey` check re-fired "loading" on every

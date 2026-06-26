@@ -86,8 +86,8 @@ export function useUploadWorkspaceFiles() {
       skipped: Array<{ path: string; reason: "exists" }>;
       conflict: WorkspaceUploadConflict;
     }> => {
-      const bearer = await tokens.getBearer();
-      if (!bearer) throw new Error("Not signed in");
+      const accessToken = await tokens.getAccessToken();
+      if (!accessToken) throw new Error("Not signed in");
 
       const form = new FormData();
       form.append("dir", dir);
@@ -113,7 +113,7 @@ export function useUploadWorkspaceFiles() {
       const res = await fetch(`${CLOUD_URL}/api/workspace/upload`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${bearer}`,
+          Authorization: `Bearer ${accessToken}`,
           Origin: "liaoran://",
         },
         body: form,

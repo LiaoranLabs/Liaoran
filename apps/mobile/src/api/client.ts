@@ -1,5 +1,6 @@
 import { createHttpClient, type HttpClient } from "@liaoran/shared/http";
 import { getPreferredLocale, isLocale } from "@liaoran/shared/locales";
+import { refreshAccessToken } from "../auth/access-token";
 import { tokens } from "../auth/tokens";
 import { CLOUD_URL } from "../lib/env";
 import * as SecureStore from "../lib/secure-storage";
@@ -36,8 +37,8 @@ async function getRequestLocale(): Promise<string> {
 const rawApi = createHttpClient({
   baseUrl: `${CLOUD_URL}/api`,
   requestInterceptor: async (init) => {
-    const [bearer, locale] = await Promise.all([
-      tokens.getBearer(),
+    const [accessToken, locale] = await Promise.all([
+      tokens.getAccessToken(),
       getRequestLocale(),
     ]);
     return {
@@ -55,16 +56,16 @@ const rawApi = createHttpClient({
         Origin: "liaoran://",
         ...init.headers,
         "x-liaoran-locale": locale,
-        ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
     };
   },
-  on401: () => tokens.clear(),
+  on401: refreshAccessToken,
 });
 
 export const api: HttpClient = {
   get: async <T>(path: string): Promise<T> => {
-    if (isCollectionGet(path) && !(await tokens.getBearer())) {
+    if (isCollectionGet(path) && !(await tokens.getAccessToken())) {
       return [] as unknown as T;
     }
     return rawApi.get<T>(path);

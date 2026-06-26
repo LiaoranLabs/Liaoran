@@ -16,7 +16,7 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { resolveInitialBearer } from "../src/auth/bootstrap";
+import { resolveInitialAccessToken } from "../src/auth/bootstrap";
 import {
   decideAuthRoute,
   getAuthRouteKey,
@@ -112,7 +112,7 @@ function AuthRouteGate() {
     if (publicRoute) return;
 
     let cancelled = false;
-    void resolveInitialBearer()
+    void resolveInitialAccessToken()
       .then((token) => {
         if (!cancelled) {
           setAuth({ status: token ? "signed-in" : "signed-out", routeKey });

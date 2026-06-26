@@ -4,6 +4,7 @@ import { createAuthMiddleware } from "better-auth/api";
 import { bearer } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "../db/control/schema";
+import { assertBetterAuthNewSessionIsEnabled } from "./backoffice/admin";
 import { isDevHttpOrigin, originOf, trustedFrontendOrigins } from "./origin";
 
 // IS_DEV is the local-only gate that keeps `emailAndPassword` off in prod
@@ -479,8 +480,8 @@ export async function createAuth(env: AuthEnv) {
     }),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: getAuthBaseURL(env),
-    // Bearer lets the mobile client send the session token via the
-    // Authorization header (no cookie). Cookie sessions stay unchanged.
+    // Bearer lets the mobile client exchange a Better Auth session token
+    // for a Liaoran access JWT at /api/auth/access-token.
     plugins: [bearer()],
     // Trust the configured auth URL, explicit static frontend origins, the host
     // the worker is actually being hit at, and dev-only private/loopback browser
@@ -492,19 +493,24 @@ export async function createAuth(env: AuthEnv) {
     // redirects there after sign-in. Custom-scheme origins cannot be
     // spoofed by a browser, so trusting it unconditionally is safe.
     trustedOrigins: (request) => getTrustedAuthOrigins(request, env),
-    // When the OAuth callback would redirect to a liaoran:// URL, the
-    // mobile client can't read the session cookie — instead it picks up
-    // the session token from the URL. Inject ?token=…&userId=… here so
-    // the deep-link handler in apps/mobile can store it.
+    // When the OAuth callback would redirect to a mobile/RNW callback URL,
+    // the client picks up the Better Auth session token from the URL and
+    // immediately exchanges it for a Liaoran access JWT.
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
+        const newSession = ctx.context?.newSession;
+        const token = newSession?.session?.token;
+        const userId = newSession?.user?.id;
+        if (userId) {
+          await assertBetterAuthNewSessionIsEnabled(
+            env.liaoran_control,
+            userId,
+          );
+        }
         const headers = ctx.context?.responseHeaders;
         if (!headers) return;
         const location = headers.get("Location");
         if (!location) return;
-        const newSession = ctx.context?.newSession;
-        const token = newSession?.session?.token;
-        const userId = newSession?.user?.id;
         const nextLocation = appendSessionToOAuthRedirect(location, env, {
           token,
           userId,

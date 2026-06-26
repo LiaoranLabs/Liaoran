@@ -7,9 +7,10 @@ import { registerRemotePushToken } from "../lib/push-token-registration";
 import * as SecureStore from "../lib/secure-storage";
 import { clearOfflineState } from "../offline/runtime";
 import { queryClient } from "../query-client";
+import { exchangeSessionForAccessToken } from "./access-token";
 import { tokens } from "./tokens";
 
-// Persist the bearer and wake every collection that already constructed
+// Persist the access token and wake every collection that already constructed
 // (and emptily-fetched) during the pre-login window. queryCollection's
 // utils.refetch() is what web uses to force a real network hit —
 // queryClient.invalidateQueries doesn't make it through the collection
@@ -54,8 +55,8 @@ async function purgeOfflineStateOnUserSwitch(): Promise<void> {
   }
 }
 
-export async function applySession(token: string): Promise<void> {
-  await tokens.setBearer(token);
+export async function applyAccessToken(token: string): Promise<void> {
+  await tokens.setAccessToken(token);
   void registerRemotePushToken().catch(() => undefined);
   await purgeOfflineStateOnUserSwitch();
   await Promise.all(
@@ -64,4 +65,8 @@ export async function applySession(token: string): Promise<void> {
     ),
   );
   await Promise.all(EAGER_COLLECTIONS.map(({ refetch }) => refetch()));
+}
+
+export async function applySession(sessionToken: string): Promise<void> {
+  await applyAccessToken(await exchangeSessionForAccessToken(sessionToken));
 }

@@ -16,6 +16,12 @@ interface SectionPickerSheetProps {
   onClose: () => void;
 }
 
+const EMPTY_SECTIONS: Section[] = [];
+
+function SectionPickerSeparator() {
+  return <View className="h-px bg-border mx-4" />;
+}
+
 function sectionTitleKey(title: string): string {
   return title.trim().toLowerCase();
 }
@@ -40,7 +46,7 @@ export function SectionPickerSheet({
   // useSections handles both filters (projectId match + archivedAt
   // is null) server-side via TanStack DB — drops the JS post-filter.
   const { data: sectionsData } = useSections(projectId);
-  const sections = useMemo(() => sectionsData ?? [], [sectionsData]);
+  const sections = sectionsData ?? EMPTY_SECTIONS;
   const filteredSections = useMemo(
     () => sections.filter((section) => sectionMatchesQuery(section, query)),
     [query, sections],
@@ -221,9 +227,7 @@ export function SectionPickerSheet({
             </Text>
           </View>
         }
-        ItemSeparatorComponent={() => (
-          <View className="h-px bg-border mx-4" />
-        )}
+        ItemSeparatorComponent={SectionPickerSeparator}
       />
     </BottomSheet>
   );

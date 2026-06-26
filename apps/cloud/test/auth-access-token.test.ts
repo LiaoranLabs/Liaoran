@@ -9,6 +9,8 @@ import { getAuthedUser } from "../src/lib/auth";
 it("resolves the authenticated user from an access JWT cookie", async () => {
   const token = await signAccessToken(env, {
     userId: "user-1",
+    email: "user@test.local",
+    name: "User One",
     databaseId: "database-1",
     sessionId: "session-1",
   });
@@ -21,7 +23,18 @@ it("resolves the authenticated user from an access JWT cookie", async () => {
 
   expect(user).toEqual({
     id: "user-1",
-    email: "",
-    name: "",
+    email: "user@test.local",
+    name: "User One",
   });
+});
+
+it("rejects Better Auth session bearer tokens on business auth", async () => {
+  await expect(
+    getAuthedUser(
+      env,
+      new Headers({
+        Authorization: "Bearer better-auth-session-token",
+      }),
+    ),
+  ).rejects.toThrow(/authentication required/i);
 });

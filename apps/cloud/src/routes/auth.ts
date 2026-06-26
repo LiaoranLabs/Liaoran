@@ -5,13 +5,22 @@
  * uses better-auth's client SDK in production.
  */
 import { Hono } from "hono";
-import { createClearAccessTokenCookie } from "../lib/access-token";
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  createAccessTokenCookie,
+  createClearAccessTokenCookie,
+  signAccessToken,
+} from "../lib/access-token";
 import {
   createAuth,
   isSocialAuthProviderConfigured,
   SOCIAL_AUTH_PROVIDERS,
   type SocialAuthProvider,
 } from "../lib/auth-server";
+import { touchBetterAuthSessionUpdatedAt } from "../lib/auth-session-touch";
+import { getD1Manager } from "../lib/d1-manager";
+import { provisionUser } from "../lib/provision";
+import { UserNotProvisionedError, getUserDbBinding } from "../lib/user-db";
 import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -23,34 +32,12 @@ const ACCESS_TOKEN_CLEAR_AUTH_PREFIXES = [
   "/api/auth/sign-out",
 ] as const;
 
-type MobileSessionTokenPayload = {
-  token: string;
-  userId: string;
-};
-
 export function getConfiguredSocialProviders(
   env: Record<string, unknown>,
 ): SocialAuthProvider[] {
   return SOCIAL_AUTH_PROVIDERS.filter((provider) =>
     isSocialAuthProviderConfigured(env, provider),
   ).map((provider) => provider.id);
-}
-
-export function getMobileSessionTokenPayload(
-  session: unknown,
-): MobileSessionTokenPayload | null {
-  const value = session as
-    | {
-        session?: { token?: unknown };
-        user?: { id?: unknown };
-      }
-    | null
-    | undefined;
-  const token = value?.session?.token;
-  const userId = value?.user?.id;
-  if (typeof token !== "string" || !token) return null;
-  if (typeof userId !== "string" || !userId) return null;
-  return { token, userId };
 }
 
 export function shouldClearAccessTokenForAuthPath(pathname: string): boolean {
@@ -63,6 +50,60 @@ function appendSetCookie(response: Response, cookie: string): Response {
   const next = new Response(response.body, response);
   next.headers.append("Set-Cookie", cookie);
   return next;
+}
+
+type AccessTokenSession = {
+  sessionId: string;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+  };
+};
+
+function readAccessTokenSession(session: unknown): AccessTokenSession | null {
+  const value = session as
+    | {
+        session?: { id?: unknown; token?: unknown };
+        user?: { id?: unknown; email?: unknown; name?: unknown };
+      }
+    | null
+    | undefined;
+  const userId = value?.user?.id;
+  if (typeof userId !== "string" || !userId) return null;
+  const sessionToken = value?.session?.token;
+  const sessionId = value?.session?.id;
+  return {
+    sessionId:
+      typeof sessionToken === "string" && sessionToken
+        ? sessionToken
+        : typeof sessionId === "string" && sessionId
+          ? sessionId
+          : userId,
+    user: {
+      id: userId,
+      email: typeof value?.user?.email === "string" ? value.user.email : "",
+      name: typeof value?.user?.name === "string" ? value.user.name : "",
+    },
+  };
+}
+
+async function getOrProvisionUserDbBinding(
+  env: RouteEnv,
+  session: AccessTokenSession,
+) {
+  const d1 = getD1Manager(env);
+  try {
+    return await getUserDbBinding(session.user.id, env.liaoran_control, d1);
+  } catch (error) {
+    if (!(error instanceof UserNotProvisionedError)) throw error;
+    await provisionUser(env.liaoran_control, d1, {
+      userId: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+    });
+    return await getUserDbBinding(session.user.id, env.liaoran_control, d1);
+  }
 }
 
 // Tells the unauthenticated login page which auth modes the server
@@ -86,13 +127,37 @@ authRouter.get("/api/auth-modes", (c) => {
   });
 });
 
-authRouter.get("/api/auth/mobile-session-token", async (c) => {
+authRouter.post("/api/auth/access-token", async (c) => {
   const auth = await createAuth(c.env);
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  const payload = getMobileSessionTokenPayload(session);
-  if (!payload) return c.json({ error: "Unauthenticated" }, 401);
-  c.header("Cache-Control", "no-store");
-  return c.json(payload);
+  const accessSession = readAccessTokenSession(session);
+  if (!accessSession) {
+    const response = c.json({ error: "Unauthenticated" }, 401);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
+
+  const binding = await getOrProvisionUserDbBinding(c.env, accessSession);
+  const now = new Date();
+  await touchBetterAuthSessionUpdatedAt(c.env.liaoran_control, session, now);
+  const issuedAt = Math.floor(now.getTime() / 1000);
+  const token = await signAccessToken(
+    c.env,
+    {
+      userId: accessSession.user.id,
+      email: accessSession.user.email,
+      name: accessSession.user.name,
+      databaseId: binding.databaseId,
+      sessionId: accessSession.sessionId,
+    },
+    { now: issuedAt },
+  );
+  const response = c.json({
+    token,
+    expiresAt: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
+  });
+  response.headers.set("Cache-Control", "no-store");
+  return appendSetCookie(response, createAccessTokenCookie(c.env, token));
 });
 
 authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {

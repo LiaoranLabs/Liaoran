@@ -77,7 +77,7 @@ test("a signed-in tab switch stays allowed without re-showing loading", () => {
   const { decideAuthRoute, getAuthRouteKey } = loadRouteGuard();
 
   // Switched from one tab to another: the route key no longer matches the
-  // one we last checked, but the bearer is global so we must not flash
+  // one we last checked, but the access token is global so we must not flash
   // the loading overlay (the cause of the tab-switch flicker).
   assert.equal(
     decideAuthRoute({

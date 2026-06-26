@@ -11,4 +11,11 @@ export const api = createHttpClient({
     },
     credentials: "include",
   }),
+  on401: async () => {
+    const response = await fetch("/api/auth/access-token", {
+      method: "POST",
+      credentials: "include",
+    });
+    return response.ok;
+  },
 });
