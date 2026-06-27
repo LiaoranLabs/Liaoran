@@ -6,6 +6,7 @@ import { corsMiddleware } from "./lib/cors";
 import { getD1Manager } from "./lib/d1-manager";
 import { log } from "./lib/log";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
+import { startSqlTraceRequest } from "./lib/sql-log";
 import { getUserDbByDatabaseId } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
@@ -56,6 +57,15 @@ app.onError((err, c) => {
 // CORS, and desktop web normally goes through the Vite/Worker same-origin
 // path, so keep this origin list narrow and dev-gated.
 app.use("*", corsMiddleware);
+
+app.use("*", async (c, next) => {
+  const sqlTrace = startSqlTraceRequest(c.env, c.req.raw);
+  try {
+    await next();
+  } finally {
+    sqlTrace?.finish(c.res.status);
+  }
+});
 
 app.use("*", async (c, next) => {
   const redirectUrl = getMobileWebRedirectUrl(c.req.raw);

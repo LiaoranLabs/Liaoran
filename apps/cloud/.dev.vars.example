@@ -67,6 +67,18 @@ APPLE_PRIVATE_KEY=
 # locally. Kept here for parity if you ever flip dev to talk to remote.
 # CF_API_TOKEN=
 
+# --- SQL diagnostics (optional, default off) ---
+# Set to 1 only while investigating query fanout/frequency. Logs SQL shape,
+# db label, query hash, counts, and timings; parameter values are not logged.
+# Hono requests emit an `sql summary`; non-request D1Manager calls emit `sql query`.
+# SQL_LOG=1
+# Alias accepted by the Worker if you prefer trace wording:
+# SQL_TRACE=1
+# Max unique SQL entries shown per request summary. Default: 50.
+# SQL_LOG_LIMIT=50
+# Max normalized SQL text length per log entry. Default: 2000.
+# SQL_LOG_SQL_MAX=2000
+
 # --- Brave Search (optional, enables the agent's `web_search` tool) ---
 # Get a token at https://api.search.brave.com/app/dashboard
 # (the free tier covers 2k queries/month). Without this key the

@@ -1,5 +1,6 @@
 import Cloudflare from "cloudflare";
 import type { LocalD1Vault } from "../local-d1";
+import { instrumentD1Manager } from "./sql-log";
 
 export type LocationHint = "apac" | "wnam" | "enam" | "weur" | "eeur" | "oc";
 
@@ -85,14 +86,17 @@ export type D1ManagerEnv = Pick<
 >;
 
 export function getD1Manager(env: D1ManagerEnv): D1Manager {
+  let manager: D1Manager;
   if (env.IS_DEV === "1") {
     if (!env.LOCAL_D1) {
       throw new Error("LOCAL_D1 binding required when IS_DEV=1");
     }
-    return new LocalD1Manager(env.LOCAL_D1);
+    manager = new LocalD1Manager(env.LOCAL_D1);
+    return instrumentD1Manager(manager, env);
   }
   if (!env.CF_API_TOKEN) {
     throw new Error("CF_API_TOKEN required in production mode");
   }
-  return new CloudflareD1Manager(env.CF_ACCOUNT_ID, env.CF_API_TOKEN);
+  manager = new CloudflareD1Manager(env.CF_ACCOUNT_ID, env.CF_API_TOKEN);
+  return instrumentD1Manager(manager, env);
 }
