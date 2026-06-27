@@ -1,4 +1,5 @@
 import {
+  type BillingSubscriptionSummary,
   type BackofficeUsageSnapshot,
   type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
@@ -6,11 +7,27 @@ import {
   type BackofficeUserListResponse,
   type BackofficeUserSortBy,
 } from "@liaoran/shared";
-import { and, desc, eq, gte, isNull, like, lt, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  like,
+  lt,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
-import { resolveBillingSubscriptionSummary } from "../billing/subscriptions";
+import {
+  type BillingSubscriptionRow,
+  selectActivePaidSubscriptionSummaries,
+  selectBillingSubscriptionSummary,
+} from "../billing/subscriptions";
 import { BackofficeHttpError } from "./admin";
 import { resolveBackofficeEffectiveEntitlement } from "./entitlements";
 
@@ -25,6 +42,10 @@ type UserCandidate = {
   user: UserRow;
   sortValue: Date | null;
   lastLoginAt?: Date | null;
+};
+type SubscriptionPreloads = {
+  activeByUserId: Map<string, BillingSubscriptionSummary[]>;
+  selectedByUserId: Map<string, BillingSubscriptionSummary>;
 };
 
 function iso(value: Date): string {
@@ -155,6 +176,24 @@ async function latestUsage(
   });
 }
 
+async function latestUsageByUser(
+  db: ReturnType<typeof drizzle<typeof control>>,
+  userIds: string[],
+): Promise<Map<string, UsageRow>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db.query.userUsageSnapshots.findMany({
+    where: inArray(control.userUsageSnapshots.userId, userIds),
+    orderBy: [desc(control.userUsageSnapshots.syncedAt)],
+  });
+  const latest = new Map<string, UsageRow>();
+  for (const row of rows) {
+    if (!latest.has(row.userId)) {
+      latest.set(row.userId, row);
+    }
+  }
+  return latest;
+}
+
 async function latestLoginAt(
   db: ReturnType<typeof drizzle<typeof control>>,
   userId: string,
@@ -167,39 +206,85 @@ async function latestLoginAt(
   return row?.updatedAt ?? null;
 }
 
+async function latestLoginAtByUser(
+  db: ReturnType<typeof drizzle<typeof control>>,
+  userIds: string[],
+): Promise<Map<string, Date | null>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      userId: control.session.userId,
+      lastLoginAt: sql<number | null>`max(${control.session.updatedAt})`.as(
+        "last_login_at",
+      ),
+    })
+    .from(control.session)
+    .where(inArray(control.session.userId, userIds))
+    .groupBy(control.session.userId);
+
+  const latest = new Map<string, Date | null>();
+  for (const row of rows) {
+    latest.set(row.userId, dateFromTimestampMs(row.lastLoginAt));
+  }
+  return latest;
+}
+
+async function subscriptionPreloadsByUser(
+  db: ReturnType<typeof drizzle<typeof control>>,
+  userIds: string[],
+): Promise<SubscriptionPreloads> {
+  const activeByUserId = new Map<string, BillingSubscriptionSummary[]>();
+  const selectedByUserId = new Map<string, BillingSubscriptionSummary>();
+  if (userIds.length === 0) {
+    return { activeByUserId, selectedByUserId };
+  }
+
+  const rows = await db.query.billingSubscriptions.findMany({
+    where: inArray(control.billingSubscriptions.userId, userIds),
+  });
+  const rowsByUserId = new Map<string, BillingSubscriptionRow[]>();
+  for (const row of rows) {
+    const current = rowsByUserId.get(row.userId);
+    if (current) {
+      current.push(row);
+    } else {
+      rowsByUserId.set(row.userId, [row]);
+    }
+  }
+
+  for (const [userId, userRows] of rowsByUserId) {
+    const selected = selectBillingSubscriptionSummary(userRows);
+    if (selected) selectedByUserId.set(userId, selected);
+    activeByUserId.set(userId, selectActivePaidSubscriptionSummaries(userRows));
+  }
+
+  return { activeByUserId, selectedByUserId };
+}
+
 async function buildListItem(input: {
   controlDb: D1Database;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
-  lastLoginAt?: Date | null;
+  lastLoginAt: Date | null;
+  usage: UsageRow | null;
+  subscription: BillingSubscriptionSummary | null;
+  activeSubscriptions: BillingSubscriptionSummary[];
   now: Date;
 }): Promise<BackofficeUserListItem> {
-  const db = drizzle(input.controlDb, { schema: control });
-  const lastLoginAtPromise =
-    "lastLoginAt" in input
-      ? Promise.resolve(input.lastLoginAt ?? null)
-      : latestLoginAt(db, input.user.id);
-  const [usage, entitlement, subscription, lastLoginAtValue] = await Promise.all([
-    latestUsage(db, input.user.id),
-    resolveBackofficeEffectiveEntitlement({
-      controlDb: input.controlDb,
-      env: input.env,
-      userId: input.user.id,
-      now: input.now,
-    }),
-    resolveBillingSubscriptionSummary({
-      controlDb: input.controlDb,
-      userId: input.user.id,
-    }),
-    lastLoginAtPromise,
-  ]);
+  const entitlement = await resolveBackofficeEffectiveEntitlement({
+    controlDb: input.controlDb,
+    env: input.env,
+    userId: input.user.id,
+    now: input.now,
+    activeSubscriptions: input.activeSubscriptions,
+  });
 
   return {
-    user: userSummary(input.user, lastLoginAtValue),
+    user: userSummary(input.user, input.lastLoginAt),
     effectivePlan: entitlement.effectivePlan,
     effectiveSource: entitlement.effectiveSource,
-    subscription,
-    usage: usageSnapshot(usage),
+    subscription: input.subscription,
+    usage: usageSnapshot(input.usage ?? undefined),
     updatedAt: iso(input.user.updatedAt),
   };
 }
@@ -217,6 +302,12 @@ function matchesListFilters(
     }
   }
   return true;
+}
+
+function candidateHasLastLogin(
+  candidate: UserCandidate,
+): candidate is UserCandidate & { lastLoginAt: Date | null } {
+  return "lastLoginAt" in candidate;
 }
 
 async function fetchUsersByUserTimestamp(input: {
@@ -379,18 +470,40 @@ export async function listBackofficeUsers(input: {
             batchSize,
           });
 
+    const userIds = candidates.map((candidate) => candidate.user.id);
+    const [
+      usageByUserId,
+      subscriptionPreloads,
+      lastLoginAtByUserId,
+    ] = await Promise.all([
+      latestUsageByUser(db, userIds),
+      subscriptionPreloadsByUser(db, userIds),
+      candidates.every(candidateHasLastLogin)
+        ? Promise.resolve(
+            new Map(
+              candidates.map((candidate) => [
+                candidate.user.id,
+                candidate.lastLoginAt ?? null,
+              ]),
+            ),
+          )
+        : latestLoginAtByUser(db, userIds),
+    ]);
+
     for (const [index, candidate] of candidates.entries()) {
       const itemInput = {
         controlDb: input.controlDb,
         env: input.env,
         user: candidate.user,
+        lastLoginAt: lastLoginAtByUserId.get(candidate.user.id) ?? null,
+        usage: usageByUserId.get(candidate.user.id) ?? null,
+        subscription:
+          subscriptionPreloads.selectedByUserId.get(candidate.user.id) ?? null,
+        activeSubscriptions:
+          subscriptionPreloads.activeByUserId.get(candidate.user.id) ?? [],
         now,
       };
-      const item = await buildListItem(
-        "lastLoginAt" in candidate
-          ? { ...itemInput, lastLoginAt: candidate.lastLoginAt ?? null }
-          : itemInput,
-      );
+      const item = await buildListItem(itemInput);
       if (matchesListFilters(item, input.query)) {
         items.push(item);
         lastReturnedCursor = {

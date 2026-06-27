@@ -35,7 +35,7 @@ export interface BillingSubscriptionInput {
   now: Date;
 }
 
-type BillingSubscriptionRow =
+export type BillingSubscriptionRow =
   typeof control.billingSubscriptions.$inferSelect;
 
 function subscriptionId(provider: BillingProvider, providerSubscriptionId: string) {
@@ -241,6 +241,26 @@ export async function findBillingSubscriptionUserId(input: {
   return row?.userId ?? null;
 }
 
+export function selectBillingSubscriptionSummary(
+  rows: BillingSubscriptionRow[],
+): BillingSubscriptionSummary | null {
+  const selectedActive = rows
+    .filter(isActivePaidSubscription)
+    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
+  const selected =
+    selectedActive ??
+    rows.reduce<BillingSubscriptionRow | null>(chooseLatestSubscription, null);
+  return selected ? toBillingSubscriptionSummary(selected) : null;
+}
+
+export function selectActivePaidSubscriptionSummaries(
+  rows: BillingSubscriptionRow[],
+): BillingSubscriptionSummary[] {
+  return rows
+    .filter(isActivePaidSubscription)
+    .map(toBillingSubscriptionSummary);
+}
+
 export async function resolveBillingSubscriptionSummary(input: {
   controlDb: D1Database;
   userId: string;
@@ -249,13 +269,7 @@ export async function resolveBillingSubscriptionSummary(input: {
   const rows = await db.query.billingSubscriptions.findMany({
     where: eq(control.billingSubscriptions.userId, input.userId),
   });
-  const selectedActive = rows
-    .filter(isActivePaidSubscription)
-    .reduce<BillingSubscriptionRow | null>(chooseBetterSubscription, null);
-  const selected =
-    selectedActive ??
-    rows.reduce<BillingSubscriptionRow | null>(chooseLatestSubscription, null);
-  return selected ? toBillingSubscriptionSummary(selected) : null;
+  return selectBillingSubscriptionSummary(rows);
 }
 
 export async function hasProcessedBillingProviderEvent(input: {

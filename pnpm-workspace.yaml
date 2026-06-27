@@ -1,6 +1,18 @@
 packages:
   - "apps/*"
   - "packages/*"
+supportedArchitectures:
+  os:
+    - current
+    - darwin
+    - linux
+  cpu:
+    - current
+    - arm64
+    - x64
+  libc:
+    - current
+    - glibc
 allowBuilds:
   core-js: true
   core-js-pure: true

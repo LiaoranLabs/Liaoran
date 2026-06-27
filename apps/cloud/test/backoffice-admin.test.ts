@@ -61,6 +61,26 @@ async function provision(email: string) {
   return { userId, databaseId: binding.databaseId };
 }
 
+function countingD1(controlDb: D1Database): {
+  controlDb: D1Database;
+  queries: string[];
+} {
+  const queries: string[] = [];
+  const proxy = new Proxy(controlDb, {
+    get(target, prop, receiver) {
+      if (prop === "prepare") {
+        return (query: string) => {
+          queries.push(query);
+          return target.prepare(query);
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) as D1Database;
+  return { controlDb: proxy, queries };
+}
+
 describe("backoffice admin guard", () => {
   it("accepts an allowlisted canonical email when auth used an access JWT", async () => {
     const { userId, databaseId } = await provision("Admin@Test.Local");
@@ -285,6 +305,103 @@ describe("backoffice user list", () => {
       now: new Date("2026-06-24T00:00:00Z"),
     });
     expect(detail.user.lastLoginAt).toBe("2026-06-25T00:00:00.000Z");
+  });
+
+  it("batches billing and usage reads for a listed page of users", async () => {
+    const db = drizzle(env.liaoran_control, { schema: control });
+    const prefix = crypto.randomUUID();
+    const now = new Date("2026-06-26T00:00:00Z");
+    const periodStart = new Date("2026-06-01T00:00:00Z");
+    const periodEnd = new Date("2026-07-01T00:00:00Z");
+    const userIds = [
+      `batch-a-${crypto.randomUUID()}`,
+      `batch-b-${crypto.randomUUID()}`,
+      `batch-c-${crypto.randomUUID()}`,
+    ];
+
+    await db.insert(control.user).values(
+      userIds.map((userId, index) => ({
+        id: userId,
+        email: `${prefix}+${index}@test.local`,
+        emailVerified: false,
+        name: `Batch User ${index}`,
+        image: null,
+        createdAt: new Date(`2026-06-2${index}T00:00:00Z`),
+        updatedAt: new Date(`2026-06-2${index}T00:00:00Z`),
+      })),
+    );
+    await db.insert(control.userEntitlements).values(
+      userIds.map((userId, index) => ({
+        userId,
+        plan: index === 0 ? "pro" : "free",
+        currentPeriodStart: periodStart,
+        currentPeriodEnd: periodEnd,
+        quotaOverrideJson: null,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+    await db.insert(control.billingSubscriptions).values({
+      id: `stripe:sub-${userIds[0]}`,
+      userId: userIds[0],
+      provider: "stripe",
+      providerCustomerId: null,
+      providerSubscriptionId: `sub-${userIds[0]}`,
+      providerProductId: "prod_pro",
+      plan: "pro",
+      status: "active",
+      currentPeriodStart: periodStart,
+      currentPeriodEnd: periodEnd,
+      environment: "test",
+      rawStatusJson: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(control.userUsageSnapshots).values(
+      userIds.map((userId, index) => ({
+        userId,
+        periodStart,
+        periodEnd,
+        plan: index === 0 ? "pro" : "free",
+        aiCreditsUsed: index + 1,
+        aiInputTokens: 0,
+        aiOutputTokens: 0,
+        aiCacheReadTokens: 0,
+        aiCost: 0,
+        aiRunCount: index,
+        workspaceBytesSnapshot: 100 + index,
+        workspaceSnapshotAt: now,
+        syncedAt: new Date(`2026-06-26T00:0${index}:00Z`),
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+
+    const counted = countingD1(env.liaoran_control);
+    const response = await listBackofficeUsers({
+      controlDb: counted.controlDb,
+      env: BILLING_ENV,
+      query: {
+        search: prefix,
+        limit: 100,
+      },
+      now,
+    });
+
+    expect(response.items).toHaveLength(3);
+    expect(response.items.map((item) => item.user.id).sort()).toEqual(
+      [...userIds].sort(),
+    );
+    expect(
+      counted.queries.filter((query) =>
+        query.includes('"billing_subscriptions"'),
+      ),
+    ).toHaveLength(1);
+    expect(
+      counted.queries.filter((query) =>
+        query.includes('"user_usage_snapshots"'),
+      ),
+    ).toHaveLength(1);
   });
 
   it("sorts users by updated timestamp when requested", async () => {

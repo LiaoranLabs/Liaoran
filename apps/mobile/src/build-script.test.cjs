@@ -103,6 +103,17 @@ test("RNW build clears Metro cache so app.config env changes enter dist", () => 
   );
 });
 
+test("RNW build defaults the embedded API origin to production", () => {
+  const packageJson = JSON.parse(
+    readFileSync(resolve(mobileRoot, "package.json"), "utf8"),
+  );
+
+  assert.match(
+    packageJson.scripts["build:rnw"],
+    /LIAORAN_CLOUD_URL=\$\{LIAORAN_CLOUD_URL:-https:\/\/liaoran\.com\}/,
+  );
+});
+
 test("RNW deploy publishes the static dist directory to Cloudflare Pages", () => {
   const packageJson = JSON.parse(
     readFileSync(resolve(mobileRoot, "package.json"), "utf8"),
@@ -115,9 +126,20 @@ test("RNW deploy publishes the static dist directory to Cloudflare Pages", () =>
   assert.equal(wranglerConfig.pages_build_output_dir, "./dist");
   assert.match(packageJson.scripts["deploy:rnw"], /(^|\s)build:rnw(\s|$)/);
   assert.match(packageJson.scripts["deploy:rnw"], /wrangler pages deploy/);
-  assert.match(packageJson.scripts["deploy:rnw"], /--cwd \.\.\/mobile/);
-  assert.match(packageJson.scripts["deploy:rnw"], /(^|\s)\.\/dist(\s|$)/);
+  assert.doesNotMatch(packageJson.scripts["deploy:rnw"], /--cwd/);
+  assert.match(packageJson.scripts["deploy:rnw"], /(^|\s)\.\.\/mobile\/dist(\s|$)/);
   assert.match(packageJson.scripts["deploy:rnw"], /--project-name liaoran-mobile/);
+});
+
+test("workspace installs native optional packages for Linux and macOS dev hosts", () => {
+  const workspace = readFileSync(
+    resolve(mobileRoot, "../..", "pnpm-workspace.yaml"),
+    "utf8",
+  );
+
+  assert.match(workspace, /supportedArchitectures:/);
+  assert.match(workspace, /os:\s*[\s\S]*-\s*current[\s\S]*-\s*darwin[\s\S]*-\s*linux/);
+  assert.match(workspace, /cpu:\s*[\s\S]*-\s*current[\s\S]*-\s*arm64[\s\S]*-\s*x64/);
 });
 
 test("RNW build writes Cloudflare Pages SPA fallback", () => {
