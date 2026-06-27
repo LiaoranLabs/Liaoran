@@ -72,7 +72,12 @@ export function useWsConnection() {
   );
 
   const connect = useCallback(async () => {
-    if (ws?.readyState === WebSocket.OPEN) return;
+    if (
+      ws?.readyState === WebSocket.OPEN ||
+      ws?.readyState === WebSocket.CONNECTING
+    ) {
+      return;
+    }
     const accessToken = await tokens.getAccessToken();
     if (!accessToken) {
       reconnectTimer.current = setTimeout(() => void connect(), 5000);
@@ -108,8 +113,14 @@ export function useWsConnection() {
     void connect();
     return () => {
       clearTimeout(reconnectTimer.current);
-      ws?.close();
-      ws = null;
+      if (ws) {
+        // Detach onclose before closing: close() fires it asynchronously and
+        // the handler schedules a reconnect, which would otherwise outlive an
+        // unmount/remount cycle and keep opening orphaned sockets.
+        ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
     };
   }, [connect]);
 }

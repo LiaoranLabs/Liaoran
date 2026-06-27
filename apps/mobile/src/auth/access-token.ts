@@ -20,6 +20,8 @@ function sessionHeaders(
   return { Authorization: `Bearer ${sessionToken}`, Origin: "liaoran://" };
 }
 
+let refreshAccessTokenPromise: Promise<boolean> | null = null;
+
 async function requestAccessToken(
   sessionToken?: string | null,
 ): Promise<string | null> {
@@ -45,7 +47,7 @@ export async function exchangeSessionForAccessToken(
   return accessToken;
 }
 
-export async function refreshAccessToken(): Promise<boolean> {
+async function runRefreshAccessToken(): Promise<boolean> {
   const sessionToken = await tokens.getSessionToken();
   const accessToken = await requestAccessToken(sessionToken);
   if (!accessToken) {
@@ -54,6 +56,13 @@ export async function refreshAccessToken(): Promise<boolean> {
   }
   await tokens.setAccessToken(accessToken);
   return true;
+}
+
+export function refreshAccessToken(): Promise<boolean> {
+  refreshAccessTokenPromise ??= runRefreshAccessToken().finally(() => {
+    refreshAccessTokenPromise = null;
+  });
+  return refreshAccessTokenPromise;
 }
 
 export async function signOutSession(): Promise<void> {

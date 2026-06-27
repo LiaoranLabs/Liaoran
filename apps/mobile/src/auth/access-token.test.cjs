@@ -81,3 +81,46 @@ test("refreshAccessToken stores the refreshed access JWT", async () => {
   assert.equal(await auth.refreshAccessToken(), true);
   assert.deepEqual(calls, [["access.set", "fresh-access-jwt"]]);
 });
+
+test("refreshAccessToken shares one in-flight exchange across concurrent callers", async () => {
+  const calls = [];
+  let releaseFetch;
+  const fetchGate = new Promise((resolve) => {
+    releaseFetch = resolve;
+  });
+  const auth = loadAccessToken({
+    fetch: async (...args) => {
+      calls.push(["fetch", args[0]]);
+      await fetchGate;
+      return {
+        ok: true,
+        json: async () => ({ token: "fresh-access-jwt" }),
+      };
+    },
+    tokens: {
+      getSessionToken: async () => {
+        calls.push(["session.get"]);
+        return "better-session";
+      },
+      setAccessToken: async (token) => calls.push(["access.set", token]),
+      clear: async () => calls.push(["clear"]),
+    },
+  });
+
+  const pending = [
+    auth.refreshAccessToken(),
+    auth.refreshAccessToken(),
+    auth.refreshAccessToken(),
+  ];
+  await Promise.resolve();
+  await Promise.resolve();
+  releaseFetch();
+
+  assert.deepEqual(await Promise.all(pending), [true, true, true]);
+  assert.equal(calls.filter(([type]) => type === "fetch").length, 1);
+  assert.equal(calls.filter(([type]) => type === "access.set").length, 1);
+
+  assert.equal(await auth.refreshAccessToken(), true);
+  assert.equal(calls.filter(([type]) => type === "fetch").length, 2);
+  assert.equal(calls.filter(([type]) => type === "access.set").length, 2);
+});
