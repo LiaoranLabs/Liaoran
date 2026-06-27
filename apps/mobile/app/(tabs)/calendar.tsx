@@ -6,13 +6,12 @@ import {
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { AlertTriangle, Plus } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  RefreshControl,
   SectionList,
   Text,
   View,
@@ -20,7 +19,10 @@ import {
   type SectionListData,
 } from "react-native";
 import { tasksCollection } from "../../src/collections/tasks";
-import { FilterableListHeader } from "../../src/components/filterable-list-header";
+import {
+  FilterableListHeader,
+  FilterableListSearchRow,
+} from "../../src/components/filterable-list-header";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -41,9 +43,9 @@ import { captureRoute } from "../../src/lib/capture-route";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
+import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
-import { useHeaderSearchReveal } from "../../src/lib/use-header-search-reveal";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
 
 const FILTER_KEY = "calendar";
@@ -134,23 +136,14 @@ export default function Calendar() {
   const today = useMemo(() => startOfDay(new Date()), []);
   const [windowDays, setWindowDays] = useState(INITIAL_WINDOW);
   const [filters, setFilters] = useFilters(FILTER_KEY);
-  const searchReveal = useHeaderSearchReveal({
-    searchActive: filters.search.length > 0,
-  });
   const listRefresh = useTaskListRefresh();
-  const refreshControl = useMemo(
-    () =>
-      searchReveal.refreshEnabled ? (
-        <RefreshControl
-          refreshing={listRefresh.refreshing}
-          onRefresh={listRefresh.onRefresh}
-        />
-      ) : undefined,
-    [
-      listRefresh.onRefresh,
-      listRefresh.refreshing,
-      searchReveal.refreshEnabled,
-    ],
+  const hiddenSearchRowList = useHiddenSearchRowList<
+    SectionList<Task, DaySection>
+  >(filters.search.length > 0);
+  useFocusEffect(
+    useCallback(() => () => {
+      hiddenSearchRowList.forceHide();
+    }, [hiddenSearchRowList.forceHide]),
   );
 
   const { pendingId, queue, undo } = useUndoableDelete();
@@ -308,6 +301,7 @@ export default function Calendar() {
   const handleEndReached = useCallback(() => {
     setWindowDays((d) => d + WINDOW_STEP);
   }, []);
+  const sections = useMemo(() => buildSections(), [buildSections]);
 
   if (allTasks === undefined) {
     return (
@@ -316,9 +310,7 @@ export default function Calendar() {
           title={t("calendar.title")}
           filters={filters}
           projects={projects}
-          searchRevealProgress={searchReveal.progress}
           onFiltersChange={setFilters}
-          onSearchOpenChange={searchReveal.setOpen}
         />
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator />
@@ -327,34 +319,35 @@ export default function Calendar() {
     );
   }
 
-  const sections = buildSections();
-
   return (
     <View className="flex-1 bg-background">
       <FilterableListHeader
         title={t("calendar.title")}
         filters={filters}
         projects={projects}
-        searchRevealProgress={searchReveal.progress}
         onFiltersChange={setFilters}
-        onSearchOpenChange={searchReveal.setOpen}
       />
-      <View className="flex-1" {...searchReveal.panHandlers}>
-        <SectionList
-          className="flex-1"
-          sections={sections}
-          keyExtractor={calendarTaskKey}
-          stickySectionHeadersEnabled
-          {...searchReveal.listProps}
-          refreshControl={refreshControl}
-          renderSectionHeader={renderSectionHeader}
-          renderItem={renderTaskItem}
-          ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-          onEndReached={handleEndReached}
-          onEndReachedThreshold={0.5}
-          contentContainerClassName="pb-8"
-        />
-      </View>
+      <SectionList
+        ref={hiddenSearchRowList.ref}
+        className="flex-1"
+        sections={sections}
+        keyExtractor={calendarTaskKey}
+        stickySectionHeadersEnabled
+        contentOffset={hiddenSearchRowList.contentOffset}
+        onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+        onLayout={hiddenSearchRowList.onLayout}
+        refreshing={listRefresh.refreshing}
+        onRefresh={listRefresh.onRefresh}
+        ListHeaderComponent={
+          <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+        }
+        renderSectionHeader={renderSectionHeader}
+        renderItem={renderTaskItem}
+        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        contentContainerClassName="pb-8"
+      />
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

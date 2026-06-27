@@ -2,7 +2,7 @@ import {
   applyRealtimeUpdate,
   type WsServerMessage,
 } from "@liaoran/shared";
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { tokens } from "../auth/tokens";
 import { commentsCollection, loadCommentsForTask } from "../collections/comments";
 import { labelsCollection } from "../collections/labels";
@@ -16,6 +16,9 @@ import { CLOUD_URL } from "./env";
 // Module-singleton socket so concurrent useWsConnection calls — e.g.,
 // remounting the root layout via Fast Refresh — don't open duplicates.
 let ws: WebSocket | null = null;
+let wsSubscriberCount = 0;
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let connectPromise: Promise<void> | null = null;
 // Only RE-connects need the catch-up refetch — broadcasts sent while
 // the socket was down are gone; the boot fetch covers the first connect.
 let hadConnection = false;
@@ -59,6 +62,87 @@ function buildWsUrl(token: string): string {
   return `${scheme}//${http.host}/ws?token=${encodeURIComponent(token)}`;
 }
 
+function hasLiveSocket() {
+  return (
+    ws?.readyState === WebSocket.OPEN ||
+    ws?.readyState === WebSocket.CONNECTING
+  );
+}
+
+function clearReconnectTimer() {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = undefined;
+}
+
+function scheduleReconnect(delayMs: number) {
+  if (wsSubscriberCount <= 0) {
+    return;
+  }
+  clearReconnectTimer();
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    void connect();
+  }, delayMs);
+}
+
+function closeSocket() {
+  if (!ws) {
+    return;
+  }
+  // Detach onclose before closing: close() fires it asynchronously and
+  // the handler schedules a reconnect, which would otherwise outlive an
+  // unmount/remount cycle and keep opening orphaned sockets.
+  ws.onclose = null;
+  ws.close();
+  ws = null;
+}
+
+function connect() {
+  if (wsSubscriberCount <= 0 || hasLiveSocket() || connectPromise) {
+    return;
+  }
+
+  connectPromise = (async () => {
+    const accessToken = await tokens.getAccessToken();
+    if (wsSubscriberCount <= 0) {
+      return;
+    }
+    if (!accessToken) {
+      scheduleReconnect(5000);
+      return;
+    }
+
+    const socket = new WebSocket(buildWsUrl(accessToken));
+    ws = socket;
+    socket.onopen = () => {
+      // The live socket is the strongest online signal: flush the
+      // offline outbox, and on re-connects refetch collections to
+      // recover broadcasts missed while disconnected.
+      offlineRuntime.notifyWsConnected();
+      if (hadConnection) offlineRuntime.reconcile();
+      hadConnection = true;
+    };
+    socket.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data as string) as WsServerMessage;
+        handleMessage(msg);
+      } catch {
+        /* ignore malformed payloads */
+      }
+    };
+    socket.onclose = () => {
+      if (ws === socket) {
+        ws = null;
+      }
+      scheduleReconnect(2000);
+    };
+  })().finally(() => {
+    connectPromise = null;
+  });
+
+  return connectPromise;
+}
+
 /**
  * Opens a single WebSocket to the cloud's /ws endpoint while mounted.
  * Server-pushed task/project/comment events flow into the matching
@@ -67,60 +151,15 @@ function buildWsUrl(token: string): string {
  * the user isn't signed in yet (retries every 5s).
  */
 export function useWsConnection() {
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-
-  const connect = useCallback(async () => {
-    if (
-      ws?.readyState === WebSocket.OPEN ||
-      ws?.readyState === WebSocket.CONNECTING
-    ) {
-      return;
-    }
-    const accessToken = await tokens.getAccessToken();
-    if (!accessToken) {
-      reconnectTimer.current = setTimeout(() => void connect(), 5000);
-      return;
-    }
-    ws = new WebSocket(buildWsUrl(accessToken));
-    ws.onopen = () => {
-      // The live socket is the strongest online signal: flush the
-      // offline outbox, and on re-connects refetch collections to
-      // recover broadcasts missed while disconnected.
-      offlineRuntime.notifyWsConnected();
-      if (hadConnection) offlineRuntime.reconcile();
-      hadConnection = true;
-    };
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(evt.data as string) as WsServerMessage;
-        handleMessage(msg);
-      } catch {
-        /* ignore malformed payloads */
-      }
-    };
-    ws.onclose = () => {
-      ws = null;
-      reconnectTimer.current = setTimeout(() => void connect(), 2000);
-    };
-    ws.onerror = () => {
-      /* onclose will follow and trigger the reconnect timer */
-    };
-  }, []);
-
   useEffect(() => {
+    wsSubscriberCount += 1;
     void connect();
     return () => {
-      clearTimeout(reconnectTimer.current);
-      if (ws) {
-        // Detach onclose before closing: close() fires it asynchronously and
-        // the handler schedules a reconnect, which would otherwise outlive an
-        // unmount/remount cycle and keep opening orphaned sockets.
-        ws.onclose = null;
-        ws.close();
-        ws = null;
+      wsSubscriberCount = Math.max(0, wsSubscriberCount - 1);
+      if (wsSubscriberCount === 0) {
+        clearReconnectTimer();
+        closeSocket();
       }
     };
-  }, [connect]);
+  }, []);
 }

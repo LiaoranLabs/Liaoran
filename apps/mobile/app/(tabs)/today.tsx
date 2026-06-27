@@ -1,10 +1,10 @@
+import { useFocusEffect } from "expo-router";
 import { sortTasksByKeys, startOfDay, type Task } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
 import { useCallback, useMemo } from "react";
 import {
-  RefreshControl,
   SectionList,
   Text,
   View,
@@ -15,7 +15,10 @@ import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
   EmptyState,
 } from "../../src/components/empty-state";
-import { FilterableListHeader } from "../../src/components/filterable-list-header";
+import {
+  FilterableListHeader,
+  FilterableListSearchRow,
+} from "../../src/components/filterable-list-header";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -29,9 +32,9 @@ import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { cn } from "../../src/lib/utils";
+import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
-import { useHeaderSearchReveal } from "../../src/lib/use-header-search-reveal";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
 
 const FILTER_KEY = "today";
@@ -65,25 +68,10 @@ function todayTaskInstance(task: Task): Task | null {
 export default function Today() {
   const { t } = useI18n();
   const [filters, setFilters] = useFilters(FILTER_KEY);
-  const searchReveal = useHeaderSearchReveal({
-    searchActive: filters.search.length > 0,
-  });
   const listRefresh = useTaskListRefresh();
-  const refreshControl = useMemo(
-    () =>
-      searchReveal.refreshEnabled ? (
-        <RefreshControl
-          refreshing={listRefresh.refreshing}
-          onRefresh={listRefresh.onRefresh}
-        />
-      ) : undefined,
-    [
-      listRefresh.onRefresh,
-      listRefresh.refreshing,
-      searchReveal.refreshEnabled,
-    ],
-  );
-
+  const hiddenSearchRowList = useHiddenSearchRowList<
+    SectionList<Task, TodaySection>
+  >(filters.search.length > 0);
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
   // pulled the whole tasks collection by passing kind:"all" +
@@ -93,6 +81,12 @@ export default function Today() {
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
+  );
+
+  useFocusEffect(
+    useCallback(() => () => {
+      hiddenSearchRowList.forceHide();
+    }, [hiddenSearchRowList.forceHide]),
   );
 
   const { pendingId, queue, undo } = useUndoableDelete();
@@ -192,9 +186,7 @@ export default function Today() {
           title={t("common.today")}
           filters={filters}
           projects={projects}
-          searchRevealProgress={searchReveal.progress}
           onFiltersChange={setFilters}
-          onSearchOpenChange={searchReveal.setOpen}
         />
         <View className="flex-1" />
       </View>
@@ -225,58 +217,61 @@ export default function Today() {
         title={t("common.today")}
         filters={filters}
         projects={projects}
-        searchRevealProgress={searchReveal.progress}
         onFiltersChange={setFilters}
-        onSearchOpenChange={searchReveal.setOpen}
       />
-      <View className="flex-1" {...searchReveal.panHandlers}>
-        <SectionList
-          className="flex-1"
-          sections={sections}
-          keyExtractor={(item) => item.id}
-          stickySectionHeadersEnabled
-          {...searchReveal.listProps}
-          refreshControl={refreshControl}
-          ListEmptyComponent={emptyComponent}
-          renderSectionHeader={({ section }) => {
-            const isOverdue = section.iso === OVERDUE_ISO;
-            return (
-              <View
-                className={cn(
-                  "min-h-12 flex-row items-center border-b px-4 py-3",
-                  isOverdue
-                    ? "border-due-overdue-border bg-due-overdue"
-                    : "border-border bg-card",
+      <SectionList
+        ref={hiddenSearchRowList.ref}
+        className="flex-1"
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled
+        contentOffset={hiddenSearchRowList.contentOffset}
+        onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+        onLayout={hiddenSearchRowList.onLayout}
+        refreshing={listRefresh.refreshing}
+        onRefresh={listRefresh.onRefresh}
+        ListHeaderComponent={
+          <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+        }
+        ListEmptyComponent={emptyComponent}
+        renderSectionHeader={({ section }) => {
+          const isOverdue = section.iso === OVERDUE_ISO;
+          return (
+            <View
+              className={cn(
+                "min-h-12 flex-row items-center border-b px-4 py-3",
+                isOverdue
+                  ? "border-due-overdue-border bg-due-overdue"
+                  : "border-border bg-card",
+              )}
+            >
+              <View className="min-w-0 flex-row items-center gap-2">
+                {isOverdue && (
+                  <UiIcon
+                    as={AlertTriangle}
+                    className="text-due-overdue-foreground"
+                    size={17}
+                  />
                 )}
-              >
-                <View className="min-w-0 flex-row items-center gap-2">
-                  {isOverdue && (
-                    <UiIcon
-                      as={AlertTriangle}
-                      className="text-due-overdue-foreground"
-                      size={17}
-                    />
+                <Text
+                  className={cn(
+                    "text-base font-semibold",
+                    isOverdue
+                      ? "text-due-overdue-foreground"
+                      : "text-foreground",
                   )}
-                  <Text
-                    className={cn(
-                      "text-base font-semibold",
-                      isOverdue
-                        ? "text-due-overdue-foreground"
-                        : "text-foreground",
-                    )}
-                    numberOfLines={1}
-                  >
-                    {section.title}
-                  </Text>
-                </View>
+                  numberOfLines={1}
+                >
+                  {section.title}
+                </Text>
               </View>
-            );
-          }}
-          renderItem={renderTaskItem}
-          ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-          contentContainerClassName="pb-8 flex-grow"
-        />
-      </View>
+            </View>
+          );
+        }}
+        renderItem={renderTaskItem}
+        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
+        contentContainerClassName="pb-8 flex-grow"
+      />
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

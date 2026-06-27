@@ -12,7 +12,7 @@ import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -178,6 +178,8 @@ export default function RootLayout() {
   );
 }
 
+const SHEET_CORNER_RADIUS = 24;
+
 function ThemedRootLayout({ theme }: { theme: Theme }) {
   // RN has no document cascade, so CSS variables must be injected on
   // a regular React Native node via `vars({...})`. Keep RNGH's root
@@ -185,6 +187,24 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
   // theme variables for Tailwind descendants.
   const themeStyle = vars(theme.nativeVars);
   const bg = theme.colors.background;
+  const taskDetailScreenOptions =
+    Platform.OS === "android"
+      ? {
+          // Android native-stack `modal` does not provide iOS-style
+          // pull-down dismiss; formSheet gives it the same draggable
+          // bottom-sheet behavior as the capture route.
+          presentation: "formSheet" as const,
+          sheetAllowedDetents: [1.0],
+          sheetInitialDetentIndex: "last" as const,
+          sheetCornerRadius: SHEET_CORNER_RADIUS,
+          contentStyle: { backgroundColor: bg },
+        }
+      : {
+          // iOS inherits contentStyle from the parent Stack's screenOptions —
+          // if that default is removed, add contentStyle: { backgroundColor: bg } here.
+          presentation: "modal" as const,
+          animation: "slide_from_bottom" as const,
+        };
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <View
@@ -219,10 +239,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                 >
                   <Stack.Screen
                     name="tasks/[id]"
-                    options={{
-                      presentation: "modal",
-                      animation: "slide_from_bottom",
-                    }}
+                    options={taskDetailScreenOptions}
                   />
                   {/* Native bottom sheets — iOS UISheetPresentationController
                     (drag between detents, drag-to-dismiss) and Android
@@ -234,7 +251,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                       presentation: "formSheet",
                       sheetAllowedDetents: [0.55, 1.0],
                       sheetGrabberVisible: true,
-                      sheetCornerRadius: 24,
+                      sheetCornerRadius: SHEET_CORNER_RADIUS,
                       sheetExpandsWhenScrolledToEdge: true,
                       contentStyle: { backgroundColor: bg },
                     }}
@@ -245,7 +262,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                       presentation: "formSheet",
                       sheetAllowedDetents: [0.6, 1.0],
                       sheetGrabberVisible: true,
-                      sheetCornerRadius: 24,
+                      sheetCornerRadius: SHEET_CORNER_RADIUS,
                       sheetExpandsWhenScrolledToEdge: true,
                       contentStyle: { backgroundColor: bg },
                     }}

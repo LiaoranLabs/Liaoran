@@ -34,9 +34,8 @@ import {
   XCircle,
   Zap,
 } from "lucide-react-native";
-import { useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
-  Animated,
   FlatList,
   Pressable,
   ScrollView,
@@ -54,6 +53,7 @@ import {
   type TaskSortKey,
 } from "../lib/task-filters";
 import { useI18n } from "../lib/i18n";
+import { FILTERABLE_LIST_SEARCH_ROW_HEIGHT } from "../lib/filterable-list-search-row";
 import type { TranslationKey } from "../locales";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
@@ -73,7 +73,6 @@ interface SheetAction {
   label: string;
   onPress: () => void;
 }
-const SEARCH_REVEAL_HEIGHT = 56;
 
 const STATUS_ICON = {
   inbox: Circle,
@@ -115,9 +114,12 @@ interface FilterableListHeaderProps {
   filters: TaskFilters;
   projects: Project[] | undefined;
   showStatusFilter?: boolean;
-  searchRevealProgress: Animated.Value;
   onFiltersChange: (next: FiltersUpdater) => void;
-  onSearchOpenChange: (open: boolean) => void;
+}
+
+interface FilterableListSearchRowProps {
+  filters: TaskFilters;
+  onFiltersChange: (next: FiltersUpdater) => void;
 }
 
 interface SelectChipProps {
@@ -316,14 +318,60 @@ function sortLabel(filters: TaskFilters, t: ReturnType<typeof useI18n>["t"]) {
     : t("task.sort.label");
 }
 
-export function FilterableListHeader({
+export const FilterableListSearchRow = memo(function FilterableListSearchRow({
+  filters,
+  onFiltersChange,
+}: FilterableListSearchRowProps) {
+  const { t } = useI18n();
+  const clearSearch = useCallback(() => {
+    onFiltersChange((prev) => ({ ...prev, search: "" }));
+  }, [onFiltersChange]);
+
+  return (
+    <View
+      className="bg-background px-4 py-1.5"
+      style={{ height: FILTERABLE_LIST_SEARCH_ROW_HEIGHT }}
+    >
+      <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
+        <UiIcon as={Search} className="text-muted-foreground" size={16} />
+        <TextInput
+          value={filters.search}
+          onChangeText={(search) =>
+            onFiltersChange((prev) => ({ ...prev, search }))
+          }
+          placeholder={t("mobile.filters.searchPlaceholder")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          className="ml-2 flex-1 text-foreground"
+          style={{
+            fontSize: 16,
+            lineHeight: 20,
+            paddingVertical: 10,
+            textAlignVertical: "center",
+            includeFontPadding: false,
+          }}
+        />
+        {filters.search.length > 0 ? (
+          <Pressable
+            onPress={clearSearch}
+            hitSlop={8}
+            className="ml-2 rounded-full p-1 active:bg-muted/30"
+          >
+            <UiIcon as={X} className="text-muted-foreground" size={16} />
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
+});
+
+export const FilterableListHeader = memo(function FilterableListHeader({
   title,
   filters,
   projects,
   showStatusFilter = true,
-  searchRevealProgress,
   onFiltersChange,
-  onSearchOpenChange,
 }: FilterableListHeaderProps) {
   const { t } = useI18n();
   const [sheet, setSheet] = useState<SheetKind | null>(null);
@@ -477,22 +525,12 @@ export function FilterableListHeader({
               ? t("task.sort.label")
               : "";
 
-  function clearSearchAndHide() {
-    patchFilters({ search: "" });
-    onSearchOpenChange(false);
-  }
-
   const renderSelectActionItem = useCallback(
     ({ item }: { item: SelectActionRow }) => (
       <SelectActionListItem item={item} />
     ),
     [],
   );
-
-  const searchHeight = searchRevealProgress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, SEARCH_REVEAL_HEIGHT],
-  });
 
   return (
     <View className="border-b border-border/50 bg-background">
@@ -505,43 +543,6 @@ export function FilterableListHeader({
           {title}
         </Text>
       </View>
-
-      <Animated.View
-        style={{
-          height: searchHeight,
-          opacity: searchRevealProgress,
-          overflow: "hidden",
-        }}
-      >
-        <View className="px-4 pb-3">
-          <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
-            <UiIcon as={Search} className="text-muted-foreground" size={16} />
-            <TextInput
-              value={filters.search}
-              onChangeText={(search) => patchFilters({ search })}
-              placeholder={t("mobile.filters.searchPlaceholder")}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              className="ml-2 flex-1 text-foreground"
-              style={{
-                fontSize: 16,
-                lineHeight: 20,
-                paddingVertical: 10,
-                textAlignVertical: "center",
-                includeFontPadding: false,
-              }}
-            />
-            <Pressable
-              onPress={clearSearchAndHide}
-              hitSlop={8}
-              className="ml-2 rounded-full p-1 active:bg-muted/30"
-            >
-              <UiIcon as={X} className="text-muted-foreground" size={16} />
-            </Pressable>
-          </View>
-        </View>
-      </Animated.View>
 
       <ScrollView
         horizontal
@@ -645,4 +646,4 @@ export function FilterableListHeader({
       />
     </View>
   );
-}
+});

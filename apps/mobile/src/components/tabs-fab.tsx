@@ -9,8 +9,8 @@ import { useGlobalProjectIds } from "../stores/project-store";
 import { Fab } from "./fab";
 import { TAB_BAR_CONTENT_HEIGHT } from "./liquid-tab-bar";
 
-// Tabs that have no task-create affordance.
-const TABS_WITHOUT_FAB = new Set(["calendar"]);
+// Tabs that show the task-create FAB; all others default to hidden.
+const TABS_WITH_FAB = new Set(["tasks", "today", "inbox"]);
 // Gap between the FAB and the top edge of the tab bar.
 const FAB_GAP = 16;
 
@@ -53,7 +53,7 @@ export function TabsFab() {
 
   const inTabs = segments[0] === "(tabs)";
   const activeTab = inTabs ? segments[segments.length - 1] : undefined;
-  const visible = inTabs && !TABS_WITHOUT_FAB.has(activeTab ?? "");
+  const visible = inTabs && TABS_WITH_FAB.has(activeTab ?? "");
 
   return (
     <Fab

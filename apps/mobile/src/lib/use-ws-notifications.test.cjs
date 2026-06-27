@@ -4,16 +4,14 @@ const { resolve } = require("node:path");
 const test = require("node:test");
 
 const mobileRoot = resolve(__dirname, "../..");
+const source = readFileSync(resolve(mobileRoot, "src/lib/use-ws.ts"), "utf8");
 
 test("mobile websocket invalidates notifications on notification events", () => {
-  const source = readFileSync(resolve(mobileRoot, "src/lib/use-ws.ts"), "utf8");
-
   assert.match(source, /msg\.type\.startsWith\("notification\."\)/);
   assert.match(source, /queryKey:\s*\["notifications"\]/);
 });
 
 test("mobile websocket cleanup detaches close handler before closing", () => {
-  const source = readFileSync(resolve(mobileRoot, "src/lib/use-ws.ts"), "utf8");
   const detachIndex = source.indexOf("ws.onclose = null");
   const closeIndex = source.indexOf("ws.close()");
 
@@ -23,7 +21,20 @@ test("mobile websocket cleanup detaches close handler before closing", () => {
 });
 
 test("mobile websocket does not open a duplicate while connecting", () => {
-  const source = readFileSync(resolve(mobileRoot, "src/lib/use-ws.ts"), "utf8");
-
   assert.match(source, /WebSocket\.CONNECTING/);
+});
+
+test("mobile websocket does not reconnect after every subscriber unmounts", () => {
+
+  assert.match(source, /let wsSubscriberCount = 0/);
+  assert.match(source, /function scheduleReconnect/);
+  assert.match(source, /if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/);
+  assert.match(
+    source,
+    /const accessToken = await tokens\.getAccessToken\(\);[\s\S]*?if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/,
+  );
+  assert.match(
+    source,
+    /wsSubscriberCount === 0[\s\S]*?clearReconnectTimer\(\);[\s\S]*?closeSocket\(\);/,
+  );
 });
