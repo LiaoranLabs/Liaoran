@@ -27,6 +27,7 @@ export function getVisibleSocialProviders(
     if (provider !== "apple") return true;
     if (platform === "web") return true;
     if (platform === "ios") return nativeAppleAvailable;
+    if (platform === "android") return true;
     return false;
   });
 }
