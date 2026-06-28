@@ -1,7 +1,9 @@
 import {
+  getSectionFilterProjectId,
   hasTaskSort,
   sortTasksByKeys,
   type Project,
+  type Section,
   type Task,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -38,6 +40,7 @@ import { useHiddenSearchRowList } from "../lib/use-hidden-search-row-list";
 import { useTaskListRefresh } from "../lib/use-task-list-refresh";
 import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
+import { useSections } from "../hooks/use-sections";
 
 interface ProjectSection {
   /** null = the unprojected bucket. */
@@ -60,6 +63,7 @@ interface TaskProjectListScreenProps {
 }
 
 const includeEveryTask: IncludeTask = () => true;
+const EMPTY_SECTIONS: Section[] = [];
 
 function filtersForDefaultCheck(
   filters: TaskFilters,
@@ -96,9 +100,18 @@ export function TaskProjectListScreen({
   >(filters.search.length > 0);
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
+  const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
+  const { data: allSectionsData } = useSections(sectionFilterProjectId, {
+    includeArchived: true,
+  });
+  const allSections = allSectionsData ?? EMPTY_SECTIONS;
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
+  );
+  const sectionsById = useMemo(
+    () => new Map(allSections.map((section) => [section.id, section])),
+    [allSections],
   );
 
   useFocusEffect(
@@ -125,20 +138,31 @@ export function TaskProjectListScreen({
     const filtered = allTasks.filter((task) => {
       if (task.id === pendingId) return false;
       if (!includeTask(task)) return false;
-      return matchesAllFilters(task, matchFilters, { projectsById });
+      return matchesAllFilters(task, matchFilters, {
+        projectsById,
+        sectionsById,
+      });
     });
     return sortTasksByKeys(filtered, filters.sortKeys);
-  }, [allTasks, filters.sortKeys, includeTask, matchFilters, pendingId, projectsById]);
+  }, [
+    allTasks,
+    filters.sortKeys,
+    includeTask,
+    matchFilters,
+    pendingId,
+    projectsById,
+    sectionsById,
+  ]);
 
   const taskWouldRemainVisible = useCallback(
     (item: Task, status: Task["status"]): boolean => {
       const next = { ...item, status };
       return (
         includeTask(next) &&
-        matchesAllFilters(next, matchFilters, { projectsById })
+        matchesAllFilters(next, matchFilters, { projectsById, sectionsById })
       );
     },
-    [includeTask, matchFilters, projectsById],
+    [includeTask, matchFilters, projectsById, sectionsById],
   );
 
   const renderRow = useCallback(
@@ -183,6 +207,7 @@ export function TaskProjectListScreen({
           title={title}
           filters={filters}
           projects={projects}
+          sections={allSections}
           showStatusFilter={showStatusFilter}
           onFiltersChange={setFilters}
         />
@@ -227,6 +252,7 @@ export function TaskProjectListScreen({
         title={title}
         filters={filters}
         projects={projects}
+        sections={allSections}
         showStatusFilter={showStatusFilter}
         onFiltersChange={setFilters}
       />

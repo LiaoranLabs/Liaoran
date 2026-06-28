@@ -1,7 +1,9 @@
 import {
   expandRecurrenceInRange,
+  getSectionFilterProjectId,
   hasTaskSort,
   sortTasksByKeys,
+  type Section,
   type Task,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -47,10 +49,12 @@ import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
+import { useSections } from "../../src/hooks/use-sections";
 
 const FILTER_KEY = "calendar";
 const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
+const EMPTY_SECTIONS: Section[] = [];
 
 // Sentinel iso used by the synthesized "Overdue" section. Headers
 // matching this iso don't get an add-task affordance — overdue is a
@@ -154,9 +158,18 @@ export default function Calendar() {
   // what to render.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
+  const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
+  const { data: allSectionsData } = useSections(sectionFilterProjectId, {
+    includeArchived: true,
+  });
+  const allSections = allSectionsData ?? EMPTY_SECTIONS;
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
+  );
+  const sectionsById = useMemo(
+    () => new Map(allSections.map((section) => [section.id, section])),
+    [allSections],
   );
 
   const buildSections = useCallback(
@@ -170,7 +183,9 @@ export default function Calendar() {
       const inRange: Task[] = [];
       for (const t of allTasks) {
         if (t.id === pendingId) continue;
-        if (!matchesAllFilters(t, filters, { projectsById })) continue;
+        if (!matchesAllFilters(t, filters, { projectsById, sectionsById })) {
+          continue;
+        }
         // Someday tasks have no dueDate by design — reviewAt is the
         // "look at this again" date that plays the same role for the
         // calendar. Mirror it onto dueDate on a rendered instance so
@@ -245,6 +260,7 @@ export default function Calendar() {
       pendingId,
       filters,
       projectsById,
+      sectionsById,
       t,
     ],
   );
@@ -310,6 +326,7 @@ export default function Calendar() {
           title={t("calendar.title")}
           filters={filters}
           projects={projects}
+          sections={allSections}
           onFiltersChange={setFilters}
         />
         <View className="flex-1 items-center justify-center">
@@ -325,6 +342,7 @@ export default function Calendar() {
         title={t("calendar.title")}
         filters={filters}
         projects={projects}
+        sections={allSections}
         onFiltersChange={setFilters}
       />
       <SectionList

@@ -10,6 +10,7 @@ export * from "./offline/runtime";
 export * from "./ws-types";
 export * from "./constants";
 export * from "./task-review";
+export * from "./task-filter-predicates";
 export * from "./task-search";
 export * from "./task-sort";
 export * from "./task-reminders";

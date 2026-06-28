@@ -211,7 +211,7 @@ describe("applyFilters", () => {
     expect(out.map((t) => t.id)).toEqual(["a"]);
   });
 
-  it("user search matches title, project name (via supplied projectsById), label, or context", () => {
+  it("user search matches title, project name, section title, label, or context", () => {
     const labelEpoch = new Date("2026-01-01T00:00:00Z");
     const tasks = [
       makeTask({ id: "title", title: "Foo bar" }),
@@ -223,17 +223,25 @@ describe("applyFilters", () => {
       }),
       makeTask({ id: "ctx", contexts: ["@foobar"] }),
       makeTask({ id: "proj", projectId: "p1", title: "unrelated" }),
+      makeTask({ id: "section", sectionId: "s1", title: "unrelated" }),
       makeTask({ id: "none", title: "unrelated" }),
     ];
     const projectsById = new Map([["p1", { id: "p1", name: "FooBar Project" }]]);
+    const sectionsById = new Map([["s1", { id: "s1", title: "FooBar Section" }]]);
     const out = applyFilters(
       tasks,
       {},
       { search: "foo" },
       now,
-      { projectsById },
+      { projectsById, sectionsById },
     );
-    expect(out.map((t) => t.id).sort()).toEqual(["ctx", "label", "proj", "title"]);
+    expect(out.map((t) => t.id).sort()).toEqual([
+      "ctx",
+      "label",
+      "proj",
+      "section",
+      "title",
+    ]);
   });
 });
 

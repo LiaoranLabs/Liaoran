@@ -1,4 +1,7 @@
 import {
+  FILTER_NONE_ID,
+  matchesSectionFilter,
+  shouldShowSectionFilter,
   OPEN_TASK_STATUSES,
   isTerminalStatus,
   taskMatchesSearch,
@@ -19,11 +22,13 @@ export type ProjectFilterValue = string | null | undefined;
 // Multi-project filter selection. Empty means "Any project"; "none"
 // matches tasks without a project, mirroring web's filter model.
 export type ProjectFilterSelection = string[];
+export type SectionFilterSelection = string[];
 export type EnergyLevel = NonNullable<Task["energyLevel"]>;
 
 export interface TaskFilters {
   statuses: TaskStatus[];
   projectIds: ProjectFilterSelection;
+  sectionIds: SectionFilterSelection;
   priorities: TaskPriority[];
   energyLevels: EnergyLevel[];
   contexts: string[];
@@ -41,6 +46,7 @@ export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 export const DEFAULT_TASK_FILTERS: TaskFilters = {
   statuses: DEFAULT_OPEN_STATUSES,
   projectIds: [],
+  sectionIds: [],
   priorities: [],
   energyLevels: [],
   contexts: [],
@@ -108,14 +114,14 @@ export function matchesProjects(
   projectIds: ProjectFilterSelection,
 ): boolean {
   if (projectIds.length === 0) return true;
-  if (!task.projectId) return projectIds.includes("none");
+  if (!task.projectId) return projectIds.includes(FILTER_NONE_ID);
   return projectIds.includes(task.projectId);
 }
 
 export function projectIdsToCreateProject(
   projectIds: ProjectFilterSelection,
 ): ProjectFilterValue {
-  return projectIds.length === 1 && projectIds[0] !== "none"
+  return projectIds.length === 1 && projectIds[0] !== FILTER_NONE_ID
     ? projectIds[0]
     : undefined;
 }
@@ -170,6 +176,7 @@ export function matchesAllFilters(
   return (
     matchesStatus(task, f.statuses) &&
     matchesProjects(task, f.projectIds) &&
+    matchesSectionFilter(task, f.sectionIds, f.projectIds) &&
     matchesPriority(task, f.priorities) &&
     matchesEnergy(task, f.energyLevels) &&
     matchesContexts(task, f.contexts) &&
@@ -182,6 +189,7 @@ export function isDefaultFilters(f: TaskFilters): boolean {
   return (
     sameStatuses(f.statuses, DEFAULT_OPEN_STATUSES) &&
     f.projectIds.length === 0 &&
+    (f.sectionIds.length === 0 || !shouldShowSectionFilter(f.projectIds)) &&
     f.priorities.length === 0 &&
     f.energyLevels.length === 0 &&
     f.contexts.length === 0 &&

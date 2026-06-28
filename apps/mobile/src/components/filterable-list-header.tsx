@@ -3,6 +3,7 @@ import {
   sortProjectsByOrder,
   TASK_SORT_OPTIONS,
   type Project,
+  type Section,
 } from "@liaoran/shared";
 import {
   Archive,
@@ -20,6 +21,7 @@ import {
   Clock,
   Folder,
   FolderX,
+  Layers,
   ListFilter,
   Minus,
   Moon,
@@ -54,13 +56,20 @@ import {
 } from "../lib/task-filters";
 import { useI18n } from "../lib/i18n";
 import { FILTERABLE_LIST_SEARCH_ROW_HEIGHT } from "../lib/filterable-list-search-row";
+import {
+  FILTER_NONE_ID,
+  filterSectionsForProjectFilter,
+  reconcileSectionIdsForProjectFilter,
+  shouldShowSectionFilter,
+} from "@liaoran/shared";
+import { filterLabelledOptions } from "../lib/filter-options";
 import type { TranslationKey } from "../locales";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
 import { Icon as UiIcon } from "./ui/icon";
 
 type FiltersUpdater = TaskFilters | ((prev: TaskFilters) => TaskFilters);
-type SheetKind = "project" | "status" | "priority" | "energy" | "sort";
+type SheetKind = "project" | "section" | "status" | "priority" | "energy" | "sort";
 type SelectActionRow = {
   key: string;
   label: string;
@@ -113,6 +122,7 @@ interface FilterableListHeaderProps {
   title: string;
   filters: TaskFilters;
   projects: Project[] | undefined;
+  sections?: Section[] | undefined;
   showStatusFilter?: boolean;
   onFiltersChange: (next: FiltersUpdater) => void;
 }
@@ -130,6 +140,7 @@ interface SelectChipProps {
 
 const CHECKED_ACCESSIBILITY_STATE = { checked: true };
 const UNCHECKED_ACCESSIBILITY_STATE = { checked: false };
+const EMPTY_SECTIONS: Section[] = [];
 
 function SelectChip({ label, active = false, onPress }: SelectChipProps) {
   return (
@@ -267,11 +278,24 @@ function projectLabel(
   t: ReturnType<typeof useI18n>["t"],
 ) {
   const labels = projectIds.map((projectId) =>
-    projectId === "none"
+    projectId === FILTER_NONE_ID
       ? t("filters.projectNone")
       : (projectsById.get(projectId)?.name ?? projectId),
   );
   return summarizeNames(labels, t("mobile.filters.project")).label;
+}
+
+function sectionLabel(
+  sectionIds: string[],
+  sectionsById: Map<string, Section>,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  const labels = sectionIds.map((sectionId) =>
+    sectionId === FILTER_NONE_ID
+      ? t("filters.sectionNone")
+      : (sectionsById.get(sectionId)?.title ?? sectionId),
+  );
+  return summarizeNames(labels, t("mobile.filters.section")).label;
 }
 
 function statusLabel(
@@ -370,21 +394,30 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   title,
   filters,
   projects,
+  sections,
   showStatusFilter = true,
   onFiltersChange,
 }: FilterableListHeaderProps) {
   const { t } = useI18n();
   const [sheet, setSheet] = useState<SheetKind | null>(null);
+  const [sheetQuery, setSheetQuery] = useState("");
   const [labelSheet, setLabelSheet] = useState<"context" | "label" | null>(null);
   const sortedProjects = useMemo(
     () => sortProjectsByOrder(projects ?? []),
     [projects],
   );
+  const sortedSections = sections ?? EMPTY_SECTIONS;
   const projectsById = useMemo(() => {
     const map = new Map<string, Project>();
     for (const project of sortedProjects) map.set(project.id, project);
     return map;
   }, [sortedProjects]);
+  const sectionsById = useMemo(() => {
+    const map = new Map<string, Section>();
+    for (const section of sortedSections) map.set(section.id, section);
+    return map;
+  }, [sortedSections]);
+  const showSectionFilter = shouldShowSectionFilter(filters.projectIds);
   const contexts = summarizeNames(filters.contexts, t("mobile.filters.context"));
   const labels = summarizeNames(filters.labels, t("mobile.filters.label"));
 
@@ -392,14 +425,30 @@ export const FilterableListHeader = memo(function FilterableListHeader({
     onFiltersChange((prev) => ({ ...prev, ...patch }));
   }
 
+  function openSheet(next: SheetKind) {
+    setSheetQuery("");
+    setSheet(next);
+  }
+
+  function patchProjectIds(projectIds: string[]) {
+    patchFilters({
+      projectIds,
+      sectionIds: reconcileSectionIdsForProjectFilter(
+        filters.sectionIds,
+        sortedSections,
+        projectIds,
+      ),
+    });
+  }
+
   const projectRows: SelectActionRow[] = [
     {
-      key: "none",
+      key: FILTER_NONE_ID,
       label: t("filters.projectNone"),
-      selected: filters.projectIds.includes("none"),
+      selected: filters.projectIds.includes(FILTER_NONE_ID),
       icon: FolderX,
       onPress: () =>
-        patchFilters({ projectIds: toggleSelected(filters.projectIds, "none") }),
+        patchProjectIds(toggleSelected(filters.projectIds, FILTER_NONE_ID)),
     },
     ...sortedProjects.map((project) => ({
       key: project.id,
@@ -407,11 +456,42 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       selected: filters.projectIds.includes(project.id),
       icon: Folder,
       onPress: () =>
-        patchFilters({
-          projectIds: toggleSelected(filters.projectIds, project.id),
-        }),
+        patchProjectIds(toggleSelected(filters.projectIds, project.id)),
     })),
   ];
+  const filteredProjectRows = filterLabelledOptions(
+    projectRows,
+    sheet === "project" ? sheetQuery : "",
+  );
+
+  const sectionRows: SelectActionRow[] = [
+    {
+      key: FILTER_NONE_ID,
+      label: t("filters.sectionNone"),
+      selected: filters.sectionIds.includes(FILTER_NONE_ID),
+      icon: Layers,
+      onPress: () =>
+        patchFilters({
+          sectionIds: toggleSelected(filters.sectionIds, FILTER_NONE_ID),
+        }),
+    },
+    ...filterSectionsForProjectFilter(sortedSections, filters.projectIds).map(
+      (section) => ({
+        key: section.id,
+        label: section.title,
+        selected: filters.sectionIds.includes(section.id),
+        icon: Layers,
+        onPress: () =>
+          patchFilters({
+            sectionIds: toggleSelected(filters.sectionIds, section.id),
+          }),
+      }),
+    ),
+  ];
+  const filteredSectionRows = filterLabelledOptions(
+    sectionRows,
+    sheet === "section" ? sheetQuery : "",
+  );
 
   const statusRows: SelectActionRow[] = [
     ...STATUS_OPTIONS.map((status) => ({
@@ -468,7 +548,9 @@ export const FilterableListHeader = memo(function FilterableListHeader({
 
   const activeSheetRows: SelectActionRow[] =
     sheet === "project"
-      ? projectRows
+      ? filteredProjectRows
+      : sheet === "section"
+        ? filteredSectionRows
       : sheet === "status"
         ? statusRows
         : sheet === "priority"
@@ -494,8 +576,13 @@ export const FilterableListHeader = memo(function FilterableListHeader({
       : sheet === "project" && filters.projectIds.length > 0
         ? {
             label: t("filters.projectAll"),
-            onPress: () => patchFilters({ projectIds: [] }),
+            onPress: () => patchFilters({ projectIds: [], sectionIds: [] }),
           }
+        : sheet === "section" && filters.sectionIds.length > 0
+          ? {
+              label: t("filters.sectionAll"),
+              onPress: () => patchFilters({ sectionIds: [] }),
+            }
         : sheet === "priority" && filters.priorities.length > 0
           ? {
               label: t("filters.priorityAll"),
@@ -515,6 +602,8 @@ export const FilterableListHeader = memo(function FilterableListHeader({
   const activeSheetTitle =
     sheet === "project"
       ? t("mobile.filters.project")
+      : sheet === "section"
+        ? t("mobile.filters.section")
       : sheet === "status"
         ? t("mobile.filters.status")
         : sheet === "priority"
@@ -552,29 +641,36 @@ export const FilterableListHeader = memo(function FilterableListHeader({
         <SortIconButton
           label={sortLabel(filters, t)}
           active={hasTaskSort(filters.sortKeys)}
-          onPress={() => setSheet("sort")}
+          onPress={() => openSheet("sort")}
         />
         <SelectChip
           label={projectLabel(filters.projectIds, projectsById, t)}
           active={filters.projectIds.length > 0}
-          onPress={() => setSheet("project")}
+          onPress={() => openSheet("project")}
         />
+        {showSectionFilter && (
+          <SelectChip
+            label={sectionLabel(filters.sectionIds, sectionsById, t)}
+            active={filters.sectionIds.length > 0}
+            onPress={() => openSheet("section")}
+          />
+        )}
         {showStatusFilter && (
           <SelectChip
             label={statusLabel(filters, t)}
             active={!sameStatuses(filters.statuses, DEFAULT_OPEN_STATUSES)}
-            onPress={() => setSheet("status")}
+            onPress={() => openSheet("status")}
           />
         )}
         <SelectChip
           label={priorityLabel(filters, t)}
           active={filters.priorities.length > 0}
-          onPress={() => setSheet("priority")}
+          onPress={() => openSheet("priority")}
         />
         <SelectChip
           label={energyLabel(filters, t)}
           active={filters.energyLevels.length > 0}
-          onPress={() => setSheet("energy")}
+          onPress={() => openSheet("energy")}
         />
         <SelectChip
           label={contexts.label}
@@ -590,7 +686,10 @@ export const FilterableListHeader = memo(function FilterableListHeader({
 
       <BottomSheet
         open={sheet !== null}
-        onClose={() => setSheet(null)}
+        onClose={() => {
+          setSheet(null);
+          setSheetQuery("");
+        }}
         maxHeightRatio={0.75}
       >
         <View className="flex-row items-center justify-between gap-2 px-4 py-3 border-b border-border">
@@ -610,16 +709,65 @@ export const FilterableListHeader = memo(function FilterableListHeader({
             {activeSheetTitle}
           </Text>
           <View className="w-24 items-end">
-            <Pressable onPress={() => setSheet(null)} hitSlop={8}>
+            <Pressable
+              onPress={() => {
+                setSheet(null);
+                setSheetQuery("");
+              }}
+              hitSlop={8}
+            >
               <UiIcon as={X} className="text-muted-foreground" size={22} />
             </Pressable>
           </View>
         </View>
+        {(sheet === "project" || sheet === "section") && (
+          <View className="border-b border-border px-4 py-3">
+            <View className="min-h-11 flex-row items-center rounded-lg border border-border bg-muted/15 px-3">
+              <UiIcon as={Search} className="text-muted-foreground" size={16} />
+              <TextInput
+                value={sheetQuery}
+                onChangeText={setSheetQuery}
+                placeholder={
+                  sheet === "project"
+                    ? t("mobile.filters.projectSearchPlaceholder")
+                    : t("mobile.filters.sectionSearchPlaceholder")
+                }
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                className="ml-2 flex-1 text-foreground"
+                style={{
+                  fontSize: 16,
+                  lineHeight: 20,
+                  paddingVertical: 10,
+                  textAlignVertical: "center",
+                  includeFontPadding: false,
+                }}
+              />
+              {sheetQuery.length > 0 ? (
+                <Pressable
+                  onPress={() => setSheetQuery("")}
+                  hitSlop={8}
+                  className="ml-2 rounded-full p-1 active:bg-muted/30"
+                >
+                  <UiIcon as={X} className="text-muted-foreground" size={16} />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        )}
         <FlatList
           style={{ flexShrink: 1 }}
           data={activeSheetRows}
           keyExtractor={(item) => item.key}
           renderItem={renderSelectActionItem}
+          ListEmptyComponent={
+            <View className="px-4 py-6">
+              <Text className="text-muted-foreground text-sm text-center">
+                {t("mobile.filters.noMatches")}
+              </Text>
+            </View>
+          }
           ItemSeparatorComponent={() => (
             <View className="h-px bg-border mx-4" />
           )}

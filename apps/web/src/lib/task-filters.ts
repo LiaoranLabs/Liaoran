@@ -1,4 +1,5 @@
 import {
+  FILTER_NONE_ID,
   taskMatchesSearch,
   type Task,
   type TaskStatus,
@@ -63,6 +64,7 @@ export const EMPTY_USER_FILTER_STATE: UserFilterState = {
 
 export interface ApplyFiltersOptions {
   projectsById?: Map<string, { id: string; name: string }>;
+  sectionsById?: Map<string, { id: string; title: string }>;
 }
 
 function startOfDay(value: Date): Date {
@@ -133,7 +135,7 @@ function matchesUserFilters(
   if (user.projectIds && user.projectIds.length > 0) {
     const hasAny =
       (!!task.projectId && user.projectIds.includes(task.projectId)) ||
-      (!task.projectId && user.projectIds.includes("none"));
+      (!task.projectId && user.projectIds.includes(FILTER_NONE_ID));
     if (!hasAny) return false;
   }
   if (user.builtInFilterKey) {
@@ -326,7 +328,7 @@ export function parseFilters(
       : intoSet<Priority>(priorityRaw, priorityAllowed);
 
   const projectRaw = !hidden.has("project") ? params.get("project") : null;
-  const projectAllowed = new Set<string>(["none", ...options.knownProjectIds]);
+  const projectAllowed = new Set<string>([FILTER_NONE_ID, ...options.knownProjectIds]);
   const projectIds =
     projectRaw === null
       ? defaults.projectIds

@@ -4,8 +4,13 @@ export interface TaskSearchProject {
   name?: string | null;
 }
 
+export interface TaskSearchSection {
+  title?: string | null;
+}
+
 export interface TaskSearchOptions {
   projectsById?: ReadonlyMap<string, TaskSearchProject>;
+  sectionsById?: ReadonlyMap<string, TaskSearchSection>;
 }
 
 export function normalizeTaskSearchQuery(query: string): string {
@@ -51,6 +56,11 @@ export function taskMatchesSearch(
     ? options.projectsById?.get(task.projectId)?.name
     : null;
   if (includesQuery(projectName, normalizedQuery)) return true;
+
+  const sectionTitle = task.sectionId
+    ? options.sectionsById?.get(task.sectionId)?.title
+    : null;
+  if (includesQuery(sectionTitle, normalizedQuery)) return true;
 
   if (
     parseTaskSearchContexts(task.contexts).some((context) =>

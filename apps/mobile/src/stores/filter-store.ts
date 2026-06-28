@@ -16,6 +16,7 @@ type SharedFilters = Omit<TaskFilters, "projectIds">;
 
 const DEFAULT_SHARED_FILTERS: SharedFilters = {
   statuses: DEFAULT_TASK_FILTERS.statuses,
+  sectionIds: DEFAULT_TASK_FILTERS.sectionIds,
   priorities: DEFAULT_TASK_FILTERS.priorities,
   energyLevels: DEFAULT_TASK_FILTERS.energyLevels,
   contexts: DEFAULT_TASK_FILTERS.contexts,

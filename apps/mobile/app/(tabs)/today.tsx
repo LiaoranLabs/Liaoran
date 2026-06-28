@@ -1,5 +1,11 @@
 import { useFocusEffect } from "expo-router";
-import { sortTasksByKeys, startOfDay, type Task } from "@liaoran/shared";
+import {
+  getSectionFilterProjectId,
+  sortTasksByKeys,
+  startOfDay,
+  type Section,
+  type Task,
+} from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { AlertTriangle, CalendarCheck } from "lucide-react-native";
@@ -36,10 +42,12 @@ import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
 import { useFilters } from "../../src/stores/filter-store";
 import { useTaskListRefresh } from "../../src/lib/use-task-list-refresh";
+import { useSections } from "../../src/hooks/use-sections";
 
 const FILTER_KEY = "today";
 const OVERDUE_ISO = "__overdue__";
 const TODAY_ISO = "__today__";
+const EMPTY_SECTIONS: Section[] = [];
 
 interface TodaySection {
   iso: string;
@@ -78,9 +86,18 @@ export default function Today() {
   // includeArchived; the inline header filters narrow it locally.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
+  const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
+  const { data: allSectionsData } = useSections(sectionFilterProjectId, {
+    includeArchived: true,
+  });
+  const allSections = allSectionsData ?? EMPTY_SECTIONS;
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
+  );
+  const sectionsById = useMemo(
+    () => new Map(allSections.map((section) => [section.id, section])),
+    [allSections],
   );
 
   useFocusEffect(
@@ -149,7 +166,9 @@ export default function Today() {
       const dueTime = taskDateTime(task.dueDate);
       if (dueTime == null) continue;
       if (dueTime > cutoff) continue;
-      if (!matchesAllFilters(task, filters, { projectsById })) continue;
+      if (!matchesAllFilters(task, filters, { projectsById, sectionsById })) {
+        continue;
+      }
       if (dueTime < todayStart) {
         if (isOverdueEligibleTask(task)) overdue.push(task);
       } else {
@@ -177,7 +196,7 @@ export default function Today() {
       });
     }
     return next;
-  }, [allTasks, pendingId, filters, projectsById, t]);
+  }, [allTasks, pendingId, filters, projectsById, sectionsById, t]);
 
   if (isLoading) {
     return (
@@ -186,6 +205,7 @@ export default function Today() {
           title={t("common.today")}
           filters={filters}
           projects={projects}
+          sections={allSections}
           onFiltersChange={setFilters}
         />
         <View className="flex-1" />
@@ -217,6 +237,7 @@ export default function Today() {
         title={t("common.today")}
         filters={filters}
         projects={projects}
+        sections={allSections}
         onFiltersChange={setFilters}
       />
       <SectionList

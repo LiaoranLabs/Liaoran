@@ -3,8 +3,10 @@ import {
   type Task,
   type TaskStatus,
 } from "@liaoran/shared";
+import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
+import { sectionsCollection } from "@/collections/sections";
 import type { FilterKey } from "@/lib/task-filter-defs";
 import {
   applyFilters,
@@ -95,6 +97,15 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     for (const p of projects) m.set(p.id, p);
     return m;
   }, [projects]);
+  const { data: sections = [] } = useLiveQuery(
+    (q) => q.from({ sections: sectionsCollection }),
+    [],
+  );
+  const sectionsById = useMemo(() => {
+    const m = new Map<string, { id: string; title: string }>();
+    for (const section of sections) m.set(section.id, section);
+    return m;
+  }, [sections]);
 
   const initial = useMemo(
     () =>
@@ -197,8 +208,9 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     () =>
       applyFilters(effectiveTasks, lockedScope ?? {}, state, new Date(), {
         projectsById,
+        sectionsById,
       }),
-    [effectiveTasks, lockedScope, state, projectsById],
+    [effectiveTasks, lockedScope, state, projectsById, sectionsById],
   );
 
   const isFiltered = useMemo(

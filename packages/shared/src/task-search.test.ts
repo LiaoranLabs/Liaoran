@@ -20,10 +20,12 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe("taskMatchesSearch", () => {
   it("matches the web task search fields", () => {
     const projectMap = new Map([["p1", { name: "Launch Project" }]]);
+    const sectionMap = new Map([["s1", { title: "Launch Section" }]]);
     const labelEpoch = new Date("2026-05-01T00:00:00Z");
     const cases = [
       makeTask({ title: "Buy milk" }),
       makeTask({ projectId: "p1" }),
+      makeTask({ sectionId: "s1" }),
       makeTask({
         contexts: JSON.stringify(["home"]) as unknown as Task["contexts"],
       }),
@@ -45,8 +47,12 @@ describe("taskMatchesSearch", () => {
       taskMatchesSearch(cases[1], "launch", { projectsById: projectMap }),
       true,
     );
-    assert.equal(taskMatchesSearch(cases[2], "@home"), true);
-    assert.equal(taskMatchesSearch(cases[3], "errand"), true);
+    assert.equal(
+      taskMatchesSearch(cases[2], "section", { sectionsById: sectionMap }),
+      true,
+    );
+    assert.equal(taskMatchesSearch(cases[3], "@home"), true);
+    assert.equal(taskMatchesSearch(cases[4], "errand"), true);
   });
 
   it("does not search task descriptions", () => {
