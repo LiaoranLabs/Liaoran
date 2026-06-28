@@ -13,6 +13,7 @@ export type WsClientMessage =
 
 // Server → Client
 export type WsServerMessage =
+  | { type: "sync.changed"; head: number; opCount: number }
   | { type: "task.created"; task: Task }
   | { type: "task.updated"; task: Partial<Task> & { id: string } }
   | {
@@ -31,7 +32,7 @@ export type WsServerMessage =
       // workspace. Path is shell-native (the user and the agent see
       // the same path) — clients that care about a specific project's
       // tree filter on `/projects/<slug>/…` themselves, mapping slug
-      // to projectId via the projects collection they already hold.
+      // to projectId via the local project rows they already hold.
       type: "workspace.files-changed";
       path: string;
       changeType: "create" | "update" | "delete";

@@ -3,6 +3,11 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
 
+const crossOriginIsolationHeaders = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -25,6 +30,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     allowedHosts: ["host.docker.internal"],
+    headers: crossOriginIsolationHeaders,
     port: 5173,
     proxy: {
       // apps/cloud (wrangler dev) is the backend. All three blocks
@@ -49,6 +55,9 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  preview: {
+    headers: crossOriginIsolationHeaders,
   },
   // @ts-expect-error vitest config — not in vite's type but picked up by vitest
   test: {

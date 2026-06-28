@@ -1,0 +1,380 @@
+import { env } from "cloudflare:test";
+import { buildClientSyncOp } from "@liaoran/shared";
+import { describe, expect, it } from "vitest";
+import * as schema from "../src/db/user/schema";
+import { getD1Manager } from "../src/lib/d1-manager";
+import { provisionUser } from "../src/lib/provision";
+import { getUserDb } from "../src/lib/user-db";
+
+async function provisionUserDb() {
+  const userId = crypto.randomUUID();
+  const d1 = getD1Manager(env);
+  await provisionUser(env.liaoran_control, d1, {
+    userId,
+    email: `${userId}@test.local`,
+    name: `SQL ${userId.slice(0, 8)}`,
+  });
+  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const projectId = crypto.randomUUID();
+  await db.insert(schema.projects).values({
+    id: projectId,
+    name: "SQL Sync Project",
+  });
+  const oplog = env.UserOpLog.get(env.UserOpLog.idFromName(userId));
+  return { db, oplog, projectId, userId };
+}
+
+async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
+  return oplog.fetch(
+    new Request("http://user-oplog/sync/push", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-liaoran-user-id": userId,
+      },
+      body: JSON.stringify({ ops }),
+    }),
+  );
+}
+
+async function pull(oplog: DurableObjectStub, userId: string, since: number) {
+  return oplog.fetch(
+    new Request(`http://user-oplog/sync/pull?since=${since}`, {
+      headers: { "x-liaoran-user-id": userId },
+    }),
+  );
+}
+
+async function bootstrap(oplog: DurableObjectStub, userId: string) {
+  return oplog.fetch(
+    new Request("http://user-oplog/sync/bootstrap", {
+      headers: { "x-liaoran-user-id": userId },
+    }),
+  );
+}
+
+async function readBootstrapDump(
+  oplog: DurableObjectStub,
+  userId: string,
+  dumpUrl: string,
+) {
+  const url = new URL(dumpUrl, "http://user-oplog");
+  return oplog.fetch(
+    new Request(`http://user-oplog/sync/bootstrap/dump${url.search}`, {
+      headers: { "x-liaoran-user-id": userId },
+    }),
+  );
+}
+
+async function connect(oplog: DurableObjectStub) {
+  const response = await oplog.fetch(
+    new Request("http://user-oplog/connect", {
+      headers: { upgrade: "websocket" },
+    }),
+  );
+  expect(response.status).toBe(101);
+  const socket = response.webSocket;
+  expect(socket).toBeTruthy();
+  const messages: string[] = [];
+  socket!.accept();
+  socket!.addEventListener("message", (event) => {
+    messages.push(String(event.data));
+  });
+  return { socket: socket!, messages };
+}
+
+async function waitForMessage(
+  messages: string[],
+  predicate: (message: string) => boolean,
+): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const found = messages.find(predicate);
+    if (found) return found;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Expected websocket message. Received: ${messages.join(", ")}`);
+}
+
+async function sqlOp(opId: string, statements: unknown[]) {
+  return buildClientSyncOp({
+    opId,
+    clientId: "test:sql",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: { statements },
+    hlc: `2026-06-28T00:00:00.000Z:${opId}:test`,
+    createdAt: "2026-06-28T00:00:00.000Z",
+  });
+}
+
+describe("UserOpLog sql ops", () => {
+  it("applies a constrained SQL op to D1 and exposes it through pull", async () => {
+    const { db, oplog, projectId, userId } = await provisionUserDb();
+    const sectionId = crypto.randomUUID();
+
+    const res = await push(oplog, userId, [
+      await sqlOp("op-sql-section-create", [
+        {
+          sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+          params: [sectionId, projectId, "SQL Section", 1],
+        },
+      ]),
+    ]);
+
+    expect(res.status).toBe(200);
+    const sections = await db.select().from(schema.sections);
+    expect(sections.some((row) => row.id === sectionId)).toBe(true);
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{ entity: string; kind: string; opId: string }>;
+    };
+    expect(body.ops).toHaveLength(1);
+    expect(body.ops[0]).toMatchObject({
+      entity: "sql",
+      kind: "exec",
+      opId: "op-sql-section-create",
+    });
+  });
+
+  it("broadcasts a sync.changed event after ingesting SQL ops", async () => {
+    const { oplog, projectId, userId } = await provisionUserDb();
+    const { socket, messages } = await connect(oplog);
+    const sectionId = crypto.randomUUID();
+
+    const res = await push(oplog, userId, [
+      await sqlOp("op-sql-broadcast", [
+        {
+          sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+          params: [sectionId, projectId, "Broadcast Section", 1],
+        },
+      ]),
+    ]);
+
+    expect(res.status).toBe(200);
+    const message = await waitForMessage(messages, (raw) =>
+      raw.includes('"type":"sync.changed"'),
+    );
+    expect(JSON.parse(message)).toMatchObject({
+      type: "sync.changed",
+      head: 2,
+      opCount: 1,
+    });
+    socket.close();
+  });
+
+  it("routes direct D1 writes for synced tables through UserOpLog", async () => {
+    const { db, oplog, projectId, userId } = await provisionUserDb();
+    const sectionId = crypto.randomUUID();
+
+    const [section] = await db
+      .insert(schema.sections)
+      .values({
+        id: sectionId,
+        projectId,
+        title: "Direct Drizzle Section",
+      })
+      .returning();
+
+    expect(section?.id).toBe(sectionId);
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{
+        clientId: string;
+        entity: string;
+        payload: { statements: Array<{ sql: string }> };
+      }>;
+    };
+    expect(body.ops).toHaveLength(1);
+    expect(body.ops[0]?.clientId).toBe("cloud");
+    expect(body.ops[0]?.entity).toBe("sql");
+    expect(body.ops[0]?.payload.statements[0]?.sql.toLowerCase()).toContain(
+      'insert into "sections"',
+    );
+  });
+
+  it("applies task updates through the oplog so other clients can pull them", async () => {
+    const { db, oplog, userId } = await provisionUserDb();
+    const taskId = crypto.randomUUID();
+
+    const createRes = await push(oplog, userId, [
+      await sqlOp("op-sql-task-create", [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: [taskId, "Mobile task", "inbox", "user"],
+        },
+      ]),
+    ]);
+    expect(createRes.status).toBe(200);
+
+    const updateRes = await push(oplog, userId, [
+      await sqlOp("op-sql-task-update", [
+        {
+          sql: "UPDATE tasks SET status = ?, title = ? WHERE id = ?",
+          params: ["done", "Mobile task updated", taskId],
+        },
+      ]),
+    ]);
+    expect(updateRes.status).toBe(200);
+
+    const rows = await db
+      .select({ title: schema.tasks.title, status: schema.tasks.status })
+      .from(schema.tasks);
+    expect(rows.find((row) => row.title === "Mobile task updated")).toEqual({
+      title: "Mobile task updated",
+      status: "done",
+    });
+
+    const pullRes = await pull(oplog, userId, 2);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{ opId: string; payload: { statements: Array<{ sql: string }> } }>;
+    };
+    expect(body.ops.map((op) => op.opId)).toEqual(["op-sql-task-update"]);
+    expect(body.ops[0]?.payload.statements[0]?.sql).toBe(
+      "UPDATE tasks SET status = ?, title = ? WHERE id = ?",
+    );
+  });
+
+  it("rejects unsafe SQL before appending the op", async () => {
+    const { oplog, userId } = await provisionUserDb();
+
+    const res = await push(oplog, userId, [
+      await sqlOp("op-sql-drop", [{ sql: "DROP TABLE sections", params: [] }]),
+    ]);
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: "SQL op contains a forbidden statement",
+    });
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as { ops: unknown[] };
+    expect(body.ops).toHaveLength(0);
+  });
+
+  it("rejects SQL ops with a mismatched payload hash", async () => {
+    const { oplog, projectId, userId } = await provisionUserDb();
+    const sectionId = crypto.randomUUID();
+    const op = await sqlOp("op-sql-bad-payload-hash", [
+      {
+        sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+        params: [sectionId, projectId, "Bad Hash", 1],
+      },
+    ]);
+
+    const res = await push(oplog, userId, [
+      {
+        ...op,
+        payloadHash:
+          "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      },
+    ]);
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: expect.stringContaining("payload hash mismatch"),
+    });
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as { ops: unknown[] };
+    expect(body.ops).toHaveLength(0);
+  });
+
+  it("accepts legacy SQL push ops without payloadHash", async () => {
+    const { db, oplog, projectId, userId } = await provisionUserDb();
+    const sectionId = crypto.randomUUID();
+
+    const res = await push(oplog, userId, [
+      {
+        opId: "op-sql-legacy-no-payload-hash",
+        clientId: "web",
+        entity: "sql",
+        entityId: "user-db",
+        kind: "exec",
+        payload: {
+          statements: [
+            {
+              sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+              params: [sectionId, projectId, "Legacy Push", 1],
+            },
+          ],
+        },
+        hlc: "2026-06-28T09:06:42.358Z:0000:web",
+        createdAt: "2026-06-28T09:06:42.358Z",
+      },
+    ]);
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      results: Array<{ op: { payloadHash: string; hlc?: string } }>;
+    };
+    expect(body.results[0]?.op.payloadHash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(body.results[0]?.op.hlc).toBeUndefined();
+
+    const rows = await db.select().from(schema.sections);
+    expect(rows.some((row) => row.id === sectionId)).toBe(true);
+  });
+
+  it("bootstraps local SQLite from a D1 SQL dump and tails later ops", async () => {
+    const { oplog, projectId, userId } = await provisionUserDb();
+
+    const first = await bootstrap(oplog, userId);
+    expect(first.status).toBe(200);
+    const firstBody = (await first.json()) as {
+      status: "ready";
+      baseline: {
+        seq: number;
+        dump: { url: string; format: string; tables: string[] };
+      };
+      ops: unknown[];
+    };
+    expect(firstBody.status).toBe("ready");
+    expect(firstBody.baseline.seq).toBe(1);
+    expect(firstBody.baseline.dump.format).toBe("d1-sql");
+    expect(firstBody.baseline.dump.tables).toContain("projects");
+    expect(firstBody.baseline.dump.tables).not.toContain("areas");
+    expect(firstBody.ops).toEqual([]);
+
+    const dump = await readBootstrapDump(
+      oplog,
+      userId,
+      firstBody.baseline.dump.url,
+    );
+    expect(dump.status).toBe(200);
+    const dumpSql = await dump.text();
+    expect(dumpSql).toContain("CREATE TABLE `projects`");
+    expect(dumpSql).toContain("SQL Sync Project");
+    expect(dumpSql).not.toContain("user_oplog_archive");
+
+    const sectionId = crypto.randomUUID();
+    const pushRes = await push(oplog, userId, [
+      await sqlOp("op-sql-after-bootstrap", [
+        {
+          sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+          params: [sectionId, projectId, "After Bootstrap", 1],
+        },
+      ]),
+    ]);
+    expect(pushRes.status).toBe(200);
+
+    const second = await bootstrap(oplog, userId);
+    expect(second.status).toBe(200);
+    const secondBody = (await second.json()) as {
+      status: "ready";
+      baseline: { seq: number };
+      ops: Array<{ opId: string }>;
+      head: number;
+    };
+    expect(secondBody.baseline.seq).toBe(1);
+    expect(secondBody.head).toBe(2);
+    expect(secondBody.ops.map((op) => op.opId)).toEqual([
+      "op-sql-after-bootstrap",
+    ]);
+  });
+});

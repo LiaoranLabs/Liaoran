@@ -1,15 +1,14 @@
-import type { Label, Task, TaskPriority } from "@liaoran/shared";
+import {
+  createLocalTask,
+  type Task,
+  type TaskPriority,
+} from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
+import { randomUUID } from "@liaoran/shared/util/uuid";
 import {
   type ParsedToken,
   parseTaskInput,
 } from "@liaoran/shared/task-input/parse-task-input";
-import {
-  attachLabelToTask,
-  ensureLabel as ensureLabelRow,
-} from "../src/lib/task-labels";
-import * as Crypto from "expo-crypto";
 import { useLocalSearchParams } from "expo-router";
 import {
   AtSign,
@@ -37,7 +36,6 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { tasksCollection } from "../src/collections/tasks";
 import { AutoLiaoranBadge } from "../src/components/auto-liaoran-badge";
 import { AttachmentPickerButton } from "../src/components/attachment-pickers";
 import { DescriptionChip } from "../src/components/description-chip";
@@ -47,6 +45,7 @@ import { Icon as UiIcon } from "../src/components/ui/icon";
 import { useAutoLiaoranCopy } from "../src/lib/auto-liaoran-copy";
 import { useAutoLiaoran } from "../src/lib/use-auto-liaoran";
 import { useI18n } from "../src/lib/i18n";
+import { localFirstClient } from "../src/lib/local-first";
 import { safeBack } from "../src/lib/navigation";
 import { cn } from "../src/lib/utils";
 import { PRIORITY_CLASSES, TONE_CLASSES } from "../src/styles/themes/classes";
@@ -364,72 +363,33 @@ export default function CaptureRoute() {
     submittingRef.current = true;
     const shouldAutoLiaoran = autoLiaoran;
 
-    const id = Crypto.randomUUID();
-    // Optimistic insert lands in the collection synchronously, so the
-    // row shows up in lists before the radio round-trip completes.
-    // Linear-style — no spinner, no waiting on the network.
-    const tx = tasksCollection.insert(
-      buildOptimisticTask(id, {
-        title,
-        status: "inbox",
-        description: description.trim() ? description.trim() : null,
-        ...(dueDate && { dueDate }),
-        ...(priority && { priority }),
-        ...(projectId && { projectId }),
-        ...(sectionId && { sectionId }),
-        ...(energyLevel && { energyLevel }),
-        ...(recurrence && {
-          recurrence: { rule: recurrence, strategy: "fluid" as const },
-        }),
-      }),
-    );
+    const id = randomUUID();
     safeBack(fallbackRoute);
     setAutoLiaoran(false);
 
-    // Persist labels, server round-trip, and attachments in the
-    // background. The user is already on the previous screen with
-    // the optimistic row visible; failures surface via Alert.
     const capturedLabelNames = [...labelNames];
     const capturedContexts = [...contexts];
     const capturedAttachments = pendingAttachments;
     void (async () => {
       try {
-        // Ensure rows for every #label / @context (idempotent server-
-        // side). Returns the canonical Label objects we need for the
-        // attach + writeUpsert steps — server normalizes names
-        // (contexts get a leading `@`).
-        const labelCount = capturedLabelNames.length;
-        const ensured = await Promise.all([
-          ...capturedLabelNames.map((n) => ensureLabelRow(n, "label")),
-          ...capturedContexts.map((n) => ensureLabelRow(n, "context")),
-        ]);
-        const labelObjs = ensured.slice(0, labelCount);
-        const contextObjs = ensured.slice(labelCount);
-
-        // attachLabelToTask hits POST /labels/:name/tasks/:taskId,
-        // which 404s if the task doesn't exist server-side yet.
-        await tx.isPersisted.promise;
-
-        const attached: Label[] = [...labelObjs, ...contextObjs];
-        if (attached.length > 0) {
-          await Promise.all(
-            attached.map((l) => attachLabelToTask(id, l.name)),
-          );
-          // Mirror the attached labels + contexts onto the local task
-          // row via writeUpsert. tasksCollection.update would queue a
-          // PATCH whose body schema strips `labels`, so the server's
-          // no-label response would clobber our optimistic chips.
-          const ctxNames = contextObjs.map((l) => l.name);
-          const current = tasksCollection.get(id);
-          if (current) {
-            tasksCollection.utils.writeUpsert({
-              ...current,
-              labels: labelObjs,
-              contexts: ctxNames.length > 0 ? ctxNames : null,
-            });
-          }
-          void tasksCollection.utils.refetch();
-        }
+        await createLocalTask(localFirstClient, {
+          id,
+          title,
+          status: "inbox",
+          description: description.trim() ? description.trim() : null,
+          ...(dueDate && { dueDate }),
+          ...(priority && { priority }),
+          ...(projectId && { projectId }),
+          ...(sectionId && { sectionId }),
+          ...(energyLevel && { energyLevel }),
+          ...(capturedContexts.length > 0 && { contexts: capturedContexts }),
+          ...(capturedLabelNames.length > 0 && {
+            labelNames: capturedLabelNames,
+          }),
+          ...(recurrence && {
+            recurrence: { rule: recurrence, strategy: "fluid" as const },
+          }),
+        });
 
         // Uploads need the saved task id, so flush staged picks after
         // the insert persists. Projectless tasks use the user
@@ -449,9 +409,6 @@ export default function CaptureRoute() {
           }
         }
       } catch (err) {
-        // The optimistic row is rolled back by the tx on insert
-        // failure; for label/attachment failures the task itself is
-        // saved either way. Either way, surface a non-blocking alert.
         Alert.alert(
           t("mobile.capture.saveFailed"),
           err instanceof Error ? err.message : String(err),

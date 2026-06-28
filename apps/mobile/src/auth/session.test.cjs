@@ -7,16 +7,6 @@ const ts = require("typescript");
 
 const mobileRoot = resolve(__dirname, "../..");
 
-function collection(name, calls) {
-  return {
-    [`${name}Collection`]: {
-      utils: {
-        refetch: async () => calls.push(`${name}.refetch`),
-      },
-    },
-  };
-}
-
 function loadSession({
   calls = [],
   meId = "user-1",
@@ -68,28 +58,13 @@ function loadSession({
           clearOfflineState: async () => calls.push("offline.clear"),
         };
       }
-      if (request === "../collections/comments") {
-        return collection("comments", calls);
-      }
-      if (request === "../collections/labels") {
-        return collection("labels", calls);
-      }
-      if (request === "../collections/projects") {
-        return collection("projects", calls);
-      }
-      if (request === "../collections/sections") {
-        return collection("sections", calls);
-      }
-      if (request === "../collections/tasks") {
-        return collection("tasks", calls);
-      }
-      if (request === "../query-client") {
+      if (request === "@liaoran/shared") {
         return {
-          queryClient: {
-            cancelQueries: async ({ queryKey, exact }) =>
-              calls.push(`cancel:${queryKey.join(":")}:${String(exact)}`),
-          },
+          refreshLocalData: async () => calls.push("local.refresh"),
         };
+      }
+      if (request === "../lib/local-first") {
+        return { localFirstClient: {} };
       }
       if (request === "../lib/push-token-registration") {
         return {
@@ -137,29 +112,15 @@ test("applySession registers remote push after storing the access JWT", async ()
   );
 });
 
-test("applySession cancels pre-login collection queries before authenticated refetch", async () => {
+test("applySession refreshes local sync data after storing the access JWT", async () => {
   const calls = [];
   const { applySession } = loadSession({ calls });
 
   await applySession("session-token");
 
-  const expectedCollections = ["tasks", "projects", "labels", "sections"];
-  assert.deepEqual(
-    calls.filter((call) => call.startsWith("cancel:")),
-    expectedCollections.map((name) => `cancel:${name}-collection:true`),
-  );
-  assert.deepEqual(
-    calls.filter((call) => call.endsWith(".refetch")),
-    expectedCollections.map((name) => `${name}.refetch`),
-  );
-
   const accessTokenIndex = calls.indexOf("access.set:access-token");
-  const firstCancelIndex = calls.findIndex((call) => call.startsWith("cancel:"));
-  const firstRefetchIndex = calls.findIndex((call) =>
-    call.endsWith(".refetch"),
-  );
-  assert.ok(accessTokenIndex < firstCancelIndex);
-  assert.ok(firstCancelIndex < firstRefetchIndex);
+  const refreshIndex = calls.indexOf("local.refresh");
+  assert.ok(accessTokenIndex < refreshIndex);
 });
 
 test("applySession purges device offline state when a different user signs in", async () => {
@@ -174,10 +135,10 @@ test("applySession purges device offline state when a different user signs in", 
 
   assert.ok(calls.includes("offline.clear"), "offline state purged");
   assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-B"));
-  // Purge must land before the authenticated refetch repopulates caches.
+  // Purge must land before the authenticated refresh repopulates local data.
   assert.ok(
     calls.indexOf("offline.clear") <
-      calls.findIndex((call) => call.endsWith(".refetch")),
+      calls.indexOf("local.refresh"),
   );
 });
 

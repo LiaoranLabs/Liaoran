@@ -15,7 +15,7 @@ import type { UserDb } from "../user-db";
  *   so individual tools here only need `workspace` if they reach beyond
  *   the auto-registered surface.
  * - `broadcast(event)` — push a `{type, ...}` event to the user's
- *   UserRoom WebSocket so apps/web's React Query cache invalidates on
+ *   UserOpLog WebSocket so apps/web's React Query cache invalidates on
  *   the destructive ops the tool performs (task.updated, comment.created).
  */
 export interface ToolDeps {

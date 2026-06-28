@@ -110,7 +110,7 @@ inboxExtraRouter.post("/process", (c) =>
     });
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.started",
         agentId: liaoran.id,
         agentTaskId: agentTask.id,

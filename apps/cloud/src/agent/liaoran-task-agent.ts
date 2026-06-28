@@ -308,7 +308,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           meta,
           error,
           broadcastFailure: (event) =>
-            broadcastToUser(this.env.UserRoom, meta.userId, event),
+            broadcastToUser(this.env.UserOpLog, meta.userId, event),
           waitUntil: (promise) => this.ctx.waitUntil(promise),
         });
       }
@@ -330,7 +330,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     // doesn't pass through here.
     await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserRoom, meta.userId, {
+      broadcastToUser(this.env.UserOpLog, meta.userId, {
         type: "agent.started",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -401,7 +401,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       taskId: meta.taskId ?? undefined,
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
-      broadcast: (event) => broadcastToUser(this.env.UserRoom, meta.userId, event),
+      broadcast: (event) => broadcastToUser(this.env.UserOpLog, meta.userId, event),
       // Brave Search API key for the web_search tool. Null when the
       // BRAVE_SEARCH_API_KEY secret isn't set — the tool reports a
       // clear error in that case.
@@ -750,7 +750,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const error = err instanceof Error ? err.message : String(err);
     await agentTaskService.failAgentTask(db, meta.agentTaskId, error);
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserRoom, meta.userId, {
+      broadcastToUser(this.env.UserOpLog, meta.userId, {
         type: "agent.failed",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -792,7 +792,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       this.clearTurnUsage(meta.agentTaskId);
       await this.settlePersistedAgentTaskUsage(meta, db, "chat-turn");
       this.ctx.waitUntil(
-        broadcastToUser(this.env.UserRoom, meta.userId, {
+        broadcastToUser(this.env.UserOpLog, meta.userId, {
           type: "agent.discussion",
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,
@@ -807,7 +807,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.clearTurnUsage(meta.agentTaskId);
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserRoom, meta.userId, {
+      broadcastToUser(this.env.UserOpLog, meta.userId, {
         type: "agent.completed",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -844,7 +844,7 @@ export class LiaoranTaskAgent extends Think<Env> {
                 ownerUserId: meta.userId,
                 text: summary,
               },
-              (event) => broadcastToUser(this.env.UserRoom, meta.userId, event),
+              (event) => broadcastToUser(this.env.UserOpLog, meta.userId, event),
             );
           } catch (err) {
             log.warn("LiaoranTaskAgent", "auto task comment failed", {
@@ -1077,7 +1077,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         error: result.error,
       });
       this.ctx.waitUntil(
-        broadcastToUser(this.env.UserRoom, meta.userId, {
+        broadcastToUser(this.env.UserOpLog, meta.userId, {
           type: "agent.failed",
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,

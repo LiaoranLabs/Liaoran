@@ -54,7 +54,7 @@ const broadcastProjectChange = (
   projectId: string,
 ) => {
   c.executionCtx.waitUntil(
-    broadcastToUser(c.env.UserRoom, userId, {
+    broadcastToUser(c.env.UserOpLog, userId, {
       type: "project.updated",
       projectId,
     }),

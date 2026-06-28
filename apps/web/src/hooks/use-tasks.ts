@@ -1,14 +1,20 @@
 import {
   ApiError,
+  createLocalTask,
+  deleteLocalTask,
   extractErrorMessage,
+  refreshLocalData,
+  syncTaskSnapshot,
+  taskMatchesSearch,
   TaskSchema,
+  updateLocalTask,
+  sortTasksByKeys,
   type ClarifyRow,
   type Task,
   type TaskQueryInput,
   type TaskRecurrence,
   type TaskStatus,
 } from "@liaoran/shared";
-import { buildOptimisticTask } from "@liaoran/shared/util/build-optimistic-task";
 import {
   type QueryClient,
   type QueryKey,
@@ -16,23 +22,23 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { createOptimisticAction } from "@tanstack/db";
-import { tasksCollection } from "@/collections/tasks";
+import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
-import { randomUUID } from "@/lib/uuid";
-import { useCollectionMutation } from "@/lib/collection-mutation";
+import { useLocalMutation } from "@/lib/local-mutation";
+import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import { useSections } from "@liaoran/shared/hooks/use-sections";
 
-export { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
+export { useTasks, useTask };
 
 /**
- * Refresh task-related caches after a server-side mutation that bypasses
- * tasksCollection's CRUD wire (e.g. /inbox/process, /tasks/capture). The
- * collection refetches its list; ["tasks-query"] (server-side facets) and
- * any per-call extras are also invalidated.
+ * Refresh task-related caches after a server-side command outside the
+ * local-db SQL op path. Local task reads update through local-db; the
+ * remaining React Query keys cover command-side views and agent history.
  */
 function refreshTaskCaches(qc: QueryClient, ...extras: QueryKey[]) {
-  qc.refetchQueries({ queryKey: ["tasks-collection"] });
+  void refreshLocalData(localFirstClient);
   qc.invalidateQueries({ queryKey: ["tasks-query"] });
   for (const key of extras) qc.invalidateQueries({ queryKey: key });
 }
@@ -69,12 +75,77 @@ export interface TaskQueryResult {
   };
 }
 
+function facet(values: Array<string | null | undefined>): TaskQueryFacetValue[] {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    if (!value) continue;
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([value, count]) => ({ value, count }));
+}
+
+function buildTaskFacets(tasks: Task[]): NonNullable<TaskQueryResult["facets"]> {
+  return {
+    statuses: facet(tasks.map((task) => task.status)),
+    priorities: facet(tasks.map((task) => task.priority)),
+    projects: [],
+    labels: facet(
+      tasks.flatMap((task) => (task.labels ?? []).filter((label) => label.kind === "label").map((label) => label.name)),
+    ).map(({ value, count }) => ({ name: value, color: null, count })),
+    contexts: facet(
+      tasks.flatMap((task) => [
+        ...(task.contexts ?? []),
+        ...(task.labels ?? [])
+          .filter((label) => label.kind === "context")
+          .map((label) => label.name),
+      ]),
+    ).map(({ value, count }) => ({ name: value, color: null, count })),
+    builtIn: [],
+  };
+}
+
 export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: ["tasks-query", input],
-    queryFn: () => api.post<TaskQueryResult>("/tasks/query", input),
-    enabled: options?.enabled ?? true,
+  const enabled = options?.enabled ?? true;
+  const { data: tasks = [], isLoading, isError } = useTasks({
+    kind: input.kind ?? "user",
+    includeArchived: input.includeArchived,
   });
+  const { data: projects = [] } = useProjects(true);
+  const projectIdForSections =
+    input.projectIds?.length === 1 ? input.projectIds[0] : null;
+  const { data: sections = [] } = useSections(projectIdForSections, {
+    includeArchived: true,
+  });
+  if (!enabled) {
+    return { data: undefined, isLoading: false, isError: false };
+  }
+  const projectsById = new Map(projects.map((project) => [project.id, project]));
+  const sectionsById = new Map(sections.map((section) => [section.id, section]));
+  let filtered = tasks
+    .filter((task) => !input.statuses?.length || input.statuses.includes(task.status))
+    .filter((task) => !input.priorities?.length || (task.priority != null && input.priorities.includes(task.priority)))
+    .filter((task) => !input.projectIds?.length || input.projectIds.includes(task.projectId ?? "none"))
+    .filter((task) => !input.labels?.length || input.labels.every((label) => (task.labels ?? []).some((row) => row.name === label)))
+    .filter((task) => !input.contexts?.length || input.contexts.every((context) => (task.contexts ?? []).includes(context)))
+    .filter((task) => !input.labelName || (task.labels ?? []).some((label) => label.name === input.labelName))
+    .filter((task) => !input.contextName || (task.contexts ?? []).includes(input.contextName))
+    .filter((task) => !input.search || taskMatchesSearch(task, input.search, { projectsById, sectionsById }));
+
+  filtered = sortTasksByKeys(filtered, input.sort ? [input.sort.replace("-desc", "") as never] : undefined);
+  const total = filtered.length;
+  const offset = input.offset ?? 0;
+  const limit = input.limit ?? total;
+  const page = filtered.slice(offset, offset + limit);
+  const result: TaskQueryResult = {
+    tasks: page,
+    total,
+    limit,
+    offset,
+    facets: input.includeFacets ? buildTaskFacets(filtered) : undefined,
+  };
+  return { data: result, isLoading, isError };
 }
 
 interface CaptureTaskInput {
@@ -82,42 +153,10 @@ interface CaptureTaskInput {
   id: string;
 }
 
-const captureTaskAction = createOptimisticAction<CaptureTaskInput>({
-  onMutate: ({ raw, id }) => {
-    tasksCollection.insert(buildOptimisticTask(id, { title: raw }));
-  },
-  mutationFn: async ({ raw, id }) => {
-    await api.post<Task>("/tasks/capture", { id, raw });
-    // Server may have parsed extra fields out of `raw` — refetch so
-    // the optimistic guess is replaced with the canonical row.
-    refreshTaskCaches(queryClient);
-  },
-});
-
-// Real `isPending` state — capture awaits POST /tasks/capture (server-side
-// text parsing) plus a refetch. Callers gate submit buttons on it to
-// prevent double-submit.
 export const useCaptureTask = () =>
-  useCollectionMutation<string, Task>({
+  useLocalMutation<string, Task>({
     run: async (raw) => {
-      const id = randomUUID();
-      try {
-        await captureTaskAction({ raw, id }).isPersisted.promise;
-        return tasksCollection.get(id) as Task;
-      } catch (error) {
-        // Server rejections surface normally; a network-level failure
-        // means we're offline — fall back to a plain queued create
-        // (losing only the server-side text parse) so the capture
-        // survives. The optimistic action rolled its row back, so use
-        // a fresh id.
-        if (error instanceof ApiError) throw error;
-        const offlineId = randomUUID();
-        const tx = tasksCollection.insert(
-          buildOptimisticTask(offlineId, { title: raw }),
-        );
-        await tx.isPersisted.promise;
-        return tasksCollection.get(offlineId) as Task;
-      }
+      return createLocalTask(localFirstClient, { title: raw });
     },
     errorToast: "Couldn't capture task.",
   });
@@ -147,27 +186,22 @@ export interface CreateTaskBody {
 }
 
 export const useCreateTask = () =>
-  useCollectionMutation<CreateTaskBody, Task>({
+  useLocalMutation<CreateTaskBody, Task>({
     run: async (body) => {
-      const tx = tasksCollection.insert(
-        buildOptimisticTask(randomUUID(), {
-          title: body.title,
-          status: body.status,
-          description: body.description,
-          priority: body.priority,
-          energyLevel: body.energyLevel,
-          dueDate: body.dueDate ? new Date(body.dueDate) : null,
-          startDate: body.startDate ? new Date(body.startDate) : null,
-          contexts: body.contexts,
-          projectId: body.projectId,
-          sectionId: body.sectionId,
-          orderNums: body.orderNums,
-          recurrence: body.recurrence,
-        }),
-      );
-      await tx.isPersisted.promise;
-      // id was generated inside the insert — read it back via the transaction.
-      return tasksCollection.get(tx.mutations[0].key as string)!;
+      return createLocalTask(localFirstClient, {
+        title: body.title,
+        status: body.status,
+        description: body.description,
+        priority: body.priority,
+        energyLevel: body.energyLevel,
+        dueDate: body.dueDate ? new Date(body.dueDate) : null,
+        startDate: body.startDate ? new Date(body.startDate) : null,
+        contexts: body.contexts,
+        projectId: body.projectId,
+        sectionId: body.sectionId,
+        orderNums: body.orderNums,
+        recurrence: body.recurrence,
+      });
     },
     errorToast: "Couldn't create task.",
   });
@@ -264,22 +298,21 @@ export function useAskAI() {
 }
 
 // Clarify runs that have been launched against a given user task via Ask AI.
-// Push-driven via use-ws (["clarify-history"] invalidated on task. and agent. events).
+// Mutations and agent events invalidate this key; plain task updates should
+// not refetch run history.
 export function useClarifyHistoryForTask(taskId: string | null | undefined) {
   return useQuery({
     queryKey: ["clarify-history", taskId],
     queryFn: () => api.get<ClarifyRow[]>(`/tasks/${taskId}/clarify-history`),
     enabled: !!taskId,
+    staleTime: 30_000,
   });
 }
 
 export const useUpdateTask = () =>
-  useCollectionMutation<{ taskId: string } & Partial<Task>, Task>({
+  useLocalMutation<{ taskId: string } & Partial<Task>, Task>({
     run: async ({ taskId, ...patch }) => {
-      await tasksCollection.update(taskId, (draft) => {
-        Object.assign(draft, patch);
-      }).isPersisted.promise;
-      return tasksCollection.get(taskId)!;
+      return updateLocalTask(localFirstClient, taskId, patch);
     },
     errorToast: "Couldn't update task.",
   });
@@ -290,23 +323,18 @@ export interface DeleteTaskResult {
   task?: Task;
 }
 
-// Deletes route through the collection's offline-aware onDelete: the
-// op is durably queued (replayed when reachable) and the row leaves
-// the synced store immediately. The server may soft-archive instead of
-// hard-delete; the post-drain reconcile (or the task.updated WS event)
-// restores the archived row, so the caller's "archived vs deleted"
-// answer can lag a refetch behind the server — acceptable for the
-// undo-style UX built on top of it.
+// Deletes route through the shared local-first action: the SQL op is
+// durably queued and the row leaves the local store immediately.
 
 /**
  * Upload one or more files as task attachments. The server writes each
  * file into the task's project workspace when bound, otherwise into
  * the user's workspace under `/uploads/tasks/<taskId>/…`, and appends
- * a `manual_upload` row to `task.attachments`; the WS `task.updated`
- * broadcast write-throughs the new attachments[] into `tasksCollection`
- * automatically, so no manual cache poke is needed here.
+ * a `manual_upload` row to `task.attachments`; the returned row is
+ * mirrored into the shared local DB on success.
  */
 export function useUploadTaskAttachments() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
       taskId,
@@ -332,6 +360,10 @@ export function useUploadTaskAttachments() {
       }
       return res.json() as Promise<Task>;
     },
+    onSuccess: async (task) => {
+      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+      refreshTaskCaches(qc);
+    },
   });
 }
 
@@ -348,23 +380,17 @@ export function useDeleteTaskAttachment() {
       api.delete<Task>(
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
-    onSuccess: (task) => {
-      tasksCollection.utils.writeUpsert(TaskSchema.parse(task));
+    onSuccess: async (task) => {
+      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
       refreshTaskCaches(qc);
     },
   });
 }
 
 export const useDeleteTask = () =>
-  useCollectionMutation<string, DeleteTaskResult>({
+  useLocalMutation<string, DeleteTaskResult>({
     run: async (taskId) => {
-      await tasksCollection.delete(taskId).isPersisted.promise;
-      const stillPresent = tasksCollection.get(taskId);
-      return {
-        ok: true,
-        action: stillPresent ? "archived" : "deleted",
-        task: stillPresent ?? undefined,
-      };
+      return deleteLocalTask(localFirstClient, taskId);
     },
     errorToast: "Couldn't delete task.",
   });

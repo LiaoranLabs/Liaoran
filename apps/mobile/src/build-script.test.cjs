@@ -155,6 +155,24 @@ test("RNW build writes Cloudflare Pages SPA fallback", () => {
   }
 });
 
+test("RNW build writes cross-origin isolation headers for OPFS SQLite", () => {
+  const outputDir = mkdtempSync(resolve(tmpdir(), "liaoran-rnw-dist-"));
+  try {
+    writeCloudflarePagesFiles(outputDir);
+    assert.equal(
+      readFileSync(resolve(outputDir, "_headers"), "utf8"),
+      [
+        "/*",
+        "  Cross-Origin-Opener-Policy: same-origin",
+        "  Cross-Origin-Embedder-Policy: require-corp",
+        "",
+      ].join("\n"),
+    );
+  } finally {
+    rmSync(outputDir, { force: true, recursive: true });
+  }
+});
+
 test("RNW build patches the SPA shell for browser bar theming", () => {
   const outputDir = mkdtempSync(resolve(tmpdir(), "liaoran-rnw-dist-"));
   try {

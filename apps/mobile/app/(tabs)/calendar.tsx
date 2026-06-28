@@ -2,7 +2,9 @@ import {
   expandRecurrenceInRange,
   getSectionFilterProjectId,
   hasTaskSort,
+  deleteLocalTask,
   sortTasksByKeys,
+  updateLocalTask,
   type Section,
   type Task,
 } from "@liaoran/shared";
@@ -20,7 +22,6 @@ import {
   type ListRenderItem,
   type SectionListData,
 } from "react-native";
-import { tasksCollection } from "../../src/collections/tasks";
 import {
   FilterableListHeader,
   FilterableListSearchRow,
@@ -44,6 +45,7 @@ import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { captureRoute } from "../../src/lib/capture-route";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
+import { localFirstClient } from "../../src/lib/local-first";
 import { cn } from "../../src/lib/utils";
 import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -280,22 +282,20 @@ export default function Calendar() {
         }
         animateDeleteExit
         onComplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "done";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "done" });
         }}
         onUncomplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "inbox";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "inbox" });
         }}
         onArchive={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "archived";
+          void updateLocalTask(localFirstClient, item.id, {
+            status: "archived",
           });
         }}
         onDelete={() => {
-          queue(item.id, () => tasksCollection.delete(item.id));
+          queue(item.id, () => {
+            void deleteLocalTask(localFirstClient, item.id);
+          });
         }}
       />
     ),

@@ -43,20 +43,6 @@ CREATE TABLE `agents` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
-CREATE TABLE `areas` (
-	`id` text PRIMARY KEY NOT NULL,
-	`name` text NOT NULL,
-	`color` text,
-	`icon` text,
-	`order_num` integer,
-	`rev` integer,
-	`rev_by` text,
-	`deleted_at` text,
-	`purged_at` text,
-	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
-);
---> statement-breakpoint
 CREATE TABLE `comments` (
 	`id` text PRIMARY KEY NOT NULL,
 	`task_id` text NOT NULL,
@@ -125,7 +111,6 @@ CREATE TABLE `projects` (
 	`pm_agent_id` text,
 	`archived_at` text,
 	`status` text DEFAULT 'active' NOT NULL,
-	`area_id` text,
 	`support_notes` text,
 	`is_sequential` integer,
 	`is_focused` integer,
@@ -135,8 +120,7 @@ CREATE TABLE `projects` (
 	`deleted_at` text,
 	`purged_at` text,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	FOREIGN KEY (`area_id`) REFERENCES `areas`(`id`) ON UPDATE no action ON DELETE set null
+	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `sections` (
@@ -190,7 +174,6 @@ CREATE TABLE `tasks` (
 	`checklist` text,
 	`project_id` text,
 	`section_id` text,
-	`area_id` text,
 	`parent_task_id` text,
 	`assignee_id` text,
 	`blocker_reason` text,
@@ -208,8 +191,7 @@ CREATE TABLE `tasks` (
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`project_id`) REFERENCES `projects`(`id`) ON UPDATE no action ON DELETE set null,
-	FOREIGN KEY (`section_id`) REFERENCES `sections`(`id`) ON UPDATE no action ON DELETE set null,
-	FOREIGN KEY (`area_id`) REFERENCES `areas`(`id`) ON UPDATE no action ON DELETE set null
+	FOREIGN KEY (`section_id`) REFERENCES `sections`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE TABLE `user_preferences` (

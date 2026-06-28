@@ -2,17 +2,17 @@
 // registry — no hooks. Defaults return null; formatter falls back to a
 // short id slice.
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
-import { projectsCollection } from "../collections/projects";
-import { tasksCollection } from "../collections/tasks";
+import { getLocalProject, getLocalTask } from "@liaoran/shared";
 import { queryClient } from "../query-client";
 import type { AgentSummary } from "./use-agents";
+import { localFirstClient } from "./local-first";
 
 function getTaskTitle(id: string | null | undefined): string | null {
-  return id ? (tasksCollection.get(id)?.title ?? null) : null;
+  return id ? (getLocalTask(localFirstClient, id)?.title ?? null) : null;
 }
 
 function getProjectName(id: string | null | undefined): string | null {
-  return id ? (projectsCollection.get(id)?.name ?? null) : null;
+  return id ? (getLocalProject(localFirstClient, id)?.name ?? null) : null;
 }
 
 function getAgentName(id: string | null | undefined): string | null {

@@ -79,6 +79,11 @@ APPLE_PRIVATE_KEY=
 # Max normalized SQL text length per log entry. Default: 2000.
 # SQL_LOG_SQL_MAX=2000
 
+# --- UserRoom OpLog migration (default off) ---
+# 0 keeps legacy REST -> D1 writes.
+# 1 routes migrated entity writes through UserRoom before D1.
+USER_OPLOG_SYNC=0
+
 # --- Brave Search (optional, enables the agent's `web_search` tool) ---
 # Get a token at https://api.search.brave.com/app/dashboard
 # (the free tier covers 2k queries/month). Without this key the

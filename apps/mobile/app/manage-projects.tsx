@@ -1,6 +1,9 @@
 import {
+  createLocalProject,
+  deleteLocalProject,
   getPositionBetween,
   sortProjectsByOrder,
+  updateLocalProject,
   type Project,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -31,9 +34,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api } from "../src/api/client";
-import { projectsCollection } from "../src/collections/projects";
 import { Icon as UiIcon } from "../src/components/ui/icon";
+import { localFirstClient } from "../src/lib/local-first";
 import { safeBack } from "../src/lib/navigation";
 
 const ROW_H = 56;
@@ -221,8 +223,8 @@ function DraggableRow({
  * Reorder screen for projects. Long-press a row to pick it up, drag
  * to a new position (siblings slide out of the way), release to
  * commit. The new orderNum is computed via getPositionBetween of the
- * neighbors at the drop slot and written through projectsCollection
- * — which PATCHes the cloud and broadcasts to other clients.
+ * neighbors at the drop slot and written through the shared local-first
+ * project action so other clients receive the same sync op.
  *
  * Web has drag-to-reorder on /projects; mobile lives here under
  * Settings → Manage projects.
@@ -271,15 +273,7 @@ export default function ManageProjects() {
     setCreating(true);
     setCreateError(null);
     try {
-      // POST returns the canonical row (server allocates id, status,
-      // timestamps). The new project lands at the bottom of the cycle
-      // because its orderNum starts null and the server orders NULLS
-      // LAST — user can drag-reorder afterwards if they want.
-      const created = await api.post<Project & { role: "admin" }>(
-        "/projects",
-        { name },
-      );
-      projectsCollection.utils.writeUpsert({ ...created, role: "admin" });
+      await createLocalProject(localFirstClient, { name });
       setDraftName("");
       setAdding(false);
     } catch (e) {
@@ -299,9 +293,7 @@ export default function ManageProjects() {
           text: "Delete",
           style: "destructive",
           onPress: () => {
-            // projectsCollection.delete → onDelete handler fires
-            // api.delete(/projects/:id) which soft-deletes server-side.
-            projectsCollection.delete(project.id);
+            void deleteLocalProject(localFirstClient, project.id);
           },
         },
       ],
@@ -321,8 +313,8 @@ export default function ManageProjects() {
     if (newOrderNum === moved.orderNum) return;
     setPreviewOrder(next);
     pendingRef.current = { projectId: movedId, orderNum: newOrderNum };
-    projectsCollection.update(movedId, (draft) => {
-      draft.orderNum = newOrderNum;
+    void updateLocalProject(localFirstClient, movedId, {
+      orderNum: newOrderNum,
     });
   }
 

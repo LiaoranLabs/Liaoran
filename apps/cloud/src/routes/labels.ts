@@ -135,7 +135,7 @@ labelsRouter.post("/:name/tasks/:taskId", (c) =>
     await labelService.addLabelToTask(db, taskId, c.req.param("name"));
     const row = await taskService.getTask(db, taskId);
     c.executionCtx.waitUntil(
-      broadcastTaskUpdated(c.env.UserRoom, user.id, row),
+      broadcastTaskUpdated(c.env.UserOpLog, user.id, row),
     );
     return c.json({ ok: true });
   }),
@@ -148,7 +148,7 @@ labelsRouter.delete("/:name/tasks/:taskId", (c) =>
     await labelService.removeLabelFromTask(db, taskId, c.req.param("name"));
     const row = await taskService.getTask(db, taskId);
     c.executionCtx.waitUntil(
-      broadcastTaskUpdated(c.env.UserRoom, user.id, row),
+      broadcastTaskUpdated(c.env.UserOpLog, user.id, row),
     );
     return c.json({ ok: true });
   }),

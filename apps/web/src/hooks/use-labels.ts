@@ -1,13 +1,18 @@
-import type { Label, LabelKind } from "@liaoran/shared";
-import { createOptimisticAction } from "@tanstack/db";
-import { api } from "@/api/client";
-import { labelsCollection } from "@/collections/labels";
-import { tasksCollection } from "@/collections/tasks";
-import { useCollectionMutation } from "@/lib/collection-mutation";
+import {
+  addLocalTaskLabel,
+  createLocalLabel,
+  deleteLocalLabel,
+  removeLocalTaskLabel,
+  renameLocalLabel,
+  type Label,
+  type LabelKind,
+} from "@liaoran/shared";
+import { localFirstClient } from "@/lib/local-first";
+import { useLocalMutation } from "@/lib/local-mutation";
 
 // Read hooks live in @liaoran/shared so web + mobile share the
-// CollectionProvider-driven implementation. useLabelTasks and
-// useLabelsWithCounts are now client-derived from tasksCollection
+// local-db implementation. useLabelTasks and useLabelsWithCounts are
+// client-derived from the shared local DB
 // (no more /labels/with-counts or /labels/:name/tasks round-trips).
 export {
   useLabels,
@@ -26,19 +31,9 @@ interface CreateLabelData {
 }
 
 export const useCreateLabel = () =>
-  useCollectionMutation<CreateLabelData, Label>({
+  useLocalMutation<CreateLabelData, Label>({
     run: async (data) => {
-      const now = new Date();
-      await labelsCollection.insert({
-        name: data.name,
-        projectId: data.projectId,
-        kind: data.kind ?? "label",
-        color: data.color ?? null,
-        orderNum: null,
-        createdAt: now,
-        updatedAt: now,
-      }).isPersisted.promise;
-      return labelsCollection.get(data.name)!;
+      return createLocalLabel(localFirstClient, data);
     },
     errorToast: "Couldn't create label.",
   });
@@ -49,9 +44,9 @@ interface DeleteLabelVars {
 }
 
 export const useDeleteLabel = () =>
-  useCollectionMutation<DeleteLabelVars>({
+  useLocalMutation<DeleteLabelVars>({
     run: async (vars) => {
-      await labelsCollection.delete(vars.name).isPersisted.promise;
+      await deleteLocalLabel(localFirstClient, vars.name);
     },
     errorToast: "Couldn't delete label.",
   });
@@ -61,31 +56,10 @@ interface RenameLabelVars {
   newName: string;
 }
 
-const renameLabelAction = createOptimisticAction<RenameLabelVars>({
-  onMutate: ({ oldName, newName }) => {
-    // Primary-key change: delete-then-insert under the new key.
-    const existing = labelsCollection.get(oldName);
-    if (!existing) return;
-    labelsCollection.delete(oldName);
-    labelsCollection.insert({ ...existing, name: newName, updatedAt: new Date() });
-  },
-  mutationFn: async ({ oldName, newName }) => {
-    await api.post<Label>(`/labels/${encodeURIComponent(oldName)}/rename`, {
-      name: newName,
-    });
-    // Renamed label name propagates into Task.labels arrays — refresh
-    // tasksCollection so views show the new label name.
-    await Promise.all([
-      labelsCollection.utils.refetch(),
-      tasksCollection.utils.refetch(),
-    ]);
-  },
-});
-
 export const useRenameLabel = () =>
-  useCollectionMutation<RenameLabelVars>({
+  useLocalMutation<RenameLabelVars>({
     run: async (vars) => {
-      await renameLabelAction(vars).isPersisted.promise;
+      await renameLocalLabel(localFirstClient, vars.oldName, vars.newName);
     },
     errorToast: "Couldn't rename label.",
   });
@@ -96,63 +70,23 @@ interface AddTaskLabelVars {
   kind?: LabelKind;
 }
 
-// Attach/detach go through `tasksCollection.utils.writeUpsert` rather
-// than `tasksCollection.update` — the latter queues a `PATCH /tasks/:id`
-// whose body schema strips `labels`, and the server's no-label
-// response then clobbers the optimistic state and the chip disappears.
-// writeUpsert writes directly to the synced store; the
-// `POST /labels/:name/tasks/:taskId` endpoint persists the relationship
-// canonically.
 async function attachLabelAndRefresh({
   labelName,
   taskId,
   kind,
 }: AddTaskLabelVars) {
-  const task = tasksCollection.get(taskId);
-  if (!task) return;
-  if (task.labels?.some((l) => l.name === labelName)) return;
-  const existingLabel = labelsCollection.get(labelName);
-  const optimisticLabel: Label = existingLabel ?? {
-    name: labelName,
-    projectId: null,
-    kind: kind ?? "label",
-    color: null,
-    orderNum: null,
-    createdAt: new Date(),
-    updatedAt: new Date(),
-  };
-  tasksCollection.utils.writeUpsert({
-    ...task,
-    labels: [...(task.labels ?? []), optimisticLabel],
-  });
-  await api.post(
-    `/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`,
-    {},
-  );
-  // Only tasksCollection changed — the label row itself was already
-  // ensured by useCreateLabel before this fires.
-  await tasksCollection.utils.refetch();
+  await addLocalTaskLabel(localFirstClient, { taskId, labelName, kind });
 }
 
 async function detachLabelAndRefresh({
   labelName,
   taskId,
 }: RemoveTaskLabelVars) {
-  const task = tasksCollection.get(taskId);
-  if (task?.labels) {
-    tasksCollection.utils.writeUpsert({
-      ...task,
-      labels: task.labels.filter((l) => l.name !== labelName),
-    });
-  }
-  await api.delete(
-    `/labels/${encodeURIComponent(labelName)}/tasks/${taskId}`,
-  );
-  await tasksCollection.utils.refetch();
+  await removeLocalTaskLabel(localFirstClient, { taskId, labelName, kind });
 }
 
 export const useAddTaskLabel = () =>
-  useCollectionMutation<AddTaskLabelVars>({
+  useLocalMutation<AddTaskLabelVars>({
     run: attachLabelAndRefresh,
     errorToast: "Couldn't add label.",
   });
@@ -164,7 +98,7 @@ interface RemoveTaskLabelVars {
 }
 
 export const useRemoveTaskLabel = () =>
-  useCollectionMutation<RemoveTaskLabelVars>({
+  useLocalMutation<RemoveTaskLabelVars>({
     run: detachLabelAndRefresh,
     errorToast: "Couldn't remove label.",
   });

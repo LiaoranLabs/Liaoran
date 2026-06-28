@@ -1,7 +1,9 @@
 import {
   getSectionFilterProjectId,
   hasTaskSort,
+  deleteLocalTask,
   sortTasksByKeys,
+  updateLocalTask,
   type Project,
   type Section,
   type Task,
@@ -18,7 +20,7 @@ import {
   View,
   type ListRenderItem,
 } from "react-native";
-import { tasksCollection } from "../collections/tasks";
+import { localFirstClient } from "../lib/local-first";
 import {
   DEFAULT_OPEN_STATUSES,
   isDefaultFilters,
@@ -174,22 +176,20 @@ export function TaskProjectListScreen({
         animateArchiveExit={!taskWouldRemainVisible(item, "archived")}
         animateDeleteExit
         onComplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "done";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "done" });
         }}
         onUncomplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "inbox";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "inbox" });
         }}
         onArchive={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "archived";
+          void updateLocalTask(localFirstClient, item.id, {
+            status: "archived",
           });
         }}
         onDelete={() => {
-          queue(item.id, () => tasksCollection.delete(item.id));
+          queue(item.id, () => {
+            void deleteLocalTask(localFirstClient, item.id);
+          });
         }}
       />
     ),

@@ -1,7 +1,12 @@
-import type { Project } from "@liaoran/shared";
-import { api } from "@/api/client";
-import { projectsCollection, type ProjectWithRole } from "@/collections/projects";
-import { useCollectionMutation } from "@/lib/collection-mutation";
+import {
+  createLocalProject,
+  deleteLocalProject,
+  updateLocalProject,
+  type Project,
+  type ProjectWithRole,
+} from "@liaoran/shared";
+import { localFirstClient } from "@/lib/local-first";
+import { useLocalMutation } from "@/lib/local-mutation";
 
 // Reads come from shared (cross-platform with mobile).
 export { useProjects, useProject } from "@liaoran/shared/hooks/use-projects";
@@ -19,12 +24,10 @@ type CreatedProject = Project & { pmAgentId: string | null };
 // Real `isPending` state — server allocates the project id, so no optimistic
 // insert. Callers gate submit buttons on it.
 export const useCreateProject = () =>
-  useCollectionMutation<CreateProjectData, CreatedProject>({
+  useLocalMutation<CreateProjectData, CreatedProject>({
     run: async (data) => {
-      const result = await api.post<CreatedProject>("/projects", data);
-      // Creator is admin (server's GET /projects join returns the same).
-      projectsCollection.utils.writeUpsert({ ...result, role: "admin" });
-      return result;
+      const project = await createLocalProject(localFirstClient, data);
+      return { ...project, pmAgentId: null };
     },
     errorToast: "Couldn't create project.",
   });
@@ -40,20 +43,17 @@ interface UpdateProjectVars {
 }
 
 export const useUpdateProject = () =>
-  useCollectionMutation<UpdateProjectVars, ProjectWithRole>({
+  useLocalMutation<UpdateProjectVars, ProjectWithRole>({
     run: async ({ projectId, ...patch }) => {
-      await projectsCollection.update(projectId, (draft) => {
-        Object.assign(draft, patch);
-      }).isPersisted.promise;
-      return projectsCollection.get(projectId)!;
+      return updateLocalProject(localFirstClient, projectId, patch);
     },
     errorToast: "Couldn't update project.",
   });
 
 export const useDeleteProject = () =>
-  useCollectionMutation<string>({
+  useLocalMutation<string>({
     run: async (projectId) => {
-      await projectsCollection.delete(projectId).isPersisted.promise;
+      await deleteLocalProject(localFirstClient, projectId);
     },
     errorToast: "Couldn't delete project.",
   });

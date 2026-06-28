@@ -1,14 +1,12 @@
-import { TaskSchema, type Task } from "@liaoran/shared";
+import { syncTaskSnapshot, TaskSchema, type Task } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
-import { tasksCollection } from "../collections/tasks";
+import { localFirstClient } from "./local-first";
 import { CLOUD_URL } from "./env";
 
 export interface AttachmentUploadResult {
-  /** Server returns the freshly updated Task row; the WS `task.updated`
-   *  broadcast also writes the same data through `tasksCollection`, so
-   *  the caller usually doesn't need to consume this directly. */
+  /** Server returns the freshly updated Task row. */
   task: unknown;
 }
 
@@ -46,6 +44,7 @@ interface DeleteAttachmentVars {
  * works for both DocumentPicker and ImagePicker results.
  */
 export function useUploadTaskAttachments() {
+  const queryClient = useQueryClient();
   return useMutation<AttachmentUploadResult, Error, UploadVars>({
     mutationFn: async ({ taskId, assets }) => {
       const accessToken = await tokens.getAccessToken();
@@ -81,6 +80,10 @@ export function useUploadTaskAttachments() {
       const task = (await res.json()) as unknown;
       return { task };
     },
+    onSuccess: async ({ task }) => {
+      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
+      queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
+    },
   });
 }
 
@@ -91,9 +94,8 @@ export function useDeleteTaskAttachment() {
       api.delete<Task>(
         `/tasks/${taskId}/attachments/${encodeURIComponent(attachmentId)}`,
       ),
-    onSuccess: (task) => {
-      tasksCollection.utils.writeUpsert(TaskSchema.parse(task));
-      queryClient.invalidateQueries({ queryKey: ["tasks-collection"] });
+    onSuccess: async (task) => {
+      await syncTaskSnapshot(localFirstClient, TaskSchema.parse(task));
       queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
     },
   });

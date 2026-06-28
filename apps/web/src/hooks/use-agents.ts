@@ -60,6 +60,7 @@ export function useAgentTasks(taskId: string | null | undefined) {
     queryKey: ["agent-tasks", { taskId }],
     queryFn: () => api.get<AgentTaskRow[]>(`/agents/tasks?taskId=${taskId}`),
     enabled: !!taskId,
+    staleTime: 15_000,
   });
 }
 
@@ -248,6 +249,7 @@ export function useAgents() {
   return useQuery({
     queryKey: ["agents"],
     queryFn: () => api.get<AgentSummary[]>("/agents"),
+    staleTime: 5 * 60_000,
   });
 }
 

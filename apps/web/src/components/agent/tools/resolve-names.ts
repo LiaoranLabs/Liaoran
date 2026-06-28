@@ -1,5 +1,5 @@
-import { tasksCollection } from "@/collections/tasks";
-import { projectsCollection } from "@/collections/projects";
+import { getLocalProject, getLocalTask } from "@liaoran/shared";
+import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
 import type { AgentSummary } from "@/hooks/use-agents";
 
@@ -11,21 +11,20 @@ interface CurrentUser {
 /**
  * Synchronous ID → display-name resolvers for the agent terminal's
  * tool-call rendering. Tool renderers run as pure functions outside the
- * React tree, so they can't use hooks. Both collections expose a sync
- * `get(id)` against their in-memory live-query cache; agents live in
- * React Query, so we read its cache directly. All three return `null`
- * if the row hasn't been loaded yet — callers should fall back to the
- * shortened ID.
+ * React tree, so they can't use hooks. Tasks/projects read from the
+ * shared local DB; agents live in React Query, so we read its cache
+ * directly. All three return `null` if the row hasn't been loaded yet,
+ * and callers should fall back to the shortened ID.
  */
 
 export function getTaskTitle(id: string | null | undefined): string | null {
   if (!id) return null;
-  return tasksCollection.get(id)?.title ?? null;
+  return getLocalTask(localFirstClient, id)?.title ?? null;
 }
 
 export function getProjectName(id: string | null | undefined): string | null {
   if (!id) return null;
-  return projectsCollection.get(id)?.name ?? null;
+  return getLocalProject(localFirstClient, id)?.name ?? null;
 }
 
 export function getAgentName(id: string | null | undefined): string | null {

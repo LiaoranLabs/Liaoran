@@ -44,7 +44,7 @@ export function SectionPickerSheet({
   const [query, setQuery] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   // useSections handles both filters (projectId match + archivedAt
-  // is null) server-side via TanStack DB — drops the JS post-filter.
+  // is null) through local-db selectors, so no post-filter is needed.
   const { data: sectionsData } = useSections(projectId);
   const sections = sectionsData ?? EMPTY_SECTIONS;
   const filteredSections = useMemo(

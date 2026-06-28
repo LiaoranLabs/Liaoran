@@ -1,7 +1,6 @@
-import type { Section } from "@liaoran/shared";
+import { createLocalSection } from "@liaoran/shared";
 import { useCallback, useState } from "react";
-import { api } from "../api/client";
-import { sectionsCollection } from "../collections/sections";
+import { localFirstClient } from "../lib/local-first";
 
 export {
   useSections,
@@ -21,9 +20,7 @@ export function useCreateSection() {
   const mutateAsync = useCallback(async (data: CreateSectionData) => {
     setIsPending(true);
     try {
-      const created = await api.post<Section>("/sections", data);
-      sectionsCollection.utils.writeUpsert(created);
-      return created;
+      return await createLocalSection(localFirstClient, data);
     } finally {
       setIsPending(false);
     }

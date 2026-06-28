@@ -1,4 +1,9 @@
-import type { Label, LabelKind } from "@liaoran/shared";
+import {
+  createLocalLabel,
+  deleteLocalLabel,
+  type Label,
+  type LabelKind,
+} from "@liaoran/shared";
 import { useLabels } from "@liaoran/shared/hooks/use-labels";
 import { resolveChipHex } from "@liaoran/shared/util/chip-color";
 import { AtSign, Check, Plus, Search, Tag, Trash2, X } from "lucide-react-native";
@@ -11,7 +16,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { labelsCollection } from "../collections/labels";
+import { localFirstClient } from "../lib/local-first";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
 import { BottomSheet } from "./bottom-sheet";
@@ -178,15 +183,11 @@ export function LabelPickerSheet({
       return;
     }
     if (!allowManageLabels) return;
-    const now = new Date();
-    labelsCollection.insert({
+    void createLocalLabel(localFirstClient, {
       name,
       projectId: null,
       kind,
       color: kind === "context" ? "blue" : createColor,
-      orderNum: null,
-      createdAt: now,
-      updatedAt: now,
     });
     setDraft((prev) => new Set(prev).add(name));
     setQuery("");
@@ -206,7 +207,7 @@ export function LabelPickerSheet({
           text: t("common.delete"),
           style: "destructive",
           onPress: () => {
-            labelsCollection.delete(name);
+            void deleteLocalLabel(localFirstClient, name);
             const key = labelKey(name, kind);
             setDraft((prev) => {
               const next = new Set(prev);

@@ -2,11 +2,10 @@ import {
   OPEN_TASK_STATUSES,
   type Task,
   type TaskStatus,
+  useLocalDbSelector,
 } from "@liaoran/shared";
-import { useLiveQuery } from "@tanstack/react-db";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { sectionsCollection } from "@/collections/sections";
 import type { FilterKey } from "@/lib/task-filter-defs";
 import {
   applyFilters,
@@ -97,10 +96,7 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     for (const p of projects) m.set(p.id, p);
     return m;
   }, [projects]);
-  const { data: sections = [] } = useLiveQuery(
-    (q) => q.from({ sections: sectionsCollection }),
-    [],
-  );
+  const sections = useLocalDbSelector((db) => db.listSections());
   const sectionsById = useMemo(() => {
     const m = new Map<string, { id: string; title: string }>();
     for (const section of sections) m.set(section.id, section);

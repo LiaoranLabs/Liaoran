@@ -7,14 +7,14 @@ import { create } from "zustand";
  * any consumer (TaskItem click handlers, useTaskFilters merge) can
  * read or mutate the same store.
  *
- * Why this exists alongside TanStack DB's own optimistic state:
- * the collection's optimistic write *should* propagate through the
- * live query → applyFilters → render chain in < 16ms, but on some
- * filter views the perceived response feels network-bound. This
- * store gives us a deterministic, network-independent override path
- * for click actions (status flips, archive) — we set the override
- * before firing the mutation, render reflects it immediately, and
- * we clear it once the mutation settles either way.
+ * Why this exists alongside local-db optimistic writes: the write
+ * should propagate through the local-db selector → applyFilters →
+ * render chain in < 16ms, but on some filter views the perceived
+ * response feels network-bound. This store gives us a deterministic,
+ * network-independent override path for click actions (status flips,
+ * archive) — we set the override before firing the mutation, render
+ * reflects it immediately, and we clear it once the mutation settles
+ * either way.
  */
 
 interface TaskOverride {

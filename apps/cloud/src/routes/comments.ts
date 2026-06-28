@@ -72,7 +72,7 @@ commentsRouter.post(
       );
 
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserRoom, user.id, {
+        broadcastToUser(c.env.UserOpLog, user.id, {
           type: "comment.created",
           comment: commentWithAuthor,
         }),
@@ -116,7 +116,7 @@ commentsRouter.delete("/:commentId", (c) =>
     await commentService.deleteComment(db, commentId);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "comment.deleted",
         taskId: comment.taskId,
         commentId,

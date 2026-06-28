@@ -53,7 +53,7 @@ function ProtectedRoute() {
     // offline with a previously authenticated user. Boot into the
     // cached app — the auth cookie still authenticates real requests
     // once connectivity returns, and an actually-expired cookie just
-    // means the outbox holds (401) until the user signs back in.
+    // means pending SQL ops hold until the user signs back in.
     const offlineFallback =
       (Boolean(error) || !navigator.onLine) && readCachedSession() !== null;
     if (offlineFallback) return <Outlet />;

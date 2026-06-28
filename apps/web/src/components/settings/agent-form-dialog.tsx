@@ -86,6 +86,25 @@ export function AgentFormDialog({
   agent,
   onCreated,
 }: AgentFormDialogProps) {
+  if (!open) return null;
+  return (
+    <MountedAgentFormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      mode={mode}
+      agent={agent}
+      onCreated={onCreated}
+    />
+  );
+}
+
+function MountedAgentFormDialog({
+  open,
+  onOpenChange,
+  mode,
+  agent,
+  onCreated,
+}: AgentFormDialogProps) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();

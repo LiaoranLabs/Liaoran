@@ -1,4 +1,8 @@
-import type { FailedOp, OutboxOp } from "./types.ts";
+export interface FailedOp {
+  op: unknown;
+  message: string;
+  failedAt: number;
+}
 
 export interface SyncStatusSnapshot {
   isOnline: boolean;
@@ -13,7 +17,7 @@ export interface SyncStatusStore {
   getSnapshot(): SyncStatusSnapshot;
   subscribe(listener: () => void): () => void;
   update(partial: Partial<Omit<SyncStatusSnapshot, "failedOps">>): void;
-  recordFailedOp(op: OutboxOp, message: string, failedAt: number): void;
+  recordFailedOp(op: unknown, message: string, failedAt: number): void;
   /** Returns failures recorded since the last take — for one-shot toasts. */
   takeFailedOps(): readonly FailedOp[];
 }

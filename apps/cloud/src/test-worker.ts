@@ -20,7 +20,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 export { LocalD1Vault } from "./local-d1";
-export { UserRoom } from "./user-room";
+export { UserOpLog } from "./user-oplog";
 
 export class LiaoranTaskAgent extends DurableObject<Env> {
   async fetch(): Promise<Response> {

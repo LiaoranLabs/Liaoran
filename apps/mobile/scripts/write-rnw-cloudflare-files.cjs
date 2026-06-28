@@ -123,6 +123,15 @@ function patchIndexHtml(outputDir) {
 function writeCloudflarePagesFiles(outputDir = distDir) {
   mkdirSync(outputDir, { recursive: true });
   writeFileSync(resolve(outputDir, "_redirects"), "/* /index.html 200\n");
+  writeFileSync(
+    resolve(outputDir, "_headers"),
+    [
+      "/*",
+      "  Cross-Origin-Opener-Policy: same-origin",
+      "  Cross-Origin-Embedder-Policy: require-corp",
+      "",
+    ].join("\n"),
+  );
   patchIndexHtml(outputDir);
 }
 

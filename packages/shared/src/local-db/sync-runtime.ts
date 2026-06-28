@@ -1,0 +1,329 @@
+import type { HttpClient } from "../http/types.ts";
+import { createSyncStatusStore } from "../offline/sync-status.ts";
+import type { SyncStatusStore } from "../offline/sync-status.ts";
+import {
+  buildClientSyncOp,
+  GENESIS_SYNC_HASH,
+  normalizeClientSyncOp,
+  SyncBootstrapResponseSchema,
+  verifySequencedSyncOp,
+  type ClientSyncOp,
+  type SequencedSyncOp,
+  type SyncHash,
+  type SyncPullResponse,
+  type SyncPushResponse,
+  type SqlStatementSyncPayload,
+} from "../sync/oplog.ts";
+import type { LocalDb } from "./types.ts";
+
+export interface LocalFirstSyncRuntime {
+  status: SyncStatusStore;
+  pull(options?: {
+    since?: number;
+    skipAppliedOpIds?: readonly string[];
+  }): Promise<void>;
+  enqueueStatements(statements: SqlStatementSyncPayload[]): Promise<void>;
+  requestDrain(): void;
+  drain(): Promise<void>;
+  reconcile(): void;
+  notifyWsConnected(): void;
+  start(): Promise<void>;
+  clear(): Promise<void>;
+  subscribeRefetch(refetch: () => void | Promise<void>): () => void;
+}
+
+export interface LocalFirstSyncRuntimeDeps {
+  api: HttpClient;
+  db: LocalDb;
+  clientId: string;
+  now?: () => number;
+  generateOpId?: () => string;
+}
+
+const MAX_BOOTSTRAP_RETRY_AFTER_MS = 5_000;
+
+function defaultOpId(): string {
+  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } })
+    .crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function isoNow(now: () => number): string {
+  return new Date(now()).toISOString();
+}
+
+function missingSyncOpError(expectedSeq: number, head: number): Error {
+  return new Error(`Sync pull missing sync op ${expectedSeq} before head ${head}`);
+}
+
+function expectedParentHashForPull(
+  since: number,
+  db: LocalDb,
+): SyncHash {
+  if (since === 0) return GENESIS_SYNC_HASH;
+  if (since === db.getWatermark()) return db.getHeadHash();
+  throw new Error(
+    `Cannot verify sync pull from seq ${since}; local cursor is ${db.getWatermark()}`,
+  );
+}
+
+function dumpApiPath(url: string): string {
+  const parsed = new URL(url, "https://local.liaoran");
+  const path = parsed.pathname.startsWith("/api/")
+    ? parsed.pathname.slice(4)
+    : parsed.pathname;
+  return `${path}${parsed.search}`;
+}
+
+export function createLocalFirstSyncRuntime({
+  api,
+  db,
+  clientId,
+  now = () => Date.now(),
+  generateOpId = defaultOpId,
+}: LocalFirstSyncRuntimeDeps): LocalFirstSyncRuntime {
+  const status = createSyncStatusStore();
+  const refetchers = new Set<() => void | Promise<void>>();
+  let draining: Promise<void> | null = null;
+  let remoteSync: Promise<void> | null = null;
+  let started = false;
+  let bootstrapRetry: ReturnType<typeof setTimeout> | null = null;
+
+  const emitRefetch = (): void => {
+    for (const refetch of refetchers) {
+      void Promise.resolve(refetch()).catch(() => undefined);
+    }
+  };
+
+  const applyRemoteOps = async ({
+    since,
+    parentHash,
+    ops,
+    head,
+    skipAppliedOpIds = new Set<string>(),
+  }: {
+    since: number;
+    parentHash: SyncHash;
+    ops: SequencedSyncOp[];
+    head: number;
+    skipAppliedOpIds?: ReadonlySet<string>;
+  }): Promise<void> => {
+    let appliedThrough = since;
+    let expectedParentHash = parentHash;
+    const sortedOps = [...ops].sort((a, b) => a.seq - b.seq);
+    for (const op of sortedOps) {
+      if (op.seq <= appliedThrough) continue;
+      const expectedSeq = appliedThrough + 1;
+      if (op.seq !== expectedSeq) break;
+      await verifySequencedSyncOp(op, expectedParentHash);
+      if (!skipAppliedOpIds.has(op.opId)) {
+        await db.applySequencedOp(op);
+      }
+      appliedThrough = op.seq;
+      expectedParentHash = op.hash;
+      await db.setSyncCursor(appliedThrough, expectedParentHash);
+    }
+    if (head > appliedThrough) {
+      throw missingSyncOpError(appliedThrough + 1, head);
+    }
+    await db.setSyncCursor(appliedThrough, expectedParentHash);
+  };
+
+  const scheduleBootstrapRetry = (retryAfterMs = 1_000): void => {
+    if (bootstrapRetry) return;
+    bootstrapRetry = setTimeout(() => {
+      bootstrapRetry = null;
+      void syncFromRemote().catch(() => undefined);
+    }, Math.min(retryAfterMs, MAX_BOOTSTRAP_RETRY_AFTER_MS));
+  };
+
+  const clearBootstrapRetry = (): void => {
+    if (!bootstrapRetry) return;
+    clearTimeout(bootstrapRetry);
+    bootstrapRetry = null;
+  };
+
+  const bootstrapIfNeeded = async (): Promise<boolean> => {
+    if (
+      db.getWatermark() !== 0 ||
+      db.getPendingOps().length > 0 ||
+      !api.getText
+    ) {
+      return false;
+    }
+
+    status.update({ isSyncing: true });
+    try {
+      const body = SyncBootstrapResponseSchema.parse(
+        await api.get("/sync/bootstrap"),
+      );
+      if (body.status === "pending") {
+        status.update({
+          isOnline: true,
+          isSyncing: false,
+        });
+        scheduleBootstrapRetry(body.retryAfterMs);
+        return true;
+      }
+
+      clearBootstrapRetry();
+      const dump = await api.getText(dumpApiPath(body.baseline.dump.url));
+      await db.importSqlDump(dump, {
+        watermark: body.baseline.seq,
+        headHash: body.baseline.headHash,
+      });
+      await applyRemoteOps({
+        since: body.baseline.seq,
+        parentHash: body.baseline.headHash,
+        ops: body.ops,
+        head: body.head,
+      });
+      status.update({
+        isOnline: true,
+        isSyncing: false,
+        lastSyncedAt: now(),
+      });
+      emitRefetch();
+      return true;
+    } catch (error) {
+      status.update({ isOnline: false, isSyncing: false });
+      throw error;
+    }
+  };
+
+  const runSyncFromRemote = async (): Promise<void> => {
+    if (await bootstrapIfNeeded()) return;
+    await pull();
+  };
+
+  const syncFromRemote = async (): Promise<void> => {
+    if (remoteSync) return remoteSync;
+    remoteSync = runSyncFromRemote().finally(() => {
+      remoteSync = null;
+    });
+    return remoteSync;
+  };
+
+  const pull = async (options?: {
+    since?: number;
+    skipAppliedOpIds?: readonly string[];
+  }): Promise<void> => {
+    const since = options?.since ?? db.getWatermark();
+    const skipAppliedOpIds = new Set(options?.skipAppliedOpIds ?? []);
+    status.update({ isSyncing: true });
+    try {
+      const body = await api.get<SyncPullResponse>(`/sync/pull?since=${since}`);
+      await applyRemoteOps({
+        since,
+        parentHash: expectedParentHashForPull(since, db),
+        ops: body.ops,
+        head: body.head,
+        skipAppliedOpIds,
+      });
+      status.update({
+        isOnline: true,
+        isSyncing: false,
+        lastSyncedAt: now(),
+      });
+      emitRefetch();
+    } catch (error) {
+      status.update({ isOnline: false, isSyncing: false });
+      throw error;
+    }
+  };
+
+  const drain = async (): Promise<void> => {
+    if (draining) return draining;
+    draining = (async () => {
+      try {
+        while (true) {
+          const pending = db.getPendingOps();
+          status.update({ pendingCount: pending.length });
+          if (pending.length === 0) return;
+          status.update({ isSyncing: true });
+          const ops = await Promise.all(
+            pending.map((op) => normalizeClientSyncOp(op)),
+          );
+
+          const body = await api.post<SyncPushResponse>("/sync/push", {
+            ops,
+          });
+          const ackedIds = body.results.map((result) => result.op.opId);
+          await pull({ skipAppliedOpIds: ackedIds });
+          await db.removePendingOps(ackedIds);
+          status.update({
+            isOnline: true,
+            isSyncing: false,
+            pendingCount: db.getPendingOps().length,
+            lastSyncedAt: now(),
+          });
+        }
+      } catch (error) {
+        status.update({
+          isOnline: false,
+          isSyncing: false,
+          pendingCount: db.getPendingOps().length,
+        });
+      }
+    })().finally(() => {
+      draining = null;
+    });
+    return draining;
+  };
+
+  const requestDrain = (): void => {
+    void drain();
+  };
+
+  return {
+    status,
+    pull,
+    async enqueueStatements(statements) {
+      const createdAt = isoNow(now);
+      const op: ClientSyncOp = await buildClientSyncOp({
+        opId: generateOpId(),
+        clientId,
+        entity: "sql",
+        entityId: "user-db",
+        kind: "exec",
+        payload: { statements },
+        createdAt,
+      });
+      await db.execute(statements);
+      await db.addPendingOp(op);
+      status.update({ pendingCount: db.getPendingOps().length });
+      emitRefetch();
+      await drain();
+    },
+    requestDrain,
+    drain,
+    reconcile() {
+      void syncFromRemote().catch(() => undefined);
+      requestDrain();
+    },
+    notifyWsConnected() {
+      status.update({ isOnline: true });
+      void syncFromRemote().catch(() => undefined);
+      requestDrain();
+    },
+    async start() {
+      if (started) return;
+      started = true;
+      await db.restore();
+      status.update({ pendingCount: db.getPendingOps().length });
+      await syncFromRemote().catch(() => undefined);
+      requestDrain();
+    },
+    async clear() {
+      clearBootstrapRetry();
+      await db.clear();
+      status.update({ pendingCount: 0, lastSyncedAt: null });
+      emitRefetch();
+    },
+    subscribeRefetch(refetch) {
+      refetchers.add(refetch);
+      return () => refetchers.delete(refetch);
+    },
+  };
+}

@@ -1,11 +1,11 @@
-// Polyfills must run before partysocket/agents/TanStack DB load.
+// Polyfills must run before partysocket/agents load.
 import "../src/lib/crypto-polyfill";
 import "partysocket/event-target-polyfill";
 import "../src/lib/web-event-polyfills";
 import "../src/lib/agent-resolvers";
 
 import "../global.css";
-import { CollectionProvider } from "@liaoran/shared";
+import { LocalFirstProvider } from "@liaoran/shared";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -23,17 +23,9 @@ import {
   isPublicAuthRoute,
   type AuthRouteStatus,
 } from "../src/auth/route-guard";
-import {
-  commentsCollection,
-  loadCommentsForTask,
-} from "../src/collections/comments";
-import { labelsCollection } from "../src/collections/labels";
-import { projectsCollection } from "../src/collections/projects";
-import { sectionsCollection } from "../src/collections/sections";
-import { tasksCollection } from "../src/collections/tasks";
 import { SyncStatusPill } from "../src/components/sync-status-pill";
 import { TabsFab } from "../src/components/tabs-fab";
-import { bootOffline } from "../src/offline/runtime";
+import { bootOffline, localDb, offlineRuntime } from "../src/offline/runtime";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import {
@@ -47,17 +39,16 @@ import type { Theme } from "../src/styles/themes/colors";
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Lives inside QueryClientProvider so any future query-cache touches
-// from realtime events stay scoped. Returns null — it only owns the
-// WebSocket lifecycle.
+// Lives inside QueryClientProvider so realtime invalidations stay scoped.
+// Returns null — it only owns the WebSocket lifecycle.
 function RealtimeBridge() {
   useWsConnection();
   return null;
 }
 
-// Blocks the app shell until the persisted offline snapshot has
-// hydrated and the mutation outbox has replayed pending edits over it
-// — otherwise an offline cold start briefly renders an empty task
+// Blocks the app shell until the persisted local-db snapshot has
+// hydrated and pending SQL ops have replayed over it — otherwise an
+// offline cold start briefly renders an empty task
 // list. bootOffline() is a local file read, so the gate is invisible
 // in practice; failures fall through to online-only behavior.
 function OfflineBootGate({ children }: { children: ReactNode }) {
@@ -215,16 +206,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
           <KeyboardProvider>
             <QueryClientProvider client={queryClient}>
               <OfflineBootGate>
-              <CollectionProvider
-                value={{
-                  tasks: tasksCollection,
-                  projects: projectsCollection,
-                  sections: sectionsCollection,
-                  labels: labelsCollection,
-                  comments: commentsCollection,
-                  loaders: { loadCommentsForTask },
-                }}
-              >
+              <LocalFirstProvider value={{ db: localDb, sync: offlineRuntime }}>
                 <RealtimeBridge />
                 <TaskReminderBridge />
                 <PushRegistrationBridge />
@@ -273,7 +255,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                   flickers on tab switches; it self-hides off the tabs. */}
                 <TabsFab />
                 <SyncStatusPill />
-              </CollectionProvider>
+              </LocalFirstProvider>
               </OfflineBootGate>
             </QueryClientProvider>
           </KeyboardProvider>

@@ -1,4 +1,4 @@
-import { CollectionProvider } from "@liaoran/shared";
+import { LocalFirstProvider } from "@liaoran/shared";
 import { setAgentResolvers } from "@liaoran/shared/agent/tool-format";
 
 import {
@@ -6,28 +6,17 @@ import {
   getProjectName,
   getTaskTitle,
 } from "@/components/agent/tools/resolve-names";
-import { commentsCollection, loadCommentsForTask } from "@/collections/comments";
-import { labelsCollection } from "@/collections/labels";
-import { projectsCollection } from "@/collections/projects";
-import { sectionsCollection } from "@/collections/sections";
-import { tasksCollection } from "@/collections/tasks";
+import { localDb, offlineRuntime } from "@/offline/runtime";
 import { AppShell } from "./app-shell";
 
 setAgentResolvers({ getTaskTitle, getProjectName, getAgentName });
 
-const collectionContext = {
-  tasks: tasksCollection,
-  projects: projectsCollection,
-  sections: sectionsCollection,
-  labels: labelsCollection,
-  comments: commentsCollection,
-  loaders: { loadCommentsForTask },
-};
+const localFirstContext = { db: localDb, sync: offlineRuntime };
 
 export function ProtectedAppShell() {
   return (
-    <CollectionProvider value={collectionContext}>
+    <LocalFirstProvider value={localFirstContext}>
       <AppShell />
-    </CollectionProvider>
+    </LocalFirstProvider>
   );
 }

@@ -184,7 +184,7 @@ agentsRouter.post("/", zValidator("json", CreateAgentInput), (c) =>
     const agent = applyProviderFallback(c.env, created);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.created",
         agent,
       }),
@@ -211,7 +211,7 @@ agentsRouter.patch("/:id", zValidator("json", UpdateAgentInput), (c) =>
     const agent = applyProviderFallback(c.env, updated);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.updated",
         agent,
       }),
@@ -234,7 +234,7 @@ agentsRouter.delete("/:id", (c) =>
     if (!ok) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.deleted",
         agentId: id,
       }),
@@ -449,7 +449,7 @@ agentsRouter.post("/tasks/:agentTaskId/end-chat", (c) =>
       summary: row.summary ?? undefined,
     });
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.chat-ended",
         agentId: row.agentId,
         agentTaskId,
@@ -537,7 +537,7 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
     if (!ok) return c.json({ error: "Agent task not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "agent.task-deleted",
         agentId: row.agentId,
         agentTaskId,

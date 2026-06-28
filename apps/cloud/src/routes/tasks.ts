@@ -87,13 +87,13 @@ tasksRouter.post("/capture", zValidator("json", QuickCaptureInput), (c) =>
     const row = await taskService.quickCapture(db, { raw: input.raw, id: input.id });
     if (row) {
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserRoom, user.id, {
+        broadcastToUser(c.env.UserOpLog, user.id, {
           type: "task.created",
           task: row,
         }),
       );
       c.executionCtx.waitUntil(
-        reconcileTaskReminder(c.env.UserRoom, user.id, row),
+        reconcileTaskReminder(c.env.UserOpLog, user.id, row),
       );
     }
     return c.json(row, 201);
@@ -152,13 +152,13 @@ tasksRouter.post("/", zValidator("json", CreateTaskInput), (c) =>
       // task.updated handler short-circuits the prefix invalidation
       // when its surgical patch can't find the row in cache.
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserRoom, user.id, {
+        broadcastToUser(c.env.UserOpLog, user.id, {
           type: "task.created",
           task: row,
         }),
       );
       c.executionCtx.waitUntil(
-        reconcileTaskReminder(c.env.UserRoom, user.id, row),
+        reconcileTaskReminder(c.env.UserOpLog, user.id, row),
       );
     }
     return c.json(row, 201);
@@ -179,13 +179,13 @@ tasksRouter.patch("/:taskId", zValidator("json", UpdateTaskInput), (c) =>
     const row = await taskService.updateTask(db, c.req.param("taskId"), input);
     if (!row) return c.json({ error: "Not found" }, 404);
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "task.updated",
         task: row,
       }),
     );
     c.executionCtx.waitUntil(
-      reconcileTaskReminder(c.env.UserRoom, user.id, row),
+      reconcileTaskReminder(c.env.UserOpLog, user.id, row),
     );
     return c.json(row);
   }),
@@ -321,7 +321,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "task.updated",
         task: updated,
       }),
@@ -358,7 +358,7 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
     if (!updated) return c.json({ error: "Not found" }, 404);
 
     c.executionCtx.waitUntil(
-      broadcastToUser(c.env.UserRoom, user.id, {
+      broadcastToUser(c.env.UserOpLog, user.id, {
         type: "task.updated",
         task: updated,
       }),
@@ -385,7 +385,7 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
       : null;
     if (reviewedTask) {
       c.executionCtx.waitUntil(
-        broadcastToUser(c.env.UserRoom, user.id, {
+        broadcastToUser(c.env.UserOpLog, user.id, {
           type: "task.updated",
           task: reviewedTask,
         }),
@@ -522,7 +522,7 @@ tasksRouter.delete("/:taskId", (c) =>
     if (!result) return c.json({ error: "Not found" }, 404);
     c.executionCtx.waitUntil(
       broadcastToUser(
-        c.env.UserRoom,
+        c.env.UserOpLog,
         user.id,
         result.action === "deleted"
           ? { type: "task.deleted", taskId }
@@ -530,7 +530,7 @@ tasksRouter.delete("/:taskId", (c) =>
       ),
     );
     c.executionCtx.waitUntil(
-      deleteTaskReminder(c.env.UserRoom, user.id, taskId),
+      deleteTaskReminder(c.env.UserOpLog, user.id, taskId),
     );
     return c.json({ ok: true, ...result });
   }),

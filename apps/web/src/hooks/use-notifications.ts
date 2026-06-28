@@ -1,67 +1,72 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/api/client";
-import type { Notification } from "@liaoran/shared";
-
-// Push-driven: use-ws invalidates ["notifications"] on every event that
-// could create or change a row (task.*, comment.*, agent.*, notification.*).
+import {
+  updateLocalNotification,
+  updateLocalNotifications,
+  useLocalDbSelector,
+  type Notification,
+} from "@liaoran/shared";
+import { useMutation } from "@tanstack/react-query";
+import { localFirstClient } from "@/lib/local-first";
 
 export function useNotifications() {
-  return useQuery<Notification[]>({
-    queryKey: ["notifications"],
-    queryFn: () => api.get<Notification[]>("/notifications"),
-  });
+  const data = useLocalDbSelector((db) =>
+    db
+      .listNotifications()
+      .filter((row) => !row.dismissedAt)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
+  );
+  return { data, isLoading: false, isError: false };
 }
 
 export function useUnreadNotificationCount() {
-  return useQuery<number>({
-    queryKey: ["notifications", "unread-count"],
-    queryFn: async () => {
-      const res = await api.get<{ count: number }>("/notifications/unread-count");
-      return res?.count ?? 0;
-    },
-  });
+  const data = useLocalDbSelector(
+    (db) =>
+      db
+        .listNotifications()
+        .filter((row) => !row.dismissedAt && !row.readAt).length,
+  );
+  return { data, isLoading: false, isError: false };
 }
 
 export function useMarkNotificationRead() {
-  const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api.post<{ ok: true }>(`/notifications/${id}/read`, {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-    },
+    mutationFn: (id: string) => markNotification(id, { readAt: new Date() }),
   });
 }
 
 export function useDismissNotification() {
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      api.post<{ ok: true }>(`/notifications/${id}/dismiss`, {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-    },
+      markNotification(id, { dismissedAt: new Date() }),
   });
 }
 
 export function useMarkAllNotificationsRead() {
-  const qc = useQueryClient();
+  const rows = useLocalDbSelector((db) => db.listNotifications());
   return useMutation({
     mutationFn: () =>
-      api.post<{ ok: true; count: number }>("/notifications/read-all", {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-    },
+      updateLocalNotifications(
+        localFirstClient,
+        rows,
+        (row) => (!row.readAt ? { readAt: new Date() } : null),
+      ),
   });
 }
 
 export function useDismissAllNotifications() {
-  const qc = useQueryClient();
+  const rows = useLocalDbSelector((db) => db.listNotifications());
   return useMutation({
     mutationFn: () =>
-      api.post<{ ok: true; count: number }>("/notifications/dismiss-all", {}),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-    },
+      updateLocalNotifications(
+        localFirstClient,
+        rows,
+        (row) => (!row.dismissedAt ? { dismissedAt: new Date() } : null),
+      ),
   });
+}
+
+function markNotification(
+  id: string,
+  changes: Partial<Pick<Notification, "readAt" | "dismissedAt">>,
+) {
+  return updateLocalNotification(localFirstClient, id, changes);
 }

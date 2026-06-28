@@ -51,8 +51,8 @@ export default function ProjectWorkspace() {
   const projectId = params.projectId;
   const dir = params.dir ?? "/";
 
-  // Project header name comes from the projects collection; archived
-  // ones can be browsed too so pass includeArchived=true.
+  // Project header name comes from local projects; archived ones can
+  // be browsed too so pass includeArchived=true.
   const { data: projects } = useProjects(true);
   const projectName = useMemo(
     () => projects?.find((p) => p.id === projectId)?.name ?? "Workspace",

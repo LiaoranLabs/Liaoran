@@ -56,7 +56,7 @@ describe("POST /:taskId/ack-review", () => {
     const response = await tasksRouter.request(
       "https://example.test/task-1/ack-review",
       { method: "POST" },
-      { UserRoom: {} } as Env,
+      { UserOpLog: {} } as Env,
       executionCtx as unknown as ExecutionContext,
     );
 

@@ -1,4 +1,12 @@
-import { TaskSchema, type Clarify, type Notification } from "@liaoran/shared";
+import {
+  isAwaitingReviewTask,
+  refreshLocalData,
+  syncTaskSnapshot,
+  TaskSchema,
+  useLocalDbSelector,
+  type Clarify,
+  type Notification,
+} from "@liaoran/shared";
 import {
   useMutation,
   useQuery,
@@ -8,12 +16,13 @@ import {
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useEffect, useRef } from "react";
 import { api } from "@/api/client";
-import { tasksCollection } from "@/collections/tasks";
+import { localFirstClient } from "@/lib/local-first";
 import { useI18n } from "@/lib/i18n";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 
-// Push-driven: use-ws invalidates ["liaoran"] / ["notifications"] on
-// every task. and agent. event.
+// Push-driven: agent events still invalidate Liaoran command surfaces.
+// Review counts are local-db derived, so plain task updates do not need
+// a server refetch.
 
 export function useLastInboxClarify() {
   return useQuery<Clarify | null>({
@@ -29,20 +38,14 @@ export function useLastInboxClarify() {
 export function useClarify(runId: string | null | undefined) {
   const { t } = useI18n();
   const fallbackAgentName = t("brand.agentName");
-
-  return useQuery<Clarify | null>({
-    queryKey: ["liaoran", "run", runId ?? "none", fallbackAgentName],
-    queryFn: async () => {
-      if (!runId) return null;
-      const list = await api.get<Notification[]>("/notifications");
-      const row = list.find(
-        (n) => n.kind === "clarify" && n.entityId === runId,
-      );
-      if (!row) return null;
-      return notificationToClarify(row, fallbackAgentName);
-    },
-    enabled: !!runId,
+  const data = useLocalDbSelector((db) => {
+    if (!runId) return null;
+    const row = db
+      .listNotifications()
+      .find((n) => n.kind === "clarify" && n.entityId === runId);
+    return row ? notificationToClarify(row, fallbackAgentName) : null;
   });
+  return { data, isLoading: false, isError: false };
 }
 
 function notificationToClarify(
@@ -85,20 +88,21 @@ export interface AckClarifyReviewResult {
   task?: unknown;
 }
 
-export function applyAckClarifyReviewResult(
+export async function applyAckClarifyReviewResult(
   result: AckClarifyReviewResult,
   queryClient: QueryClient,
-) {
+): Promise<void> {
   const parsed = result.task ? TaskSchema.safeParse(result.task) : null;
   if (parsed?.success) {
-    tasksCollection.utils.writeUpsert(parsed.data);
+    await syncTaskSnapshot(localFirstClient, parsed.data);
     if (parsed.data.clarifyReviewedAt) {
       useTaskOverridesStore.getState().setPatch(parsed.data.id, {
         clarifyReviewedAt: parsed.data.clarifyReviewedAt,
       });
     }
   } else {
-    void queryClient.refetchQueries({ queryKey: ["tasks-collection"] });
+    await refreshLocalData(localFirstClient);
+    void queryClient.invalidateQueries({ queryKey: ["tasks-query"] });
   }
 }
 
@@ -107,8 +111,7 @@ export function useAckClarifyReview() {
   return useMutation({
     mutationFn: (taskId: string) =>
       api.post<AckClarifyReviewResult>(`/tasks/${taskId}/ack-review`, {}),
-    onSuccess: (result) =>
-      applyAckClarifyReviewResult(result, queryClient),
+    onSuccess: (result) => applyAckClarifyReviewResult(result, queryClient),
     // The route still broadcasts task.updated for other clients/tabs,
     // but the initiating client writes the HTTP response immediately
     // so review badges don't depend on websocket delivery timing.
@@ -139,11 +142,8 @@ export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
 }
 
 export function useClarifyReviewCount() {
-  return useQuery<number>({
-    queryKey: ["liaoran", "review-count"],
-    queryFn: async () => {
-      const res = await api.get<{ count: number }>("/to-review/count");
-      return res?.count ?? 0;
-    },
-  });
+  const data = useLocalDbSelector(
+    (db) => db.listTasks().filter(isAwaitingReviewTask).length,
+  );
+  return { data, isLoading: false, isError: false };
 }

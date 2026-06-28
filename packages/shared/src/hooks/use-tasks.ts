@@ -1,8 +1,5 @@
-import { useLiveQuery } from "@tanstack/react-db";
-import { eq, not } from "@tanstack/db";
 import type { TaskStatus } from "../schemas/index.ts";
-import { NONE_ID, toQueryState } from "./internal.ts";
-import { useCollections } from "./use-collections-context.ts";
+import { useLocalDbSelector } from "./use-local-first-context.ts";
 
 export function useTasks(filter?: {
   status?: TaskStatus;
@@ -10,48 +7,25 @@ export function useTasks(filter?: {
   includeArchived?: boolean;
   kind?: "user" | "all";
 }) {
-  const { tasks: tasksCollection } = useCollections();
-  const live = useLiveQuery(
-    (q) => {
-      let chain = q.from({ tasks: tasksCollection });
-      if (filter?.status) {
-        const status = filter.status;
-        chain = chain.where(({ tasks }) => eq(tasks.status, status));
-      }
-      if (filter?.projectId) {
-        const projectId = filter.projectId;
-        chain = chain.where(({ tasks }) => eq(tasks.projectId, projectId));
-      }
-      if ((filter?.kind ?? "user") === "user") {
-        chain = chain.where(({ tasks }) => eq(tasks.kind, "user"));
-      }
-      if (!filter?.includeArchived) {
-        chain = chain.where(({ tasks }) => not(eq(tasks.status, "archived")));
-      }
-      // Collection baseline only. Surface-specific task order is stored in
-      // tasks.orderNums and applied by each view's own comparator.
-      return chain.orderBy(({ tasks }) => tasks.createdAt);
-    },
-    [
-      filter?.status,
-      filter?.projectId,
-      filter?.kind,
-      filter?.includeArchived,
-      tasksCollection,
-    ],
+  const data = useLocalDbSelector((db) =>
+    db
+      .listTasks()
+      .filter((task) => !filter?.status || task.status === filter.status)
+      .filter((task) => !filter?.projectId || task.projectId === filter.projectId)
+      .filter((task) => (filter?.kind ?? "user") !== "user" || task.kind === "user")
+      .filter((task) => filter?.includeArchived || task.status !== "archived")
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
   );
-  return { ...toQueryState(live), data: live.data ?? [] };
+  return { data, isLoading: false, isError: false };
 }
 
 export function useTask(taskId: string | null | undefined) {
-  const { tasks: tasksCollection } = useCollections();
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ tasks: tasksCollection })
-        .where(({ tasks }) => eq(tasks.id, taskId ?? NONE_ID))
-        .findOne(),
-    [taskId, tasksCollection],
+  const data = useLocalDbSelector((db) =>
+    taskId ? db.listTasks().find((task) => task.id === taskId) : undefined,
   );
-  return toQueryState(live, !!taskId);
+  return {
+    data: taskId ? data : undefined,
+    isLoading: false,
+    isError: false,
+  };
 }

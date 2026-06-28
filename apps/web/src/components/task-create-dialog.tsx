@@ -1,10 +1,7 @@
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
-import { useLiveQuery } from "@tanstack/react-db";
 import { FileText, Loader2, Paperclip, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { labelsCollection } from "@/collections/labels";
-import { projectsCollection } from "@/collections/projects";
 import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
@@ -20,11 +17,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MetaChipStrip } from "@/components/task/meta-chip-strip";
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
-import { useAddTaskLabel } from "@/hooks/use-labels";
+import { syncTaskLabels } from "@/lib/task-labels";
 import { useProjects } from "@/hooks/use-projects";
 import { useCreateTask, useUploadTaskAttachments } from "@/hooks/use-tasks";
 import { useCaptureContext } from "@/lib/use-capture-context";
-import { ensureLabel } from "@/lib/task-labels";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useUiStore } from "@/stores/ui";
@@ -77,7 +73,6 @@ export function TaskCreateDialog() {
   const captureContext = useCaptureContext();
 
   const create = useCreateTask();
-  const addLabel = useAddTaskLabel();
   const uploadAttachments = useUploadTaskAttachments();
   const autoLiaoranQueue = useAutoLiaoran();
   const { data: projects = [] } = useProjects();
@@ -103,12 +98,7 @@ export function TaskCreateDialog() {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: allLabels = [] } = useLiveQuery((q) =>
-    q.from({ label: labelsCollection }),
-  );
-  const { data: allProjects = [] } = useLiveQuery((q) =>
-    q.from({ project: projectsCollection }),
-  );
+  const allProjects = projects;
 
   const knownProjectNames = useMemo(
     () => allProjects.map((p) => p.name).filter(Boolean),
@@ -125,16 +115,6 @@ export function TaskCreateDialog() {
     () => new Set(projectIdByName.keys()),
     [projectIdByName],
   );
-  const existingByKind = useMemo(() => {
-    const labels = new Set<string>();
-    const contextSet = new Set<string>();
-    for (const l of allLabels) {
-      if (!l?.name) continue;
-      (l.kind === "context" ? contextSet : labels).add(l.name.toLowerCase());
-    }
-    return { labels, contexts: contextSet };
-  }, [allLabels]);
-
   const parsed = useMemo(
     () => parseTaskInput(title, { knownProjects: knownProjectNames }),
     [title, knownProjectNames],
@@ -203,7 +183,6 @@ export function TaskCreateDialog() {
 
   const submitting =
     create.isPending ||
-    addLabel.isPending ||
     uploadAttachments.isPending ||
     autoLiaoranQueue.isPending;
   const canSubmit = parsed.title.trim().length > 0 && !submitting;
@@ -224,16 +203,6 @@ export function TaskCreateDialog() {
     if (!cleanedTitle) return;
 
     try {
-      // Auto-create label/context rows in parallel (server-idempotent).
-      await Promise.all([
-        ...labelNames
-          .filter((n) => !existingByKind.labels.has(n.toLowerCase()))
-          .map((n) => ensureLabel(n, "label")),
-        ...contexts
-          .filter((n) => !existingByKind.contexts.has(n.toLowerCase()))
-          .map((n) => ensureLabel(n, "context")),
-      ]);
-
       const task = await create.mutateAsync({
         title: cleanedTitle,
         description: description.trim() ? description.trim() : null,
@@ -246,13 +215,15 @@ export function TaskCreateDialog() {
           recurrence === null ? null : { rule: recurrence, strategy: "fluid" },
         contexts: contexts.length > 0 ? contexts : undefined,
       });
-      // CreateTaskInput doesn't carry labels; attach after the task lands.
-      if (labelNames.length > 0 && task?.id) {
-        await Promise.all(
-          labelNames.map((name) =>
-            addLabel.mutateAsync({ labelName: name, taskId: task.id }),
-          ),
-        );
+      if (task?.id) {
+        await Promise.all([
+          labelNames.length > 0
+            ? syncTaskLabels(task.id, labelNames, "label")
+            : Promise.resolve(),
+          contexts.length > 0
+            ? syncTaskLabels(task.id, contexts, "context")
+            : Promise.resolve(),
+        ]);
       }
       // Flush staged attachments after task creation. Projectless
       // tasks upload into the user workspace; project-bound tasks

@@ -1,12 +1,7 @@
-import { applyRealtimeUpdate, type WsServerMessage } from "@liaoran/shared";
+import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { commentsCollection, loadCommentsForTask } from "@/collections/comments";
-import { labelsCollection } from "@/collections/labels";
-import { projectsCollection } from "@/collections/projects";
-import { sectionsCollection } from "@/collections/sections";
-import { tasksCollection } from "@/collections/tasks";
 import { offlineRuntime } from "@/offline/runtime";
 
 let ws: WebSocket | null = null;
@@ -15,7 +10,7 @@ let ws: WebSocket | null = null;
 // first connect).
 let hadConnection = false;
 
-// `agent.log` events are no longer broadcast over the UserRoom WS — the
+// `agent.log` events are no longer broadcast over the UserOpLog WS — the
 // terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
 // Only app-wide events (task.updated, comment.created, agent.failed)
 // flow through here now.
@@ -30,20 +25,8 @@ export function useWsSubscription(callback: WsSubscriber) {
   }, [callback]);
 }
 
-// Push-driven invalidation: every server-emitted event maps to the React
-// Query keys that depend on it. Hook polling is replaced by listening here.
-//
-//  - ["tasks-query"]: server-side facet/filter results.
-//  - ["liaoran"]: To-review badge + inbox header.
-//  - ["clarify-history"]: per-task Clarify history panel (key shape ["clarify-history", taskId]).
-//  - ["notifications"]: bell list + unread count.
-//  - ["agent-task"]: single-agent-task detail (singular key).
-//  - ["review"]: review dashboard's last-run query.
 const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
-  [
-    "task.",
-    ["tasks", "tasks-query", "liaoran", "clarify-history", "notifications"],
-  ],
+  ["task.", ["tasks", "tasks-query", "notifications"]],
   ["project.", ["projects"]],
   ["comment.", ["comments", "notifications"]],
   ["notification.", ["notifications"]],
@@ -62,15 +45,34 @@ const TYPE_PREFIX_TO_QUERY_KEYS: Array<[prefix: string, keys: string[]]> = [
   ],
 ];
 
+const SYNC_EVENT_PREFIXES = [
+  "task.",
+  "project.",
+  "section.",
+  "comment.",
+  "notification.",
+] as const;
+
+function shouldPullSync(type: string): boolean {
+  if (type === "sync.changed") return true;
+  return SYNC_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix));
+}
+
 export function invalidateByType(
   type: string,
   queryClient: ReturnType<typeof useQueryClient>,
-  handled: ReadonlySet<string>,
 ) {
+  if (type === "workspace.files-changed") {
+    queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+    queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    queryClient.invalidateQueries({ queryKey: ["project-files"] });
+    queryClient.invalidateQueries({ queryKey: ["project-file"] });
+    return;
+  }
+
   for (const [prefix, keys] of TYPE_PREFIX_TO_QUERY_KEYS) {
     if (type.startsWith(prefix)) {
       for (const key of keys) {
-        if (handled.has(key)) continue;
         queryClient.invalidateQueries({ queryKey: [key] });
       }
       return;
@@ -116,21 +118,11 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybeToastAgentFailure(msg);
-  const handled = applyRealtimeUpdate(msg, {
-    queryClient,
-    collections: {
-      tasks: tasksCollection,
-      projects: projectsCollection,
-      sections: sectionsCollection,
-      labels: labelsCollection,
-      comments: commentsCollection,
-      loaders: { loadCommentsForTask },
-    },
-  });
+  if (shouldPullSync(msg.type)) offlineRuntime.reconcile();
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
   }
-  invalidateByType(msg.type, queryClient, handled);
+  invalidateByType(msg.type, queryClient);
 }
 
 export function useWsConnection() {
@@ -144,11 +136,14 @@ export function useWsConnection() {
     ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
 
     ws.onopen = () => {
-      // A live socket is the strongest online signal we have: flush
-      // the offline outbox, and on re-connects refetch to recover any
-      // broadcasts missed while disconnected.
-      offlineRuntime.notifyWsConnected();
-      if (hadConnection) offlineRuntime.reconcile();
+      // A live socket is the strongest online signal we have: drain
+      // pending SQL ops, and on re-connects pull the ordered oplog to
+      // recover changes missed while disconnected.
+      if (hadConnection) {
+        offlineRuntime.reconcile();
+      } else {
+        offlineRuntime.notifyWsConnected();
+      }
       hadConnection = true;
     };
 

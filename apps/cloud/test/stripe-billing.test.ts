@@ -269,6 +269,8 @@ describe("Stripe billing", () => {
           status: string;
           cancelAtPeriodEnd: boolean;
           currentPeriodEnd: string;
+          providerProductId: string | null;
+          providerStore: string | null;
         } | null;
       };
     };
@@ -278,6 +280,8 @@ describe("Stripe billing", () => {
       status: "active",
       cancelAtPeriodEnd: true,
       currentPeriodEnd: currentPeriodEnd.toISOString(),
+      providerProductId: "liaoran_pro_monthly",
+      providerStore: null,
     });
   });
 

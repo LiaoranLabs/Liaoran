@@ -8,9 +8,9 @@ import { useI18n } from "@/lib/i18n";
 
 function StaleCapturesChip() {
   const { t } = useI18n();
-  // Both this chip and TaskListPage subscribe to the same tasksCollection
-  // singleton, so this does NOT trigger an extra network fetch — it just
-  // runs the filter chain a second time over the same in-memory rows.
+  // Both this chip and TaskListPage subscribe to the same shared local DB,
+  // so this does NOT trigger an extra network fetch — it just runs the
+  // filter chain a second time over the same in-memory rows.
   const { data: tasks = [] } = useTasks({ status: "inbox" });
   const now = useMemo(() => new Date(), []);
   const count = tasks.filter((t) => isStaleCapture(t, now)).length;

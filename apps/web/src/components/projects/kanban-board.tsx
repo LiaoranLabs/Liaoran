@@ -169,8 +169,8 @@ export function KanbanBoard({
   const [sectionDraft, setSectionDraft] = useState("");
   // Drag-time preview — drives the visual reorder while the user is
   // dragging. Cleared on dragEnd / cancel; post-drop the canonical
-  // position arrives via tasksCollection's optimistic update from
-  // updateTask.mutate, so no separate "settle" override is needed.
+  // position arrives via the shared local-first task update, so no
+  // separate "settle" override is needed.
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
 
@@ -441,9 +441,8 @@ export function KanbanBoard({
       const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
       const after = afterTask ? keyById.get(afterTask.id) ?? null : null;
       const newOrderNum = getPositionBetween(before, after);
-      // Hand off from the drag-time preview to the collection's
-      // optimistic state — updateTask.mutate calls tasksCollection.update
-      // synchronously, which holds the card at its new position until
+      // Hand off from the drag-time preview to the shared local-first
+      // task update, which holds the card at its new position until
       // the canonical row arrives from refetch.
       setTaskPreview(null);
       updateTask.mutate({

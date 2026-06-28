@@ -56,7 +56,6 @@ const LIAORAN_FIELD_LABELS: Record<string, string> = {
   status: "status",
   projectId: "project",
   sectionId: "section",
-  areaId: "area",
   contexts: "context",
   dueDate: "due",
   priority: "priority",
@@ -112,7 +111,7 @@ export function TaskItem({
   const del = useDeleteTask();
   // Optimistic-override stamps. See stores/task-overrides.ts. We
   // patch BEFORE the mutation so the list re-renders instantly even
-  // if TanStack DB's own optimistic propagation feels network-bound.
+  // if the local-db selector propagation feels network-bound.
   const setPatch = useTaskOverridesStore((s) => s.setPatch);
   const setDeleted = useTaskOverridesStore((s) => s.setDeleted);
   const clearOverride = useTaskOverridesStore((s) => s.clear);

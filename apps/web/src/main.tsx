@@ -36,7 +36,7 @@ function renderApp() {
   );
 }
 
-// Hydrate the persisted snapshot + start the mutation outbox before
-// first paint so an offline cold start renders cached data instead of
-// an empty shell. Never let offline plumbing block the app.
+// Hydrate the persisted local-db snapshot + start pending SQL op sync
+// before first paint so an offline cold start renders cached data
+// instead of an empty shell. Never let sync plumbing block the app.
 bootOffline().catch(() => undefined).finally(renderApp);

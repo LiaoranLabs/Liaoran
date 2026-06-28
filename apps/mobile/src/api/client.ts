@@ -7,17 +7,6 @@ import * as SecureStore from "../lib/secure-storage";
 
 const LOCALE_STORAGE_KEY = "liaoran-mobile-locale";
 
-// Paths whose response is a collection (Array<T>). Pre-login GETs to
-// these short-circuit to [] so the TanStack DB collections that fire
-// startSyncImmediate() at module load don't fill the console with 401
-// noise while the user is still on the login screen.
-const COLLECTION_GET_PATHS = ["/tasks", "/projects", "/labels", "/sections"];
-
-function isCollectionGet(path: string): boolean {
-  const base = path.split("?")[0];
-  return COLLECTION_GET_PATHS.includes(base);
-}
-
 async function getRequestLocale(): Promise<string> {
   const stored = await SecureStore.getItemAsync(LOCALE_STORAGE_KEY).catch(
     () => null,
@@ -32,8 +21,8 @@ async function getRequestLocale(): Promise<string> {
 
 // baseUrl includes /api so callers use root-relative paths
 // (`/tasks`, `/users/me`) matching apps/web's convention and the
-// shared collection factories. The cloud's worker mounts every
-// non-system route under /api.
+// shared HTTP client. The cloud's worker mounts every non-system
+// route under /api.
 const rawApi = createHttpClient({
   baseUrl: `${CLOUD_URL}/api`,
   requestInterceptor: async (init) => {
@@ -64,11 +53,12 @@ const rawApi = createHttpClient({
 });
 
 export const api: HttpClient = {
-  get: async <T>(path: string): Promise<T> => {
-    if (isCollectionGet(path) && !(await tokens.getAccessToken())) {
-      return [] as unknown as T;
+  get: <T>(path: string) => rawApi.get<T>(path),
+  getText: (path: string) => {
+    if (!rawApi.getText) {
+      return Promise.reject(new Error("HTTP text fetch is unavailable"));
     }
-    return rawApi.get<T>(path);
+    return rawApi.getText(path);
   },
   post: <T>(path: string, data?: unknown) => rawApi.post<T>(path, data),
   patch: <T>(path: string, data?: unknown) => rawApi.patch<T>(path, data),

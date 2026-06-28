@@ -19,6 +19,7 @@ export function useProviders() {
   return useQuery({
     queryKey: ["ai-providers"],
     queryFn: () => api.get<ProviderInfo[]>("/ai/providers"),
+    staleTime: 5 * 60_000,
   });
 }
 
@@ -34,6 +35,7 @@ export function useAiProviderDefault() {
     queryKey: ["ai-provider-default"],
     queryFn: () =>
       api.get<AiProviderDefault | null>("/ai/provider-default"),
+    staleTime: Infinity,
   });
 }
 

@@ -1,5 +1,7 @@
+import { refreshLocalData } from "@liaoran/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { localFirstClient } from "./local-first";
 
 export interface AutoLiaoranResult {
   taskId: string;
@@ -29,7 +31,7 @@ export function useAutoLiaoran() {
     onSuccess: (_data, taskId) => {
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-collection"] });
+      void refreshLocalData(localFirstClient);
     },
     onError: () => {
       // Capture shows the user-facing alert at the call site so the
@@ -54,7 +56,7 @@ export function useTaskDetailLiaoran() {
       const taskId = getTaskDetailLiaoranTaskId(vars);
       qc.invalidateQueries({ queryKey: ["agent-tasks", { taskId }] });
       qc.invalidateQueries({ queryKey: ["agent-tasks"] });
-      qc.invalidateQueries({ queryKey: ["tasks-collection"] });
+      void refreshLocalData(localFirstClient);
     },
   });
 }

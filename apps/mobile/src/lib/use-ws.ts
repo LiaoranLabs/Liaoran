@@ -1,14 +1,6 @@
-import {
-  applyRealtimeUpdate,
-  type WsServerMessage,
-} from "@liaoran/shared";
+import type { WsServerMessage } from "@liaoran/shared";
 import { useEffect } from "react";
 import { tokens } from "../auth/tokens";
-import { commentsCollection, loadCommentsForTask } from "../collections/comments";
-import { labelsCollection } from "../collections/labels";
-import { projectsCollection } from "../collections/projects";
-import { sectionsCollection } from "../collections/sections";
-import { tasksCollection } from "../collections/tasks";
 import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
@@ -23,21 +15,23 @@ let connectPromise: Promise<void> | null = null;
 // the socket was down are gone; the boot fetch covers the first connect.
 let hadConnection = false;
 
+const SYNC_EVENT_PREFIXES = [
+  "task.",
+  "project.",
+  "section.",
+  "comment.",
+  "notification.",
+] as const;
+
+function shouldPullSync(type: string): boolean {
+  if (type === "sync.changed") return true;
+  return SYNC_EVENT_PREFIXES.some((prefix) => type.startsWith(prefix));
+}
+
 function handleMessage(msg: WsServerMessage) {
-  // Shared cross-platform write-through for the collection-mirrored
-  // events (task.*, project.updated, comment.*, workspace.files-changed).
-  // Mirrors apps/web/src/hooks/use-ws.ts.
-  applyRealtimeUpdate(msg, {
-    queryClient,
-    collections: {
-      tasks: tasksCollection,
-      projects: projectsCollection,
-      sections: sectionsCollection,
-      labels: labelsCollection,
-      comments: commentsCollection,
-      loaders: { loadCommentsForTask },
-    },
-  });
+  if (shouldPullSync(msg.type)) {
+    offlineRuntime.reconcile();
+  }
 
   // Mobile-only: any agent.* event (queued, started, completed, failed)
   // invalidates the agent-tasks query family so the "Running" pill on
@@ -51,6 +45,12 @@ function handleMessage(msg: WsServerMessage) {
   }
   if (msg.type.startsWith("notification.")) {
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  }
+  if (msg.type === "workspace.files-changed") {
+    queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
+    queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
+    queryClient.invalidateQueries({ queryKey: ["project-files"] });
+    queryClient.invalidateQueries({ queryKey: ["project-file"] });
   }
 }
 
@@ -115,11 +115,14 @@ function connect() {
     const socket = new WebSocket(buildWsUrl(accessToken));
     ws = socket;
     socket.onopen = () => {
-      // The live socket is the strongest online signal: flush the
-      // offline outbox, and on re-connects refetch collections to
-      // recover broadcasts missed while disconnected.
-      offlineRuntime.notifyWsConnected();
-      if (hadConnection) offlineRuntime.reconcile();
+      // The live socket is the strongest online signal: drain pending
+      // SQL ops, and on re-connects pull the ordered oplog to recover
+      // changes missed while disconnected.
+      if (hadConnection) {
+        offlineRuntime.reconcile();
+      } else {
+        offlineRuntime.notifyWsConnected();
+      }
       hadConnection = true;
     };
     socket.onmessage = (evt) => {
@@ -145,8 +148,8 @@ function connect() {
 
 /**
  * Opens a single WebSocket to the cloud's /ws endpoint while mounted.
- * Server-pushed task/project/comment events flow into the matching
- * TanStack DB collections so the UI updates without a manual refresh.
+ * Server-pushed persistent entity events trigger a local-db sync pull;
+ * transient agent/workspace events only invalidate their React Query keys.
  * Reconnects with a 2s back-off on close; defers initial connect when
  * the user isn't signed in yet (retries every 5s).
  */

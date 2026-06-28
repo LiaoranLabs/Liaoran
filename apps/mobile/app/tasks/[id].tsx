@@ -1,5 +1,6 @@
 import {
   formatDueDate,
+  updateLocalTask,
   type Locale,
   type Task,
   type TaskPriority,
@@ -23,7 +24,6 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
-import { tasksCollection } from "../../src/collections/tasks";
 import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
 import { DescriptionChip } from "../../src/components/description-chip";
@@ -46,6 +46,7 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { useAgentTasks } from "../../src/lib/use-agents";
 import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
 import { useI18n } from "../../src/lib/i18n";
+import { localFirstClient } from "../../src/lib/local-first";
 import { safeBack } from "../../src/lib/navigation";
 import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
@@ -201,9 +202,7 @@ export default function TaskDetail() {
   }
 
   function patch(body: Partial<Task>) {
-    tasksCollection.update(task!.id, (draft) => {
-      Object.assign(draft, body);
-    });
+    void updateLocalTask(localFirstClient, task!.id, body);
   }
 
   function commitTitleDraft() {
@@ -413,11 +412,8 @@ export default function TaskDetail() {
             supportsRecurrence={supportsDueRecurrence}
             contexts={taskContexts}
             onContextsChange={(names) => {
-              // The label JOIN is the canonical source for both
-              // labels and contexts. Going through syncTaskLabels
-              // diffs against the current set and fires attach /
-              // detach requests — PATCH /tasks/:id with labels
-              // would be silently stripped by the body schema.
+              // Shared local-first label sync keeps the join table and
+              // task.contexts JSON aligned for every client.
               void syncTaskLabels(task!.id, names, "context");
             }}
             labelNames={taskLabelNames}

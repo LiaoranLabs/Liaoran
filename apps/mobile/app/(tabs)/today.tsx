@@ -1,8 +1,10 @@
 import { useFocusEffect } from "expo-router";
 import {
+  deleteLocalTask,
   getSectionFilterProjectId,
   sortTasksByKeys,
   startOfDay,
+  updateLocalTask,
   type Section,
   type Task,
 } from "@liaoran/shared";
@@ -16,7 +18,6 @@ import {
   View,
   type ListRenderItem,
 } from "react-native";
-import { tasksCollection } from "../../src/collections/tasks";
 import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
   EmptyState,
@@ -37,6 +38,7 @@ import {
 import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
+import { localFirstClient } from "../../src/lib/local-first";
 import { cn } from "../../src/lib/utils";
 import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -82,8 +84,8 @@ export default function Today() {
   >(filters.search.length > 0);
   // Today aggregates across kinds + statuses (e.g. someday review-at,
   // done items still in window). Match the original inline query that
-  // pulled the whole tasks collection by passing kind:"all" +
-  // includeArchived; the inline header filters narrow it locally.
+  // pulled every task by passing kind:"all" + includeArchived; the
+  // inline header filters narrow it locally.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
@@ -126,22 +128,20 @@ export default function Today() {
         }
         animateDeleteExit
         onComplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "done";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "done" });
         }}
         onUncomplete={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "inbox";
-          });
+          void updateLocalTask(localFirstClient, item.id, { status: "inbox" });
         }}
         onArchive={() => {
-          tasksCollection.update(item.id, (draft) => {
-            draft.status = "archived";
+          void updateLocalTask(localFirstClient, item.id, {
+            status: "archived",
           });
         }}
         onDelete={() => {
-          queue(item.id, () => tasksCollection.delete(item.id));
+          queue(item.id, () => {
+            void deleteLocalTask(localFirstClient, item.id);
+          });
         }}
       />
     ),

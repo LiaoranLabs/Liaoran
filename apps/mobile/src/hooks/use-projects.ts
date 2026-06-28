@@ -1,10 +1,6 @@
-import type { Project } from "@liaoran/shared";
+import { createLocalProject } from "@liaoran/shared";
 import { useCallback, useState } from "react";
-import { api } from "../api/client";
-import {
-  projectsCollection,
-  type ProjectWithRole,
-} from "../collections/projects";
+import { localFirstClient } from "../lib/local-first";
 
 export { useProject, useProjects } from "@liaoran/shared/hooks/use-projects";
 
@@ -19,16 +15,7 @@ export function useCreateProject() {
   const mutateAsync = useCallback(async (data: CreateProjectData) => {
     setIsPending(true);
     try {
-      const created = await api.post<Project & { role?: ProjectWithRole["role"] }>(
-        "/projects",
-        data,
-      );
-      const withRole: ProjectWithRole = {
-        ...created,
-        role: created.role ?? "admin",
-      };
-      projectsCollection.utils.writeUpsert(withRole);
-      return withRole;
+      return await createLocalProject(localFirstClient, data);
     } finally {
       setIsPending(false);
     }

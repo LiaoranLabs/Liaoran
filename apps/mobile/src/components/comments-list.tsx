@@ -78,9 +78,8 @@ function openAgentTerminal(agentTaskId: string) {
 export function CommentsList({ task }: CommentsListProps) {
   const taskId = task.id;
   const { t } = useI18n();
-  // useComments hydrates the collection on mount via the provider's
-  // loaders.loadCommentsForTask (idempotent) and live-queries it
-  // filtered by taskId.
+  // useComments hydrates local comments on mount via the provider's
+  // loaders.loadCommentsForTask (idempotent) and filters by taskId.
   const { data: comments } = useComments(taskId);
   const { data: agents = [] } = useAgents();
   const { data: agentTasks = [] } = useAgentTasks(taskId);

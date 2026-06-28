@@ -35,9 +35,8 @@ function authed(token: string, init: RequestInit = {}): RequestInit {
   };
 }
 
-const routeEnv = {
+const baseRouteEnv = {
   ...env,
-  BACKOFFICE_ADMIN_EMAILS: "admin@test.local",
   BILLING_PLAN_QUOTAS_JSON: JSON.stringify({
     free: {
       aiCredits: 100,
@@ -75,18 +74,26 @@ const routeEnv = {
   }),
 } as Env;
 
+function routeEnvForAdmin(email: string): Env {
+  return {
+    ...baseRouteEnv,
+    BACKOFFICE_ADMIN_EMAILS: email,
+  } as Env;
+}
+
 describe("backoffice routes", () => {
   it("returns /me for an allowlisted admin", async () => {
-    const { token } = await fixture("admin@test.local");
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const { token } = await fixture(adminEmail);
     const response = await backofficeRouter.request(
       "https://example.test/me",
       authed(token),
-      routeEnv,
+      routeEnvForAdmin(adminEmail),
     );
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({
       admin: true,
-      email: "admin@test.local",
+      email: adminEmail,
     });
   });
 
@@ -95,13 +102,14 @@ describe("backoffice routes", () => {
     const response = await backofficeRouter.request(
       "https://example.test/me",
       authed(token),
-      routeEnv,
+      routeEnvForAdmin("admin@test.local"),
     );
     expect(response.status).toBe(403);
   });
 
   it("does not expose user write routes", async () => {
-    const admin = await fixture("admin@test.local");
+    const adminEmail = `admin-${crypto.randomUUID()}@test.local`;
+    const admin = await fixture(adminEmail);
     const target = await fixture("target@test.local");
     const response = await backofficeRouter.request(
       `https://example.test/users/${target.userId}/status`,
@@ -112,7 +120,7 @@ describe("backoffice routes", () => {
           reason: "support request",
         }),
       }),
-      routeEnv,
+      routeEnvForAdmin(adminEmail),
     );
     expect(response.status).toBe(404);
   });

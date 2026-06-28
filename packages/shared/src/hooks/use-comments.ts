@@ -1,32 +1,12 @@
-import { useEffect } from "react";
-import { useLiveQuery } from "@tanstack/react-db";
-import { eq } from "@tanstack/db";
-import { NONE_ID, toQueryState } from "./internal";
-import { useCollections } from "./use-collections-context";
+import { useLocalDbSelector } from "./use-local-first-context";
 
 export function useComments(taskId: string | null | undefined) {
-  const {
-    comments: commentsCollection,
-    loaders: { loadCommentsForTask },
-  } = useCollections();
-
-  // Lazy hydration: pull this task's comments into the collection
-  // when the hook mounts. The factory dedupes concurrent calls for
-  // the same taskId so multiple subscribers don't fan out N requests.
-  useEffect(() => {
-    if (!taskId) return;
-    loadCommentsForTask(taskId).catch(() => {
-      /* silenced — the comment thread surfaces its own empty state */
-    });
-  }, [taskId, loadCommentsForTask]);
-
-  const live = useLiveQuery(
-    (q) =>
-      q
-        .from({ comments: commentsCollection })
-        .where(({ comments }) => eq(comments.taskId, taskId ?? NONE_ID))
-        .orderBy(({ comments }) => comments.createdAt),
-    [taskId, commentsCollection],
+  const data = useLocalDbSelector((db) =>
+    taskId
+      ? db
+          .listCommentsForTask(taskId)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      : undefined,
   );
-  return toQueryState(live, !!taskId);
+  return { data, isLoading: false, isError: false };
 }

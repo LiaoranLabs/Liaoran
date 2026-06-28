@@ -20,6 +20,7 @@ const toIntFlag = (v: boolean | null | undefined): number | null => {
 };
 
 export interface CreateSectionParams {
+  id?: string;
   projectId: string;
   title: string;
   description?: string | null;
@@ -30,7 +31,7 @@ export async function createSection(db: Db, params: CreateSectionParams) {
   const [row] = await db
     .insert(schema.sections)
     .values({
-      id: crypto.randomUUID(),
+      id: params.id ?? crypto.randomUUID(),
       projectId: params.projectId,
       title: params.title,
       description: params.description ?? null,
@@ -53,8 +54,8 @@ export async function listSectionsForProject(db: Db, projectId: string) {
     .orderBy(asc(schema.sections.orderNum), asc(schema.sections.createdAt));
 }
 
-// Returns active AND archived sections — the client filters by archive
-// state in useLiveQuery. Archived sections need to be on the client so
+// Returns active AND archived sections — local-first clients filter by archive
+// state locally. Archived sections need to be on the client so
 // the kanban can render them when the user toggles the Archived status
 // filter (their archived tasks would otherwise be orphaned).
 export async function listAllSectionsForUser(db: Db) {
@@ -108,17 +109,22 @@ export async function updateSection(
 // archived sections out; the full sectionsCollection on the client
 // includes them so the kanban can render them when the user toggles
 // the Archived status filter.
-export async function archiveSection(db: Db, id: string) {
-  const now = sqliteNow();
+export async function archiveSection(
+  db: Db,
+  id: string,
+  archivedAt = sqliteNow(),
+) {
   await db
     .update(schema.tasks)
-    .set({ status: "archived", archivedAt: now, updatedAt: now })
+    .set({ status: "archived", archivedAt, updatedAt: archivedAt })
     .where(eq(schema.tasks.sectionId, id));
 
-  await db
+  const [row] = await db
     .update(schema.sections)
-    .set({ archivedAt: now, updatedAt: now })
-    .where(eq(schema.sections.id, id));
+    .set({ archivedAt, updatedAt: archivedAt })
+    .where(eq(schema.sections.id, id))
+    .returning();
+  return row ?? null;
 }
 
 // Un-archive a section. Tasks inside it stay archived — we can't
@@ -126,11 +132,14 @@ export async function archiveSection(db: Db, id: string) {
 // is overwritten on archive), and some may have been archived
 // independently. The user un-archives individual tasks themselves
 // from the archived task view.
-export async function unarchiveSection(db: Db, id: string) {
-  const now = sqliteNow();
+export async function unarchiveSection(
+  db: Db,
+  id: string,
+  updatedAt = sqliteNow(),
+) {
   const [row] = await db
     .update(schema.sections)
-    .set({ archivedAt: null, updatedAt: now })
+    .set({ archivedAt: null, updatedAt })
     .where(eq(schema.sections.id, id))
     .returning();
   return row ?? null;

@@ -1,5 +1,5 @@
-import type { UserRoom } from "../user-room";
-import { postToUserRoom } from "./broadcast";
+import type { UserOpLog } from "../user-oplog";
+import { postToUserOpLog } from "./broadcast";
 import { toIsoOrNull } from "./dates";
 
 type ReminderTask = {
@@ -11,11 +11,11 @@ type ReminderTask = {
 };
 
 export async function reconcileTaskReminder(
-  ns: DurableObjectNamespace<UserRoom>,
+  ns: DurableObjectNamespace<UserOpLog>,
   userId: string,
   task: ReminderTask,
 ): Promise<void> {
-  await postToUserRoom(ns, userId, "/reminders/reconcile-task", {
+  await postToUserOpLog(ns, userId, "/reminders/reconcile-task", {
     userId,
     task: {
       id: task.id,
@@ -28,9 +28,9 @@ export async function reconcileTaskReminder(
 }
 
 export async function deleteTaskReminder(
-  ns: DurableObjectNamespace<UserRoom>,
+  ns: DurableObjectNamespace<UserOpLog>,
   userId: string,
   taskId: string,
 ): Promise<void> {
-  await postToUserRoom(ns, userId, "/reminders/delete-task", { userId, taskId });
+  await postToUserOpLog(ns, userId, "/reminders/delete-task", { userId, taskId });
 }

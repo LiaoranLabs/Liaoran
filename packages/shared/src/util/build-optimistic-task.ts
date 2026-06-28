@@ -1,10 +1,9 @@
 import type { Task, TaskRecurrence, TaskStatus } from "../schemas/index";
 
 /**
- * Build a fully-shaped Task for optimistic insert. Server-derived fields
- * (createdAt/updatedAt timestamps, server-side defaults) are replaced by
- * the canonical row when the collection's auto-refetch lands after the
- * POST handler resolves.
+ * Build a fully-shaped Task for local-first insert. Server-derived fields
+ * (createdAt/updatedAt timestamps, server-side defaults) are reconciled
+ * when the next ordered sync pull applies newer SQL ops.
  */
 export function buildOptimisticTask(
   id: string,

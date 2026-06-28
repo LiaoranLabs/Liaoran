@@ -18,7 +18,7 @@ import {
 } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { isImeComposing } from "@/lib/keyboard";
-import { attachLabelToTask, ensureLabel } from "@/lib/task-labels";
+import { syncTaskLabels } from "@/lib/task-labels";
 import { cn } from "@/lib/utils";
 import { KanbanCard } from "./kanban-card";
 import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
@@ -114,12 +114,11 @@ export function KanbanColumn({
     const shouldAutoLiaoran = autoLiaoran;
     // flushSync forces React to render the input-close BEFORE
     // createTask.mutate fires. Without it, React 19's concurrent
-    // renderer can batch the setState calls behind the collection's
-    // change emission, which keeps the input mounted until the
-    // network round-trip lands. useCreateTask's optimistic insert
-    // adds the task to tasksCollection on this same tick — by the
-    // time mutate runs the input is already gone and the new card
-    // takes its place.
+    // renderer can batch the setState calls behind the local-db change
+    // emission, which keeps the input mounted until the sync write
+    // lands. useCreateTask's optimistic insert adds the task on this
+    // same tick — by the time mutate runs the input is already gone
+    // and the new card takes its place.
     flushSync(() => {
       setDraft("");
       setAutoLiaoran(false);
@@ -146,13 +145,15 @@ export function KanbanColumn({
           [column.taskOrderScope]: column.createTaskOrderNum,
         },
       });
-      if (task?.id && parsed.labelNames.length > 0) {
-        const labels = await Promise.all(
-          parsed.labelNames.map((name) => ensureLabel(name, "label")),
-        );
-        await Promise.all(
-          labels.map((label) => attachLabelToTask(task.id, label.name)),
-        );
+      if (task?.id) {
+        await Promise.all([
+          parsed.labelNames.length > 0
+            ? syncTaskLabels(task.id, parsed.labelNames, "label")
+            : Promise.resolve(),
+          parsed.contextNames.length > 0
+            ? syncTaskLabels(task.id, parsed.contextNames, "context")
+            : Promise.resolve(),
+        ]);
       }
       if (shouldAutoLiaoran && task?.id) {
         await maybeQueueAutoLiaoran(task.id);

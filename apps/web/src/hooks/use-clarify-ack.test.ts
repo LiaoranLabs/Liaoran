@@ -1,6 +1,11 @@
-import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
+import {
+  buildInsertStatement,
+  isAwaitingReviewTask,
+  type LocalFirstSyncRuntime,
+  type Task,
+} from "@liaoran/shared";
 import { QueryClient } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => ({
   api: {
@@ -11,7 +16,41 @@ vi.mock("@/api/client", () => ({
   },
 }));
 
-import { tasksCollection } from "@/collections/tasks";
+vi.mock("@/lib/local-first", async () => {
+  const shared = await import("@liaoran/shared");
+  const { createNodeSqliteTestAdapter } = await import(
+    "@liaoran/shared/local-db/node-sqlite-test-adapter"
+  );
+  const db = shared.createLocalDb({
+    adapter: createNodeSqliteTestAdapter(),
+  });
+  const refetches = new Set<() => void | Promise<void>>();
+  const sync = {
+    status: shared.createSyncStatusStore(),
+    async pull() {},
+    async enqueueStatements(statements) {
+      await db.execute(statements);
+      for (const refetch of refetches) await refetch();
+    },
+    requestDrain() {},
+    async drain() {},
+    reconcile() {},
+    notifyWsConnected() {},
+    async start() {},
+    async clear() {
+      await db.clear();
+    },
+    subscribeRefetch(refetch) {
+      refetches.add(refetch);
+      return () => refetches.delete(refetch);
+    },
+  } satisfies LocalFirstSyncRuntime;
+  return {
+    localFirstClient: shared.createLocalFirstClient({ db, sync }),
+  };
+});
+
+import { localFirstClient } from "@/lib/local-first";
 import { applyFilters, EMPTY_USER_FILTER_STATE } from "@/lib/task-filters";
 import {
   mergeTaskOverrides,
@@ -56,24 +95,38 @@ function task(overrides: Partial<Task> = {}): Task {
   } as Task;
 }
 
-function clearTasksCollection() {
-  for (const row of tasksCollection.toArray) {
-    tasksCollection.utils.writeDelete(row.id);
-  }
+function taskToSqlRow(row: Task): Record<string, unknown> {
+  const { labels, ...rest } = row;
+  return rest;
+}
+
+async function clearLocalTasks() {
+  await localFirstClient.db.clear().catch(() => undefined);
+}
+
+async function writeLocalTask(row: Task) {
+  await localFirstClient.db
+    .execute([buildInsertStatement("tasks", taskToSqlRow(row))])
+    .catch(() => undefined);
 }
 
 describe("applyAckClarifyReviewResult", () => {
-  beforeEach(() => {
-    clearTasksCollection();
+  afterAll(async () => {
+    await localFirstClient.db.close();
+  });
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await clearLocalTasks();
     useTaskOverridesStore.setState({ overrides: new Map() });
   });
 
-  it("writes the returned reviewed task into the local collection without refetching derived queries", () => {
+  it("writes the returned reviewed task into the shared local DB without refetching derived queries", async () => {
     const queryClient = new QueryClient();
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    tasksCollection.utils.writeInsert(task());
+    await writeLocalTask(task());
 
-    applyAckClarifyReviewResult(
+    await applyAckClarifyReviewResult(
       {
         ok: true,
         task: task({
@@ -84,26 +137,32 @@ describe("applyAckClarifyReviewResult", () => {
       queryClient,
     );
 
-    const updated = tasksCollection.get("t1");
+    const updated = localFirstClient.db
+      .listTasks()
+      .find((row) => row.id === "t1");
     expect(updated?.clarifyReviewedAt).toBeInstanceOf(Date);
     expect(isAwaitingReviewTask(updated!)).toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it("refetches the task collection when the response has no task payload", () => {
+  it("pulls local sync data when the response has no task payload", async () => {
     const queryClient = new QueryClient();
-    const refetch = vi.spyOn(queryClient, "refetchQueries");
+    const pull = vi
+      .spyOn(localFirstClient.sync, "pull")
+      .mockResolvedValue(undefined);
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
-    applyAckClarifyReviewResult({ ok: true }, queryClient);
+    await applyAckClarifyReviewResult({ ok: true }, queryClient);
 
-    expect(refetch).toHaveBeenCalledWith({ queryKey: ["tasks-collection"] });
+    expect(pull).toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks-query"] });
   });
 
-  it("stamps a review override so to-review lists clear before live query catches up", () => {
+  it("stamps a review override so to-review lists clear before live query catches up", async () => {
     const queryClient = new QueryClient();
     const stale = task();
 
-    applyAckClarifyReviewResult(
+    await applyAckClarifyReviewResult(
       {
         ok: true,
         task: task({

@@ -443,16 +443,15 @@ export class UserWorkspace extends Agent<Env> {
    * a path like `/projects/my-app/foo.md` back to a project id without
    * a remote lookup — and the previous `project.files-changed` event
    * existed only to save the frontend that mapping for cache
-   * invalidation. Now the frontend does its own slug↔id lookup off
-   * the projects collection (which it already has) and invalidates
-   * the right keys based on the path.
+   * invalidation. Local-first clients broadly invalidate workspace
+   * and project-file query keys from this transient event.
    *
    * `broadcastToUser` is best-effort and swallows exceptions
    * internally (see apps/cloud/src/lib/broadcast.ts), so no try/catch
    * needed here.
    */
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
-    await broadcastToUser(this.env.UserRoom, this.name, {
+    await broadcastToUser(this.env.UserOpLog, this.name, {
       type: "workspace.files-changed",
       path: event.path,
       changeType: event.type,

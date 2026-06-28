@@ -1,7 +1,11 @@
-import type { Section } from "@liaoran/shared";
-import { api } from "@/api/client";
-import { sectionsCollection } from "@/collections/sections";
-import { useCollectionMutation } from "@/lib/collection-mutation";
+import {
+  createLocalSection,
+  deleteLocalSection,
+  updateLocalSection,
+  type Section,
+} from "@liaoran/shared";
+import { localFirstClient } from "@/lib/local-first";
+import { useLocalMutation } from "@/lib/local-mutation";
 
 export {
   useSections,
@@ -15,14 +19,12 @@ interface CreateSectionData {
   orderNum?: number;
 }
 
-// Real `isPending` state — server allocates the section id. Submit buttons
-// gate on it.
+// Real `isPending` state — the local SQL op is queued before the dialog
+// reports success. Submit buttons gate on it.
 export const useCreateSection = () =>
-  useCollectionMutation<CreateSectionData, Section>({
+  useLocalMutation<CreateSectionData, Section>({
     run: async (data) => {
-      const result = await api.post<Section>("/sections", data);
-      sectionsCollection.utils.writeUpsert(result);
-      return result;
+      return createLocalSection(localFirstClient, data);
     },
     errorToast: "Couldn't create section.",
   });
@@ -37,12 +39,9 @@ interface UpdateSectionVars {
 }
 
 export const useUpdateSection = () =>
-  useCollectionMutation<UpdateSectionVars, Section>({
+  useLocalMutation<UpdateSectionVars, Section>({
     run: async ({ sectionId, projectId: _projectId, ...patch }) => {
-      await sectionsCollection.update(sectionId, (draft) => {
-        Object.assign(draft, patch);
-      }).isPersisted.promise;
-      return sectionsCollection.get(sectionId)!;
+      return updateLocalSection(localFirstClient, sectionId, patch);
     },
     errorToast: "Couldn't update section.",
   });
@@ -52,14 +51,11 @@ interface ArchiveSectionVars {
   projectId: string;
 }
 
-// Server-side this is a soft-archive: section row stays (deletedAt
-// set), tasks inside it get status="archived" but keep their
-// sectionId. The collection's onDelete handler posts to
-// /sections/:id/archive — see collections/sections.ts.
+// Local-first archive is currently a delete op for the section row.
 export const useArchiveSection = () =>
-  useCollectionMutation<ArchiveSectionVars>({
+  useLocalMutation<ArchiveSectionVars>({
     run: async (vars) => {
-      await sectionsCollection.delete(vars.sectionId).isPersisted.promise;
+      await deleteLocalSection(localFirstClient, vars.sectionId);
     },
     errorToast: "Couldn't archive section.",
   });
@@ -74,11 +70,12 @@ interface UnarchiveSectionVars {
 // their pre-archive status. The user un-archives individual tasks
 // from the archived task view if needed.
 export const useUnarchiveSection = () =>
-  useCollectionMutation<UnarchiveSectionVars, Section>({
+  useLocalMutation<UnarchiveSectionVars, Section>({
     run: async ({ sectionId }) => {
-      const result = await api.post<Section>(`/sections/${sectionId}/unarchive`);
-      sectionsCollection.utils.writeUpsert(result);
-      return result;
+      return updateLocalSection(localFirstClient, sectionId, {
+        archivedAt: null,
+        updatedAt: new Date(),
+      });
     },
     errorToast: "Couldn't un-archive section.",
   });

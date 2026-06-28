@@ -59,7 +59,7 @@ function readAttachments(raw: Task["attachments"] | unknown): AttachmentRow[] {
 
 /**
  * Mirrors web's `TaskAttachmentsSection`. Reads `task.attachments`
- * directly (kept fresh by the WS `task.updated` write-through) and
+ * directly from local-db and
  * shows the uploaded file list. The Attach trigger lives in the task
  * chip row so metadata edits and task-scoped actions stay together.
  */

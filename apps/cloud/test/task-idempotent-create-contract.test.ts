@@ -22,9 +22,9 @@ async function provisionedDb() {
 // The offline sync engine depends on these server contracts:
 //  - replaying a queued create (same client-supplied id) after a
 //    network retry must not duplicate the task, and
-//  - a deleted task is a tombstone that keeps its id, so the drainer's
+//  - a deleted task is a tombstone that keeps its id, so a pending sync
 //    resurrect path must re-create under a FRESH id.
-// If either changes, the outbox drainer's retry/resurrect paths break.
+// If either changes, pending SQL op retry/resurrect paths break.
 describe("task idempotent create contract", () => {
   it("returns the existing row when the same client id is POSTed twice", async () => {
     const db = await provisionedDb();
@@ -33,7 +33,7 @@ describe("task idempotent create contract", () => {
     const first = await createTask(db, { id: taskId, title: "Created offline" });
     const second = await createTask(db, {
       id: taskId,
-      title: "Replayed by the outbox",
+      title: "Replayed by pending sync",
     });
 
     expect(first?.id).toBe(taskId);

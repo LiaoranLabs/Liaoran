@@ -11,6 +11,7 @@ export interface HttpClientConfig {
 
 export interface HttpClient {
   get: <T>(path: string) => Promise<T>;
+  getText?: (path: string) => Promise<string>;
   post: <T>(path: string, data?: unknown) => Promise<T>;
   patch: <T>(path: string, data?: unknown) => Promise<T>;
   put: <T>(path: string, data?: unknown) => Promise<T>;

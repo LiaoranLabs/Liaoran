@@ -1,12 +1,12 @@
-import type {
-  CommentAuthor,
-  CommentWithAuthor,
+import {
+  createLocalComment,
+  type CommentAuthor,
+  type CommentWithAuthor,
 } from "@liaoran/shared";
-import { randomUUID } from "@liaoran/shared/util/uuid";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { api } from "../api/client";
-import { commentsCollection } from "../collections/comments";
+import { localFirstClient } from "./local-first";
 
 export { useComments } from "@liaoran/shared/hooks/use-comments";
 
@@ -30,27 +30,6 @@ interface CreateCommentVars {
 interface CreateCommentMutationOptions {
   onSuccess?: (comment: CommentWithAuthor) => void;
   onError?: (error: unknown) => void;
-}
-
-function buildOptimisticComment(input: {
-  id: string;
-  taskId: string;
-  text: string;
-  userId: string;
-  author: OptimisticCommentAuthor;
-  agentTaskId?: string | null;
-}): CommentWithAuthor {
-  const now = new Date();
-  return {
-    id: input.id,
-    taskId: input.taskId,
-    userId: input.userId,
-    text: input.text,
-    agentTaskId: input.agentTaskId ?? null,
-    createdAt: now,
-    updatedAt: now,
-    author: input.author,
-  };
 }
 
 function useCurrentUser() {
@@ -79,12 +58,11 @@ export function useCreateComment() {
     async (vars: CreateCommentVars) => {
       setIsPending(true);
       try {
-        const id = randomUUID();
-        const tx = commentsCollection.insert(
-          buildOptimisticComment({ id, userId, author, ...vars }),
-        );
-        await tx.isPersisted.promise;
-        return commentsCollection.get(id) as CommentWithAuthor;
+        return await createLocalComment(localFirstClient, {
+          userId,
+          author,
+          ...vars,
+        });
       } finally {
         setIsPending(false);
       }

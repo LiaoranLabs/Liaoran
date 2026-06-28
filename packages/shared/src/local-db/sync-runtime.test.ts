@@ -1,0 +1,694 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { HttpClient } from "../http/types.ts";
+import {
+  buildClientSyncOp,
+  buildSequencedSyncOp,
+  GENESIS_SYNC_HASH,
+  type SyncHash,
+  type SyncPullResponse,
+  type SyncPushResponse,
+} from "../sync/oplog.ts";
+import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
+import { createSqliteLocalDb } from "./store.ts";
+import { createLocalFirstSyncRuntime } from "./sync-runtime.ts";
+
+function createTestLocalDb() {
+  return createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+}
+
+function okPull(ops: SyncPullResponse["ops"], head: number): SyncPullResponse {
+  return { ok: true, ops, head };
+}
+
+async function sqlOp(
+  seq: number,
+  statement: { sql: string; params: Array<string | number | boolean | null> },
+  parentHash: SyncHash = GENESIS_SYNC_HASH,
+): Promise<SyncPullResponse["ops"][number]> {
+  return buildSequencedSyncOp({
+    op: await buildClientSyncOp({
+      opId: `remote-${seq}`,
+      clientId: "remote",
+      entity: "sql",
+      entityId: "user-db",
+      kind: "exec",
+      payload: { statements: [statement] },
+      hlc: `2026-06-28T00:00:00.000Z:${seq}:remote`,
+      createdAt: "2026-06-28T00:00:00.000Z",
+    }),
+    seq,
+    parentHash,
+    applied: true,
+  });
+}
+
+test("local db executes constrained SQL and exposes typed section rows", async () => {
+  const db = createTestLocalDb();
+
+  await db.execute([
+    {
+      sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+      params: ["section-1", "project-1", "Inbox", 1],
+    },
+  ]);
+
+  assert.deepEqual(
+    db.listSections().map((section) => ({
+      id: section.id,
+      projectId: section.projectId,
+      title: section.title,
+      orderNum: section.orderNum,
+    })),
+    [
+      {
+        id: "section-1",
+        projectId: "project-1",
+        title: "Inbox",
+        orderNum: 1,
+      },
+    ],
+  );
+});
+
+test("pull replays remote SQL ops and advances the local watermark", async () => {
+  const db = createTestLocalDb();
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=0");
+      return okPull(
+        [
+          await sqlOp(1, {
+            sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+            params: ["project-1", "Remote Project", "active"],
+          }),
+        ],
+        1,
+      ) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "test" });
+
+  await runtime.pull();
+
+  assert.equal(db.getWatermark(), 1);
+  assert.equal(db.listProjects()[0]?.name, "Remote Project");
+});
+
+test("reconcile coalesces concurrent remote sync pulls", async () => {
+  const db = createTestLocalDb();
+  let releasePull!: () => void;
+  let markPullStarted!: () => void;
+  const pullStarted = new Promise<void>((resolve) => {
+    markPullStarted = resolve;
+  });
+  const pullGate = new Promise<void>((resolve) => {
+    releasePull = resolve;
+  });
+  let pullCount = 0;
+  const api: HttpClient = {
+    get: async (path) => {
+      pullCount += 1;
+      assert.equal(path, "/sync/pull?since=0");
+      markPullStarted();
+      await pullGate;
+      return okPull([], 0) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+  const refetchDone = new Promise<void>((resolve) => {
+    const unsubscribe = runtime.subscribeRefetch(() => {
+      unsubscribe();
+      resolve();
+    });
+  });
+
+  runtime.reconcile();
+  await pullStarted;
+  runtime.reconcile();
+  await Promise.resolve();
+
+  assert.equal(pullCount, 1);
+
+  releasePull();
+  await refetchDone;
+  assert.equal(db.getWatermark(), 0);
+});
+
+test("enqueue applies local SQL immediately and pushes one SQL exec op", async () => {
+  const db = createTestLocalDb();
+  let pushed: unknown = null;
+  let localAck: SyncPushResponse["results"][number]["op"] | null = null;
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=0");
+      assert.ok(localAck);
+      return okPull([localAck], 1) as never;
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      pushed = body;
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      localAck = await buildSequencedSyncOp({
+        op,
+        seq: 1,
+        parentHash: GENESIS_SYNC_HASH,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 1,
+        results: [{ op: localAck }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    clientId: "test-client",
+    generateOpId: () => "local-op-1",
+    now: () => Date.UTC(2026, 2, 1),
+  });
+
+  await runtime.enqueueStatements([
+    {
+      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+      params: ["project-1", "Local Project", "active"],
+    },
+  ]);
+
+  assert.equal(db.listProjects()[0]?.name, "Local Project");
+  assert.deepEqual(pushed, {
+    ops: [
+      await buildClientSyncOp({
+        opId: "local-op-1",
+        clientId: "test-client",
+        entity: "sql",
+        entityId: "user-db",
+        kind: "exec",
+        payload: {
+          statements: [
+            {
+              sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+              params: ["project-1", "Local Project", "active"],
+            },
+          ],
+        },
+        hlc: "2026-03-01T00:00:00.000Z:0000:test-client",
+        createdAt: "2026-03-01T00:00:00.000Z",
+      }),
+    ],
+  });
+  assert.equal(db.getWatermark(), 1);
+  assert.equal(db.getPendingOps().length, 0);
+});
+
+test("drain normalizes legacy pending ops before pushing", async () => {
+  const db = createTestLocalDb();
+  await db.addPendingOp({
+    opId: "legacy-op-1",
+    clientId: "web",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: {
+      statements: [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: ["legacy-task", "Legacy Task", "inbox", "user"],
+        },
+      ],
+    },
+    hlc: "2026-06-28T09:06:42.358Z:0000:web",
+    createdAt: "2026-06-28T09:06:42.358Z",
+  } as never);
+
+  let pushed: unknown = null;
+  let localAck: SyncPushResponse["results"][number]["op"] | null = null;
+  const api: HttpClient = {
+    get: async () => {
+      assert.ok(localAck);
+      return okPull([localAck], 1) as never;
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      pushed = body;
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      assert.match(op.payloadHash, /^sha256:[0-9a-f]{64}$/);
+      assert.equal("hlc" in op, false);
+      localAck = await buildSequencedSyncOp({
+        op,
+        seq: 1,
+        parentHash: GENESIS_SYNC_HASH,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 1,
+        results: [{ op: localAck }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.drain();
+
+  assert.deepEqual(pushed, {
+    ops: [
+      await buildClientSyncOp({
+        opId: "legacy-op-1",
+        clientId: "web",
+        entity: "sql",
+        entityId: "user-db",
+        kind: "exec",
+        payload: {
+          statements: [
+            {
+              sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+              params: ["legacy-task", "Legacy Task", "inbox", "user"],
+            },
+          ],
+        },
+        createdAt: "2026-06-28T09:06:42.358Z",
+      }),
+    ],
+  });
+  assert.equal(db.getPendingOps().length, 0);
+});
+
+test("push catches up missing remote ops before advancing to the returned head", async () => {
+  const db = createTestLocalDb();
+  const existingHash =
+    "sha256:8888888888888888888888888888888888888888888888888888888888888888";
+  await db.setSyncCursor(8, existingHash);
+
+  let localAck: SyncPushResponse["results"][number]["op"] | null = null;
+  let remoteOp: SyncPullResponse["ops"][number] | null = null;
+  const pullPaths: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      pullPaths.push(path);
+      assert.equal(path, "/sync/pull?since=8");
+      assert.ok(localAck);
+      remoteOp ??= await sqlOp(
+        9,
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: ["mobile-task", "Mobile Task", "inbox", "user"],
+        },
+        existingHash,
+      );
+      return okPull(
+        [
+          remoteOp,
+          localAck,
+        ],
+        10,
+      ) as never;
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      remoteOp ??= await sqlOp(
+        9,
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: ["mobile-task", "Mobile Task", "inbox", "user"],
+        },
+        existingHash,
+      );
+      localAck = await buildSequencedSyncOp({
+        op,
+        seq: 10,
+        parentHash: remoteOp.hash,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 10,
+        results: [{ op: localAck }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    clientId: "web",
+    generateOpId: () => "web-op-10",
+  });
+
+  await runtime.enqueueStatements([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["web-task", "Web Task", "inbox", "user"],
+    },
+  ]);
+
+  assert.deepEqual(pullPaths, ["/sync/pull?since=8"]);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id).sort(),
+    ["mobile-task", "web-task"],
+  );
+  assert.equal(db.getWatermark(), 10);
+  assert.equal(db.getPendingOps().length, 0);
+});
+
+test("pull refuses to advance past a sequence gap", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    8,
+    "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+  );
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=8");
+      return okPull(
+        [
+          await sqlOp(10, {
+            sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+            params: ["gap-task", "Gap Task", "inbox", "user"],
+          }),
+        ],
+        10,
+      ) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await assert.rejects(() => runtime.pull(), /missing sync op 9/);
+
+  assert.equal(db.getWatermark(), 8);
+  assert.equal(
+    db.listTasks().some((task) => task.id === "gap-task"),
+    false,
+  );
+});
+
+test("full pull rewinds a stale watermark to the contiguous applied prefix", async () => {
+  const db = createTestLocalDb();
+  await db.setWatermark(16);
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=0");
+      return okPull(
+        [
+          await sqlOp(1, {
+            sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+            params: ["project-prefix", "Archived Prefix", "active"],
+          }),
+        ],
+        16,
+      ) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await assert.rejects(() => runtime.pull({ since: 0 }), /missing sync op 2/);
+
+  assert.equal(db.getWatermark(), 1);
+  assert.notEqual(db.getHeadHash(), GENESIS_SYNC_HASH);
+  assert.equal(db.listProjects()[0]?.name, "Archived Prefix");
+});
+
+test("pull refuses a contiguous op with the wrong parent hash", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    1,
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  );
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=1");
+      return okPull(
+        [
+          await sqlOp(
+            2,
+            {
+              sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+              params: ["bad-parent-task", "Bad Parent", "inbox", "user"],
+            },
+            "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          ),
+        ],
+        2,
+      ) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await assert.rejects(() => runtime.pull(), /parent hash mismatch/);
+
+  assert.equal(db.getWatermark(), 1);
+  assert.equal(
+    db.listTasks().some((task) => task.id === "bad-parent-task"),
+    false,
+  );
+});
+
+test("enqueue drains ops added while another drain is in flight", async () => {
+  const db = createTestLocalDb();
+  let releaseFirstPush!: () => void;
+  let markFirstPushStarted!: () => void;
+  const firstPushStarted = new Promise<void>((resolve) => {
+    markFirstPushStarted = resolve;
+  });
+  const firstPushGate = new Promise<void>((resolve) => {
+    releaseFirstPush = resolve;
+  });
+  const pushedBatches: string[][] = [];
+  let seq = 0;
+  let parentHash: SyncHash = GENESIS_SYNC_HASH;
+  const api: HttpClient = {
+    get: async () => okPull([], db.getWatermark()) as never,
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      const ops = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops;
+      pushedBatches.push(ops.map((op) => op.opId));
+      if (pushedBatches.length === 1) {
+        markFirstPushStarted();
+        await firstPushGate;
+      }
+      const results = [];
+      for (const op of ops) {
+        const sequenced = await buildSequencedSyncOp({
+          op,
+          seq: ++seq,
+          parentHash,
+          applied: true,
+        });
+        parentHash = sequenced.hash;
+        results.push({ op: sequenced });
+      }
+      return {
+        ok: true,
+        head: seq,
+        results,
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    clientId: "mobile",
+    generateOpId: (() => {
+      let next = 0;
+      return () => `mobile-op-${++next}`;
+    })(),
+  });
+
+  const first = runtime.enqueueStatements([
+    {
+      sql: "UPDATE tasks SET title = ? WHERE id = ?",
+      params: ["first", "task-1"],
+    },
+  ]);
+  await firstPushStarted;
+
+  const second = runtime.enqueueStatements([
+    {
+      sql: "UPDATE tasks SET title = ? WHERE id = ?",
+      params: ["second", "task-1"],
+    },
+  ]);
+  releaseFirstPush();
+  await Promise.all([first, second]);
+
+  assert.deepEqual(pushedBatches, [["mobile-op-1"], ["mobile-op-2"]]);
+  assert.equal(db.getPendingOps().length, 0);
+});
+
+test("start bootstraps genesis local SQLite from a D1 dump before tailing ops", async () => {
+  const db = createTestLocalDb();
+  const baselineHash =
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333";
+  const tail = await buildSequencedSyncOp({
+    seq: 2,
+    parentHash: baselineHash,
+    applied: true,
+    op: await buildClientSyncOp({
+      opId: "remote-after-bootstrap",
+      clientId: "remote",
+      entity: "sql",
+      entityId: "user-db",
+      kind: "exec",
+      payload: {
+        statements: [
+          {
+            sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+            params: ["section-1", "project-1", "After Bootstrap", 1],
+          },
+        ],
+      },
+      createdAt: "2026-06-28T00:00:01.000Z",
+    }),
+  });
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 1,
+          headHash: baselineHash,
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "d1-sql",
+            url: "/api/sync/bootstrap/dump?key=baseline",
+            tables: ["projects"],
+          },
+        },
+        ops: [tail],
+        head: 2,
+        headHash: tail.hash,
+      } as never;
+    },
+    getText: async (path) => {
+      assert.equal(path, "/sync/bootstrap/dump?key=baseline");
+      return [
+        "CREATE TABLE `projects` (`id` TEXT PRIMARY KEY, `name` TEXT NOT NULL, `status` TEXT NOT NULL, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `projects` (`id`, `name`, `status`, `created_at`, `updated_at`) VALUES ('project-1', 'Dump Project', 'active', '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.start();
+
+  assert.equal(db.listProjects()[0]?.name, "Dump Project");
+  assert.equal(db.listSections()[0]?.title, "After Bootstrap");
+  assert.equal(db.getWatermark(), 2);
+  assert.equal(db.getHeadHash(), tail.hash);
+});

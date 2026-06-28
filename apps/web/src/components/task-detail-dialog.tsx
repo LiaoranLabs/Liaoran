@@ -74,7 +74,6 @@ import { useCreateProject, useProjects } from "@/hooks/use-projects";
 import { useCreateSection, useSections } from "@/hooks/use-sections";
 import {
   useAskAI,
-  useClarifyHistoryForTask,
   useDeleteTaskAttachment,
   useTask,
   useUpdateTask,
@@ -236,7 +235,8 @@ function TaskDetailBody({
   const { data: task, isLoading } = useTask(taskId);
   const update = useUpdateTask();
   const uploadAttachments = useUploadTaskAttachments();
-  useAutoAckTaskOnMount(task?.id);
+  const ackTaskId = task && isAwaitingReviewTask(task) ? task.id : null;
+  useAutoAckTaskOnMount(ackTaskId);
 
   if (isLoading || !task) {
     return (
@@ -1313,6 +1313,17 @@ function TaskAttachmentsSection({
 }
 
 function DispatchButton({ task }: { task: Task }) {
+  if (!task.assigneeId) return null;
+  return <AssignedDispatchButton task={task} assigneeId={task.assigneeId} />;
+}
+
+function AssignedDispatchButton({
+  task,
+  assigneeId,
+}: {
+  task: Task;
+  assigneeId: string;
+}) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
   // Watch ALL agent_tasks for this task — not just the Clarify-kind
@@ -1323,8 +1334,7 @@ function DispatchButton({ task }: { task: Task }) {
   const run = useRunAgent();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
 
-  if (!task.assigneeId) return null;
-  const agent = agents.find((a) => a.id === task.assigneeId);
+  const agent = agents.find((a) => a.id === assigneeId);
   if (!agent || !agent.botConfig) return null;
 
   const cfg = agent.botConfig;
@@ -1565,7 +1575,7 @@ function LiaoranSetupWizard({
 function TaskAgentRunBadge({ task }: { task: Task }) {
   const { t } = useI18n();
   const { data: agents = [] } = useAgents();
-  const { data: clarifyHistory = [] } = useClarifyHistoryForTask(task.id);
+  const { data: agentTasks = [] } = useAgentTasks(task.id);
   const ask = useAskAI();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const [error, setError] = useState<string | null>(null);
@@ -1574,8 +1584,10 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
   const liaoran = findLiaoranAgent(agents);
   const cfg = liaoran?.botConfig;
   const isBound = !!(cfg?.provider && cfg?.model);
-  const activeRun = clarifyHistory.find(
-    (r) => r.status === "pending" || r.status === "running",
+  const activeRun = agentTasks.find(
+    (r) =>
+      r.kind === "gtd-task-triage" &&
+      (r.status === "pending" || r.status === "running"),
   );
 
   const canAsk = !!liaoran && isBound && !activeRun;
@@ -1636,12 +1648,14 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
         )}
         <span>{t("task.detail.askAi.cta")}</span>
       </button>
-      <LiaoranSetupWizard
-        open={setupOpen}
-        onOpenChange={setSetupOpen}
-        agents={agents}
-        liaoran={liaoran ?? null}
-      />
+      {setupOpen && (
+        <LiaoranSetupWizard
+          open={setupOpen}
+          onOpenChange={setSetupOpen}
+          agents={agents}
+          liaoran={liaoran ?? null}
+        />
+      )}
     </>
   );
 }

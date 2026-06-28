@@ -28,22 +28,6 @@ const isoNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 const uuid = (name: string) =>
   text(name).$defaultFn(() => crypto.randomUUID());
 
-// === GTD: areas ===
-
-export const areas = sqliteTable("areas", {
-  id: uuid("id").primaryKey(),
-  name: text("name").notNull(),
-  color: text("color"),
-  icon: text("icon"),
-  orderNum: integer("order_num"),
-  rev: integer("rev"),
-  revBy: text("rev_by"),
-  deletedAt: timestamp("deleted_at"),
-  purgedAt: timestamp("purged_at"),
-  createdAt: timestamp("created_at").notNull().default(isoNow),
-  updatedAt: timestamp("updated_at").notNull().default(isoNow),
-});
-
 // === Projects ===
 
 export const projects = sqliteTable("projects", {
@@ -56,10 +40,6 @@ export const projects = sqliteTable("projects", {
   pmAgentId: text("pm_agent_id"),
   archivedAt: timestamp("archived_at"),
   status: text("status").notNull().default("active"),
-  // biome-ignore lint/suspicious/noExplicitAny: cyclic ref to areas
-  areaId: text("area_id").references((): any => areas.id, {
-    onDelete: "set null",
-  }),
   supportNotes: text("support_notes"),
   isSequential: integer("is_sequential"),
   isFocused: integer("is_focused"),
@@ -153,7 +133,6 @@ export const tasks = sqliteTable("tasks", {
   sectionId: text("section_id").references(() => sections.id, {
     onDelete: "set null",
   }),
-  areaId: text("area_id").references(() => areas.id, { onDelete: "set null" }),
   parentTaskId: text("parent_task_id"),
   // assigneeId is a user (or bot) id; FK stripped — see file header.
   assigneeId: text("assignee_id"),
