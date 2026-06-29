@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
 import { expect, test } from "vitest";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDb, getUserDbByDatabaseId } from "../src/lib/user-db";
+import { getUserDb, getUserDbByUserDataId } from "../src/lib/user-db";
 import * as schema from "../src/db/user/schema";
 
 /**
@@ -16,21 +16,19 @@ import * as schema from "../src/db/user/schema";
 test("workerd has D1 + R2 + IS_DEV bindings wired", () => {
   expect(env.liaoran_control).toBeDefined();
   expect(env.liaoran_artifacts).toBeDefined();
-  // The vitest config sets IS_DEV=1 so D1Manager picks LocalD1Vault —
-  // matching `wrangler dev`. If this changes, every integration test
-  // would silently start hitting the production Cloudflare API.
+  // The vitest config sets IS_DEV=1 to match `wrangler dev`.
   expect(env.IS_DEV).toBe("1");
 });
 
-test("user provisioning + drizzle insert round-trips through LocalD1Vault", async () => {
+test("user provisioning + drizzle insert round-trips through UserData", async () => {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   const agentTaskId = crypto.randomUUID();
   await db.insert(schema.agentTasks).values({
     id: agentTaskId,
@@ -46,14 +44,14 @@ test("user provisioning + drizzle insert round-trips through LocalD1Vault", asyn
 
 test("user provisioning applies billing usage schema", async () => {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   const usagePeriodId = crypto.randomUUID();
   const periodStart = new Date("2026-06-01T00:00:00.000Z").toISOString();
   const periodEnd = new Date("2026-07-01T00:00:00.000Z").toISOString();
@@ -83,14 +81,14 @@ test("user provisioning applies billing usage schema", async () => {
 
 test("user DB can be opened directly from a trusted database id", async () => {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  const provisioned = await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
 
-  const db = await getUserDbByDatabaseId(d1, provisioned.databaseId);
+  const db = await getUserDbByUserDataId(userData, userId);
   const agentTaskId = crypto.randomUUID();
   await db.insert(schema.agentTasks).values({
     id: agentTaskId,

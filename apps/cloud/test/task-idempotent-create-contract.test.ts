@@ -3,20 +3,20 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { createTask, deleteTask } from "../src/services/task";
 
 async function provisionedDb() {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, env.liaoran_control, d1);
+  return getUserDb(userId, userData);
 }
 
 // The offline sync engine depends on these server contracts:

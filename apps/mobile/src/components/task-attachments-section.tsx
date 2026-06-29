@@ -121,18 +121,9 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
             : att.agentName
               ? `by @${localizeDefaultAgentName(att.agentName, t("brand.agentName"))}`
               : "added by agent";
-        // Prefer in-app viewers whenever the attachment has a path.
-        // Projectless manual uploads use the workspace file screen;
+        // Prefer the workspace file viewer whenever the attachment has a path;
         // older URI-only attachments still fall back to the browser.
-        const inAppProjectId = att.projectId ?? task.projectId ?? null;
         const handlePress = () => {
-          if (inAppProjectId && att.path) {
-            router.push({
-              pathname: "/projects/[projectId]/file",
-              params: { projectId: inAppProjectId, path: att.path },
-            });
-            return;
-          }
           if (att.path) {
             router.push({
               pathname: "/workspace/file",
@@ -223,10 +214,8 @@ export function TaskAttachmentPickerChip({ task }: { task: Task }) {
 }
 
 async function handleOpen(uri: string): Promise<void> {
-  // uri is the web-style path "/projects/:id/file?path=…"; mobile needs
-  // an absolute URL. The user's browser session (if any) is what
-  // authenticates — access-token mobile sessions will hit the cloud's
-  // login page first.
+  // URI-only legacy attachments may still be relative web paths; mobile needs
+  // an absolute URL before handing them to the browser.
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
 }

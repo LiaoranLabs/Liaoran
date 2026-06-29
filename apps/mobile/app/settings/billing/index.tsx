@@ -448,13 +448,6 @@ function BillingContent({
         ) : null}
 
         <UsageLinkCard />
-        <Text
-          numberOfLines={1}
-          className="self-end text-[10px] text-muted-foreground opacity-40"
-        >
-          uid:{usage.entitlement.userId} file:
-          {usage.billing.debug.sqliteFileId ?? "n/a"}
-        </Text>
       </View>
     </ScrollView>
   );

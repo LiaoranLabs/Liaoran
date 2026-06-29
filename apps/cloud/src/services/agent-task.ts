@@ -249,7 +249,7 @@ export async function loadTaskContext(db: Db, taskId: string) {
 }
 
 export async function loadCardComments(db: Db, taskId: string) {
-  // Source joined users for userName; per-user D1 has no users table.
+  // Source joined users for userName; UserData SQLite has no users table.
   // userId is opaque text; UI resolves names via the control-plane DB.
   return db
     .select({

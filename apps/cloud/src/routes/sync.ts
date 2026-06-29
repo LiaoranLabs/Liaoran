@@ -5,10 +5,10 @@ import type { RouteEnv } from "../lib/with-auth";
 
 export const syncRouter = new Hono<{ Bindings: RouteEnv }>();
 
-// Resolve the authenticated user and forward to their UserOpLog DO,
+// Resolve the authenticated user and forward to their UserData DO,
 // mapping an unauthenticated request to a 401. Every /sync/* route is a
 // thin proxy that only needs the user id and a forwarded request.
-async function proxyToUserOpLog(
+async function proxyToUserData(
   c: Context<{ Bindings: RouteEnv }>,
   build: (userId: string) => Request | Promise<Request>,
 ): Promise<Response> {
@@ -18,7 +18,7 @@ async function proxyToUserOpLog(
   } catch {
     return c.json({ error: "auth required" }, 401);
   }
-  const stub = c.env.UserOpLog.get(c.env.UserOpLog.idFromName(user.id));
+  const stub = c.env.UserData.get(c.env.UserData.idFromName(user.id));
   return stub.fetch(await build(user.id));
 }
 
@@ -31,8 +31,8 @@ function forwardParam(c: Context, target: URL, name: string): URL {
 }
 
 syncRouter.post("/push", (c) =>
-  proxyToUserOpLog(c, async (userId) => {
-    return new Request("http://user-oplog/sync/push", {
+  proxyToUserData(c, async (userId) => {
+    return new Request("http://user-data/sync/push", {
       method: "POST",
       headers: {
         "content-type": c.req.header("content-type") ?? "application/json",
@@ -44,8 +44,8 @@ syncRouter.post("/push", (c) =>
 );
 
 syncRouter.get("/pull", (c) =>
-  proxyToUserOpLog(c, (userId) => {
-    const target = forwardParam(c, new URL("http://user-oplog/sync/pull"), "since");
+  proxyToUserData(c, (userId) => {
+    const target = forwardParam(c, new URL("http://user-data/sync/pull"), "since");
     return new Request(target, {
       method: "GET",
       headers: { "x-liaoran-user-id": userId },
@@ -54,10 +54,10 @@ syncRouter.get("/pull", (c) =>
 );
 
 syncRouter.get("/bootstrap", (c) =>
-  proxyToUserOpLog(
+  proxyToUserData(
     c,
     (userId) =>
-      new Request("http://user-oplog/sync/bootstrap", {
+      new Request("http://user-data/sync/bootstrap", {
         method: "GET",
         headers: { "x-liaoran-user-id": userId },
       }),
@@ -65,10 +65,10 @@ syncRouter.get("/bootstrap", (c) =>
 );
 
 syncRouter.get("/bootstrap/dump", (c) =>
-  proxyToUserOpLog(c, (userId) => {
+  proxyToUserData(c, (userId) => {
     const target = forwardParam(
       c,
-      new URL("http://user-oplog/sync/bootstrap/dump"),
+      new URL("http://user-data/sync/bootstrap/dump"),
       "key",
     );
     return new Request(target, {

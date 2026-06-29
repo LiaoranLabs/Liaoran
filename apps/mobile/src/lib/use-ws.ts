@@ -29,7 +29,9 @@ function shouldPullSync(type: string): boolean {
 }
 
 function handleMessage(msg: WsServerMessage) {
-  if (shouldPullSync(msg.type)) {
+  if (msg.type === "sync.changed") {
+    offlineRuntime.reconcile({ remoteHead: msg.head });
+  } else if (shouldPullSync(msg.type)) {
     offlineRuntime.reconcile();
   }
 
@@ -49,8 +51,6 @@ function handleMessage(msg: WsServerMessage) {
   if (msg.type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
-    queryClient.invalidateQueries({ queryKey: ["project-files"] });
-    queryClient.invalidateQueries({ queryKey: ["project-file"] });
   }
 }
 

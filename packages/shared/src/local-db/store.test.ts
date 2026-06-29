@@ -102,7 +102,7 @@ test("sqlite local db applies sequenced SQL through the adapter without parsing 
   await db.close();
 });
 
-test("sqlite local db imports a D1 SQL dump and tails later sequenced ops", async () => {
+test("sqlite local db imports a SQLite dump and tails later sequenced ops", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
   await db.execute([

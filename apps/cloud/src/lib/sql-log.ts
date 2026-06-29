@@ -4,7 +4,7 @@ export type SqlTraceDatabase = {
   db: string;
   binding?: string;
   databaseName?: string;
-  databaseId?: string;
+  userId?: string;
   source?: string;
 };
 
@@ -108,7 +108,7 @@ export class SqlTraceCollector {
       normalized.db,
       normalized.binding ?? "",
       normalized.databaseName ?? "",
-      normalized.databaseId ?? "",
+      normalized.userId ?? "",
       normalized.sqlHash,
     ].join("\0");
     let entry = this.entries.get(key);
@@ -117,7 +117,7 @@ export class SqlTraceCollector {
         db: normalized.db,
         binding: normalized.binding,
         databaseName: normalized.databaseName,
-        databaseId: normalized.databaseId,
+        userId: normalized.userId,
         source: normalized.source,
         sql: normalized.sql,
         sqlHash: normalized.sqlHash,
@@ -260,10 +260,10 @@ export function instrumentD1Database(
   }) as D1Database;
 }
 
-export function instrumentD1Manager<
+export function instrumentUserDataManager<
   T extends {
     query: (
-      databaseId: string,
+      userId: string,
       sql: string,
       params?: unknown[],
     ) => Promise<{ rows: unknown[][] }>;
@@ -273,14 +273,14 @@ export function instrumentD1Manager<
   return new Proxy(manager, {
     get(target, prop, receiver) {
       if (prop === "query") {
-        return async (databaseId: string, sql: string, params: unknown[] = []) =>
+        return async (userId: string, sql: string, params: unknown[] = []) =>
           recordSqlExecution(
             env,
-            { db: "user-db", databaseId, source: "d1-manager" },
+            { db: "user-db", userId, source: "user-data-manager" },
             sql,
             "query",
             params.length,
-            () => target.query(databaseId, sql, params),
+            () => target.query(userId, sql, params),
           );
       }
       const value = Reflect.get(target, prop, receiver);
@@ -480,7 +480,7 @@ function serializeSqlEvent(
     db: event.db,
     binding: event.binding,
     databaseName: event.databaseName,
-    databaseId: event.databaseId,
+    userId: event.userId,
     source: event.source,
     method: event.method,
     sqlHash: event.sqlHash,
@@ -498,7 +498,7 @@ function serializeSummaryEntry(entry: SqlSummaryEntry): SqlSummaryJsonEntry {
     db: entry.db,
     binding: entry.binding,
     databaseName: entry.databaseName,
-    databaseId: entry.databaseId,
+    userId: entry.userId,
     source: entry.source,
     sql: entry.sql,
     sqlHash: entry.sqlHash,

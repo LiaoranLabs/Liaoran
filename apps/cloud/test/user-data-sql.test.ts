@@ -2,31 +2,31 @@ import { env } from "cloudflare:test";
 import { buildClientSyncOp } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 
 async function provisionUserDb() {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `SQL ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   const projectId = crypto.randomUUID();
   await db.insert(schema.projects).values({
     id: projectId,
     name: "SQL Sync Project",
   });
-  const oplog = env.UserOpLog.get(env.UserOpLog.idFromName(userId));
+  const oplog = env.UserData.get(env.UserData.idFromName(userId));
   return { db, oplog, projectId, userId };
 }
 
 async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
   return oplog.fetch(
-    new Request("http://user-oplog/sync/push", {
+    new Request("http://user-data/sync/push", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -39,7 +39,7 @@ async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
 
 async function pull(oplog: DurableObjectStub, userId: string, since: number) {
   return oplog.fetch(
-    new Request(`http://user-oplog/sync/pull?since=${since}`, {
+    new Request(`http://user-data/sync/pull?since=${since}`, {
       headers: { "x-liaoran-user-id": userId },
     }),
   );
@@ -47,7 +47,7 @@ async function pull(oplog: DurableObjectStub, userId: string, since: number) {
 
 async function bootstrap(oplog: DurableObjectStub, userId: string) {
   return oplog.fetch(
-    new Request("http://user-oplog/sync/bootstrap", {
+    new Request("http://user-data/sync/bootstrap", {
       headers: { "x-liaoran-user-id": userId },
     }),
   );
@@ -58,9 +58,9 @@ async function readBootstrapDump(
   userId: string,
   dumpUrl: string,
 ) {
-  const url = new URL(dumpUrl, "http://user-oplog");
+  const url = new URL(dumpUrl, "http://user-data");
   return oplog.fetch(
-    new Request(`http://user-oplog/sync/bootstrap/dump${url.search}`, {
+    new Request(`http://user-data/sync/bootstrap/dump${url.search}`, {
       headers: { "x-liaoran-user-id": userId },
     }),
   );
@@ -68,7 +68,7 @@ async function readBootstrapDump(
 
 async function connect(oplog: DurableObjectStub) {
   const response = await oplog.fetch(
-    new Request("http://user-oplog/connect", {
+    new Request("http://user-data/connect", {
       headers: { upgrade: "websocket" },
     }),
   );
@@ -108,7 +108,7 @@ async function sqlOp(opId: string, statements: unknown[]) {
   });
 }
 
-describe("UserOpLog sql ops", () => {
+describe("UserData sql ops", () => {
   it("applies a constrained SQL op to D1 and exposes it through pull", async () => {
     const { db, oplog, projectId, userId } = await provisionUserDb();
     const sectionId = crypto.randomUUID();
@@ -165,7 +165,7 @@ describe("UserOpLog sql ops", () => {
     socket.close();
   });
 
-  it("routes direct D1 writes for synced tables through UserOpLog", async () => {
+  it("routes direct writes for synced tables through UserData", async () => {
     const { db, oplog, projectId, userId } = await provisionUserDb();
     const sectionId = crypto.randomUUID();
 
@@ -237,6 +237,46 @@ describe("UserOpLog sql ops", () => {
     expect(body.ops[0]?.payload.statements[0]?.sql).toBe(
       "UPDATE tasks SET status = ?, title = ? WHERE id = ?",
     );
+  });
+
+  it("returns conflict for duplicate SQL inserts without appending the op", async () => {
+    const { db, oplog, userId } = await provisionUserDb();
+    const taskId = crypto.randomUUID();
+
+    const createRes = await push(oplog, userId, [
+      await sqlOp("op-sql-task-create-conflict-base", [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: [taskId, "Original", "inbox", "user"],
+        },
+      ]),
+    ]);
+    expect(createRes.status).toBe(200);
+
+    const conflictRes = await push(oplog, userId, [
+      await sqlOp("op-sql-task-create-conflict-duplicate", [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: [taskId, "Duplicate", "inbox", "user"],
+        },
+      ]),
+    ]);
+    expect(conflictRes.status).toBe(409);
+    await expect(conflictRes.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/UNIQUE constraint failed|SQLITE_CONSTRAINT/i),
+    });
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{ opId: string }>;
+    };
+    expect(body.ops.map((op) => op.opId)).not.toContain(
+      "op-sql-task-create-conflict-duplicate",
+    );
+
+    const rows = await db.select({ title: schema.tasks.title }).from(schema.tasks);
+    expect(rows.find((row) => row.title === "Duplicate")).toBeUndefined();
   });
 
   it("rejects unsafe SQL before appending the op", async () => {
@@ -321,7 +361,7 @@ describe("UserOpLog sql ops", () => {
     expect(rows.some((row) => row.id === sectionId)).toBe(true);
   });
 
-  it("bootstraps local SQLite from a D1 SQL dump and tails later ops", async () => {
+  it("bootstraps local SQLite from a UserData SQL dump and tails later ops", async () => {
     const { oplog, projectId, userId } = await provisionUserDb();
 
     const first = await bootstrap(oplog, userId);
@@ -336,7 +376,7 @@ describe("UserOpLog sql ops", () => {
     };
     expect(firstBody.status).toBe("ready");
     expect(firstBody.baseline.seq).toBe(1);
-    expect(firstBody.baseline.dump.format).toBe("d1-sql");
+    expect(firstBody.baseline.dump.format).toBe("sqlite-sql");
     expect(firstBody.baseline.dump.tables).toContain("projects");
     expect(firstBody.baseline.dump.tables).not.toContain("areas");
     expect(firstBody.ops).toEqual([]);
@@ -350,7 +390,7 @@ describe("UserOpLog sql ops", () => {
     const dumpSql = await dump.text();
     expect(dumpSql).toContain("CREATE TABLE `projects`");
     expect(dumpSql).toContain("SQL Sync Project");
-    expect(dumpSql).not.toContain("user_oplog_archive");
+    expect(dumpSql).not.toContain("user_oplog");
 
     const sectionId = crypto.randomUUID();
     const pushRes = await push(oplog, userId, [

@@ -5,6 +5,8 @@
  * uses better-auth's client SDK in production.
  */
 import { Hono } from "hono";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   createAccessTokenCookie,
@@ -17,10 +19,10 @@ import {
   SOCIAL_AUTH_PROVIDERS,
   type SocialAuthProvider,
 } from "../lib/auth-server";
+import * as control from "../db/control/schema";
 import { touchBetterAuthSessionUpdatedAt } from "../lib/auth-session-touch";
-import { getD1Manager } from "../lib/d1-manager";
+import { getUserDataManager } from "../lib/user-data-manager";
 import { provisionUser } from "../lib/provision";
-import { UserNotProvisionedError, getUserDbBinding } from "../lib/user-db";
 import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -88,22 +90,23 @@ function readAccessTokenSession(session: unknown): AccessTokenSession | null {
   };
 }
 
-async function getOrProvisionUserDbBinding(
+async function ensureAccessTokenUserProvisioned(
   env: RouteEnv,
   session: AccessTokenSession,
 ) {
-  const d1 = getD1Manager(env);
-  try {
-    return await getUserDbBinding(session.user.id, env.liaoran_control, d1);
-  } catch (error) {
-    if (!(error instanceof UserNotProvisionedError)) throw error;
-    await provisionUser(env.liaoran_control, d1, {
-      userId: session.user.id,
-      email: session.user.email,
-      name: session.user.name,
-    });
-    return await getUserDbBinding(session.user.id, env.liaoran_control, d1);
-  }
+  const db = drizzle(env.liaoran_control, { schema: control });
+  const [entitlement] = await db
+    .select({ userId: control.userEntitlements.userId })
+    .from(control.userEntitlements)
+    .where(eq(control.userEntitlements.userId, session.user.id))
+    .limit(1);
+  if (entitlement) return;
+
+  await provisionUser(env.liaoran_control, getUserDataManager(env), {
+    userId: session.user.id,
+    email: session.user.email,
+    name: session.user.name,
+  });
 }
 
 // Tells the unauthenticated login page which auth modes the server
@@ -137,7 +140,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
     return response;
   }
 
-  const binding = await getOrProvisionUserDbBinding(c.env, accessSession);
+  await ensureAccessTokenUserProvisioned(c.env, accessSession);
   const now = new Date();
   await touchBetterAuthSessionUpdatedAt(c.env.liaoran_control, session, now);
   const issuedAt = Math.floor(now.getTime() / 1000);
@@ -147,7 +150,6 @@ authRouter.post("/api/auth/access-token", async (c) => {
       userId: accessSession.user.id,
       email: accessSession.user.email,
       name: accessSession.user.name,
-      databaseId: binding.databaseId,
       sessionId: accessSession.sessionId,
     },
     { now: issuedAt },

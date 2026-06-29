@@ -2,25 +2,25 @@ import { env } from "cloudflare:test";
 import { buildClientSyncOp, GENESIS_SYNC_HASH } from "@liaoran/shared";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 
 async function provisionUserDb() {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env, { bypassUserOpLog: true });
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env, { bypassUserData: true });
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   const projectId = crypto.randomUUID();
   await db.insert(schema.projects).values({
     id: projectId,
     name: "Sync Project",
   });
-  const oplog = env.UserOpLog.get(env.UserOpLog.idFromName(userId));
+  const oplog = env.UserData.get(env.UserData.idFromName(userId));
   return { db, projectId, oplog, userId };
 }
 
@@ -51,7 +51,7 @@ async function sectionCreateOp(projectId: string, sectionId: string, opId: strin
 
 async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
   return oplog.fetch(
-    new Request("http://user-oplog/sync/push", {
+    new Request("http://user-data/sync/push", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -64,7 +64,7 @@ async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
 
 async function pull(oplog: DurableObjectStub, userId: string, since: number) {
   return oplog.fetch(
-    new Request(`http://user-oplog/sync/pull?since=${since}`, {
+    new Request(`http://user-data/sync/pull?since=${since}`, {
       headers: { "x-liaoran-user-id": userId },
     }),
   );
@@ -77,7 +77,7 @@ async function flush(
 ) {
   return oplog.fetch(
     new Request(
-      `http://user-oplog/sync/_test-flush?retentionTail=${retentionTail}`,
+      `http://user-data/sync/_test-flush?retentionTail=${retentionTail}`,
       {
         method: "POST",
         headers: { "x-liaoran-user-id": userId },
@@ -86,8 +86,8 @@ async function flush(
   );
 }
 
-describe("UserOpLog section oplog", () => {
-  it("assigns a monotonic seq and applies a section create to D1", async () => {
+describe("UserData section oplog", () => {
+  it("assigns a monotonic seq and applies a section create to UserData SQLite", async () => {
     const { db, projectId, oplog, userId } = await provisionUserDb();
     const sectionId = crypto.randomUUID();
 
@@ -184,7 +184,7 @@ describe("UserOpLog section oplog", () => {
     expect(pullBody.ops[1]?.parentHash).toBe(pullBody.ops[0]?.hash);
   });
 
-  it("serves pull from D1 archive after hot ops are cleaned", async () => {
+  it("serves pull from UserData SQLite after checkpointing", async () => {
     const { projectId, oplog, userId } = await provisionUserDb();
     await push(oplog, userId, [
       await sectionCreateOp(projectId, crypto.randomUUID(), "op-archive-1"),
@@ -196,11 +196,11 @@ describe("UserOpLog section oplog", () => {
     expect(flushRes.status).toBe(200);
     const flushBody = (await flushRes.json()) as {
       ok: true;
-      archivedThroughSeq: number;
+      checkpointSeq: number;
       deletedThroughSeq: number;
     };
-    expect(flushBody.archivedThroughSeq).toBe(3);
-    expect(flushBody.deletedThroughSeq).toBe(2);
+    expect(flushBody.checkpointSeq).toBe(3);
+    expect(flushBody.deletedThroughSeq).toBe(0);
 
     const res = await pull(oplog, userId, 0);
     expect(res.status).toBe(200);
@@ -221,7 +221,7 @@ describe("UserOpLog section oplog", () => {
   it("rejects sync requests without the authenticated user header", async () => {
     const { projectId, oplog } = await provisionUserDb();
     const res = await oplog.fetch(
-      new Request("http://user-oplog/sync/push", {
+      new Request("http://user-data/sync/push", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

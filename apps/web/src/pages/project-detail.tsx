@@ -10,7 +10,6 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { KanbanBoard } from "@/components/projects/kanban-board";
-import { ProjectFileViewer } from "@/components/projects/project-file-viewer";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { useSections } from "@/hooks/use-sections";
 import { LabelRenamePopover } from "@/components/label-rename-popover";
@@ -54,10 +53,6 @@ export default function ProjectDetailPage() {
   // tasks with no section). Filter both views so the user sees only
   // that section's tasks until they clear the chip.
   const sectionFilter = searchParams.get("section");
-  // Sidebar's project file tree drops the selected path into ?file=
-  // so the viewer below can render it inline (and so back / forward
-  // and deep-links work). null when no file is open.
-  const filePath = searchParams.get("file");
   // Include archived sections in the local lookup so the section chip
   // can still resolve a title when the user deep-links to one (and so
   // the kanban can render them when the Archived status filter is on).
@@ -211,64 +206,42 @@ export default function ProjectDetailPage() {
           {t("projectSettings.title")}
         </Button>
       </div>
-      {/* Filter panel + section chip are task-scoped — hide them
-          when the file viewer is taking over the main area, since
-          they have no effect on file browsing. */}
-      {!filePath && (
-        <>
-          <TaskFilterPanel
-            user={filters.user}
-            setSearch={filters.setSearch}
-            setStatuses={filters.setStatuses}
-            setPriorities={filters.setPriorities}
-            setProjectIds={filters.setProjectIds}
-            setLabels={filters.setLabels}
-            setContexts={filters.setContexts}
-            isFiltered={filters.isFiltered}
-            onClearAll={filters.clearAll}
-            hiddenAxes={hiddenAxes}
-            projects={projects}
-            chipRows={chipRows}
-            defaultStatuses={projectStatuses.statuses}
-            searchAccessory={
-              <TaskSortMenu value={taskSortKeys} onChange={setTaskSortKeys} />
-            }
-          />
-          {sectionFilter && (
-            <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
-              <span className="text-muted-foreground">{t("sidebar.sections")}:</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground">
-                {sectionTitle ?? sectionFilter}
-                <button
-                  type="button"
-                  onClick={clearSectionFilter}
-                  className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
-                  aria-label={t("filters.clearAll")}
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            </div>
-          )}
-        </>
+      <TaskFilterPanel
+        user={filters.user}
+        setSearch={filters.setSearch}
+        setStatuses={filters.setStatuses}
+        setPriorities={filters.setPriorities}
+        setProjectIds={filters.setProjectIds}
+        setLabels={filters.setLabels}
+        setContexts={filters.setContexts}
+        isFiltered={filters.isFiltered}
+        onClearAll={filters.clearAll}
+        hiddenAxes={hiddenAxes}
+        projects={projects}
+        chipRows={chipRows}
+        defaultStatuses={projectStatuses.statuses}
+        searchAccessory={
+          <TaskSortMenu value={taskSortKeys} onChange={setTaskSortKeys} />
+        }
+      />
+      {sectionFilter && (
+        <div className="flex items-center gap-2 border-b border-border bg-muted/20 px-6 py-2 text-xs">
+          <span className="text-muted-foreground">{t("sidebar.sections")}:</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground">
+            {sectionTitle ?? sectionFilter}
+            <button
+              type="button"
+              onClick={clearSectionFilter}
+              className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
+              aria-label={t("filters.clearAll")}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        </div>
       )}
       <div className="min-h-0 flex-1">
-        {filePath ? (
-          // ?file=… is the sidebar tree's signal that the user picked
-          // a file. It takes over the main area until they close it
-          // (X button) or switch project. The view switcher above is
-          // unaffected — closing the file returns to whichever view
-          // was active.
-          <ProjectFileViewer
-            projectId={projectId}
-            path={filePath}
-            onClose={() => {
-              const next = new URLSearchParams(searchParams);
-              next.delete("file");
-              setSearchParams(next, { replace: true });
-            }}
-          />
-        ) : view === "kanban" ? (
+        {view === "kanban" ? (
           <KanbanBoard
             projectId={projectId}
             tasks={sectionFilteredTasks}

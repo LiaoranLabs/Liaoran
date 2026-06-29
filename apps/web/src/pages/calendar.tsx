@@ -4,7 +4,7 @@ import {
   daysBetween,
   expandRecurrenceInRange,
   getPositionBetween,
-  isTerminalStatus,
+  isOverdueEligibleTask,
   startOfDay,
   type Task,
 } from "@liaoran/shared";
@@ -104,10 +104,6 @@ function interp(template: string, vars: Record<string, string | number>): string
   return template.replace(/\{(\w+)\}/g, (_, k) =>
     k in vars ? String(vars[k]) : `{${k}}`,
   );
-}
-
-function isOverdueEligibleTask(task: Pick<Task, "status">): boolean {
-  return !isTerminalStatus(task.status);
 }
 
 function asDate(value: Task["dueDate"]): Date | null {

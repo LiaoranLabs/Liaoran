@@ -2,9 +2,9 @@ import migration_0000 from "../../migrations/user/0000_initial.sql";
 import migration_0001 from "../../migrations/user/0001_smooth_madame_hydra.sql";
 import migration_0002 from "../../migrations/user/0002_closed_raider.sql";
 import migration_0003 from "../../migrations/user/0003_billing_usage.sql";
-import type { D1Manager } from "./d1-manager";
+import type { UserDataManager } from "./user-data-manager";
 
-// Per-user-DB migration list. Manually maintained for now: each new
+// UserData SQLite migration list. Manually maintained for now: each new
 // drizzle-kit generate output gets a corresponding import + entry here.
 // Order matters; matches migrations/user/meta/_journal.json.
 type Migration = { tag: string; sql: string };
@@ -24,37 +24,56 @@ const CREATE_MIGRATIONS_TABLE = `
 `;
 
 async function markMigrationApplied(
-  d1: D1Manager,
-  databaseId: string,
+  userData: UserDataManager,
+  userDataId: string,
   tag: string,
 ): Promise<void> {
-  await d1.query(
-    databaseId,
+  await userData.query(
+    userDataId,
     "INSERT OR IGNORE INTO _migrations (id, applied_at) VALUES (?, ?)",
     [tag, Date.now()],
   );
 }
 
-// Walks the user DB up to the latest schema. Idempotent and safe to
-// call on every cold start of a worker isolate that hasn't yet seen
-// the database. First-release deployments only carry one canonical
-// user schema migration; old service/database cleanup happens outside
-// this runner.
-export async function ensureUserDbCurrent(
-  d1: D1Manager,
-  databaseId: string,
-): Promise<void> {
-  await d1.query(databaseId, CREATE_MIGRATIONS_TABLE);
+function markSqlMigrationApplied(sql: SqlStorage, tag: string): void {
+  sql.exec(
+    "INSERT OR IGNORE INTO _migrations (id, applied_at) VALUES (?, ?)",
+    tag,
+    Date.now(),
+  );
+}
 
-  const { rows: appliedRows } = await d1.query(
-    databaseId,
+// Walks the UserData SQLite store up to the latest schema. Idempotent and safe to
+// call on every cold start of a worker isolate that hasn't yet seen
+// the store.
+export async function ensureUserDbCurrent(
+  userData: UserDataManager,
+  userDataId: string,
+): Promise<void> {
+  await userData.query(userDataId, CREATE_MIGRATIONS_TABLE);
+
+  const { rows: appliedRows } = await userData.query(
+    userDataId,
     "SELECT id FROM _migrations",
   );
   const applied = new Set(appliedRows.map((r) => r[0] as string));
 
   for (const m of USER_MIGRATIONS) {
     if (applied.has(m.tag)) continue;
-    await d1.query(databaseId, m.sql);
-    await markMigrationApplied(d1, databaseId, m.tag);
+    await userData.query(userDataId, m.sql);
+    await markMigrationApplied(userData, userDataId, m.tag);
+  }
+}
+
+export function ensureUserSqlCurrent(sql: SqlStorage): void {
+  sql.exec(CREATE_MIGRATIONS_TABLE);
+
+  const appliedRows = [...sql.exec<{ id: string }>("SELECT id FROM _migrations")];
+  const applied = new Set(appliedRows.map((row) => row.id));
+
+  for (const migration of USER_MIGRATIONS) {
+    if (applied.has(migration.tag)) continue;
+    sql.exec(migration.sql);
+    markSqlMigrationApplied(sql, migration.tag);
   }
 }

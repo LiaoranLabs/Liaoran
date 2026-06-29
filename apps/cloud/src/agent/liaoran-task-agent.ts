@@ -56,7 +56,7 @@ import {
 } from "./switchable-workspace";
 import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
-import { getD1Manager } from "../lib/d1-manager";
+import { getUserDataManager } from "../lib/user-data-manager";
 import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
@@ -266,8 +266,8 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const title = text.length > 80 ? `${text.slice(0, 79).trimEnd()}…` : text;
 
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     await agentTaskService.setSummaryIfNull(db, meta.agentTaskId, title);
   }
 
@@ -289,8 +289,8 @@ export class LiaoranTaskAgent extends Think<Env> {
       throw new Error("LiaoranTaskAgent.beforeTurn ran before startTask");
     }
 
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
 
     try {
       await assertCanStartAi(this.env, meta.userId, db);
@@ -308,7 +308,7 @@ export class LiaoranTaskAgent extends Think<Env> {
           meta,
           error,
           broadcastFailure: (event) =>
-            broadcastToUser(this.env.UserOpLog, meta.userId, event),
+            broadcastToUser(this.env.UserData, meta.userId, event),
           waitUntil: (promise) => this.ctx.waitUntil(promise),
         });
       }
@@ -330,7 +330,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     // doesn't pass through here.
     await this.scheduleEvery(GC_HEARTBEAT_SECONDS, "gcHeartbeat");
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserOpLog, meta.userId, {
+      broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.started",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -401,7 +401,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       taskId: meta.taskId ?? undefined,
       agentTaskKind: meta.kind,
       requireExplicitTaskId: meta.taskId == null,
-      broadcast: (event) => broadcastToUser(this.env.UserOpLog, meta.userId, event),
+      broadcast: (event) => broadcastToUser(this.env.UserData, meta.userId, event),
       // Brave Search API key for the web_search tool. Null when the
       // BRAVE_SEARCH_API_KEY secret isn't set — the tool reports a
       // clear error in that case.
@@ -659,8 +659,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
 
     if (!row) {
@@ -697,8 +697,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (row) {
       // D1 restore between detection and fire. SDK deletes the one-shot
@@ -713,8 +713,8 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   private async settleCompletedStartTaskFallback(meta: TaskMeta): Promise<void> {
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
 
@@ -739,8 +739,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     meta: TaskMeta,
     err: unknown,
   ): Promise<void> {
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || (row.status !== "pending" && row.status !== "running")) {
       return;
@@ -750,7 +750,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const error = err instanceof Error ? err.message : String(err);
     await agentTaskService.failAgentTask(db, meta.agentTaskId, error);
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserOpLog, meta.userId, {
+      broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.failed",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -792,7 +792,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       this.clearTurnUsage(meta.agentTaskId);
       await this.settlePersistedAgentTaskUsage(meta, db, "chat-turn");
       this.ctx.waitUntil(
-        broadcastToUser(this.env.UserOpLog, meta.userId, {
+        broadcastToUser(this.env.UserData, meta.userId, {
           type: "agent.discussion",
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,
@@ -807,7 +807,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.clearTurnUsage(meta.agentTaskId);
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     this.ctx.waitUntil(
-      broadcastToUser(this.env.UserOpLog, meta.userId, {
+      broadcastToUser(this.env.UserData, meta.userId, {
         type: "agent.completed",
         agentId: meta.agentId,
         agentTaskId: meta.agentTaskId,
@@ -844,7 +844,7 @@ export class LiaoranTaskAgent extends Think<Env> {
                 ownerUserId: meta.userId,
                 text: summary,
               },
-              (event) => broadcastToUser(this.env.UserOpLog, meta.userId, event),
+              (event) => broadcastToUser(this.env.UserData, meta.userId, event),
             );
           } catch (err) {
             log.warn("LiaoranTaskAgent", "auto task comment failed", {
@@ -1028,8 +1028,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     if (!meta) return;
     this.accumulateTurnUsage(meta.agentTaskId, normalizeStepUsage(ctx));
     if (ctx.finishReason === "tool-calls") return;
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
     await this.settleTurn(
       meta,
       db,
@@ -1053,8 +1053,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
 
-    const d1 = getD1Manager(this.env);
-    const db = await getUserDb(meta.userId, this.env.liaoran_control, d1);
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
 
     // Aborted means an external path (POST /stop, /end-chat) wrote D1
     // directly. Persist already-observed tool-call step usage before
@@ -1077,7 +1077,7 @@ export class LiaoranTaskAgent extends Think<Env> {
         error: result.error,
       });
       this.ctx.waitUntil(
-        broadcastToUser(this.env.UserOpLog, meta.userId, {
+        broadcastToUser(this.env.UserData, meta.userId, {
           type: "agent.failed",
           agentId: meta.agentId,
           agentTaskId: meta.agentTaskId,

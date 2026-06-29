@@ -3,17 +3,13 @@ import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
 import { readCachedSession, writeCachedSession } from "@/lib/session-cache";
 import { bindOfflineSession } from "@/offline/runtime";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
 function LoadingScreen() {
   return (
     <div className="flex h-screen items-center justify-center">
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        <Skeleton className="h-4 w-24" />
-      </div>
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
     </div>
   );
 }

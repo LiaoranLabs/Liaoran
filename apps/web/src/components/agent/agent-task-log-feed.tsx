@@ -160,33 +160,15 @@ function ToolCallBlock({
           {commandText}
         </span>
         {showWorkspaceHint && producedPath && (
-          // The chip is now always a Link. Project-bound writes deep-
-          // link into the project page's file viewer (familiar URL,
-          // file lives "with the project"); other writes deep-link
-          // into the unified workspace explorer with `?path=` pre-
-          // selected. There's no per-task Files tab to bounce into
-          // anymore — the global explorer is the only file UI.
-          projectId ? (
-            <Link
-              to={`/projects/${projectId}?file=${encodeURIComponent(producedPath)}`}
-              onClick={(e) => e.stopPropagation()}
-              className={chipClassName}
-              title={chipTitle}
-            >
-              <FileText className="h-3 w-3" />
-              {chipLabel}
-            </Link>
-          ) : (
-            <Link
-              to={`/workspace?path=${encodeURIComponent(producedPath)}`}
-              onClick={(e) => e.stopPropagation()}
-              className={chipClassName}
-              title={chipTitle}
-            >
-              <FileText className="h-3 w-3" />
-              {chipLabel}
-            </Link>
-          )
+          <Link
+            to={`/workspace?path=${encodeURIComponent(producedPath)}`}
+            onClick={(e) => e.stopPropagation()}
+            className={chipClassName}
+            title={chipTitle}
+          >
+            <FileText className="h-3 w-3" />
+            {chipLabel}
+          </Link>
         )}
         {hasDetails &&
           (expanded ? (

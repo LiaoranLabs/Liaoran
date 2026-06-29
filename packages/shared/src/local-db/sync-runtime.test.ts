@@ -159,6 +159,267 @@ test("reconcile coalesces concurrent remote sync pulls", async () => {
   assert.equal(db.getWatermark(), 0);
 });
 
+test("reconcile lets pending drain own the catch-up pull", async () => {
+  const db = createTestLocalDb();
+  const pendingOp = await buildClientSyncOp({
+    opId: "local-op-1",
+    clientId: "web",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: {
+      statements: [
+        {
+          sql: "UPDATE tasks SET title = ? WHERE id = ?",
+          params: ["edited", "task-1"],
+        },
+      ],
+    },
+    createdAt: "2026-06-28T00:00:00.000Z",
+  });
+  await db.addPendingOp(pendingOp);
+
+  let ack: SyncPushResponse["results"][number]["op"] | null = null;
+  const pullPaths: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      pullPaths.push(path);
+      assert.equal(path, "/sync/pull?since=0");
+      return ack ? (okPull([ack], 1) as never) : (okPull([], 0) as never);
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      ack = await buildSequencedSyncOp({
+        op,
+        seq: 1,
+        parentHash: GENESIS_SYNC_HASH,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 1,
+        results: [{ op: ack }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  runtime.reconcile();
+  await runtime.drain();
+
+  assert.deepEqual(pullPaths, ["/sync/pull?since=0"]);
+  assert.equal(db.getWatermark(), 1);
+});
+
+test("reconcile skips sync.changed pulls when the local cursor is current", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    7,
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+  );
+  let pullCount = 0;
+  const api: HttpClient = {
+    get: async () => {
+      pullCount += 1;
+      return okPull([], 7) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  runtime.reconcile({ remoteHead: 7 });
+  await Promise.resolve();
+
+  assert.equal(pullCount, 0);
+});
+
+test("stale pull failure does not overwrite a later successful drain", async () => {
+  const db = createTestLocalDb();
+  const pendingOp = await buildClientSyncOp({
+    opId: "local-op-1",
+    clientId: "web",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: {
+      statements: [
+        {
+          sql: "UPDATE tasks SET title = ? WHERE id = ?",
+          params: ["edited", "task-1"],
+        },
+      ],
+    },
+    createdAt: "2026-06-28T00:00:00.000Z",
+  });
+
+  let releaseStalePull!: () => void;
+  let markStalePullStarted!: () => void;
+  const stalePullStarted = new Promise<void>((resolve) => {
+    markStalePullStarted = resolve;
+  });
+  const stalePullGate = new Promise<void>((resolve) => {
+    releaseStalePull = resolve;
+  });
+  let getCalls = 0;
+  let ack: SyncPushResponse["results"][number]["op"] | null = null;
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=0");
+      getCalls += 1;
+      if (getCalls === 1) {
+        markStalePullStarted();
+        await stalePullGate;
+        throw new Error("stale pull failed");
+      }
+      assert.ok(ack);
+      return okPull([ack], 1) as never;
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      ack = await buildSequencedSyncOp({
+        op,
+        seq: 1,
+        parentHash: GENESIS_SYNC_HASH,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 1,
+        results: [{ op: ack }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  const stalePull = runtime.pull().catch(() => undefined);
+  await stalePullStarted;
+  await db.addPendingOp(pendingOp);
+  await runtime.drain();
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+  assert.equal(db.getWatermark(), 1);
+
+  releaseStalePull();
+  await stalePull;
+
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+  assert.equal(db.getWatermark(), 1);
+});
+
+test("stale pull success does not rewind a cursor advanced by drain", async () => {
+  const db = createTestLocalDb();
+  const pendingOp = await buildClientSyncOp({
+    opId: "local-op-1",
+    clientId: "web",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: {
+      statements: [
+        {
+          sql: "UPDATE tasks SET title = ? WHERE id = ?",
+          params: ["edited", "task-1"],
+        },
+      ],
+    },
+    createdAt: "2026-06-28T00:00:00.000Z",
+  });
+
+  let releaseStalePull!: () => void;
+  let markStalePullStarted!: () => void;
+  const stalePullStarted = new Promise<void>((resolve) => {
+    markStalePullStarted = resolve;
+  });
+  const stalePullGate = new Promise<void>((resolve) => {
+    releaseStalePull = resolve;
+  });
+  let getCalls = 0;
+  let ack: SyncPushResponse["results"][number]["op"] | null = null;
+  const api: HttpClient = {
+    get: async (path) => {
+      assert.equal(path, "/sync/pull?since=0");
+      getCalls += 1;
+      if (getCalls === 1) {
+        markStalePullStarted();
+        await stalePullGate;
+        return okPull([], 0) as never;
+      }
+      assert.ok(ack);
+      return okPull([ack], 1) as never;
+    },
+    post: async (path, body) => {
+      assert.equal(path, "/sync/push");
+      const op = (body as { ops: SyncPushResponse["results"][number]["op"][] })
+        .ops[0];
+      ack = await buildSequencedSyncOp({
+        op,
+        seq: 1,
+        parentHash: GENESIS_SYNC_HASH,
+        applied: true,
+      });
+      return {
+        ok: true,
+        head: 1,
+        results: [{ op: ack }],
+      } satisfies SyncPushResponse as never;
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  const stalePull = runtime.pull();
+  await stalePullStarted;
+  await db.addPendingOp(pendingOp);
+  await runtime.drain();
+  assert.equal(db.getWatermark(), 1);
+
+  releaseStalePull();
+  await stalePull;
+
+  assert.equal(db.getWatermark(), 1);
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
 test("enqueue applies local SQL immediately and pushes one SQL exec op", async () => {
   const db = createTestLocalDb();
   let pushed: unknown = null;
@@ -617,7 +878,7 @@ test("enqueue drains ops added while another drain is in flight", async () => {
   assert.equal(db.getPendingOps().length, 0);
 });
 
-test("start bootstraps genesis local SQLite from a D1 dump before tailing ops", async () => {
+test("start bootstraps genesis local SQLite from a SQLite dump before tailing ops", async () => {
   const db = createTestLocalDb();
   const baselineHash =
     "sha256:3333333333333333333333333333333333333333333333333333333333333333";
@@ -653,7 +914,7 @@ test("start bootstraps genesis local SQLite from a D1 dump before tailing ops", 
           headHash: baselineHash,
           createdAt: "2026-06-28T00:00:00.000Z",
           dump: {
-            format: "d1-sql",
+            format: "sqlite-sql",
             url: "/api/sync/bootstrap/dump?key=baseline",
             tables: ["projects"],
           },

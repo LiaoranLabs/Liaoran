@@ -1,9 +1,9 @@
 import { env as testEnv } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { D1Manager } from "../src/lib/d1-manager";
+import type { UserDataManager } from "../src/lib/user-data-manager";
 import {
   hashSql,
-  instrumentD1Manager,
+  instrumentUserDataManager,
   normalizeSql,
   startSqlTraceRequest,
 } from "../src/lib/sql-log";
@@ -111,16 +111,13 @@ describe("sql log", () => {
 
   it("logs user-db manager queries when no request collector exists", async () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
-    const manager: D1Manager = {
-      async create(name: string) {
-        return { databaseId: "db-id", databaseName: name };
-      },
+    const manager: UserDataManager = {
       async query() {
         return { rows: [["row-1"]] };
       },
     };
 
-    const wrapped = instrumentD1Manager(manager, { SQL_LOG: "1" });
+    const wrapped = instrumentUserDataManager(manager, { SQL_LOG: "1" });
     await wrapped.query("user-db-1", "select * from task where id = ?", [
       "secret-task-id",
     ]);
@@ -132,8 +129,8 @@ describe("sql log", () => {
       tag: "sql",
       msg: "query",
       db: "user-db",
-      databaseId: "user-db-1",
-      source: "d1-manager",
+      userId: "user-db-1",
+      source: "user-data-manager",
       method: "query",
       sql: "select * from task where id = ?",
       paramCount: 1,

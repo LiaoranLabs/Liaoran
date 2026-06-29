@@ -10,7 +10,7 @@ let ws: WebSocket | null = null;
 // first connect).
 let hadConnection = false;
 
-// `agent.log` events are no longer broadcast over the UserOpLog WS — the
+// `agent.log` events are no longer broadcast over the UserData WS — the
 // terminal feed connects directly to LiaoranTaskAgent via useAgentChat.
 // Only app-wide events (task.updated, comment.created, agent.failed)
 // flow through here now.
@@ -65,8 +65,6 @@ export function invalidateByType(
   if (type === "workspace.files-changed") {
     queryClient.invalidateQueries({ queryKey: ["workspace-files"] });
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
-    queryClient.invalidateQueries({ queryKey: ["project-files"] });
-    queryClient.invalidateQueries({ queryKey: ["project-file"] });
     return;
   }
 
@@ -118,7 +116,11 @@ function maybeToastAgentFailure(msg: WsServerMessage) {
 
 function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQueryClient>) {
   maybeToastAgentFailure(msg);
-  if (shouldPullSync(msg.type)) offlineRuntime.reconcile();
+  if (msg.type === "sync.changed") {
+    offlineRuntime.reconcile({ remoteHead: msg.head });
+  } else if (shouldPullSync(msg.type)) {
+    offlineRuntime.reconcile();
+  }
   for (const sub of subscribers) {
     try { sub(msg); } catch { /* ignore subscriber errors */ }
   }

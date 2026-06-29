@@ -24,7 +24,7 @@ pnpm --dir apps/cloud db:migrate:control:local
 pnpm dev
 ```
 
-Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/local-d1.ts`) — they're auto-provisioned on first request and migrated by `apps/cloud/src/lib/user-migrations.ts`. Live data sits in the DO sqlite under `.wrangler/state/v3/do/liaoran-cloud-LocalD1Vault/`. There is no shared user-schema D1 binding; per-user databases are minted on demand (dev: a `LocalD1Vault` DO per user; prod: a real Cloudflare D1 per user via `D1Manager.create`).
+Per-user data lives in the `UserData` Durable Object SQLite store and is migrated by `apps/cloud/src/lib/user-migrations.ts`. Local state sits under `.wrangler/state/v3/do/liaoran-cloud-UserData/`. The only D1 binding is the control-plane database for auth, billing, and provisioning metadata.
 
 ## Environment variables
 
@@ -44,9 +44,9 @@ Per-user data D1s live inside `LocalD1Vault` Durable Objects (`apps/cloud/src/lo
 | `APPLE_PRIVATE_KEY`    | for Apple signin  | secret                      | Sign in with Apple `.p8` private key PEM. The Worker signs the short-lived client secret JWT.      |
 | `APPLE_CLIENT_SECRET`  | optional Apple fallback | secret                 | Pre-generated signed JWT client secret. Used only when dynamic `.p8` signing fields are not configured. |
 | `APPLE_APP_BUNDLE_IDENTIFIER` | for native iOS Apple signin | secret / dashboard var | iOS bundle id, required when the mobile app uses native Sign in with Apple.                      |
-| `CF_ACCOUNT_ID`        | for prod D1       | `wrangler.jsonc` `vars`     | Used by the `D1Manager` to provision per-user D1s and by the live Workers AI model listing.      |
-| `CF_API_TOKEN`         | for prod D1       | secret                      | Token with D1 + Workers AI read scopes. Unset in dev (`IS_DEV=1` routes through `LocalD1Vault`). |
-| `IS_DEV`               | dev only          | `.dev.vars`                 | When `1`, every D1 hop uses `LocalD1Vault` Durable Objects instead of Cloudflare D1.             |
+| `CF_ACCOUNT_ID`        | Workers AI catalog | `wrangler.jsonc` `vars`    | Used by the live Workers AI model listing.                                                       |
+| `CF_API_TOKEN`         | Workers AI catalog | secret                     | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API. |
+| `IS_DEV`               | dev only          | `.dev.vars`                 | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.       |
 | `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
 | `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
 | `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
@@ -164,8 +164,6 @@ After deploy:
 
 Rollback is code-only in normal cases: the new `billing_subscriptions` and `billing_provider_events` tables are additive and safe to leave in the control D1 if the Worker is rolled back. If Stripe config is missing or incomplete, checkout and portal actions stay disabled instead of exposing a broken upgrade path.
 
-Migration caveat: this branch squashes billing usage and provider billing into `0001_billing_usage.sql`. Apply it only to environments that have not already applied the earlier pre-provider `0001_billing_usage` migration. If an environment already applied that older migration, create a forward `0002` migration or manually apply the provider billing DDL; `wrangler d1 migrations apply` will not replay an already-recorded migration tag.
-
 ### RevenueCat mobile billing
 
 Mobile billing uses RevenueCat for App Store and Play Billing purchases. RevenueCat validates store receipts and sends webhook events; Liaoran still treats `control-db` as the final entitlement source. Each RevenueCat sync writes one current snapshot row into `billing_subscriptions` with `provider = "revenuecat"` and `provider_subscription_id = <liaoran user id>`, then recomputes `user_entitlements`.
@@ -256,7 +254,7 @@ pnpm --dir apps/cloud exec wrangler d1 create liaoran-control
 pnpm --dir apps/cloud exec wrangler r2 bucket create liaoran-artifacts
 ```
 
-`wrangler d1 create` prints a UUID — paste it into `wrangler.jsonc` under `d1_databases[].database_id` for the `liaoran_control` binding. Replace the `vars.CF_ACCOUNT_ID` value with your own account id (find it under any zone in the dashboard, or `wrangler whoami`). Per-user D1s aren't created here — `D1Manager.create` mints one per user on first login via the Cloudflare REST API.
+`wrangler d1 create` prints a UUID — paste it into `wrangler.jsonc` under `d1_databases[].database_id` for the `liaoran_control` binding. Replace the `vars.CF_ACCOUNT_ID` value with your own account id if you want the live Workers AI model catalog (find it under any zone in the dashboard, or `wrangler whoami`). Per-user data is created on demand inside `UserData` Durable Objects.
 
 ### Deploy
 

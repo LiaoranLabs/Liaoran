@@ -11,7 +11,6 @@ it("resolves the authenticated user from an access JWT cookie", async () => {
     userId: "user-1",
     email: "user@test.local",
     name: "User One",
-    databaseId: "database-1",
     sessionId: "session-1",
   });
   const user = await getAuthedUser(

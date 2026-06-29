@@ -15,10 +15,6 @@ import {
 } from "@liaoran/shared/files/file-preview";
 import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
-import {
-  useDeleteProjectFile,
-  useProjectFile,
-} from "@/hooks/use-project-files";
 import type { ProjectFileEntry } from "@/hooks/use-project-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -26,7 +22,6 @@ import {
   formatSize,
   iconForFile,
 } from "@/components/projects/project-file-tree.helpers";
-import { createProjectMarkdownHrefResolver } from "@/lib/markdown-links";
 
 type ViewerMode = "preview" | "source";
 
@@ -38,8 +33,8 @@ interface FileResponse {
 
 // Inline file viewer. HTML files default to a rendered iframe preview
 // with a Source toggle; everything else just renders the raw text.
-// Generic over the data source — pass any React Query result that
-// resolves to FileResponse (see `useProjectFile`, `useAgentTaskFile`).
+// Generic over the data source: pass any React Query result that resolves to
+// FileResponse.
 export function FileViewer({
   path,
   query,
@@ -54,7 +49,7 @@ export function FileViewer({
    * URL that streams the file's raw bytes (cookie-auth). Required for
    * image / video / pdf preview where the text-content JSON endpoint
    * can't round-trip the data. Wrappers compute this from their own
-   * (projectId | agentTaskId) + path.
+   * the caller's file identity + path.
    */
   bytesSrc?: string;
   resolveMarkdownHref?: (
@@ -297,38 +292,5 @@ function SourcePane({ content }: { content: string }) {
     >
       {content}
     </pre>
-  );
-}
-
-// Project-scoped convenience wrapper — preserves existing callers.
-export function ProjectFileViewer({
-  projectId,
-  path,
-  onClose,
-}: {
-  projectId: string;
-  path: string;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  const query = useProjectFile(projectId, path);
-  const del = useDeleteProjectFile();
-  function handleDelete() {
-    if (del.isPending) return;
-    if (!window.confirm(t("projectFiles.deleteConfirm"))) return;
-    del.mutate({ projectId, path }, { onSuccess: onClose });
-  }
-  const bytesSrc = `/api/projects/${projectId}/file/bytes?path=${encodeURIComponent(path)}`;
-  return (
-    <FileViewer
-      path={path}
-      query={query}
-      bytesSrc={bytesSrc}
-      onClose={onClose}
-      onDelete={handleDelete}
-      resolveMarkdownHref={(href, currentPath) =>
-        createProjectMarkdownHrefResolver(projectId, currentPath)(href)
-      }
-    />
   );
 }

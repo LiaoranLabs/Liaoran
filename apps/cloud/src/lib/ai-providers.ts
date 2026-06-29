@@ -6,7 +6,7 @@
  *   - resolveModel(modelId, settings, env): a `LanguageModel` instance
  *     ready to hand to `streamText` / `generateText` / a Think hook
  *
- * Provider settings (apiKey, baseUrl) live in the per-user D1
+ * Provider settings (apiKey, baseUrl) live in the UserData SQLite
  * `provider_settings` row. Workers AI is a managed binding — no API key,
  * the `AI` binding does the auth — so it's always configured in deploys
  * that wire the binding.

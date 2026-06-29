@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { createNotification } from "../src/services/notification";
@@ -18,13 +18,13 @@ import * as taskService from "../src/services/task";
 
 async function createUserDb() {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Mobile Push User",
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   return { db, userId };
 }
 

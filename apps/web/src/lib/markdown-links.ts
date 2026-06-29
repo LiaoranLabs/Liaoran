@@ -59,14 +59,3 @@ export function createWorkspaceMarkdownHrefResolver(
     return `/workspace?path=${encodeURIComponent(targetPath)}`;
   };
 }
-
-export function createProjectMarkdownHrefResolver(
-  projectId: string,
-  currentPath: string,
-): MarkdownHrefResolver {
-  return (href) => {
-    const targetPath = resolveRelativeWorkspacePath(currentPath, href);
-    if (!targetPath) return href;
-    return `/projects/${projectId}?file=${encodeURIComponent(targetPath)}`;
-  };
-}

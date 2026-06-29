@@ -23,14 +23,14 @@ function createEnv() {
   };
   return {
     calls,
-    env: { UserOpLog: namespace } as unknown as Env,
+    env: { UserData: namespace } as unknown as Env,
     namespace,
     stub,
   };
 }
 
 describe("syncRouter", () => {
-  it("proxies authenticated push to the user's UserOpLog", async () => {
+  it("proxies authenticated push to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env, namespace } = createEnv();
@@ -53,7 +53,7 @@ describe("syncRouter", () => {
     expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/push");
   });
 
-  it("proxies pull with since to the user's UserOpLog", async () => {
+  it("proxies pull with since to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
@@ -69,7 +69,7 @@ describe("syncRouter", () => {
     );
   });
 
-  it("proxies bootstrap to the user's UserOpLog", async () => {
+  it("proxies bootstrap to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
@@ -83,7 +83,7 @@ describe("syncRouter", () => {
     );
   });
 
-  it("proxies local bootstrap dump reads to the user's UserOpLog", async () => {
+  it("proxies local bootstrap dump reads to the user's UserData", async () => {
     const app = new Hono<{ Bindings: Env }>();
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();

@@ -39,12 +39,8 @@
 	"durable_objects": {
 		"bindings": [
 			{
-				"class_name": "LocalD1Vault",
-				"name": "LOCAL_D1"
-			},
-			{
-				"class_name": "UserOpLog",
-				"name": "UserOpLog"
+				"class_name": "UserData",
+				"name": "UserData"
 			},
 			{
 				"class_name": "LiaoranTaskAgent",
@@ -60,8 +56,7 @@
 		{
 			"tag": "v1",
 			"new_sqlite_classes": [
-				"LocalD1Vault",
-				"UserOpLog",
+				"UserData",
 				"LiaoranTaskAgent",
 				"UserWorkspace"
 			]

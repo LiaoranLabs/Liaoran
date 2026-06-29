@@ -11,7 +11,7 @@ import {
   measureWorkspaceCopyQuota,
   type WorkspaceQuotaEntry,
 } from "../src/lib/billing/workspace-quota";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
 const PERIOD_START = new Date("2026-06-01T00:00:00.000Z");
@@ -134,9 +134,9 @@ async function createBillingUser(options: {
   maxFileBytes: number;
 }): Promise<string> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
+  const userData = getUserDataManager(env);
 
-  await provisionUser(env.liaoran_control, d1, {
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,

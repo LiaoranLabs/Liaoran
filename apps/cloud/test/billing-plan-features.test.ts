@@ -12,7 +12,7 @@ import {
   assertPlanFeature,
   getPlanFeatures,
 } from "../src/lib/billing/plan-features";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 
@@ -22,8 +22,8 @@ const NOW = new Date("2026-06-15T00:00:00.000Z");
 
 async function provisionBillingUser(plan: "free" | "pro" | "max") {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -43,7 +43,7 @@ async function provisionBillingUser(plan: "free" | "pro" | "max") {
 
   return {
     userId,
-    db: await getUserDb(userId, env.liaoran_control, d1),
+    db: await getUserDb(userId, userData),
   };
 }
 

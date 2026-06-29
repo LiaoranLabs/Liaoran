@@ -3,9 +3,8 @@
 # secrets set via `wrangler secret put`.
 
 # --- Mode flag ---
-# `1` makes the D1 manager route through LocalD1Vault Durable Objects
-# instead of Cloudflare's D1 REST API. Always 1 in dev; deploy
-# environments don't set this so they hit real D1.
+# `1` enables local-development behavior. User data is always stored in
+# the UserData Durable Object SQLite store.
 IS_DEV=1
 
 # --- Better-Auth ---
@@ -61,16 +60,15 @@ APPLE_PRIVATE_KEY=
 # Required when the mobile app uses native Sign in with Apple.
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
-# --- Cloudflare API (only required when IS_DEV is unset, i.e. prod) ---
-# Dev mode (IS_DEV=1, set in wrangler.jsonc dev.vars) routes through
-# LocalD1Vault DOs and never touches the CF API, so this is unused
-# locally. Kept here for parity if you ever flip dev to talk to remote.
+# --- Cloudflare API (optional) ---
+# Only needed if you want the live Workers AI model catalog. User data
+# does not use the Cloudflare D1 REST API.
 # CF_API_TOKEN=
 
 # --- SQL diagnostics (optional, default off) ---
 # Set to 1 only while investigating query fanout/frequency. Logs SQL shape,
 # db label, query hash, counts, and timings; parameter values are not logged.
-# Hono requests emit an `sql summary`; non-request D1Manager calls emit `sql query`.
+# Hono requests emit an `sql summary`; non-request UserDataManager calls emit `sql query`.
 # SQL_LOG=1
 # Alias accepted by the Worker if you prefer trace wording:
 # SQL_TRACE=1
@@ -78,11 +76,6 @@ APPLE_PRIVATE_KEY=
 # SQL_LOG_LIMIT=50
 # Max normalized SQL text length per log entry. Default: 2000.
 # SQL_LOG_SQL_MAX=2000
-
-# --- UserRoom OpLog migration (default off) ---
-# 0 keeps legacy REST -> D1 writes.
-# 1 routes migrated entity writes through UserRoom before D1.
-USER_OPLOG_SYNC=0
 
 # --- Brave Search (optional, enables the agent's `web_search` tool) ---
 # Get a token at https://api.search.brave.com/app/dashboard

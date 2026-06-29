@@ -22,7 +22,7 @@ import {
   refreshWorkspaceUsageSnapshot,
   refreshWorkspaceUsageSnapshotForUser,
 } from "../src/lib/billing/usage-periods";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 import { billingRouter } from "../src/routes/billing";
@@ -44,38 +44,35 @@ async function createControlUser(userId: string): Promise<void> {
 
 async function createUsageDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, env.liaoran_control, d1);
+  return getUserDb(userId, userData);
 }
 
 async function createUsageRouteFixture(): Promise<{
   userId: string;
-  databaseId: string;
   db: UserDb;
   token: string;
 }> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  const provisioned = await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
   const token = await signAccessToken(env, {
     userId,
-    databaseId: provisioned.databaseId,
     sessionId: "billing-usage-test",
   });
 
   return {
     userId,
-    databaseId: provisioned.databaseId,
-    db: await getUserDb(userId, env.liaoran_control, d1),
+    db: await getUserDb(userId, userData),
     token,
   };
 }
@@ -161,9 +158,9 @@ function missingEntitlementsControlDb(): D1Database {
 describe("billing usage periods", () => {
   it("creates a Free entitlement for newly provisioned users", async () => {
     const userId = crypto.randomUUID();
-    const d1 = getD1Manager(env);
+    const userData = getUserDataManager(env);
 
-    await provisionUser(env.liaoran_control, d1, {
+    await provisionUser(env.liaoran_control, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,

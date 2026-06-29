@@ -2,9 +2,6 @@ import { z } from "zod";
 
 // === Enums ===
 
-export const ProjectRole = z.enum(["admin", "editor", "viewer"]);
-export type ProjectRole = z.infer<typeof ProjectRole>;
-
 export const ActionType = z.enum([
   "task.create",
   "task.update",
@@ -141,20 +138,6 @@ export const LabelSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type Label = z.infer<typeof LabelSchema>;
-
-export const CreateLabelInput = z.object({
-  projectId: z.string().nullable().optional(),
-  kind: LabelKindSchema.optional(),
-  name: z.string().min(1).max(120),
-  color: z.string().optional(),
-  orderNum: z.number().optional(),
-});
-
-export const UpdateLabelInput = z.object({
-  name: z.string().min(1).max(120).optional(),
-  color: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
-});
 
 export const TaskSchema = z.object({
   id: z.string(),
@@ -403,114 +386,6 @@ export const ActionSchema = z.object({
   createdAt: z.coerce.date(),
 });
 export type Action = z.infer<typeof ActionSchema>;
-
-// === Input Schemas (for create/update) ===
-
-export const CreateProjectInput = z.object({
-  name: z.string().min(1).max(255),
-  description: z.string().max(2000).nullable().optional(),
-  // Cloud auto-derives `liaoran-projects/<projectId>` when omitted. Legacy
-  // local-first apps/server still expects an absolute filesystem path, so
-  // it validates required at its own route layer.
-  workspacePath: z.string().min(1).optional(),
-  status: ProjectStatus.optional(),
-  supportNotes: z.string().nullable().optional(),
-  isSequential: z.boolean().optional(),
-  isFocused: z.boolean().optional(),
-  provider: z.string().min(1).optional(),
-  model: z.string().min(1).optional(),
-  personas: z.array(z.string().min(1)).optional(),
-});
-
-export const UpdateProjectInput = z.object({
-  name: z.string().min(1).max(255).optional(),
-  description: z.string().max(2000).nullable().optional(),
-  status: ProjectStatus.optional(),
-  supportNotes: z.string().nullable().optional(),
-  isSequential: z.boolean().optional(),
-  isFocused: z.boolean().optional(),
-  backgroundUrl: z.string().nullable().optional(),
-  pmAgentId: z.string().nullable().optional(),
-  workspacePath: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
-});
-
-export const CreateCommentInput = z.object({
-  id: z.string().uuid().optional(),
-  text: z.string().min(1),
-  agentTaskId: z.string().uuid().optional(),
-});
-
-export const UpdateCommentInput = z.object({
-  text: z.string().min(1),
-});
-
-// === GTD input schemas ===
-
-export const CreateSectionInput = z.object({
-  projectId: z.string(),
-  title: z.string().min(1).max(255),
-  description: z.string().nullable().optional(),
-  orderNum: z.number().optional(),
-});
-
-export const UpdateSectionInput = z.object({
-  title: z.string().min(1).max(255).optional(),
-  description: z.string().nullable().optional(),
-  orderNum: z.number().nullable().optional(),
-  isCollapsed: z.boolean().nullable().optional(),
-});
-
-export const CreateTaskInput = z.object({
-  id: z.string().uuid().optional(),
-  title: z.string().min(1),
-  status: TaskStatus.default("inbox"),
-  description: z.string().nullable().optional(),
-  priority: TaskPriority.nullable().optional(),
-  energyLevel: TaskEnergyLevel.nullable().optional(),
-  dueDate: z.coerce.date().nullable().optional(),
-  startDate: z.coerce.date().nullable().optional(),
-  reviewAt: z.coerce.date().nullable().optional(),
-  contexts: z.array(z.string()).optional(),
-  recurrence: TaskRecurrenceSchema.nullable().optional(),
-  attachments: z.array(TaskAttachmentSchema).optional(),
-  checklist: z.array(ChecklistItemSchema).optional(),
-  projectId: z.string().nullable().optional(),
-  sectionId: z.string().nullable().optional(),
-  orderNums: z.record(z.string(), z.number()).nullable().optional(),
-  parentTaskId: z.string().nullable().optional(),
-  assigneeId: z.string().nullable().optional(),
-});
-
-export const UpdateTaskInput = z.object({
-  title: z.string().min(1).optional(),
-  status: TaskStatus.optional(),
-  description: z.string().nullable().optional(),
-  priority: TaskPriority.nullable().optional(),
-  energyLevel: TaskEnergyLevel.nullable().optional(),
-  isFocusedToday: z.boolean().nullable().optional(),
-  dueDate: z.coerce.date().nullable().optional(),
-  startDate: z.coerce.date().nullable().optional(),
-  reviewAt: z.coerce.date().nullable().optional(),
-  completedAt: z.coerce.date().nullable().optional(),
-  contexts: z.array(z.string()).nullable().optional(),
-  recurrence: TaskRecurrenceSchema.nullable().optional(),
-  attachments: z.array(TaskAttachmentSchema).nullable().optional(),
-  checklist: z.array(ChecklistItemSchema).nullable().optional(),
-  projectId: z.string().nullable().optional(),
-  sectionId: z.string().nullable().optional(),
-  parentTaskId: z.string().nullable().optional(),
-  assigneeId: z.string().nullable().optional(),
-  blockerReason: z.string().nullable().optional(),
-  blockedBy: z.array(z.string()).nullable().optional(),
-  blocks: z.array(z.string()).nullable().optional(),
-  orderNums: z.record(z.string(), z.number()).nullable().optional(),
-});
-
-export const QuickCaptureInput = z.object({
-  id: z.string().uuid().optional(),
-  raw: z.string().min(1).max(2000),
-});
 
 // === AI Agent Schemas ===
 

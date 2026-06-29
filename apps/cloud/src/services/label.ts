@@ -1,5 +1,5 @@
 /**
- * Label service — DB operations for labels in the per-user D1.
+ * Label service — DB operations for labels in UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/label.ts. Pure DB:
  * apps/server-side concerns like WS broadcasts and external hooks are

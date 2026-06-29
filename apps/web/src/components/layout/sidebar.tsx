@@ -25,10 +25,8 @@ import {
   useLocation,
   useNavigate,
   useParams,
-  useSearchParams,
 } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
-import { ProjectFileTree } from "@/components/projects/project-file-tree";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
 import { TaskCreateDialog } from "@/components/task-create-dialog";
 import { ShortcutHint } from "@/components/keyboard-shortcuts";
@@ -42,7 +40,6 @@ import {
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useBackofficeMe } from "@/hooks/use-backoffice";
 import { useClarifyReviewCount } from "@/hooks/use-clarify";
-import { useProjectFiles } from "@/hooks/use-project-files";
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
@@ -130,32 +127,16 @@ function ProjectItem({
   isExpanded,
   onToggle,
   currentProjectId,
-  fileSelectedPath,
-  onSelectFile,
-  onFileDeleted,
 }: {
   project: { id: string; name: string };
   tasks: ProjectSectionTask[];
   isExpanded: boolean;
   onToggle: () => void;
   currentProjectId?: string;
-  /** Currently-open file path (for highlight). Forwarded only to the
-   *  current project's file tree; passing it for non-current projects
-   *  is harmless since their tree never mounts. */
-  fileSelectedPath: string | null;
-  onSelectFile: (projectId: string, path: string) => void;
-  /** Called after a successful delete so the parent can clear the
-   *  `?file=` query when the open file/dir was the one removed. */
-  onFileDeleted: (projectId: string, deletedPath: string) => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-  const rootFiles = useProjectFiles(project.id, "/", {
-    enabled: isExpanded && isCurrent,
-  });
-  const showFilesTree =
-    isCurrent && (rootFiles.data?.entries.length ?? 0) > 0;
 
   return (
     <div>
@@ -218,19 +199,6 @@ function ProjectItem({
       {isExpanded && (
         <div className="ml-6 mt-0.5 space-y-1">
           <ProjectSections projectId={project.id} tasks={tasks} />
-          {/* Workspace tree only renders for the current project —
-              there's no use case for browsing another project's files
-              from outside it, and it'd waste D1 reads on every
-              expand. */}
-          {showFilesTree && (
-            <ProjectFileTree
-              projectId={project.id}
-              selectedPath={fileSelectedPath}
-              onSelectFile={(path) => onSelectFile(project.id, path)}
-              onDeleted={(path) => onFileDeleted(project.id, path)}
-              showHeader
-            />
-          )}
         </div>
       )}
     </div>
@@ -321,36 +289,6 @@ export function Sidebar() {
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
-  // Selected file lives in URL `?file=<path>` so the project detail
-  // route can read it directly to render the viewer in its main
-  // area, and so back/forward + deep-links work without extra
-  // wiring.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const selectedFilePath = projectId ? searchParams.get("file") : null;
-  function selectFile(pid: string, path: string) {
-    // Tree only mounts for the current project, so pid === projectId
-    // here. Updating the search param triggers a same-route re-render
-    // and the project page picks it up.
-    if (pid !== projectId) return;
-    const next = new URLSearchParams(searchParams);
-    next.set("file", path);
-    setSearchParams(next);
-  }
-  function fileDeleted(pid: string, deletedPath: string) {
-    if (pid !== projectId) return;
-    if (!selectedFilePath) return;
-    // Clear ?file= if the open file IS the deleted path, OR if the
-    // open file lives under a deleted directory (the dir's `path`
-    // doesn't carry a trailing slash, hence the explicit "/" check
-    // to avoid matching `/foo` against `/foobar/baz`).
-    const hit =
-      selectedFilePath === deletedPath ||
-      selectedFilePath.startsWith(`${deletedPath}/`);
-    if (!hit) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("file");
-    setSearchParams(next, { replace: true });
-  }
   const { data: agents = [] } = useAgents();
   const [sidebarWidth, setSidebarWidth] = useState(getInitialSidebarWidth);
   const [isResizing, setIsResizing] = useState(false);
@@ -591,11 +529,6 @@ export function Sidebar() {
                     isExpanded={expandedIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}
                     currentProjectId={projectId}
-                    fileSelectedPath={
-                      project.id === projectId ? selectedFilePath : null
-                    }
-                    onSelectFile={selectFile}
-                    onFileDeleted={fileDeleted}
                   />
                 ))
               )}

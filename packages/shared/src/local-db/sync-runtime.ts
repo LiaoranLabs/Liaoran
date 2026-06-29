@@ -1,6 +1,9 @@
 import type { HttpClient } from "../http/types.ts";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
-import type { SyncStatusStore } from "../offline/sync-status.ts";
+import type {
+  SyncStatusSnapshot,
+  SyncStatusStore,
+} from "../offline/sync-status.ts";
 import {
   buildClientSyncOp,
   GENESIS_SYNC_HASH,
@@ -25,7 +28,7 @@ export interface LocalFirstSyncRuntime {
   enqueueStatements(statements: SqlStatementSyncPayload[]): Promise<void>;
   requestDrain(): void;
   drain(): Promise<void>;
-  reconcile(): void;
+  reconcile(options?: { remoteHead?: number }): void;
   notifyWsConnected(): void;
   start(): Promise<void>;
   clear(): Promise<void>;
@@ -41,6 +44,7 @@ export interface LocalFirstSyncRuntimeDeps {
 }
 
 const MAX_BOOTSTRAP_RETRY_AFTER_MS = 5_000;
+type SyncStatusUpdate = Partial<Omit<SyncStatusSnapshot, "failedOps">>;
 
 function defaultOpId(): string {
   const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } })
@@ -89,6 +93,8 @@ export function createLocalFirstSyncRuntime({
   let remoteSync: Promise<void> | null = null;
   let started = false;
   let bootstrapRetry: ReturnType<typeof setTimeout> | null = null;
+  let syncAttemptSeq = 0;
+  let latestSuccessfulAttemptSeq = 0;
 
   const emitRefetch = (): void => {
     for (const refetch of refetchers) {
@@ -144,6 +150,37 @@ export function createLocalFirstSyncRuntime({
     bootstrapRetry = null;
   };
 
+  const beginSyncAttempt = (): number => {
+    syncAttemptSeq += 1;
+    return syncAttemptSeq;
+  };
+
+  const markSyncSuccess = (
+    attemptSeq: number,
+    partial?: SyncStatusUpdate,
+  ): void => {
+    latestSuccessfulAttemptSeq = Math.max(
+      latestSuccessfulAttemptSeq,
+      attemptSeq,
+    );
+    status.update({
+      isOnline: true,
+      isSyncing: false,
+      ...(partial ?? {}),
+    });
+  };
+
+  const markSyncFailure = (
+    attemptSeq: number,
+    partial?: SyncStatusUpdate,
+  ): void => {
+    status.update({
+      ...(latestSuccessfulAttemptSeq > attemptSeq ? {} : { isOnline: false }),
+      isSyncing: false,
+      ...(partial ?? {}),
+    });
+  };
+
   const bootstrapIfNeeded = async (): Promise<boolean> => {
     if (
       db.getWatermark() !== 0 ||
@@ -153,16 +190,14 @@ export function createLocalFirstSyncRuntime({
       return false;
     }
 
+    const attemptSeq = beginSyncAttempt();
     status.update({ isSyncing: true });
     try {
       const body = SyncBootstrapResponseSchema.parse(
         await api.get("/sync/bootstrap"),
       );
       if (body.status === "pending") {
-        status.update({
-          isOnline: true,
-          isSyncing: false,
-        });
+        markSyncSuccess(attemptSeq);
         scheduleBootstrapRetry(body.retryAfterMs);
         return true;
       }
@@ -179,15 +214,13 @@ export function createLocalFirstSyncRuntime({
         ops: body.ops,
         head: body.head,
       });
-      status.update({
-        isOnline: true,
-        isSyncing: false,
+      markSyncSuccess(attemptSeq, {
         lastSyncedAt: now(),
       });
       emitRefetch();
       return true;
     } catch (error) {
-      status.update({ isOnline: false, isSyncing: false });
+      markSyncFailure(attemptSeq);
       throw error;
     }
   };
@@ -209,11 +242,18 @@ export function createLocalFirstSyncRuntime({
     since?: number;
     skipAppliedOpIds?: readonly string[];
   }): Promise<void> => {
-    const since = options?.since ?? db.getWatermark();
+    const requestWatermark = db.getWatermark();
+    const hasExplicitSince = options?.since !== undefined;
+    const since = options?.since ?? requestWatermark;
     const skipAppliedOpIds = new Set(options?.skipAppliedOpIds ?? []);
+    const attemptSeq = beginSyncAttempt();
     status.update({ isSyncing: true });
     try {
       const body = await api.get<SyncPullResponse>(`/sync/pull?since=${since}`);
+      if (!hasExplicitSince && db.getWatermark() !== since) {
+        markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
+        return;
+      }
       await applyRemoteOps({
         since,
         parentHash: expectedParentHashForPull(since, db),
@@ -221,14 +261,12 @@ export function createLocalFirstSyncRuntime({
         head: body.head,
         skipAppliedOpIds,
       });
-      status.update({
-        isOnline: true,
-        isSyncing: false,
+      markSyncSuccess(attemptSeq, {
         lastSyncedAt: now(),
       });
       emitRefetch();
     } catch (error) {
-      status.update({ isOnline: false, isSyncing: false });
+      markSyncFailure(attemptSeq);
       throw error;
     }
   };
@@ -236,6 +274,7 @@ export function createLocalFirstSyncRuntime({
   const drain = async (): Promise<void> => {
     if (draining) return draining;
     draining = (async () => {
+      const attemptSeq = beginSyncAttempt();
       try {
         while (true) {
           const pending = db.getPendingOps();
@@ -252,17 +291,13 @@ export function createLocalFirstSyncRuntime({
           const ackedIds = body.results.map((result) => result.op.opId);
           await pull({ skipAppliedOpIds: ackedIds });
           await db.removePendingOps(ackedIds);
-          status.update({
-            isOnline: true,
-            isSyncing: false,
+          markSyncSuccess(attemptSeq, {
             pendingCount: db.getPendingOps().length,
             lastSyncedAt: now(),
           });
         }
       } catch (error) {
-        status.update({
-          isOnline: false,
-          isSyncing: false,
+        markSyncFailure(attemptSeq, {
           pendingCount: db.getPendingOps().length,
         });
       }
@@ -298,7 +333,17 @@ export function createLocalFirstSyncRuntime({
     },
     requestDrain,
     drain,
-    reconcile() {
+    reconcile(options) {
+      if (draining || db.getPendingOps().length > 0) {
+        requestDrain();
+        return;
+      }
+      if (
+        options?.remoteHead !== undefined &&
+        db.getWatermark() >= options.remoteHead
+      ) {
+        return;
+      }
       void syncFromRemote().catch(() => undefined);
       requestDrain();
     },

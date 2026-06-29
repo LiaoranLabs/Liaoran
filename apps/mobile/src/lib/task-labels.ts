@@ -11,7 +11,7 @@ import { localFirstClient } from "./local-first";
  * Attach / detach labels and contexts on a task.
  *
  * Shared local-first actions keep `task_labels` and the task row's
- * `contexts` JSON in the same UserOpLog flow, so web and mobile pull
+ * `contexts` JSON in the same UserData flow, so web and mobile pull
  * the same persisted state.
  */
 

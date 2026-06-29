@@ -2,10 +2,10 @@ import type { Context } from "hono";
 import { UnauthenticatedError, resolveAuth } from "./auth";
 import type { AuthedUser } from "./auth-server";
 import { BackofficeHttpError } from "./backoffice/admin";
-import { getD1Manager } from "./d1-manager";
+import { getUserDataManager } from "./user-data-manager";
 import {
   type UserDb,
-  getUserDbByDatabaseId,
+  getUserDbByUserDataId,
 } from "./user-db";
 
 // Aliased to the global Env so route modules don't have to redeclare the
@@ -37,7 +37,7 @@ async function withResolvedAuth<E extends RouteEnv>(
 }
 
 // For routes that only need the authenticated user, without touching
-// the per-user D1.
+// the per-user UserData SQLite.
 export async function withAuthedUser<E extends RouteEnv>(
   c: RouteCtx<E>,
   fn: (user: AuthedUser) => Promise<Response>,
@@ -45,30 +45,20 @@ export async function withAuthedUser<E extends RouteEnv>(
   return withResolvedAuth(c, (auth) => fn(auth.user));
 }
 
-// Resolves the session, ensures the user has a provisioned per-user
-// D1 (lazy-provisions on first protected request), and hands the
-// caller the authenticated user + a Drizzle client pointed at their
-// DB. Generic over the env subtype so route modules with extra
-// bindings (R2, DO namespaces, etc.) can extend RouteEnv freely.
+// Resolves the session and hands the caller the authenticated user +
+// a Drizzle client pointed at their UserData DO SQLite. Generic over
+// the env subtype so route modules with extra bindings (R2, DO
+// namespaces, etc.) can extend RouteEnv freely.
 export async function withAuthedUserDb<E extends RouteEnv>(
   c: RouteCtx<E>,
   fn: (
     user: AuthedUser,
     db: UserDb,
-    binding: { databaseId: string; localD1FileId: string | null },
   ) => Promise<Response>,
 ): Promise<Response> {
   return withResolvedAuth(c, async (auth) => {
-    const d1 = getD1Manager(c.env);
-    const localD1FileId = (databaseId: string) =>
-      c.env.IS_DEV === "1" && c.env.LOCAL_D1
-        ? c.env.LOCAL_D1.idFromName(databaseId).toString()
-        : null;
-    const databaseId = auth.accessTokenClaims.databaseId;
-    const db = await getUserDbByDatabaseId(d1, databaseId);
-    return await fn(auth.user, db, {
-      databaseId,
-      localD1FileId: localD1FileId(databaseId),
-    });
+    const userData = getUserDataManager(c.env);
+    const db = await getUserDbByUserDataId(userData, auth.user.id);
+    return await fn(auth.user, db);
   });
 }

@@ -354,7 +354,7 @@ export const userPreferences = sqliteTable("user_preferences", {
 //
 // apps/server stored agents as users rows with isBot=1 and a botConfig
 // JSON blob. The cloud rebuild moves them into a dedicated per-user
-// table — the per-user D1 already implies ownership, so we don't need
+// table — UserData SQLite already implies ownership, so we don't need
 // the isBot/isAdmin/email-verified columns from the legacy users table.
 // botConfig keeps its JSON shape: { provider, model, persona,
 // systemPrompt, tools, ollamaBaseUrl?, thinkingLevel? }.

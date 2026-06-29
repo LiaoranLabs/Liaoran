@@ -1,217 +1,23 @@
 import {
   FILTER_NONE_ID,
-  taskMatchesSearch,
-  type Task,
+  isKnownTaskFilterKey,
+  type LockedTaskFilterScope,
+  type TaskFilterAxis,
+  type TaskFilterPriority,
   type TaskStatus,
+  type UserTaskFilterState,
 } from "@liaoran/shared";
-import {
-  FILTERS_BY_KEY,
-  isAwaitingReviewTask,
-  isKnownFilterKey,
-  type FilterKey,
-} from "@/lib/task-filter-defs";
-import { parseContexts } from "@/lib/task-contexts";
 
-export type Priority = NonNullable<Task["priority"]>;
+export {
+  EMPTY_USER_TASK_FILTER_STATE as EMPTY_USER_FILTER_STATE,
+  applyTaskFilters as applyFilters,
+  groupOverdueVsToday,
+} from "@liaoran/shared";
 
-export type FilterAxis =
-  | "search"
-  | "status"
-  | "priority"
-  | "project"
-  | "label"
-  | "context";
-
-export interface LockedScope {
-  builtInFilterKey?: FilterKey;
-  labelName?: string;
-  contextName?: string;
-  projectId?: string;
-  /**
-   * "endOfToday" is resolved at filter-apply time against the supplied `now`,
-   * so a tab left open across midnight rolls forward without a manual refresh.
-   */
-  dueDateBefore?: Date | "endOfToday";
-}
-
-export interface UserFilterState {
-  search: string;
-  statuses: TaskStatus[];
-  priorities: Priority[];
-  projectIds: string[]; // ids, or "none" for tasks with no project
-  builtInFilterKey: FilterKey | null;
-  /** Legacy single-label user filter; locked label pages use LockedScope. */
-  labelName: string | null;
-  /** Legacy single-context user filter; locked context pages use LockedScope. */
-  contextName: string | null;
-  /** Multi-select labels filter exposed via toolbar and chip rows. */
-  labels: string[];
-  /** Multi-select contexts filter exposed via toolbar and chip rows. */
-  contexts: string[];
-}
-
-export const EMPTY_USER_FILTER_STATE: UserFilterState = {
-  search: "",
-  statuses: [],
-  priorities: [],
-  projectIds: [],
-  builtInFilterKey: null,
-  labelName: null,
-  contextName: null,
-  labels: [],
-  contexts: [],
-};
-
-export interface ApplyFiltersOptions {
-  projectsById?: Map<string, { id: string; name: string }>;
-  sectionsById?: Map<string, { id: string; title: string }>;
-}
-
-function startOfDay(value: Date): Date {
-  const d = new Date(value);
-  d.setHours(0, 0, 0, 0);
-  return d;
-}
-
-function endOfDay(value: Date): Date {
-  const d = new Date(value);
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
-function resolveDueDateBefore(
-  before: LockedScope["dueDateBefore"],
-  now: Date,
-): Date | null {
-  if (!before) return null;
-  if (before === "endOfToday") return endOfDay(now);
-  return before;
-}
-
-function taskDateForTodayScope(
-  task: Pick<Task, "status" | "dueDate" | "reviewAt">,
-): Date | null {
-  const value =
-    task.status === "someday" ? task.reviewAt ?? task.dueDate : task.dueDate;
-  if (!value) return null;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
-function matchesLockedScope(task: Task, scope: LockedScope, now: Date): boolean {
-  if (scope.builtInFilterKey) {
-    const def = FILTERS_BY_KEY[scope.builtInFilterKey];
-    if (!def?.match(task)) return false;
-  }
-  if (scope.labelName) {
-    const has = (task.labels ?? []).some((l) => l.name === scope.labelName);
-    if (!has) return false;
-  }
-  if (scope.contextName) {
-    const has = parseContexts(task.contexts).includes(scope.contextName);
-    if (!has) return false;
-  }
-  if (scope.projectId && task.projectId !== scope.projectId) return false;
-  const cutoff = resolveDueDateBefore(scope.dueDateBefore, now);
-  if (cutoff) {
-    const due = taskDateForTodayScope(task);
-    if (!due) return false;
-    if (due.getTime() > cutoff.getTime()) return false;
-  }
-  return true;
-}
-
-function matchesUserFilters(
-  task: Task,
-  user: Partial<UserFilterState>,
-  options: ApplyFiltersOptions,
-): boolean {
-  if (user.statuses && user.statuses.length > 0 && !user.statuses.includes(task.status)) {
-    return false;
-  }
-  if (user.priorities && user.priorities.length > 0) {
-    if (!task.priority || !user.priorities.includes(task.priority)) return false;
-  }
-  if (user.projectIds && user.projectIds.length > 0) {
-    const hasAny =
-      (!!task.projectId && user.projectIds.includes(task.projectId)) ||
-      (!task.projectId && user.projectIds.includes(FILTER_NONE_ID));
-    if (!hasAny) return false;
-  }
-  if (user.builtInFilterKey) {
-    const def = FILTERS_BY_KEY[user.builtInFilterKey];
-    if (!def?.match(task)) return false;
-  }
-  if (user.labelName) {
-    const has = (task.labels ?? []).some((l) => l.name === user.labelName);
-    if (!has) return false;
-  }
-  if (user.contextName) {
-    const has = parseContexts(task.contexts).includes(user.contextName);
-    if (!has) return false;
-  }
-  if (user.labels && user.labels.length > 0) {
-    const taskLabels = (task.labels ?? []).map((l) => l.name);
-    const hasAny = user.labels.some((name) => taskLabels.includes(name));
-    if (!hasAny) return false;
-  }
-  if (user.contexts && user.contexts.length > 0) {
-    const taskContexts = parseContexts(task.contexts);
-    const hasAny = user.contexts.some((name) => taskContexts.includes(name));
-    if (!hasAny) return false;
-  }
-  if (user.search && user.search.trim() !== "") {
-    if (!taskMatchesSearch(task, user.search, options)) return false;
-  }
-  return true;
-}
-
-export function applyFilters(
-  tasks: Task[],
-  scope: LockedScope,
-  user: Partial<UserFilterState>,
-  now: Date,
-  options: ApplyFiltersOptions = {},
-): Task[] {
-  return tasks.filter((task) => {
-    // Scope is structural (project membership, locked label/context,
-    // due-before cutoff) and must always apply. Filters are
-    // user-driven and are bypassed for awaiting-review rows so an
-    // unviewed agent update never gets hidden by the chip rows.
-    if (!matchesLockedScope(task, scope, now)) return false;
-    if (isAwaitingReviewTask(task)) return true;
-    return matchesUserFilters(task, user, options);
-  });
-}
-
-export interface OverdueVsTodayBuckets {
-  overdue: Task[];
-  today: Task[];
-}
-
-export function groupOverdueVsToday(
-  tasks: Task[],
-  now: Date,
-): OverdueVsTodayBuckets {
-  const startToday = startOfDay(now);
-  const startTomorrow = new Date(startToday);
-  startTomorrow.setDate(startToday.getDate() + 1);
-
-  const overdue: Task[] = [];
-  const today: Task[] = [];
-  for (const task of tasks) {
-    if (task.status === "done" || task.status === "archived") continue;
-    const due = taskDateForTodayScope(task);
-    if (!due) continue;
-    if (due.getTime() < startToday.getTime()) overdue.push(task);
-    else if (due.getTime() < startTomorrow.getTime()) today.push(task);
-  }
-  return { overdue, today };
-}
-
-// ---------------------------------------------------------------------------
-// URL serialization / deserialization
-// ---------------------------------------------------------------------------
+export type Priority = TaskFilterPriority;
+export type FilterAxis = TaskFilterAxis;
+export type LockedScope = LockedTaskFilterScope;
+export type UserFilterState = UserTaskFilterState;
 
 const STATUS_VALUES: TaskStatus[] = [
   "inbox",
@@ -251,8 +57,11 @@ export function serializeFilters(
     params.set("q", state.search);
   }
   if (!hidden.has("status") && !sameSet(state.statuses, defaults.statuses)) {
-    if (state.statuses.length > 0) params.set("status", state.statuses.slice().sort().join(","));
-    else params.set("status", "");
+    if (state.statuses.length > 0) {
+      params.set("status", state.statuses.slice().sort().join(","));
+    } else {
+      params.set("status", "");
+    }
   }
   if (!hidden.has("priority") && !sameSet(state.priorities, defaults.priorities)) {
     if (state.priorities.length > 0) {
@@ -263,7 +72,9 @@ export function serializeFilters(
     }
   }
   if (!hidden.has("project") && !sameSet(state.projectIds, defaults.projectIds)) {
-    if (state.projectIds.length > 0) params.set("project", state.projectIds.slice().sort().join(","));
+    if (state.projectIds.length > 0) {
+      params.set("project", state.projectIds.slice().sort().join(","));
+    }
   }
   if (state.builtInFilterKey && state.builtInFilterKey !== defaults.builtInFilterKey) {
     params.set("filter", state.builtInFilterKey);
@@ -278,17 +89,13 @@ export function serializeFilters(
       params.set("context", state.contexts.slice().sort().join(","));
     }
   }
-  // labelName / contextName are scoped via path on detail pages; FiltersPage
-  // owns its own chip state and does not need to round-trip them through URL.
   return params;
 }
 
 export interface ParseOptions {
   knownProjectIds: Set<string>;
   hiddenAxes?: FilterAxis[];
-  /** Allow-list for label names (drops unknown tokens). Optional. */
   knownLabelNames?: Set<string>;
-  /** Allow-list for context names (drops unknown tokens). Optional. */
   knownContextNames?: Set<string>;
 }
 
@@ -336,7 +143,7 @@ export function parseFilters(
 
   const filterRaw = params.get("filter");
   const builtInFilterKey =
-    filterRaw && isKnownFilterKey(filterRaw)
+    filterRaw && isKnownTaskFilterKey(filterRaw)
       ? filterRaw
       : defaults.builtInFilterKey;
 

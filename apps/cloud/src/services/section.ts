@@ -1,5 +1,5 @@
 /**
- * Section service — DB operations for project sections in the per-user D1.
+ * Section service — DB operations for project sections in UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/section.ts. Pure DB:
  * apps/server's workspace fs / broadcast / hook concerns are dropped here

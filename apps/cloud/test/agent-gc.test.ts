@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { getAgentByName } from "agents";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 
@@ -32,7 +32,7 @@ const TWO_YEARS_MS = 731 * 24 * 60 * 60 * 1000;
  * orphan-grace, restore).
  *
  * Runs inside a workerd isolate via @cloudflare/vitest-pool-workers,
- * with `IS_DEV=1` so the D1Manager picks the LocalD1Vault DO that
+ * with `IS_DEV=1` so UserData runs in local Durable Object storage
  * matches `wrangler dev`. `getAgentByName` returns the same kind of
  * stub the production code uses — no mocks below this layer.
  */
@@ -47,13 +47,13 @@ async function setupUser(): Promise<FixtureBase & { db: UserDb }> {
   const userId = crypto.randomUUID();
   const agentId = crypto.randomUUID();
   const agentTaskId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
+  const db = await getUserDb(userId, userData);
   return { userId, agentId, agentTaskId, db };
 }
 

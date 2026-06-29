@@ -85,12 +85,6 @@ export default function BillingPage() {
         <BillingContent usage={usage.data} locale={locale} />
       ) : null}
 
-      {usage.data ? (
-        <div className="pointer-events-none absolute bottom-1 right-2 max-w-[70vw] truncate text-[10px] leading-none text-muted-foreground/40">
-          uid:{usage.data.entitlement.userId} db:
-          {usage.data.billing.debug.sqliteFileId ?? "n/a"}
-        </div>
-      ) : null}
     </div>
   );
 }

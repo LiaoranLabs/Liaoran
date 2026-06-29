@@ -2,9 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 
 import * as schema from "../../db/user/schema";
 import {
-  getD1Manager,
-  type D1ManagerEnv,
-} from "../d1-manager";
+  getUserDataManager,
+  type UserDataManagerEnv,
+} from "../user-data-manager";
 import {
   getUserDb,
   type UserDb,
@@ -316,7 +316,7 @@ export async function syncCurrentUsageSnapshotToControlBestEffort(
 }
 
 export async function refreshWorkspaceUsageSnapshotForUser(input: {
-  env: Pick<Env, "liaoran_control"> & D1ManagerEnv;
+  env: Pick<Env, "liaoran_control"> & UserDataManagerEnv;
   userId: string;
   workspace: { getWorkspaceInfo(): Promise<{ totalBytes: number }> };
   now?: Date;
@@ -324,11 +324,7 @@ export async function refreshWorkspaceUsageSnapshotForUser(input: {
   const now = input.now ?? new Date();
   const [entitlement, db, info] = await Promise.all([
     resolveUserEntitlement(input.env.liaoran_control, input.userId, now),
-    getUserDb(
-      input.userId,
-      input.env.liaoran_control,
-      getD1Manager(input.env),
-    ),
+    getUserDb(input.userId, getUserDataManager(input.env)),
     input.workspace.getWorkspaceInfo(),
   ]);
 

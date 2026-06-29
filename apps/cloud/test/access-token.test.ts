@@ -8,14 +8,13 @@ import {
 } from "../src/lib/access-token";
 
 describe("access token JWT", () => {
-  it("round-trips the user id, database id, and session id claims", async () => {
+  it("round-trips the user and session claims", async () => {
     const token = await signAccessToken(
       env,
       {
         userId: "user-1",
         email: "user@test.local",
         name: "User One",
-        databaseId: "database-1",
         sessionId: "session-1",
       },
       { now: 100 },
@@ -27,7 +26,6 @@ describe("access token JWT", () => {
       userId: "user-1",
       email: "user@test.local",
       name: "User One",
-      databaseId: "database-1",
       sessionId: "session-1",
       expiresAt: 100 + 10 * 60,
     });
@@ -51,7 +49,6 @@ describe("access token JWT", () => {
       env,
       {
         userId: "user-1",
-        databaseId: "database-1",
         sessionId: "session-1",
       },
       { now: 100 },
@@ -66,7 +63,6 @@ describe("access token JWT", () => {
       env,
       {
         userId: "user-1",
-        databaseId: "database-1",
         sessionId: "session-1",
       },
       { now: 100 },

@@ -33,7 +33,7 @@ import {
   billingLimitErrorToHttpResponse,
 } from "../src/lib/billing/errors";
 import * as usagePeriodService from "../src/lib/billing/usage-periods";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 import { persistBlockedAiTurn } from "../src/agent/billing-block";
@@ -52,11 +52,11 @@ async function createBillingFixture(options: {
     workspaceBytes: number;
     maxFileBytes: number;
   }> | null;
-} = {}): Promise<{ userId: string; databaseId: string; db: UserDb }> {
+} = {}): Promise<{ userId: string; db: UserDb }> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
+  const userData = getUserDataManager(env);
 
-  const provisioned = await provisionUser(env.liaoran_control, d1, {
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
@@ -79,8 +79,7 @@ async function createBillingFixture(options: {
 
   return {
     userId,
-    databaseId: provisioned.databaseId,
-    db: await getUserDb(userId, env.liaoran_control, d1),
+    db: await getUserDb(userId, userData),
   };
 }
 
@@ -90,7 +89,6 @@ async function createAuthedRouteFixture(options: Parameters<
   const fixture = await createBillingFixture(options);
   const token = await signAccessToken(env, {
     userId: fixture.userId,
-    databaseId: fixture.databaseId,
     sessionId: "billing-route-test",
   });
 

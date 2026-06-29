@@ -1,5 +1,5 @@
 /**
- * Comment service — DB operations for comment CRUD in the per-user D1.
+ * Comment service — DB operations for comment CRUD in UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/comment.ts. The
  * `users` table doesn't live in the per-user DB (it's in the control

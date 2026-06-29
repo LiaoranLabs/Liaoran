@@ -298,7 +298,7 @@ export const SyncBootstrapTableSchema = z.enum(SYNC_BOOTSTRAP_TABLES);
 export type SyncBootstrapTable = z.infer<typeof SyncBootstrapTableSchema>;
 
 export const SyncBootstrapSqlDumpSchema = z.object({
-  format: z.literal("d1-sql"),
+  format: z.literal("sqlite-sql"),
   url: z.string().min(1),
   expiresAt: z.string().min(1).optional(),
   tables: z.array(SyncBootstrapTableSchema).min(1),

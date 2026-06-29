@@ -1,5 +1,11 @@
 const assert = require("node:assert/strict");
-const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} = require("node:fs");
 const { tmpdir } = require("node:os");
 const { resolve } = require("node:path");
 const test = require("node:test");
@@ -140,6 +146,17 @@ test("workspace installs native optional packages for Linux and macOS dev hosts"
   assert.match(workspace, /supportedArchitectures:/);
   assert.match(workspace, /os:\s*[\s\S]*-\s*current[\s\S]*-\s*darwin[\s\S]*-\s*linux/);
   assert.match(workspace, /cpu:\s*[\s\S]*-\s*current[\s\S]*-\s*arm64[\s\S]*-\s*x64/);
+});
+
+test("RNW uses Expo SQLite web adapter instead of direct sqlite-wasm import", () => {
+  const metroConfig = readFileSync(resolve(mobileRoot, "metro.config.js"), "utf8");
+
+  assert.equal(
+    existsSync(resolve(mobileRoot, "src/offline/sqlite-adapter.web.ts")),
+    false,
+  );
+  assert.doesNotMatch(metroConfig, /sqlite-wasm|sqlite3-worker1|sqlite3\.wasm/);
+  assert.match(metroConfig, /assetExts.*wasm|wasm.*assetExts/s);
 });
 
 test("RNW build writes Cloudflare Pages SPA fallback", () => {

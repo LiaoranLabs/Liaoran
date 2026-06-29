@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
+import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import {
+  buildClientSyncOp,
   buildTaskReminderRequests,
   normalizeSyncPushRequest,
   SYNC_BOOTSTRAP_TABLES,
@@ -8,10 +10,14 @@ import {
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
-import { getD1Manager, type D1SqlDumpExportResult } from "./lib/d1-manager";
+import * as userSchema from "./db/user/schema";
 import { log } from "./lib/log";
-import { SyncSqlValidationError } from "./lib/sync-sql";
-import { getUserDb, getUserDbBinding } from "./lib/user-db";
+import {
+  isUserSyncMutationSql,
+  SyncSqlValidationError,
+  toSyncParam,
+} from "./lib/sync-sql";
+import { ensureUserSqlCurrent } from "./lib/user-migrations";
 import {
   checkTaskReminderPushReceipts,
   sendTaskReminderPushNotifications,
@@ -20,12 +26,12 @@ import {
 import { createTaskReminderNotification } from "./services/notification";
 import * as taskService from "./services/task";
 import {
-  flushUserOpsToArchive,
+  checkpointUserOps,
   getUserOplogHead,
   getUserOplogHeadHash,
   ingestUserOp,
-  listUserOpsSinceWithArchive,
-} from "./sync/user-oplog";
+  listUserOpsSinceFromUserData,
+} from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
 const REMINDER_SOURCES = ["dueDate", "reviewAt"] as const;
@@ -33,9 +39,6 @@ const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const BOOTSTRAP_JOB_KEY = "sync:bootstrap:job";
 const BOOTSTRAP_LOCAL_DUMP_PREFIX = "sync:bootstrap:dump:";
-const BOOTSTRAP_REMOTE_DUMP_PREFIX = "sync:bootstrap:remote:";
-const BOOTSTRAP_RETRY_AFTER_MS = 1000;
-const BOOTSTRAP_URL_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
 type ReminderTask = Pick<
   Task,
@@ -85,11 +88,6 @@ interface StoredBootstrapJob {
   seq: number;
   headHash: string;
   createdAt: string;
-  status: "pending" | "ready";
-  atBookmark?: string;
-  downloadUrl?: string;
-  expiresAt?: string;
-  filename?: string;
   localDumpKey?: string;
 }
 
@@ -108,8 +106,78 @@ function parseNow(value: string | undefined): Date {
 // One DO per Liaoran user. Owns the user's ordered sync oplog and the
 // transient websocket/reminder channels that still live with the same
 // per-user coordinator during the local-db cutover.
-export class UserOpLog extends DurableObject<Env> {
+export class UserData extends DurableObject<Env> {
+  private dataSchemaReady = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.ensureDataSql();
+    });
+  }
+
+  async query(sql: string, params: unknown[] = []): Promise<{ rows: unknown[][] }> {
+    this.ensureDataSql();
+    const cursor = this.ctx.storage.sql.exec(
+      sql,
+      ...(params as (string | number | boolean | null)[]),
+    );
+    const rows: unknown[][] = [];
+    for (const row of cursor) {
+      rows.push(Object.values(row as Record<string, unknown>));
+    }
+    return { rows };
+  }
+
+  async dump(tables: string[]): Promise<{ sql: string }> {
+    this.ensureDataSql();
+    return { sql: buildSqlDump(this.ctx.storage.sql, tables) };
+  }
+
+  private createInternalUserDb(userId: string): ReturnType<
+    typeof proxyDrizzle<typeof userSchema>
+  > {
+    return proxyDrizzle(
+      async (sql, params, method) => {
+        let rows: unknown[][];
+        if (isUserSyncMutationSql(sql)) {
+          const op = await buildClientSyncOp({
+            opId: crypto.randomUUID(),
+            clientId: "cloud",
+            entity: "sql",
+            entityId: "user-db",
+            kind: "exec",
+            payload: {
+              statements: [
+                {
+                  sql,
+                  params: params.map(toSyncParam),
+                },
+              ],
+            },
+            createdAt: new Date().toISOString(),
+          });
+          const applied = await ingestUserOp({
+            sql: this.ctx.storage.sql,
+            env: this.env,
+            userId,
+            op,
+          });
+          const result = applied.result as { rows?: unknown[][] };
+          rows = Array.isArray(result.rows) ? result.rows : [];
+          this.fanoutSyncChanged(getUserOplogHead(this.ctx.storage.sql), 1);
+        } else {
+          rows = (await this.query(sql, params)).rows;
+        }
+        if (method === "get") return { rows: rows[0] ?? [] };
+        return { rows };
+      },
+      { schema: userSchema },
+    );
+  }
+
   async fetch(request: Request): Promise<Response> {
+    this.ensureDataSql();
     const url = new URL(request.url);
 
     if (url.pathname === "/connect") {
@@ -171,6 +239,12 @@ export class UserOpLog extends DurableObject<Env> {
           if (err instanceof SyncSqlValidationError) {
             return Response.json({ error: err.message }, { status: 400 });
           }
+          if (taskService.isUniqueConstraintError(err)) {
+            return Response.json(
+              { error: err instanceof Error ? err.message : String(err) },
+              { status: 409 },
+            );
+          }
           throw err;
         }
       }
@@ -179,12 +253,12 @@ export class UserOpLog extends DurableObject<Env> {
         this.fanoutSyncChanged(head, results.length);
       }
       this.ctx.waitUntil(
-        flushUserOpsToArchive({
+        checkpointUserOps({
           sql: this.ctx.storage.sql,
           env: this.env,
           userId,
         }).catch((err) => {
-          log.warn("user-oplog", "oplog archive flush failed", {
+          log.warn("user-data", "oplog checkpoint failed", {
             userId,
             error: err instanceof Error ? err.message : String(err),
           });
@@ -207,7 +281,7 @@ export class UserOpLog extends DurableObject<Env> {
       }
       return Response.json({
         ok: true,
-        ops: await listUserOpsSinceWithArchive({
+        ops: await listUserOpsSinceFromUserData({
           sql: this.ctx.storage.sql,
           env: this.env,
           userId,
@@ -242,7 +316,7 @@ export class UserOpLog extends DurableObject<Env> {
       }
       return Response.json({
         ok: true,
-        ...(await flushUserOpsToArchive({
+        ...(await checkpointUserOps({
           sql: this.ctx.storage.sql,
           env: this.env,
           userId,
@@ -330,7 +404,7 @@ export class UserOpLog extends DurableObject<Env> {
     _wasClean: boolean,
   ) {
     try {
-      ws.close(code, "user-oplog close");
+      ws.close(code, "user-data close");
     } catch {
       // already closed
     }
@@ -344,22 +418,16 @@ export class UserOpLog extends DurableObject<Env> {
     return Response.json({ error: "auth required" }, { status: 401 });
   }
 
+  private ensureDataSql(): void {
+    if (this.dataSchemaReady) return;
+    ensureUserSqlCurrent(this.ctx.storage.sql);
+    this.dataSchemaReady = true;
+  }
+
   private async handleSyncBootstrap(userId: string): Promise<Response> {
-    const job = await this.getOrCreateBootstrapJob(userId);
+    const job = await this.getOrCreateBootstrapJob();
     const head = getUserOplogHead(this.ctx.storage.sql);
     const headHash = getUserOplogHeadHash(this.ctx.storage.sql);
-
-    if (job.status === "pending") {
-      return Response.json(
-        SyncBootstrapResponseSchema.parse({
-          ok: true,
-          status: "pending",
-          retryAfterMs: BOOTSTRAP_RETRY_AFTER_MS,
-          head,
-          headHash,
-        }),
-      );
-    }
 
     const dumpUrl = `/api/sync/bootstrap/dump?key=${encodeURIComponent(
       this.bootstrapDumpKey(job),
@@ -374,13 +442,12 @@ export class UserOpLog extends DurableObject<Env> {
           headHash: job.headHash,
           createdAt: job.createdAt,
           dump: {
-            format: "d1-sql",
+            format: "sqlite-sql",
             url: dumpUrl,
-            ...(job.expiresAt ? { expiresAt: job.expiresAt } : {}),
             tables: [...SYNC_BOOTSTRAP_TABLES],
           },
         },
-        ops: await listUserOpsSinceWithArchive({
+        ops: await listUserOpsSinceFromUserData({
           sql: this.ctx.storage.sql,
           env: this.env,
           userId,
@@ -403,27 +470,7 @@ export class UserOpLog extends DurableObject<Env> {
       if (!sql) return new Response("Not found", { status: 404 });
       return this.sqlDumpResponse(sql);
     }
-
-    const job = await this.ctx.storage.get<StoredBootstrapJob>(
-      BOOTSTRAP_JOB_KEY,
-    );
-    if (
-      !job ||
-      job.status !== "ready" ||
-      key !== this.bootstrapDumpKey(job) ||
-      !job.downloadUrl
-    ) {
-      return new Response("Not found", { status: 404 });
-    }
-    if (!this.isBootstrapJobFresh(job)) {
-      return new Response("Bootstrap dump expired", { status: 410 });
-    }
-
-    const response = await fetch(job.downloadUrl);
-    if (!response.ok) {
-      return new Response("Bootstrap dump unavailable", { status: 502 });
-    }
-    return this.sqlDumpResponse(await response.text());
+    return new Response("Not found", { status: 404 });
   }
 
   private sqlDumpResponse(sql: string): Response {
@@ -436,91 +483,40 @@ export class UserOpLog extends DurableObject<Env> {
   }
 
   private bootstrapDumpKey(job: StoredBootstrapJob): string {
-    return (
-      job.localDumpKey ??
-      `${BOOTSTRAP_REMOTE_DUMP_PREFIX}${job.seq}:${job.atBookmark ?? "current"}`
-    );
+    return job.localDumpKey ?? `${BOOTSTRAP_LOCAL_DUMP_PREFIX}${job.seq}:current`;
   }
 
-  private async getOrCreateBootstrapJob(
-    userId: string,
-  ): Promise<StoredBootstrapJob> {
+  private async getOrCreateBootstrapJob(): Promise<StoredBootstrapJob> {
     const stored =
       await this.ctx.storage.get<StoredBootstrapJob>(BOOTSTRAP_JOB_KEY);
 
-    if (stored?.status === "ready" && this.isBootstrapJobFresh(stored)) {
+    if (stored?.localDumpKey) {
       return stored;
     }
-    // Resume an in-flight export, or (when missing or stale-ready) start
-    // a fresh one pinned at the current oplog head. Both run the same
-    // export step.
-    const job: StoredBootstrapJob =
-      stored?.status === "pending"
-        ? stored
-        : {
-            seq: getUserOplogHead(this.ctx.storage.sql),
-            headHash: getUserOplogHeadHash(this.ctx.storage.sql),
-            createdAt: new Date().toISOString(),
-            status: "pending",
-          };
-    return this.runBootstrapExport(userId, job);
-  }
 
-  private isBootstrapJobFresh(job: StoredBootstrapJob): boolean {
-    if (job.localDumpKey) return true;
-    if (!job.expiresAt) return false;
-    return Date.parse(job.expiresAt) - Date.now() > BOOTSTRAP_URL_REFRESH_SKEW_MS;
-  }
-
-  private async runBootstrapExport(
-    userId: string,
-    job: StoredBootstrapJob,
-  ): Promise<StoredBootstrapJob> {
-    const d1 = getD1Manager(this.env);
-    const { databaseId } = await getUserDbBinding(
-      userId,
-      this.env.liaoran_control,
-      d1,
-    );
-    const result = await d1.exportSqlDump({
-      databaseId,
-      tables: SYNC_BOOTSTRAP_TABLES,
-      ...(job.atBookmark ? { currentBookmark: job.atBookmark } : {}),
-    });
-
-    const next =
-      result.status === "complete"
-        ? await this.completeBootstrapJob(job, result)
-        : {
-            ...job,
-            status: "pending" as const,
-            atBookmark: result.atBookmark ?? job.atBookmark,
-          };
+    const job: StoredBootstrapJob = {
+      seq: getUserOplogHead(this.ctx.storage.sql),
+      headHash: getUserOplogHeadHash(this.ctx.storage.sql),
+      createdAt: new Date().toISOString(),
+    };
+    const next = await this.completeBootstrapJob(job);
     await this.ctx.storage.put(BOOTSTRAP_JOB_KEY, next);
     return next;
   }
 
   private async completeBootstrapJob(
     job: StoredBootstrapJob,
-    result: Extract<D1SqlDumpExportResult, { status: "complete" }>,
   ): Promise<StoredBootstrapJob> {
-    let localDumpKey: string | undefined;
-    if (result.sql) {
-      localDumpKey = `${BOOTSTRAP_LOCAL_DUMP_PREFIX}${job.seq}:${crypto.randomUUID()}`;
-      await this.ctx.storage.put(localDumpKey, result.sql);
-      if (job.localDumpKey && job.localDumpKey !== localDumpKey) {
-        await this.ctx.storage.delete(job.localDumpKey);
-      }
+    const localDumpKey = `${BOOTSTRAP_LOCAL_DUMP_PREFIX}${job.seq}:${crypto.randomUUID()}`;
+    const { sql } = await this.dump([...SYNC_BOOTSTRAP_TABLES]);
+    await this.ctx.storage.put(localDumpKey, sql);
+    if (job.localDumpKey && job.localDumpKey !== localDumpKey) {
+      await this.ctx.storage.delete(job.localDumpKey);
     }
 
     return {
       ...job,
-      status: "ready",
-      atBookmark: result.atBookmark ?? job.atBookmark,
-      downloadUrl: result.downloadUrl,
-      expiresAt: result.expiresAt,
-      filename: result.filename,
-      localDumpKey: localDumpKey ?? job.localDumpKey,
+      localDumpKey,
     };
   }
 
@@ -608,7 +604,7 @@ export class UserOpLog extends DurableObject<Env> {
   }
 
   private schedulePushReceiptProcessing(
-    db: Awaited<ReturnType<typeof getUserDb>>,
+    db: ReturnType<typeof proxyDrizzle<typeof userSchema>>,
     receipts: StoredPushReceipt[],
   ): void {
     if (receipts.length === 0) return;
@@ -624,7 +620,7 @@ export class UserOpLog extends DurableObject<Env> {
           await this.rearmAlarm();
         })
         .catch(async (err) => {
-          log.warn("user-oplog", "push receipt check failed", {
+          log.warn("user-data", "push receipt check failed", {
             error: err instanceof Error ? err.message : String(err),
           });
           await this.restorePushReceiptChecks(receipts);
@@ -658,11 +654,7 @@ export class UserOpLog extends DurableObject<Env> {
     let fired = 0;
     let skipped = 0;
 
-    const db = await getUserDb(
-      userId,
-      this.env.liaoran_control,
-      getD1Manager(this.env),
-    );
+    const db = this.createInternalUserDb(userId);
     if (due.length === 0) {
       const receipts = await this.takeDuePushReceipts(now);
       const state = await this.rearmAlarm();
@@ -730,7 +722,7 @@ export class UserOpLog extends DurableObject<Env> {
                 if (receipts.length > 0) await this.rearmAlarm();
               })
               .catch((err) => {
-                log.warn("user-oplog", "task reminder push fanout failed", {
+                log.warn("user-data", "task reminder push fanout failed", {
                   taskId,
                   source,
                   error: err instanceof Error ? err.message : String(err),
@@ -742,4 +734,86 @@ export class UserOpLog extends DurableObject<Env> {
     }
     return { fired, skipped, alarm: state.alarm };
   }
+}
+
+function buildSqlDump(sql: SqlStorage, tables: string[]): string {
+  const statements = [
+    "PRAGMA foreign_keys=OFF;",
+    "BEGIN TRANSACTION;",
+  ];
+
+  for (const table of tables) {
+    statements.push(...schemaStatements(sql, table));
+    statements.push(...insertStatements(sql, table));
+  }
+
+  statements.push("COMMIT;", "PRAGMA foreign_keys=ON;");
+  return `${statements.join("\n")}\n`;
+}
+
+function schemaStatements(sql: SqlStorage, table: string): string[] {
+  const rows = [
+    ...sql.exec<{ type: string; name: string; sql: string | null }>(
+      `SELECT type, name, sql
+       FROM sqlite_master
+       WHERE tbl_name = ? AND sql IS NOT NULL
+         AND type IN ('table', 'index', 'trigger')
+       ORDER BY CASE type
+         WHEN 'table' THEN 0
+         WHEN 'index' THEN 1
+         ELSE 2
+       END, name`,
+      table,
+    ),
+  ];
+  return rows.flatMap((row) => (row.sql ? [`${row.sql};`] : []));
+}
+
+function insertStatements(sql: SqlStorage, table: string): string[] {
+  const columns = [
+    ...sql.exec<{ name: string }>(`PRAGMA table_info(${quoteIdentifier(table)})`),
+  ].map((row) => row.name);
+  if (columns.length === 0) return [];
+
+  const selectList = columns.map(quoteIdentifier).join(", ");
+  const rows = [
+    ...sql.exec<Record<string, SqlStorageValue>>(
+      `SELECT ${selectList} FROM ${quoteIdentifier(table)}`,
+    ),
+  ];
+  if (rows.length === 0) return [];
+
+  const columnList = columns.map(quoteIdentifier).join(", ");
+  return rows.map((row) => {
+    const values = columns.map((column) => sqlLiteral(row[column])).join(", ");
+    return `INSERT INTO ${quoteIdentifier(table)} (${columnList}) VALUES (${values});`;
+  });
+}
+
+function quoteIdentifier(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`;
+}
+
+function sqlLiteral(value: unknown): string {
+  if (value == null) return "NULL";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return "NULL";
+    return String(value);
+  }
+  if (typeof value === "bigint") return String(value);
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (value instanceof ArrayBuffer) return blobLiteral(new Uint8Array(value));
+  if (ArrayBuffer.isView(value)) {
+    return blobLiteral(
+      new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+    );
+  }
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+function blobLiteral(bytes: Uint8Array): string {
+  const hex = [...bytes]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `X'${hex}'`;
 }

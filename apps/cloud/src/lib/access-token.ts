@@ -18,7 +18,6 @@ type AccessTokenCookieEnv = { IS_DEV?: string };
 
 type AccessTokenPayload = {
   aud: string;
-  db: string;
   email: string;
   exp: number;
   iat: number;
@@ -38,7 +37,6 @@ export type AccessTokenClaims = {
   userId: string;
   email: string;
   name: string;
-  databaseId: string;
   sessionId: string;
   expiresAt: number;
 };
@@ -47,7 +45,6 @@ export type SignAccessTokenInput = {
   userId: string;
   email?: string;
   name?: string | null;
-  databaseId: string;
   sessionId: string;
 };
 
@@ -237,7 +234,6 @@ export async function signAccessToken(
   };
   const payload: AccessTokenPayload = {
     aud: ACCESS_TOKEN_AUD,
-    db: input.databaseId,
     email: input.email ?? "",
     exp: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
     iat: issuedAt,
@@ -295,7 +291,6 @@ export async function verifyAccessToken(
     userId: readString(payload, "sub", "subject"),
     email: readOptionalString(payload, "email"),
     name: readOptionalString(payload, "name"),
-    databaseId: readString(payload, "db", "database id"),
     sessionId: readString(payload, "sid", "session id"),
     expiresAt,
   };

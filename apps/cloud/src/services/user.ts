@@ -2,7 +2,7 @@
  * User service — DB operations for the current user.
  *
  * Cloud rebuild port of apps/server/src/services/user.ts. The big
- * structural change vs apps/server: the per-user D1 has NO users
+ * structural change vs apps/server: UserData SQLite has NO users
  * table. User identity lives in the control DB, and per-user GTD
  * preferences (onboarding completion, dev resets, etc.) live in a
  * thin K/V table in the per-user DB (`user_preferences`).
@@ -13,7 +13,7 @@
  *     null + an onboarding flag read from per-user prefs (when the
  *     caller bothers to fetch it via getOnboardingCompletedAt).
  *   - listUsers / getUser / listProjectScopedUsers / listHumanUsers —
- *     the per-user D1 cannot enumerate other users; these return
+ *     UserData SQLite cannot enumerate other users; these return
  *     empty/null. Real lookups happen against the control DB at the
  *     route layer.
  *   - markOnboardingComplete / resetOnboarding / getOnboardingCompletedAt —

@@ -161,9 +161,7 @@ export const useCaptureTask = () =>
     errorToast: "Couldn't capture task.",
   });
 
-// Subset of the server's `CreateTaskInput` that the quick-add dialog
-// actually wires up. Keep this in lockstep with
-// packages/shared/src/schemas/index.ts → CreateTaskInput.
+// Subset of fields the quick-add dialog wires into the local-first create action.
 export interface CreateTaskBody {
   title: string;
   status?: TaskStatus;

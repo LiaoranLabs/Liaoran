@@ -1,6 +1,6 @@
 /**
  * Provider settings service — read/write per-provider connection config
- * (apiKey, baseUrl) in the per-user D1 K/V (`user_preferences`).
+ * (apiKey, baseUrl) in UserData SQLite K/V (`user_preferences`).
  *
  * Cloud rebuild port of apps/server/src/lib/provider-settings.ts. The
  * server kept a single JSON file under $LIAORAN_HOME; here the whole

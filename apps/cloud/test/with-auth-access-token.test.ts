@@ -5,23 +5,23 @@ import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
-import { getUserDbByDatabaseId } from "../src/lib/user-db";
+import { getUserDbByUserDataId } from "../src/lib/user-db";
 import { withAuthedUserDb } from "../src/lib/with-auth";
 
 describe("withAuthedUserDb access token routing", () => {
-  it("opens the user DB named by a trusted access token without a control mapping for the token subject", async () => {
-    const d1 = getD1Manager(env);
-    const provisioned = await provisionUser(env.liaoran_control, d1, {
-      userId: crypto.randomUUID(),
+  it("opens UserData by token subject", async () => {
+    const userData = getUserDataManager(env);
+    const otherUserId = crypto.randomUUID();
+    await provisionUser(env.liaoran_control, userData, {
+      userId: otherUserId,
       email: "owner@test.local",
       name: "Owner",
     });
     const tokenUserId = crypto.randomUUID();
     const token = await signAccessToken(env, {
       userId: tokenUserId,
-      databaseId: provisioned.databaseId,
       sessionId: "session-1",
     });
     const agentTaskId = crypto.randomUUID();
@@ -53,8 +53,12 @@ describe("withAuthedUserDb access token routing", () => {
     );
 
     expect(response.status).toBe(200);
-    const targetDb = await getUserDbByDatabaseId(d1, provisioned.databaseId);
+    const targetDb = await getUserDbByUserDataId(userData, tokenUserId);
     const rows = await targetDb.select().from(schema.agentTasks);
     expect(rows.map((row) => row.id)).toContain(agentTaskId);
+
+    const staleDb = await getUserDbByUserDataId(userData, otherUserId);
+    const staleRows = await staleDb.select().from(schema.agentTasks);
+    expect(staleRows.map((row) => row.id)).not.toContain(agentTaskId);
   });
 });

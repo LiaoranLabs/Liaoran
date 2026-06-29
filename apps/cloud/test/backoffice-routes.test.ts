@@ -5,20 +5,19 @@ import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { backofficeRouter } from "../src/routes/backoffice";
 
 async function fixture(email: string) {
   const userId = crypto.randomUUID();
-  const binding = await provisionUser(env.liaoran_control, getD1Manager(env), {
+  await provisionUser(env.liaoran_control, getUserDataManager(env), {
     userId,
     email,
     name: email.split("@")[0],
   });
   const token = await signAccessToken(env, {
     userId,
-    databaseId: binding.databaseId,
     sessionId: `session-${userId}`,
   });
   return { userId, token };

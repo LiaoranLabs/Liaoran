@@ -1,6 +1,5 @@
 import {
   useQuery,
-  useQueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
 import {
@@ -13,13 +12,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import {
-  useDeleteProjectFile,
-  type ProjectFileEntry,
-} from "@/hooks/use-project-files";
+import type { ProjectFileEntry } from "@/hooks/use-project-files";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatSize, iconForFile } from "./project-file-tree.helpers";
@@ -117,74 +111,6 @@ export function FileTree({
         rootEmpty={rootEmpty ?? t("projectFiles.empty")}
       />
     </div>
-  );
-}
-
-// Project-scoped convenience wrapper — preserves existing callers'
-// API. AgentTaskFileTree provides the same surface for the agent
-// terminal panel.
-export function ProjectFileTree({
-  projectId,
-  selectedPath,
-  onSelectFile,
-  onDeleted,
-  showHeader = true,
-}: {
-  projectId: string;
-  selectedPath: string | null;
-  onSelectFile: (path: string) => void;
-  /** Notified after a successful delete with the deleted path, so the
-   *  parent can clear viewer state if the currently open file/dir is
-   *  what got removed. */
-  onDeleted?: (path: string) => void;
-  showHeader?: boolean;
-}) {
-  const { t } = useI18n();
-  const qc = useQueryClient();
-  const del = useDeleteProjectFile();
-  return (
-    <FileTree
-      queryKey={(dir) => ["project-files", projectId, dir]}
-      queryFn={(dir) =>
-        api.get<ListResponse>(
-          `/projects/${projectId}/files?dir=${encodeURIComponent(dir)}`,
-        )
-      }
-      onRefresh={() => {
-        qc.invalidateQueries({ queryKey: ["project-files", projectId] });
-        qc.invalidateQueries({ queryKey: ["project-file", projectId] });
-      }}
-      selectedPath={selectedPath}
-      onSelectFile={onSelectFile}
-      showHeader={showHeader}
-      onDelete={(entry) => {
-        if (del.isPending) return;
-        const isDir = entry.type === "directory";
-        const confirmMsg = isDir
-          ? t("projectFiles.deleteDirConfirm").replace("{name}", entry.name)
-          : t("projectFiles.deleteConfirm");
-        if (!window.confirm(confirmMsg)) return;
-        del.mutate(
-          {
-            projectId,
-            path: entry.path,
-            // `rm` refuses to walk a non-empty dir without this; files
-            // ignore the flag.
-            recursive: isDir,
-          },
-          {
-            onSuccess: () => onDeleted?.(entry.path),
-            onError: (e) =>
-              toast.error(
-                t("projectFiles.deleteFailed").replace(
-                  "{error}",
-                  e instanceof Error ? e.message : String(e),
-                ),
-              ),
-          },
-        );
-      }}
-    />
   );
 }
 

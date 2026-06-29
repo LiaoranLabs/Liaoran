@@ -1,8 +1,8 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
-import userOpLogSource from "../src/user-oplog.ts?raw";
-import { getD1Manager } from "../src/lib/d1-manager";
+import userOpLogSource from "../src/user-data.ts?raw";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { listNotifications } from "../src/services/notification";
@@ -10,14 +10,14 @@ import * as taskService from "../src/services/task";
 
 async function createUser() {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager({ ...env, IS_DEV: "1" });
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager({ ...env, IS_DEV: "1" });
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: "Reminder OpLog User",
   });
-  const db = await getUserDb(userId, env.liaoran_control, d1);
-  const stub = env.UserOpLog.get(env.UserOpLog.idFromName(userId));
+  const db = await getUserDb(userId, userData);
+  const stub = env.UserData.get(env.UserData.idFromName(userId));
   return { db, stub, userId };
 }
 
@@ -26,7 +26,7 @@ async function postJson(
   path: string,
   body: Record<string, unknown>,
 ) {
-  const response = await stub.fetch(`https://user-oplog.test${path}`, {
+  const response = await stub.fetch(`https://user-data.test${path}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -36,13 +36,13 @@ async function postJson(
 }
 
 async function getJson(stub: DurableObjectStub, path: string) {
-  const response = await stub.fetch(`https://user-oplog.test${path}`);
+  const response = await stub.fetch(`https://user-data.test${path}`);
   expect(response.status).toBe(200);
   return response.json();
 }
 
 async function connectOpLog(stub: DurableObjectStub): Promise<WebSocket> {
-  const response = await stub.fetch("https://user-oplog.test/connect", {
+  const response = await stub.fetch("https://user-data.test/connect", {
     headers: { upgrade: "websocket" },
   });
   expect(response.status).toBe(101);
@@ -65,7 +65,7 @@ function nextMessage(ws: WebSocket): Promise<unknown> {
   });
 }
 
-describe("UserOpLog task reminders", () => {
+describe("UserData task reminders", () => {
   it("keeps push fanout after durable notification creation, cleanup, and rearm", async () => {
     const createNotificationIndex = userOpLogSource.indexOf(
       "createTaskReminderNotification",

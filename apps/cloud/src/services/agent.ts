@@ -1,5 +1,5 @@
 /**
- * Agent service — DB operations for agents in the per-user D1.
+ * Agent service — DB operations for agents in UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/agent.ts. The legacy
  * version stored agents as users rows with isBot=1 and a botConfig JSON

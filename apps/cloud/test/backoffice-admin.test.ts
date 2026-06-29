@@ -9,7 +9,7 @@ import {
   getBackofficeUserDetail,
   listBackofficeUsers,
 } from "../src/lib/backoffice/service";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
 const BILLING_ENV = {
@@ -52,13 +52,13 @@ const BILLING_ENV = {
 
 async function provision(email: string) {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  const binding = await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email,
     name: email.split("@")[0],
   });
-  return { userId, databaseId: binding.databaseId };
+  return { userId };
 }
 
 function countingD1(controlDb: D1Database): {
@@ -83,10 +83,9 @@ function countingD1(controlDb: D1Database): {
 
 describe("backoffice admin guard", () => {
   it("accepts an allowlisted canonical email when auth used an access JWT", async () => {
-    const { userId, databaseId } = await provision("Admin@Test.Local");
+    const { userId } = await provision("Admin@Test.Local");
     const token = await signAccessToken(env, {
       userId,
-      databaseId,
       sessionId: "s1",
     });
     const admin = await requireBackofficeAdmin(
@@ -99,10 +98,9 @@ describe("backoffice admin guard", () => {
   });
 
   it("rejects an authenticated user outside the allowlist", async () => {
-    const { userId, databaseId } = await provision("user@test.local");
+    const { userId } = await provision("user@test.local");
     const token = await signAccessToken(env, {
       userId,
-      databaseId,
       sessionId: "s2",
     });
 

@@ -14,7 +14,7 @@
  * but the user can rename it anywhere). Anything else (notes,
  * scratch, uploads-by-agent) lives wherever the writer put it. The
  * DO is unaware of project membership — that mapping is held in
- * the user's per-user D1 via project_workspaces.
+ * the user's UserData SQLite via project_workspaces.
  *
  * Concurrency: agent_task DOs RPC in to read/write. Cloudflare DOs
  * are single-threaded per instance; JS event loop interleaves at
@@ -451,7 +451,7 @@ export class UserWorkspace extends Agent<Env> {
    * needed here.
    */
   private async broadcastChange(event: WorkspaceChangeEvent): Promise<void> {
-    await broadcastToUser(this.env.UserOpLog, this.name, {
+    await broadcastToUser(this.env.UserData, this.name, {
       type: "workspace.files-changed",
       path: event.path,
       changeType: event.type,

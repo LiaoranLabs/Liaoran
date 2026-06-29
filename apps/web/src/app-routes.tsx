@@ -1,6 +1,5 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
-import { Skeleton } from "./components/ui/skeleton";
 import { GuestRoute, ProtectedRoute } from "./router";
 
 const ProtectedAppShell = lazy(() =>
@@ -32,10 +31,7 @@ const WorkspacePage = lazy(() => import("./pages/workspace"));
 export function RouteFallback() {
   return (
     <div className="flex h-screen items-center justify-center">
-      <div className="flex flex-col items-center gap-4">
-        <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        <Skeleton className="h-4 w-24" />
-      </div>
+      <div className="size-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 /**
  * Project workspace service — DB operations for project_workspaces in
- * the per-user D1.
+ * UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/workspace.ts. The
  * cloud-first model stores `path` as an opaque text identifier (git

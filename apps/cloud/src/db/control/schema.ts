@@ -67,17 +67,6 @@ export const verification = sqliteTable("verification", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-// Liaoran-specific: maps each user to their dedicated D1 database.
-// Provisioned by the worker on signup via Cloudflare's D1 REST API.
-export const userDatabases = sqliteTable("user_databases", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => user.id, { onDelete: "cascade" }),
-  databaseId: text("database_id").notNull().unique(),
-  databaseName: text("database_name").notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-});
-
 export const userEntitlements = sqliteTable("user_entitlements", {
   userId: text("user_id")
     .primaryKey()

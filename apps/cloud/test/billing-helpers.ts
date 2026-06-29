@@ -4,7 +4,7 @@ import {
   ACCESS_TOKEN_COOKIE_NAME,
   signAccessToken,
 } from "../src/lib/access-token";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
 // Provisions a fresh user and returns a signed access token for it —
@@ -14,15 +14,14 @@ export async function createBillingFixture(sessionId: string): Promise<{
   token: string;
 }> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  const provisioned = await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
   const token = await signAccessToken(env, {
     userId,
-    databaseId: provisioned.databaseId,
     sessionId,
   });
   return { userId, token };

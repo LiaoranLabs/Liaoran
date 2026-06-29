@@ -3,20 +3,20 @@ import { env } from "cloudflare:test";
 import { eq } from "drizzle-orm";
 
 import * as userSchema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb, type UserDb } from "../src/lib/user-db";
 import * as agentTaskService from "../src/services/agent-task";
 
 async function createUserDb(): Promise<UserDb> {
   const userId = crypto.randomUUID();
-  const d1 = getD1Manager(env);
-  await provisionUser(env.liaoran_control, d1, {
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
     userId,
     email: `${userId}@test.local`,
     name: `Test ${userId.slice(0, 8)}`,
   });
-  return getUserDb(userId, env.liaoran_control, d1);
+  return getUserDb(userId, userData);
 }
 
 async function readAgentTask(db: UserDb, id: string) {

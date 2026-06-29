@@ -25,8 +25,7 @@ export default defineConfig({
       main: "./src/test-worker.ts",
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
-        // IS_DEV switches D1Manager to LocalD1Vault, matching `wrangler
-        // dev`. TEST_MIGRATIONS is consumed by tests/setup.ts to apply
+        // IS_DEV matches `wrangler dev`. TEST_MIGRATIONS is consumed by tests/setup.ts to apply
         // the control schema once per test file.
         bindings: { IS_DEV: "1", TEST_MIGRATIONS: controlMigrations },
       },

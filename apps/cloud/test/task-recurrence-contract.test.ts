@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import * as schema from "../src/db/user/schema";
-import { getD1Manager } from "../src/lib/d1-manager";
+import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { updateTask } from "../src/services/task";
@@ -12,13 +12,13 @@ describe("task recurrence contract", () => {
   it("advances recurrence from the scheduled due date when marked done late", async () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
-    const d1 = getD1Manager(env);
-    await provisionUser(env.liaoran_control, d1, {
+    const userData = getUserDataManager(env);
+    await provisionUser(env.liaoran_control, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
-    const db = await getUserDb(userId, env.liaoran_control, d1);
+    const db = await getUserDb(userId, userData);
 
     await db.insert(schema.tasks).values({
       id: taskId,
@@ -40,13 +40,13 @@ describe("task recurrence contract", () => {
   it("clears recurrence when dueDate is cleared", async () => {
     const userId = crypto.randomUUID();
     const taskId = crypto.randomUUID();
-    const d1 = getD1Manager(env);
-    await provisionUser(env.liaoran_control, d1, {
+    const userData = getUserDataManager(env);
+    await provisionUser(env.liaoran_control, userData, {
       userId,
       email: `${userId}@test.local`,
       name: `Test ${userId.slice(0, 8)}`,
     });
-    const db = await getUserDb(userId, env.liaoran_control, d1);
+    const db = await getUserDb(userId, userData);
 
     await db.insert(schema.tasks).values({
       id: taskId,

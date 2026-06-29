@@ -144,7 +144,7 @@ test("normalizing push requests rejects mismatched payloadHash", async () => {
   );
 });
 
-test("rejects legacy section ops before they reach UserOpLog", () => {
+test("rejects legacy section ops before they reach UserData", () => {
   assert.throws(
     () =>
       ClientSyncOpSchema.parse({
@@ -166,7 +166,7 @@ test("rejects legacy section ops before they reach UserOpLog", () => {
   );
 });
 
-test("rejects unsupported sync entities before they reach UserOpLog", () => {
+test("rejects unsupported sync entities before they reach UserData", () => {
   assert.throws(
     () =>
       ClientSyncOpSchema.parse({
@@ -345,14 +345,14 @@ test("rejects sequenced ops when payload or parent hash does not match", async (
   );
 });
 
-test("parses a sync bootstrap D1 export baseline envelope", () => {
+test("parses a sync bootstrap SQLite dump baseline envelope", () => {
   const baseline = SyncBootstrapBaselineSchema.parse({
     seq: 12,
     headHash:
       "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     createdAt: "2026-06-28T00:00:00.000Z",
     dump: {
-      format: "d1-sql",
+      format: "sqlite-sql",
       url: "/api/sync/bootstrap/dump?key=sync-export.sql",
       expiresAt: "2026-06-28T00:05:00.000Z",
       tables: [
@@ -368,7 +368,7 @@ test("parses a sync bootstrap D1 export baseline envelope", () => {
   });
 
   assert.equal(baseline.seq, 12);
-  assert.equal(baseline.dump.format, "d1-sql");
+  assert.equal(baseline.dump.format, "sqlite-sql");
   assert.equal(baseline.dump.tables[0], "projects");
   assert.equal(baseline.dump.tables.includes("areas" as never), false);
 });
@@ -395,7 +395,7 @@ test("parses a ready sync bootstrap response at genesis", () => {
       headHash: GENESIS_SYNC_HASH,
       createdAt: "2026-06-28T00:00:00.000Z",
       dump: {
-        format: "d1-sql",
+        format: "sqlite-sql",
         url: "/api/sync/bootstrap/dump?key=genesis.sql",
         tables: ["projects"],
       },

@@ -3,7 +3,7 @@
  * parent/child task synchronization.
  *
  * Cloud rebuild port of apps/server/src/services/task-workflow.ts.
- * Adapted for drizzle-d1 (async) + per-user D1 (no users table — bots
+ * Adapted for async drizzle proxy + UserData SQLite (no users table — bots
  * live in the dedicated `agents` table). Pure DB-side workflow service.
  * Run dispatch is the responsibility of the run-driver layer; this
  * module only manages agent_task rows + status transitions.
