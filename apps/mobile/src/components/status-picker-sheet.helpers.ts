@@ -1,8 +1,4 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
-import {
-  buildMarkDonePatch,
-  type TaskPillVariant,
-} from "@liaoran/shared/util/task-pill-variant";
+import type { TaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import {
   Archive,
   BookOpen,
@@ -18,6 +14,8 @@ import {
 } from "lucide-react-native";
 import type { TranslationKey } from "../locales";
 import { TASK_STATUS_CLASSES } from "../styles/themes/classes";
+
+export { buildTaskStatusPatch as buildStatusPatch } from "@liaoran/shared/util/task-status-patch";
 
 interface VariantDisplay {
   labelKey: TranslationKey;
@@ -72,68 +70,4 @@ export function getVariantDisplay(variant: TaskPillVariant): VariantDisplay {
     icon: VARIANT_ICON[variant],
     textClassName: TASK_STATUS_CLASSES[VARIANT_STATUS_CLASS[variant]].text,
   };
-}
-
-/**
- * Build the cascade patch for changing a task to `next`. Mirrors web's
- * task-state-row.tsx handlers — picking a status clears the fields
- * that no longer apply to it (e.g. blockerReason when leaving waiting,
- * reviewAt when leaving someday, completedAt when reopening).
- */
-export function buildStatusPatch(
-  task: Task,
-  next: TaskStatus,
-): Partial<Task> {
-  switch (next) {
-    case "done":
-      return buildMarkDonePatch(task);
-    case "inbox":
-      return {
-        status: "inbox",
-        blockerReason: null,
-        reviewAt: null,
-        completedAt: null,
-      };
-    case "next":
-      return {
-        status: "next",
-        blockerReason: null,
-        reviewAt: null,
-        completedAt: null,
-      };
-    case "in_progress":
-      return {
-        status: "in_progress",
-        completedAt: null,
-      };
-    case "waiting":
-      return {
-        status: "waiting",
-        reviewAt: null,
-        completedAt: null,
-      };
-    case "blocked":
-      return {
-        status: "blocked",
-        reviewAt: null,
-        completedAt: null,
-      };
-    case "someday":
-      return {
-        status: "someday",
-        dueDate: null,
-        recurrence: null,
-        blockerReason: null,
-        completedAt: null,
-      };
-    case "reference":
-      return {
-        status: "reference",
-        blockerReason: null,
-        reviewAt: null,
-        completedAt: null,
-      };
-    case "archived":
-      return { status: "archived" };
-  }
 }

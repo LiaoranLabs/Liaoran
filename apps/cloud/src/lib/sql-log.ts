@@ -62,10 +62,7 @@ const sqlTraceCollectors = new WeakMap<object, SqlTraceCollector>();
 const statementMeta = new WeakMap<object, D1StatementMeta>();
 
 export function isSqlLogEnabled(env: unknown): boolean {
-  const value = readEnvString(env, "SQL_LOG") ?? readEnvString(env, "SQL_TRACE");
-  if (!value) return false;
-  const normalized = value.trim().toLowerCase();
-  return ["1", "true", "on", "yes", "summary", "debug"].includes(normalized);
+  return isTruthySqlFlag(readEnvString(env, "SQL_LOG"));
 }
 
 export function normalizeSql(sql: string): string {
@@ -560,6 +557,12 @@ function readPositiveIntEnv(
   if (!value) return fallback;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function isTruthySqlFlag(value: string | undefined): boolean {
+  return ["1", "true", "on", "yes", "summary", "debug"].includes(
+    value?.trim().toLowerCase() ?? "",
+  );
 }
 
 function truncate(value: string, max: number): string {

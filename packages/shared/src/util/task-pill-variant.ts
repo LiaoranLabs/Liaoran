@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "../schemas/index";
-import { nextDueFromRecurrence } from "../recurrence";
+import { nextDueFromRecurrence } from "../recurrence.ts";
 
 export type TaskStateValue =
   | "inbox"

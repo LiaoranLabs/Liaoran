@@ -72,8 +72,6 @@ APPLE_PRIVATE_KEY=
 # db label, query hash, counts, and timings; parameter values are not logged.
 # Hono requests emit an `sql summary`; non-request UserDataManager calls emit `sql query`.
 # SQL_LOG=1
-# Alias accepted by the Worker if you prefer trace wording:
-# SQL_TRACE=1
 # Max unique SQL entries shown per request summary. Default: 50.
 # SQL_LOG_LIMIT=50
 # Max normalized SQL text length per log entry. Default: 2000.

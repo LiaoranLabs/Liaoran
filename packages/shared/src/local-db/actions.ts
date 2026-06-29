@@ -10,6 +10,7 @@ import type {
 } from "../schemas/index.ts";
 import { filterLabelsByKind } from "../util/label-kind.ts";
 import { buildOptimisticTask } from "../util/build-optimistic-task.ts";
+import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { randomUUID } from "../util/uuid.ts";
 import type { SqlStatementSyncPayload } from "../sync/oplog.ts";
 import type { LocalFirstClient } from "./client.ts";
@@ -37,6 +38,51 @@ function taskSnapshotUpdateRow(task: Task): Record<string, unknown> {
   const row = taskToSqlRow(task);
   delete row.id;
   return row;
+}
+
+export function buildTaskUpdatePatch(
+  current: Task,
+  patch: Partial<Task>,
+): Partial<Task> {
+  let effective: Partial<Task> = { ...patch };
+
+  if (
+    effective.projectId !== undefined &&
+    effective.projectId !== current.projectId &&
+    effective.sectionId === undefined
+  ) {
+    effective = { ...effective, sectionId: null };
+  }
+
+  if (
+    effective.projectId !== undefined &&
+    effective.projectId !== null &&
+    effective.status === undefined &&
+    current.status === "inbox"
+  ) {
+    effective = { ...effective, status: "next" };
+  }
+
+  if (
+    effective.dueDate !== undefined &&
+    effective.dueDate !== null &&
+    effective.status === undefined &&
+    current.status !== "done" &&
+    current.status !== "archived"
+  ) {
+    effective = { ...effective, status: "next" };
+  }
+
+  if (effective.status !== undefined) {
+    const statusPatch = buildTaskStatusPatch(current, effective.status);
+    const merged = { ...effective, ...statusPatch };
+    if (effective.status === "someday" && effective.reviewAt !== undefined) {
+      return { ...merged, reviewAt: effective.reviewAt };
+    }
+    return merged;
+  }
+
+  return effective;
 }
 
 function projectToSqlRow(project: Partial<ProjectWithRole>): Record<string, unknown> {
@@ -202,11 +248,13 @@ export async function updateLocalTask(
   taskId: string,
   patch: Partial<Task>,
 ): Promise<Task> {
+  const current = getTask(client, taskId);
+  const effectivePatch = current ? buildTaskUpdatePatch(current, patch) : patch;
   const statement = buildUpdateStatement(
     "tasks",
     "id",
     taskId,
-    taskToSqlRow(patch),
+    taskToSqlRow(effectivePatch),
   );
   if (statement) await client.sync.enqueueStatements([statement]);
   const task = getTask(client, taskId);

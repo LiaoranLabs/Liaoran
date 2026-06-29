@@ -1,4 +1,5 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import { SQLITE_OPEN_FLAGS } from "./sqlite-worker-config";
 
 type LocalSqlParam = string | number | boolean | null;
 type LocalSqlStatement = { sql: string; params?: LocalSqlParam[] };
@@ -47,11 +48,11 @@ async function openDatabase(databaseName: string): Promise<void> {
   db?.close();
   const api = await sqlite();
   if (api.oo1.OpfsDb) {
-    db = new api.oo1.OpfsDb(filename, "ct");
+    db = new api.oo1.OpfsDb(filename, SQLITE_OPEN_FLAGS);
     currentBackend = "opfs";
     console.info("[liaoran] SQLite opened", { backend: currentBackend, filename });
   } else {
-    db = new api.oo1.DB(filename, "ct");
+    db = new api.oo1.DB(filename, SQLITE_OPEN_FLAGS);
     currentBackend = "transient";
     console.warn("[liaoran] SQLite OPFS unavailable; using transient DB", {
       crossOriginIsolated: globalThis.crossOriginIsolated,

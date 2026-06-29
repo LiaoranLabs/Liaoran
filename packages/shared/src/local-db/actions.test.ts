@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createSyncStatusStore } from "../offline/sync-status.ts";
+import { createLocalFirstClient, type LocalFirstClient } from "./client.ts";
+import { updateLocalTask } from "./actions.ts";
+import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
+import { createSqliteLocalDb } from "./store.ts";
+import type { LocalDb } from "./types.ts";
+
+function createImmediateClient(db: LocalDb): LocalFirstClient {
+  return createLocalFirstClient({
+    db,
+    sync: {
+      status: createSyncStatusStore(),
+      async pull() {},
+      async enqueueStatements(statements) {
+        await db.execute(statements);
+      },
+      requestDrain() {},
+      async drain() {},
+      reconcile() {},
+      notifyWsConnected() {},
+      async start() {},
+      async clear() {
+        await db.clear();
+      },
+      subscribeRefetch() {
+        return () => {};
+      },
+    },
+  });
+}
+
+async function createTaskClient() {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+  await db.execute([
+    {
+      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+      params: ["project-1", "Project", "active"],
+    },
+    {
+      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+      params: ["project-2", "Other Project", "active"],
+    },
+    {
+      sql: "INSERT INTO sections (id, project_id, title, order_num) VALUES (?, ?, ?, ?)",
+      params: ["section-1", "project-1", "Section", 1],
+    },
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["task-1", "Task", "inbox", "user"],
+    },
+  ]);
+
+  return { db, client: createImmediateClient(db) };
+}
+
+test("updateLocalTask promotes an inbox task to next when assigning a project", async () => {
+  const { db, client } = await createTaskClient();
+
+  const task = await updateLocalTask(client, "task-1", {
+    projectId: "project-1",
+    sectionId: null,
+  });
+
+  assert.equal(task.projectId, "project-1");
+  assert.equal(task.status, "next");
+  assert.equal(db.listTasks()[0]?.status, "next");
+
+  await db.close();
+});
+
+test("updateLocalTask clears section when changing or clearing project", async () => {
+  const { db, client } = await createTaskClient();
+  await updateLocalTask(client, "task-1", {
+    projectId: "project-1",
+    sectionId: "section-1",
+    status: "next",
+  });
+
+  const moved = await updateLocalTask(client, "task-1", {
+    projectId: "project-2",
+  });
+  assert.equal(moved.projectId, "project-2");
+  assert.equal(moved.sectionId, null);
+
+  await updateLocalTask(client, "task-1", {
+    sectionId: "section-1",
+  });
+  const cleared = await updateLocalTask(client, "task-1", {
+    projectId: null,
+  });
+  assert.equal(cleared.projectId, null);
+  assert.equal(cleared.sectionId, null);
+
+  await db.close();
+});
+
+test("updateLocalTask clears stale lifecycle fields when moving back to next", async () => {
+  const { db, client } = await createTaskClient();
+  await db.execute([
+    {
+      sql: "UPDATE tasks SET status = ?, blocker_reason = ?, review_at = ?, completed_at = ? WHERE id = ?",
+      params: [
+        "blocked",
+        "Waiting on review",
+        "2026-06-30T00:00:00.000Z",
+        "2026-06-29T00:00:00.000Z",
+        "task-1",
+      ],
+    },
+  ]);
+
+  const task = await updateLocalTask(client, "task-1", { status: "next" });
+
+  assert.equal(task.status, "next");
+  assert.equal(task.blockerReason, null);
+  assert.equal(task.reviewAt, null);
+  assert.equal(task.completedAt, null);
+
+  await db.close();
+});
+
+test("updateLocalTask keeps someday and due date mutually exclusive", async () => {
+  const { db, client } = await createTaskClient();
+  await db.execute([
+    {
+      sql: "UPDATE tasks SET status = ?, due_date = ?, recurrence = ?, blocker_reason = ?, completed_at = ? WHERE id = ?",
+      params: [
+        "next",
+        "2026-06-30T00:00:00.000Z",
+        JSON.stringify({ rule: "weekly", strategy: "fluid" }),
+        "Waiting",
+        "2026-06-29T00:00:00.000Z",
+        "task-1",
+      ],
+    },
+  ]);
+
+  const someday = await updateLocalTask(client, "task-1", {
+    status: "someday",
+    dueDate: new Date("2026-07-03T00:00:00.000Z"),
+    recurrence: { rule: "daily", strategy: "fluid" },
+    reviewAt: new Date("2026-07-01T00:00:00.000Z"),
+  });
+  assert.equal(someday.status, "someday");
+  assert.equal(someday.dueDate, null);
+  assert.equal(someday.recurrence, null);
+  assert.equal(someday.blockerReason, null);
+  assert.equal(someday.completedAt, null);
+  assert.equal(someday.reviewAt?.toISOString(), "2026-07-01T00:00:00.000Z");
+
+  const scheduled = await updateLocalTask(client, "task-1", {
+    dueDate: new Date("2026-07-02T00:00:00.000Z"),
+  });
+  assert.equal(scheduled.status, "next");
+  assert.equal(scheduled.reviewAt, null);
+  assert.equal(scheduled.dueDate?.toISOString(), "2026-07-02T00:00:00.000Z");
+
+  await db.close();
+});
+
+test("updateLocalTask does not override explicit status or project clearing", async () => {
+  const { db, client } = await createTaskClient();
+
+  const explicit = await updateLocalTask(client, "task-1", {
+    projectId: "project-1",
+    status: "someday",
+  });
+  assert.equal(explicit.status, "someday");
+
+  const cleared = await updateLocalTask(client, "task-1", {
+    projectId: null,
+  });
+  assert.equal(cleared.projectId, null);
+  assert.equal(cleared.status, "someday");
+
+  await db.close();
+});

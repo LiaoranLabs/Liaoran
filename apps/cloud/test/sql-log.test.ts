@@ -4,6 +4,7 @@ import type { UserDataManager } from "../src/lib/user-data-manager";
 import {
   hashSql,
   instrumentUserDataManager,
+  isSqlLogEnabled,
   normalizeSql,
   startSqlTraceRequest,
 } from "../src/lib/sql-log";
@@ -22,6 +23,13 @@ describe("sql log", () => {
       "select * from user where email = ? and id in (?) and n = ?",
     );
     expect(hashSql(sql)).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("enables SQL logging only from SQL_LOG", () => {
+    expect(isSqlLogEnabled({ SQL_TRACE: "1" })).toBe(false);
+    expect(isSqlLogEnabled({ IS_DEV: "1" })).toBe(false);
+    expect(isSqlLogEnabled({ SQL_LOG: "1" })).toBe(true);
+    expect(isSqlLogEnabled({ IS_DEV: "0", SQL_LOG: "1" })).toBe(true);
   });
 
   it("summarizes console-db frequency without logging params", async () => {
