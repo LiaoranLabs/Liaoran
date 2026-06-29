@@ -1,3 +1,4 @@
+import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
@@ -96,14 +97,14 @@ export default function LoginPage() {
   // Server-reported auth surface. emailAndPassword controls the dev
   // display-name form; socialProviders controls which OAuth buttons are
   // actually supported by the server. They can be shown together in dev.
-  const authModes = useQuery({
+  const { data: authModes } = useQuery({
     queryKey: ["auth-modes"],
     queryFn: fetchAuthModes,
     retry: false,
     staleTime: 5 * 60 * 1000,
     enabled: !redirectingToMobileLogin,
   });
-  const modes = authModes.data ?? null;
+  const modes = authModes ?? null;
   const socialProviderButtons =
     modes === null
       ? []
@@ -166,11 +167,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center">
-          <img
-            src="/logo.svg"
-            alt={t("login.logoAlt")}
-            className="mb-4 size-14"
-          />
+          <LogoMark label={t("login.logoAlt")} className="mb-4 size-14" />
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             {t("brand.displayName")}
           </h1>

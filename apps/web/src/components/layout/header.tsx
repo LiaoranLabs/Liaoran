@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
+import { LogoMark } from "@/components/logo-mark";
 import {
   Tooltip,
   TooltipContent,
@@ -34,7 +35,7 @@ export function Header() {
           <TooltipContent>{t("header.toggleSidebar")}</TooltipContent>
         </Tooltip>
         <Link to="/inbox" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-          <img src="/logo.svg" alt={t("login.logoAlt")} className="size-6" />
+          <LogoMark label={t("login.logoAlt")} className="size-6" />
           <span className="text-sm font-medium tracking-tight text-foreground">{t("brand.displayName")}</span>
         </Link>
       </div>

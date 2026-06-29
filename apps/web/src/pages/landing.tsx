@@ -9,6 +9,7 @@ import {
 } from "@/components/billing/plan-sections";
 import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
+import { LogoMark } from "@/components/logo-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { TranslationKey } from "@/locales";
 import { useSession } from "@/lib/auth";
@@ -63,7 +64,7 @@ function LandingHeader({ ctaHref, ctaLabelKey }: LandingSectionProps) {
     <header className="sticky top-0 z-20 border-b border-border bg-background">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
         <Link to="/" className="flex shrink-0 items-center gap-2.5 sm:gap-3">
-          <img src="/logo.svg" alt={t("login.logoAlt")} className="size-7" />
+          <LogoMark label={t("login.logoAlt")} className="size-7" />
           <span className="landing-display whitespace-nowrap text-xl text-foreground">
             {t("brand.displayName")}
           </span>

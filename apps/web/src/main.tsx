@@ -18,6 +18,16 @@ import "@liaoran/shared/styles/globals.css";
 initPostHog();
 registerServiceWorker();
 
+// Route chunks are hashed and code-split. After a deploy, a tab left open
+// can request an old chunk the new build no longer ships, which throws a
+// preload error instead of rendering. Reload once to pull fresh chunks;
+// the session flag prevents a reload loop if it ever fails to recover.
+window.addEventListener("vite:preloadError", () => {
+  if (sessionStorage.getItem("vite-preload-reloaded")) return;
+  sessionStorage.setItem("vite-preload-reloaded", "1");
+  window.location.reload();
+});
+
 function renderApp() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
