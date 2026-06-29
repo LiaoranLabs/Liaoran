@@ -31,6 +31,7 @@ export interface LocalFirstSyncRuntime {
   reconcile(options?: { remoteHead?: number }): void;
   notifyWsConnected(): void;
   start(): Promise<void>;
+  stop(): void;
   clear(): Promise<void>;
   subscribeRefetch(refetch: () => void | Promise<void>): () => void;
 }
@@ -359,6 +360,11 @@ export function createLocalFirstSyncRuntime({
       status.update({ pendingCount: db.getPendingOps().length });
       await syncFromRemote().catch(() => undefined);
       requestDrain();
+    },
+    stop() {
+      started = false;
+      clearBootstrapRetry();
+      status.update({ isSyncing: false });
     },
     async clear() {
       clearBootstrapRetry();

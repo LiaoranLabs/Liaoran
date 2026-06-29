@@ -356,11 +356,7 @@ export function getTrustedAuthOrigins(
       /* ignore malformed request URLs */
     }
     const requestOrigin = request.headers.get("Origin");
-    if (
-      requestOrigin &&
-      env.IS_DEV === "1" &&
-      isDevHttpOrigin(requestOrigin)
-    ) {
+    if (requestOrigin && env.IS_DEV === "1") {
       origins.add(requestOrigin);
     }
   }

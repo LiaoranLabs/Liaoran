@@ -24,10 +24,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
-import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
+import { useProtectedSession } from "@/lib/session-context";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free Plan",
@@ -35,30 +34,12 @@ const PLAN_LABELS: Record<BillingPlan, string> = {
   max: "Max Plan",
 };
 
-function ProfileSkeleton() {
-  return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center gap-4">
-        <Skeleton className="size-14 rounded-full" />
-        <div className="space-y-2">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-56" />
-        </div>
-      </div>
-      <Skeleton className="h-64 w-full" />
-    </div>
-  );
-}
-
 export default function ProfilePage() {
-  const { data: session, isPending } = useSession();
+  const session = useProtectedSession();
   const billingUsage = useBillingUsage();
   const { t } = useI18n();
 
-  if (isPending) return <ProfileSkeleton />;
-
-  const user = session?.user;
-  if (!user) return null;
+  const user = session.user;
 
   const displayName = user.name?.trim() || t("brand.displayName");
   const initial = displayName[0]?.toUpperCase();

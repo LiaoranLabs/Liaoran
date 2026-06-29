@@ -50,7 +50,7 @@ describe("getMobileWebRedirectUrl", () => {
   it("does not redirect APIs, OAuth launchers, agent sockets, artifacts, or assets", () => {
     for (const path of [
       "/api/tasks",
-      "/api/auth/session",
+      "/api/auth/access-token",
       "/oauth/start/google",
       "/signin/google",
       "/agents/liaoran-task-agent/task-1",

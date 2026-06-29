@@ -1,8 +1,16 @@
-import { useSession } from "@/lib/auth";
+import { useAccessSession } from "@/lib/access-session";
 import { getPostAuthDestination, getRequestedPath } from "@/lib/auth-redirect";
 import { identifyPostHogUser } from "@/lib/posthog";
-import { readCachedSession, writeCachedSession } from "@/lib/session-cache";
-import { bindOfflineSession } from "@/offline/runtime";
+import {
+  readCachedSession,
+  writeCachedSession,
+  type CachedSession,
+} from "@/lib/session-cache";
+import {
+  ProtectedSessionProvider,
+  type ProtectedSession,
+} from "@/lib/session-context";
+import { bindOfflineSession, clearOfflineState } from "@/offline/runtime";
 import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 
@@ -14,34 +22,62 @@ function LoadingScreen() {
   );
 }
 
+function sessionFromCache(session: CachedSession): ProtectedSession {
+  return {
+    user: {
+      id: session.userId,
+      name: session.name,
+      email: session.email,
+      image: null,
+    },
+  };
+}
+
 function ProtectedRoute() {
-  const { data: session, isPending, error } = useSession();
+  const { session, isPending, error } = useAccessSession();
   const location = useLocation();
   const [offlineBoundUserId, setOfflineBoundUserId] = useState<string | null>(null);
+  const sessionUserId = session?.user?.id ?? null;
+  const sessionUserName = session?.user?.name ?? null;
+  const sessionUserEmail = session?.user?.email ?? null;
+  const hasSessionError = Boolean(error);
 
   useEffect(() => {
-    if (session?.user) {
+    if (isPending) return;
+    if (sessionUserId) {
       let cancelled = false;
-      // Cache the identity so an offline cold start can (a) scope the
-      // persisted snapshot per user and (b) boot without the session
-      // endpoint. Cleared on sign-out via clearOfflineState().
-      writeCachedSession({
-        userId: session.user.id,
-        name: session.user.name,
-        email: session.user.email,
-      });
-      void identifyPostHogUser(session.user.id, {
-        name: session.user.name,
-      });
-      void bindOfflineSession(session.user.id).finally(() => {
-        if (!cancelled) setOfflineBoundUserId(session.user.id);
-      });
+      void (async () => {
+        // /api/auth/access-token is the app auth bootstrap. Do not also call
+        // Better Auth's separate session endpoint here.
+        writeCachedSession({
+          userId: sessionUserId,
+          name: sessionUserName,
+          email: sessionUserEmail,
+        });
+        void identifyPostHogUser(sessionUserId, {
+          name: sessionUserName,
+        });
+        await bindOfflineSession(sessionUserId);
+        if (!cancelled) {
+          setOfflineBoundUserId(sessionUserId);
+        }
+      })();
       return () => {
         cancelled = true;
       };
     }
+    if (hasSessionError || !navigator.onLine) {
+      return;
+    }
+    void clearOfflineState().catch(() => undefined);
     setOfflineBoundUserId(null);
-  }, [session?.user?.id]);
+  }, [
+    hasSessionError,
+    isPending,
+    sessionUserEmail,
+    sessionUserId,
+    sessionUserName,
+  ]);
 
   if (isPending) return <LoadingScreen />;
   if (!session) {
@@ -50,9 +86,16 @@ function ProtectedRoute() {
     // cached app — the auth cookie still authenticates real requests
     // once connectivity returns, and an actually-expired cookie just
     // means pending SQL ops hold until the user signs back in.
+    const cachedSession = readCachedSession();
     const offlineFallback =
-      (Boolean(error) || !navigator.onLine) && readCachedSession() !== null;
-    if (offlineFallback) return <Outlet />;
+      (hasSessionError || !navigator.onLine) && cachedSession !== null;
+    if (offlineFallback) {
+      return (
+        <ProtectedSessionProvider session={sessionFromCache(cachedSession)}>
+          <Outlet />
+        </ProtectedSessionProvider>
+      );
+    }
     return (
       <Navigate
         to="/login"
@@ -64,11 +107,15 @@ function ProtectedRoute() {
 
   if (offlineBoundUserId !== session.user.id) return <LoadingScreen />;
 
-  return <Outlet />;
+  return (
+    <ProtectedSessionProvider session={session}>
+      <Outlet />
+    </ProtectedSessionProvider>
+  );
 }
 
 function GuestRoute() {
-  const { data: session, isPending } = useSession();
+  const { session, isPending } = useAccessSession();
   const location = useLocation();
 
   if (isPending) return <LoadingScreen />;

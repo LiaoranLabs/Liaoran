@@ -2,27 +2,27 @@ import { describe, expect, it } from "vitest";
 import { getTrustedAuthOrigins } from "../src/lib/auth-server";
 
 describe("getTrustedAuthOrigins", () => {
-  it("allows LAN RNW preview origins only in dev", () => {
-    const request = new Request("http://192.168.1.5:8787/api/auth/session", {
-      headers: { Origin: "http://192.168.1.5:4174" },
+  it("allows arbitrary RNW preview origins only in dev", () => {
+    const request = new Request("http://192.168.1.100:8787/api/auth/access-token", {
+      headers: { Origin: "http://host.docker.internal:8081" },
     });
 
     expect(
       getTrustedAuthOrigins(request, {
         IS_DEV: "1",
-        BETTER_AUTH_URL: "http://192.168.1.5:8787",
+        BETTER_AUTH_URL: "http://192.168.1.100:8787",
       }),
-    ).toContain("http://192.168.1.5:4174");
+    ).toContain("http://host.docker.internal:8081");
 
     expect(
       getTrustedAuthOrigins(request, {
-        BETTER_AUTH_URL: "http://192.168.1.5:8787",
+        BETTER_AUTH_URL: "http://192.168.1.100:8787",
       }),
-    ).not.toContain("http://192.168.1.5:4174");
+    ).not.toContain("http://host.docker.internal:8081");
   });
 
   it("includes explicitly trusted deployed frontend origins", () => {
-    const request = new Request("https://api.liaoran.com/api/auth/session", {
+    const request = new Request("https://api.liaoran.com/api/auth/access-token", {
       headers: { Origin: "https://liaoran-mobile.pages.dev" },
     });
     const origins = getTrustedAuthOrigins(request, {
@@ -37,7 +37,7 @@ describe("getTrustedAuthOrigins", () => {
   });
 
   it("trusts the production mobile web origin for the apex API", () => {
-    const request = new Request("https://liaoran.com/api/auth/session", {
+    const request = new Request("https://liaoran.com/api/auth/access-token", {
       headers: { Origin: "https://m.liaoran.com" },
     });
 

@@ -1,9 +1,8 @@
 /**
- * Last-known authenticated session, cached so the app can (a) scope
- * the offline cache per user before the async session fetch resolves
- * and (b) boot into the cached UI when the session endpoint is
- * unreachable offline (the server cookie still authenticates real
- * requests once connectivity returns).
+ * Last-known authenticated identity, cached so the app can (a) scope
+ * the offline cache per user before the async auth bootstrap resolves
+ * and (b) boot into the cached UI when the bootstrap endpoint is
+ * unreachable offline.
  */
 
 const KEY = "liaoran:session-cache";

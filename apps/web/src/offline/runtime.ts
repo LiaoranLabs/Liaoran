@@ -10,6 +10,7 @@ import { createWebSqliteAdapter } from "./sqlite-adapter";
 const LOCAL_DB_VERSION = 1;
 
 let activeUserId = readCachedSession()?.userId ?? "anonymous";
+let pagehideListenerBound = false;
 
 function buildLocalDbKey(userId: string): string {
   return `liaoran-local-db-${encodeURIComponent(userId)}-v${LOCAL_DB_VERSION}.sqlite3`;
@@ -28,21 +29,29 @@ export const offlineRuntime = createLocalFirstSyncRuntime({
 });
 
 export async function bindOfflineSession(userId: string): Promise<void> {
-  if (activeUserId === userId) return;
-  await localDb.close().catch(() => undefined);
-  activeUserId = userId;
-  await localDb.restore().catch(() => undefined);
-  offlineRuntime.reconcile();
+  if (activeUserId !== userId) {
+    offlineRuntime.stop();
+    await localDb.close().catch(() => undefined);
+    activeUserId = userId;
+    await localDb.restore().catch(() => undefined);
+  }
+  await offlineRuntime.start();
 }
 
 export async function bootOffline(): Promise<void> {
-  await offlineRuntime.start();
-  window.addEventListener("pagehide", () => {
-    void localDb.flush().catch(() => undefined);
-  });
+  await localDb.restore();
+  if (!pagehideListenerBound) {
+    pagehideListenerBound = true;
+    window.addEventListener("pagehide", () => {
+      void localDb.flush().catch(() => undefined);
+    });
+  }
 }
 
 export async function clearOfflineState(): Promise<void> {
+  offlineRuntime.stop();
   clearCachedSession();
   await offlineRuntime.clear();
+  await localDb.close().catch(() => undefined);
+  activeUserId = "anonymous";
 }

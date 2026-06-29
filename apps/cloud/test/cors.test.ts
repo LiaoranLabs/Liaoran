@@ -2,24 +2,24 @@ import { describe, expect, it } from "vitest";
 import { getAllowedCorsOrigin } from "../src/lib/cors";
 
 describe("getAllowedCorsOrigin", () => {
-  it("allows Expo web dev origins only in dev", () => {
+  it("allows any browser origin in dev", () => {
     expect(
       getAllowedCorsOrigin(
-        "http://localhost:8081",
-        "http://192.168.1.5:8787/api/auth-modes",
+        "http://host.docker.internal:8081",
+        "http://192.168.1.100:8787/api/auth-modes",
         { IS_DEV: "1" },
       ),
-    ).toBe("http://localhost:8081");
+    ).toBe("http://host.docker.internal:8081");
     expect(
       getAllowedCorsOrigin(
-        "http://192.168.1.5:8081",
-        "http://192.168.1.5:8787/api/auth-modes",
+        "https://random-preview.example",
+        "http://192.168.1.100:8787/api/auth-modes",
         { IS_DEV: "1" },
       ),
-    ).toBe("http://192.168.1.5:8081");
+    ).toBe("https://random-preview.example");
     expect(
       getAllowedCorsOrigin(
-        "http://localhost:8081",
+        "http://host.docker.internal:8081",
         "https://liaoran.com/api/auth-modes",
         {},
       ),
@@ -54,7 +54,7 @@ describe("getAllowedCorsOrigin", () => {
     expect(
       getAllowedCorsOrigin(
         "https://liaoran-mobile.pages.dev",
-        "https://api.liaoran.com/api/auth/session",
+        "https://api.liaoran.com/api/auth/access-token",
         {
           BETTER_AUTH_TRUSTED_ORIGINS:
             "https://liaoran-mobile.pages.dev, https://preview.liaoran.pages.dev/app",
@@ -64,7 +64,7 @@ describe("getAllowedCorsOrigin", () => {
     expect(
       getAllowedCorsOrigin(
         "https://preview.liaoran.pages.dev",
-        "https://api.liaoran.com/api/auth/session",
+        "https://api.liaoran.com/api/auth/access-token",
         {
           BETTER_AUTH_TRUSTED_ORIGINS:
             "https://liaoran-mobile.pages.dev, https://preview.liaoran.pages.dev/app",
@@ -77,7 +77,7 @@ describe("getAllowedCorsOrigin", () => {
     expect(
       getAllowedCorsOrigin(
         "https://m.liaoran.com",
-        "https://liaoran.com/api/auth/session",
+        "https://liaoran.com/api/auth/access-token",
         {},
       ),
     ).toBe("https://m.liaoran.com");

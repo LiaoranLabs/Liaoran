@@ -12,9 +12,9 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { LogoMark } from "@/components/logo-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { TranslationKey } from "@/locales";
-import { useSession } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { getLandingCtaHref, isExternalHref } from "@/lib/landing-cta";
+import { readCachedSession } from "@/lib/session-cache";
 import "./landing.css";
 
 const inkButtonClassName =
@@ -233,8 +233,7 @@ function LandingFooter() {
 }
 
 export default function LandingPage() {
-  const { data } = useSession();
-  const isSignedIn = Boolean(data?.user);
+  const isSignedIn = readCachedSession() !== null;
   const ctaHref = getLandingCtaHref({ isSignedIn });
   const billingHref = isSignedIn ? "/settings/billing" : "/login";
   const ctaLabelKey: TranslationKey = isSignedIn

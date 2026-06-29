@@ -13,8 +13,6 @@ describe("access token reset on auth transitions", () => {
   });
 
   it.each([
-    "/api/auth/session",
-    "/api/auth/get-session",
     "/api/auth-modes",
     "/api/auth/access-token",
   ])("keeps the access cookie on non-transition path %s", (pathname) => {

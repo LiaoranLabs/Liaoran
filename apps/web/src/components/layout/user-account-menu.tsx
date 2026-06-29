@@ -18,9 +18,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
-import { signOut, useSession } from "@/lib/auth";
+import { clearAccessSession } from "@/lib/access-session";
+import { signOut } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { resetPostHog } from "@/lib/posthog";
+import { useProtectedSession } from "@/lib/session-context";
 import { clearOfflineState } from "@/offline/runtime";
 import { cn } from "@/lib/utils";
 import { runSignOutFlow } from "./sign-out-flow";
@@ -35,20 +37,21 @@ async function handleSignOut() {
   await runSignOutFlow({
     signOut,
     resetPostHog,
+    clearAccessSession,
     clearOfflineState,
     redirect: () => window.location.assign("/login"),
   });
 }
 
 export function UserAccountMenu() {
-  const { data: session } = useSession();
+  const session = useProtectedSession();
   const billingUsage = useBillingUsage();
   const { t } = useI18n();
-  const displayName = session?.user.name?.trim() || t("brand.displayName");
+  const displayName = session.user.name?.trim() || t("brand.displayName");
   const initial = displayName[0]?.toUpperCase();
   const plan = billingUsage.data?.entitlement.plan;
   const planLabel = plan ? PLAN_LABELS[plan] : "Plan";
-  const imageUrl = session?.user.image ?? undefined;
+  const imageUrl = session.user.image ?? undefined;
 
   return (
     <DropdownMenu>
