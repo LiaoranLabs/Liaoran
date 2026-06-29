@@ -95,7 +95,7 @@ CREATE TABLE `user_usage_snapshots` (
 	`period_start` integer NOT NULL,
 	`period_end` integer NOT NULL,
 	`plan` text NOT NULL,
-	`ai_credits_used` integer DEFAULT 0 NOT NULL,
+	`ai_credits_used` real DEFAULT 0 NOT NULL,
 	`ai_input_tokens` integer DEFAULT 0 NOT NULL,
 	`ai_output_tokens` integer DEFAULT 0 NOT NULL,
 	`ai_cache_read_tokens` integer DEFAULT 0 NOT NULL,

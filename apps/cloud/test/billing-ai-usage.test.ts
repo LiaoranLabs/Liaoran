@@ -390,7 +390,7 @@ describe("billing AI usage", () => {
     expect(result).toEqual({
       status: 402,
       body: {
-        error: "This period's AI Credits are exhausted.",
+        error: "This period's AI budget is exhausted.",
         code: "ai_credits_exhausted",
         billingUrl: "/settings/billing",
       },
@@ -478,7 +478,7 @@ describe("billing AI usage", () => {
 
     expect(response.status).toBe(402);
     await expect(response.json()).resolves.toEqual({
-      error: "This period's AI Credits are exhausted.",
+      error: "This period's AI budget is exhausted.",
       code: "ai_credits_exhausted",
       billingUrl: "/settings/billing",
     });
@@ -573,7 +573,7 @@ describe("billing AI usage", () => {
       totalInputTokens: 1_200,
       totalOutputTokens: 300,
       totalCacheReadTokens: 20,
-      creditsCharged: 3,
+      creditsCharged: 0.003,
       settledInputTokens: 1_200,
       settledOutputTokens: 300,
       settledCacheReadTokens: 20,
@@ -585,7 +585,7 @@ describe("billing AI usage", () => {
 
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
-      aiCreditsUsed: 3,
+      aiCreditsUsed: 0.003,
       aiInputTokens: 1_200,
       aiOutputTokens: 300,
       aiCacheReadTokens: 20,
@@ -718,13 +718,13 @@ describe("billing AI usage", () => {
       now: NOW,
     });
 
-    expect(result).toEqual({ settled: true, creditsDelta: 3 });
+    expect(result).toEqual({ settled: true, creditsDelta: 0.0023 });
 
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
       periodStart: PERIOD_START.toISOString(),
       periodEnd: PERIOD_END.toISOString(),
-      aiCreditsUsed: 3,
+      aiCreditsUsed: 0.0023,
       aiInputTokens: 1_200,
       aiOutputTokens: 300,
       aiCacheReadTokens: 20,
@@ -734,7 +734,7 @@ describe("billing AI usage", () => {
 
     const task = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(task).toMatchObject({
-      creditsCharged: 3,
+      creditsCharged: 0.0023,
       settledInputTokens: 1_200,
       settledOutputTokens: 300,
       settledCacheReadTokens: 20,
@@ -755,7 +755,7 @@ describe("billing AI usage", () => {
       period_start: PERIOD_START.getTime(),
       period_end: PERIOD_END.getTime(),
       plan: "free",
-      ai_credits_used: 3,
+      ai_credits_used: 0.0023,
       ai_input_tokens: 1_200,
       ai_output_tokens: 300,
       ai_cache_read_tokens: 20,
@@ -787,13 +787,13 @@ describe("billing AI usage", () => {
 
     const throttledSnapshot = await readControlUsageSnapshot(userId);
     expect(throttledSnapshot).toMatchObject({
-      ai_credits_used: 3,
+      ai_credits_used: 0.0023,
       ai_input_tokens: 1_200,
       ai_run_count: 1,
     });
     const liveUsage = await readOnlyUsagePeriod(db);
     expect(liveUsage).toMatchObject({
-      aiCreditsUsed: 6,
+      aiCreditsUsed: 0.0046,
       aiInputTokens: 2_400,
       aiRunCount: 2,
     });
@@ -810,7 +810,7 @@ describe("billing AI usage", () => {
 
     const refreshedSnapshot = await readControlUsageSnapshot(userId);
     expect(refreshedSnapshot).toMatchObject({
-      ai_credits_used: 9,
+      ai_credits_used: 0.0069,
       ai_input_tokens: 3_600,
       ai_run_count: 3,
     });
@@ -847,7 +847,7 @@ describe("billing AI usage", () => {
 
     expect(result).toEqual({ settled: false, creditsDelta: 0 });
     const usage = await readOnlyUsagePeriod(db);
-    expect(usage.aiCreditsUsed).toBe(3);
+    expect(usage.aiCreditsUsed).toBe(0.0023);
     expect(usage.aiInputTokens).toBe(1_200);
     expect(usage.aiRunCount).toBe(1);
   });
@@ -883,10 +883,10 @@ describe("billing AI usage", () => {
       now: NOW,
     });
 
-    expect(result).toEqual({ settled: true, creditsDelta: 3 });
+    expect(result).toEqual({ settled: true, creditsDelta: 0.0025 });
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
-      aiCreditsUsed: 4,
+      aiCreditsUsed: 0.0035,
       aiInputTokens: 1_800,
       aiOutputTokens: 700,
       aiCacheReadTokens: 50,
@@ -896,7 +896,7 @@ describe("billing AI usage", () => {
 
     const task = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(task).toMatchObject({
-      creditsCharged: 4,
+      creditsCharged: 0.0035,
       settledInputTokens: 1_800,
       settledOutputTokens: 700,
       settledCacheReadTokens: 50,
@@ -968,7 +968,7 @@ describe("billing AI usage", () => {
         expectedSettledOutputTokens: 0,
         expectedSettledCacheReadTokens: 0,
         expectedSettledCost: 0,
-        creditsCharged: 1,
+        creditsCharged: 0.001,
         settledInputTokens: 600,
         settledOutputTokens: 200,
         settledCacheReadTokens: 0,
@@ -979,7 +979,7 @@ describe("billing AI usage", () => {
         .select()
         .from(userSchema.usagePeriods);
       expect(staleUsage).toMatchObject({
-        aiCreditsUsed: 1,
+        aiCreditsUsed: 0.001,
         aiInputTokens: 600,
         aiOutputTokens: 200,
         aiCacheReadTokens: 0,
@@ -991,7 +991,7 @@ describe("billing AI usage", () => {
         markDb,
         { start: PERIOD_START, end: PERIOD_END },
         {
-          credits: 5,
+          credits: 0.0042,
           inputTokens: 2_400,
           outputTokens: 900,
           cacheReadTokens: 100,
@@ -1006,7 +1006,7 @@ describe("billing AI usage", () => {
           totalOutputTokens: 900,
           totalCacheReadTokens: 100,
           totalCost: 0.0042,
-          creditsCharged: 5,
+          creditsCharged: 0.0042,
           settledInputTokens: 2_400,
           settledOutputTokens: 900,
           settledCacheReadTokens: 100,
@@ -1030,7 +1030,7 @@ describe("billing AI usage", () => {
 
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
-      aiCreditsUsed: 5,
+      aiCreditsUsed: 0.0042,
       aiInputTokens: 2_400,
       aiOutputTokens: 900,
       aiCacheReadTokens: 100,
@@ -1042,7 +1042,7 @@ describe("billing AI usage", () => {
     expect(task).toMatchObject({
       kind: "agent-chat",
       status: "discussion",
-      creditsCharged: 5,
+      creditsCharged: 0.0042,
       settledInputTokens: 2_400,
       settledOutputTokens: 900,
       settledCacheReadTokens: 100,
@@ -1155,7 +1155,7 @@ describe("billing AI usage", () => {
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(row).toMatchObject({
       status: "failed",
-      error: "This period's AI Credits are exhausted.",
+      error: "This period's AI budget is exhausted.",
     });
     expect(row?.completedAt).toBeTruthy();
     expect(events).toEqual([
@@ -1164,7 +1164,7 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        error: "This period's AI Credits are exhausted.",
+        error: "This period's AI budget is exhausted.",
       },
     ]);
   });
@@ -1202,7 +1202,7 @@ describe("billing AI usage", () => {
     const row = await agentTaskService.getAgentTask(db, agentTaskId);
     expect(row).toMatchObject({
       status: "discussion",
-      error: "This period's AI Credits are exhausted.",
+      error: "This period's AI budget is exhausted.",
       completedAt: null,
     });
     expect(events).toEqual([
@@ -1211,7 +1211,7 @@ describe("billing AI usage", () => {
         agentId,
         agentTaskId,
         taskId: null,
-        error: "This period's AI Credits are exhausted.",
+        error: "This period's AI budget is exhausted.",
       },
     ]);
   });
@@ -1424,10 +1424,10 @@ describe("billing AI usage", () => {
       now: NOW,
     });
 
-    expect(result).toEqual({ settled: true, creditsDelta: 2 });
+    expect(result).toEqual({ settled: true, creditsDelta: 0.0017 });
     const usage = await readOnlyUsagePeriod(db);
     expect(usage).toMatchObject({
-      aiCreditsUsed: 2,
+      aiCreditsUsed: 0.0017,
       aiInputTokens: 300,
       aiOutputTokens: 80,
       aiCacheReadTokens: 20,

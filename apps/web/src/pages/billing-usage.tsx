@@ -75,9 +75,9 @@ function BillingUsageContent({
   const { t } = useI18n();
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const period = formatBillingPeriod(usage.entitlement, formatters);
-  const aiCreditLimit = formatters.integer(usage.quotas.aiCredits);
-  const aiCreditUsed = formatters.integer(usage.usage.aiCreditsUsed);
-  const aiCreditRemaining = formatters.integer(
+  const aiCreditLimit = formatters.usd(usage.quotas.aiCredits);
+  const aiCreditUsed = formatters.usd(usage.usage.aiCreditsUsed);
+  const aiCreditRemaining = formatters.usd(
     Math.max(usage.quotas.aiCredits - usage.usage.aiCreditsUsed, 0),
   );
   const workspaceLimit = formatQuotaBytes(

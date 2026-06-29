@@ -111,11 +111,11 @@ function BillingUsageContent({
           description={t("billing.aiUsageSummary")
             .replace(
               "{used}",
-              formatters.integer(usage.usage.aiCreditsUsed),
+              formatters.usd(usage.usage.aiCreditsUsed),
             )
-            .replace("{limit}", formatters.integer(usage.quotas.aiCredits))}
-          used={formatters.integer(usage.usage.aiCreditsUsed)}
-          limit={formatters.integer(usage.quotas.aiCredits)}
+            .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
+          used={formatters.usd(usage.usage.aiCreditsUsed)}
+          limit={formatters.usd(usage.quotas.aiCredits)}
           percent={aiPercent}
           overLimit={usage.overLimit.aiCredits}
         />
@@ -178,7 +178,7 @@ function CreditsCard({
           <Text className="text-muted-foreground text-sm mt-1">
             {t("billing.workspaceCreditsAvailable").replace(
               "{amount}",
-              formatters.integer(remaining),
+              formatters.usd(remaining),
             )}
           </Text>
         </View>

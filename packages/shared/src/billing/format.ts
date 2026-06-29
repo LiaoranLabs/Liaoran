@@ -23,7 +23,7 @@ export function createBillingFormatters(locale: string) {
   const usd = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 4,
+    minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   });
 

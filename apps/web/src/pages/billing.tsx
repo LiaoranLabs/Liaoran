@@ -313,9 +313,9 @@ function BillingContent({
             description={t("billing.aiUsageSummary")
               .replace(
                 "{used}",
-                formatters.integer(usage.usage.aiCreditsUsed),
+                formatters.usd(usage.usage.aiCreditsUsed),
               )
-              .replace("{limit}", formatters.integer(usage.quotas.aiCredits))}
+              .replace("{limit}", formatters.usd(usage.quotas.aiCredits))}
           />
         </div>
       </SettingsSection>

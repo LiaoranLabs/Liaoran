@@ -588,7 +588,7 @@
         },
         "ai_credits_used": {
           "name": "ai_credits_used",
-          "type": "integer",
+          "type": "real",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,

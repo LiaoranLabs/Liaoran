@@ -150,7 +150,7 @@ export const userUsageSnapshots = sqliteTable(
       mode: "timestamp_ms",
     }).notNull(),
     plan: text("plan").notNull(),
-    aiCreditsUsed: integer("ai_credits_used").notNull().default(0),
+    aiCreditsUsed: real("ai_credits_used").notNull().default(0),
     aiInputTokens: integer("ai_input_tokens").notNull().default(0),
     aiOutputTokens: integer("ai_output_tokens").notNull().default(0),
     aiCacheReadTokens: integer("ai_cache_read_tokens").notNull().default(0),

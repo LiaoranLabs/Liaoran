@@ -286,7 +286,7 @@ export const usagePeriods = sqliteTable(
     id: uuid("id").primaryKey(),
     periodStart: timestamp("period_start").notNull(),
     periodEnd: timestamp("period_end").notNull(),
-    aiCreditsUsed: integer("ai_credits_used").notNull().default(0),
+    aiCreditsUsed: real("ai_credits_used").notNull().default(0),
     aiInputTokens: integer("ai_input_tokens").notNull().default(0),
     aiOutputTokens: integer("ai_output_tokens").notNull().default(0),
     aiCacheReadTokens: integer("ai_cache_read_tokens").notNull().default(0),
@@ -320,7 +320,7 @@ export const agentTasks = sqliteTable("agent_tasks", {
   totalOutputTokens: integer("total_output_tokens").default(0),
   totalCacheReadTokens: integer("total_cache_read_tokens").default(0),
   totalCost: real("total_cost").default(0),
-  creditsCharged: integer("credits_charged").notNull().default(0),
+  creditsCharged: real("credits_charged").notNull().default(0),
   settledInputTokens: integer("settled_input_tokens").notNull().default(0),
   settledOutputTokens: integer("settled_output_tokens").notNull().default(0),
   settledCacheReadTokens: integer("settled_cache_read_tokens")

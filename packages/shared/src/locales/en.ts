@@ -460,7 +460,7 @@ export const en: TranslationDictionary = {
   "billing.activeBadge": "Active",
   "billing.upgradeToPlan": "Upgrade to {plan} plan",
   "billing.upgradeProDescription":
-    "More AI Credits, custom agents, skills, and MCP access for daily delegation.",
+    "More AI budget, custom agents, skills, and MCP access for daily delegation.",
   "billing.upgradeMaxDescription":
     "Higher-frequency agent execution, sandbox access, and larger project context.",
   "billing.viewAllPlans": "View all plans",
@@ -468,16 +468,16 @@ export const en: TranslationDictionary = {
   "billing.upgradeNow": "Upgrade now",
   "billing.usageSection": "Usage",
   "billing.backToBilling": "Back to billing",
-  "billing.usagePageTitle": "Usage and credits",
+  "billing.usagePageTitle": "Usage and budget",
   "billing.usagePageDescription":
     "Track AI feature usage and workspace activity separately from plan management.",
-  "billing.creditsSection": "Credits",
-  "billing.addCredits": "Add credits",
-  "billing.workspaceCredits": "Workspace credits",
+  "billing.creditsSection": "AI budget",
+  "billing.addCredits": "Add budget",
+  "billing.workspaceCredits": "Workspace budget",
   "billing.workspaceCreditsAvailable": "{amount} available",
   "billing.automaticReload": "Automatic reload",
   "billing.automaticReloadDescription":
-    "Automatically top up credits when your balance runs low.",
+    "Automatically top up budget when your balance runs low.",
   "billing.enable": "Enable",
   "billing.breakdown": "Breakdown",
   "billing.week": "Week",
@@ -485,8 +485,8 @@ export const en: TranslationDictionary = {
   "billing.nextPeriod": "Next period",
   "billing.history": "History",
   "billing.noUsageYet": "No usage yet",
-  "billing.aiUsageAndCredits": "AI usage and credits",
-  "billing.aiUsageSummary": "{used} of {limit} AI Credits used this period.",
+  "billing.aiUsageAndCredits": "AI usage and budget",
+  "billing.aiUsageSummary": "{used} of {limit} AI budget used this period.",
   "billing.workspaceUsage": "Workspace storage",
   "billing.workspaceUsageSummary": "{used} of {limit} workspace storage used.",
   "billing.recentInvoices": "Recent invoices",
@@ -498,9 +498,9 @@ export const en: TranslationDictionary = {
   "billing.loadFailed": "Could not load billing usage",
   "billing.loadFailedDescription": "Refresh and try again.",
   "billing.retry": "Retry",
-  "billing.aiCredits": "AI Credits",
+  "billing.aiCredits": "AI budget",
   "billing.aiCreditsDescription":
-    "Credits used by Liaoran runs, direct chats, and task organization.",
+    "USD budget used by Liaoran runs, direct chats, and task organization.",
   "billing.workspace": "Workspace storage",
   "billing.workspaceDescription":
     "Files written by uploads, agents, skills, and project workspaces.",
@@ -515,7 +515,7 @@ export const en: TranslationDictionary = {
   "billing.workspaceSnapshotPending": "Not measured yet",
   "billing.aiUsageDetail": "AI usage detail",
   "billing.aiUsageDetailDescription":
-    "Actual provider cost when available, plus token counters used to calculate AI Credits.",
+    "Actual provider cost when available, plus token counters used when cost is unavailable.",
   "billing.aiRuns": "Runs",
   "billing.aiCost": "Actual cost",
   "billing.aiInputTokens": "Input tokens",
@@ -528,7 +528,7 @@ export const en: TranslationDictionary = {
   "billing.overLimit.badge": "Over limit",
   "billing.upgrade.title": "Usage and Plan",
   "billing.upgrade.description":
-    "Upgrade to Pro or Max for more AI Credits, larger file uploads, and more workspace storage. Billing is handled securely by Stripe.",
+    "Upgrade to Pro or Max for a larger AI budget, larger file uploads, and more workspace storage. Billing is handled securely by Stripe.",
   "billing.upgradePro": "Upgrade to Pro",
   "billing.upgradeMax": "Upgrade to Max",
   "billing.upgradeProMonthly": "Upgrade to Pro monthly",
@@ -583,7 +583,7 @@ export const en: TranslationDictionary = {
   "billing.nativeSubscription.unavailable":
     "Native subscriptions are not configured for this build.",
   "billing.limit.aiCredits":
-    "This period's AI Credits are exhausted. Open Usage and Plan to review the limit.",
+    "This period's AI budget is exhausted. Open Usage and Plan to review the limit.",
   "billing.limit.featureNotInPlan":
     "This feature is not included in your current plan. Open Billing to upgrade.",
   "billing.limit.taskCount":

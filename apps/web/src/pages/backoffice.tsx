@@ -50,6 +50,12 @@ const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 const numberFormatter = new Intl.NumberFormat();
+const usdFormatter = new Intl.NumberFormat(undefined, {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
 
 type FilterState = {
   search: string;
@@ -68,6 +74,11 @@ function formatDate(value: string | null | undefined) {
 function formatNumber(value: number | null | undefined) {
   if (value == null) return "-";
   return numberFormatter.format(value);
+}
+
+function formatUsd(value: number | null | undefined) {
+  if (value == null) return "-";
+  return usdFormatter.format(value);
 }
 
 function formatBytes(value: number | null | undefined) {
@@ -346,7 +357,7 @@ function BackofficeTable({
                 </div>
                 <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
                   <span>{item.subscription?.provider ?? "none"}</span>
-                  <span>{formatNumber(item.usage?.aiCreditsUsed)} credits</span>
+                  <span>{formatUsd(item.usage?.aiCreditsUsed)}</span>
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {t("backoffice.column.created")}: {formatDate(item.user.createdAt)}
@@ -392,7 +403,7 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
         )}
       </div>
       <div className="px-3 py-2 text-xs">
-        <div>{formatNumber(item.usage?.aiCreditsUsed)} credits</div>
+        <div>{formatUsd(item.usage?.aiCreditsUsed)}</div>
         <div className="text-muted-foreground">
           {formatBytes(item.usage?.workspaceBytesSnapshot)}
         </div>
@@ -481,8 +492,8 @@ function BackofficeDrawerContent({
             value={`${formatDate(data.entitlement.currentPeriodStart)} - ${formatDate(data.entitlement.currentPeriodEnd)}`}
           />
           <KeyValue
-            label="AI credits"
-            value={formatNumber(data.entitlement.quotas.aiCredits)}
+            label="AI budget"
+            value={formatUsd(data.entitlement.quotas.aiCredits)}
           />
           <KeyValue
             label="Workspace"
@@ -521,8 +532,8 @@ function BackofficeDrawerContent({
 
         <DetailSection title={t("backoffice.drawer.usage")}>
           <KeyValue
-            label="AI credits"
-            value={`${formatNumber(data.usage?.aiCreditsUsed)} / ${formatNumber(data.entitlement.quotas.aiCredits)}`}
+            label="AI spend"
+            value={`${formatUsd(data.usage?.aiCreditsUsed)} / ${formatUsd(data.entitlement.quotas.aiCredits)}`}
           />
           <KeyValue
             label="Input tokens"

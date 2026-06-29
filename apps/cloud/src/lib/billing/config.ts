@@ -13,10 +13,9 @@ export class BillingConfigError extends Error {
 }
 
 export interface AiCreditRules {
-  creditCostUsd: number;
-  minimumCreditsPerRun: number;
-  rounding: "ceil" | "round";
-  fallbackTokensPerCredit: number;
+  minimumUsdPerRun: number;
+  roundingDecimalPlaces: number;
+  fallbackUsdPer1KTokens: number;
 }
 
 export interface BillingPlanFeatures {
@@ -61,10 +60,9 @@ const PlanConfigMapSchema = z
 
 const AiCreditRulesSchema = z
   .object({
-    creditCostUsd: z.number().finite().positive(),
-    minimumCreditsPerRun: z.number().int().positive(),
-    rounding: z.enum(["ceil", "round"]),
-    fallbackTokensPerCredit: z.number().int().positive(),
+    minimumUsdPerRun: z.number().finite().nonnegative(),
+    roundingDecimalPlaces: z.number().int().min(0).max(6),
+    fallbackUsdPer1KTokens: z.number().finite().positive(),
   })
   .strict();
 
@@ -232,6 +230,26 @@ function readUsageNumber(
   return value;
 }
 
+function roundUpToDecimalPlaces(value: number, decimalPlaces: number): number {
+  if (value === 0) return 0;
+  const factor = 10 ** decimalPlaces;
+  const scaled = value * factor;
+  if (!Number.isFinite(scaled)) {
+    throw new BillingConfigError(
+      "Calculated AI credit dollars must be finite",
+    );
+  }
+
+  const rounded = Math.ceil(scaled) / factor;
+  const normalized = Number(rounded.toFixed(decimalPlaces));
+  if (!Number.isFinite(normalized) || normalized < 0) {
+    throw new BillingConfigError(
+      "Calculated AI credit dollars must be finite and nonnegative",
+    );
+  }
+  return normalized;
+}
+
 export function calculateAiCredits(
   usage: {
     totalCost?: number | null;
@@ -247,16 +265,19 @@ export function calculateAiCredits(
   const cacheReadTokens = readUsageNumber(usage, "totalCacheReadTokens");
   const raw =
     cost > 0
-      ? cost / rules.creditCostUsd
+      ? cost
       : (inputTokens + outputTokens + cacheReadTokens) /
-        rules.fallbackTokensPerCredit;
-  const rounded =
-    rules.rounding === "round" ? Math.round(raw) : Math.ceil(raw);
-  const credits = Math.max(rules.minimumCreditsPerRun, rounded);
-  if (!Number.isSafeInteger(credits)) {
+        1_000 *
+        rules.fallbackUsdPer1KTokens;
+  if (!Number.isFinite(raw) || raw < 0) {
     throw new BillingConfigError(
-      "Calculated AI credits must be a finite safe integer",
+      "Calculated AI credit dollars must be finite and nonnegative",
     );
   }
-  return credits;
+
+  const withMinimum = raw > 0 ? Math.max(raw, rules.minimumUsdPerRun) : 0;
+  return roundUpToDecimalPlaces(
+    withMinimum,
+    rules.roundingDecimalPlaces,
+  );
 }

@@ -24,6 +24,7 @@ function createImmediateClient(db: LocalDb): LocalFirstClient {
       async clear() {
         await db.clear();
       },
+      stop() {},
       subscribeRefetch() {
         return () => {};
       },

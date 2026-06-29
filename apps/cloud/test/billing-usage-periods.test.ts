@@ -342,7 +342,7 @@ describe("billing usage periods", () => {
       plan: "pro",
       currentPeriodStart: now,
       currentPeriodEnd: new Date("2026-07-01T00:00:00.000Z"),
-      quotaOverrideJson: JSON.stringify({ aiCredits: 4_500 }),
+      quotaOverrideJson: JSON.stringify({ aiCredits: 4.5 }),
       createdAt: now,
       updatedAt: now,
     });
@@ -356,7 +356,7 @@ describe("billing usage periods", () => {
 
     expect(quota).toEqual({
       ...readPlanQuotas(env).pro,
-      aiCredits: 4_500,
+      aiCredits: 4.5,
     });
   });
 
@@ -428,7 +428,7 @@ describe("billing usage periods", () => {
     };
 
     await incrementAiUsagePeriod(db, period, {
-      credits: 3,
+      credits: 0.003,
       inputTokens: 100,
       outputTokens: 40,
       cacheReadTokens: 7,
@@ -436,7 +436,7 @@ describe("billing usage periods", () => {
       runCount: 1,
     });
     await incrementAiUsagePeriod(db, period, {
-      credits: 5,
+      credits: 0.005,
       inputTokens: 20,
       outputTokens: 9,
       cacheReadTokens: 11,
@@ -446,7 +446,7 @@ describe("billing usage periods", () => {
 
     const [row] = await db.select().from(userSchema.usagePeriods);
     expect(row).toMatchObject({
-      aiCreditsUsed: 8,
+      aiCreditsUsed: 0.008,
       aiInputTokens: 120,
       aiOutputTokens: 49,
       aiCacheReadTokens: 18,
@@ -551,7 +551,7 @@ describe("billing usage periods", () => {
     expect(body.entitlement.userId).toBe(fixture.userId);
     expect(body.entitlement.plan).toBe("free");
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 3,
+      aiCreditsUsed: 0.0023,
       aiInputTokens: 1_200,
       aiOutputTokens: 300,
       aiCacheReadTokens: 20,
@@ -565,7 +565,7 @@ describe("billing usage periods", () => {
 
     const [agentTask] = await fixture.db.select().from(userSchema.agentTasks);
     expect(agentTask).toMatchObject({
-      creditsCharged: 3,
+      creditsCharged: 0.0023,
       settledInputTokens: 1_200,
       settledOutputTokens: 300,
       settledCacheReadTokens: 20,
@@ -603,7 +603,7 @@ describe("billing usage periods", () => {
       ).getTime(),
       period_end: new Date(body.entitlement.currentPeriodEnd).getTime(),
       plan: "free",
-      ai_credits_used: 2,
+      ai_credits_used: 0.00152,
       ai_input_tokens: 1_200,
       ai_output_tokens: 300,
       ai_cache_read_tokens: 20,
@@ -642,7 +642,7 @@ describe("billing usage periods", () => {
     expect(firstResponse.status).toBe(200);
     let snapshot = await readControlUsageSnapshot(fixture.userId);
     expect(snapshot).toMatchObject({
-      ai_credits_used: 2,
+      ai_credits_used: 0.00152,
       ai_input_tokens: 1_200,
       ai_run_count: 1,
       workspace_bytes_snapshot: 2_048,
@@ -668,7 +668,7 @@ describe("billing usage periods", () => {
     expect(secondResponse.status).toBe(200);
     const body = BillingUsageResponseSchema.parse(await secondResponse.json());
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 4,
+      aiCreditsUsed: 0.00304,
       aiInputTokens: 2_400,
       aiRunCount: 2,
       workspaceBytes: 4_096,
@@ -676,7 +676,7 @@ describe("billing usage periods", () => {
 
     snapshot = await readControlUsageSnapshot(fixture.userId);
     expect(snapshot).toMatchObject({
-      ai_credits_used: 2,
+      ai_credits_used: 0.00152,
       ai_input_tokens: 1_200,
       ai_run_count: 1,
       workspace_bytes_snapshot: 2_048,
@@ -733,7 +733,7 @@ describe("billing usage periods", () => {
     const body = BillingUsageResponseSchema.parse(await response.json());
 
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 2,
+      aiCreditsUsed: 0.00152,
       aiInputTokens: 1_200,
       aiOutputTokens: 300,
       aiCacheReadTokens: 20,
@@ -741,7 +741,7 @@ describe("billing usage periods", () => {
     });
   });
 
-  it("settles minimum credits for current zero-total usage activity", async () => {
+  it("does not charge credit dollars for current zero-total usage activity", async () => {
     const fixture = await createUsageRouteFixture();
     await fixture.db.insert(userSchema.agentTasks).values({
       id: crypto.randomUUID(),
@@ -767,15 +767,15 @@ describe("billing usage periods", () => {
     const body = BillingUsageResponseSchema.parse(await response.json());
 
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 1,
+      aiCreditsUsed: 0,
       aiInputTokens: 0,
       aiOutputTokens: 0,
       aiCacheReadTokens: 0,
-      aiRunCount: 1,
+      aiRunCount: 0,
     });
 
     const [agentTask] = await fixture.db.select().from(userSchema.agentTasks);
-    expect(agentTask?.creditsCharged).toBe(1);
+    expect(agentTask?.creditsCharged).toBe(0);
   });
 
   it("catches up stale credits even when token totals are already settled", async () => {
@@ -821,7 +821,7 @@ describe("billing usage periods", () => {
     const body = BillingUsageResponseSchema.parse(await response.json());
 
     expect(body.usage).toMatchObject({
-      aiCreditsUsed: 1,
+      aiCreditsUsed: 0.00001,
       aiInputTokens: 10,
       aiOutputTokens: 0,
       aiCacheReadTokens: 0,

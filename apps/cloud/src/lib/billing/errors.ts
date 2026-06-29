@@ -107,7 +107,7 @@ export function billingLimitErrorToHttpResponse(
       return {
         status: 402,
         body: {
-          error: "This period's AI Credits are exhausted.",
+          error: "This period's AI budget is exhausted.",
           code: error.code,
           billingUrl,
         },

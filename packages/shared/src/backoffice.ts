@@ -55,7 +55,7 @@ export const BackofficeUsageSnapshotSchema = z.object({
   periodStart: z.string().nullable(),
   periodEnd: z.string().nullable(),
   plan: BillingPlanSchema.nullable(),
-  aiCreditsUsed: z.number().int().nonnegative(),
+  aiCreditsUsed: z.number().finite().nonnegative(),
   aiInputTokens: z.number().int().nonnegative(),
   aiOutputTokens: z.number().int().nonnegative(),
   aiCacheReadTokens: z.number().int().nonnegative(),

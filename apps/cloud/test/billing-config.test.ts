@@ -14,19 +14,19 @@ import {
 } from "../src/lib/billing/config";
 
 const FREE_QUOTA = {
-  aiCredits: 100,
+  aiCredits: 0.1,
   workspaceBytes: BILLING_UNLIMITED_QUOTA,
   maxFileBytes: 10_485_760,
 };
 
 const PRO_QUOTA = {
-  aiCredits: 3_000,
+  aiCredits: 3,
   workspaceBytes: BILLING_UNLIMITED_QUOTA,
   maxFileBytes: BILLING_UNLIMITED_QUOTA,
 };
 
 const MAX_QUOTA = {
-  aiCredits: 15_000,
+  aiCredits: 15,
   workspaceBytes: BILLING_UNLIMITED_QUOTA,
   maxFileBytes: BILLING_UNLIMITED_QUOTA,
 };
@@ -74,10 +74,9 @@ describe("billing config", () => {
       max: MAX_QUOTA,
     });
     expect(readAiCreditRules(env)).toEqual({
-      creditCostUsd: 0.001,
-      minimumCreditsPerRun: 1,
-      rounding: "ceil",
-      fallbackTokensPerCredit: 1_000,
+      minimumUsdPerRun: 0,
+      roundingDecimalPlaces: 6,
+      fallbackUsdPer1KTokens: 0.001,
     });
   });
 
@@ -121,23 +120,22 @@ describe("billing config", () => {
     expect(() => parsePlanQuotas(invalidFeature)).toThrow(/free\.skills/);
 
     const invalidRules = JSON.stringify({
-      creditCostUsd: 0,
-      minimumCreditsPerRun: 1,
-      rounding: "ceil",
-      fallbackTokensPerCredit: 1_000,
+      minimumUsdPerRun: -0.001,
+      roundingDecimalPlaces: 6,
+      fallbackUsdPer1KTokens: 0.001,
     });
 
     expect(() => parseAiCreditRules(invalidRules)).toThrow(
       BillingConfigError,
     );
-    expect(() => parseAiCreditRules(invalidRules)).toThrow(/creditCostUsd/);
+    expect(() => parseAiCreditRules(invalidRules)).toThrow(/minimumUsdPerRun/);
   });
 
   it("requires quota overrides to validate before merging", () => {
     expect(mergePlanQuotaOverride(PRO_QUOTA, null)).toEqual(PRO_QUOTA);
-    expect(mergePlanQuotaOverride(PRO_QUOTA, { aiCredits: 4_000 })).toEqual({
+    expect(mergePlanQuotaOverride(PRO_QUOTA, { aiCredits: 4 })).toEqual({
       ...PRO_QUOTA,
-      aiCredits: 4_000,
+      aiCredits: 4,
     });
 
     expect(() =>
@@ -148,7 +146,7 @@ describe("billing config", () => {
     ).toThrow(BillingConfigError);
   });
 
-  it("calculates credits from cost before token fallback", () => {
+  it("calculates credit dollars from cost before token fallback", () => {
     expect(
       calculateAiCredits(
         {
@@ -157,25 +155,23 @@ describe("billing config", () => {
           totalOutputTokens: 100_000,
         },
         {
-          creditCostUsd: 0.001,
-          minimumCreditsPerRun: 1,
-          rounding: "ceil",
-          fallbackTokensPerCredit: 1_000,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
         },
       ),
-    ).toBe(3);
+    ).toBe(0.0021);
 
     expect(
       calculateAiCredits(
         { totalCost: 0.0002 },
         {
-          creditCostUsd: 0.001,
-          minimumCreditsPerRun: 2,
-          rounding: "round",
-          fallbackTokensPerCredit: 1_000,
+          minimumUsdPerRun: 0.001,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
         },
       ),
-    ).toBe(2);
+    ).toBe(0.001);
   });
 
   it("falls back to tokens when cost is missing or zero", () => {
@@ -188,33 +184,46 @@ describe("billing config", () => {
           totalCacheReadTokens: 1_001,
         },
         {
-          creditCostUsd: 0.001,
-          minimumCreditsPerRun: 1,
-          rounding: "ceil",
-          fallbackTokensPerCredit: 1_000,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
         },
       ),
-    ).toBe(4);
+    ).toBe(0.003001);
 
     expect(
       calculateAiCredits(
         { totalCost: null, totalInputTokens: 200, totalOutputTokens: 200 },
         {
-          creditCostUsd: 0.001,
-          minimumCreditsPerRun: 1,
-          rounding: "round",
-          fallbackTokensPerCredit: 1_000,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
         },
       ),
-    ).toBe(1);
+    ).toBe(0.0004);
+
+    expect(
+      calculateAiCredits(
+        {
+          totalCost: 0,
+          totalInputTokens: 0,
+          totalOutputTokens: 0,
+          totalCacheReadTokens: 0,
+        },
+        {
+          minimumUsdPerRun: 0.001,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
+        },
+      ),
+    ).toBe(0);
   });
 
   it("rejects negative, NaN, and infinite usage values", () => {
     const rules = {
-      creditCostUsd: 0.001,
-      minimumCreditsPerRun: 1,
-      rounding: "ceil" as const,
-      fallbackTokensPerCredit: 1_000,
+      minimumUsdPerRun: 0,
+      roundingDecimalPlaces: 6,
+      fallbackUsdPer1KTokens: 0.001,
     };
 
     expect(() =>
@@ -244,15 +253,14 @@ describe("billing config", () => {
     }
   });
 
-  it("rejects calculated credits outside the safe integer range", () => {
+  it("rejects calculated credit dollars outside the finite number range", () => {
     expect(() =>
       calculateAiCredits(
-        { totalCost: Number.MAX_SAFE_INTEGER },
+        { totalCost: Number.MAX_VALUE },
         {
-          creditCostUsd: 0.001,
-          minimumCreditsPerRun: 1,
-          rounding: "ceil",
-          fallbackTokensPerCredit: 1_000,
+          minimumUsdPerRun: 0,
+          roundingDecimalPlaces: 6,
+          fallbackUsdPer1KTokens: 0.001,
         },
       ),
     ).toThrow(BillingConfigError);

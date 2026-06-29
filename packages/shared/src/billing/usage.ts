@@ -17,8 +17,10 @@ export function isUnlimitedBillingQuota(value: number): boolean {
   return value >= BILLING_UNLIMITED_QUOTA;
 }
 
+const BillingCreditAmountSchema = z.number().finite().nonnegative();
+
 export const BillingPlanQuotaSchema = z.object({
-  aiCredits: z.number().int().nonnegative(),
+  aiCredits: BillingCreditAmountSchema,
   workspaceBytes: z.number().int().nonnegative(),
   maxFileBytes: z.number().int().nonnegative(),
 });
@@ -52,7 +54,7 @@ export const BillingUsageResponseSchema = z.object({
   }),
   quotas: BillingPlanQuotaSchema,
   usage: z.object({
-    aiCreditsUsed: z.number().int().nonnegative(),
+    aiCreditsUsed: BillingCreditAmountSchema,
     aiInputTokens: z.number().int().nonnegative(),
     aiOutputTokens: z.number().int().nonnegative(),
     aiCacheReadTokens: z.number().int().nonnegative(),

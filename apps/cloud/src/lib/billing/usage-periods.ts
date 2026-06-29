@@ -92,7 +92,7 @@ function assertSignedFinite(value: number, field: string): void {
 }
 
 function validateAiUsagePeriodDelta(delta: AiUsagePeriodDelta): void {
-  assertNonNegativeInteger(delta.credits, "credits");
+  assertNonNegativeFinite(delta.credits, "credits");
   assertNonNegativeInteger(delta.inputTokens, "inputTokens");
   assertNonNegativeInteger(delta.outputTokens, "outputTokens");
   assertNonNegativeInteger(delta.cacheReadTokens, "cacheReadTokens");
@@ -103,7 +103,7 @@ function validateAiUsagePeriodDelta(delta: AiUsagePeriodDelta): void {
 function validateSignedAiUsagePeriodDelta(
   delta: SignedAiUsagePeriodDelta,
 ): void {
-  assertSignedInteger(delta.credits, "credits");
+  assertSignedFinite(delta.credits, "credits");
   assertSignedInteger(delta.inputTokens, "inputTokens");
   assertSignedInteger(delta.outputTokens, "outputTokens");
   assertSignedInteger(delta.cacheReadTokens, "cacheReadTokens");

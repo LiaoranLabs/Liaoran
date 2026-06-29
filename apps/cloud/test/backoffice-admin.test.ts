@@ -15,7 +15,7 @@ import { provisionUser } from "../src/lib/provision";
 const BILLING_ENV = {
   BILLING_PLAN_QUOTAS_JSON: JSON.stringify({
     free: {
-      aiCredits: 100,
+      aiCredits: 0.1,
       workspaceBytes: 1000,
       maxFileBytes: 10,
       maxTasks: 1,
@@ -26,7 +26,7 @@ const BILLING_ENV = {
       sandbox: false,
     },
     pro: {
-      aiCredits: 3000,
+      aiCredits: 3,
       workspaceBytes: 3000,
       maxFileBytes: 30,
       maxTasks: null,
@@ -37,7 +37,7 @@ const BILLING_ENV = {
       sandbox: false,
     },
     max: {
-      aiCredits: 15000,
+      aiCredits: 15,
       workspaceBytes: 15000,
       maxFileBytes: 150,
       maxTasks: null,
