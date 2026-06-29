@@ -39,6 +39,7 @@ import {
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -64,6 +65,7 @@ import {
 } from "@liaoran/shared";
 import { filterLabelledOptions } from "../lib/filter-options";
 import type { TranslationKey } from "../locales";
+import { searchInputStyles } from "../styles/search-input";
 import { BottomSheet } from "./bottom-sheet";
 import { LabelPickerSheet } from "./label-picker-sheet";
 import { Icon as UiIcon } from "./ui/icon";
@@ -350,6 +352,10 @@ export const FilterableListSearchRow = memo(function FilterableListSearchRow({
   const clearSearch = useCallback(() => {
     onFiltersChange((prev) => ({ ...prev, search: "" }));
   }, [onFiltersChange]);
+  const placeholder =
+    Platform.OS === "web"
+      ? t("mobile.filters.searchPlaceholder")
+      : t("mobile.filters.search");
 
   return (
     <View
@@ -363,18 +369,15 @@ export const FilterableListSearchRow = memo(function FilterableListSearchRow({
           onChangeText={(search) =>
             onFiltersChange((prev) => ({ ...prev, search }))
           }
-          placeholder={t("mobile.filters.searchPlaceholder")}
+          placeholder={placeholder}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
-          className="ml-2 flex-1 text-foreground"
-          style={{
-            fontSize: 16,
-            lineHeight: 20,
-            paddingVertical: 10,
-            textAlignVertical: "center",
-            includeFontPadding: false,
-          }}
+          multiline={false}
+          numberOfLines={1}
+          scrollEnabled={false}
+          className="ml-2 min-w-0 flex-1 text-foreground"
+          style={searchInputStyles.standard}
         />
         {filters.search.length > 0 ? (
           <Pressable
@@ -735,14 +738,11 @@ export const FilterableListHeader = memo(function FilterableListHeader({
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
-                className="ml-2 flex-1 text-foreground"
-                style={{
-                  fontSize: 16,
-                  lineHeight: 20,
-                  paddingVertical: 10,
-                  textAlignVertical: "center",
-                  includeFontPadding: false,
-                }}
+                multiline={false}
+                numberOfLines={1}
+                scrollEnabled={false}
+                className="ml-2 min-w-0 flex-1 text-foreground"
+                style={searchInputStyles.standard}
               />
               {sheetQuery.length > 0 ? (
                 <Pressable

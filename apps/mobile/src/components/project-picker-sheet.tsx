@@ -7,6 +7,7 @@ import { Icon as UiIcon } from "./ui/icon";
 import { useCreateProject, useProjects } from "../hooks/use-projects";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
+import { searchInputStyles } from "../styles/search-input";
 
 interface ProjectPickerSheetProps {
   open: boolean;
@@ -196,14 +197,11 @@ export function ProjectPickerSheet({
                   autoCorrect={false}
                   editable={!createProject.isPending}
                   returnKeyType="done"
-                  className="ml-2 flex-1 text-foreground"
-                  style={{
-                    fontSize: 16,
-                    lineHeight: 20,
-                    paddingVertical: 10,
-                    textAlignVertical: "center",
-                    includeFontPadding: false,
-                  }}
+                  multiline={false}
+                  numberOfLines={1}
+                  scrollEnabled={false}
+                  className="ml-2 min-w-0 flex-1 text-foreground"
+                  style={searchInputStyles.standard}
                 />
               </View>
             </View>

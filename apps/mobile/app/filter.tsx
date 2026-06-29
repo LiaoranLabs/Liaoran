@@ -45,6 +45,7 @@ import {
   PRIORITY_DOT_CLASSES,
   TASK_STATUS_CLASSES,
 } from "../src/styles/themes/classes";
+import { searchInputStyles } from "../src/styles/search-input";
 import { Icon as UiIcon } from "../src/components/ui/icon";
 import type { TranslationKey } from "../src/locales";
 import {
@@ -144,14 +145,11 @@ const PickerSearchHeader = memo(function PickerSearchHeader({
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
-          className="ml-2 flex-1 text-foreground"
-          style={{
-            fontSize: 16,
-            lineHeight: 20,
-            paddingVertical: 10,
-            textAlignVertical: "center",
-            includeFontPadding: false,
-          }}
+          multiline={false}
+          numberOfLines={1}
+          scrollEnabled={false}
+          className="ml-2 min-w-0 flex-1 text-foreground"
+          style={searchInputStyles.standard}
         />
         {query.length > 0 ? (
           <Pressable
@@ -326,6 +324,10 @@ const MainFilterScreen = memo(function MainFilterScreen({
   const clearSearch = useCallback(() => {
     onFiltersChange((current) => ({ ...current, search: "" }));
   }, [onFiltersChange]);
+  const searchPlaceholder =
+    Platform.OS === "web"
+      ? t("mobile.filters.searchPlaceholder")
+      : t("mobile.filters.search");
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
@@ -453,18 +455,14 @@ const MainFilterScreen = memo(function MainFilterScreen({
               <TextInput
                 value={draft.search}
                 onChangeText={changeSearch}
-                placeholder={t("mobile.filters.searchPlaceholder")}
-                className="flex-1 text-foreground ml-2"
+                placeholder={searchPlaceholder}
+                className="ml-2 min-w-0 flex-1 text-foreground"
                 returnKeyType="done"
+                multiline={false}
+                numberOfLines={1}
+                scrollEnabled={false}
                 onSubmitEditing={close}
-                style={{
-                  fontSize: 16,
-                  lineHeight: 20,
-                  padding: 0,
-                  margin: 0,
-                  textAlignVertical: "center",
-                  includeFontPadding: false,
-                }}
+                style={searchInputStyles.compact}
               />
               {draft.search.length > 0 && (
                 <Pressable onPress={clearSearch} hitSlop={8}>

@@ -7,6 +7,7 @@ import { Icon as UiIcon } from "./ui/icon";
 import { useCreateSection, useSections } from "../hooks/use-sections";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
+import { searchInputStyles } from "../styles/search-input";
 
 interface SectionPickerSheetProps {
   open: boolean;
@@ -183,14 +184,11 @@ export function SectionPickerSheet({
                     autoCorrect={false}
                     editable={!createSection.isPending}
                     returnKeyType="done"
-                    className="ml-2 flex-1 text-foreground"
-                    style={{
-                      fontSize: 16,
-                      lineHeight: 20,
-                      paddingVertical: 10,
-                      textAlignVertical: "center",
-                      includeFontPadding: false,
-                    }}
+                    multiline={false}
+                    numberOfLines={1}
+                    scrollEnabled={false}
+                    className="ml-2 min-w-0 flex-1 text-foreground"
+                    style={searchInputStyles.standard}
                   />
                 </View>
               </View>
