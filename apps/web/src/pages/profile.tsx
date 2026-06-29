@@ -1,6 +1,8 @@
 import type { BillingPlan } from "@liaoran/shared";
+import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import {
   CreditCard,
+  ExternalLink,
   Fingerprint,
   Languages,
   Mail,
@@ -9,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -158,6 +161,25 @@ export default function ProfilePage() {
           </ProfileSettingRow>
         </CardContent>
       </Card>
+
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>{t("settings.community")}</CardTitle>
+          <CardDescription>{t("settings.communityDescription")}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-3">
+          <CommunityLinkButton
+            href={LIAORAN_COMMUNITY_LINKS.x}
+            icon={<XBrandIcon className="size-4" />}
+            label={t("settings.community.x")}
+          />
+          <CommunityLinkButton
+            href={LIAORAN_COMMUNITY_LINKS.discord}
+            icon={<DiscordBrandIcon className="size-4" />}
+            label={t("settings.community.discord")}
+          />
+        </CardContent>
+      </Card>
     </div>
   );
 }
@@ -205,5 +227,28 @@ function ProfileSettingRow({
       </div>
       {children}
     </div>
+  );
+}
+
+function CommunityLinkButton({
+  href,
+  icon,
+  label,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <Button
+      render={
+        <a href={href} target="_blank" rel="noreferrer" aria-label={label} />
+      }
+      variant="outline"
+    >
+      {icon}
+      <span>{label}</span>
+      <ExternalLink className="size-3.5 text-muted-foreground" />
+    </Button>
   );
 }

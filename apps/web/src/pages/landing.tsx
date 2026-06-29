@@ -1,3 +1,4 @@
+import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import {
@@ -6,6 +7,7 @@ import {
   type BillingPlanId,
   type PlanAction,
 } from "@/components/billing/plan-sections";
+import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import type { TranslationKey } from "@/locales";
@@ -19,6 +21,8 @@ const inkButtonClassName =
 
 const quietLinkClassName =
   "text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline";
+
+const quietIconLinkClassName = `${quietLinkClassName} inline-flex items-center gap-1.5`;
 
 const headerIconButtonClassName =
   "size-9 rounded-full border-transparent bg-transparent text-muted-foreground shadow-none hover:bg-muted/60 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground";
@@ -197,7 +201,28 @@ function LandingFooter() {
           <a href="#compare" className={quietLinkClassName}>
             {t("landing.nav.compare")}
           </a>
-          <span className="text-sm text-muted-foreground/70">
+          <a
+            href={LIAORAN_COMMUNITY_LINKS.x}
+            target="_blank"
+            rel="noreferrer"
+            className={quietIconLinkClassName}
+          >
+            <XBrandIcon className="size-3.5" />
+            {t("settings.community.x")}
+          </a>
+          <a
+            href={LIAORAN_COMMUNITY_LINKS.discord}
+            target="_blank"
+            rel="noreferrer"
+            className={quietIconLinkClassName}
+          >
+            <DiscordBrandIcon className="size-3.5" />
+            {t("settings.community.discord")}
+          </a>
+          <span
+            className="text-sm text-muted-foreground/70"
+            suppressHydrationWarning
+          >
             © {new Date().getFullYear()}
           </span>
         </div>
@@ -205,6 +230,7 @@ function LandingFooter() {
     </footer>
   );
 }
+
 export default function LandingPage() {
   const { data } = useSession();
   const isSignedIn = Boolean(data?.user);

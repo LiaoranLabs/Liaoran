@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
+import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import { APP_THEMES } from "@liaoran/shared/theme";
 import {
   Bot,
@@ -16,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useEffect, type ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutSession } from "../../src/auth/access-token";
@@ -25,6 +26,7 @@ import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
 import { clearOfflineState } from "../../src/offline/runtime";
+import { DiscordBrandIcon, XBrandIcon } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
 
@@ -137,7 +139,7 @@ function LanguageSummaryRow() {
 export default function Settings() {
   const qc = useQueryClient();
   const { t } = useI18n();
-  const me = useQuery({
+  const { data: me, error: meError } = useQuery({
     queryKey: ["me"],
     queryFn: () => api.get<Me>("/users/me"),
     retry: false,
@@ -147,11 +149,11 @@ export default function Settings() {
   // Bounce back to the login screen so the user can re-auth instead of
   // staring at a Settings page that's permanently dashes.
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) {
+    if (meError instanceof ApiError && meError.status === 401) {
       qc.clear();
       router.replace("/(auth)/login");
     }
-  }, [me.error, qc]);
+  }, [meError, qc]);
 
   async function handleSignOut() {
     await revokeRemotePushToken().catch(() => undefined);
@@ -180,8 +182,8 @@ export default function Settings() {
       </View>
 
       <Section title={t("settings.account")}>
-        <Row icon={User} label={t("auth.name")} value={me.data?.name ?? "—"} />
-        <Row icon={Mail} label={t("auth.email")} value={me.data?.email ?? "—"} />
+        <Row icon={User} label={t("auth.name")} value={me?.name ?? "—"} />
+        <Row icon={Mail} label={t("auth.email")} value={me?.email ?? "—"} />
         <NavRow
           icon={CreditCard}
           label={t("settings.billing.open")}
@@ -215,6 +217,19 @@ export default function Settings() {
           icon={Sparkles}
           label={t("settings.skills")}
           onPress={() => router.push("/settings/skills")}
+        />
+      </Section>
+
+      <Section title={t("settings.community")}>
+        <NavRow
+          icon={XBrandIcon}
+          label={t("settings.community.x")}
+          onPress={() => void Linking.openURL(LIAORAN_COMMUNITY_LINKS.x)}
+        />
+        <NavRow
+          icon={DiscordBrandIcon}
+          label={t("settings.community.discord")}
+          onPress={() => void Linking.openURL(LIAORAN_COMMUNITY_LINKS.discord)}
         />
       </Section>
 

@@ -295,6 +295,10 @@ export const en: TranslationDictionary = {
   "settings.mobile.themeDescription": "Select a named palette for the mobile app.",
   "settings.mobile.chooseLanguage": "Choose language",
   "settings.mobile.languageDescription": "Select the language used by the mobile app.",
+  "settings.community": "Community",
+  "settings.communityDescription": "Updates and discussion.",
+  "settings.community.x": "LiaoranLabs",
+  "settings.community.discord": "Discord",
   "settings.skills": "Skills",
   "settings.skillsDescription":
     "Manage local agent skills stored in /.liaoran/skills.",

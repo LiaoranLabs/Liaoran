@@ -1,0 +1,40 @@
+import discordIconSvg from "@liaoran/shared/assets/community/discord.svg?raw";
+import xIconSvg from "@liaoran/shared/assets/community/x.svg?raw";
+import { cn } from "@/lib/utils";
+
+type BrandIconProps = {
+  className?: string;
+};
+
+const COMMUNITY_ICON_SOURCES = {
+  x: xIconSvg,
+  discord: discordIconSvg,
+} as const;
+
+function CommunityBrandIcon({
+  className,
+  svg,
+}: BrandIconProps & {
+  svg: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-flex shrink-0 text-current [&_svg]:block [&_svg]:size-full",
+        className,
+      )}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  );
+}
+
+export function XBrandIcon(props: BrandIconProps) {
+  return <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.x} {...props} />;
+}
+
+export function DiscordBrandIcon(props: BrandIconProps) {
+  return (
+    <CommunityBrandIcon svg={COMMUNITY_ICON_SOURCES.discord} {...props} />
+  );
+}

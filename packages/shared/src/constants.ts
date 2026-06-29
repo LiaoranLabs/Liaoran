@@ -8,3 +8,8 @@ export function getPositionBetween(before: number | null, after: number | null):
 }
 
 export const DAY_MS = 86_400_000;
+
+export const LIAORAN_COMMUNITY_LINKS = {
+  x: "https://x.com/LiaoranLabs",
+  discord: "https://discord.gg/3FKswCTzFp",
+} as const;
