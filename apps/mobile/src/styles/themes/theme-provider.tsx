@@ -5,33 +5,36 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useColorScheme } from "react-native";
 import {
   DEFAULT_THEME,
+  DEFAULT_THEME_SELECTION,
   THEME_STORAGE_KEY,
   getMigratedThemeName,
-  isThemeName,
+  isThemeSelection,
+  resolveThemeSelection,
   themes,
   type AppThemeName,
+  type AppThemeSelection,
   type Theme,
 } from "./colors";
 import { syncBrowserBarsToTheme } from "./browser-bars";
 import * as SecureStore from "../../lib/secure-storage";
 
-const LEGACY_SYSTEM_THEME = "system";
-
 interface ThemeContextValue {
-  selectedTheme: AppThemeName;
+  selectedTheme: AppThemeSelection;
   effectiveThemeName: AppThemeName;
   theme: Theme;
-  setTheme: (next: AppThemeName) => void;
+  setTheme: (next: AppThemeSelection) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 export const ThemeConsumer = ThemeContext.Consumer;
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
+  const systemColorScheme = useColorScheme();
   const [selectedTheme, setSelectedTheme] =
-    useState<AppThemeName>(DEFAULT_THEME);
+    useState<AppThemeSelection>(DEFAULT_THEME_SELECTION);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +43,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (cancelled || stored == null) return;
 
       const migratedTheme = getMigratedThemeName(stored);
-      const nextTheme = migratedTheme ?? (isThemeName(stored) ? stored : undefined);
+      const nextTheme =
+        migratedTheme ?? (isThemeSelection(stored) ? stored : undefined);
 
       if (nextTheme) {
         setSelectedTheme(nextTheme);
@@ -49,10 +53,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-
-      if (stored === LEGACY_SYSTEM_THEME) {
-        void SecureStore.setItemAsync(THEME_STORAGE_KEY, DEFAULT_THEME);
-      }
     });
 
     return () => {
@@ -60,7 +60,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const effectiveThemeName = selectedTheme;
+  const effectiveThemeName = resolveThemeSelection(
+    selectedTheme,
+    systemColorScheme,
+  );
   const theme = themes[effectiveThemeName] ?? themes[DEFAULT_THEME];
 
   useEffect(() => {

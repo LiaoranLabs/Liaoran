@@ -10,7 +10,7 @@ import {
 
 import {
   DARK_PALETTE_CLASS,
-  DEFAULT_THEME,
+  DEFAULT_THEME_SELECTION,
   THEME_ATTRIBUTE,
   THEME_STORAGE_KEY,
   THEME_TRANSITION_CLASS,
@@ -18,41 +18,60 @@ import {
   getThemeCssVariables,
   getThemeOption,
   isDarkPaletteTheme,
-  isThemeName,
+  isThemeSelection,
+  resolveThemeSelection,
   type AppThemeName,
+  type AppThemeSelection,
   type ThemeColorScheme,
 } from "@/lib/themes";
 
 type ThemeController = {
   activeTheme: AppThemeName;
   colorScheme: ThemeColorScheme;
-  selectedTheme: AppThemeName;
-  setSelectedTheme: (theme: AppThemeName | string) => void;
+  selectedTheme: AppThemeSelection;
+  setSelectedTheme: (theme: AppThemeSelection | string) => void;
 };
 
 type AppThemeProviderProps = {
   children: ReactNode;
 };
 
-const LEGACY_SYSTEM_THEME = "system";
+const SYSTEM_DARK_QUERY = "(prefers-color-scheme: dark)";
 const ThemeContext = createContext<ThemeController | null>(null);
 
 export const ThemeConsumer = ThemeContext.Consumer;
 
 export function AppThemeProvider({ children }: AppThemeProviderProps) {
-  const [selectedTheme, setSelectedThemeState] = useState<AppThemeName>(
+  const [selectedTheme, setSelectedThemeState] = useState<AppThemeSelection>(
     readStoredThemeSelection,
   );
+  const [systemColorScheme, setSystemColorScheme] =
+    useState<ThemeColorScheme>(readSystemColorScheme);
   const previousTheme = useRef<AppThemeName | null>(null);
 
-  const activeTheme = selectedTheme;
+  const activeTheme = resolveThemeSelection(selectedTheme, systemColorScheme);
   const colorScheme = getThemeOption(activeTheme)?.colorScheme ?? "light";
 
-  const setSelectedTheme = useCallback((theme: AppThemeName | string) => {
+  const setSelectedTheme = useCallback((theme: AppThemeSelection | string) => {
     const nextTheme = normalizeThemeSelection(theme);
 
     setSelectedThemeState(nextTheme);
     writeStoredThemeSelection(nextTheme);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return undefined;
+
+    const mediaQuery = window.matchMedia(SYSTEM_DARK_QUERY);
+    const updateSystemColorScheme = () => {
+      setSystemColorScheme(mediaQuery.matches ? "dark" : "light");
+    };
+
+    updateSystemColorScheme();
+    mediaQuery.addEventListener("change", updateSystemColorScheme);
+    return () => {
+      mediaQuery.removeEventListener("change", updateSystemColorScheme);
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -100,38 +119,37 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
   );
 }
 
-function normalizeThemeSelection(theme: AppThemeName | string): AppThemeName {
+function normalizeThemeSelection(
+  theme: AppThemeSelection | string,
+): AppThemeSelection {
   const migratedTheme = getMigratedTheme(theme);
 
   if (migratedTheme) return migratedTheme;
-  if (isThemeName(theme)) return theme;
+  if (isThemeSelection(theme)) return theme;
 
-  return DEFAULT_THEME;
+  return DEFAULT_THEME_SELECTION;
 }
 
-function readStoredThemeSelection(): AppThemeName {
-  if (typeof window === "undefined") return DEFAULT_THEME;
+function readStoredThemeSelection(): AppThemeSelection {
+  if (typeof window === "undefined") return DEFAULT_THEME_SELECTION;
 
   try {
     const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
     const selectedTheme = storedTheme
       ? normalizeThemeSelection(storedTheme)
-      : DEFAULT_THEME;
+      : DEFAULT_THEME_SELECTION;
 
-    if (
-      storedTheme &&
-      (storedTheme === LEGACY_SYSTEM_THEME || storedTheme !== selectedTheme)
-    ) {
+    if (storedTheme && storedTheme !== selectedTheme) {
       writeStoredThemeSelection(selectedTheme);
     }
 
     return selectedTheme;
   } catch {
-    return DEFAULT_THEME;
+    return DEFAULT_THEME_SELECTION;
   }
 }
 
-function writeStoredThemeSelection(theme: AppThemeName) {
+function writeStoredThemeSelection(theme: AppThemeSelection) {
   if (typeof window === "undefined") return;
 
   try {
@@ -139,4 +157,10 @@ function writeStoredThemeSelection(theme: AppThemeName) {
   } catch {
     // Storage can be unavailable in restricted browser contexts.
   }
+}
+
+function readSystemColorScheme(): ThemeColorScheme {
+  if (typeof window === "undefined" || !window.matchMedia) return "light";
+
+  return window.matchMedia(SYSTEM_DARK_QUERY).matches ? "dark" : "light";
 }

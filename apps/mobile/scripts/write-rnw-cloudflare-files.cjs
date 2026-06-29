@@ -8,7 +8,7 @@ const { resolve } = require("node:path");
 
 const distDir = resolve(__dirname, "../dist");
 const themeStorageKey = "liaoran-mobile-theme";
-const defaultTheme = "midnight";
+const defaultTheme = "daylight";
 const legacyThemes = { dark: "midnight", light: "daylight" };
 const browserBarThemes = {
   daylight: { background: "#ffffff", appleStatusBarStyle: "default" },
@@ -52,12 +52,21 @@ const browserBarsScript = `
         window.localStorage.setItem(key, migrated);
       }
 
-      if (selected === "system") {
-        selected = fallback;
-        window.localStorage.setItem(key, fallback);
+      if (!selected || selected === "system" || !themes[selected]) {
+        return systemThemeName();
       }
 
-      return themes[selected] ? selected : fallback;
+      return selected;
+    } catch {
+      return systemThemeName();
+    }
+  }
+
+  function systemThemeName() {
+    try {
+      return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+        ? "midnight"
+        : "daylight";
     } catch {
       return fallback;
     }

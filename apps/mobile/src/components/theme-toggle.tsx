@@ -1,18 +1,34 @@
-import { APP_THEMES, type AppThemeName } from "@liaoran/shared/theme";
-import { Check, Coffee, Leaf, Moon, Sun } from "lucide-react-native";
+import {
+  APP_THEMES,
+  SYSTEM_THEME,
+  type AppThemeSelection,
+} from "@liaoran/shared/theme";
+import {
+  Check,
+  Coffee,
+  Leaf,
+  Monitor,
+  Moon,
+  Sun,
+  type LucideIcon,
+} from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
 import { Icon as UiIcon } from "./ui/icon";
 
 const ICON_BY_THEME = {
+  system: Monitor,
   daylight: Sun,
   midnight: Moon,
   sepia: Coffee,
   forest: Leaf,
-} as const;
+} as const satisfies Record<AppThemeSelection, LucideIcon>;
 
-const OPTIONS = APP_THEMES satisfies readonly {
-  value: AppThemeName;
+const OPTIONS = [
+  { value: SYSTEM_THEME, label: "System" },
+  ...APP_THEMES,
+] as const satisfies readonly {
+  value: AppThemeSelection;
   label: string;
 }[];
 

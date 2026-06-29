@@ -11,8 +11,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   DEFAULT_THEME,
+  DEFAULT_THEME_SELECTION,
   THEME_OPTIONS,
   getThemeOption,
+  getThemeSelectionOption,
 } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 
@@ -35,9 +37,11 @@ export function ThemeToggle({
     <ThemeConsumer>
       {(theme) => {
         const activeTheme = theme?.activeTheme ?? DEFAULT_THEME;
-        const selectedTheme = theme?.selectedTheme ?? DEFAULT_THEME;
+        const selectedTheme = theme?.selectedTheme ?? DEFAULT_THEME_SELECTION;
         const activeThemeOption = getThemeOption(activeTheme);
-        const Icon = activeThemeOption?.icon;
+        const selectedThemeOption = getThemeSelectionOption(selectedTheme);
+        const triggerThemeOption = selectedThemeOption ?? activeThemeOption;
+        const Icon = triggerThemeOption?.icon;
 
         return (
           <DropdownMenu>
@@ -46,15 +50,15 @@ export function ThemeToggle({
                 <Button
                   variant={triggerVariant}
                   size={triggerSize}
-                  aria-label={`Theme: ${activeThemeOption?.label ?? "Theme"}`}
+                  aria-label={`Theme: ${triggerThemeOption?.label ?? "Theme"}`}
                   className={cn("gap-2 px-2", className)}
                 />
               }
             >
               {Icon ? <Icon data-icon="inline-start" /> : null}
-              {showLabel && <span>{activeThemeOption?.label}</span>}
+              {showLabel && <span>{triggerThemeOption?.label}</span>}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align={align} className="w-32">
+            <DropdownMenuContent align={align} className="w-36">
               {THEME_OPTIONS.map(({ value, label, icon: OptionIcon }) => (
                 <DropdownMenuItem
                   key={value}

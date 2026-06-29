@@ -1,6 +1,6 @@
-import { WEB_THEME_VARS } from "./web-theme-vars";
+import { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
-export { WEB_THEME_VARS } from "./web-theme-vars";
+export { WEB_THEME_VARS } from "./web-theme-vars.ts";
 
 /**
  * Shared named theme registry for web and mobile.
@@ -12,10 +12,14 @@ export { WEB_THEME_VARS } from "./web-theme-vars";
  */
 
 export const DEFAULT_THEME = "midnight";
+export const SYSTEM_THEME = "system";
+export const DEFAULT_THEME_SELECTION = SYSTEM_THEME;
 export const THEME_STORAGE_KEY = "liaoran-mobile-theme";
 
 export type ThemeColorScheme = "light" | "dark";
 export type AppThemeName = "daylight" | "midnight" | "sepia" | "forest";
+export type SystemThemeName = typeof SYSTEM_THEME;
+export type AppThemeSelection = AppThemeName | SystemThemeName;
 
 export interface ThemeOption {
   value: AppThemeName;
@@ -535,6 +539,27 @@ export function isThemeName(value: string | undefined): value is AppThemeName {
   return value != null && value in themes;
 }
 
+export function isThemeSelection(
+  value: string | undefined,
+): value is AppThemeSelection {
+  return value === SYSTEM_THEME || isThemeName(value);
+}
+
 export function getMigratedThemeName(value: string | undefined) {
   return value ? LEGACY_THEME_NAMES[value as ThemeColorScheme] : undefined;
+}
+
+export function resolveSystemThemeName(
+  colorScheme: ThemeColorScheme | string | null | undefined,
+): AppThemeName {
+  return colorScheme === "dark" ? "midnight" : "daylight";
+}
+
+export function resolveThemeSelection(
+  selection: AppThemeSelection,
+  systemColorScheme: ThemeColorScheme | string | null | undefined,
+): AppThemeName {
+  return selection === SYSTEM_THEME
+    ? resolveSystemThemeName(systemColorScheme)
+    : selection;
 }

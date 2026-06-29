@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
-import { APP_THEMES } from "@liaoran/shared/theme";
+import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
 import {
   Bot,
   ChevronRight,
@@ -98,7 +98,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const THEME_LABEL_BY_NAME = new Map(
-  APP_THEMES.map((theme) => [theme.value, theme.label]),
+  [
+    [SYSTEM_THEME, "System"],
+    ...APP_THEMES.map((theme) => [theme.value, theme.label] as const),
+  ],
 );
 
 function ThemeSummaryRow() {

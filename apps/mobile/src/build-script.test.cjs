@@ -210,7 +210,7 @@ test("RNW build patches the SPA shell for browser bar theming", () => {
     writeCloudflarePagesFiles(outputDir);
     const html = readFileSync(resolve(outputDir, "index.html"), "utf8");
 
-    assert.match(html, /name="theme-color" content="#0f1011"/);
+    assert.match(html, /name="theme-color" content="#ffffff"/);
     assert.match(html, /id="liaoran-theme-bars"/);
     assert.match(html, /--liaoran-app-background/);
     assert.match(html, /apple-mobile-web-app-status-bar-style/);
@@ -220,6 +220,54 @@ test("RNW build patches the SPA shell for browser bar theming", () => {
       html.indexOf('name="theme-color"') <
         html.indexOf('id="liaoran-theme-bars"'),
     );
+  } finally {
+    rmSync(outputDir, { force: true, recursive: true });
+  }
+});
+
+test("RNW shell resolves the system theme before React loads", () => {
+  const outputDir = mkdtempSync(resolve(tmpdir(), "liaoran-rnw-dist-"));
+  try {
+    writeFileSync(
+      resolve(outputDir, "index.html"),
+      [
+        '<html lang="en">',
+        "<head>",
+        '<meta name="viewport" content="width=device-width" />',
+        "</head>",
+        "<body>",
+        '<div id="root"></div>',
+        "</body>",
+        "</html>",
+      ].join("\n"),
+    );
+    writeCloudflarePagesFiles(outputDir);
+    const html = readFileSync(resolve(outputDir, "index.html"), "utf8");
+    const script = extractScript(html, "liaoran-theme-bars");
+    const { document, getMeta } = createBrowserChromeDocument();
+    const localStorage = createLocalStorage([
+      ["liaoran-mobile-theme", "system"],
+    ]);
+
+    vm.runInNewContext(
+      script,
+      {
+        document,
+        window: {
+          localStorage,
+          matchMedia: () => ({ matches: true }),
+        },
+      },
+      { filename: "liaoran-theme-bars.js" },
+    );
+
+    assert.equal(getMeta("theme-color").content, "#0f1011");
+    assert.equal(
+      getMeta("apple-mobile-web-app-status-bar-style").content,
+      "black-translucent",
+    );
+    assert.equal(document.documentElement.style.backgroundColor, "#0f1011");
+    assert.equal(document.body.style.backgroundColor, "#0f1011");
   } finally {
     rmSync(outputDir, { force: true, recursive: true });
   }

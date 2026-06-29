@@ -52,7 +52,7 @@
     <script>
       (() => {
         const key = "liaoran-theme";
-        const fallback = "midnight";
+        const fallback = "daylight";
         const names = { daylight: true, midnight: true, sepia: true, forest: true };
         const legacy = { dark: "midnight", light: "daylight" };
         const colorSchemes = {
@@ -61,6 +61,26 @@
           sepia: "light",
           forest: "light",
         };
+
+        function getSystemTheme() {
+          try {
+            return window.matchMedia?.("(prefers-color-scheme: dark)").matches
+              ? "midnight"
+              : "daylight";
+          } catch {
+            return fallback;
+          }
+        }
+
+        function applyTheme(selected) {
+          const colorScheme = colorSchemes[selected] ?? "light";
+          document.documentElement.dataset.theme = selected;
+          document.documentElement.style.colorScheme = colorScheme;
+          document.documentElement.classList.toggle(
+            "dark",
+            colorScheme === "dark",
+          );
+        }
 
         try {
           let selected = window.localStorage.getItem(key);
@@ -71,24 +91,13 @@
             window.localStorage.setItem(key, migrated);
           }
 
-          if (selected === "system") {
-            selected = fallback;
-            window.localStorage.setItem(key, fallback);
+          if (!selected || selected === "system" || !names[selected]) {
+            selected = getSystemTheme();
           }
 
-          if (!names[selected]) selected = fallback;
-
-          const colorScheme = colorSchemes[selected] ?? "light";
-          document.documentElement.dataset.theme = selected;
-          document.documentElement.style.colorScheme = colorScheme;
-
-          if (colorScheme === "dark") {
-            document.documentElement.classList.add("dark");
-          }
+          applyTheme(selected);
         } catch {
-          document.documentElement.dataset.theme = fallback;
-          document.documentElement.style.colorScheme = "dark";
-          document.documentElement.classList.add("dark");
+          applyTheme(getSystemTheme());
         }
       })();
     </script>
