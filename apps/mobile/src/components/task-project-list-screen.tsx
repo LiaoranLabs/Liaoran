@@ -14,7 +14,6 @@ import { Folder, FolderX, type LucideIcon } from "lucide-react-native";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
 import {
-  FlatList,
   SectionList,
   Text,
   View,
@@ -98,7 +97,7 @@ export function TaskProjectListScreen({
   const [filters, setFilters] = useFilters(filterKey);
   const listRefresh = useTaskListRefresh();
   const hiddenSearchRowList = useHiddenSearchRowList<
-    SectionList<Task, ProjectSection> | FlatList<Task>
+    SectionList<Task, ProjectSection>
   >(filters.search.length > 0);
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
@@ -132,7 +131,7 @@ export function TaskProjectListScreen({
     sortKeys: [],
   });
   const isLoading = allTasks === undefined;
-  const showProjectSections =
+  const groupByProject =
     !hasTaskSort(filters.sortKeys) && filters.projectIds.length !== 1;
 
   const visibleTasks = useMemo(() => {
@@ -200,6 +199,30 @@ export function TaskProjectListScreen({
     [renderRow],
   );
 
+  const listSections = useMemo<ProjectSection[]>(() => {
+    if (!groupByProject) return [{ project: null, data: visibleTasks }];
+
+    const byProject = new Map<string | null, Task[]>();
+    for (const task of visibleTasks) {
+      const key = task.projectId ?? null;
+      const bucket = byProject.get(key) ?? [];
+      bucket.push(task);
+      byProject.set(key, bucket);
+    }
+
+    const sortedProjects = [...projects].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    const nextSections: ProjectSection[] = [];
+    const noProject = byProject.get(null);
+    if (noProject?.length) nextSections.push({ project: null, data: noProject });
+    for (const project of sortedProjects) {
+      const data = byProject.get(project.id);
+      if (data?.length) nextSections.push({ project, data });
+    }
+    return nextSections;
+  }, [groupByProject, projects, visibleTasks]);
+
   if (isLoading) {
     return (
       <View className="flex-1 bg-background">
@@ -228,24 +251,6 @@ export function TaskProjectListScreen({
     </View>
   );
 
-  const byProject = new Map<string | null, Task[]>();
-  for (const task of visibleTasks) {
-    const key = task.projectId ?? null;
-    const bucket = byProject.get(key) ?? [];
-    bucket.push(task);
-    byProject.set(key, bucket);
-  }
-  const sortedProjects = [...projects].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  const sections: ProjectSection[] = [];
-  const noProject = byProject.get(null);
-  if (noProject?.length) sections.push({ project: null, data: noProject });
-  for (const project of sortedProjects) {
-    const data = byProject.get(project.id);
-    if (data?.length) sections.push({ project, data });
-  }
-
   return (
     <View className="flex-1 bg-background">
       <FilterableListHeader
@@ -256,61 +261,45 @@ export function TaskProjectListScreen({
         showStatusFilter={showStatusFilter}
         onFiltersChange={setFilters}
       />
-      {showProjectSections ? (
-        <SectionList
-          ref={hiddenSearchRowList.ref}
-          className="flex-1"
-          sections={sections}
-          keyExtractor={(item) => item.id}
-          stickySectionHeadersEnabled
-          contentOffset={hiddenSearchRowList.contentOffset}
-          onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
-          onLayout={hiddenSearchRowList.onLayout}
-          refreshing={listRefresh.refreshing}
-          onRefresh={listRefresh.onRefresh}
-          ListHeaderComponent={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
-          }
-          ListEmptyComponent={emptyComponent}
-          renderSectionHeader={({ section }) => {
-            const project = (section as unknown as ProjectSection).project;
-            const SectionIcon = project ? Folder : FolderX;
-            return (
-              <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
-                <SectionIcon size={14} />
-                <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
-                  {project?.name ?? t("mobile.project.noProject")}
-                </Text>
-                <Text className="text-muted-foreground text-xs">
-                  {section.data.length}
-                </Text>
-              </View>
-            );
-          }}
-          renderItem={renderTaskItem}
-          ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-          contentContainerClassName="pb-8 flex-grow"
-        />
-      ) : (
-        <FlatList
-          ref={hiddenSearchRowList.ref}
-          className="flex-1"
-          data={visibleTasks}
-          keyExtractor={(item) => item.id}
-          contentOffset={hiddenSearchRowList.contentOffset}
-          onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
-          onLayout={hiddenSearchRowList.onLayout}
-          refreshing={listRefresh.refreshing}
-          onRefresh={listRefresh.onRefresh}
-          ListHeaderComponent={
-            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
-          }
-          ListEmptyComponent={emptyComponent}
-          renderItem={renderTaskItem}
-          ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-          contentContainerClassName="pb-8 flex-grow"
-        />
-      )}
+      <SectionList
+        ref={hiddenSearchRowList.ref}
+        className="flex-1"
+        sections={listSections}
+        keyExtractor={(item) => item.id}
+        stickySectionHeadersEnabled={groupByProject}
+        contentOffset={hiddenSearchRowList.contentOffset}
+        contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+        onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+        onLayout={hiddenSearchRowList.onLayout}
+        refreshing={listRefresh.refreshing}
+        onRefresh={listRefresh.onRefresh}
+        ListHeaderComponent={
+          <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+        }
+        ListEmptyComponent={emptyComponent}
+        renderSectionHeader={
+          groupByProject
+            ? ({ section }) => {
+                const project = section.project;
+                const SectionIcon = project ? Folder : FolderX;
+                return (
+                  <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
+                    <SectionIcon size={14} />
+                    <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
+                      {project?.name ?? t("mobile.project.noProject")}
+                    </Text>
+                    <Text className="text-muted-foreground text-xs">
+                      {section.data.length}
+                    </Text>
+                  </View>
+                );
+              }
+            : undefined
+        }
+        renderItem={renderTaskItem}
+        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
+        contentContainerClassName="pb-8 flex-grow"
+      />
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

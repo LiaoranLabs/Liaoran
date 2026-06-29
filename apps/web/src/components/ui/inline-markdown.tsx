@@ -18,6 +18,13 @@ type InlineMarkdownProps = {
 // from bubbling so the surrounding row/button doesn't also fire.
 const ALLOWED = ["a", "code", "strong", "em", "del", "span"];
 
+function preserveInlineBlockMarkers(content: string): string {
+  return content.replace(
+    /(^|\n)([ \t]{0,3})(\d{1,9})([.)])(?=\s)/g,
+    "$1$2$3\\$4",
+  );
+}
+
 const components: Components = {
   p: ({ className, ...props }) => <span className={className} {...props} />,
   a: ({ className, onClick, href, ...props }) => {
@@ -63,7 +70,7 @@ export function InlineMarkdown({ content, className }: InlineMarkdownProps) {
       components={components}
       className={className}
     >
-      {content}
+      {preserveInlineBlockMarkers(content)}
     </Markdown>
   );
 }

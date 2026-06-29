@@ -352,6 +352,7 @@ export default function Calendar() {
         keyExtractor={calendarTaskKey}
         stickySectionHeadersEnabled
         contentOffset={hiddenSearchRowList.contentOffset}
+        contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
         onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
         onLayout={hiddenSearchRowList.onLayout}
         refreshing={listRefresh.refreshing}

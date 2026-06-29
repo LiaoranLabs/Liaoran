@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { LayoutChangeEvent } from "react-native";
 import {
   FILTERABLE_LIST_SEARCH_ROW_HEIGHT,
   FILTERABLE_LIST_SEARCH_ROW_OFFSET,
@@ -28,6 +29,7 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   searchActive: boolean,
 ) {
   const listRef = useRef<TList | null>(null);
+  const [viewportHeight, setViewportHeight] = useState(0);
   const hideAppliedRef = useRef(false);
   const hideFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(
     null,
@@ -100,8 +102,8 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
   );
 
   useLayoutEffect(() => {
+    hideAppliedRef.current = false;
     if (searchActive) {
-      hideAppliedRef.current = false;
       if (hideFrameRef.current !== null) {
         cancelAnimationFrame(hideFrameRef.current);
         hideFrameRef.current = null;
@@ -109,7 +111,7 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
       return;
     }
     hideSearchRow();
-  }, [hideSearchRow, searchActive]);
+  }, [hideSearchRow, searchActive, viewportHeight]);
 
   useLayoutEffect(
     () => () => {
@@ -125,10 +127,32 @@ export function useHiddenSearchRowList<TList extends HiddenSearchRowListRef>(
     hideSearchRow();
   }, [hideSearchRow]);
 
+  const handleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      const nextHeight = event.nativeEvent.layout.height;
+      setViewportHeight((current) =>
+        Math.abs(current - nextHeight) < 1 ? current : nextHeight,
+      );
+      forceHide();
+    },
+    [forceHide],
+  );
+
+  const contentContainerStyle = useMemo(
+    () =>
+      searchActive || viewportHeight <= 0
+        ? undefined
+        : {
+            minHeight: viewportHeight + FILTERABLE_LIST_SEARCH_ROW_HEIGHT,
+          },
+    [searchActive, viewportHeight],
+  );
+
   return {
+    contentContainerStyle,
     contentOffset: searchActive ? undefined : FILTERABLE_LIST_SEARCH_ROW_OFFSET,
-    onContentSizeChange: hideSearchRow,
-    onLayout: hideSearchRow,
+    onContentSizeChange: forceHide,
+    onLayout: handleLayout,
     ref: setListRef,
     forceHide,
   };
