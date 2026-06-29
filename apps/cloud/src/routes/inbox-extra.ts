@@ -134,15 +134,23 @@ inboxExtraRouter.post("/process", (c) =>
 // once the user has seen the loop. Idempotent on both ends.
 
 inboxExtraRouter.post("/sample/seed", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const result = await sampleInboxService.seedSampleInbox(db);
+  withAuthedUserDb(c, async (user, db) => {
+    const result = await sampleInboxService.seedSampleInbox(
+      db,
+      c.env.UserData,
+      user.id,
+    );
     return c.json(result, 201);
   }),
 );
 
 inboxExtraRouter.post("/sample/clear", (c) =>
-  withAuthedUserDb(c, async (_user, db) => {
-    const result = await sampleInboxService.clearSampleInbox(db);
+  withAuthedUserDb(c, async (user, db) => {
+    const result = await sampleInboxService.clearSampleInbox(
+      db,
+      c.env.UserData,
+      user.id,
+    );
     return c.json(result);
   }),
 );

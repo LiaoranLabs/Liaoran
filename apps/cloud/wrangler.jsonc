@@ -1,98 +1,99 @@
 {
-	"$schema": "https://json.schemastore.org/wrangler.json",
-	"name": "liaoran",
-	"main": "src/worker.ts",
-	"compatibility_date": "2026-05-01",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
-	// Without this, `wrangler deploy` does a destructive sync of the
-	// bindings namespace each release — anything not listed in this
-	// config (including secrets set via `wrangler secret put`) is
-	// wiped. `true` keeps out-of-config bindings, so prod secrets
-	// like `AI_PROVIDER`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`,
-	// `BETTER_AUTH_SECRET`, etc. survive deploys.
-	"keep_vars": true,
-	"vars": {
-		"CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
-		"BILLING_PLAN_QUOTAS_JSON": "{\"free\":{\"aiCredits\":100,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":10485760,\"maxTasks\":300,\"maxProjects\":5,\"skills\":false,\"mcpAccess\":false,\"customAgents\":false,\"sandbox\":false},\"pro\":{\"aiCredits\":3000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":false},\"max\":{\"aiCredits\":15000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":true}}",
-		"AI_CREDIT_RULES_JSON": "{\"creditCostUsd\":0.001,\"minimumCreditsPerRun\":1,\"rounding\":\"ceil\",\"fallbackTokensPerCredit\":1000}",
-		"STRIPE_PRICE_LOOKUP_KEYS_JSON": "{\"pro\":{\"monthly\":\"liaoran_pro_monthly\",\"yearly\":\"liaoran_pro_yearly\"},\"max\":{\"monthly\":\"liaoran_max_monthly\",\"yearly\":\"liaoran_max_yearly\"}}",
-		"STRIPE_CHECKOUT_SUCCESS_URL": "https://liaoran.com/settings/billing?checkout=success",
-		"STRIPE_CHECKOUT_CANCEL_URL": "https://liaoran.com/settings/billing?checkout=cancelled",
-		"STRIPE_PORTAL_RETURN_URL": "https://liaoran.com/settings/billing"
-		// `AI_PROVIDER` is intentionally NOT listed here. It's the
-		// deploy-time default for agents that haven't bound a
-		// provider/model of their own — a JSON string of the form
-		//   {"provider":"…","model":"…","apiKey":"…","baseUrl":"…"}
-		// Set in dev via `.dev.vars`, in prod via `wrangler secret
-		// put AI_PROVIDER`. Listing it as a var (even empty) would
-		// overwrite the prod secret on every `wrangler deploy`,
-		// because vars and secrets share a namespace and vars win.
-		// The reader (`readAiProviderEnv`) uses an index access on
-		// `unknown`, so the binding doesn't need to appear in the
-		// generated worker-configuration.d.ts.
-	},
-	"ai": {
-		"binding": "AI"
-	},
-	"durable_objects": {
-		"bindings": [
-			{
-				"class_name": "UserData",
-				"name": "UserData"
-			},
-			{
-				"class_name": "LiaoranTaskAgent",
-				"name": "LiaoranTaskAgent"
-			},
-			{
-				"class_name": "UserWorkspace",
-				"name": "UserWorkspace"
-			}
-		]
-	},
-	"migrations": [
-		{
-			"tag": "v1",
-			"new_sqlite_classes": [
-				"UserData",
-				"LiaoranTaskAgent",
-				"UserWorkspace"
-			]
-		}
-	],
-	"d1_databases": [
-		{
-			"binding": "liaoran_control",
-			"database_name": "liaoran-control",
-			"database_id": "5c7cb384-bb08-4226-8c8d-11534d9a00b5",
-			"migrations_dir": "./migrations/control"
-		}
-	],
-	"r2_buckets": [
-		{
-			"bucket_name": "liaoran-artifacts",
-			"binding": "liaoran_artifacts"
-		}
-	],
-	"assets": {
-		"directory": "../web/dist",
-		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
-		"run_worker_first": true
-	},
-	// Logs at 100% — sample down later if volume becomes a cost issue.
-	// Traces at 1% — invocation traces are a deeper diagnostic, not
-	// every-request signal, so a low sample rate is the prod default.
-	"observability": {
-		"enabled": true,
-		"logs": {
-			"head_sampling_rate": 1
-		},
-		"traces": {
-			"enabled": true,
-			"head_sampling_rate": 0.01
-		}
-	}
+    "$schema": "https://json.schemastore.org/wrangler.json",
+    "name": "liaoran",
+    "main": "src/worker.ts",
+    "compatibility_date": "2026-05-01",
+    "compatibility_flags": ["nodejs_compat"],
+    // Without this, `wrangler deploy` does a destructive sync of the
+    // bindings namespace each release — anything not listed in this
+    // config (including secrets set via `wrangler secret put`) is
+    // wiped. `true` keeps out-of-config bindings, so prod secrets
+    // like `AI_PROVIDER`, `GITHUB_CLIENT_*`, `GOOGLE_CLIENT_*`,
+    // `BETTER_AUTH_SECRET`, etc. survive deploys.
+    "keep_vars": true,
+    "vars": {
+        "CF_ACCOUNT_ID": "9aa2d9a34becaee0e726a24a9c878264",
+        "BILLING_PLAN_QUOTAS_JSON": "{\"free\":{\"aiCredits\":100,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":10485760,\"maxTasks\":300,\"maxProjects\":5,\"skills\":false,\"mcpAccess\":false,\"customAgents\":false,\"sandbox\":false},\"pro\":{\"aiCredits\":3000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":false},\"max\":{\"aiCredits\":15000,\"workspaceBytes\":9007199254740991,\"maxFileBytes\":9007199254740991,\"maxTasks\":null,\"maxProjects\":null,\"skills\":true,\"mcpAccess\":true,\"customAgents\":true,\"sandbox\":true}}",
+        "AI_CREDIT_RULES_JSON": "{\"creditCostUsd\":0.001,\"minimumCreditsPerRun\":1,\"rounding\":\"ceil\",\"fallbackTokensPerCredit\":1000}",
+        "STRIPE_PRICE_LOOKUP_KEYS_JSON": "{\"pro\":{\"monthly\":\"liaoran_pro_monthly\",\"yearly\":\"liaoran_pro_yearly\"},\"max\":{\"monthly\":\"liaoran_max_monthly\",\"yearly\":\"liaoran_max_yearly\"}}",
+        "STRIPE_CHECKOUT_SUCCESS_URL": "https://liaoran.com/settings/billing?checkout=success",
+        "STRIPE_CHECKOUT_CANCEL_URL": "https://liaoran.com/settings/billing?checkout=cancelled",
+        "STRIPE_PORTAL_RETURN_URL": "https://liaoran.com/settings/billing",
+        "REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON": "{\"liaoran_pro\":\"pro\",\"liaoran_max\":\"max\"}",
+        "APPLE_APP_BUNDLE_IDENTIFIER": "com.liaoran.app",
+        "APPLE_CLIENT_ID": "com.liaoran.web"
+        // `AI_PROVIDER` is intentionally NOT listed here. It's the
+        // deploy-time default for agents that haven't bound a
+        // provider/model of their own — a JSON string of the form
+        //   {"provider":"…","model":"…","apiKey":"…","baseUrl":"…"}
+        // Set in dev via `.dev.vars`, in prod via `wrangler secret
+        // put AI_PROVIDER`. Listing it as a var (even empty) would
+        // overwrite the prod secret on every `wrangler deploy`,
+        // because vars and secrets share a namespace and vars win.
+        // The reader (`readAiProviderEnv`) uses an index access on
+        // `unknown`, so the binding doesn't need to appear in the
+        // generated worker-configuration.d.ts.
+    },
+    "ai": {
+        "binding": "AI"
+    },
+    "durable_objects": {
+        "bindings": [
+            {
+                "class_name": "UserData",
+                "name": "UserData"
+            },
+            {
+                "class_name": "LiaoranTaskAgent",
+                "name": "LiaoranTaskAgent"
+            },
+            {
+                "class_name": "UserWorkspace",
+                "name": "UserWorkspace"
+            }
+        ]
+    },
+    "migrations": [
+        {
+            "tag": "v1",
+            "new_sqlite_classes": [
+                "UserData",
+                "LiaoranTaskAgent",
+                "UserWorkspace"
+            ]
+        }
+    ],
+    "d1_databases": [
+        {
+            "binding": "liaoran_control",
+            "database_name": "liaoran-control",
+            "database_id": "e15b28a8-5862-45ee-a822-020198543c6e",
+            "migrations_dir": "./migrations/control"
+        }
+    ],
+    "r2_buckets": [
+        {
+            "bucket_name": "liaoran-artifacts",
+            "binding": "liaoran_artifacts"
+        }
+    ],
+    "assets": {
+        "directory": "../web/dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": true
+    },
+    // Logs at 100% — sample down later if volume becomes a cost issue.
+    // Traces at 1% — invocation traces are a deeper diagnostic, not
+    // every-request signal, so a low sample rate is the prod default.
+    "observability": {
+        "enabled": true,
+        "logs": {
+            "head_sampling_rate": 1
+        },
+        "traces": {
+            "enabled": true,
+            "head_sampling_rate": 0.01
+        }
+    }
 }

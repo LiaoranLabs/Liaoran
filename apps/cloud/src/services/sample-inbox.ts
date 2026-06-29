@@ -4,22 +4,22 @@
  * The 5 sample items double as a literal onboarding checklist: each is
  * a concrete action the new user can take to learn the core loop.
  * Order walks them through it:
- *   1. Clarify — Liaoran is auto-bound to the deploy's AI_PROVIDER, so
- *      the first interesting action is hitting Clarify.
- *   2. Review — accept Liaoran's proposals in the To-review queue.
- *   3. Terminal — open the agent terminal to watch transcript +
- *      workspace files (the new Workspace tab).
- *   4. Shortcuts — Ctrl+I inbox / Ctrl+S search.
- *   5. Specialists (optional) — add a Full-Stack / QA agent when the
- *      user wants to dispatch real work.
+ *   1. Capture a real, rough inbox item.
+ *   2. Clarify the inbox with Liaoran.
+ *   3. Review Liaoran's proposed changes in To review.
+ *   4. Organize bigger work with projects and project sections.
+ *   5. Search/filter synced local data, then clear the samples.
  *
  * Tagged with a global "sample" label so the user can clear them in
  * one click after the walkthrough.
  */
 
+import { buildClientSyncOp, type SqlParam } from "@liaoran/shared";
 import { eq, inArray } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
+import type { UserData } from "../user-data";
+import { submitUserOp } from "../lib/user-data";
 import type { UserDb as Db } from "../lib/user-db";
 
 /** Internal marker label. Global (projectId=null), kind="label". */
@@ -35,45 +35,32 @@ interface SampleItem {
 // tab via target=_blank.
 const SAMPLE_ITEMS: ReadonlyArray<SampleItem> = [
   {
-    title: "Click **Clarify inbox** above — Liaoran is already wired up",
+    title: "Capture one real item before you organize anything",
     description:
-      "Your Liaoran agent is bound to this deploy's default AI provider, so you don't have to configure anything first. Hit **Clarify inbox** and Liaoran will read each item in this inbox and propose a status, project, context, and due date. You stay in control — you accept or edit each proposal in the next step.",
+      "Use the capture box at the top of Inbox for a rough thought, like \"renew passport Friday @errands\" or \"ask Alex about launch notes\". The task should appear immediately here; syncing to your other web/mobile sessions happens in the background.",
+  },
+  {
+    title: "Run **Clarify inbox** after your inbox has a few rough items",
+    description:
+      "Click **Clarify inbox** from Inbox. Liaoran reads inbox tasks and suggests status, project, section, context, and dates. It records those changes for review instead of silently reorganizing everything.",
   },
   {
     title:
-      "Open [To review](/filters?filter=to-review) to accept Liaoran's proposals",
+      "Review Liaoran's changes in [To review](/filters?filter=to-review)",
     description:
-      "After Liaoran finishes, every touched task lands in the [To review](/filters?filter=to-review) queue. Press **Enter** on a row to accept Liaoran's classification, **E** to open and edit, or click **Open agent terminal** to see what Liaoran did.",
+      "Open [To review](/filters?filter=to-review) from Filters or the sidebar badge. Accept rows that look right, or open task detail to adjust the project, section, due date, context, or notes before marking the task reviewed.",
   },
   {
-    title: "Open the agent terminal and check the **Workspace** tab",
+    title: "Create a project, then split it with sections",
     description:
-      "On any task with an agent run, click **Open agent terminal**. The **Transcript** tab streams Liaoran's reasoning live. The **Workspace** tab shows the unified filesystem the agent is reading and writing — your one shared shell across every project and run.",
+      "Use [Projects](/projects) for work that takes more than one step. After selecting a project, add sections such as Backlog, Doing, and Waiting; section filters stay scoped to the selected project.",
   },
   {
-    title: "Get fluent with **Ctrl+I** (inbox) and **Ctrl+S** (search)",
+    title: "Search, check sync, then clear these samples",
     description:
-      "Two shortcuts move you around without the mouse: **Ctrl+I** (Cmd+I on macOS) jumps straight to your inbox from anywhere, and **Ctrl+S** opens search across tasks, projects, and pages. Try both now.",
-  },
-  {
-    title:
-      "Optional: add a specialist agent in [Agents](/settings/agents) (Full-Stack Developer, Project Manager)",
-    description:
-      "Liaoran handles triage and routing. For real coding/planning work, open [Agents](/settings/agents), click **Add agent**, pick a persona (Full-Stack Developer, Project Manager, …), and assign tasks to it. Skip this until you actually have work to delegate.",
+      "Search matches title, project, section, context, and label. After trying filters on web or mobile, click **Clear sample** on Inbox; only rows tagged sample are removed, so your own captured tasks stay.",
   },
 ];
-
-async function ensureSampleLabel(db: Db): Promise<void> {
-  await db
-    .insert(schema.labels)
-    .values({
-      name: SAMPLE_LABEL,
-      projectId: null,
-      kind: "label",
-      color: "#64748b",
-    })
-    .onConflictDoNothing();
-}
 
 async function listSampleTaskIds(db: Db): Promise<string[]> {
   const rows = await db
@@ -83,16 +70,32 @@ async function listSampleTaskIds(db: Db): Promise<string[]> {
   return rows.map((r: { taskId: string }) => r.taskId);
 }
 
+async function submitSampleInboxSqlOp(
+  userData: DurableObjectNamespace<UserData>,
+  userId: string,
+  statements: Array<{ sql: string; params: SqlParam[] }>,
+): Promise<void> {
+  await submitUserOp(userData, userId, await buildClientSyncOp({
+    opId: crypto.randomUUID(),
+    clientId: "cloud",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: { statements },
+    createdAt: new Date().toISOString(),
+  }));
+}
+
 /**
  * Seed the canonical 5 sample inbox items. Idempotent: if any sample
- * tasks already exist for this user (per-user-D1, so single-user-per-DB),
+ * tasks already exist for this user's UserData SQLite store,
  * returns the existing ids without creating duplicates.
  */
 export async function seedSampleInbox(
   db: Db,
+  userData: DurableObjectNamespace<UserData>,
+  userId: string,
 ): Promise<{ created: boolean; taskIds: string[] }> {
-  await ensureSampleLabel(db);
-
   const existing = await listSampleTaskIds(db);
   if (existing.length > 0) {
     return { created: false, taskIds: existing };
@@ -104,27 +107,45 @@ export async function seedSampleInbox(
   // row with an explicit, monotonically-decreasing createdAt so item #1
   // is newest and lands at the top in 1→5 order.
   const baseMs = Date.now();
+  const labelTimestamp = new Date(baseMs).toISOString();
   const newIds: string[] = [];
+  const statements: Array<{ sql: string; params: SqlParam[] }> = [
+    {
+      sql: "INSERT INTO labels (name, project_id, kind, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO NOTHING",
+      params: [
+        SAMPLE_LABEL,
+        null,
+        "label",
+        "#64748b",
+        labelTimestamp,
+        labelTimestamp,
+      ],
+    },
+  ];
   for (let i = 0; i < SAMPLE_ITEMS.length; i++) {
     const item = SAMPLE_ITEMS[i]!;
     const number = i + 1;
     const createdAt = new Date(baseMs - i * 1000).toISOString();
     const id = crypto.randomUUID();
-    await db.insert(schema.tasks).values({
-      id,
-      title: `${number}. ${item.title}`,
-      description: item.description,
-      status: "inbox",
-      kind: "user",
-      createdAt,
-      updatedAt: createdAt,
+    statements.push({
+      sql: "INSERT INTO tasks (id, title, description, status, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      params: [
+        id,
+        `${number}. ${item.title}`,
+        item.description,
+        "inbox",
+        "user",
+        createdAt,
+        createdAt,
+      ],
     });
     newIds.push(id);
-    await db
-      .insert(schema.taskLabels)
-      .values({ taskId: id, labelName: SAMPLE_LABEL })
-      .onConflictDoNothing();
+    statements.push({
+      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?) ON CONFLICT(task_id, label_name) DO NOTHING",
+      params: [id, SAMPLE_LABEL],
+    });
   }
+  await submitSampleInboxSqlOp(userData, userId, statements);
   return { created: true, taskIds: newIds };
 }
 
@@ -135,12 +156,23 @@ export async function seedSampleInbox(
  */
 export async function clearSampleInbox(
   db: Db,
+  userData: DurableObjectNamespace<UserData>,
+  userId: string,
 ): Promise<{ deleted: number }> {
   const taskIds = await listSampleTaskIds(db);
   if (taskIds.length === 0) return { deleted: 0 };
 
-  // task_labels rows go via FK ON DELETE CASCADE.
-  await db.delete(schema.tasks).where(inArray(schema.tasks.id, taskIds));
+  const placeholders = taskIds.map(() => "?").join(", ");
+  await submitSampleInboxSqlOp(userData, userId, [
+    {
+      sql: `DELETE FROM task_labels WHERE label_name = ? AND task_id IN (${placeholders})`,
+      params: [SAMPLE_LABEL, ...taskIds],
+    },
+    {
+      sql: `DELETE FROM tasks WHERE id IN (${placeholders})`,
+      params: taskIds,
+    },
+  ]);
   return { deleted: taskIds.length };
 }
 

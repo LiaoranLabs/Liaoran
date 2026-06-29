@@ -1,10 +1,12 @@
 import { env } from "cloudflare:test";
 import { buildClientSyncOp } from "@liaoran/shared";
+import { inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
+import { seedSampleInbox } from "../src/services/sample-inbox";
 
 async function provisionUserDb() {
   const userId = crypto.randomUUID();
@@ -194,6 +196,48 @@ describe("UserData sql ops", () => {
     expect(body.ops[0]?.payload.statements[0]?.sql.toLowerCase()).toContain(
       'insert into "sections"',
     );
+  });
+
+  it("seeds the onboarding sample inbox as one sync SQL op", async () => {
+    const { db, oplog, userId } = await provisionUserDb();
+
+    const result = await seedSampleInbox(db, env.UserData, userId);
+
+    expect(result.created).toBe(true);
+    expect(result.taskIds).toHaveLength(5);
+
+    const seededTasks = await db
+      .select({ id: schema.tasks.id })
+      .from(schema.tasks)
+      .where(inArray(schema.tasks.id, result.taskIds));
+    expect(seededTasks).toHaveLength(5);
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{
+        clientId: string;
+        entity: string;
+        payload: { statements: Array<{ sql: string }> };
+      }>;
+    };
+    expect(body.ops).toHaveLength(1);
+    expect(body.ops[0]?.clientId).toBe("cloud");
+    expect(body.ops[0]?.entity).toBe("sql");
+    expect(body.ops[0]?.payload.statements).toHaveLength(11);
+    expect(body.ops[0]?.payload.statements[0]?.sql).toContain(
+      "INSERT INTO labels",
+    );
+    expect(
+      body.ops[0]?.payload.statements.filter((statement) =>
+        statement.sql.includes("INSERT INTO tasks"),
+      ),
+    ).toHaveLength(5);
+    expect(
+      body.ops[0]?.payload.statements.filter((statement) =>
+        statement.sql.includes("INSERT INTO task_labels"),
+      ),
+    ).toHaveLength(5);
   });
 
   it("applies task updates through the oplog so other clients can pull them", async () => {

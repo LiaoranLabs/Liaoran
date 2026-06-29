@@ -57,7 +57,9 @@ APPLE_PRIVATE_KEY=
 # Used only when the dynamic signing fields above are absent, and must be
 # rotated before it expires.
 # APPLE_CLIENT_SECRET=
-# Required when the mobile app uses native Sign in with Apple.
+# Required when iOS uses native Sign in with Apple. Keep APPLE_CLIENT_ID as
+# the Apple Service ID for web/RNW OAuth; this bundle id is added as an
+# accepted id-token audience for the native iOS flow.
 # APPLE_APP_BUNDLE_IDENTIFIER=com.liaoran.app
 
 # --- Cloudflare API (optional) ---

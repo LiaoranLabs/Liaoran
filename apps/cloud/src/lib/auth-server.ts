@@ -104,6 +104,7 @@ type BetterAuthSocialProviderConfig = {
   clientId: string;
   clientSecret: string;
   appBundleIdentifier?: string;
+  audience?: string | string[];
 };
 
 type BetterAuthSocialProviderExtraConfig = Omit<
@@ -140,6 +141,10 @@ let appleClientSecretCache:
 
 function hasString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
+}
+
+function uniqueStrings(values: readonly string[]): string[] {
+  return Array.from(new Set(values));
 }
 
 function hasStaticClientCredentials(
@@ -277,6 +282,19 @@ export async function resolveAppleClientSecretForAuth(
   }
 }
 
+function buildAppleExtraConfig(
+  env: SocialProviderEnv,
+): BetterAuthSocialProviderExtraConfig {
+  if (!hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)) return {};
+  const audience = hasString(env.APPLE_CLIENT_ID)
+    ? uniqueStrings([env.APPLE_CLIENT_ID, env.APPLE_APP_BUNDLE_IDENTIFIER])
+    : [env.APPLE_APP_BUNDLE_IDENTIFIER];
+  return {
+    appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER,
+    audience,
+  };
+}
+
 // Single source of truth for the social OAuth providers we support.
 // Provider-specific differences live on the entry so the generic auth
 // builders do not need provider-id branches.
@@ -303,10 +321,7 @@ export const SOCIAL_AUTH_PROVIDERS: readonly SocialAuthProviderConfig[] = [
           hasString(env.APPLE_KEY_ID) &&
           hasString(env.APPLE_PRIVATE_KEY))),
     resolveClientSecret: resolveAppleClientSecretForAuth,
-    buildExtraConfig: (env) =>
-      hasString(env.APPLE_APP_BUNDLE_IDENTIFIER)
-        ? { appBundleIdentifier: env.APPLE_APP_BUNDLE_IDENTIFIER }
-        : {},
+    buildExtraConfig: buildAppleExtraConfig,
   },
 ];
 

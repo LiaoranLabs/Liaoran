@@ -52,7 +52,7 @@ usersRouter.post("/me/onboarding-complete", (c) =>
 usersRouter.post("/me/onboarding-reset", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     await userService.resetOnboarding(db, user.id);
-    await sampleInboxService.clearSampleInbox(db);
+    await sampleInboxService.clearSampleInbox(db, c.env.UserData, user.id);
     return c.json({ ok: true });
   }),
 );
