@@ -646,7 +646,6 @@ export const en: TranslationDictionary = {
   "provider.failedToConnect": "Failed to connect to",
 
   "inbox.title": "Inbox",
-  "inbox.subtitle": "Capture everything here first. Clarify it only after it is out of your head.",
   "inbox.empty": "Nothing in your inbox. Capture anything that's on your mind.",
   "inbox.empty.title": "Your inbox is clear",
   "inbox.empty.description":

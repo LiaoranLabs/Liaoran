@@ -625,7 +625,6 @@ export const zhCN: TranslationDictionary = {
   "provider.failedToConnect": "连接失败：",
 
   "inbox.title": "收件箱",
-  "inbox.subtitle": "先把事情都捕获到这里，记下来就不用再惦记，之后慢慢澄清。",
   "inbox.empty": "收件箱是空的。把你想到的事情捕获进来。",
   "inbox.empty.title": "收件箱已清空",
   "inbox.empty.description":

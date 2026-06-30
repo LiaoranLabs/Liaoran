@@ -29,7 +29,6 @@ export default function InboxPage() {
     <TaskListPage
       status="inbox"
       titleKey="inbox.title"
-      subtitleKey="inbox.subtitle"
       emptyKey="inbox.empty"
       showCapture
       showSort={false}

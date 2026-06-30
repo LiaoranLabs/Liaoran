@@ -625,7 +625,6 @@ export const messageKeys = [
   "provider.failedToConnect",
 
   "inbox.title",
-  "inbox.subtitle",
   "inbox.empty",
   "inbox.empty.title",
   "inbox.empty.description",

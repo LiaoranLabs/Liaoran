@@ -29,6 +29,27 @@ export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 const SEARCH_DEBOUNCE_MS = 250;
 
+function sameStringSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const seen = new Set(a);
+  for (const value of b) if (!seen.has(value)) return false;
+  return true;
+}
+
+function sameFilterState(a: UserFilterState, b: UserFilterState): boolean {
+  return (
+    a.search === b.search &&
+    sameStringSet(a.statuses, b.statuses) &&
+    sameStringSet(a.priorities, b.priorities) &&
+    sameStringSet(a.projectIds, b.projectIds) &&
+    a.builtInFilterKey === b.builtInFilterKey &&
+    a.labelName === b.labelName &&
+    a.contextName === b.contextName &&
+    sameStringSet(a.labels, b.labels) &&
+    sameStringSet(a.contexts, b.contexts)
+  );
+}
+
 export interface UseTaskFiltersOptions {
   tasks: Task[];
   projects: Array<{ id: string; name: string }>;
@@ -103,19 +124,30 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     return m;
   }, [sections]);
 
-  const initial = useMemo(
+  const searchParamString = searchParams.toString();
+  const parsedFromUrl = useMemo(
     () =>
-      parseFilters(searchParams, defaults, {
+      parseFilters(new URLSearchParams(searchParamString), defaults, {
         knownProjectIds,
         hiddenAxes,
         knownLabelNames,
         knownContextNames,
       }),
-    // Only on mount: subsequent URL changes come from us.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [
+      searchParamString,
+      defaults,
+      knownProjectIds,
+      hiddenAxes,
+      knownLabelNames,
+      knownContextNames,
+    ],
   );
-  const [state, setState] = useState<UserFilterState>(initial);
+  const [state, setState] = useState<UserFilterState>(parsedFromUrl);
+  const stateRef = useRef<UserFilterState>(state);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   // URL sync: write whenever state diverges from URL. Debounce search writes.
   // Uses the callback form of setSearchParams so debounced writes read the
@@ -151,14 +183,30 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDebounce = useRef<UserFilterState | null>(null);
 
+  const cancelPendingSearchWrite = useCallback(() => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    pendingDebounce.current = null;
+    searchTimer.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (sameFilterState(stateRef.current, parsedFromUrl)) return;
+    cancelPendingSearchWrite();
+    stateRef.current = parsedFromUrl;
+    setState(parsedFromUrl);
+  }, [cancelPendingSearchWrite, parsedFromUrl]);
+
   function commitNow(next: UserFilterState) {
+    cancelPendingSearchWrite();
+    stateRef.current = next;
     setState(next);
     writeUrl(next);
   }
 
   function commitImmediate(next: UserFilterState) {
+    stateRef.current = next;
     setState(next);
-    if (searchTimer.current) clearTimeout(searchTimer.current);
+    cancelPendingSearchWrite();
     pendingDebounce.current = next;
     searchTimer.current = setTimeout(() => {
       if (pendingDebounce.current) writeUrl(pendingDebounce.current);
@@ -168,10 +216,8 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   }
 
   useEffect(() => {
-    return () => {
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-    };
-  }, []);
+    return cancelPendingSearchWrite;
+  }, [cancelPendingSearchWrite]);
 
   const setSearch = (s: string) => commitImmediate({ ...state, search: s });
   const setStatuses = (statuses: TaskStatus[]) => commitNow({ ...state, statuses });
