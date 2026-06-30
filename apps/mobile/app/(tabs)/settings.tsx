@@ -67,20 +67,25 @@ function NavRow({
   value?: string;
   onPress: () => void;
 }) {
+  const hasValue = Boolean(value);
+
   return (
     <Pressable
       onPress={onPress}
       className="flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20"
     >
       <UiIcon as={Icon} className="text-muted-foreground" size={18} />
-      <Text className="text-muted-foreground text-sm ml-3 w-20">{label}</Text>
-      {value ? (
+      <Text
+        className={`text-muted-foreground text-sm ml-3 ${hasValue ? "w-20" : "flex-1"}`}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      {hasValue ? (
         <Text className="text-foreground text-base flex-1" numberOfLines={1}>
           {value}
         </Text>
-      ) : (
-        <View className="flex-1" />
-      )}
+      ) : null}
       <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
     </Pressable>
   );
