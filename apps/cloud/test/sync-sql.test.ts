@@ -1,0 +1,133 @@
+import { env } from "cloudflare:test";
+import { buildClientSyncOp } from "@liaoran/shared";
+import { describe, expect, it } from "vitest";
+import { getUserDataManager } from "../src/lib/user-data-manager";
+import { provisionUser } from "../src/lib/provision";
+
+async function provisionSyncUser() {
+  const userId = crypto.randomUUID();
+  const userData = getUserDataManager(env);
+  await provisionUser(env.liaoran_control, userData, {
+    userId,
+    email: `${userId}@test.local`,
+    name: `Sync SQL ${userId.slice(0, 8)}`,
+  });
+  return {
+    oplog: env.UserData.get(env.UserData.idFromName(userId)),
+    userId,
+  };
+}
+
+async function sqlOp(opId: string, statements: unknown[]) {
+  return buildClientSyncOp({
+    opId,
+    clientId: "test:sql-parser",
+    entity: "sql",
+    entityId: "user-db",
+    kind: "exec",
+    payload: { statements },
+    createdAt: "2026-06-28T00:00:00.000Z",
+  });
+}
+
+async function pushSql(
+  oplog: DurableObjectStub,
+  userId: string,
+  opId: string,
+  statements: unknown[],
+) {
+  return oplog.fetch(
+    new Request("http://user-data/sync/push", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-liaoran-user-id": userId,
+      },
+      body: JSON.stringify({ ops: [await sqlOp(opId, statements)] }),
+    }),
+  );
+}
+
+describe("sync SQL validation", () => {
+  it("accepts portable sync SQL using SQLite parsing instead of string scanning", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+    const taskId = crypto.randomUUID();
+
+    const create = await pushSql(oplog, userId, "op-parser-task-create", [
+      {
+        sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+        params: [taskId, "Original", "inbox", "user"],
+      },
+    ]);
+    expect(create.status, await create.clone().text()).toBe(200);
+
+    const update = await pushSql(oplog, userId, "op-parser-semicolon-literal", [
+      {
+        sql: "UPDATE tasks SET title = 'literal; still one statement' WHERE id = ?",
+        params: [taskId],
+      },
+    ]);
+    expect(update.status, await update.clone().text()).toBe(200);
+  });
+
+  it("rejects synced-table mutations that read non-synced tables", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+
+    const res = await pushSql(oplog, userId, "op-parser-agent-task-read", [
+      {
+        sql: 'update "tasks" set "clarify_last_run_id" = ? where "tasks"."id" = (SELECT "agent_tasks"."task_id" FROM "agent_tasks" WHERE "agent_tasks"."id" = ?)',
+        params: ["run-1", "agent-task-1"],
+      },
+    ]);
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/unsupported table reference: agent_tasks/),
+    });
+  });
+
+  it("rejects state-dependent sync SQL even when it only reads synced tables", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+
+    const res = await pushSql(oplog, userId, "op-parser-same-table-subquery", [
+      {
+        sql: "UPDATE tasks SET title = (SELECT title FROM tasks WHERE id = ?) WHERE id = ?",
+        params: ["source-task", "target-task"],
+      },
+    ]);
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: expect.stringMatching(/only simple/i),
+    });
+  });
+
+  it("allows any existing columns on synced tables so full table schema can sync", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+    const taskId = crypto.randomUUID();
+
+    const addColumn = await oplog.fetch(
+      new Request("http://user-data/sync/cloud-sql", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-liaoran-user-id": userId,
+        },
+        body: JSON.stringify({
+          sql: "ALTER TABLE tasks ADD COLUMN hidden_state TEXT",
+          params: [],
+        }),
+      }),
+    );
+    expect(addColumn.status).toBe(200);
+
+    const create = await pushSql(oplog, userId, "op-parser-dynamic-column", [
+      {
+        sql: "INSERT INTO tasks (id, title, status, kind, hidden_state) VALUES (?, ?, ?, ?, ?)",
+        params: [taskId, "Dynamic", "inbox", "user", "visible-to-sync"],
+      },
+    ]);
+
+    expect(create.status, await create.clone().text()).toBe(200);
+  });
+});

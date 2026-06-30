@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { buildClientSyncOp } from "@liaoran/shared";
+import { LOCAL_DB_SCHEMA_VERSION, buildClientSyncOp } from "@liaoran/shared";
 import { inArray } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../src/db/user/schema";
@@ -23,7 +23,7 @@ async function provisionUserDb() {
     name: "SQL Sync Project",
   });
   const oplog = env.UserData.get(env.UserData.idFromName(userId));
-  return { db, oplog, projectId, userId };
+  return { db, oplog, projectId, userData, userId };
 }
 
 async function push(oplog: DurableObjectStub, userId: string, ops: unknown[]) {
@@ -194,8 +194,65 @@ describe("UserData sql ops", () => {
     expect(body.ops[0]?.clientId).toBe("cloud");
     expect(body.ops[0]?.entity).toBe("sql");
     expect(body.ops[0]?.payload.statements[0]?.sql.toLowerCase()).toContain(
-      'insert into "sections"',
+      "insert into sections",
     );
+  });
+
+  it("canonicalizes non-portable cloud writes into portable sync ops", async () => {
+    const { db, oplog, userData, userId } = await provisionUserDb();
+    const taskId = crypto.randomUUID();
+
+    await userData.query(
+      userId,
+      "ALTER TABLE tasks ADD COLUMN runtime_note TEXT",
+    );
+
+    const createRes = await push(oplog, userId, [
+      await sqlOp("op-sql-nonportable-bypass-base", [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: [taskId, "Original title", "inbox", "user"],
+        },
+      ]),
+    ]);
+    expect(createRes.status).toBe(200);
+
+    const result = await userData.query(
+      userId,
+      "WITH next_values(title, note) AS (SELECT ?, ?) UPDATE tasks SET title = (SELECT title FROM next_values), runtime_note = (SELECT note FROM next_values) WHERE id = ?",
+      ["Canonical title", "Runtime note", taskId],
+    );
+    expect(result.rows).toEqual([]);
+
+    const rows = await db
+      .select({ title: schema.tasks.title })
+      .from(schema.tasks)
+      .where(inArray(schema.tasks.id, [taskId]));
+    expect(rows[0]?.title).toBe("Canonical title");
+    const dynamicRows = await userData.query(
+      userId,
+      "SELECT title, runtime_note FROM tasks WHERE id = ?",
+      [taskId],
+    );
+    expect(dynamicRows.rows[0]).toEqual(["Canonical title", "Runtime note"]);
+
+    const pullRes = await pull(oplog, userId, 2);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{
+        clientId: string;
+        payload: { statements: Array<{ sql: string; params: unknown[] }> };
+      }>;
+    };
+    expect(body.ops).toHaveLength(1);
+    expect(body.ops[0]?.clientId).toBe("cloud");
+    const statement = body.ops[0]?.payload.statements[0];
+    expect(statement?.sql.toLowerCase()).toContain("insert into tasks");
+    expect(statement?.sql.toLowerCase()).toContain("on conflict(id)");
+    expect(statement?.sql.toLowerCase()).toContain("runtime_note");
+    expect(statement?.sql.toLowerCase()).not.toMatch(/\b(with|select|join)\b/);
+    expect(statement?.params).toContain("Canonical title");
+    expect(statement?.params).toContain("Runtime note");
   });
 
   it("seeds the onboarding sample inbox as one sync SQL op", async () => {
@@ -405,7 +462,7 @@ describe("UserData sql ops", () => {
     expect(rows.some((row) => row.id === sectionId)).toBe(true);
   });
 
-  it("bootstraps local SQLite from a UserData SQL dump and tails later ops", async () => {
+  it("bootstraps local SQLite from a current UserData SQL dump", async () => {
     const { oplog, projectId, userId } = await provisionUserDb();
 
     const first = await bootstrap(oplog, userId);
@@ -414,12 +471,14 @@ describe("UserData sql ops", () => {
       status: "ready";
       baseline: {
         seq: number;
+        schemaVersion: string;
         dump: { url: string; format: string; tables: string[] };
       };
       ops: unknown[];
     };
     expect(firstBody.status).toBe("ready");
     expect(firstBody.baseline.seq).toBe(1);
+    expect(firstBody.baseline.schemaVersion).toBe(LOCAL_DB_SCHEMA_VERSION);
     expect(firstBody.baseline.dump.format).toBe("sqlite-sql");
     expect(firstBody.baseline.dump.tables).toContain("projects");
     expect(firstBody.baseline.dump.tables).not.toContain("areas");
@@ -451,14 +510,20 @@ describe("UserData sql ops", () => {
     expect(second.status).toBe(200);
     const secondBody = (await second.json()) as {
       status: "ready";
-      baseline: { seq: number };
-      ops: Array<{ opId: string }>;
+      baseline: { seq: number; dump: { url: string } };
+      ops: unknown[];
       head: number;
     };
-    expect(secondBody.baseline.seq).toBe(1);
+    expect(secondBody.baseline.seq).toBe(2);
     expect(secondBody.head).toBe(2);
-    expect(secondBody.ops.map((op) => op.opId)).toEqual([
-      "op-sql-after-bootstrap",
-    ]);
+    expect(secondBody.ops).toEqual([]);
+
+    const secondDump = await readBootstrapDump(
+      oplog,
+      userId,
+      secondBody.baseline.dump.url,
+    );
+    expect(secondDump.status).toBe(200);
+    await expect(secondDump.text()).resolves.toContain("After Bootstrap");
   });
 });

@@ -62,6 +62,12 @@ function missingSyncOpError(expectedSeq: number, head: number): Error {
   return new Error(`Sync pull missing sync op ${expectedSeq} before head ${head}`);
 }
 
+function remoteHeadBehindLocalError(since: number, head: number): Error {
+  return new Error(
+    `Sync pull remote head ${head} is behind local cursor ${since}`,
+  );
+}
+
 function expectedParentHashForPull(
   since: number,
   db: LocalDb,
@@ -182,16 +188,12 @@ export function createLocalFirstSyncRuntime({
     });
   };
 
-  const bootstrapIfNeeded = async (): Promise<boolean> => {
-    if (
-      db.getWatermark() !== 0 ||
-      db.getPendingOps().length > 0 ||
-      !api.getText
-    ) {
-      return false;
-    }
+  const canBootstrap = (force: boolean): boolean =>
+    !!api.getText &&
+    db.getPendingOps().length === 0 &&
+    (force || db.getWatermark() === 0);
 
-    const attemptSeq = beginSyncAttempt();
+  const bootstrapFromRemote = async (attemptSeq: number): Promise<boolean> => {
     status.update({ isSyncing: true });
     try {
       const body = SyncBootstrapResponseSchema.parse(
@@ -204,7 +206,7 @@ export function createLocalFirstSyncRuntime({
       }
 
       clearBootstrapRetry();
-      const dump = await api.getText(dumpApiPath(body.baseline.dump.url));
+      const dump = await api.getText!(dumpApiPath(body.baseline.dump.url));
       await db.importSqlDump(dump, {
         watermark: body.baseline.seq,
         headHash: body.baseline.headHash,
@@ -224,6 +226,19 @@ export function createLocalFirstSyncRuntime({
       markSyncFailure(attemptSeq);
       throw error;
     }
+  };
+
+  const bootstrapIfNeeded = async (): Promise<boolean> => {
+    if (!canBootstrap(false)) {
+      return false;
+    }
+
+    return bootstrapFromRemote(beginSyncAttempt());
+  };
+
+  const recoverWithBootstrap = async (attemptSeq: number): Promise<boolean> => {
+    if (!canBootstrap(true)) return false;
+    return bootstrapFromRemote(attemptSeq);
   };
 
   const runSyncFromRemote = async (): Promise<void> => {
@@ -255,13 +270,26 @@ export function createLocalFirstSyncRuntime({
         markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
         return;
       }
-      await applyRemoteOps({
-        since,
-        parentHash: expectedParentHashForPull(since, db),
-        ops: body.ops,
-        head: body.head,
-        skipAppliedOpIds,
-      });
+      if (body.head < since) {
+        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
+          return;
+        }
+        throw remoteHeadBehindLocalError(since, body.head);
+      }
+      try {
+        await applyRemoteOps({
+          since,
+          parentHash: expectedParentHashForPull(since, db),
+          ops: body.ops,
+          head: body.head,
+          skipAppliedOpIds,
+        });
+      } catch (error) {
+        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
+          return;
+        }
+        throw error;
+      }
       markSyncSuccess(attemptSeq, {
         lastSyncedAt: now(),
       });
@@ -280,7 +308,12 @@ export function createLocalFirstSyncRuntime({
         while (true) {
           const pending = db.getPendingOps();
           status.update({ pendingCount: pending.length });
-          if (pending.length === 0) return;
+          if (pending.length === 0) {
+            if (!status.getSnapshot().isOnline) {
+              await syncFromRemote();
+            }
+            return;
+          }
           status.update({ isSyncing: true });
           const ops = await Promise.all(
             pending.map((op) => normalizeClientSyncOp(op)),

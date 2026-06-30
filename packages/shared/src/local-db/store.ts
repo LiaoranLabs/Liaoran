@@ -8,9 +8,11 @@ import {
 } from "../schemas/index.ts";
 import {
   GENESIS_SYNC_HASH,
+  SYNC_BOOTSTRAP_TABLES,
   SyncHashSchema,
   type ClientSyncOp,
   type SequencedSyncOp,
+  type SyncBootstrapTable,
   type SyncHash,
 } from "../sync/oplog.ts";
 import type {
@@ -19,22 +21,13 @@ import type {
   LocalSqlStatement,
 } from "./types.ts";
 
-const SCHEMA_VERSION = "3";
+export const LOCAL_DB_SCHEMA_VERSION = "3";
 const WATERMARK_KEY = "watermark";
 const HEAD_HASH_KEY = "head_hash";
 const SCHEMA_VERSION_KEY = "schema_version";
 
-const SYNC_TABLES = [
-  "projects",
-  "sections",
-  "tasks",
-  "labels",
-  "task_labels",
-  "comments",
-  "notifications",
-] as const;
-
-type SyncTable = (typeof SYNC_TABLES)[number];
+const SYNC_TABLES = SYNC_BOOTSTRAP_TABLES;
+type SyncTable = SyncBootstrapTable;
 type RawRow = Record<string, unknown>;
 
 const LOCAL_SCHEMA: LocalSqlStatement[] = [
@@ -193,6 +186,20 @@ const LOCAL_SCHEMA: LocalSqlStatement[] = [
 const DROP_SYNC_TABLES: LocalSqlStatement[] = SYNC_TABLES.map((table) => ({
   sql: `DROP TABLE IF EXISTS ${table}`,
 }));
+const DROP_LOCAL_SCHEMA: LocalSqlStatement[] = [
+  ...DROP_SYNC_TABLES,
+  { sql: "DROP TABLE IF EXISTS local_pending_ops" },
+  { sql: "DROP TABLE IF EXISTS local_sync_meta" },
+];
+
+const LOCAL_META_SCHEMA: LocalSqlStatement[] = [
+  {
+    sql: `CREATE TABLE IF NOT EXISTS local_sync_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )`,
+  },
+];
 
 function emptyTables(): Record<SyncTable, RawRow[]> {
   return Object.fromEntries(
@@ -408,7 +415,7 @@ class SqliteLocalDb implements LocalDb {
             sql: `INSERT INTO local_sync_meta (key, value)
               VALUES (?, ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-            params: [SCHEMA_VERSION_KEY, SCHEMA_VERSION],
+            params: [SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION],
           },
           {
             sql: `INSERT INTO local_sync_meta (key, value)
@@ -545,9 +552,44 @@ class SqliteLocalDb implements LocalDb {
   private async open(): Promise<void> {
     if (this.opened) return;
     await this.adapter.open();
+    await this.resetStaleSchemaIfNeeded();
     await this.adapter.exec(LOCAL_SCHEMA);
-    await this.setMeta(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
+    await this.setMeta(SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION);
     this.opened = true;
+  }
+
+  private async resetStaleSchemaIfNeeded(): Promise<void> {
+    await this.adapter.exec(LOCAL_META_SCHEMA);
+    const rows = await this.adapter.select<{ value: string }>(
+      "SELECT value FROM local_sync_meta WHERE key = ? LIMIT 1",
+      [SCHEMA_VERSION_KEY],
+    );
+    const storedVersion = rows[0]?.value ?? null;
+    // Full-table sync: the bootstrap dump carries the CREATE TABLE schema,
+    // so a schema change is signalled by bumping LOCAL_DB_SCHEMA_VERSION.
+    // No per-column check needed — a stale local DB is one whose version
+    // doesn't match, and it gets dropped + re-bootstrapped below.
+    if (storedVersion === LOCAL_DB_SCHEMA_VERSION) {
+      return;
+    }
+    if (!storedVersion && !(await this.hasExistingLocalData())) return;
+    await this.adapter.exec(DROP_LOCAL_SCHEMA);
+    this.watermark = 0;
+    this.headHash = GENESIS_SYNC_HASH;
+    this.pendingOps = [];
+    this.tables = emptyTables();
+  }
+
+  private async hasExistingLocalData(): Promise<boolean> {
+    const rows = await this.adapter.select<{ name: string }>(
+      `SELECT name
+       FROM sqlite_master
+       WHERE type = 'table'
+         AND name IN (${SYNC_TABLES.map(() => "?").join(", ")})
+       LIMIT 1`,
+      [...SYNC_TABLES],
+    );
+    return rows.length > 0;
   }
 
   private async setMeta(key: string, value: string): Promise<void> {

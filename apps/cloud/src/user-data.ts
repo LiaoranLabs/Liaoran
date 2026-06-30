@@ -1,8 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import {
-  buildClientSyncOp,
   buildTaskReminderRequests,
+  LOCAL_DB_SCHEMA_VERSION,
   normalizeSyncPushRequest,
   SYNC_BOOTSTRAP_TABLES,
   SyncBootstrapResponseSchema,
@@ -13,7 +13,6 @@ import {
 import * as userSchema from "./db/user/schema";
 import { log } from "./lib/log";
 import {
-  isUserSyncMutationSql,
   SyncSqlValidationError,
   toSyncParam,
 } from "./lib/sync-sql";
@@ -29,8 +28,10 @@ import {
   checkpointUserOps,
   getUserOplogHead,
   getUserOplogHeadHash,
+  ingestCloudSqlMutation,
   ingestUserOp,
   listUserOpsSinceFromUserData,
+  repairLegacyNonPortableOplog,
 } from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
@@ -87,6 +88,7 @@ interface ReminderState {
 interface StoredBootstrapJob {
   seq: number;
   headHash: string;
+  schemaVersion: string;
   createdAt: string;
   localDumpKey?: string;
 }
@@ -139,35 +141,19 @@ export class UserData extends DurableObject<Env> {
   > {
     return proxyDrizzle(
       async (sql, params, method) => {
-        let rows: unknown[][];
-        if (isUserSyncMutationSql(sql)) {
-          const op = await buildClientSyncOp({
-            opId: crypto.randomUUID(),
-            clientId: "cloud",
-            entity: "sql",
-            entityId: "user-db",
-            kind: "exec",
-            payload: {
-              statements: [
-                {
-                  sql,
-                  params: params.map(toSyncParam),
-                },
-              ],
-            },
-            createdAt: new Date().toISOString(),
-          });
-          const applied = await ingestUserOp({
-            sql: this.ctx.storage.sql,
-            env: this.env,
-            userId,
-            op,
-          });
-          const result = applied.result as { rows?: unknown[][] };
-          rows = Array.isArray(result.rows) ? result.rows : [];
+        const applied = await ingestCloudSqlMutation({
+          storage: this.ctx.storage,
+          sql: this.ctx.storage.sql,
+          env: this.env,
+          userId,
+          statement: {
+            sql,
+            params: params.map(toSyncParam),
+          },
+        });
+        const rows = applied.result.rows;
+        if (applied.op) {
           this.fanoutSyncChanged(getUserOplogHead(this.ctx.storage.sql), 1);
-        } else {
-          rows = (await this.query(sql, params)).rows;
         }
         if (method === "get") return { rows: rows[0] ?? [] };
         return { rows };
@@ -205,6 +191,64 @@ export class UserData extends DurableObject<Env> {
         }
       }
       return Response.json({ ok: true, sockets: sockets.length, sent });
+    }
+
+    if (url.pathname === "/sync/cloud-sql" && request.method === "POST") {
+      const userId = this.getSyncUserId(request);
+      if (!userId) return this.syncUnauthorized();
+
+      let body: { sql: string; params: unknown[] };
+      try {
+        const raw = (await request.json()) as {
+          sql?: unknown;
+          params?: unknown;
+        };
+        if (typeof raw.sql !== "string") throw new Error("invalid sql");
+        body = {
+          sql: raw.sql,
+          params: Array.isArray(raw.params) ? raw.params : [],
+        };
+      } catch (err) {
+        return Response.json(
+          {
+            error:
+              err instanceof Error ? err.message : "invalid cloud sync sql",
+          },
+          { status: 400 },
+        );
+      }
+
+      try {
+        const applied = await ingestCloudSqlMutation({
+          storage: this.ctx.storage,
+          sql: this.ctx.storage.sql,
+          env: this.env,
+          userId,
+          statement: {
+            sql: body.sql,
+            params: body.params.map(toSyncParam),
+          },
+        });
+        const head = getUserOplogHead(this.ctx.storage.sql);
+        if (applied.op) this.fanoutSyncChanged(head, 1);
+        return Response.json({
+          ok: true,
+          head,
+          op: applied.op,
+          result: applied.result,
+        });
+      } catch (err) {
+        if (err instanceof SyncSqlValidationError) {
+          return Response.json({ error: err.message }, { status: 400 });
+        }
+        if (taskService.isUniqueConstraintError(err)) {
+          return Response.json(
+            { error: err instanceof Error ? err.message : String(err) },
+            { status: 409 },
+          );
+        }
+        throw err;
+      }
     }
 
     if (url.pathname === "/sync/push" && request.method === "POST") {
@@ -424,10 +468,9 @@ export class UserData extends DurableObject<Env> {
     this.dataSchemaReady = true;
   }
 
-  private async handleSyncBootstrap(userId: string): Promise<Response> {
-    const job = await this.getOrCreateBootstrapJob();
-    const head = getUserOplogHead(this.ctx.storage.sql);
-    const headHash = getUserOplogHeadHash(this.ctx.storage.sql);
+  private async handleSyncBootstrap(_userId: string): Promise<Response> {
+    await repairLegacyNonPortableOplog(this.ctx.storage.sql);
+    const job = await this.createBootstrapJob();
 
     const dumpUrl = `/api/sync/bootstrap/dump?key=${encodeURIComponent(
       this.bootstrapDumpKey(job),
@@ -440,6 +483,7 @@ export class UserData extends DurableObject<Env> {
         baseline: {
           seq: job.seq,
           headHash: job.headHash,
+          schemaVersion: job.schemaVersion,
           createdAt: job.createdAt,
           dump: {
             format: "sqlite-sql",
@@ -447,14 +491,9 @@ export class UserData extends DurableObject<Env> {
             tables: [...SYNC_BOOTSTRAP_TABLES],
           },
         },
-        ops: await listUserOpsSinceFromUserData({
-          sql: this.ctx.storage.sql,
-          env: this.env,
-          userId,
-          since: job.seq,
-        }),
-        head,
-        headHash,
+        ops: [],
+        head: job.seq,
+        headHash: job.headHash,
       }),
     );
   }
@@ -486,18 +525,28 @@ export class UserData extends DurableObject<Env> {
     return job.localDumpKey ?? `${BOOTSTRAP_LOCAL_DUMP_PREFIX}${job.seq}:current`;
   }
 
-  private async getOrCreateBootstrapJob(): Promise<StoredBootstrapJob> {
+  private async createBootstrapJob(): Promise<StoredBootstrapJob> {
+    await repairLegacyNonPortableOplog(this.ctx.storage.sql);
     const stored =
       await this.ctx.storage.get<StoredBootstrapJob>(BOOTSTRAP_JOB_KEY);
+    const head = getUserOplogHead(this.ctx.storage.sql);
+    const headHash = getUserOplogHeadHash(this.ctx.storage.sql);
 
-    if (stored?.localDumpKey) {
+    if (
+      stored?.localDumpKey &&
+      stored.schemaVersion === LOCAL_DB_SCHEMA_VERSION &&
+      stored.seq === head &&
+      stored.headHash === headHash
+    ) {
       return stored;
     }
 
     const job: StoredBootstrapJob = {
-      seq: getUserOplogHead(this.ctx.storage.sql),
-      headHash: getUserOplogHeadHash(this.ctx.storage.sql),
+      seq: head,
+      headHash,
+      schemaVersion: LOCAL_DB_SCHEMA_VERSION,
       createdAt: new Date().toISOString(),
+      localDumpKey: stored?.localDumpKey,
     };
     const next = await this.completeBootstrapJob(job);
     await this.ctx.storage.put(BOOTSTRAP_JOB_KEY, next);
@@ -510,9 +559,6 @@ export class UserData extends DurableObject<Env> {
     const localDumpKey = `${BOOTSTRAP_LOCAL_DUMP_PREFIX}${job.seq}:${crypto.randomUUID()}`;
     const { sql } = await this.dump([...SYNC_BOOTSTRAP_TABLES]);
     await this.ctx.storage.put(localDumpKey, sql);
-    if (job.localDumpKey && job.localDumpKey !== localDumpKey) {
-      await this.ctx.storage.delete(job.localDumpKey);
-    }
 
     return {
       ...job,

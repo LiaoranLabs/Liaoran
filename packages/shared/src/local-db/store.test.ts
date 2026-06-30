@@ -102,6 +102,52 @@ test("sqlite local db applies sequenced SQL through the adapter without parsing 
   await db.close();
 });
 
+test("sqlite local db resets stale schema versions before restoring data", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  await adapter.open();
+  await adapter.execRaw(`
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'inbox',
+      kind TEXT NOT NULL DEFAULT 'user',
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE TABLE local_sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE local_pending_ops (
+      op_id TEXT PRIMARY KEY,
+      op_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    INSERT INTO tasks (id, title, status, kind, created_at, updated_at)
+      VALUES ('stale-task', 'Stale task', 'inbox', 'user', '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');
+    INSERT INTO local_sync_meta (key, value) VALUES ('schema_version', '2');
+    INSERT INTO local_sync_meta (key, value) VALUES ('watermark', '5');
+    INSERT INTO local_sync_meta (key, value) VALUES ('head_hash', 'sha256:3333333333333333333333333333333333333333333333333333333333333333');
+    INSERT INTO local_pending_ops (op_id, op_json, created_at)
+      VALUES ('pending-stale', '{}', '2026-06-28T00:00:00.000Z');
+  `);
+
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+
+  assert.equal(db.getWatermark(), 0);
+  assert.equal(db.getHeadHash(), GENESIS_SYNC_HASH);
+  assert.deepEqual(db.getPendingOps(), []);
+  assert.deepEqual(db.listTasks(), []);
+
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind, time_estimate) VALUES (?, ?, ?, ?, ?)",
+      params: ["task-current", "Current schema", "inbox", "user", "15m"],
+    },
+  ]);
+  assert.equal(db.listTasks()[0]?.id, "task-current");
+
+  await db.close();
+});
+
 test("sqlite local db imports a SQLite dump and tails later sequenced ops", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();

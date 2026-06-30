@@ -338,6 +338,42 @@ test("stale pull failure does not overwrite a later successful drain", async () 
   assert.equal(db.getWatermark(), 1);
 });
 
+test("drain retries remote sync when offline even without pending ops", async () => {
+  const db = createTestLocalDb();
+  let getCalls = 0;
+  const api: HttpClient = {
+    get: async (path) => {
+      getCalls += 1;
+      assert.equal(path, "/sync/pull?since=0");
+      if (getCalls === 1) {
+        throw new Error("temporary pull failure");
+      }
+      return okPull([], 0) as never;
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "mobile" });
+
+  await assert.rejects(() => runtime.pull(), /temporary pull failure/);
+  assert.equal(runtime.status.getSnapshot().isOnline, false);
+
+  await runtime.drain();
+
+  assert.equal(getCalls, 2);
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
 test("stale pull success does not rewind a cursor advanced by drain", async () => {
   const db = createTestLocalDb();
   const pendingOp = await buildClientSyncOp({
@@ -796,6 +832,247 @@ test("pull refuses a contiguous op with the wrong parent hash", async () => {
   );
 });
 
+test("pull recovers from a local oplog replay failure with a fresh SQL dump", async () => {
+  const db = createTestLocalDb();
+  const localHash =
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+  const recoveryHash =
+    "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+  await db.setSyncCursor(1, localHash);
+
+  const incompatibleOp = await sqlOp(
+    2,
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind, server_only_column) VALUES (?, ?, ?, ?, ?)",
+      params: [
+        "bad-op-task",
+        "Bad op task",
+        "inbox",
+        "user",
+        "not-in-local-schema",
+      ],
+    },
+    localHash,
+  );
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=1") {
+        return okPull([incompatibleOp], 2) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 2,
+          headHash: recoveryHash,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=recovery",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 2,
+        headHash: recoveryHash,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=recovery");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('recovered-task', 'Recovered from dump', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=1",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=recovery",
+  ]);
+  assert.equal(db.getWatermark(), 2);
+  assert.equal(db.getHeadHash(), recoveryHash);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id),
+    ["recovered-task"],
+  );
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
+test("pull recovers with bootstrap when the remote oplog head is behind the local cursor", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    55,
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+  );
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=55") {
+        return okPull([], 0) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 0,
+          headHash: GENESIS_SYNC_HASH,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=oplog-reset",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 0,
+        headHash: GENESIS_SYNC_HASH,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=oplog-reset");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('dump-task', 'Recovered after oplog reset', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=55",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=oplog-reset",
+  ]);
+  assert.equal(db.getWatermark(), 0);
+  assert.equal(db.getHeadHash(), GENESIS_SYNC_HASH);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id),
+    ["dump-task"],
+  );
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
+test("pull applies later remote ops normally after an oplog reset recovery", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    55,
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+  );
+  const remoteAfterReset = await sqlOp(1, {
+    sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+    params: ["remote-after-reset", "Remote after reset", "inbox", "user"],
+  });
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=55") {
+        return okPull([], 0) as never;
+      }
+      if (path === "/sync/pull?since=0") {
+        return okPull([remoteAfterReset], 1) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 0,
+          headHash: GENESIS_SYNC_HASH,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=oplog-reset",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 0,
+        headHash: GENESIS_SYNC_HASH,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=oplog-reset");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('dump-task', 'Recovered after oplog reset', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=55",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=oplog-reset",
+    "/sync/pull?since=0",
+  ]);
+  assert.equal(db.getWatermark(), 1);
+  assert.deepEqual(
+    db.listTasks()
+      .map((task) => task.id)
+      .sort(),
+    ["dump-task", "remote-after-reset"],
+  );
+});
+
 test("enqueue drains ops added while another drain is in flight", async () => {
   const db = createTestLocalDb();
   let releaseFirstPush!: () => void;
@@ -912,6 +1189,7 @@ test("start bootstraps genesis local SQLite from a SQLite dump before tailing op
         baseline: {
           seq: 1,
           headHash: baselineHash,
+          schemaVersion: "3",
           createdAt: "2026-06-28T00:00:00.000Z",
           dump: {
             format: "sqlite-sql",

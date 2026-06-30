@@ -1101,16 +1101,23 @@ async function updateAgentTaskTerminalSideEffects(
  * + kanban surfaces, until the user opens the task detail or the
  * agent terminal (both auto-ack via `/tasks/:id/ack-review`).
  *
- * Single UPDATE with a correlated subquery picks the parent task by
- * the agent_task row's task_id — taskless runs (gtd-inbox /
- * agent-chat) match nothing and the update is a no-op on its own,
- * no extra round-trip needed.
+ * Resolve the parent task first so the synced task UPDATE remains
+ * portable to client-local SQLite. The user sync oplog only includes
+ * task/project/section data; it cannot replay SQL that references
+ * server-only agent_tasks.
  */
 async function stampParentTaskForReview(
   db: Db,
   agentTaskId: string,
   touchedAt: string,
 ): Promise<void> {
+  const [agentTask] = await db
+    .select({ taskId: schema.agentTasks.taskId })
+    .from(schema.agentTasks)
+    .where(eq(schema.agentTasks.id, agentTaskId))
+    .limit(1);
+  if (!agentTask?.taskId) return;
+
   await db
     .update(schema.tasks)
     .set({
@@ -1118,12 +1125,7 @@ async function stampParentTaskForReview(
       clarifyLastTouchedAt: touchedAt,
       updatedAt: touchedAt,
     })
-    .where(
-      eq(
-        schema.tasks.id,
-        sql`(SELECT ${schema.agentTasks.taskId} FROM ${schema.agentTasks} WHERE ${schema.agentTasks.id} = ${agentTaskId})`,
-      ),
-    );
+    .where(eq(schema.tasks.id, agentTask.taskId));
 }
 
 export interface ListAgentTasksFilters {

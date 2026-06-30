@@ -350,6 +350,7 @@ test("parses a sync bootstrap SQLite dump baseline envelope", () => {
     seq: 12,
     headHash:
       "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    schemaVersion: "3",
     createdAt: "2026-06-28T00:00:00.000Z",
     dump: {
       format: "sqlite-sql",
@@ -368,6 +369,7 @@ test("parses a sync bootstrap SQLite dump baseline envelope", () => {
   });
 
   assert.equal(baseline.seq, 12);
+  assert.equal(baseline.schemaVersion, "3");
   assert.equal(baseline.dump.format, "sqlite-sql");
   assert.equal(baseline.dump.tables[0], "projects");
   assert.equal(baseline.dump.tables.includes("areas" as never), false);
@@ -393,6 +395,7 @@ test("parses a ready sync bootstrap response at genesis", () => {
     baseline: {
       seq: 0,
       headHash: GENESIS_SYNC_HASH,
+      schemaVersion: "3",
       createdAt: "2026-06-28T00:00:00.000Z",
       dump: {
         format: "sqlite-sql",

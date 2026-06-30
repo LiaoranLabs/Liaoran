@@ -310,6 +310,7 @@ export type SyncBootstrapSqlDump = z.infer<
 export const SyncBootstrapBaselineSchema = z.object({
   seq: z.number().int().nonnegative(),
   headHash: SyncHashSchema,
+  schemaVersion: z.string().min(1),
   createdAt: z.string().min(1),
   dump: SyncBootstrapSqlDumpSchema,
 });

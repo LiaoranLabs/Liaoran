@@ -1,8 +1,7 @@
-import { buildClientSyncOp } from "@liaoran/shared";
 import type { UserData } from "../user-data";
 import { instrumentUserDataManager } from "./sql-log";
-import { isUserSyncMutationSql, toSyncParam } from "./sync-sql";
-import { submitUserOp } from "./user-data";
+import { toSyncParam } from "./sync-sql";
+import { submitCloudSql } from "./user-data";
 
 export type LocationHint = "apac" | "wnam" | "enam" | "weur" | "eeur" | "oc";
 
@@ -53,29 +52,14 @@ class UserDataSqlManager implements UserDataManager {
   ) {}
 
   async query(userId: string, sql: string, params: unknown[] = []) {
-    if (!this.bypassUserData && isUserSyncMutationSql(sql)) {
-      const op = await buildClientSyncOp({
-        opId: crypto.randomUUID(),
-        clientId: "cloud",
-        entity: "sql",
-        entityId: "user-db",
-        kind: "exec",
-        payload: {
-          statements: [
-            {
-              sql,
-              params: params.map(toSyncParam),
-            },
-          ],
-        },
-        createdAt: new Date().toISOString(),
-      });
-      const result = await submitUserOp<{ rows?: unknown[][] }>(
+    if (!this.bypassUserData) {
+      const result = await submitCloudSql<{ rows?: unknown[][] }>(
         this.ns,
         userId,
-        op,
+        sql,
+        params.map(toSyncParam),
       );
-      const rows = result.result?.rows;
+      const rows = result.rows;
       return { rows: Array.isArray(rows) ? rows : [] };
     }
 
