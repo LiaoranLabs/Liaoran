@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
 import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
+import { DND_PROVIDER_PLUGINS } from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,7 @@ import {
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
+import { useTaskOverridesStore } from "@/stores/task-overrides";
 
 const INITIAL_WINDOW_DAYS = 60;
 const WINDOW_STEP_DAYS = 60; // how many days each "load more" sentinel hit appends
@@ -119,6 +121,8 @@ interface DayBucket {
   tasks: Task[];
 }
 
+type DayPreview = { iso: string; tasks: Task[] };
+
 const priorityRank = (p: Task["priority"]): number => {
   switch (p) {
     case "urgent":
@@ -166,6 +170,103 @@ function keyDayTasks(tasks: Task[], scope: string): Map<string, number> {
     );
   });
   return keyById;
+}
+
+function orderNumBetweenVisibleNeighbors(
+  tasks: Task[],
+  index: number,
+  keyById: Map<string, number>,
+): number {
+  const before = tasks[index - 1];
+  const after = tasks[index + 1];
+  return getPositionBetween(
+    before ? keyById.get(before.id) ?? null : null,
+    after ? keyById.get(after.id) ?? null : null,
+  );
+}
+
+function orderNumForExistingTaskPosition(
+  tasks: Task[],
+  taskId: string,
+  orderScope: string,
+): number | null {
+  const taskIndex = tasks.findIndex((item) => item.id === taskId);
+  if (taskIndex === -1) return null;
+  return orderNumBetweenVisibleNeighbors(
+    tasks,
+    taskIndex,
+    keyDayTasks(tasks, orderScope),
+  );
+}
+
+function orderNumForInsertedTaskPosition(
+  tasks: Task[],
+  taskId: string,
+  orderScope: string,
+): number {
+  const taskIndex = tasks.findIndex((item) => item.id === taskId);
+  const resolvedIndex = taskIndex === -1 ? tasks.length : taskIndex;
+  // Exclude the dragged task before keying: keyDayTasks assigns positional
+  // fallback keys to unordered siblings, so its presence would shift their
+  // baseline indices and skew the neighbor keys.
+  const tasksWithoutDragged = tasks.filter((item) => item.id !== taskId);
+  return orderNumBetweenVisibleNeighbors(
+    tasks,
+    resolvedIndex,
+    keyDayTasks(tasksWithoutDragged, orderScope),
+  );
+}
+
+function dueDateFromIso(iso: string): Date {
+  const dueDate = dateFromIso(iso);
+  dueDate.setHours(12, 0, 0, 0);
+  return dueDate;
+}
+
+function buildCalendarDragGroups(agenda: AgendaModel): Record<string, Task[]> {
+  const groups: Record<string, Task[]> = {
+    [OVERDUE_GROUP]: agenda.overdue,
+    [SOMEDAY_GROUP]: agenda.someday,
+  };
+  for (const day of agenda.days) {
+    groups[dayGroupId(day.iso)] = day.tasks;
+  }
+  return groups;
+}
+
+function buildCrossDayReschedulePatch({
+  agenda,
+  currentIso,
+  event,
+  sourceGroup,
+  targetIso,
+  task,
+}: {
+  agenda: AgendaModel;
+  currentIso: string | null;
+  event: DragEndEvent;
+  sourceGroup?: string;
+  targetIso: string;
+  task: Task;
+}): { dueDate: Date } & Pick<Task, "orderNums"> {
+  const dueDate = dueDateFromIso(targetIso);
+  const sourceGroupId =
+    sourceGroup ?? (currentIso ? dayGroupId(currentIso) : SOMEDAY_GROUP);
+  const targetGroupId = dayGroupId(targetIso);
+  const groups = buildCalendarDragGroups(agenda);
+  if (!groups[sourceGroupId]) groups[sourceGroupId] = [];
+  if (!groups[targetGroupId]) groups[targetGroupId] = [];
+  const movedGroups = move(groups, event) as Record<string, Task[]>;
+  const orderScope = taskOrderScope.calendarDay(targetIso);
+  const orderNum = orderNumForInsertedTaskPosition(
+    movedGroups[targetGroupId] ?? [],
+    task.id,
+    orderScope,
+  );
+  return {
+    dueDate,
+    ...taskOrderPatch(task, orderScope, orderNum),
+  };
 }
 
 function pushTaskIntoDay(
@@ -628,6 +729,8 @@ export default function CalendarPage() {
   const { data: projects = [] } = useProjects();
   const filters = useTaskFilters({ tasks, projects });
   const updateTask = useUpdateTask();
+  const setTaskOverride = useTaskOverridesStore((s) => s.setPatch);
+  const clearTaskOverride = useTaskOverridesStore((s) => s.clear);
 
   const [now, setNow] = useState(() => new Date());
   // Tick every minute but only re-render when the calendar day actually rolls
@@ -822,12 +925,9 @@ export default function CalendarPage() {
   // wins the collision and the section would otherwise look idle.)
   const [hoveredIso, setHoveredIso] = useState<string | null>(null);
 
-  // Within-day reorder preview. Holds the dragged-into order for the
-  // day under the pointer; cleared on drop or cancel. Cross-day drops
-  // bypass this — the dragged task just animates into the new day.
-  const [dayPreview, setDayPreview] = useState<
-    { iso: string; tasks: Task[] } | null
-  >(null);
+  // Within-day reorder preview. Cross-day drops use a task override instead
+  // so the row moves straight to its new date while the mutation settles.
+  const [dayPreview, setDayPreview] = useState<DayPreview | null>(null);
   const pendingReorderRef = useRef<{
     taskId: string;
     orderScope: string;
@@ -870,7 +970,7 @@ export default function CalendarPage() {
         ? isoForDate(asDate(source.dueDate)!)
         : null;
       // Only preview when reordering inside the source's own day.
-      // Cross-day drag uses the existing animate-into-new-day flow.
+      // Cross-day position is applied on drop via the task override.
       if (sourceIso !== iso) {
         setDayPreview(null);
         return;
@@ -896,7 +996,7 @@ export default function CalendarPage() {
         return;
       }
       const sourceData = event.operation.source?.data as
-        | { type: string; task?: Task }
+        | { type: string; task?: Task; group?: string }
         | undefined;
       if (sourceData?.type !== "task" || !sourceData.task) {
         setDayPreview(null);
@@ -926,18 +1026,16 @@ export default function CalendarPage() {
           setDayPreview(null);
           return;
         }
-        const idx = preview.findIndex((p) => p.id === task.id);
-        if (idx === -1) {
+        const orderScope = taskOrderScope.calendarDay(targetIso);
+        const orderNum = orderNumForExistingTaskPosition(
+          preview,
+          task.id,
+          orderScope,
+        );
+        if (orderNum == null) {
           setDayPreview(null);
           return;
         }
-        const orderScope = taskOrderScope.calendarDay(targetIso);
-        const keyById = keyDayTasks(preview, orderScope);
-        const before = preview[idx - 1];
-        const after = preview[idx + 1];
-        const beforeKey = before ? keyById.get(before.id) ?? null : null;
-        const afterKey = after ? keyById.get(after.id) ?? null : null;
-        const orderNum = getPositionBetween(beforeKey, afterKey);
         if (orderNum === taskOrderValue(task, orderScope)) {
           setDayPreview(null);
           return;
@@ -960,22 +1058,39 @@ export default function CalendarPage() {
       // Cross-day -> reschedule. Someday tasks keep their status; dueDate
       // means "revisit on" for that status.
       setDayPreview(null);
-      const [y, m, d] = targetIso.split("-").map((p) => Number.parseInt(p, 10));
-      const newDue = new Date(y, m - 1, d, 12, 0, 0, 0);
-      const patch = { taskId: task.id, dueDate: newDue };
-      updateTask.mutate(patch, {
+      const patch = buildCrossDayReschedulePatch({
+        agenda,
+        currentIso,
+        event,
+        sourceGroup: sourceData.group,
+        targetIso,
+        task,
+      });
+      const { dueDate } = patch;
+      setTaskOverride(task.id, patch);
+      updateTask.mutate({ taskId: task.id, ...patch }, {
         onSuccess: () => {
-          const niceDate = formatLocalDate(newDue);
+          clearTaskOverride(task.id);
+          const niceDate = formatLocalDate(dueDate);
           toast.success(
             interp(t("calendar.reschedule.toast"), { date: niceDate }),
           );
         },
         onError: () => {
+          clearTaskOverride(task.id);
           toast.error(t("calendar.reschedule.error"));
         },
       });
     },
-    [resolveTargetIso, dayPreview, updateTask, t, locale],
+    [
+      agenda,
+      clearTaskOverride,
+      dayPreview,
+      resolveTargetIso,
+      setTaskOverride,
+      t,
+      updateTask,
+    ],
   );
 
   // Drop the day preview once the optimistic scoped order lands in `tasks`.
@@ -1112,6 +1227,7 @@ export default function CalendarPage() {
           </div>
         ) : (
           <DragDropProvider
+            plugins={DND_PROVIDER_PLUGINS}
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
           >

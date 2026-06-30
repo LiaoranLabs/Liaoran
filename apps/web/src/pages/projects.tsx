@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ProjectCreateDialog } from "@/components/projects/project-create-dialog";
 import {
+  DND_PROVIDER_PLUGINS,
   PROJECTS_GROUP,
   SORTABLE_PLUGINS,
 } from "@/components/projects/dnd";
@@ -193,6 +194,7 @@ export default function ProjectsPage() {
           </div>
         ) : (
           <DragDropProvider
+            plugins={DND_PROVIDER_PLUGINS}
             onDragOver={dnd.handleDragOver}
             onDragEnd={dnd.handleDragEnd}
           >

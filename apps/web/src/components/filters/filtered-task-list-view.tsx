@@ -8,6 +8,7 @@ import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
+import { DND_PROVIDER_PLUGINS } from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
@@ -189,6 +190,7 @@ export function FilteredTaskListBody({
               </span>
             </h2>
             <DragDropProvider
+              plugins={DND_PROVIDER_PLUGINS}
               onDragOver={overdueDnd.handleDragOver}
               onDragEnd={overdueDnd.handleDragEnd}
             >
@@ -215,6 +217,7 @@ export function FilteredTaskListBody({
             </span>
           </h2>
           <DragDropProvider
+            plugins={DND_PROVIDER_PLUGINS}
             onDragOver={todayDnd.handleDragOver}
             onDragEnd={todayDnd.handleDragEnd}
           >
@@ -238,6 +241,7 @@ export function FilteredTaskListBody({
   const sorted = flatDnd.effective;
   return (
     <DragDropProvider
+      plugins={DND_PROVIDER_PLUGINS}
       onDragOver={flatDnd.handleDragOver}
       onDragEnd={flatDnd.handleDragEnd}
     >

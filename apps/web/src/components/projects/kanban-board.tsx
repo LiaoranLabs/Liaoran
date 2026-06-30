@@ -21,6 +21,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DND_PROVIDER_PLUGINS } from "./dnd";
 import { useCreateSection, useUpdateSection } from "@/hooks/use-sections";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
@@ -168,9 +169,9 @@ export function KanbanBoard({
   const [addingSection, setAddingSection] = useState(false);
   const [sectionDraft, setSectionDraft] = useState("");
   // Drag-time preview — drives the visual reorder while the user is
-  // dragging. Cleared on dragEnd / cancel; post-drop the canonical
-  // position arrives via the shared local-first task update, so no
-  // separate "settle" override is needed.
+  // dragging. On drop, keep it visible until the local-first mutation
+  // resolves; clearing immediately re-renders the old order for a frame
+  // and makes Kanban feel less direct than task lists.
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
 
@@ -441,15 +442,17 @@ export function KanbanBoard({
       const before = beforeTask ? keyById.get(beforeTask.id) ?? null : null;
       const after = afterTask ? keyById.get(afterTask.id) ?? null : null;
       const newOrderNum = getPositionBetween(before, after);
-      // Hand off from the drag-time preview to the shared local-first
-      // task update, which holds the card at its new position until
-      // the canonical row arrives from refetch.
-      setTaskPreview(null);
-      updateTask.mutate({
-        taskId: origin.taskId,
-        sectionId: newSectionId,
-        ...taskOrderPatch(next, orderScope, newOrderNum),
-      });
+      // Hold the preview until the mutation settles so the card doesn't
+      // flash back to its old order for a frame.
+      const settle = () => setTaskPreview(null);
+      updateTask.mutate(
+        {
+          taskId: origin.taskId,
+          sectionId: newSectionId,
+          ...taskOrderPatch(next, orderScope, newOrderNum),
+        },
+        { onSuccess: settle, onError: settle },
+      );
       return;
     }
 
@@ -492,6 +495,7 @@ export function KanbanBoard({
   return (
     <div className="flex h-full flex-col">
       <DragDropProvider
+        plugins={DND_PROVIDER_PLUGINS}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}

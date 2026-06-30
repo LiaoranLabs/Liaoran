@@ -138,7 +138,7 @@ export function KanbanCard({
   return (
     <div
       ref={ref}
-      className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
+      className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
         isDragging ? "opacity-50" : ""
       }`}
     >
