@@ -31,17 +31,10 @@ import {
 } from "react-native";
 import { BottomSheet } from "./bottom-sheet";
 import { Icon as UiIcon } from "./ui/icon";
-import {
-  formatDatePickerRowValue,
-  formatTaskDatePickerTime,
-} from "@liaoran/shared/util/date-display";
+import { formatTaskDatePickerTime } from "@liaoran/shared/util/date-display";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
-import {
-  shouldCloseAndroidDateTimePickerEvent,
-  shouldCommitAndroidDateTimePickerEvent,
-} from "../lib/date-time-picker-event";
 import { TONE_CLASSES } from "../styles/themes/classes";
 import type { Theme } from "../styles/themes/colors";
 import { ThemeConsumer } from "../styles/themes/theme-provider";
@@ -128,7 +121,6 @@ interface DateSheetDisclosureState {
   open: boolean;
   timeOpen: boolean;
   repeatOpen: boolean;
-  androidDatePickerOpen: boolean;
 }
 
 function applyBooleanStateAction(
@@ -138,15 +130,12 @@ function applyBooleanStateAction(
   return typeof next === "function" ? next(current) : next;
 }
 
-function initialDateSheetDisclosureState(
-  open: boolean,
-): DateSheetDisclosureState {
-  return {
-    open,
-    timeOpen: false,
-    repeatOpen: false,
-    androidDatePickerOpen: open && Platform.OS === "android",
-  };
+function isAndroidPickerSetEvent(event: unknown): boolean {
+  return (
+    typeof event === "object" &&
+    event != null &&
+    (event as { type?: unknown }).type === "set"
+  );
 }
 
 function nextWeekday(now: Date, target: number, allowToday: boolean): Date {
@@ -434,15 +423,18 @@ function ThemedDateSheet({
 }: DateSheetProps & { theme?: Theme }) {
   const { t, locale } = useI18n();
 
-  const [disclosureState, setDisclosureState] = useState(() =>
-    initialDateSheetDisclosureState(open),
-  );
+  const [disclosureState, setDisclosureState] =
+    useState<DateSheetDisclosureState>(() => ({
+      open,
+      timeOpen: false,
+      repeatOpen: false,
+    }));
 
   if (disclosureState.open !== open) {
-    setDisclosureState(initialDateSheetDisclosureState(open));
+    setDisclosureState({ open, timeOpen: false, repeatOpen: false });
   }
 
-  const { timeOpen, repeatOpen, androidDatePickerOpen } = disclosureState;
+  const { timeOpen, repeatOpen } = disclosureState;
 
   function setTimeOpen(next: BooleanStateAction) {
     setDisclosureState((current) => ({
@@ -458,21 +450,11 @@ function ThemedDateSheet({
     }));
   }
 
-  function setAndroidDatePickerOpen(next: BooleanStateAction) {
-    setDisclosureState((current) => ({
-      ...current,
-      androidDatePickerOpen: applyBooleanStateAction(
-        current.androidDatePickerOpen,
-        next,
-      ),
-    }));
-  }
-
-  // The non-Android inline calendar can't represent null: its `value` falls
+  // The native inline calendar can't represent null: its `value` falls
   // back to today, so tapping today may not fire onChange. Android uses a
   // native modal and should not commit anything on cancel.
   useEffect(() => {
-    if (open && value == null && Platform.OS !== "android") {
+    if (open && Platform.OS !== "android" && value == null) {
       onCommitDate(endOfDay(new Date()));
     }
   }, [open, value, onCommitDate]);
@@ -501,35 +483,39 @@ function ThemedDateSheet({
   }
 
   function handleDateChange(event: unknown, selected?: Date) {
-    if (Platform.OS === "android") {
-      if (shouldCloseAndroidDateTimePickerEvent(event)) {
-        setAndroidDatePickerOpen(false);
-      }
-      if (!shouldCommitAndroidDateTimePickerEvent(event)) return;
+    if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
+      onClose();
+      return;
     }
-    if (!selected) return;
+    if (!selected) {
+      if (Platform.OS === "android") onClose();
+      return;
+    }
     if (includeTime && value) {
       const d = new Date(selected);
       d.setHours(value.getHours(), value.getMinutes(), 0, 0);
-      if (Platform.OS === "android") setAndroidDatePickerOpen(false);
       onCommitDate(d);
+      if (Platform.OS === "android") onClose();
       return;
     }
     // endOfDay overwrites the time, so the startOfDay step was a no-op.
-    if (Platform.OS === "android") setAndroidDatePickerOpen(false);
     onCommitDate(endOfDay(selected));
+    if (Platform.OS === "android") onClose();
   }
 
   function handleTimeChange(event: unknown, selected?: Date) {
-    if (Platform.OS === "android") {
-      if (shouldCloseAndroidDateTimePickerEvent(event)) setTimeOpen(false);
-      if (!shouldCommitAndroidDateTimePickerEvent(event)) return;
+    if (Platform.OS === "android" && !isAndroidPickerSetEvent(event)) {
+      setTimeOpen(false);
+      return;
     }
-    if (!selected || !value) return;
+    if (!selected || !value) {
+      if (Platform.OS === "android") setTimeOpen(false);
+      return;
+    }
     const d = new Date(value);
     d.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-    if (Platform.OS === "android") setTimeOpen(false);
     onCommitDate(d);
+    if (Platform.OS === "android") setTimeOpen(false);
   }
 
   function addTime() {
@@ -609,42 +595,14 @@ function ThemedDateSheet({
             theme ? { backgroundColor: theme.colors.background } : undefined
           }
         >
-          {Platform.OS === "android" && !androidDatePickerOpen ? (
-            <Pressable
-              onPress={() => setAndroidDatePickerOpen(true)}
-              className="flex-row items-center justify-between px-4 py-3 active:opacity-70"
-            >
-              <View className="flex-row items-center gap-2">
-                <UiIcon as={Calendar} className="text-muted-foreground" size={16} />
-                <Text className="text-muted-foreground text-sm">
-                  {t("mobile.date.title")}
-                </Text>
-              </View>
-              <View className="flex-row items-center gap-2">
-                <Text
-                  className={
-                    value
-                      ? "text-foreground text-sm"
-                      : "text-muted-foreground text-sm"
-                  }
-                >
-                  {value
-                    ? formatDatePickerRowValue(value, locale)
-                    : t("mobile.date.none")}
-                </Text>
-                <UiIcon as={ChevronRight} className="text-muted-foreground" size={14} />
-              </View>
-            </Pressable>
-          ) : (
-            <ThemedDateTimePicker
-              theme={theme}
-              value={value ?? new Date()}
-              mode="date"
-              iosDisplay="inline"
-              androidDisplay="default"
-              onChange={handleDateChange}
-            />
-          )}
+          <ThemedDateTimePicker
+            theme={theme}
+            value={value ?? new Date()}
+            mode="date"
+            iosDisplay="inline"
+            androidDisplay="default"
+            onChange={handleDateChange}
+          />
         </View>
 
         {value && (
