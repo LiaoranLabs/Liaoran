@@ -1,5 +1,5 @@
 import type { MouseEventHandler } from "react";
-import LogoSvg from "../../../../logo.svg?react";
+import { LogoMark } from "@/components/logo-mark";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -51,8 +51,8 @@ export function AutoLiaoranSubmitButton({
         "inline-flex shrink-0 overflow-hidden border transition-all focus-within:ring-3 focus-within:ring-ring/50",
         classes.root,
         disabled
-          ? "border-border bg-muted/40 text-muted-foreground opacity-60"
-          : "border-primary bg-primary text-primary-foreground shadow-sm",
+          ? "border-border bg-muted/40 text-muted-foreground opacity-70"
+          : "border-primary/45 bg-background shadow-sm",
         className,
       )}
     >
@@ -67,29 +67,24 @@ export function AutoLiaoranSubmitButton({
           "inline-flex h-full items-center justify-center border-r outline-none transition disabled:cursor-not-allowed",
           classes.toggle,
           disabled
-            ? "border-border"
-            : "border-primary-foreground/20 hover:bg-primary-foreground/12 focus-visible:bg-primary-foreground/12",
-          pressed && !disabled && "bg-primary-foreground/15",
+            ? "border-border bg-muted/40"
+            : "border-liaoran-border bg-background text-muted-foreground hover:bg-liaoran hover:text-liaoran-foreground focus-visible:bg-liaoran",
+          pressed &&
+            !disabled &&
+            "bg-liaoran text-liaoran-foreground hover:bg-liaoran-hover focus-visible:bg-liaoran-hover",
         )}
       >
-        <LogoSvg
-          aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0 transition-[filter,opacity]",
-            disabled
-              ? "grayscale opacity-50"
-              : pressed
-                ? "brightness-125 saturate-150"
-                : "grayscale opacity-65",
-          )}
-        />
+        <LogoMark tone={pressed && !disabled ? "full" : "muted"} className="size-4" />
       </button>
       <button
         type={type}
         disabled={disabled}
         onClick={onClick}
         className={cn(
-          "inline-flex h-full items-center justify-center font-medium outline-none transition hover:bg-primary-foreground/10 focus-visible:bg-primary-foreground/10 active:translate-y-px disabled:cursor-not-allowed",
+          "inline-flex h-full items-center justify-center font-medium outline-none transition active:translate-y-px disabled:cursor-not-allowed",
+          disabled
+            ? "bg-transparent text-muted-foreground"
+            : "bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:bg-primary/90",
           classes.submit,
         )}
       >

@@ -28,6 +28,13 @@
   --input: rgba(80, 52, 25, 0.16);
   --ring: #b9702b;
 
+  --liaoran: #2f719d;
+  --liaoran-foreground: #235a7f;
+  --liaoran-bg: color-mix(in oklab, var(--liaoran) 9%, transparent);
+  --liaoran-bg-hover: color-mix(in oklab, var(--liaoran) 14%, transparent);
+  --liaoran-border: color-mix(in oklab, var(--liaoran) 28%, transparent);
+  --liaoran-border-strong: color-mix(in oklab, var(--liaoran) 44%, transparent);
+
   --success: #5f7f3a;
   --success-foreground: #47672b;
   --success-bg: color-mix(in oklab, var(--success) 10%, transparent);

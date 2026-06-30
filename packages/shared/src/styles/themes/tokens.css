@@ -32,6 +32,14 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* Liaoran brand surfaces */
+  --color-liaoran: var(--liaoran-bg);
+  --color-liaoran-hover: var(--liaoran-bg-hover);
+  --color-liaoran-foreground: var(--liaoran-foreground);
+  --color-liaoran-border: var(--liaoran-border);
+  --color-liaoran-border-strong: var(--liaoran-border-strong);
+  --color-liaoran-solid: var(--liaoran);
+
   /* Work states */
   --color-status-inbox: var(--status-inbox-bg);
   --color-status-inbox-foreground: var(--status-inbox-foreground);

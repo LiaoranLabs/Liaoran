@@ -18,7 +18,7 @@ function LiaoranLogoIcon({
     <LogoSvg
       accessible={false}
       height={size}
-      opacity={disabled ? 0.28 : pressed ? 0.96 : 1}
+      opacity={disabled ? 0.28 : pressed ? 0.96 : 0.45}
       width={size}
     />
   );
@@ -50,7 +50,7 @@ export function AutoLiaoranBadge({
         hitSlop={8}
         className={cn(
           "relative h-8 w-8 shrink-0 items-center justify-center rounded-full border active:opacity-70",
-          pressed ? "border-primary bg-primary" : "border-border bg-card",
+          pressed ? "border-primary bg-primary/10" : "border-border bg-card",
           disabled ? "opacity-50" : "",
         )}
       >
@@ -75,7 +75,7 @@ export function AutoLiaoranBadge({
       className={cn(
         "shrink-0 flex-row items-center rounded-full border active:opacity-70",
         "min-h-10 gap-1.5 px-3 py-1.5",
-        pressed ? "border-primary bg-primary" : "border-border bg-card",
+        pressed ? "border-primary bg-primary/10" : "border-border bg-card",
         disabled ? "opacity-50" : "",
       )}
     >
@@ -83,7 +83,7 @@ export function AutoLiaoranBadge({
       <Text
         className={cn(
           "text-sm font-medium",
-          pressed ? "text-primary-foreground" : "text-foreground",
+          pressed ? "text-primary" : "text-foreground",
         )}
       >
         {copy.badge}

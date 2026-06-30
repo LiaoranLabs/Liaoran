@@ -9,7 +9,6 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
-import LogoSvg from "../../../../logo.svg?react";
 import { toast } from "sonner";
 import {
   Battery,
@@ -37,6 +36,7 @@ import { Link } from "react-router";
 import { FileText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { InlineMarkdown } from "@/components/ui/inline-markdown";
+import { LogoMark } from "@/components/logo-mark";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
 import {
   Select,
@@ -1637,28 +1637,21 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
         disabled={ask.isPending}
         title={title}
         aria-label={t("task.detail.askAi.title")}
-        className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ${
+        className={cn(
+          "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-80",
           error
             ? "border-destructive/40 bg-destructive/10 text-destructive"
             : activeRun
               ? "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground"
               : canAsk
-                ? "border-primary/30 bg-primary/10 text-primary hover:border-primary/50 hover:bg-primary/15"
-                : "border-border/70 bg-muted/20 text-muted-foreground hover:border-primary/40 hover:bg-primary/5"
-        } disabled:cursor-not-allowed disabled:opacity-80`}
+                ? "border-liaoran-border bg-liaoran text-liaoran-foreground hover:border-liaoran-border-strong hover:bg-liaoran-hover"
+                : "border-border/70 bg-muted/20 text-muted-foreground hover:border-liaoran-border hover:bg-liaoran",
+        )}
       >
         {ask.isPending || activeRun ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <LogoSvg
-            aria-hidden="true"
-            className={cn(
-              "h-3.5 w-3.5 shrink-0 transition-[filter,opacity]",
-              canAsk && !error
-                ? "brightness-110 saturate-125"
-                : "grayscale opacity-65",
-            )}
-          />
+          <LogoMark tone={canAsk && !error ? "full" : "muted"} className="h-3.5 w-3.5" />
         )}
         <span>{t("task.detail.askAi.cta")}</span>
       </button>
