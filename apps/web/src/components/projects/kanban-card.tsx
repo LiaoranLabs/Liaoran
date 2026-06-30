@@ -119,14 +119,10 @@ export function KanbanCard({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  // Same stripe contract as TaskItem in the list views: review
-  // left edge when the row carries unreviewed agent edits. Uses
-  // `border-l-review` so it overrides only the left side of
-  // the card's default `border-border`.
+  // Same review contract as task rows: unreviewed Liaoran edits get
+  // a green border around the whole card instead of a side stripe.
   const awaitingReview = isAwaitingReviewTask(task);
-  const reviewStripeClass = awaitingReview
-    ? "border-l-2 border-l-review"
-    : "";
+  const reviewBorderClass = awaitingReview ? "border-review" : "";
   const status = task.status as TaskStatus;
   const statusLabelKey = TASK_STATUS_LABEL_KEYS[status];
   const statusTone = TASK_STATUS_CHIP_TONE[status];
@@ -138,7 +134,7 @@ export function KanbanCard({
   return (
     <div
       ref={ref}
-      className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:bg-accent/40 ${reviewStripeClass} ${closedOpacityClass} ${
+      className={`relative cursor-pointer rounded-md border border-border bg-background px-3 py-2 text-sm shadow-sm transition-colors hover:bg-accent/40 ${reviewBorderClass} ${closedOpacityClass} ${
         isDragging ? "opacity-50" : ""
       }`}
     >

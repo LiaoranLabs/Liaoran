@@ -9,21 +9,21 @@ import {
   isOpenStatus,
   isTerminalStatus,
   OPEN_TASK_STATUSES,
-} from "./schemas/index";
+} from "./schemas/index.ts";
 import type { TranslationKey } from "./locales/schema";
-import { isAwaitingReviewTask } from "./task-review";
+import { isAwaitingReviewTask } from "./task-review.ts";
 import {
   FILTER_NONE_ID,
   matchesSectionFilter,
   shouldShowSectionFilter,
-} from "./task-filter-predicates";
+} from "./task-filter-predicates.ts";
 import {
   parseTaskSearchContexts,
   taskMatchesSearch,
   type TaskSearchOptions,
-} from "./task-search";
+} from "./task-search.ts";
 import type { TaskSortKey } from "./task-sort";
-import { filterLabelsByKind } from "./util/label-kind";
+import { filterLabelsByKind } from "./util/label-kind.ts";
 
 export type TaskFilterKey = BuiltInTaskFilterKey;
 export type TaskFilterPriority = TaskPriority;
@@ -242,8 +242,9 @@ export function matchesAllTaskFilters(
   filters: MobileTaskFilterState,
   options: TaskSearchOptions = {},
 ): boolean {
+  const awaitingReview = isAwaitingReviewTask(task);
   return (
-    matchesTaskStatus(task, filters.statuses) &&
+    (awaitingReview || matchesTaskStatus(task, filters.statuses)) &&
     matchesTaskProjects(task, filters.projectIds) &&
     matchesSectionFilter(task, filters.sectionIds, filters.projectIds) &&
     matchesTaskPriority(task, filters.priorities) &&
@@ -334,7 +335,14 @@ function matchesUserFilters(
   user: Partial<UserTaskFilterState>,
   options: ApplyTaskFiltersOptions,
 ): boolean {
-  if (user.statuses && !matchesTaskStatus(task, user.statuses)) return false;
+  const awaitingReview = isAwaitingReviewTask(task);
+  if (
+    user.statuses &&
+    !awaitingReview &&
+    !matchesTaskStatus(task, user.statuses)
+  ) {
+    return false;
+  }
   if (user.priorities && !matchesTaskPriority(task, user.priorities)) return false;
   if (user.projectIds && !matchesTaskProjects(task, user.projectIds)) return false;
   if (
@@ -364,7 +372,6 @@ export function applyTaskFilters(
 ): Task[] {
   return tasks.filter((task) => {
     if (!matchesLockedScope(task, scope, now)) return false;
-    if (isAwaitingReviewTask(task)) return true;
     return matchesUserFilters(task, user, options);
   });
 }

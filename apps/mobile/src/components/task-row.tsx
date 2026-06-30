@@ -28,7 +28,6 @@ import {
   Loader2,
   Minus,
   RotateCw,
-  Sparkles,
   Trash2,
   Zap,
   type LucideIcon,
@@ -509,8 +508,7 @@ export function TaskRow({
     contexts.length > 0 ||
     !!projectScope?.projectScopeLabel ||
     !!assignee ||
-    !!activeAgentTask ||
-    awaitingReview;
+    !!activeAgentTask;
   const clampedSwipeTranslateX = swipeTranslateX.interpolate({
     inputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
     outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
@@ -926,13 +924,13 @@ export function TaskRow({
                   onPressOut={handleRowPressOut}
                   delayLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
                   className={cn(
-                    "border-l-4 px-4 py-4",
+                    "rounded-md border px-4 py-4",
                     // Stay highlighted while armed too: the long-press
                     // hold cancels the Pressable when it arms (clearing
                     // `pressed`), so `swipeArmed` carries the highlight
                     // through the hold and keeps the armed row marked.
                     pressed || swipeArmed ? "bg-muted" : "bg-background",
-                    awaitingReview ? "border-l-review" : "border-l-transparent",
+                    awaitingReview ? "border-review-border" : "border-transparent",
                   )}
                 >
                   {/* Top line: status pill · title (truncated) · due chip */}
@@ -995,18 +993,6 @@ export function TaskRow({
 
                   {hasMeta && (
                     <View className="flex-row flex-wrap items-center gap-2 mt-2">
-                      {awaitingReview && (
-                        <View className="flex-row items-center gap-1 rounded-full border border-review-border bg-review px-2.5 py-1">
-                          <UiIcon
-                            as={Sparkles}
-                            className="text-review-foreground"
-                            size={13}
-                          />
-                          <Text className="text-review-foreground text-sm font-medium">
-                            {t("task.list.reviewReady")}
-                          </Text>
-                        </View>
-                      )}
                       {projectScope && (
                         <TaskProjectScopeChip
                           projectName={projectScope.projectName}

@@ -5,10 +5,8 @@ import {
   extractErrorMessage,
   refreshLocalData,
   syncTaskSnapshot,
-  taskMatchesSearch,
   TaskSchema,
   updateLocalTask,
-  sortTasksByKeys,
   type ClarifyRow,
   type Task,
   type TaskQueryInput,
@@ -26,6 +24,7 @@ import { localFirstClient } from "@/lib/local-first";
 import { queryClient } from "@/query-client";
 import { api } from "@/api/client";
 import { useLocalMutation } from "@/lib/local-mutation";
+import { filterTaskQueryTasks } from "@/lib/task-query";
 import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
@@ -121,19 +120,7 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
   if (!enabled) {
     return { data: undefined, isLoading: false, isError: false };
   }
-  const projectsById = new Map(projects.map((project) => [project.id, project]));
-  const sectionsById = new Map(sections.map((section) => [section.id, section]));
-  let filtered = tasks
-    .filter((task) => !input.statuses?.length || input.statuses.includes(task.status))
-    .filter((task) => !input.priorities?.length || (task.priority != null && input.priorities.includes(task.priority)))
-    .filter((task) => !input.projectIds?.length || input.projectIds.includes(task.projectId ?? "none"))
-    .filter((task) => !input.labels?.length || input.labels.every((label) => (task.labels ?? []).some((row) => row.name === label)))
-    .filter((task) => !input.contexts?.length || input.contexts.every((context) => (task.contexts ?? []).includes(context)))
-    .filter((task) => !input.labelName || (task.labels ?? []).some((label) => label.name === input.labelName))
-    .filter((task) => !input.contextName || (task.contexts ?? []).includes(input.contextName))
-    .filter((task) => !input.search || taskMatchesSearch(task, input.search, { projectsById, sectionsById }));
-
-  filtered = sortTasksByKeys(filtered, input.sort ? [input.sort.replace("-desc", "") as never] : undefined);
+  const filtered = filterTaskQueryTasks(tasks, input, { projects, sections });
   const total = filtered.length;
   const offset = input.offset ?? 0;
   const limit = input.limit ?? total;
