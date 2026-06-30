@@ -28,6 +28,25 @@ import {
 export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
 
 const SEARCH_DEBOUNCE_MS = 250;
+const SET_KEY_SEPARATOR = "\u0000";
+const UNSET_SET_KEY = "\u0001";
+
+function sortedStringKey(
+  values: readonly string[] | undefined,
+  unsetKey = "",
+): string {
+  if (!values) return unsetKey;
+  return [...values].sort().join(SET_KEY_SEPARATOR);
+}
+
+function stringSetFromKey<T extends string>(key: string): Set<T> {
+  if (key === "") return new Set();
+  return new Set(key.split(SET_KEY_SEPARATOR) as T[]);
+}
+
+function stringListFromKey<T extends string>(key: string): T[] {
+  return key === "" ? [] : (key.split(SET_KEY_SEPARATOR) as T[]);
+}
 
 function sameStringSet(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -100,17 +119,34 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     [JSON.stringify(userDefaults)],
   );
 
-  const knownProjectIds = useMemo(
-    () => new Set(projects.map((p) => p.id)),
-    [projects],
+  const hiddenAxesKey = sortedStringKey(hiddenAxes);
+  const parsedHiddenAxes = useMemo(
+    () => stringListFromKey<FilterAxis>(hiddenAxesKey),
+    [hiddenAxesKey],
   );
+  const projectIdsKey = sortedStringKey(projects.map((p) => p.id));
+  const knownProjectIds = useMemo(
+    () => stringSetFromKey<string>(projectIdsKey),
+    [projectIdsKey],
+  );
+  const knownLabelNamesKey = sortedStringKey(knownLabelNamesProp, UNSET_SET_KEY);
   const knownLabelNames = useMemo(
-    () => (knownLabelNamesProp ? new Set(knownLabelNamesProp) : undefined),
-    [knownLabelNamesProp],
+    () =>
+      knownLabelNamesKey === UNSET_SET_KEY
+        ? undefined
+        : stringSetFromKey<string>(knownLabelNamesKey),
+    [knownLabelNamesKey],
+  );
+  const knownContextNamesKey = sortedStringKey(
+    knownContextNamesProp,
+    UNSET_SET_KEY,
   );
   const knownContextNames = useMemo(
-    () => (knownContextNamesProp ? new Set(knownContextNamesProp) : undefined),
-    [knownContextNamesProp],
+    () =>
+      knownContextNamesKey === UNSET_SET_KEY
+        ? undefined
+        : stringSetFromKey<string>(knownContextNamesKey),
+    [knownContextNamesKey],
   );
   const projectsById = useMemo(() => {
     const m = new Map<string, { id: string; name: string }>();
@@ -129,7 +165,7 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
     () =>
       parseFilters(new URLSearchParams(searchParamString), defaults, {
         knownProjectIds,
-        hiddenAxes,
+        hiddenAxes: parsedHiddenAxes,
         knownLabelNames,
         knownContextNames,
       }),
@@ -137,7 +173,7 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
       searchParamString,
       defaults,
       knownProjectIds,
-      hiddenAxes,
+      parsedHiddenAxes,
       knownLabelNames,
       knownContextNames,
     ],
@@ -156,7 +192,10 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   // (e.g. typing search then toggling Status within 250 ms).
   const writeUrl = useCallback(
     (next: UserFilterState) => {
-      const params = serializeFilters(next, defaults, { knownProjectIds, hiddenAxes });
+      const params = serializeFilters(next, defaults, {
+        knownProjectIds,
+        hiddenAxes: parsedHiddenAxes,
+      });
       setSearchParams(
         (prev) => {
           const merged = new URLSearchParams(prev);
@@ -177,7 +216,7 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
         { replace: true },
       );
     },
-    [defaults, knownProjectIds, hiddenAxes, setSearchParams],
+    [defaults, knownProjectIds, parsedHiddenAxes, setSearchParams],
   );
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -8,6 +8,7 @@ import {
   Moon,
   Pause,
   Play,
+  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react-native";
@@ -27,6 +28,11 @@ interface StatusOption {
 const STATUS_OPTIONS: StatusOption[] = [
   { status: "inbox", labelKey: "task.status.inbox", icon: Circle },
   { status: "next", labelKey: "task.status.next", icon: Play },
+  {
+    status: "in_progress",
+    labelKey: "task.status.in_progress",
+    icon: Sparkles,
+  },
   { status: "waiting", labelKey: "task.status.waiting", icon: Pause },
   { status: "someday", labelKey: "task.status.someday", icon: Moon },
   { status: "reference", labelKey: "task.status.reference", icon: BookOpen },

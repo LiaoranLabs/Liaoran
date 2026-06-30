@@ -12,6 +12,7 @@ import {
 const TASK_STATUS_MENU_OPTIONS: TaskStatus[] = [
   "inbox",
   "next",
+  "in_progress",
   "waiting",
   "someday",
   "reference",
