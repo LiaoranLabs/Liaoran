@@ -93,6 +93,15 @@ interface StoredBootstrapJob {
   localDumpKey?: string;
 }
 
+type UserDataRouteMethod = "GET" | "POST" | "*";
+
+interface UserDataFetchRoute {
+  method: UserDataRouteMethod;
+  pathname: string;
+  devOnly?: boolean;
+  handler: (request: Request, url: URL) => Promise<Response>;
+}
+
 function reminderKey(source: TaskReminderSource, taskId: string): string {
   return `reminder:${source}:${taskId}`;
 }
@@ -110,6 +119,72 @@ function parseNow(value: string | undefined): Date {
 // per-user coordinator during the local-db cutover.
 export class UserData extends DurableObject<Env> {
   private dataSchemaReady = false;
+  private readonly fetchRoutes: UserDataFetchRoute[] = [
+    {
+      method: "GET",
+      pathname: "/connect",
+      handler: (request) => this.handleConnect(request),
+    },
+    {
+      method: "POST",
+      pathname: "/broadcast",
+      handler: (request) => this.handleBroadcast(request),
+    },
+    {
+      method: "POST",
+      pathname: "/sync/cloud-sql",
+      handler: (request) => this.handleSyncCloudSql(request),
+    },
+    {
+      method: "POST",
+      pathname: "/sync/push",
+      handler: (request) => this.handleSyncPush(request),
+    },
+    {
+      method: "GET",
+      pathname: "/sync/pull",
+      handler: (request, url) => this.handleSyncPull(request, url),
+    },
+    {
+      method: "GET",
+      pathname: "/sync/bootstrap",
+      handler: (request) => this.handleSyncBootstrapRequest(request),
+    },
+    {
+      method: "GET",
+      pathname: "/sync/bootstrap/dump",
+      handler: (request, url) =>
+        this.handleSyncBootstrapDumpRequest(request, url),
+    },
+    {
+      method: "POST",
+      pathname: "/sync/_test-flush",
+      devOnly: true,
+      handler: (request, url) => this.handleSyncTestFlush(request, url),
+    },
+    {
+      method: "POST",
+      pathname: "/reminders/reconcile-task",
+      handler: (request) => this.handleReminderReconcileTask(request),
+    },
+    {
+      method: "POST",
+      pathname: "/reminders/delete-task",
+      handler: (request) => this.handleReminderDeleteTask(request),
+    },
+    {
+      method: "GET",
+      pathname: "/reminders/_test-list",
+      devOnly: true,
+      handler: () => this.handleReminderTestList(),
+    },
+    {
+      method: "POST",
+      pathname: "/reminders/_test-fire",
+      devOnly: true,
+      handler: (request) => this.handleReminderTestFire(request),
+    },
+  ];
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -165,267 +240,294 @@ export class UserData extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     this.ensureDataSql();
     const url = new URL(request.url);
-
-    if (url.pathname === "/connect") {
-      if (request.headers.get("upgrade") !== "websocket") {
-        return new Response("Expected WebSocket upgrade", { status: 426 });
-      }
-      const pair = new WebSocketPair();
-      const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
-      // Hibernation: ctx.acceptWebSocket persists the socket across
-      // DO sleep/wake cycles. webSocketMessage/Close fire on wakeup.
-      this.ctx.acceptWebSocket(server);
-      return new Response(null, { status: 101, webSocket: client });
+    const route = this.matchFetchRoute(request.method, url.pathname);
+    if (!route) return new Response("not found", { status: 404 });
+    if (route.devOnly && !this.isDev()) {
+      return new Response("not found", { status: 404 });
     }
+    return route.handler(request, url);
+  }
 
-    if (url.pathname === "/broadcast" && request.method === "POST") {
-      const body = await request.text();
-      const sockets = this.ctx.getWebSockets();
-      let sent = 0;
-      for (const ws of sockets) {
-        try {
-          ws.send(body);
-          sent++;
-        } catch {
-          // dead socket; ignore
-        }
-      }
-      return Response.json({ ok: true, sockets: sockets.length, sent });
+  private matchFetchRoute(
+    method: string,
+    pathname: string,
+  ): UserDataFetchRoute | undefined {
+    return this.fetchRoutes.find(
+      (route) =>
+        route.pathname === pathname &&
+        (route.method === "*" || route.method === method),
+    );
+  }
+
+  private async handleConnect(request: Request): Promise<Response> {
+    if (request.method !== "GET") {
+      return new Response("not found", { status: 404 });
     }
+    if (request.headers.get("upgrade") !== "websocket") {
+      return new Response("Expected WebSocket upgrade", { status: 426 });
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+    // Hibernation: ctx.acceptWebSocket persists the socket across
+    // DO sleep/wake cycles. webSocketMessage/Close fire on wakeup.
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
 
-    if (url.pathname === "/sync/cloud-sql" && request.method === "POST") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
-
-      let body: { sql: string; params: unknown[] };
+  private async handleBroadcast(request: Request): Promise<Response> {
+    const body = await request.text();
+    const sockets = this.ctx.getWebSockets();
+    let sent = 0;
+    for (const ws of sockets) {
       try {
-        const raw = (await request.json()) as {
-          sql?: unknown;
-          params?: unknown;
-        };
-        if (typeof raw.sql !== "string") throw new Error("invalid sql");
-        body = {
-          sql: raw.sql,
-          params: Array.isArray(raw.params) ? raw.params : [],
-        };
-      } catch (err) {
-        return Response.json(
-          {
-            error:
-              err instanceof Error ? err.message : "invalid cloud sync sql",
-          },
-          { status: 400 },
-        );
-      }
-
-      try {
-        const applied = await ingestCloudSqlMutation({
-          storage: this.ctx.storage,
-          sql: this.ctx.storage.sql,
-          env: this.env,
-          userId,
-          statement: {
-            sql: body.sql,
-            params: body.params.map(toSyncParam),
-          },
-        });
-        const head = getUserOplogHead(this.ctx.storage.sql);
-        if (applied.op) this.fanoutSyncChanged(head, 1);
-        return Response.json({
-          ok: true,
-          head,
-          op: applied.op,
-          result: applied.result,
-        });
-      } catch (err) {
-        if (err instanceof SyncSqlValidationError) {
-          return Response.json({ error: err.message }, { status: 400 });
-        }
-        if (taskService.isUniqueConstraintError(err)) {
-          return Response.json(
-            { error: err instanceof Error ? err.message : String(err) },
-            { status: 409 },
-          );
-        }
-        throw err;
+        ws.send(body);
+        sent++;
+      } catch {
+        // dead socket; ignore
       }
     }
+    return Response.json({ ok: true, sockets: sockets.length, sent });
+  }
 
-    if (url.pathname === "/sync/push" && request.method === "POST") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
+  private async handleSyncCloudSql(request: Request): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
 
-      let body: SyncPushRequest;
-      try {
-        body = await normalizeSyncPushRequest(await request.json());
-      } catch (err) {
-        return Response.json(
-          {
-            error:
-              err instanceof Error ? err.message : "invalid sync push",
-          },
-          { status: 400 },
-        );
-      }
-
-      const results = [];
-      for (const op of body.ops) {
-        try {
-          results.push(
-            await ingestUserOp({
-              sql: this.ctx.storage.sql,
-              env: this.env,
-              userId,
-              op,
-            }),
-          );
-        } catch (err) {
-          if (err instanceof SyncSqlValidationError) {
-            return Response.json({ error: err.message }, { status: 400 });
-          }
-          if (taskService.isUniqueConstraintError(err)) {
-            return Response.json(
-              { error: err instanceof Error ? err.message : String(err) },
-              { status: 409 },
-            );
-          }
-          throw err;
-        }
-      }
-      const head = getUserOplogHead(this.ctx.storage.sql);
-      if (results.length > 0) {
-        this.fanoutSyncChanged(head, results.length);
-      }
-      this.ctx.waitUntil(
-        checkpointUserOps({
-          sql: this.ctx.storage.sql,
-          env: this.env,
-          userId,
-        }).catch((err) => {
-          log.warn("user-data", "oplog checkpoint failed", {
-            userId,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }),
+    let body: { sql: string; params: unknown[] };
+    try {
+      const raw = (await request.json()) as {
+        sql?: unknown;
+        params?: unknown;
+      };
+      if (typeof raw.sql !== "string") throw new Error("invalid sql");
+      body = {
+        sql: raw.sql,
+        params: Array.isArray(raw.params) ? raw.params : [],
+      };
+    } catch (err) {
+      return Response.json(
+        {
+          error:
+            err instanceof Error ? err.message : "invalid cloud sync sql",
+        },
+        { status: 400 },
       );
+    }
+
+    try {
+      const applied = await ingestCloudSqlMutation({
+        storage: this.ctx.storage,
+        sql: this.ctx.storage.sql,
+        env: this.env,
+        userId,
+        statement: {
+          sql: body.sql,
+          params: body.params.map(toSyncParam),
+        },
+      });
+      const head = getUserOplogHead(this.ctx.storage.sql);
+      if (applied.op) this.fanoutSyncChanged(head, 1);
       return Response.json({
         ok: true,
         head,
-        results,
+        op: applied.op,
+        result: applied.result,
       });
+    } catch (err) {
+      const response = this.syncMutationErrorResponse(err);
+      if (response) return response;
+      throw err;
+    }
+  }
+
+  private async handleSyncPush(request: Request): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+
+    let body: SyncPushRequest;
+    try {
+      body = await normalizeSyncPushRequest(await request.json());
+    } catch (err) {
+      return Response.json(
+        {
+          error:
+            err instanceof Error ? err.message : "invalid sync push",
+        },
+        { status: 400 },
+      );
     }
 
-    if (url.pathname === "/sync/pull" && request.method === "GET") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
-      const sinceRaw = url.searchParams.get("since") ?? "0";
-      const since = Number.parseInt(sinceRaw, 10);
-      if (!Number.isFinite(since) || since < 0) {
-        return Response.json({ error: "invalid since" }, { status: 400 });
-      }
-      return Response.json({
-        ok: true,
-        ops: await listUserOpsSinceFromUserData({
-          sql: this.ctx.storage.sql,
-          env: this.env,
-          userId,
-          since,
-        }),
-        head: getUserOplogHead(this.ctx.storage.sql),
-      });
-    }
-
-    if (url.pathname === "/sync/bootstrap" && request.method === "GET") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
-      return this.handleSyncBootstrap(userId);
-    }
-
-    if (url.pathname === "/sync/bootstrap/dump" && request.method === "GET") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
-      return this.handleSyncBootstrapDump(url);
-    }
-
-    if (url.pathname === "/sync/_test-flush" && request.method === "POST") {
-      const userId = this.getSyncUserId(request);
-      if (!userId) return this.syncUnauthorized();
-      const retentionTailRaw = url.searchParams.get("retentionTail") ?? "0";
-      const retentionTail = Number.parseInt(retentionTailRaw, 10);
-      if (!Number.isFinite(retentionTail) || retentionTail < 0) {
-        return Response.json(
-          { error: "invalid retentionTail" },
-          { status: 400 },
+    const results = [];
+    for (const op of body.ops) {
+      try {
+        results.push(
+          await ingestUserOp({
+            sql: this.ctx.storage.sql,
+            env: this.env,
+            userId,
+            op,
+          }),
         );
+      } catch (err) {
+        const response = this.syncMutationErrorResponse(err);
+        if (response) return response;
+        throw err;
       }
-      return Response.json({
-        ok: true,
-        ...(await checkpointUserOps({
-          sql: this.ctx.storage.sql,
-          env: this.env,
+    }
+    const head = getUserOplogHead(this.ctx.storage.sql);
+    if (results.length > 0) {
+      this.fanoutSyncChanged(head, results.length);
+    }
+    this.ctx.waitUntil(
+      checkpointUserOps({
+        sql: this.ctx.storage.sql,
+        env: this.env,
+        userId,
+      }).catch((err) => {
+        log.warn("user-data", "oplog checkpoint failed", {
           userId,
-          retentionTail,
-        })),
-      });
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
+    return Response.json({
+      ok: true,
+      head,
+      results,
+    });
+  }
+
+  private async handleSyncPull(
+    request: Request,
+    url: URL,
+  ): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+    const sinceRaw = url.searchParams.get("since") ?? "0";
+    const since = Number.parseInt(sinceRaw, 10);
+    if (!Number.isFinite(since) || since < 0) {
+      return Response.json({ error: "invalid since" }, { status: 400 });
     }
+    return Response.json({
+      ok: true,
+      ops: await listUserOpsSinceFromUserData({
+        sql: this.ctx.storage.sql,
+        env: this.env,
+        userId,
+        since,
+      }),
+      head: getUserOplogHead(this.ctx.storage.sql),
+    });
+  }
 
-    if (
-      url.pathname === "/reminders/reconcile-task" &&
-      request.method === "POST"
-    ) {
-      const body = (await request.json()) as ReconcileTaskBody;
-      await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
-      const reminders = buildTaskReminderRequests({
-        task: body.task,
-        now: parseNow(body.now),
-        sources: [...REMINDER_SOURCES],
-      });
-      const desired = new Map(
-        reminders.map((reminder) => [reminder.source, reminder]),
+  private async handleSyncBootstrapRequest(
+    request: Request,
+  ): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+    return this.handleSyncBootstrap(userId);
+  }
+
+  private async handleSyncBootstrapDumpRequest(
+    request: Request,
+    url: URL,
+  ): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+    return this.handleSyncBootstrapDump(url);
+  }
+
+  private async handleSyncTestFlush(
+    request: Request,
+    url: URL,
+  ): Promise<Response> {
+    const userId = this.getSyncUserId(request);
+    if (!userId) return this.syncUnauthorized();
+    const retentionTailRaw = url.searchParams.get("retentionTail") ?? "0";
+    const retentionTail = Number.parseInt(retentionTailRaw, 10);
+    if (!Number.isFinite(retentionTail) || retentionTail < 0) {
+      return Response.json(
+        { error: "invalid retentionTail" },
+        { status: 400 },
       );
+    }
+    return Response.json({
+      ok: true,
+      ...(await checkpointUserOps({
+        sql: this.ctx.storage.sql,
+        env: this.env,
+        userId,
+        retentionTail,
+      })),
+    });
+  }
 
-      for (const source of REMINDER_SOURCES) {
-        const key = reminderKey(source, body.task.id);
-        const reminder = desired.get(source);
-        if (reminder) {
-          await this.ctx.storage.put(key, {
-            taskId: reminder.taskId,
-            title: reminder.title,
-            source: reminder.source,
-            triggerAt: reminder.triggerAt.toISOString(),
-          } satisfies StoredReminder);
-        } else {
-          await this.ctx.storage.delete(key);
-        }
+  private async handleReminderReconcileTask(
+    request: Request,
+  ): Promise<Response> {
+    const body = (await request.json()) as ReconcileTaskBody;
+    await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
+    const reminders = buildTaskReminderRequests({
+      task: body.task,
+      now: parseNow(body.now),
+      sources: [...REMINDER_SOURCES],
+    });
+    const desired = new Map(
+      reminders.map((reminder) => [reminder.source, reminder]),
+    );
+
+    for (const source of REMINDER_SOURCES) {
+      const key = reminderKey(source, body.task.id);
+      const reminder = desired.get(source);
+      if (reminder) {
+        await this.ctx.storage.put(key, {
+          taskId: reminder.taskId,
+          title: reminder.title,
+          source: reminder.source,
+          triggerAt: reminder.triggerAt.toISOString(),
+        } satisfies StoredReminder);
+      } else {
+        await this.ctx.storage.delete(key);
       }
-
-      const state = await this.rearmAlarm();
-      return Response.json({ ok: true, ...state });
     }
 
-    if (url.pathname === "/reminders/delete-task" && request.method === "POST") {
-      const body = (await request.json()) as DeleteTaskBody;
-      await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
-      await Promise.all(
-        REMINDER_SOURCES.map((source) =>
-          this.ctx.storage.delete(reminderKey(source, body.taskId)),
-        ),
+    const state = await this.rearmAlarm();
+    return Response.json({ ok: true, ...state });
+  }
+
+  private async handleReminderDeleteTask(request: Request): Promise<Response> {
+    const body = (await request.json()) as DeleteTaskBody;
+    await this.ctx.storage.put(REMINDER_USER_KEY, body.userId);
+    await Promise.all(
+      REMINDER_SOURCES.map((source) =>
+        this.ctx.storage.delete(reminderKey(source, body.taskId)),
+      ),
+    );
+    const state = await this.rearmAlarm();
+    return Response.json({ ok: true, ...state });
+  }
+
+  private async handleReminderTestList(): Promise<Response> {
+    return Response.json(await this.getReminderState());
+  }
+
+  private async handleReminderTestFire(request: Request): Promise<Response> {
+    const body = (await request.json()) as TestFireBody;
+    const result = await this.fireDueReminders(parseNow(body.now));
+    return Response.json({ ok: true, ...result });
+  }
+
+  private syncMutationErrorResponse(err: unknown): Response | null {
+    if (err instanceof SyncSqlValidationError) {
+      return Response.json({ error: err.message }, { status: 400 });
+    }
+    if (taskService.isUniqueConstraintError(err)) {
+      return Response.json(
+        { error: err instanceof Error ? err.message : String(err) },
+        { status: 409 },
       );
-      const state = await this.rearmAlarm();
-      return Response.json({ ok: true, ...state });
     }
-
-    if (url.pathname === "/reminders/_test-list" && request.method === "GET") {
-      return Response.json(await this.getReminderState());
-    }
-
-    if (url.pathname === "/reminders/_test-fire" && request.method === "POST") {
-      const body = (await request.json()) as TestFireBody;
-      const result = await this.fireDueReminders(parseNow(body.now));
-      return Response.json({ ok: true, ...result });
-    }
-
-    return new Response("not found", { status: 404 });
+    return null;
   }
 
   async alarm() {
@@ -460,6 +562,10 @@ export class UserData extends DurableObject<Env> {
 
   private syncUnauthorized(): Response {
     return Response.json({ error: "auth required" }, { status: 401 });
+  }
+
+  private isDev(): boolean {
+    return this.env.IS_DEV === "1";
   }
 
   private ensureDataSql(): void {

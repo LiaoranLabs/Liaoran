@@ -85,6 +85,14 @@ async function connect(oplog: DurableObjectStub) {
   return { socket: socket!, messages };
 }
 
+async function connectWithMethod(oplog: DurableObjectStub, method: string) {
+  return oplog.fetch(
+    new Request("http://user-data/connect", {
+      method,
+    }),
+  );
+}
+
 async function waitForMessage(
   messages: string[],
   predicate: (message: string) => boolean,
@@ -111,6 +119,14 @@ async function sqlOp(opId: string, statements: unknown[]) {
 }
 
 describe("UserData sql ops", () => {
+  it("only routes connect requests over GET", async () => {
+    const { oplog } = await provisionUserDb();
+
+    const response = await connectWithMethod(oplog, "POST");
+
+    expect(response.status).toBe(404);
+  });
+
   it("applies a constrained SQL op to D1 and exposes it through pull", async () => {
     const { db, oplog, projectId, userId } = await provisionUserDb();
     const sectionId = crypto.randomUUID();
