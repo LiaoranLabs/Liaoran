@@ -623,6 +623,19 @@ function TaskMetaGrid({
     return null;
   }
 
+  const editsSomedayDate = task.status === "someday";
+  const dateFieldValue = editsSomedayDate
+    ? (task.reviewAt ?? null)
+    : (task.dueDate ?? null);
+
+  function patchDateField(date: Date | null) {
+    if (editsSomedayDate) {
+      patch({ reviewAt: date });
+      return;
+    }
+    patch({ dueDate: date });
+  }
+
   return (
     <div className="grid grid-cols-2 gap-x-3 gap-y-3">
       <MetaSelect
@@ -680,15 +693,22 @@ function TaskMetaGrid({
       />
       <div className="col-span-2">
         <DateField
-          labelKey="task.detail.dueDate"
-          value={task.dueDate ?? null}
-          onChange={(d) => patch({ dueDate: d })}
-          recurrence={task.recurrence?.rule ?? null}
-          onRecurrenceChange={(rule) =>
-            patch({
-              recurrence:
-                rule === null ? null : { rule, strategy: "fluid" },
-            })
+          labelKey={
+            editsSomedayDate
+              ? "task.detail.reviewLater"
+              : "task.detail.dueDate"
+          }
+          value={dateFieldValue}
+          onChange={patchDateField}
+          recurrence={editsSomedayDate ? null : (task.recurrence?.rule ?? null)}
+          onRecurrenceChange={
+            editsSomedayDate
+              ? undefined
+              : (rule) =>
+                  patch({
+                    recurrence:
+                      rule === null ? null : { rule, strategy: "fluid" },
+                  })
           }
         />
       </div>
