@@ -31,7 +31,7 @@ export function getTaskStateValue(task: {
   ) {
     return task.status;
   }
-  if (task.dueDate) return "scheduled";
+  if (task.status === "next" && task.dueDate) return "scheduled";
   if (task.status === "inbox") return "inbox";
   return "next";
 }
