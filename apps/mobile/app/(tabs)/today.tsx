@@ -2,10 +2,10 @@ import { useFocusEffect } from "expo-router";
 import {
   deleteLocalTask,
   getSectionFilterProjectId,
+  groupOverdueVsToday,
   hasTaskSort,
   sortTasksByManualOrder,
   sortTasksByKeys,
-  startOfDay,
   taskOrderScope,
   updateLocalTask,
   type Section,
@@ -35,11 +35,9 @@ import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
 import {
   isDefaultFilters,
-  isOverdueEligibleTask,
   matchesAllFilters,
   matchesStatus,
 } from "../../src/lib/task-filters";
-import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
@@ -59,18 +57,6 @@ interface TodaySection {
   iso: string;
   title: string;
   data: Task[];
-}
-
-function endOfToday(): Date {
-  const d = new Date();
-  d.setHours(23, 59, 59, 999);
-  return d;
-}
-
-function todayTaskInstance(task: Task): Task | null {
-  const dueDate = coerceTaskDate(task.dueDate);
-  if (!dueDate) return null;
-  return { ...task, dueDate };
 }
 
 function sortTodayTasks(
@@ -162,31 +148,20 @@ export default function Today() {
 
   const sections = useMemo<TodaySection[]>(() => {
     if (!allTasks) return [];
-    const cutoff = endOfToday().getTime();
-    const todayStart = startOfDay(new Date()).getTime();
-    const overdue: Task[] = [];
-    const dueToday: Task[] = [];
+    const candidates: Task[] = [];
 
     for (const t of allTasks) {
       if (t.id === pendingId) continue;
-      const task = todayTaskInstance(t);
-      if (!task) continue;
-      const dueTime = taskDateTime(task.dueDate);
-      if (dueTime == null) continue;
-      if (dueTime > cutoff) continue;
-      if (!matchesAllFilters(task, filters, { projectsById, sectionsById })) {
+      if (!matchesAllFilters(t, filters, { projectsById, sectionsById })) {
         continue;
       }
-      if (dueTime < todayStart) {
-        if (isOverdueEligibleTask(task)) overdue.push(task);
-      } else {
-        dueToday.push(task);
-      }
+      candidates.push(t);
     }
 
+    const { overdue, today } = groupOverdueVsToday(candidates, new Date());
     const next: TodaySection[] = [];
     const sortedOverdue = sortTodayTasks(overdue, "overdue", filters.sortKeys);
-    const sortedDueToday = sortTodayTasks(dueToday, "today", filters.sortKeys);
+    const sortedDueToday = sortTodayTasks(today, "today", filters.sortKeys);
     if (sortedOverdue.length > 0) {
       next.push({
         iso: OVERDUE_ISO,

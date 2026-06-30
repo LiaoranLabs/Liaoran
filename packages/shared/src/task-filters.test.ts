@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
 import {
+  DEFAULT_OPEN_TASK_STATUSES,
   DEFAULT_MOBILE_TASK_FILTERS,
+  applyTaskFilters,
+  groupOverdueVsToday,
   matchesAllTaskFilters,
   type MobileTaskFilterState,
 } from "./task-filters.ts";
@@ -93,5 +96,42 @@ describe("matchesAllTaskFilters", () => {
       ),
       false,
     );
+  });
+});
+
+describe("Today filtering", () => {
+  const now = new Date(2026, 4, 3, 12);
+  const dueYesterday = new Date(2026, 4, 2, 10);
+  const dueToday = new Date(2026, 4, 3, 10);
+
+  it("lets done tasks due today show without treating done overdue as overdue", () => {
+    const tasks = [
+      task({ id: "open", status: "next", dueDate: dueToday }),
+      task({ id: "done", status: "done", dueDate: dueToday }),
+      task({ id: "doneOverdue", status: "done", dueDate: dueYesterday }),
+    ];
+
+    const defaultFiltered = applyTaskFilters(
+      tasks,
+      { dueDateBefore: "endOfToday" },
+      { statuses: DEFAULT_OPEN_TASK_STATUSES },
+      now,
+    );
+    assert.deepEqual(defaultFiltered.map((row) => row.id), ["open"]);
+
+    const doneFiltered = applyTaskFilters(
+      tasks,
+      { dueDateBefore: "endOfToday" },
+      { statuses: ["done"] },
+      now,
+    );
+    assert.deepEqual(doneFiltered.map((row) => row.id), [
+      "done",
+      "doneOverdue",
+    ]);
+
+    const { overdue, today } = groupOverdueVsToday(doneFiltered, now);
+    assert.deepEqual(overdue.map((row) => row.id), []);
+    assert.deepEqual(today.map((row) => row.id), ["done"]);
   });
 });

@@ -392,11 +392,11 @@ export function groupOverdueVsToday(
   const overdue: Task[] = [];
   const today: Task[] = [];
   for (const task of tasks) {
-    if (task.status === "done" || task.status === "archived") continue;
     const due = taskDateForTodayScope(task);
     if (!due) continue;
-    if (due.getTime() < startToday.getTime()) overdue.push(task);
-    else if (due.getTime() < startTomorrow.getTime()) today.push(task);
+    if (due.getTime() < startToday.getTime()) {
+      if (isOverdueEligibleTask(task)) overdue.push(task);
+    } else if (due.getTime() < startTomorrow.getTime()) today.push(task);
   }
   return { overdue, today };
 }

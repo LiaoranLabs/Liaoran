@@ -302,14 +302,15 @@ describe("groupOverdueVsToday", () => {
     expect(today).toHaveLength(0);
   });
 
-  it("excludes done and archived tasks regardless of due date", () => {
+  it("buckets terminal tasks due today but keeps terminal overdue tasks out of overdue", () => {
     const tasks = [
-      makeTask({ id: "done", status: "done", dueDate: new Date(2026, 4, 3, 10) }),
+      makeTask({ id: "doneOverdue", status: "done", dueDate: new Date(2026, 4, 2, 10) }),
+      makeTask({ id: "doneToday", status: "done", dueDate: new Date(2026, 4, 3, 10) }),
       makeTask({ id: "archived", status: "archived", dueDate: new Date(2026, 4, 3, 10) }),
     ];
     const { overdue, today } = groupOverdueVsToday(tasks, now);
     expect(overdue).toHaveLength(0);
-    expect(today).toHaveLength(0);
+    expect(today.map((t) => t.id).sort()).toEqual(["archived", "doneToday"]);
   });
 });
 
