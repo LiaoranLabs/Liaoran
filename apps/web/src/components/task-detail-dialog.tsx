@@ -9,6 +9,7 @@ import {
   localizeDefaultAgentName,
 } from "@liaoran/shared/agent/display-name";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
+import LogoSvg from "../../../../logo.svg?react";
 import { toast } from "sonner";
 import {
   Battery,
@@ -24,7 +25,6 @@ import {
   Pencil,
   Plus,
   Send,
-  Sparkles,
   Terminal,
   Upload,
   X,
@@ -1650,7 +1650,15 @@ function TaskAgentRunBadge({ task }: { task: Task }) {
         {ask.isPending || activeRun ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <Sparkles className="h-3.5 w-3.5" />
+          <LogoSvg
+            aria-hidden="true"
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 transition-[filter,opacity]",
+              canAsk && !error
+                ? "brightness-110 saturate-125"
+                : "grayscale opacity-65",
+            )}
+          />
         )}
         <span>{t("task.detail.askAi.cta")}</span>
       </button>
