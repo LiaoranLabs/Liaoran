@@ -1,8 +1,28 @@
-import { Check, Sparkles } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import { useAutoLiaoranCopy } from "../lib/auto-liaoran-copy";
 import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
+import LogoSvg from "../../../../logo.svg";
+
+function LiaoranLogoIcon({
+  disabled,
+  pressed,
+  size,
+}: {
+  disabled?: boolean;
+  pressed: boolean;
+  size: number;
+}) {
+  return (
+    <LogoSvg
+      accessible={false}
+      height={size}
+      opacity={disabled ? 0.28 : pressed ? 0.96 : 1}
+      width={size}
+    />
+  );
+}
 
 interface AutoLiaoranBadgeProps {
   pressed: boolean;
@@ -34,13 +54,7 @@ export function AutoLiaoranBadge({
           disabled ? "opacity-50" : "",
         )}
       >
-        <UiIcon
-          as={Sparkles}
-          className={
-            pressed ? "text-primary-foreground" : "text-muted-foreground"
-          }
-          size={15}
-        />
+        <LiaoranLogoIcon disabled={disabled} pressed={pressed} size={15} />
         {pressed && (
           <View className="absolute bottom-0 right-0 size-3 items-center justify-center rounded-full bg-primary-foreground">
             <UiIcon as={Check} className="text-primary" size={8} />
@@ -65,11 +79,7 @@ export function AutoLiaoranBadge({
         disabled ? "opacity-50" : "",
       )}
     >
-      <UiIcon
-        as={Sparkles}
-        className={pressed ? "text-primary-foreground" : "text-muted-foreground"}
-        size={15}
-      />
+      <LiaoranLogoIcon disabled={disabled} pressed={pressed} size={15} />
       <Text
         className={cn(
           "text-sm font-medium",

@@ -961,7 +961,7 @@ export const zhCN: TranslationDictionary = {
   "liaoran.bell.run.retry": "重试",
 
   "capture.placeholder": "想到了什么？",
-  "capture.submit": "捕获",
+  "capture.submit": "Add Task",
 
   "project.view.kanban": "看板",
   "project.view.list": "列表",

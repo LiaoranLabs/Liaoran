@@ -4,13 +4,11 @@
 // share the same parser and auto-create semantics.
 import { createLocalTask } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
-import { Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
+import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { localFirstClient } from "@/lib/local-first";
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
@@ -33,7 +31,7 @@ export function QuickAddBar() {
   const { data: allProjects = [] } = useProjects(true);
 
   const knownProjectNames = useMemo(
-    () => allProjects.map((p) => p.name).filter(Boolean),
+    () => allProjects.flatMap((p) => (p.name ? [p.name] : [])),
     [allProjects],
   );
   const projectIdByName = useMemo(() => {
@@ -129,21 +127,14 @@ export function QuickAddBar() {
           className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
           autoFocus
         />
-        <AutoLiaoranBadge
+        <AutoLiaoranSubmitButton
+          type="submit"
+          size="lg"
+          label={t("capture.submit")}
           pressed={autoLiaoran}
           onPressedChange={setAutoLiaoran}
           disabled={!canSave}
-          className="h-9 shrink-0"
         />
-        <Button
-          type="submit"
-          size="lg"
-          className="h-11 gap-2 px-5"
-          disabled={!canSave}
-        >
-          <Sparkles className="h-4 w-4" />
-          {t("capture.submit")}
-        </Button>
       </div>
       <ParsedTokenChips
         tokens={parsed.tokens}

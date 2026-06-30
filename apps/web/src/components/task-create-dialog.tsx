@@ -1,8 +1,8 @@
 import type { Task, TaskPriority } from "@liaoran/shared";
 import { parseTaskInput } from "@liaoran/shared/task-input/parse-task-input";
-import { FileText, Loader2, Paperclip, Plus, X } from "lucide-react";
+import { FileText, Paperclip, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
+import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { ParsedTokenChips } from "@/components/parsed-token-chips";
 import { Button } from "@/components/ui/button";
 import {
@@ -334,11 +334,6 @@ export function TaskCreateDialog() {
               disabled={submitting}
               onClick={() => fileInputRef.current?.click()}
             />
-            <AutoLiaoranBadge
-              pressed={autoLiaoran}
-              onPressedChange={setAutoLiaoran}
-              disabled={submitting}
-            />
           </div>
 
           {attachments.length > 0 && (
@@ -384,14 +379,13 @@ export function TaskCreateDialog() {
             >
               {t("common.cancel")}
             </Button>
-            <Button type="submit" size="sm" disabled={!canSubmit}>
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="h-4 w-4" />
-              )}
-              {t("quickAdd.submit")}
-            </Button>
+            <AutoLiaoranSubmitButton
+              type="submit"
+              label={t("quickAdd.submit")}
+              pressed={autoLiaoran}
+              onPressedChange={setAutoLiaoran}
+              disabled={!canSubmit}
+            />
           </DialogFooter>
         </form>
       </DialogContent>

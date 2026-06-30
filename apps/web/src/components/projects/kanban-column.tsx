@@ -6,7 +6,7 @@ import { useSortable } from "@dnd-kit/react/sortable";
 import { Archive, ArchiveRestore, GripVertical, Pencil, Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
+import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAutoLiaoran } from "@/hooks/use-auto-liaoran";
@@ -380,26 +380,17 @@ export function KanbanColumn({
               className="h-8 text-sm"
             />
             <div className="flex gap-2">
-              <AutoLiaoranBadge
+              <AutoLiaoranSubmitButton
+                label={t("kanban.addTask")}
                 pressed={autoLiaoran}
                 onPressedChange={setAutoLiaoran}
-                disabled={
-                  !canCreateTask ||
-                  createTask.isPending ||
-                  autoLiaoranQueue.isPending
-                }
-              />
-              <Button
-                size="sm"
                 onClick={() => void commitNewTask()}
                 disabled={
                   !canCreateTask ||
                   createTask.isPending ||
                   autoLiaoranQueue.isPending
                 }
-              >
-                {t("kanban.addTask")}
-              </Button>
+              />
               <Button
                 size="sm"
                 variant="ghost"

@@ -983,7 +983,7 @@ export const en: TranslationDictionary = {
   "liaoran.bell.run.retry": "retry",
 
   "capture.placeholder": "What's on your mind?",
-  "capture.submit": "Capture",
+  "capture.submit": "Add Task",
 
   "project.view.kanban": "Board",
   "project.view.list": "List",

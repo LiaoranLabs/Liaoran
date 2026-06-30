@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AutoLiaoranBadge } from "@/components/auto-liaoran-badge";
+import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
 import { DND_PROVIDER_PLUGINS } from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
@@ -691,22 +691,15 @@ function QuickAddRow({
         className="h-8 rounded-md border border-border bg-background px-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
       />
       <div className="flex gap-2">
-        <AutoLiaoranBadge
+        <AutoLiaoranSubmitButton
+          label={addLabel}
           pressed={autoLiaoran}
           onPressedChange={setAutoLiaoran}
+          onClick={() => void submit()}
           disabled={
             !draft.trim() || createTask.isPending || autoLiaoranQueue.isPending
           }
         />
-        <Button
-          size="sm"
-          onClick={submit}
-          disabled={
-            !draft.trim() || createTask.isPending || autoLiaoranQueue.isPending
-          }
-        >
-          {addLabel}
-        </Button>
         <Button
           size="sm"
           variant="ghost"
