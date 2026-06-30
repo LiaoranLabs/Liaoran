@@ -313,6 +313,11 @@ export function KanbanBoard({
     rawShouldShowUnsortedColumn,
   ]);
 
+  function sectionIndex(section: Section | null): number {
+    if (!section) return -1;
+    return effectiveSections.findIndex((item) => item.id === section.id);
+  }
+
   function handleDragStart(event: DragStartEvent) {
     const data = event.operation.source?.data as
       | { type: string; task?: Task; section?: Section | null; index?: number }
@@ -332,7 +337,7 @@ export function KanbanBoard({
       dragOriginRef.current = {
         type: "section",
         sectionId: data.section.id,
-        index: data.index ?? -1,
+        index: sectionIndex(data.section),
       };
     } else {
       dragOriginRef.current = null;
@@ -466,12 +471,15 @@ export function KanbanBoard({
       const before = preview[idx - 1]?.orderNum ?? null;
       const after = preview[idx + 1]?.orderNum ?? null;
       const newOrder = getPositionBetween(before, after);
-      setSectionPreview(null);
-      updateSection.mutate({
-        sectionId: origin.sectionId,
-        projectId,
-        orderNum: newOrder,
-      });
+      const settle = () => setSectionPreview(null);
+      updateSection.mutate(
+        {
+          sectionId: origin.sectionId,
+          projectId,
+          orderNum: newOrder,
+        },
+        { onSuccess: settle, onError: settle },
+      );
     }
   }
 
@@ -501,11 +509,11 @@ export function KanbanBoard({
         onDragEnd={handleDragEnd}
       >
         <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4">
-          {columns.map((column, idx) => (
+          {columns.map((column) => (
             <KanbanColumn
               key={column.id}
               column={column}
-              index={idx}
+              index={sectionIndex(column.section)}
               projectId={projectId}
               taskDragDisabled={sortActive}
             />
