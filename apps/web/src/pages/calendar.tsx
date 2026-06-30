@@ -5,6 +5,7 @@ import {
   expandRecurrenceInRange,
   getPositionBetween,
   isOverdueEligibleTask,
+  isTerminalStatus,
   startOfDay,
   type Task,
 } from "@liaoran/shared";

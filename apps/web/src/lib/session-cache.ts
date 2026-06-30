@@ -11,6 +11,7 @@ export interface CachedSession {
   userId: string;
   name: string | null;
   email: string | null;
+  admin: boolean;
   cachedAt: number;
 }
 
@@ -19,7 +20,11 @@ export function readCachedSession(): CachedSession | null {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedSession;
-    return typeof parsed.userId === "string" ? parsed : null;
+    if (typeof parsed.userId !== "string") return null;
+    return {
+      ...parsed,
+      admin: parsed.admin === true,
+    };
   } catch {
     return null;
   }
@@ -29,16 +34,28 @@ export function writeCachedSession(session: {
   userId: string;
   name?: string | null;
   email?: string | null;
+  admin?: boolean;
 }): void {
   try {
     const current = readCachedSession();
-    if (current?.userId === session.userId) return;
+    const next = {
+      userId: session.userId,
+      name: session.name ?? null,
+      email: session.email ?? null,
+      admin: session.admin === true,
+    };
+    if (
+      current?.userId === next.userId &&
+      current.name === next.name &&
+      current.email === next.email &&
+      current.admin === next.admin
+    ) {
+      return;
+    }
     window.localStorage.setItem(
       KEY,
       JSON.stringify({
-        userId: session.userId,
-        name: session.name ?? null,
-        email: session.email ?? null,
+        ...next,
         cachedAt: Date.now(),
       } satisfies CachedSession),
     );

@@ -26,9 +26,28 @@ describe("access token JWT", () => {
       userId: "user-1",
       email: "user@test.local",
       name: "User One",
+      admin: false,
       sessionId: "session-1",
       expiresAt: 100 + 10 * 60,
     });
+  });
+
+  it("round-trips the backoffice admin claim", async () => {
+    const token = await signAccessToken(
+      env,
+      {
+        userId: "admin-1",
+        email: "admin@test.local",
+        name: "Admin One",
+        admin: true,
+        sessionId: "session-admin",
+      },
+      { now: 100 },
+    );
+
+    const claims = await verifyAccessToken(env, token, { now: 110 });
+
+    expect(claims.admin).toBe(true);
   });
 
   it("uses a dedicated cookie name for browser access tokens", () => {

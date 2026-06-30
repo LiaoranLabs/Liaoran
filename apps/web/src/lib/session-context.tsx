@@ -6,6 +6,7 @@ export interface ProtectedSession {
     name?: string | null;
     email?: string | null;
     image?: string | null;
+    admin?: boolean;
   };
 }
 

@@ -10,6 +10,7 @@ type AccessTokenClaims = {
   sub?: unknown;
   email?: unknown;
   name?: unknown;
+  admin?: unknown;
   exp?: unknown;
 };
 
@@ -49,6 +50,7 @@ function readAccessTokenSession(token: string): ProtectedSession | null {
       email: typeof claims.email === "string" ? claims.email : "",
       name: typeof claims.name === "string" ? claims.name : "",
       image: null,
+      admin: claims.admin === true,
     },
   };
 }

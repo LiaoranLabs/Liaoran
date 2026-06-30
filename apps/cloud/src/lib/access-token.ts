@@ -17,6 +17,7 @@ type AccessTokenEnv = Pick<Env, "BETTER_AUTH_SECRET">;
 type AccessTokenCookieEnv = { IS_DEV?: string };
 
 type AccessTokenPayload = {
+  admin: boolean;
   aud: string;
   email: string;
   exp: number;
@@ -37,6 +38,7 @@ export type AccessTokenClaims = {
   userId: string;
   email: string;
   name: string;
+  admin: boolean;
   sessionId: string;
   expiresAt: number;
 };
@@ -45,6 +47,7 @@ export type SignAccessTokenInput = {
   userId: string;
   email?: string;
   name?: string | null;
+  admin?: boolean;
   sessionId: string;
 };
 
@@ -222,6 +225,10 @@ function readNumber(
   return field;
 }
 
+function readOptionalBoolean(value: Record<string, unknown>, key: string): boolean {
+  return value[key] === true;
+}
+
 export async function signAccessToken(
   env: AccessTokenEnv,
   input: SignAccessTokenInput,
@@ -233,6 +240,7 @@ export async function signAccessToken(
     typ: ACCESS_TOKEN_TYP,
   };
   const payload: AccessTokenPayload = {
+    admin: input.admin === true,
     aud: ACCESS_TOKEN_AUD,
     email: input.email ?? "",
     exp: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
@@ -291,6 +299,7 @@ export async function verifyAccessToken(
     userId: readString(payload, "sub", "subject"),
     email: readOptionalString(payload, "email"),
     name: readOptionalString(payload, "name"),
+    admin: readOptionalBoolean(payload, "admin"),
     sessionId: readString(payload, "sid", "session id"),
     expiresAt,
   };

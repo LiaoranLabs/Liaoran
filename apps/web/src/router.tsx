@@ -29,6 +29,7 @@ function sessionFromCache(session: CachedSession): ProtectedSession {
       name: session.name,
       email: session.email,
       image: null,
+      admin: session.admin,
     },
   };
 }
@@ -40,6 +41,7 @@ function ProtectedRoute() {
   const sessionUserId = session?.user?.id ?? null;
   const sessionUserName = session?.user?.name ?? null;
   const sessionUserEmail = session?.user?.email ?? null;
+  const sessionUserAdmin = session?.user?.admin === true;
   const hasSessionError = Boolean(error);
 
   useEffect(() => {
@@ -53,6 +55,7 @@ function ProtectedRoute() {
           userId: sessionUserId,
           name: sessionUserName,
           email: sessionUserEmail,
+          admin: sessionUserAdmin,
         });
         void identifyPostHogUser(sessionUserId, {
           name: sessionUserName,
@@ -77,6 +80,7 @@ function ProtectedRoute() {
     sessionUserEmail,
     sessionUserId,
     sessionUserName,
+    sessionUserAdmin,
   ]);
 
   if (isPending) return <LoadingScreen />;

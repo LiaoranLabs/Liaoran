@@ -20,6 +20,7 @@ import {
   type SocialAuthProvider,
 } from "../lib/auth-server";
 import * as control from "../db/control/schema";
+import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
 import { touchBetterAuthSessionUpdatedAt } from "../lib/auth-session-touch";
 import { getUserDataManager } from "../lib/user-data-manager";
 import { provisionUser } from "../lib/provision";
@@ -109,6 +110,10 @@ async function ensureAccessTokenUserProvisioned(
   });
 }
 
+function isBackofficeAdminEmail(env: RouteEnv, email: string): boolean {
+  return parseAdminEmailAllowlist(env).has(email.trim().toLowerCase());
+}
+
 // Tells the unauthenticated login page which auth modes the server
 // actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
 // in auth-server.ts), so the client uses this to swap between the
@@ -150,6 +155,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
       userId: accessSession.user.id,
       email: accessSession.user.email,
       name: accessSession.user.name,
+      admin: isBackofficeAdminEmail(c.env, accessSession.user.email),
       sessionId: accessSession.sessionId,
     },
     { now: issuedAt },

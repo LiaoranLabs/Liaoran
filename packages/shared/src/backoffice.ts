@@ -113,7 +113,7 @@ export type BackofficeUserDetailResponse = z.infer<
 >;
 
 export const BackofficeMeResponseSchema = z.object({
-  admin: z.literal(true),
+  admin: z.boolean(),
   email: z.string(),
 });
 export type BackofficeMeResponse = z.infer<typeof BackofficeMeResponseSchema>;

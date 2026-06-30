@@ -1,5 +1,4 @@
 import {
-  BackofficeMeResponseSchema,
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
   type BackofficeMeResponse,
@@ -9,6 +8,7 @@ import {
 } from "@liaoran/shared";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { useProtectedSession } from "@/lib/session-context";
 
 export const backofficeUsersQueryKey = ["backoffice", "users"] as const;
 
@@ -27,18 +27,19 @@ function backofficeQueryString(query: BackofficeUserListQuery) {
 }
 
 export function useBackofficeMe() {
-  return useQuery({
-    queryKey: ["backoffice", "me"],
-    queryFn: async (): Promise<BackofficeMeResponse> => {
-      const response = await api.get<BackofficeMeResponse>("/backoffice/me");
-      return BackofficeMeResponseSchema.parse(response);
-    },
-    retry: false,
-    staleTime: 60_000,
-  });
+  const session = useProtectedSession();
+  return {
+    data: {
+      admin: session.user.admin === true,
+      email: session.user.email ?? "",
+    } satisfies BackofficeMeResponse,
+    isLoading: false,
+    isError: false,
+  } as const;
 }
 
 export function useBackofficeUsers(query: BackofficeUserListQuery) {
+  const session = useProtectedSession();
   return useQuery({
     queryKey: [...backofficeUsersQueryKey, query],
     queryFn: async (): Promise<BackofficeUserListResponse> => {
@@ -47,11 +48,13 @@ export function useBackofficeUsers(query: BackofficeUserListQuery) {
       );
       return BackofficeUserListResponseSchema.parse(response);
     },
+    enabled: session.user.admin === true,
     staleTime: 15_000,
   });
 }
 
 export function useBackofficeUserDetail(userId: string | null | undefined) {
+  const session = useProtectedSession();
   return useQuery({
     queryKey: userDetailQueryKey(userId),
     queryFn: async (): Promise<BackofficeUserDetailResponse> => {
@@ -61,6 +64,6 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
       );
       return BackofficeUserDetailResponseSchema.parse(response);
     },
-    enabled: Boolean(userId),
+    enabled: session.user.admin === true && Boolean(userId),
   });
 }
