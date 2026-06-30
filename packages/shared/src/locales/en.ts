@@ -817,6 +817,8 @@ export const en: TranslationDictionary = {
   "task.status.reference": "Reference",
   "task.status.done": "Done",
   "task.status.archived": "Archived",
+  "task.statusMenu.done": "Done",
+  "task.statusMenu.archived": "Archive",
 
   "task.priority.low": "Low",
   "task.priority.medium": "Medium",

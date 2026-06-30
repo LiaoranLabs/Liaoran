@@ -29,7 +29,9 @@ import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales/schema";
 import { useTaskOverridesStore } from "@/stores/task-overrides";
 import { useUiStore } from "@/stores/ui";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { InlineMarkdown } from "./ui/inline-markdown";
+import { TaskStatusMenuItems } from "./task/status-menu";
 
 function parseJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value as string[];
@@ -121,6 +123,17 @@ export function TaskItem({
   const effectiveTask = ownOverride?.patch
     ? ({ ...task, ...ownOverride.patch } as Task)
     : task;
+  // Stamp the override BEFORE firing the mutation so any filter list
+  // re-renders instantly with the patched state, then clear it on
+  // success/error so the live data takes over.
+  const optimisticPatch = (patch: Partial<Task>) => {
+    setPatch(task.id, patch);
+    const settle = () => clearOverride(task.id);
+    update.mutate(
+      { taskId: task.id, ...patch },
+      { onSuccess: settle, onError: settle },
+    );
+  };
   // Past this point, use `effectiveTask` instead of `task` for any
   // status-derived flag the row reads (isDone / isArchived etc).
   task = effectiveTask;
@@ -152,7 +165,7 @@ export function TaskItem({
   // "label" so context-kind rows don't double-render.
   const labels = filterLabelsByKind(task.labels, "label");
   const status = task.status as TaskStatus;
-  const currentLabelKey = TASK_STATUS_LABEL_KEYS[status];
+  const statusLabel = t(TASK_STATUS_LABEL_KEYS[status]);
   const statusTone = TASK_STATUS_CHIP_TONE[status];
   const isDone = status === "done";
   const isArchived = status === "archived";
@@ -251,17 +264,8 @@ export function TaskItem({
           // Recurring tasks bump on done — mirror the server so the
           // optimistic UI doesn't flash `done` first. Toggling a
           // completed task back works as before (inbox).
-          const patch = isDone
-            ? { status: "inbox" as const }
-            : buildMarkDonePatch(task);
-          // Stamp the override BEFORE firing the mutation so any
-          // filter list re-renders instantly with the patched state.
-          // Cleared on success/error so the live data takes over.
-          setPatch(task.id, patch);
-          const settle = () => clearOverride(task.id);
-          update.mutate(
-            { taskId: task.id, ...patch },
-            { onSuccess: settle, onError: settle },
+          optimisticPatch(
+            isDone ? { status: "inbox" as const } : buildMarkDonePatch(task),
           );
         }}
         className={cn(
@@ -282,14 +286,30 @@ export function TaskItem({
           strokeWidth={isDone ? 3 : 2}
         />
       </button>
-      <span
-        className={cn(
-          "flex w-24 shrink-0 items-center justify-center self-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium",
-          statusTone ?? "border-border bg-muted/40 text-muted-foreground",
-        )}
-      >
-        {currentLabelKey ? t(currentLabelKey) : task.status}
-      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              onClick={stop}
+              onPointerDown={stop}
+              aria-label={statusLabel}
+              className={cn(
+                "flex w-24 shrink-0 items-center justify-center self-center whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium transition hover:ring-1 hover:ring-ring/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                statusTone ?? "border-border bg-muted/40 text-muted-foreground",
+              )}
+            />
+          }
+        >
+          {statusLabel}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-44" onClick={stop}>
+          <TaskStatusMenuItems
+            status={status}
+            onSelect={(nextStatus) => optimisticPatch({ status: nextStatus })}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
       <div className="flex-1 min-w-0 text-left">
         <div className="flex items-center gap-2 text-sm">
           <span
@@ -415,17 +435,13 @@ export function TaskItem({
         type="button"
         onClick={(e) => {
           stop(e);
-          const settle = () => clearOverride(task.id);
           if (isArchived) {
             // Tombstone the row so it leaves every list instantly.
             setDeleted(task.id);
+            const settle = () => clearOverride(task.id);
             del.mutate(task.id, { onSuccess: settle, onError: settle });
           } else {
-            setPatch(task.id, { status: "archived" });
-            update.mutate(
-              { taskId: task.id, status: "archived" },
-              { onSuccess: settle, onError: settle },
-            );
+            optimisticPatch({ status: "archived" });
           }
         }}
         className={cn(

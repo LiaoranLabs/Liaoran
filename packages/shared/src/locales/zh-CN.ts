@@ -795,6 +795,8 @@ export const zhCN: TranslationDictionary = {
   "task.status.reference": "参考资料",
   "task.status.done": "已完成",
   "task.status.archived": "已归档",
+  "task.statusMenu.done": "完成",
+  "task.statusMenu.archived": "归档",
 
   "task.priority.low": "低",
   "task.priority.medium": "中",

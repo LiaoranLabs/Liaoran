@@ -828,6 +828,8 @@ export const messageKeys = [
   "task.status.reference",
   "task.status.done",
   "task.status.archived",
+  "task.statusMenu.done",
+  "task.statusMenu.archived",
 
   "task.priority.low",
   "task.priority.medium",

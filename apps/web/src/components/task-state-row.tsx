@@ -29,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import {
   Popover,
   PopoverContent,
@@ -272,19 +273,36 @@ export function TaskStateRow({
 
   return (
     <div className="mx-6 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card/30 px-3 py-2">
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${PILL_TONE[variant]}`}
-      >
-        <Icon className="size-3.5" />
-        {t(PILL_LABEL_KEYS[variant])}
-        {suffix}
-      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <button
+              type="button"
+              aria-label={`${t(PILL_LABEL_KEYS[variant])}${suffix}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${PILL_TONE[variant]}`}
+            />
+          }
+        >
+          <Icon className="size-3.5" />
+          {t(PILL_LABEL_KEYS[variant])}
+          {suffix}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-44">
+          <TaskStatusMenuItems
+            status={task.status}
+            onSelect={(nextStatus) => patch({ status: nextStatus })}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
       <span className="text-xs text-muted-foreground">→</span>
       <Popover open={projectOpen} onOpenChange={setProjectOpen}>
         <PopoverTrigger
           render={
             <button
               type="button"
+              aria-label={
+                currentProject ? currentProject.name : t("task.detail.noProject")
+              }
               className={CHIP_BUTTON_CLASS}
             />
           }
@@ -326,6 +344,7 @@ export function TaskStateRow({
           render={
             <button
               type="button"
+              aria-label={t("task.detail.scheduleFor")}
               className={CHIP_BUTTON_CLASS}
             />
           }
@@ -369,6 +388,7 @@ export function TaskStateRow({
           render={
             <button
               type="button"
+              aria-label={t("task.detail.state.someday")}
               className={CHIP_BUTTON_CLASS}
             />
           }
@@ -407,6 +427,7 @@ export function TaskStateRow({
           render={
             <button
               type="button"
+              aria-label={t("task.detail.state.waiting")}
               className={CHIP_BUTTON_CLASS}
             />
           }
@@ -503,6 +524,7 @@ export function TaskStateRow({
           render={
             <button
               type="button"
+              aria-label={assignee ? assignee.name : t("task.detail.assignee")}
               className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-accent/40"
             />
           }

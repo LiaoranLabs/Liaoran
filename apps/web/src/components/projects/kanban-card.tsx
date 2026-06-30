@@ -5,7 +5,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, Check, Loader2, RotateCw } from "lucide-react";
+import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
 import { useMemo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
@@ -16,16 +16,15 @@ import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import {
   TASK_STATUS_CHIP_TONE,
-  TASK_STATUS_ICON,
   TASK_STATUS_LABEL_KEYS,
 } from "@/lib/task-status";
 import { useUiStore } from "@/stores/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
 
 function parseJsonArray<T = unknown>(value: unknown): T[] {
@@ -38,16 +37,6 @@ function parseJsonArray<T = unknown>(value: unknown): T[] {
     return [];
   }
 }
-
-const TASK_STATUS_OPTIONS: TaskStatus[] = [
-  "inbox",
-  "next",
-  "waiting",
-  "someday",
-  "reference",
-  "done",
-  "archived",
-];
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
 
@@ -79,18 +68,6 @@ const KANBAN_CARD_SENSORS = [
   }),
   KeyboardSensor,
 ];
-
-function StatusOptionIcon({ status }: { status: TaskStatus }) {
-  const Icon = TASK_STATUS_ICON[status];
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex size-5 shrink-0 items-center justify-center rounded border ${TASK_STATUS_CHIP_TONE[status]}`}
-    >
-      <Icon className="size-3" />
-    </span>
-  );
-}
 
 export function KanbanCard({
   task,
@@ -191,26 +168,15 @@ export function KanbanCard({
             className="w-44"
             onClick={(e) => e.stopPropagation()}
           >
-            {TASK_STATUS_OPTIONS.map((nextStatus) => {
-              const nextLabelKey = TASK_STATUS_LABEL_KEYS[nextStatus];
-              const selected = nextStatus === status;
-              return (
-                <DropdownMenuItem
-                  key={nextStatus}
-                  onClick={() => {
-                    if (selected) return;
-                    updateTask.mutate({
-                      taskId: task.id,
-                      status: nextStatus,
-                    });
-                  }}
-                >
-                  <StatusOptionIcon status={nextStatus} />
-                  <span>{nextLabelKey ? t(nextLabelKey) : nextStatus}</span>
-                  {selected && <Check className="ml-auto size-3.5" />}
-                </DropdownMenuItem>
-              );
-            })}
+            <TaskStatusMenuItems
+              status={status}
+              onSelect={(nextStatus) =>
+                updateTask.mutate({
+                  taskId: task.id,
+                  status: nextStatus,
+                })
+              }
+            />
           </DropdownMenuContent>
         </DropdownMenu>
         <span
