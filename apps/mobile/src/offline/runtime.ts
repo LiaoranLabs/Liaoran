@@ -55,3 +55,9 @@ export function bootOffline(): Promise<void> {
 export async function clearOfflineState(): Promise<void> {
   await offlineRuntime.clear();
 }
+
+export async function resyncOfflineData(): Promise<void> {
+  offlineRuntime.stop();
+  await offlineRuntime.clear();
+  await offlineRuntime.start();
+}

@@ -59,6 +59,7 @@ export interface LocalDb {
   getPendingOps(): ClientSyncOp[];
   addPendingOp(op: ClientSyncOp): Promise<void>;
   removePendingOps(opIds: readonly string[]): Promise<void>;
+  hasSyncedData(): boolean;
   subscribe(listener: () => void): () => void;
   getRevision(): number;
   listTasks(): Task[];

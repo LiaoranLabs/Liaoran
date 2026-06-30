@@ -55,3 +55,13 @@ export async function clearOfflineState(): Promise<void> {
   await localDb.close().catch(() => undefined);
   activeUserId = "anonymous";
 }
+
+export async function resetOfflineCacheForReload(userId: string): Promise<void> {
+  offlineRuntime.stop();
+  if (activeUserId !== userId) {
+    await localDb.close().catch(() => undefined);
+    activeUserId = userId;
+  }
+  await offlineRuntime.clear();
+  await localDb.close().catch(() => undefined);
+}

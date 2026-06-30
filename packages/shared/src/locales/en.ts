@@ -286,6 +286,15 @@ export const en: TranslationDictionary = {
   "settings.appearance": "Appearance",
   "settings.theme": "Theme",
   "settings.language": "Language",
+  "settings.sync.title": "Sync",
+  "settings.sync.description":
+    "Repair this browser's local task cache without changing cloud data.",
+  "settings.sync.localData": "Local data",
+  "settings.sync.resync": "Resync",
+  "settings.sync.resyncing": "Resyncing…",
+  "settings.sync.resyncConfirm":
+    "This clears this browser's local cache and reloads Liaoran. Unsynced local changes on this device will be discarded. Continue?",
+  "settings.sync.resyncFailed": "Couldn't reset local data.",
   "settings.billing.title": "Usage and Plan",
   "settings.billing.open": "Billing",
   "settings.mobile.app": "App",

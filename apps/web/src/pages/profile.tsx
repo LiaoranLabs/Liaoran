@@ -2,15 +2,18 @@ import type { BillingPlan } from "@liaoran/shared";
 import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import {
   CreditCard,
+  Database,
   ExternalLink,
   Fingerprint,
   Languages,
   Mail,
   Palette,
+  RefreshCw,
   User,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 import { DiscordBrandIcon, XBrandIcon } from "@/components/community-brand-icons";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -27,6 +30,7 @@ import {
 import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
+import { resetOfflineCacheForReload } from "@/offline/runtime";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free Plan",
@@ -38,6 +42,7 @@ export default function ProfilePage() {
   const session = useProtectedSession();
   const billingUsage = useBillingUsage();
   const { t } = useI18n();
+  const [isResyncing, setIsResyncing] = useState(false);
 
   const user = session.user;
 
@@ -50,6 +55,18 @@ export default function ProfilePage() {
     : billingUsage.isLoading
       ? t("common.loading")
       : t("billing.currentPlan");
+
+  async function handleResync() {
+    if (!window.confirm(t("settings.sync.resyncConfirm"))) return;
+    setIsResyncing(true);
+    try {
+      await resetOfflineCacheForReload(user.id);
+      window.location.reload();
+    } catch {
+      setIsResyncing(false);
+      toast.error(t("settings.sync.resyncFailed"));
+    }
+  }
 
   return (
     <div className="space-y-6 p-6">
@@ -139,6 +156,33 @@ export default function ProfilePage() {
               triggerVariant="outline"
               className="min-w-32 justify-start"
             />
+          </ProfileSettingRow>
+        </CardContent>
+      </Card>
+
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle>{t("settings.sync.title")}</CardTitle>
+          <CardDescription>{t("settings.sync.description")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ProfileSettingRow
+            icon={<Database className="size-4" />}
+            label={t("settings.sync.localData")}
+          >
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void handleResync()}
+              disabled={isResyncing}
+            >
+              <RefreshCw
+                className={`size-4 ${isResyncing ? "animate-spin" : ""}`}
+              />
+              {isResyncing
+                ? t("settings.sync.resyncing")
+                : t("settings.sync.resync")}
+            </Button>
           </ProfileSettingRow>
         </CardContent>
       </Card>

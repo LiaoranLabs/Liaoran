@@ -6,6 +6,7 @@ import {
   Bot,
   ChevronRight,
   CreditCard,
+  Database,
   Folder,
   FolderTree,
   Languages,
@@ -16,8 +17,16 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react-native";
-import { useEffect, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutSession } from "../../src/auth/access-token";
@@ -25,7 +34,10 @@ import { tokens } from "../../src/auth/tokens";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
-import { clearOfflineState } from "../../src/offline/runtime";
+import {
+  clearOfflineState,
+  resyncOfflineData,
+} from "../../src/offline/runtime";
 import { DiscordBrandIcon, XBrandIcon } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
@@ -91,6 +103,46 @@ function NavRow({
   );
 }
 
+function ActionRow({
+  disabled,
+  icon: Icon,
+  label,
+  value,
+  onPress,
+}: {
+  disabled?: boolean;
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      className={`flex-row items-center px-4 py-3 border-b border-border active:bg-muted/20 ${
+        disabled ? "opacity-60" : ""
+      }`}
+    >
+      <UiIcon as={Icon} className="text-muted-foreground" size={18} />
+      <Text
+        className="text-muted-foreground text-sm ml-3 w-20"
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <Text className="text-foreground text-base flex-1" numberOfLines={1}>
+        {value}
+      </Text>
+      {disabled ? (
+        <ActivityIndicator size="small" />
+      ) : (
+        <UiIcon as={ChevronRight} className="text-muted-foreground" size={18} />
+      )}
+    </Pressable>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View className="mt-6">
@@ -147,6 +199,7 @@ function LanguageSummaryRow() {
 export default function Settings() {
   const qc = useQueryClient();
   const { t } = useI18n();
+  const [isResyncing, setIsResyncing] = useState(false);
   const { data: me, error: meError } = useQuery({
     queryKey: ["me"],
     queryFn: () => api.get<Me>("/users/me"),
@@ -176,6 +229,29 @@ export default function Settings() {
     await clearOfflineState().catch(() => undefined);
     qc.clear();
     router.replace("/(auth)/login");
+  }
+
+  async function runResync() {
+    setIsResyncing(true);
+    try {
+      await resyncOfflineData();
+      await qc.invalidateQueries();
+    } catch {
+      Alert.alert(t("settings.sync.title"), t("settings.sync.resyncFailed"));
+    } finally {
+      setIsResyncing(false);
+    }
+  }
+
+  function confirmResync() {
+    Alert.alert(t("settings.sync.resync"), t("settings.sync.resyncConfirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("settings.sync.resync"),
+        style: "destructive",
+        onPress: () => void runResync(),
+      },
+    ]);
   }
 
   return (
@@ -225,6 +301,20 @@ export default function Settings() {
           icon={Sparkles}
           label={t("settings.skills")}
           onPress={() => router.push("/settings/skills")}
+        />
+      </Section>
+
+      <Section title={t("settings.sync.title")}>
+        <ActionRow
+          icon={Database}
+          label={t("settings.sync.localData")}
+          value={
+            isResyncing
+              ? t("settings.sync.resyncing")
+              : t("settings.sync.resync")
+          }
+          onPress={confirmResync}
+          disabled={isResyncing}
         />
       </Section>
 

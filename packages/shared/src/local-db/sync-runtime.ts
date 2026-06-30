@@ -102,6 +102,7 @@ export function createLocalFirstSyncRuntime({
   let bootstrapRetry: ReturnType<typeof setTimeout> | null = null;
   let syncAttemptSeq = 0;
   let latestSuccessfulAttemptSeq = 0;
+  const verifiedEmptyLocalBootstrapKeys = new Set<string>();
 
   const emitRefetch = (): void => {
     for (const refetch of refetchers) {
@@ -193,6 +194,17 @@ export function createLocalFirstSyncRuntime({
     db.getPendingOps().length === 0 &&
     (force || db.getWatermark() === 0);
 
+  const needsBootstrapForEmptyLocalData = (
+    hasExplicitSince: boolean,
+    since: number,
+    body: SyncPullResponse,
+  ): string | null => {
+    if (hasExplicitSince || since <= 0 || db.hasSyncedData()) return null;
+    if (body.head !== since || body.ops.length > 0) return null;
+    const key = `${since}:${db.getHeadHash()}`;
+    return verifiedEmptyLocalBootstrapKeys.has(key) ? null : key;
+  };
+
   const bootstrapFromRemote = async (attemptSeq: number): Promise<boolean> => {
     status.update({ isSyncing: true });
     try {
@@ -269,6 +281,20 @@ export function createLocalFirstSyncRuntime({
       if (!hasExplicitSince && db.getWatermark() !== since) {
         markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
         return;
+      }
+      const emptyLocalBootstrapKey = needsBootstrapForEmptyLocalData(
+        hasExplicitSince,
+        since,
+        body,
+      );
+      if (emptyLocalBootstrapKey) {
+        const revisionBeforeBootstrap = db.getRevision();
+        if (await recoverWithBootstrap(attemptSeq)) {
+          if (db.getRevision() !== revisionBeforeBootstrap) {
+            verifiedEmptyLocalBootstrapKeys.add(emptyLocalBootstrapKey);
+          }
+          return;
+        }
       }
       if (body.head < since) {
         if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {

@@ -528,6 +528,10 @@ class SqliteLocalDb implements LocalDb {
     });
   }
 
+  hasSyncedData(): boolean {
+    return SYNC_TABLES.some((table) => this.tables[table].length > 0);
+  }
+
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

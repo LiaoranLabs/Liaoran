@@ -992,6 +992,142 @@ test("pull recovers with bootstrap when the remote oplog head is behind the loca
   assert.equal(runtime.status.getSnapshot().isOnline, true);
 });
 
+test("pull bootstraps when local data is empty but the cursor is already current", async () => {
+  const db = createTestLocalDb();
+  const currentHash =
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777";
+  await db.setSyncCursor(7, currentHash);
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=7") {
+        return okPull([], 7) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 7,
+          headHash: currentHash,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=empty-local-current-cursor",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 7,
+        headHash: currentHash,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=empty-local-current-cursor");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('current-dump-task', 'Recovered current dump', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=7",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=empty-local-current-cursor",
+  ]);
+  assert.equal(db.getWatermark(), 7);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id),
+    ["current-dump-task"],
+  );
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
+test("pull does not repeatedly bootstrap a verified empty local dataset", async () => {
+  const db = createTestLocalDb();
+  const currentHash =
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777";
+  await db.setSyncCursor(7, currentHash);
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=7") {
+        return okPull([], 7) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 7,
+          headHash: currentHash,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=empty-local-verified",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 7,
+        headHash: currentHash,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=empty-local-verified");
+      return "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);";
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=7",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=empty-local-verified",
+    "/sync/pull?since=7",
+  ]);
+  assert.equal(db.getWatermark(), 7);
+  assert.deepEqual(db.listTasks(), []);
+  assert.equal(runtime.status.getSnapshot().isOnline, true);
+});
+
 test("pull applies later remote ops normally after an oplog reset recovery", async () => {
   const db = createTestLocalDb();
   await db.setSyncCursor(
