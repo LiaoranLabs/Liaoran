@@ -125,7 +125,7 @@ export function QuickAddBar() {
         <Input
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder={t("capture.placeholder")}
+          placeholder={t("inbox.placeholder")}
           className="h-11 flex-1 border-0 bg-transparent text-base shadow-none focus-visible:ring-0"
           autoFocus
         />
