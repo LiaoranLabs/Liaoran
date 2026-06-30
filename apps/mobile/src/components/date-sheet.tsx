@@ -2,6 +2,7 @@ import type { RecurrenceRule } from "@liaoran/shared/task-input/parse-task-input
 import {
   addDays,
   endOfDay,
+  formatLocalDate,
   isEndOfDay,
 } from "@liaoran/shared/util/date";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -267,10 +268,7 @@ function WebDatePicker({
       ),
     [locale],
   );
-  const monthLabel = visibleMonth.toLocaleDateString(locale, {
-    month: "long",
-    year: "numeric",
-  });
+  const monthLabel = formatLocalDate(visibleMonth).slice(0, 7);
   const today = useMemo(() => new Date(), []);
 
   return (

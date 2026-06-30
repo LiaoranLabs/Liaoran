@@ -5,7 +5,9 @@ import {
   Repeat as RepeatIcon,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { NumberField } from "@base-ui/react/number-field";
+import { formatLocalDate } from "@liaoran/shared";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +42,11 @@ const RECURRENCE_OPTIONS: RecurrenceRule[] = [
 const DEFAULT_WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] as const;
 // Default time used when the "Add time" toggle is first flipped on.
 const DEFAULT_TIME = { hours: 9, minutes: 0 };
+const TIME_NUMBER_FORMAT = {
+  maximumFractionDigits: 0,
+  minimumIntegerDigits: 2,
+  useGrouping: false,
+} satisfies Intl.NumberFormatOptions;
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -47,10 +54,6 @@ function pad(n: number): string {
 
 function isoDay(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function formatTimeInput(d: Date): string {
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /**
@@ -68,10 +71,122 @@ function withTime(day: Date, hours: number, minutes: number): Date {
   return out;
 }
 
+function validTimePart(value: number | null, max: number): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= max
+  );
+}
+
 function withEndOfDay(day: Date): Date {
   const out = new Date(day);
   out.setHours(23, 59, 59, 999);
   return out;
+}
+
+interface TimeFieldsProps {
+  hours: number;
+  minutes: number;
+  label: string;
+  onChange: (hours: number, minutes: number) => void;
+}
+
+function TimeFields({ hours, minutes, label, onChange }: TimeFieldsProps) {
+  const hourInputRef = useRef<HTMLInputElement>(null);
+  const minuteInputRef = useRef<HTMLInputElement>(null);
+
+  function focusMinuteInput() {
+    minuteInputRef.current?.focus();
+    minuteInputRef.current?.select();
+  }
+
+  function pickHour(next: number | null) {
+    if (!validTimePart(next, 23)) return;
+    onChange(next, minutes);
+  }
+
+  function pickMinute(next: number | null) {
+    if (!validTimePart(next, 59)) return;
+    onChange(hours, next);
+  }
+
+  function splitPastedTime(text: string) {
+    const digits = text.replace(/\D/g, "");
+    if (digits.length < 3) return false;
+    const nextHours = Number.parseInt(digits.slice(0, 2), 10);
+    const nextMinutes = Number.parseInt(digits.slice(2, 4), 10);
+    if (!validTimePart(nextHours, 23) || !validTimePart(nextMinutes, 59)) {
+      return false;
+    }
+    onChange(nextHours, nextMinutes);
+    requestAnimationFrame(focusMinuteInput);
+    return true;
+  }
+
+  function handleHourKeyUp(event: KeyboardEvent<HTMLInputElement>) {
+    const digits = event.currentTarget.value.replace(/\D/g, "");
+    const nextHours = Number.parseInt(digits, 10);
+    if (
+      /^\d$/.test(event.key) &&
+      digits.length >= 2 &&
+      validTimePart(nextHours, 23)
+    ) {
+      focusMinuteInput();
+    }
+  }
+
+  return (
+    <div className="flex h-full items-center rounded-md border border-input bg-background/60 px-1 text-xs tabular-nums text-foreground">
+      <NumberField.Root
+        value={hours}
+        min={0}
+        max={23}
+        step={1}
+        allowOutOfRange
+        format={TIME_NUMBER_FORMAT}
+        locale="en-US"
+        onValueChange={pickHour}
+      >
+        <NumberField.Input
+          ref={hourInputRef}
+          inputMode="numeric"
+          maxLength={2}
+          aria-label={`${label} hours`}
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyUp={handleHourKeyUp}
+          onPasteCapture={(event) => {
+            if (!splitPastedTime(event.clipboardData.getData("text"))) {
+              return;
+            }
+            event.preventDefault();
+          }}
+          className="h-full w-6 bg-transparent text-center outline-none"
+        />
+      </NumberField.Root>
+      <span className="px-0.5 text-muted-foreground">:</span>
+      <NumberField.Root
+        value={minutes}
+        min={0}
+        max={59}
+        step={1}
+        allowOutOfRange
+        format={TIME_NUMBER_FORMAT}
+        locale="en-US"
+        onValueChange={pickMinute}
+      >
+        <NumberField.Input
+          ref={minuteInputRef}
+          inputMode="numeric"
+          maxLength={2}
+          aria-label={`${label} minutes`}
+          onFocus={(event) => event.currentTarget.select()}
+          className="h-full w-6 bg-transparent text-center outline-none"
+        />
+      </NumberField.Root>
+    </div>
+  );
 }
 
 interface MonthCell {
@@ -100,12 +215,9 @@ function monthGrid(viewYear: number, viewMonth: number): MonthCell[] {
 function formatHeader(
   viewYear: number,
   viewMonth: number,
-  locale?: string,
+  _locale?: string,
 ): string {
-  return new Date(viewYear, viewMonth, 1).toLocaleDateString(locale, {
-    month: "long",
-    year: "numeric",
-  });
+  return formatLocalDate(new Date(viewYear, viewMonth, 1)).slice(0, 7);
 }
 
 export function InlineCalendar({
@@ -136,7 +248,9 @@ export function InlineCalendar({
   );
 
   const selectedIso = value ? isoDay(value) : null;
-  const timeInput = value && hasTime ? formatTimeInput(value) : "";
+  const hoursValue = value && hasTime ? value.getHours() : DEFAULT_TIME.hours;
+  const minutesValue =
+    value && hasTime ? value.getMinutes() : DEFAULT_TIME.minutes;
 
   const cells = useMemo(() => monthGrid(view.year, view.month), [view]);
   const visibleWeekdays = useMemo(() => {
@@ -175,11 +289,9 @@ export function InlineCalendar({
     if (value) emit(value, next);
   }
 
-  function pickTime(hhmm: string) {
+  function pickTime(hours: number, minutes: number) {
     if (!value) return;
-    const [h, m] = hhmm.split(":").map((p) => Number.parseInt(p, 10));
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return;
-    onChange(withTime(value, h, m));
+    onChange(withTime(value, hours, minutes));
   }
 
   function goPrev() {
@@ -249,11 +361,7 @@ export function InlineCalendar({
                   "bg-primary text-primary-foreground hover:bg-primary/90",
                 isToday && !isSelected && "ring-1 ring-primary/40",
               )}
-              aria-label={date.toLocaleDateString(resolvedLocale, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              aria-label={formatLocalDate(date)}
               aria-pressed={isSelected}
             >
               {date.getDate()}
@@ -270,12 +378,11 @@ export function InlineCalendar({
           <div className="flex h-full items-center gap-1.5">
             {hasTime ? (
               <>
-                <input
-                  type="time"
-                  value={timeInput}
-                  onChange={(e) => pickTime(e.target.value)}
-                  className="h-full rounded-md border border-input bg-background/60 px-2 text-xs text-foreground"
-                  aria-label={t("mobile.date.time")}
+                <TimeFields
+                  hours={hoursValue}
+                  minutes={minutesValue}
+                  label={t("mobile.date.time")}
+                  onChange={pickTime}
                 />
                 <button
                   type="button"

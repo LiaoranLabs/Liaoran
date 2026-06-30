@@ -1,4 +1,8 @@
-import type { CommentWithAuthor, Task } from "@liaoran/shared";
+import {
+  formatLocalDate,
+  type CommentWithAuthor,
+  type Task,
+} from "@liaoran/shared";
 import {
   getAgentDisplayName,
   localizeDefaultAgentName,
@@ -43,7 +47,7 @@ function timeAgo(d: Date): string {
   if (hr < 24) return `${hr}h ago`;
   const day = Math.floor(hr / 24);
   if (day < 7) return `${day}d ago`;
-  return d.toLocaleDateString();
+  return formatLocalDate(d);
 }
 
 function isActiveAgentTask(row: AgentTaskRow): boolean {

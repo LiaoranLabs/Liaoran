@@ -5,6 +5,7 @@ import {
   type BackofficeUserListQuery,
   type BackofficeUserSortBy,
   type BillingPlan,
+  formatLocalDateTime,
   type TranslationKey,
 } from "@liaoran/shared";
 import { ShieldAlert, X } from "lucide-react";
@@ -45,10 +46,6 @@ const SORT_LABELS: Record<BackofficeUserSortBy, TranslationKey> = {
   lastLoginAt: "backoffice.sort.lastLoginAt",
   updatedAt: "backoffice.sort.updatedAt",
 };
-const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
 const numberFormatter = new Intl.NumberFormat();
 const usdFormatter = new Intl.NumberFormat(undefined, {
   style: "currency",
@@ -68,7 +65,7 @@ function formatDate(value: string | null | undefined) {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return dateTimeFormatter.format(date);
+  return formatLocalDateTime(date);
 }
 
 function formatNumber(value: number | null | undefined) {

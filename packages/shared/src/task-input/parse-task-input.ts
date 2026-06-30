@@ -1,5 +1,6 @@
 import * as chrono from "chrono-node";
 import type { LabelKind, TaskPriority } from "../schemas/index";
+import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
 
 /**
  * Todoist-style natural-language quick-add parser.
@@ -30,7 +31,7 @@ export interface ParsedToken {
   start: number;
   /** Exclusive end offset. */
   end: number;
-  /** Human label for the chip, e.g. "Tomorrow 3pm" or "Urgent". */
+  /** Human label for the chip, e.g. "2026-05-20 15:00" or "Urgent". */
   display: string;
 }
 
@@ -379,19 +380,8 @@ function findDate(input: string, refDate: Date): Match | null {
 }
 
 function formatDateDisplay(d: Date, ref: Date, hasTime: boolean): string {
-  const sameYear = d.getFullYear() === ref.getFullYear();
-  const datePart = d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: sameYear ? undefined : "numeric",
-  });
-  if (!hasTime) return datePart;
-  const timePart = d.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: d.getMinutes() === 0 ? undefined : "2-digit",
-  });
-  return `${datePart} · ${timePart}`;
+  void ref;
+  return hasTime ? formatLocalDateTime(d) : formatLocalDate(d);
 }
 
 function stripSpans(

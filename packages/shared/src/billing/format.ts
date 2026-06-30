@@ -1,6 +1,7 @@
 // Display formatting for billing screens, shared by web and mobile so
 // the date/currency recipes (and the same-date period heuristic that
 // depends on them) cannot drift between platforms.
+import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
 
 function parseUTC(value: string): Date {
   if (!value.endsWith("Z") && !value.includes("+")) {
@@ -15,11 +16,6 @@ export function createBillingFormatters(locale: string) {
   const wholeBytes = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 0,
   });
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
-  const dateTime = new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
   const usd = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
@@ -32,8 +28,8 @@ export function createBillingFormatters(locale: string) {
     usd: (value: number) => usd.format(value),
     bytes: (value: number, unitIndex: number) =>
       (unitIndex === 0 ? wholeBytes : bytes).format(value),
-    date: (value: string) => date.format(parseUTC(value)),
-    dateTime: (value: string) => dateTime.format(parseUTC(value)),
+    date: (value: string) => formatLocalDate(parseUTC(value)),
+    dateTime: (value: string) => formatLocalDateTime(parseUTC(value)),
   };
 }
 

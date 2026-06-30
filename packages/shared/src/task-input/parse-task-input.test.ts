@@ -401,7 +401,7 @@ describe("parseTaskInput — combined cases", () => {
     expect(out.labels).toEqual(["personal"]);
     expect(out.contexts).toEqual(["phone"]);
     expect(out.tokens).toEqual([
-      "date:Wed, May 20 · 3 PM",
+      "date:2026-05-20 15:00",
       "label:personal",
       "context:phone",
       "priority:Urgent",

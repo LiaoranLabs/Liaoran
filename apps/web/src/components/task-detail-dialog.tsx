@@ -1,4 +1,8 @@
-import type { Task, TaskStatus } from "@liaoran/shared";
+import {
+  formatLocalDateTime,
+  type Task,
+  type TaskStatus,
+} from "@liaoran/shared";
 import {
   getAgentDisplayName,
   getAgentRunDisplayName,
@@ -124,6 +128,12 @@ function relativeTime(date: Date): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.round(hours / 24);
   return `${days}d ago`;
+}
+
+function formatCommentTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return formatLocalDateTime(date);
 }
 
 const STATUS_HEADER_TONE: Record<TaskStatus, string> = {
@@ -825,7 +835,7 @@ function TaskCommentsThread({ task }: { task: Task }) {
                           </span>
                         ) : null}
                         <span className="shrink-0 text-xs text-muted-foreground">
-                          · {new Date(c.createdAt).toLocaleString()}
+                          · {formatCommentTimestamp(c.createdAt)}
                         </span>
                       </div>
                     </div>

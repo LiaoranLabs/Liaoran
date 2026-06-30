@@ -1,4 +1,9 @@
-import { addDays, daysBetween, startOfDay, type Task } from "@liaoran/shared";
+import {
+  addDays,
+  formatLocalDate,
+  startOfDay,
+  type Task,
+} from "@liaoran/shared";
 import { coerceTaskDate } from "./task-dates";
 
 // Re-export so existing callers keep working without rewriting every
@@ -19,18 +24,8 @@ function isoForDate(d: Date): string {
 
 export function formatDayHeader(date: Date, today: Date): string {
   const d = startOfDay(date);
-  const diff = daysBetween(today, d);
-  if (diff === 0) {
-    return `Today · ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
-  }
-  if (diff === 1) {
-    return `Tomorrow · ${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
-  }
-  return d.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  void today;
+  return formatLocalDate(d);
 }
 
 export interface GroupOptions {

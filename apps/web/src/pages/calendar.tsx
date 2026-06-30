@@ -3,6 +3,7 @@ import {
   POSITION_GAP,
   daysBetween,
   expandRecurrenceInRange,
+  formatLocalDate,
   getPositionBetween,
   isOverdueEligibleTask,
   isTerminalStatus,
@@ -331,30 +332,14 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
 }
 
 function formatDayHeader(
-  date: Date,
+  _date: Date,
   iso: string,
-  todayIso: string,
-  tomorrowIso: string,
-  t: (k: TranslationKey) => string,
-  locale?: string,
+  _todayIso: string,
+  _tomorrowIso: string,
+  _t: (k: TranslationKey) => string,
+  _locale?: string,
 ): string {
-  // "May 12 · Today · Tue" — date first, then a relative anchor
-  // (Today/Tomorrow) when relevant, then the weekday. Matches
-  // Todoist's Upcoming-view section heading.
-  const monthDay = date.toLocaleDateString(locale, {
-    month: "short",
-    day: "numeric",
-  });
-  const weekday = date.toLocaleDateString(locale, { weekday: "short" });
-  const relative =
-    iso === todayIso
-      ? t("calendar.section.today")
-      : iso === tomorrowIso
-      ? t("calendar.section.tomorrow")
-      : null;
-  return relative
-    ? `${monthDay} · ${relative} · ${weekday}`
-    : `${monthDay} · ${weekday}`;
+  return iso;
 }
 
 interface DayDropZoneProps {
@@ -362,7 +347,7 @@ interface DayDropZoneProps {
   group: string;
   count: number;
   children: React.ReactNode;
-  /** Localized header line ("Today", "Wed May 6"). */
+  /** Fixed date header line, e.g. "2026-05-20". */
   heading: string;
   /** Optional sub-heading (e.g. "Drop to reschedule"). */
   subHeading?: string;
@@ -996,11 +981,7 @@ export default function CalendarPage() {
           : { taskId: task.id, dueDate: newDue };
       updateTask.mutate(patch, {
         onSuccess: () => {
-          const niceDate = newDue.toLocaleDateString(locale, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          });
+          const niceDate = formatLocalDate(newDue);
           toast.success(
             interp(t("calendar.reschedule.toast"), { date: niceDate }),
           );
@@ -1033,15 +1014,11 @@ export default function CalendarPage() {
     agenda.days.some((d) => d.tasks.length > 0) ||
     agenda.someday.length > 0;
 
-  // Month/year label derived from the visible week (the week strip is
+  // Month label derived from the visible week (the week strip is
   // the user's anchor — when they shift the strip, the label follows).
   const monthLabel = useMemo(
-    () =>
-      interp(t("calendar.monthLabel"), {
-        month: weekStart.toLocaleDateString(locale, { month: "long" }),
-        year: weekStart.getFullYear(),
-      }),
-    [weekStart, locale, t],
+    () => formatLocalDate(weekStart).slice(0, 7),
+    [weekStart],
   );
 
   const goToToday = useCallback(() => {
@@ -1212,10 +1189,7 @@ export default function CalendarPage() {
                 const distance = dayDiff(bucket.date, today);
                 const subHeading =
                   isToday || bucket.iso === tomorrowIso
-                    ? bucket.date.toLocaleDateString(locale, {
-                        month: "short",
-                        day: "numeric",
-                      })
+                    ? formatLocalDate(bucket.date)
                     : distance > 0
                     ? `+${distance}d`
                     : undefined;

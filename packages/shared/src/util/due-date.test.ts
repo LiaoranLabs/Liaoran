@@ -9,8 +9,7 @@ describe("formatDueDate", () => {
       new Date(2026, 4, 19, 8, 0),
     );
 
-    assert.match(label, /^Today\b/);
-    assert.match(label, /9:30/);
+    assert.equal(label, "2026-05-19 09:30");
   });
 
   it("keeps date-only sentinel dates as date labels", () => {
@@ -19,28 +18,26 @@ describe("formatDueDate", () => {
       new Date(2026, 4, 19, 8, 0),
     );
 
-    assert.equal(label, "Today");
+    assert.equal(label, "2026-05-19");
   });
 
-  it("localizes relative day labels with the requested locale", () => {
+  it("uses fixed dates even when a locale is provided", () => {
     const label = formatDueDate(new Date(2026, 4, 19, 9, 30), {
       locale: "zh-CN",
       now: new Date(2026, 4, 19, 8, 0),
     });
 
-    assert.match(label, /^今天/);
+    assert.equal(label, "2026-05-19 09:30");
     assert.doesNotMatch(label, /Today/);
-    assert.match(label, /9:30/);
   });
 
-  it("localizes absolute date labels with the requested locale", () => {
+  it("uses fixed absolute date labels", () => {
     const label = formatDueDate(new Date(2030, 0, 15, 9, 30), {
       locale: "zh-CN",
       now: new Date(2026, 4, 19, 8, 0),
     });
 
-    assert.match(label, /1月15日/);
+    assert.equal(label, "2030-01-15 09:30");
     assert.doesNotMatch(label, /Jan/);
-    assert.match(label, /9:30/);
   });
 });

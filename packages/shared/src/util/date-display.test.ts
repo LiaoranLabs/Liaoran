@@ -11,15 +11,14 @@ import {
 const NOW = new Date(2026, 4, 29, 8, 0);
 
 describe("date-display", () => {
-  it("formats the dot-separated chip with the requested locale", () => {
+  it("formats the dot-separated chip with fixed date and 24h time", () => {
     const label = formatTaskDatePickerChip(
       new Date(2030, 0, 15, 9, 30),
       "zh-CN",
       NOW,
     );
 
-    assert.match(label, /2030年1月15日/);
-    assert.doesNotMatch(label, /Jan/);
+    assert.equal(label, "2030-01-15 · 09:30");
     assert.doesNotMatch(label, /AM|PM/);
   });
 
@@ -30,33 +29,35 @@ describe("date-display", () => {
       NOW,
     );
 
-    assert.equal(label, "5月29日");
+    assert.equal(label, "2026-05-29");
   });
 
-  it("includes the localized weekday and time in the row value", () => {
+  it("includes fixed date and time in the row value", () => {
     const label = formatDatePickerRowValue(
       new Date(2026, 4, 29, 9, 30),
       "zh-CN",
       NOW,
     );
 
-    assert.match(label, /5月29日/);
-    assert.match(label, /周五/);
+    assert.equal(label, "2026-05-29 · 09:30");
     assert.doesNotMatch(label, /Fri|May|AM|PM/);
   });
 
   it("formats time only with two-digit minutes", () => {
-    assert.match(formatTaskDatePickerTime(new Date(2026, 4, 29, 9, 5), "en-US"), /9:05/);
+    assert.match(
+      formatTaskDatePickerTime(new Date(2026, 4, 29, 9, 5), "en-US"),
+      /09:05/,
+    );
   });
 
-  it("formats the combined chip with the requested locale", () => {
+  it("formats the combined chip with fixed date and 24h time", () => {
     const label = formatDatePickerChip(
       new Date(2030, 0, 15, 9, 30),
       "zh-CN",
       NOW,
     );
 
-    assert.match(label, /2030年1月15日/);
+    assert.equal(label, "2030-01-15 09:30");
     assert.doesNotMatch(label, /Jan|AM|PM/);
   });
 
@@ -67,6 +68,6 @@ describe("date-display", () => {
       NOW,
     );
 
-    assert.equal(label, "5月29日");
+    assert.equal(label, "2026-05-29");
   });
 });

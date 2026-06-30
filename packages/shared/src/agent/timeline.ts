@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { formatLocalTime } from "../util/date.ts";
 
 /**
  * Platform-agnostic timeline derivation for the agent terminal.
@@ -51,12 +52,7 @@ export function extractProducedPath(call: AgentStepLog): string | null {
 
 export function formatStepTimestamp(timestamp: string): string {
   const d = new Date(timestamp);
-  return d.toLocaleTimeString("en-US", {
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  return formatLocalTime(d, { seconds: true });
 }
 
 interface ToolPart {
