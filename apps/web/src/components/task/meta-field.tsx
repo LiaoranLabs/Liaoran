@@ -90,7 +90,7 @@ export function MetaSelect({
         onValueChange={(v) => onChange(v === NONE ? null : v)}
         disabled={disabled}
       >
-        <SelectTrigger className="h-9 text-sm">
+        <SelectTrigger className="h-9 w-full rounded-md bg-background/60 px-3 text-sm">
           <SelectValue placeholder={noneLabel}>{renderTrigger}</SelectValue>
         </SelectTrigger>
         <SelectContent>
