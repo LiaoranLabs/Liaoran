@@ -123,7 +123,7 @@ test("updateLocalTask clears stale lifecycle fields when moving back to next", a
   await db.close();
 });
 
-test("updateLocalTask keeps someday and due date mutually exclusive", async () => {
+test("updateLocalTask keeps due date on someday and clears reviewAt", async () => {
   const { db, client } = await createTaskClient();
   await db.execute([
     {
@@ -146,16 +146,16 @@ test("updateLocalTask keeps someday and due date mutually exclusive", async () =
     reviewAt: new Date("2026-07-01T00:00:00.000Z"),
   });
   assert.equal(someday.status, "someday");
-  assert.equal(someday.dueDate, null);
+  assert.equal(someday.dueDate?.toISOString(), "2026-07-03T00:00:00.000Z");
   assert.equal(someday.recurrence, null);
   assert.equal(someday.blockerReason, null);
   assert.equal(someday.completedAt, null);
-  assert.equal(someday.reviewAt?.toISOString(), "2026-07-01T00:00:00.000Z");
+  assert.equal(someday.reviewAt, null);
 
   const scheduled = await updateLocalTask(client, "task-1", {
     dueDate: new Date("2026-07-02T00:00:00.000Z"),
   });
-  assert.equal(scheduled.status, "next");
+  assert.equal(scheduled.status, "someday");
   assert.equal(scheduled.reviewAt, null);
   assert.equal(scheduled.dueDate?.toISOString(), "2026-07-02T00:00:00.000Z");
 

@@ -76,7 +76,7 @@ describe("mobile push service", () => {
     ]);
   });
 
-  it("uses review copy and truncates long task titles before body construction", async () => {
+  it("uses reminder copy and truncates long task titles before body construction", async () => {
     const { db } = await createUserDb();
     const task = await taskService.createTask(db, { title: "Review lease" });
     const notification = await createNotification(db, {
@@ -84,7 +84,7 @@ describe("mobile push service", () => {
       taskId: task.id,
       payload: {
         title: "A".repeat(200),
-        source: "reviewAt",
+        source: "dueDate",
         triggerAt: "2026-06-03T17:00:00.000Z",
       },
     });
@@ -95,7 +95,7 @@ describe("mobile push service", () => {
     );
 
     expect(message?.title).toBe("任务提醒");
-    expect(message?.body).toBe(`${"A".repeat(80)}... · 可以复盘了`);
+    expect(message?.body).toBe(`${"A".repeat(80)}... · 到时间了`);
   });
 
   it("truncates task titles without splitting emoji surrogate pairs", async () => {

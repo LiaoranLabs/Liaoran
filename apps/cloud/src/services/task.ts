@@ -213,13 +213,7 @@ export async function createTask(db: Db, params: CreateTaskParams) {
   const id = params.id ?? crypto.randomUUID();
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
-  // someday ↔ dueDate are mutually exclusive (see updateTask). On
-  // create, if both are supplied, someday wins — it's the rarer
-  // explicit signal ("park this") so we clear the date and the
-  // recurrence rule that rides with it.
-  const isSomeday = status === "someday";
-  const dueDate = isSomeday ? null : params.dueDate;
-  const recurrence = isSomeday ? null : params.recurrence;
+  const recurrence = status === "someday" ? null : params.recurrence;
   try {
     await db.insert(schema.tasks).values({
       id,
@@ -229,9 +223,9 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       description: params.description ?? null,
       priority: params.priority ?? null,
       energyLevel: params.energyLevel ?? null,
-      dueDate: toIsoOrNull(dueDate),
+      dueDate: toIsoOrNull(params.dueDate),
       startDate: toIsoOrNull(params.startDate),
-      reviewAt: toIsoOrNull(params.reviewAt),
+      reviewAt: null,
       contexts: toJsonString(contexts ?? null),
       recurrence: toJsonString(recurrence),
       attachments: toJsonString(params.attachments),
@@ -431,8 +425,6 @@ export async function updateTask(
   if (params.dueDate !== undefined) updates.dueDate = toIsoOrNull(params.dueDate);
   if (params.startDate !== undefined)
     updates.startDate = toIsoOrNull(params.startDate);
-  if (params.reviewAt !== undefined)
-    updates.reviewAt = toIsoOrNull(params.reviewAt);
   const normalizedContexts = normalizeContextsForStorage(params.contexts);
   if (params.contexts !== undefined)
     updates.contexts = toJsonString(normalizedContexts);
@@ -465,30 +457,10 @@ export async function updateTask(
     }
   }
 
-  // someday ↔ dueDate are mutually exclusive: someday is the parking
-  // lot for things we haven't committed to a date, dueDate is the
-  // commitment. Setting either cancels the other so the calendar /
-  // today views don't show contradictory state. Recurrence also rides
-  // along with dueDate (a repeat rule with no anchor date is
-  // meaningless) so we clear it whenever dueDate goes.
-  if (params.status === "someday" && params.dueDate === undefined) {
-    updates.dueDate = null;
-    if (params.recurrence === undefined) {
-      updates.recurrence = null;
-    }
-  } else if (
-    params.dueDate !== undefined &&
-    params.dueDate !== null &&
-    params.status === undefined
-  ) {
-    const [current] = await db
-      .select({ status: schema.tasks.status })
-      .from(schema.tasks)
-      .where(eq(schema.tasks.id, id))
-      .limit(1);
-    if (current?.status === "someday") {
-      updates.status = "next";
-    }
+  // Someday keeps using dueDate as its parked/revisit date. Recurrence still
+  // belongs only to active scheduled work, so clear it when moving to someday.
+  if (params.status === "someday") {
+    updates.recurrence = null;
   }
 
   if (params.sectionId !== undefined) updates.sectionId = params.sectionId;

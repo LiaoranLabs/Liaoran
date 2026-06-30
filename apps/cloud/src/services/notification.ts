@@ -100,7 +100,7 @@ export async function createNotification(
 export interface CreateTaskReminderNotificationParams {
   taskId: string;
   title: string;
-  source: "dueDate" | "reviewAt";
+  source: "dueDate";
   triggerAt: string;
 }
 

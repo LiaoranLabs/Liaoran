@@ -175,10 +175,7 @@ export function TaskItem({
   const assignee = task.assigneeId
     ? agents.find((a) => a.id === task.assigneeId)
     : null;
-  const displayDate =
-    status === "someday"
-      ? (task.reviewAt ?? task.dueDate ?? null)
-      : (task.dueDate ?? null);
+  const displayDate = task.dueDate ?? null;
   const dueLabel = formatDueDate(displayDate, { locale });
   // Once a task is closed there's nothing to be late for — drop the
   // overdue/today tone so finished rows do not keep screaming at the user.

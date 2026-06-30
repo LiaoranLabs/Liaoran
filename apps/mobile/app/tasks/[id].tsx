@@ -92,8 +92,8 @@ function buildSuffix(
     const reason = task.blockerReason.trim();
     return `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
   }
-  if (variant === "someday" && task.reviewAt) {
-    return ` · ${formatDueDate(task.reviewAt, { locale })}`;
+  if (variant === "someday" && task.dueDate) {
+    return ` · ${formatDueDate(task.dueDate, { locale })}`;
   }
   return "";
 }
@@ -370,27 +370,18 @@ export default function TaskDetail() {
             onEnergyChange={(next: EnergyLevel | null) =>
               patch({ energyLevel: next })
             }
-            // Someday tasks don't have a due date — they have a
-            // review-at reminder. Swap the row's binding so the same
-            // calendar UI edits `reviewAt` while the status sits in
-            // someday (mirrors web's separate "Someday…" popover that
-            // binds InlineCalendar to reviewAt).
             duePlaceholder={
               task.status === "someday"
-                ? t("task.status.someday")
+                ? t("task.detail.reviewLater")
                 : t("mobile.meta.addDue")
             }
-            dueDate={
-              task.status === "someday"
-                ? task.reviewAt ?? null
-                : task.dueDate ?? null
-            }
+            dueDate={task.dueDate ?? null}
             onDueDateChange={(next) => {
-              if (task.status === "someday") {
-                patch({ reviewAt: next, recurrence: null });
-                return;
-              }
               const body: Partial<Task> = { dueDate: next };
+              if (task.status === "someday") {
+                body.recurrence = null;
+                body.reviewAt = null;
+              }
               // Setting a due date on an inbox task drops it into the
               // "scheduled" variant — mirror web by promoting status
               // (web's InlineCalendar handler does the same).

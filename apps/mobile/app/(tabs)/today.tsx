@@ -64,12 +64,6 @@ function endOfToday(): Date {
 }
 
 function todayTaskInstance(task: Task): Task | null {
-  if (task.status === "someday") {
-    const reviewAt = coerceTaskDate(task.reviewAt);
-    if (!reviewAt) return null;
-    return { ...task, reviewAt, dueDate: reviewAt };
-  }
-
   const dueDate = coerceTaskDate(task.dueDate);
   if (!dueDate) return null;
   return { ...task, dueDate };

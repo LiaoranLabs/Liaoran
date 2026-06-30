@@ -79,10 +79,7 @@ function getReminderData(
   return {
     taskId: data.taskId,
     url: typeof data.url === "string" ? data.url : `/tasks/${data.taskId}`,
-    source:
-      data.source === "reviewAt" || data.source === "dueDate"
-        ? data.source
-        : undefined,
+    source: data.source === "dueDate" ? data.source : undefined,
   };
 }
 

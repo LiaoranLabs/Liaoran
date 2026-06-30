@@ -67,6 +67,7 @@ export function buildTaskUpdatePatch(
     effective.dueDate !== undefined &&
     effective.dueDate !== null &&
     effective.status === undefined &&
+    current.status !== "someday" &&
     current.status !== "done" &&
     current.status !== "archived"
   ) {
@@ -75,11 +76,7 @@ export function buildTaskUpdatePatch(
 
   if (effective.status !== undefined) {
     const statusPatch = buildTaskStatusPatch(current, effective.status);
-    const merged = { ...effective, ...statusPatch };
-    if (effective.status === "someday" && effective.reviewAt !== undefined) {
-      return { ...merged, reviewAt: effective.reviewAt };
-    }
-    return merged;
+    return { ...effective, ...statusPatch };
   }
 
   return effective;

@@ -135,7 +135,6 @@ describe("UserData task reminders", () => {
     const task = await taskService.createTask(db, {
       title: "Pay rent",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
-      reviewAt: new Date("2035-06-02T08:30:00.000Z"),
     });
 
     const result = await postJson(stub, "/reminders/reconcile-task", {
@@ -150,22 +149,16 @@ describe("UserData task reminders", () => {
         {
           taskId: task.id,
           title: "Pay rent",
-          source: "reviewAt",
-          triggerAt: "2035-06-02T08:30:00.000Z",
-        },
-        {
-          taskId: task.id,
-          title: "Pay rent",
           source: "dueDate",
           triggerAt: "2035-06-02T09:00:00.000Z",
         },
       ],
-      alarm: "2035-06-02T08:30:00.000Z",
+      alarm: "2035-06-02T09:00:00.000Z",
     });
 
     await expect(getJson(stub, "/reminders/_test-list")).resolves.toEqual({
       reminders: result.reminders,
-      alarm: "2035-06-02T08:30:00.000Z",
+      alarm: "2035-06-02T09:00:00.000Z",
     });
   });
 

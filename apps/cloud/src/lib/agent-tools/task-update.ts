@@ -68,13 +68,8 @@ const Parameters = Type.Object({
   ),
   dueDate: Type.Optional(
     Type.Union([Type.String(), Type.Null()], {
-      description: "ISO date (YYYY-MM-DD) or null to clear.",
-    }),
-  ),
-  reviewAt: Type.Optional(
-    Type.Union([Type.String(), Type.Null()], {
       description:
-        "ISO date (YYYY-MM-DD) or null to clear. Used by 'someday' tasks to schedule a future review nudge.",
+        "ISO date (YYYY-MM-DD) or null to clear. For status='someday', this is the parked/revisit date; otherwise it is the active due date.",
     }),
   ),
   projectId: Type.Optional(
@@ -135,8 +130,7 @@ function formatTaskField(
   task: Record<string, unknown>,
   field: string,
 ): string {
-  if (field === "dueDate" || field === "reviewAt")
-    return formatStoredDate(task[field]);
+  if (field === "dueDate") return formatStoredDate(task[field]);
   if (field === "contexts") return formatStoredContexts(task.contexts);
   if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
   return formatNullable(task[field]);
@@ -151,7 +145,6 @@ function labelForField(field: string): string {
     isFocusedToday: "Today",
     priority: "Priority",
     projectId: "Project",
-    reviewAt: "Review at",
     sectionId: "Section",
     status: "Status",
   };
@@ -200,11 +193,6 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       if (args.dueDate !== undefined) {
         patch.dueDate = args.dueDate
           ? new Date(`${args.dueDate}T00:00:00`)
-          : null;
-      }
-      if (args.reviewAt !== undefined) {
-        patch.reviewAt = args.reviewAt
-          ? new Date(`${args.reviewAt}T00:00:00`)
           : null;
       }
       if (args.assigneeId !== undefined) patch.assigneeId = args.assigneeId;

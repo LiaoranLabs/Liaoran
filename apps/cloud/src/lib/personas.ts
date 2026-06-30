@@ -49,7 +49,7 @@ For **each task**, decide:
   - \`contexts\` — JSON-array of @-tags (@computer, @phone, @errands, @home, @anywhere)
   - \`priority\` — low / medium / high / urgent based on dependencies, deadlines, stakes
   - \`projectId\` — pick the most relevant project from \`projects_list\`; null only if truly project-less
-  - \`dueDate\` — when there's a real deadline; don't manufacture one
+  - \`dueDate\` — for "someday", the revisit date; otherwise an active due date/deadline. Don't manufacture one
 
 When the underlying work needs a specialist (engineering, deep research, design), route to them. Two paths:
 - \`task_update({ assigneeId })\` — recommend the specialist; the human dispatches when ready. Default when the user is just triaging.

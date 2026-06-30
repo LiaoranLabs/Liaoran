@@ -149,7 +149,7 @@ test("replaces stale reminders when the due time changes", () => {
   assert.equal(plan.schedule[0].triggerAt.toISOString(), "2026-06-01T10:00:00.000Z");
 });
 
-test("defaults to dueDate only and ignores reviewAt unless requested", () => {
+test("plans only dueDate reminders", () => {
   const { buildTaskReminderPlan } = loadTaskReminders();
 
   const plan = buildTaskReminderPlan({
@@ -164,53 +164,4 @@ test("defaults to dueDate only and ignores reviewAt unless requested", () => {
   });
 
   assert.deepEqual(normalize(plan), { cancelIds: [], schedule: [] });
-});
-
-test("can plan reviewAt reminders when the caller opts in", () => {
-  const { buildTaskReminderPlan } = loadTaskReminders();
-
-  const plan = buildTaskReminderPlan({
-    tasks: [
-      task({
-        dueDate: null,
-        reviewAt: new Date("2026-06-01T11:00:00.000Z"),
-      }),
-    ],
-    scheduled: [],
-    sources: ["reviewAt"],
-    now: new Date("2026-06-01T08:00:00.000Z"),
-  });
-
-  assert.equal(plan.schedule.length, 1);
-  assert.equal(plan.schedule[0].taskId, "task-1");
-  assert.equal(plan.schedule[0].source, "reviewAt");
-  assert.equal(plan.schedule[0].triggerAt.toISOString(), "2026-06-01T11:00:00.000Z");
-});
-
-test("uses source-aware keys when dueDate and reviewAt both exist", () => {
-  const { buildTaskReminderPlan } = loadTaskReminders();
-
-  const plan = buildTaskReminderPlan({
-    tasks: [
-      task({
-        dueDate: new Date("2026-06-01T09:30:00.000Z"),
-        reviewAt: new Date("2026-06-01T11:00:00.000Z"),
-      }),
-    ],
-    scheduled: [
-      {
-        id: "notification-1",
-        taskId: "task-1",
-        source: "dueDate",
-        dueTime: "2026-06-01T09:30:00.000Z",
-        title: "Pay rent",
-      },
-    ],
-    sources: ["dueDate", "reviewAt"],
-    now: new Date("2026-06-01T08:00:00.000Z"),
-  });
-
-  assert.deepEqual(normalize(plan.cancelIds), []);
-  assert.equal(plan.schedule.length, 1);
-  assert.equal(plan.schedule[0].source, "reviewAt");
 });

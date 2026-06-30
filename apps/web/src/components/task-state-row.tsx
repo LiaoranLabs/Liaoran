@@ -118,8 +118,8 @@ export function TaskStateRow({
   } else if (variant === "waiting" && task.blockerReason?.trim()) {
     const reason = task.blockerReason.trim();
     suffix = `: ${reason.length > 32 ? `${reason.slice(0, 32)}…` : reason}`;
-  } else if (variant === "someday" && task.reviewAt) {
-    suffix = ` · ${formatDueDate(task.reviewAt, { locale })}`;
+  } else if (variant === "someday" && task.dueDate) {
+    suffix = ` · ${formatDueDate(task.dueDate, { locale })}`;
   }
 
   function handleDoneToggle() {
@@ -206,21 +206,23 @@ export function TaskStateRow({
     setScheduleOpen(false);
   }
 
-  const [reviewDate, setReviewDate] = useState<Date | null>(
-    () => toDateValue(task.reviewAt),
+  const [somedayDate, setSomedayDate] = useState<Date | null>(
+    () => toDateValue(task.dueDate),
   );
   const [somedayOpen, setSomedayOpen] = useState(false);
 
   useEffect(() => {
     if (!somedayOpen) {
-      setReviewDate(toDateValue(task.reviewAt));
+      setSomedayDate(toDateValue(task.dueDate));
     }
-  }, [task.reviewAt, somedayOpen]);
+  }, [task.dueDate, somedayOpen]);
 
   function somedayNoReminder() {
-    setReviewDate(null);
+    setSomedayDate(null);
     patch({
       status: "someday",
+      dueDate: null,
+      recurrence: null,
       reviewAt: null,
       blockerReason: null,
       completedAt: null,
@@ -379,16 +381,18 @@ export function TaskStateRow({
             {t("task.detail.reviewLater")}
           </label>
           <InlineCalendar
-            value={reviewDate}
+            value={somedayDate}
             onChange={(next) => {
               if (next === null) {
                 somedayNoReminder();
                 return;
               }
-              setReviewDate(next);
+              setSomedayDate(next);
               patch({
                 status: "someday",
-                reviewAt: next,
+                dueDate: next,
+                recurrence: null,
+                reviewAt: null,
                 blockerReason: null,
                 completedAt: null,
               });

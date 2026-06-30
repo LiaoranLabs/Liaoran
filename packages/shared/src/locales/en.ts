@@ -862,7 +862,7 @@ export const en: TranslationDictionary = {
   "task.detail.waitingSave": "Set waiting",
   "task.detail.waitingClear": "Clear",
   "task.detail.scheduleFor": "Schedule for",
-  "task.detail.reviewLater": "Review later",
+  "task.detail.reviewLater": "Future",
   "task.detail.clearTime": "Clear time",
   "task.detail.clearRecurrence": "Clear repeat",
   "task.detail.priority": "Priority",

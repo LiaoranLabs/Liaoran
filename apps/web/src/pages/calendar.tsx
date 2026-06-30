@@ -182,10 +182,9 @@ function pushTaskIntoDay(
 interface AgendaModel {
   overdue: Task[];
   days: DayBucket[];
-  /** Parking-lot someday tasks with no reviewAt date set.
-   *  Someday tasks WITH a reviewAt get slotted into the day buckets
-   *  using that date instead — the calendar treats reviewAt as the
-   *  someday-task analogue of dueDate. */
+  /** Parking-lot someday tasks with no due date set.
+   *  Someday tasks WITH a due date get slotted into the day buckets;
+   *  the date means "revisit on" while the task remains parked. */
   someday: Task[];
 }
 
@@ -201,31 +200,22 @@ function buildAgenda(tasks: Task[], now: Date, windowDays: number): AgendaModel 
   const horizon = new Date(horizonMs);
   for (const task of tasks) {
     if (task.status === "someday") {
-      // reviewAt is the "look at this again on …" date for parked
-      // tasks. Treat it as the slot date so users see the review
-      // reminder on the calendar; tasks with no reviewAt stay in the
-      // parking-lot section.
-      const review = asDate(task.reviewAt);
-      if (!review) {
+      const due = asDate(task.dueDate);
+      if (!due) {
         someday.push(task);
         continue;
       }
-      // Mirror the review date into dueDate on the rendered instance
-      // so the existing TaskItem badge + drag-end position math + the
-      // overdue sort comparator work without a someday-specific branch.
-      // The underlying task row isn't mutated; status stays "someday"
-      // so the dragEnd patches reviewAt instead of dueDate.
-      const reviewDay = startOfDay(review).getTime();
-      const instance: Task = { ...task, dueDate: review };
-      if (reviewDay < todayMs) {
+      const dueDay = startOfDay(due).getTime();
+      const instance: Task = { ...task, dueDate: due };
+      if (dueDay < todayMs) {
         if (isOverdueEligibleTask(instance)) overdue.push(instance);
         continue;
       }
-      if (reviewDay > horizonMs) {
+      if (dueDay > horizonMs) {
         someday.push(task);
         continue;
       }
-      const iso = isoForDate(review);
+      const iso = isoForDate(due);
       const bucket = byIso.get(iso);
       if (bucket) bucket.push(instance);
       else byIso.set(iso, [instance]);
@@ -967,18 +957,12 @@ export default function CalendarPage() {
         return;
       }
 
-      // Cross-day → reschedule. For someday tasks the calendar slot is
-      // driven by reviewAt (not dueDate — those got cleared on the
-      // status flip), so reschedule that field instead. Patching
-      // dueDate on a someday task would trip the server's conflict
-      // rule and unpark the task back to "next".
+      // Cross-day -> reschedule. Someday tasks keep their status; dueDate
+      // means "revisit on" for that status.
       setDayPreview(null);
       const [y, m, d] = targetIso.split("-").map((p) => Number.parseInt(p, 10));
       const newDue = new Date(y, m - 1, d, 12, 0, 0, 0);
-      const patch =
-        task.status === "someday"
-          ? { taskId: task.id, reviewAt: newDue }
-          : { taskId: task.id, dueDate: newDue };
+      const patch = { taskId: task.id, dueDate: newDue };
       updateTask.mutate(patch, {
         onSuccess: () => {
           const niceDate = formatLocalDate(newDue);

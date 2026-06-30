@@ -155,7 +155,7 @@ export default function Calendar() {
   const { pendingId, queue, undo } = useUndoableDelete();
 
   // Calendar pulls every task (status splits into overdue / windowed /
-  // someday via reviewAt) — the original inline query did the same.
+  // parking-lot someday) — the original inline query did the same.
   // Pass kind:"all" + includeArchived so the page filters can decide
   // what to render.
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
@@ -188,16 +188,11 @@ export default function Calendar() {
         if (!matchesAllFilters(t, filters, { projectsById, sectionsById })) {
           continue;
         }
-        // Someday tasks have no dueDate by design — reviewAt is the
-        // "look at this again" date that plays the same role for the
-        // calendar. Mirror it onto dueDate on a rendered instance so
-        // the existing TaskRow / overdue split logic works unchanged;
-        // matches apps/web/src/pages/calendar.tsx's buildAgenda branch.
         if (t.status === "someday") {
-          const reviewAt = coerceTaskDate(t.reviewAt);
-          if (!reviewAt) continue;
-          const slotMs = reviewAt.getTime();
-          const instance: Task = { ...t, reviewAt, dueDate: reviewAt };
+          const dueDate = coerceTaskDate(t.dueDate);
+          if (!dueDate) continue;
+          const slotMs = dueDate.getTime();
+          const instance: Task = { ...t, dueDate };
           if (slotMs < todayMs) {
             if (isOverdueEligibleTask(instance)) overdue.push(instance);
           } else if (slotMs < windowEnd) {

@@ -274,26 +274,9 @@ function TaskDetailBody({
       effective = { ...body, status: "next" as TaskStatus };
       promotedFromInbox = true;
     }
-    // someday ↔ dueDate are mutually exclusive. Apply the same rule
-    // the server enforces so the optimistic UI doesn't briefly show
-    // both fields set. Recurrence rides along with dueDate (a repeat
-    // rule with no anchor is meaningless) so we clear it together.
-    if (effective.status === "someday" && effective.dueDate === undefined) {
-      effective = { ...effective, dueDate: null };
-      if (effective.recurrence === undefined) {
-        effective = { ...effective, recurrence: null };
-      }
-    } else if (
-      effective.dueDate !== undefined &&
-      effective.dueDate !== null &&
-      effective.status === undefined &&
-      task!.status === "someday"
-    ) {
-      // Promoting someday → next via a due date: clear the someday reviewAt
-      // so the row isn't left with both a review date and a due date (same
-      // rule the calendar drag and TaskStateRow's move-to-next apply).
-      effective = { ...effective, status: "next" as TaskStatus, reviewAt: null };
-    }
+    // Someday's recurrence/reviewAt clearing is enforced canonically by
+    // buildTaskUpdatePatch (via this mutation's optimistic write), so we
+    // don't re-apply it here.
     update.mutate({ taskId: task!.id, ...effective });
     if (promotedFromInbox) {
       toast.success(t("task.detail.inboxPromoted"));
@@ -623,17 +606,14 @@ function TaskMetaGrid({
     return null;
   }
 
-  const editsSomedayDate = task.status === "someday";
-  const dateFieldValue = editsSomedayDate
-    ? (task.reviewAt ?? null)
-    : (task.dueDate ?? null);
+  const isSomeday = task.status === "someday";
+  const dateFieldValue = task.dueDate ?? null;
 
   function patchDateField(date: Date | null) {
-    if (editsSomedayDate) {
-      patch({ reviewAt: date });
-      return;
-    }
-    patch({ dueDate: date });
+    patch({
+      dueDate: date,
+      ...(isSomeday ? { recurrence: null, reviewAt: null } : {}),
+    });
   }
 
   return (
@@ -693,16 +673,12 @@ function TaskMetaGrid({
       />
       <div className="col-span-2">
         <DateField
-          labelKey={
-            editsSomedayDate
-              ? "task.detail.reviewLater"
-              : "task.detail.dueDate"
-          }
+          labelKey={isSomeday ? "task.detail.reviewLater" : "task.detail.dueDate"}
           value={dateFieldValue}
           onChange={patchDateField}
-          recurrence={editsSomedayDate ? null : (task.recurrence?.rule ?? null)}
+          recurrence={isSomeday ? null : (task.recurrence?.rule ?? null)}
           onRecurrenceChange={
-            editsSomedayDate
+            isSomeday
               ? undefined
               : (rule) =>
                   patch({

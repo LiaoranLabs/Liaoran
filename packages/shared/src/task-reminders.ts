@@ -5,7 +5,7 @@ export const TASK_REMINDER_KIND = "task-due";
 
 const TERMINAL_STATUSES = new Set<TaskStatus>(["done", "archived"]);
 
-export type TaskReminderSource = "dueDate" | "reviewAt";
+export type TaskReminderSource = "dueDate";
 
 export interface ScheduledTaskReminder {
   id: string;
@@ -29,7 +29,7 @@ export interface TaskReminderPlan {
 
 type ReminderTask = Pick<
   Task,
-  "id" | "title" | "status" | "dueDate" | "reviewAt"
+  "id" | "title" | "status" | "dueDate"
 >;
 
 function coerceDate(value: Date | string | null | undefined): Date | null {
@@ -61,7 +61,8 @@ function isDateOnlyValue(date: Date): boolean {
 }
 
 function sourceDate(task: ReminderTask, source: TaskReminderSource): Date | null {
-  return coerceDate(source === "dueDate" ? task.dueDate : task.reviewAt);
+  void source;
+  return coerceDate(task.dueDate);
 }
 
 function reminderKey(

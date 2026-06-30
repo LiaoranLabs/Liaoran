@@ -7,7 +7,6 @@ type ReminderTask = {
   title: string;
   status: string;
   dueDate?: Date | string | null;
-  reviewAt?: Date | string | null;
 };
 
 export async function reconcileTaskReminder(
@@ -22,7 +21,6 @@ export async function reconcileTaskReminder(
       title: task.title,
       status: task.status,
       dueDate: toIsoOrNull(task.dueDate),
-      reviewAt: toIsoOrNull(task.reviewAt),
     },
   });
 }

@@ -124,10 +124,7 @@ export function KanbanCard({
   });
 
   const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
-  const due =
-    task.status === "someday"
-      ? (task.reviewAt ?? task.dueDate ?? null)
-      : (task.dueDate ?? null);
+  const due = task.dueDate ?? null;
   // Closed tasks aren't "late" — finished/archived rows skip the
   // tiered tone (overdue/today/etc.) and read as muted.
   const isDone = task.status === "done";

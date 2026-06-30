@@ -840,7 +840,7 @@ export const zhCN: TranslationDictionary = {
   "task.detail.waitingSave": "设为等待",
   "task.detail.waitingClear": "清除",
   "task.detail.scheduleFor": "安排到",
-  "task.detail.reviewLater": "稍后回顾",
+  "task.detail.reviewLater": "将来",
   "task.detail.clearTime": "清除时间",
   "task.detail.clearRecurrence": "清除重复",
   "task.detail.priority": "优先级",

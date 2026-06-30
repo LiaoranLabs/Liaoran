@@ -31,7 +31,6 @@ type TaskSortFields = Pick<
   | "priority"
   | "energyLevel"
   | "dueDate"
-  | "reviewAt"
   | "createdAt"
   | "updatedAt"
 >;
@@ -78,12 +77,8 @@ function compareRank(
 }
 
 function compareDue(a: TaskSortFields, b: TaskSortFields): number {
-  const aDue = timeValue(
-    a.status === "someday" ? a.reviewAt ?? a.dueDate : a.dueDate,
-  );
-  const bDue = timeValue(
-    b.status === "someday" ? b.reviewAt ?? b.dueDate : b.dueDate,
-  );
+  const aDue = timeValue(a.dueDate);
+  const bDue = timeValue(b.dueDate);
   return (aDue ?? Number.POSITIVE_INFINITY) - (bDue ?? Number.POSITIVE_INFINITY);
 }
 

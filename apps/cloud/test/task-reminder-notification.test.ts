@@ -65,7 +65,7 @@ describe("task reminder notifications", () => {
     const { db } = await createUserDb();
     const task = await taskService.createTask(db, {
       title: "Review lease",
-      reviewAt: new Date("2026-06-03T17:00:00.000Z"),
+      dueDate: new Date("2026-06-03T17:00:00.000Z"),
     });
 
     const results = await Promise.all(
@@ -73,7 +73,7 @@ describe("task reminder notifications", () => {
         createTaskReminderNotification(db, {
           taskId: task.id,
           title: task.title,
-          source: "reviewAt",
+          source: "dueDate",
           triggerAt: "2026-06-03T17:00:00.000Z",
         }),
       ),
@@ -86,7 +86,7 @@ describe("task reminder notifications", () => {
     });
     expect(rows).toHaveLength(1);
     expect(rows[0]?.entityId).toBe(
-      `task_reminder:reviewAt:${task.id}:2026-06-03T17:00:00.000Z`,
+      `task_reminder:dueDate:${task.id}:2026-06-03T17:00:00.000Z`,
     );
   });
 });

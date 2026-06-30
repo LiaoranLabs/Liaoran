@@ -35,7 +35,6 @@ describe("task reminder sync", () => {
       title: "Review launch plan",
       status: "next",
       dueDate: new Date("2035-06-02T09:00:00.000Z"),
-      reviewAt: "2035-06-02T08:30:00.000Z",
     });
 
     expect(requests).toHaveLength(1);
@@ -50,7 +49,6 @@ describe("task reminder sync", () => {
         title: "Review launch plan",
         status: "next",
         dueDate: "2035-06-02T09:00:00.000Z",
-        reviewAt: "2035-06-02T08:30:00.000Z",
       },
     });
   });
@@ -80,7 +78,6 @@ describe("task reminder sync", () => {
         title: "Review launch plan",
         status: "next",
         dueDate: "2035-06-02T09:00:00.000Z",
-        reviewAt: null,
       }),
     ).resolves.toBeUndefined();
   });

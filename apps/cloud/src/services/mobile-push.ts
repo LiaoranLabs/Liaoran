@@ -11,7 +11,7 @@ const EXPO_PUSH_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
 const MAX_TASK_TITLE_LENGTH = 80;
 const RECEIPT_CHECK_DELAY_MS = 15 * 60 * 1000;
 
-type ReminderSource = "dueDate" | "reviewAt";
+type ReminderSource = "dueDate";
 
 export interface TaskReminderPushMessage {
   to: string;
@@ -66,7 +66,7 @@ interface StructuredLogger {
 }
 
 function isReminderSource(value: unknown): value is ReminderSource {
-  return value === "dueDate" || value === "reviewAt";
+  return value === "dueDate";
 }
 
 function truncateTitle(title: string): string {
@@ -116,9 +116,7 @@ export function buildTaskReminderPushMessage(
   return {
     to: token,
     title: "任务提醒",
-    body: `${payload.title} · ${
-      payload.source === "dueDate" ? "到时间了" : "可以复盘了"
-    }`,
+    body: `${payload.title} · 到时间了`,
     sound: "default",
     data: {
       type: "task_reminder",

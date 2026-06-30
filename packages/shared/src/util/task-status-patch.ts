@@ -50,7 +50,6 @@ export function buildTaskStatusPatch(
     case "someday":
       return {
         status: "someday",
-        dueDate: null,
         recurrence: null,
         reviewAt: null,
         blockerReason: null,

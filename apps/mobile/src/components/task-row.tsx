@@ -495,8 +495,7 @@ export function TaskRow({
   const recurrenceLabel = recurrence
     ? t(RECURRENCE_LABEL_KEYS[recurrence.rule])
     : null;
-  const rowDate =
-    task.dueDate ?? (status === "someday" ? (task.reviewAt ?? null) : null);
+  const rowDate = task.dueDate ?? null;
   const rowDateClassName =
     rowDate == null
       ? "text-recurrence-foreground"

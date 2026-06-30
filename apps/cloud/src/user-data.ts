@@ -35,7 +35,7 @@ import {
 } from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
-const REMINDER_SOURCES = ["dueDate", "reviewAt"] as const;
+const REMINDER_SOURCES = ["dueDate"] as const;
 const PUSH_RECEIPT_PREFIX = "pushReceipt:";
 const PUSH_RECEIPT_RETRY_DELAY_MS = 5 * 60 * 1000;
 const BOOTSTRAP_JOB_KEY = "sync:bootstrap:job";
@@ -43,7 +43,7 @@ const BOOTSTRAP_LOCAL_DUMP_PREFIX = "sync:bootstrap:dump:";
 
 type ReminderTask = Pick<
   Task,
-  "id" | "title" | "status" | "dueDate" | "reviewAt"
+  "id" | "title" | "status" | "dueDate"
 >;
 
 interface StoredReminder {

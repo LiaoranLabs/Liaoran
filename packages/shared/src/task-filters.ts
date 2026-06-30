@@ -291,10 +291,9 @@ function resolveDueDateBefore(
 }
 
 function taskDateForTodayScope(
-  task: Pick<Task, "status" | "dueDate" | "reviewAt">,
+  task: Pick<Task, "dueDate">,
 ): Date | null {
-  const value =
-    task.status === "someday" ? task.reviewAt ?? task.dueDate : task.dueDate;
+  const value = task.dueDate;
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
