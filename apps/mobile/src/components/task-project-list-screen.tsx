@@ -1,12 +1,16 @@
 import {
+  FILTER_NONE_ID,
   getSectionFilterProjectId,
   hasTaskSort,
   deleteLocalTask,
   sortTasksByKeys,
+  sortTasksByManualOrder,
+  taskOrderScope,
   updateLocalTask,
   type Project,
   type Section,
   type Task,
+  type UserTaskFilterState,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
@@ -82,6 +86,56 @@ function filtersForMatching(
   return showStatusFilter ? filters : { ...filters, statuses: [] };
 }
 
+function userOrderFilters(filters: TaskFilters): UserTaskFilterState {
+  return {
+    search: filters.search,
+    statuses: filters.statuses,
+    priorities: filters.priorities,
+    projectIds: filters.projectIds,
+    builtInFilterKey: null,
+    labelName: null,
+    contextName: null,
+    labels: filters.labels,
+    contexts: filters.contexts,
+  };
+}
+
+function singleProjectScope(filters: TaskFilters): string | null {
+  const [projectId] = filters.projectIds;
+  if (
+    filters.projectIds.length !== 1 ||
+    projectId == null ||
+    projectId === FILTER_NONE_ID
+  ) {
+    return null;
+  }
+  return taskOrderScope.projectList(projectId);
+}
+
+function taskOrderScopeForList(
+  filters: TaskFilters,
+  showStatusFilter: boolean,
+): string {
+  const projectScope = singleProjectScope(filters);
+  if (projectScope) return projectScope;
+  if (!showStatusFilter) return taskOrderScope.status("inbox");
+  const [status] = filters.statuses;
+  if (filters.statuses.length === 1 && status) {
+    return taskOrderScope.status(status);
+  }
+  return taskOrderScope.filterState(userOrderFilters(filters));
+}
+
+function taskOrderScopeForProjectBucket(
+  project: Project | null,
+  filters: TaskFilters,
+  showStatusFilter: boolean,
+): string {
+  return project
+    ? taskOrderScope.projectList(project.id)
+    : taskOrderScopeForList(filters, showStatusFilter);
+}
+
 export function TaskProjectListScreen({
   filterKey,
   title,
@@ -144,15 +198,22 @@ export function TaskProjectListScreen({
         sectionsById,
       });
     });
-    return sortTasksByKeys(filtered, filters.sortKeys);
+    if (hasTaskSort(filters.sortKeys)) {
+      return sortTasksByKeys(filtered, filters.sortKeys);
+    }
+    return sortTasksByManualOrder(
+      filtered,
+      taskOrderScopeForList(filters, showStatusFilter),
+    );
   }, [
     allTasks,
-    filters.sortKeys,
+    filters,
     includeTask,
     matchFilters,
     pendingId,
     projectsById,
     sectionsById,
+    showStatusFilter,
   ]);
 
   const taskWouldRemainVisible = useCallback(
@@ -215,13 +276,29 @@ export function TaskProjectListScreen({
     );
     const nextSections: ProjectSection[] = [];
     const noProject = byProject.get(null);
-    if (noProject?.length) nextSections.push({ project: null, data: noProject });
+    if (noProject?.length) {
+      nextSections.push({
+        project: null,
+        data: sortTasksByManualOrder(
+          noProject,
+          taskOrderScopeForProjectBucket(null, filters, showStatusFilter),
+        ),
+      });
+    }
     for (const project of sortedProjects) {
       const data = byProject.get(project.id);
-      if (data?.length) nextSections.push({ project, data });
+      if (data?.length) {
+        nextSections.push({
+          project,
+          data: sortTasksByManualOrder(
+            data,
+            taskOrderScopeForProjectBucket(project, filters, showStatusFilter),
+          ),
+        });
+      }
     }
     return nextSections;
-  }, [groupByProject, projects, visibleTasks]);
+  }, [filters, groupByProject, projects, showStatusFilter, visibleTasks]);
 
   if (isLoading) {
     return (

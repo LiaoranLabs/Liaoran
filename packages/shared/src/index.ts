@@ -17,6 +17,7 @@ export * from "./task-filter-predicates";
 export * from "./task-filters";
 export * from "./task-search";
 export * from "./task-sort";
+export * from "./task-order";
 export * from "./task-reminders";
 export * from "./theme";
 export * from "./locales/index";

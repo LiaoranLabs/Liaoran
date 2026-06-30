@@ -3,7 +3,9 @@ import {
   getSectionFilterProjectId,
   hasTaskSort,
   deleteLocalTask,
+  sortTasksByManualOrder,
   sortTasksByKeys,
+  taskOrderScope,
   updateLocalTask,
   type Section,
   type Task,
@@ -223,21 +225,26 @@ export default function Calendar() {
         }
       }
 
-      const sortCalendarTasks = (tasks: Task[]) =>
+      const sortDayTasks = (tasks: readonly Task[], iso: string) =>
         hasTaskSort(filters.sortKeys)
           ? sortTasksByKeys(tasks, filters.sortKeys)
-          : [...tasks].sort(
-              (a, b) =>
-                (taskDateTime(a.dueDate) ?? 0) -
-                (taskDateTime(b.dueDate) ?? 0),
-            );
-      const sortedOverdue = sortCalendarTasks(overdue);
-      const sortedInRange = sortCalendarTasks(inRange);
+          : sortTasksByManualOrder(tasks, taskOrderScope.calendarDay(iso));
+      const sortedOverdue = hasTaskSort(filters.sortKeys)
+        ? sortTasksByKeys(overdue, filters.sortKeys)
+        : [...overdue].sort(
+            (a, b) =>
+              (taskDateTime(a.dueDate) ?? 0) -
+              (taskDateTime(b.dueDate) ?? 0),
+          );
 
-      const daySections = groupTasksByDay(sortedInRange, {
+      const daySections = groupTasksByDay(inRange, {
         from: today,
         windowDays,
-      });
+      }).map((section) =>
+        section.data.length === 0
+          ? section
+          : { ...section, data: sortDayTasks(section.data, section.iso) },
+      );
       if (sortedOverdue.length === 0) return daySections;
 
       const overdueSection: DaySection = {

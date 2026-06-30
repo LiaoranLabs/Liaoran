@@ -2,11 +2,15 @@ import { useFocusEffect } from "expo-router";
 import {
   deleteLocalTask,
   getSectionFilterProjectId,
+  hasTaskSort,
+  sortTasksByManualOrder,
   sortTasksByKeys,
   startOfDay,
+  taskOrderScope,
   updateLocalTask,
   type Section,
   type Task,
+  type TaskSortKey,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
@@ -67,6 +71,16 @@ function todayTaskInstance(task: Task): Task | null {
   const dueDate = coerceTaskDate(task.dueDate);
   if (!dueDate) return null;
   return { ...task, dueDate };
+}
+
+function sortTodayTasks(
+  tasks: readonly Task[],
+  bucket: "overdue" | "today",
+  sortKeys: readonly TaskSortKey[],
+): Task[] {
+  return hasTaskSort(sortKeys)
+    ? sortTasksByKeys(tasks, sortKeys)
+    : sortTasksByManualOrder(tasks, `${taskOrderScope.today()}:${bucket}`);
 }
 
 export default function Today() {
@@ -171,8 +185,8 @@ export default function Today() {
     }
 
     const next: TodaySection[] = [];
-    const sortedOverdue = sortTasksByKeys(overdue, filters.sortKeys);
-    const sortedDueToday = sortTasksByKeys(dueToday, filters.sortKeys);
+    const sortedOverdue = sortTodayTasks(overdue, "overdue", filters.sortKeys);
+    const sortedDueToday = sortTodayTasks(dueToday, "today", filters.sortKeys);
     if (sortedOverdue.length > 0) {
       next.push({
         iso: OVERDUE_ISO,
