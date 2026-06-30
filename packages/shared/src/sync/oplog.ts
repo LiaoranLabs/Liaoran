@@ -282,6 +282,7 @@ export const SyncPullResponseSchema = z.object({
   ok: z.literal(true),
   ops: z.array(SequencedSyncOpSchema),
   head: z.number().int().nonnegative(),
+  headHash: SyncHashSchema,
 });
 export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
 

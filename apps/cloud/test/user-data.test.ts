@@ -189,6 +189,7 @@ describe("UserData section oplog", () => {
 
     const pullRes = await pull(oplog, userId, 0);
     const pullBody = (await pullRes.json()) as {
+      headHash: string;
       ops: Array<{ opId: string; parentHash: string; hash: string }>;
     };
     expect(pullBody.ops.map((op) => op.opId)).toEqual([
@@ -197,6 +198,7 @@ describe("UserData section oplog", () => {
     ]);
     expect(pullBody.ops[0]?.parentHash).toBe(GENESIS_SYNC_HASH);
     expect(pullBody.ops[1]?.parentHash).toBe(pullBody.ops[0]?.hash);
+    expect(pullBody.headHash).toBe(pullBody.ops[1]?.hash);
   });
 
   it("starts a new verifiable chain when oplog rows are gone", async () => {

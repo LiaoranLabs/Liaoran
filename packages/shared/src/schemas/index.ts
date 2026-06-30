@@ -183,6 +183,8 @@ export const TaskSchema = z.object({
   blockedBy: z.array(z.string()).nullable().optional(),
   blocks: z.array(z.string()).nullable().optional(),
   orderNums: z.record(z.string(), z.number()).nullable().optional(),
+  deletedAt: z.coerce.date().nullable().optional(),
+  purgedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
   labels: z.array(LabelSchema).optional(),

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
 import { createLocalFirstClient, type LocalFirstClient } from "./client.ts";
-import { updateLocalTask } from "./actions.ts";
+import { deleteLocalTask, updateLocalTask } from "./actions.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
 import type { LocalDb } from "./types.ts";
@@ -176,6 +176,61 @@ test("updateLocalTask does not override explicit status or project clearing", as
   });
   assert.equal(cleared.projectId, null);
   assert.equal(cleared.status, "someday");
+
+  await db.close();
+});
+
+test("deleteLocalTask soft-deletes the task and keeps synced dependents", async () => {
+  const { db, client } = await createTaskClient();
+  const taskId = "11111111-1111-4111-8111-111111111111";
+  const commentId = "22222222-2222-4222-8222-222222222222";
+  const notificationId = "33333333-3333-4333-8333-333333333333";
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: [taskId, "Soft delete task", "inbox", "user"],
+    },
+    {
+      sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
+      params: ["urgent", "label"],
+    },
+    {
+      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+      params: [taskId, "urgent"],
+    },
+    {
+      sql: "INSERT INTO comments (id, task_id, user_id, text) VALUES (?, ?, ?, ?)",
+      params: [commentId, taskId, "user-1", "Note"],
+    },
+    {
+      sql: "INSERT INTO notifications (id, kind, task_id, created_at) VALUES (?, ?, ?, ?)",
+      params: [
+        notificationId,
+        "task_assigned",
+        taskId,
+        "2026-06-30T00:00:00.000Z",
+      ],
+    },
+  ]);
+
+  await deleteLocalTask(client, taskId);
+  assert.equal(
+    db.listTasks().some((task) => task.id === taskId),
+    false,
+  );
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["task-2", "Task again", "inbox", "user"],
+    },
+  ]);
+
+  assert.equal(
+    db.listTasks().some((task) => task.id === "task-2"),
+    true,
+  );
+  assert.equal(db.listCommentsForTask(taskId).length, 1);
+  assert.equal(db.listNotifications().length, 1);
 
   await db.close();
 });

@@ -17,8 +17,12 @@ function createTestLocalDb() {
   return createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
 }
 
-function okPull(ops: SyncPullResponse["ops"], head: number): SyncPullResponse {
-  return { ok: true, ops, head };
+function okPull(
+  ops: SyncPullResponse["ops"],
+  head: number,
+  headHash: SyncHash = ops.at(-1)?.hash ?? GENESIS_SYNC_HASH,
+): SyncPullResponse {
+  return { ok: true, ops, head, headHash };
 }
 
 async function sqlOp(
@@ -224,15 +228,14 @@ test("reconcile lets pending drain own the catch-up pull", async () => {
 
 test("reconcile skips sync.changed pulls when the local cursor is current", async () => {
   const db = createTestLocalDb();
-  await db.setSyncCursor(
-    7,
-    "sha256:7777777777777777777777777777777777777777777777777777777777777777",
-  );
+  const currentHash =
+    "sha256:7777777777777777777777777777777777777777777777777777777777777777";
+  await db.setSyncCursor(7, currentHash);
   let pullCount = 0;
   const api: HttpClient = {
     get: async () => {
       pullCount += 1;
-      return okPull([], 7) as never;
+      return okPull([], 7, currentHash) as never;
     },
     post: async () => {
       throw new Error("post should not be called");
@@ -1002,7 +1005,7 @@ test("pull bootstraps when local data is empty but the cursor is already current
     get: async (path) => {
       calls.push(path);
       if (path === "/sync/pull?since=7") {
-        return okPull([], 7) as never;
+        return okPull([], 7, currentHash) as never;
       }
       assert.equal(path, "/sync/bootstrap");
       return {
@@ -1062,6 +1065,84 @@ test("pull bootstraps when local data is empty but the cursor is already current
   assert.equal(runtime.status.getSnapshot().isOnline, true);
 });
 
+test("pull recovers when the remote head hash differs at the same watermark", async () => {
+  const db = createTestLocalDb();
+  const localHash =
+    "sha256:1717171717171717171717171717171717171717171717171717171717171717";
+  const remoteHash =
+    "sha256:2727272727272727272727272727272727272727272727272727272727272727";
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["stale-local-task", "Stale local task", "inbox", "user"],
+    },
+  ]);
+  await db.setSyncCursor(7, localHash);
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      if (path === "/sync/pull?since=7") {
+        return okPull([], 7, remoteHash) as never;
+      }
+      assert.equal(path, "/sync/bootstrap");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 7,
+          headHash: remoteHash,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=head-hash-mismatch",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 7,
+        headHash: remoteHash,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=head-hash-mismatch");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('remote-current-task', 'Remote current task', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=7",
+    "/sync/bootstrap",
+    "/sync/bootstrap/dump?key=head-hash-mismatch",
+  ]);
+  assert.equal(db.getWatermark(), 7);
+  assert.equal(db.getHeadHash(), remoteHash);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id),
+    ["remote-current-task"],
+  );
+});
+
 test("pull does not repeatedly bootstrap a verified empty local dataset", async () => {
   const db = createTestLocalDb();
   const currentHash =
@@ -1072,7 +1153,7 @@ test("pull does not repeatedly bootstrap a verified empty local dataset", async 
     get: async (path) => {
       calls.push(path);
       if (path === "/sync/pull?since=7") {
-        return okPull([], 7) as never;
+        return okPull([], 7, currentHash) as never;
       }
       assert.equal(path, "/sync/bootstrap");
       return {
@@ -1223,7 +1304,7 @@ test("enqueue drains ops added while another drain is in flight", async () => {
   let seq = 0;
   let parentHash: SyncHash = GENESIS_SYNC_HASH;
   const api: HttpClient = {
-    get: async () => okPull([], db.getWatermark()) as never,
+    get: async () => okPull([], db.getWatermark(), db.getHeadHash()) as never,
     post: async (path, body) => {
       assert.equal(path, "/sync/push");
       const ops = (body as { ops: SyncPushResponse["results"][number]["op"][] })

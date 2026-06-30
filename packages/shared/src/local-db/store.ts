@@ -309,6 +309,8 @@ function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
     blockedBy: parseJson(row.blocked_by),
     blocks: parseJson(row.blocks),
     orderNums: parseJson(row.order_nums),
+    deletedAt: row.deleted_at ?? null,
+    purgedAt: row.purged_at ?? null,
     createdAt: rowDate(row, "created_at"),
     updatedAt: rowDate(row, "updated_at"),
     labels: labelsForTask(tables, String(row.id)),
@@ -542,7 +544,9 @@ class SqliteLocalDb implements LocalDb {
   }
 
   listTasks() {
-    return this.tables.tasks.map((row) => rowToTask(this.tables, row));
+    return this.tables.tasks
+      .filter((row) => row.deleted_at == null)
+      .map((row) => rowToTask(this.tables, row));
   }
 
   listProjects() {

@@ -235,6 +235,7 @@ test("parses hello, push, catchup, and pull response envelopes", async () => {
     ok: true,
     ops: [sequenced],
     head: 5,
+    headHash: sequenced.hash,
   });
   assert.equal(pull.ops[0]?.seq, 5);
 });

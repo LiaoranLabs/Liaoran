@@ -21,6 +21,7 @@ import {
   assertSyncSqlAllowed,
   SyncSqlValidationError,
 } from "../lib/sync-sql";
+import { errorMessage, log } from "../lib/log";
 
 type DurableSql = SqlStorage;
 const HEAD_HASH_META_KEY = "head_hash";
@@ -281,7 +282,11 @@ export async function ingestUserOp(params: {
     return { op: existing, result: { deduped: true } };
   }
 
-  const result = await applySqlOp(sql, op.payload.statements);
+  const result = await applySqlOp(sql, op.payload.statements, {
+    userId: params.userId,
+    opId: op.opId,
+    clientId: op.clientId,
+  });
   const sequenced = await appendAppliedUserOp(sql, op);
 
   return { op: sequenced, result };
@@ -456,6 +461,12 @@ type SnapshotRow = Record<string, SqlParam>;
 interface SyncTableSnapshot {
   columns: string[];
   rows: Map<string, SnapshotRow>;
+}
+
+interface SyncSqlOpLogContext {
+  userId: string;
+  opId: string;
+  clientId: string;
 }
 
 function readSyncTableSnapshot(
@@ -642,14 +653,41 @@ async function applySqlOp(
     sql: string;
     params: Array<string | number | boolean | null>;
   }>,
+  context: SyncSqlOpLogContext,
 ): Promise<{ statements: number; rows: unknown[][] }> {
   const rows: unknown[][] = [];
-  for (const statement of statements) {
-    assertSyncSqlAllowed(durableSql, statement);
-    const cursor = durableSql.exec(statement.sql, ...statement.params);
-    for (const row of cursor) {
-      rows.push(Object.values(row as Record<string, unknown>));
+  for (const [statementIndex, statement] of statements.entries()) {
+    try {
+      assertSyncSqlAllowed(durableSql, statement);
+      const cursor = durableSql.exec(statement.sql, ...statement.params);
+      for (const row of cursor) {
+        rows.push(Object.values(row as Record<string, unknown>));
+      }
+    } catch (error) {
+      logSyncSqlStatementFailure({
+        context,
+        statement,
+        statementIndex,
+        error,
+      });
+      throw error;
     }
   }
   return { statements: statements.length, rows };
+}
+
+function logSyncSqlStatementFailure(params: {
+  context: SyncSqlOpLogContext;
+  statement: SqlStatementSyncPayload;
+  statementIndex: number;
+  error: unknown;
+}): void {
+  log.warn("sync-sql", "statement failed", {
+    userId: params.context.userId,
+    opId: params.context.opId,
+    clientId: params.context.clientId,
+    statementIndex: params.statementIndex,
+    sql: params.statement.sql,
+    error: errorMessage(params.error),
+  });
 }

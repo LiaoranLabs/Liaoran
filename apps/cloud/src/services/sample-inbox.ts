@@ -150,8 +150,8 @@ export async function seedSampleInbox(
 }
 
 /**
- * Hard-delete every task carrying the "sample" label. Returns the
- * count of removed rows. The label itself stays so a future seed call
+ * Soft-delete every task carrying the "sample" label. Returns the
+ * count of hidden rows. The label itself stays so a future seed call
  * doesn't have to recreate it.
  */
 export async function clearSampleInbox(
@@ -163,14 +163,15 @@ export async function clearSampleInbox(
   if (taskIds.length === 0) return { deleted: 0 };
 
   const placeholders = taskIds.map(() => "?").join(", ");
+  const now = new Date().toISOString();
   await submitSampleInboxSqlOp(userData, userId, [
     {
       sql: `DELETE FROM task_labels WHERE label_name = ? AND task_id IN (${placeholders})`,
       params: [SAMPLE_LABEL, ...taskIds],
     },
     {
-      sql: `DELETE FROM tasks WHERE id IN (${placeholders})`,
-      params: taskIds,
+      sql: `UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id IN (${placeholders})`,
+      params: [now, now, ...taskIds],
     },
   ]);
   return { deleted: taskIds.length };

@@ -25,6 +25,10 @@ function stringify(level: string, tag: string, msg: string, fields?: Fields): st
   return JSON.stringify({ level, tag, msg, ...fields });
 }
 
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function errorFields(err: unknown, extra?: Fields): Fields {
   const base: Fields =
     err instanceof Error

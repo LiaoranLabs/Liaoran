@@ -417,6 +417,7 @@ export class UserData extends DurableObject<Env> {
         since,
       }),
       head: getUserOplogHead(this.ctx.storage.sql),
+      headHash: getUserOplogHeadHash(this.ctx.storage.sql),
     });
   }
 

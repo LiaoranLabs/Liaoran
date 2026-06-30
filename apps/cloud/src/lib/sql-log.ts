@@ -1,4 +1,4 @@
-import { log } from "./log";
+import { errorMessage, log } from "./log";
 
 export type SqlTraceDatabase = {
   db: string;
@@ -572,10 +572,6 @@ function truncate(value: string, max: number): string {
 
 function elapsedMs(startedAt: number): number {
   return Math.max(0, Date.now() - startedAt);
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function isObject(value: unknown): value is object {

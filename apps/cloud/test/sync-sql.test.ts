@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { buildClientSyncOp } from "@liaoran/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 
@@ -68,6 +68,50 @@ describe("sync SQL validation", () => {
       },
     ]);
     expect(update.status, await update.clone().text()).toBe(200);
+  });
+
+  it("logs rejected physical task deletes with sync SQL context", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+    const taskId = crypto.randomUUID();
+
+    const create = await pushSql(oplog, userId, "op-parser-task-delete-base", [
+      {
+        sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+        params: [taskId, "Original", "inbox", "user"],
+      },
+    ]);
+    expect(create.status, await create.clone().text()).toBe(200);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const remove = await pushSql(oplog, userId, "op-parser-task-delete", [
+        {
+          sql: "DELETE FROM tasks WHERE id = ?",
+          params: [taskId],
+        },
+      ]);
+      expect(remove.status).toBe(400);
+      await expect(remove.json()).resolves.toEqual({
+        error: expect.stringMatching(/unsupported table reference|unsupported table/),
+      });
+
+      const syncSqlLog = warn.mock.calls
+        .map(([line]) => (typeof line === "string" ? JSON.parse(line) : null))
+        .find((line) => line?.tag === "sync-sql");
+      expect(syncSqlLog).toMatchObject({
+        level: "warn",
+        tag: "sync-sql",
+        msg: "statement failed",
+        userId,
+        opId: "op-parser-task-delete",
+        clientId: "test:sql-parser",
+        statementIndex: 0,
+        sql: "DELETE FROM tasks WHERE id = ?",
+        error: expect.stringMatching(/unsupported table reference|unsupported table/),
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("rejects synced-table mutations that read non-synced tables", async () => {

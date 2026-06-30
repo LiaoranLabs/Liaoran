@@ -68,6 +68,16 @@ function remoteHeadBehindLocalError(since: number, head: number): Error {
   );
 }
 
+function remoteHeadHashMismatchError(
+  head: number,
+  localHeadHash: SyncHash,
+  remoteHeadHash: SyncHash,
+): Error {
+  return new Error(
+    `Sync pull head hash mismatch for seq ${head}: expected ${localHeadHash}, received ${remoteHeadHash}`,
+  );
+}
+
 function expectedParentHashForPull(
   since: number,
   db: LocalDb,
@@ -115,12 +125,14 @@ export function createLocalFirstSyncRuntime({
     parentHash,
     ops,
     head,
+    headHash,
     skipAppliedOpIds = new Set<string>(),
   }: {
     since: number;
     parentHash: SyncHash;
     ops: SequencedSyncOp[];
     head: number;
+    headHash: SyncHash;
     skipAppliedOpIds?: ReadonlySet<string>;
   }): Promise<void> => {
     let appliedThrough = since;
@@ -140,6 +152,9 @@ export function createLocalFirstSyncRuntime({
     }
     if (head > appliedThrough) {
       throw missingSyncOpError(appliedThrough + 1, head);
+    }
+    if (expectedParentHash !== headHash) {
+      throw remoteHeadHashMismatchError(head, expectedParentHash, headHash);
     }
     await db.setSyncCursor(appliedThrough, expectedParentHash);
   };
@@ -201,7 +216,7 @@ export function createLocalFirstSyncRuntime({
   ): string | null => {
     if (hasExplicitSince || since <= 0 || db.hasSyncedData()) return null;
     if (body.head !== since || body.ops.length > 0) return null;
-    const key = `${since}:${db.getHeadHash()}`;
+    const key = `${body.head}:${body.headHash}`;
     return verifiedEmptyLocalBootstrapKeys.has(key) ? null : key;
   };
 
@@ -228,6 +243,7 @@ export function createLocalFirstSyncRuntime({
         parentHash: body.baseline.headHash,
         ops: body.ops,
         head: body.head,
+        headHash: body.headHash,
       });
       markSyncSuccess(attemptSeq, {
         lastSyncedAt: now(),
@@ -308,6 +324,7 @@ export function createLocalFirstSyncRuntime({
           parentHash: expectedParentHashForPull(since, db),
           ops: body.ops,
           head: body.head,
+          headHash: body.headHash,
           skipAppliedOpIds,
         });
       } catch (error) {

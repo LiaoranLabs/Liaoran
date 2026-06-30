@@ -281,8 +281,12 @@ export async function deleteLocalTask(
   client: LocalFirstClient,
   taskId: string,
 ): Promise<{ ok: true; action: "archived" | "deleted"; task?: Task }> {
+  const now = new Date();
   await client.sync.enqueueStatements([
-    buildDeleteStatement("tasks", "id", taskId),
+    buildUpdateStatement("tasks", "id", taskId, {
+      deletedAt: now,
+      updatedAt: now,
+    })!,
   ]);
   const stillPresent = getTask(client, taskId);
   return {
