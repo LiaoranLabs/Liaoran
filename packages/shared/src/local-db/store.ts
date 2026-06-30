@@ -359,94 +359,107 @@ class SqliteLocalDb implements LocalDb {
   private tables = emptyTables();
   private listeners = new Set<() => void>();
   private revision = 0;
+  private operationQueue: Promise<void> = Promise.resolve();
 
   constructor(adapter: LocalSqliteAdapter) {
     this.adapter = adapter;
   }
 
   async restore(): Promise<void> {
-    await this.open();
-    await this.loadMeta();
-    await this.loadPendingOps();
-    await this.refreshTables();
-    this.emit();
+    await this.serialize(async () => {
+      await this.open();
+      await this.loadMeta();
+      await this.loadPendingOps();
+      await this.refreshTables();
+      this.emit();
+    });
   }
 
   async flush(): Promise<void> {
-    await this.open();
+    await this.serialize(async () => {
+      await this.open();
+    });
   }
 
   async clear(): Promise<void> {
-    await this.open();
-    await this.adapter.transaction(async () => {
-      await this.adapter.exec([
-        ...SYNC_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` })),
-        { sql: "DELETE FROM local_pending_ops" },
-        { sql: "DELETE FROM local_sync_meta" },
-      ]);
+    await this.serialize(async () => {
+      await this.open();
+      await this.adapter.transaction(async () => {
+        await this.adapter.exec([
+          ...SYNC_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` })),
+          { sql: "DELETE FROM local_pending_ops" },
+          { sql: "DELETE FROM local_sync_meta" },
+        ]);
+      });
+      this.watermark = 0;
+      this.headHash = GENESIS_SYNC_HASH;
+      this.pendingOps = [];
+      this.tables = emptyTables();
+      this.emit();
     });
-    this.watermark = 0;
-    this.headHash = GENESIS_SYNC_HASH;
-    this.pendingOps = [];
-    this.tables = emptyTables();
-    this.emit();
   }
 
   async importSqlDump(
     sql: string,
     cursor: { watermark: number; headHash: SyncHash },
   ): Promise<void> {
-    await this.open();
-    const watermark = Math.max(0, cursor.watermark);
-    const headHash =
-      watermark === 0 ? GENESIS_SYNC_HASH : SyncHashSchema.parse(cursor.headHash);
+    await this.serialize(async () => {
+      await this.open();
+      const watermark = Math.max(0, cursor.watermark);
+      const headHash =
+        watermark === 0
+          ? GENESIS_SYNC_HASH
+          : SyncHashSchema.parse(cursor.headHash);
 
-    await this.adapter.exec([{ sql: "PRAGMA foreign_keys = OFF" }]);
-    try {
-      await this.adapter.exec(DROP_SYNC_TABLES);
-      await this.adapter.execRaw(sql);
-      await this.adapter.exec(LOCAL_SCHEMA);
-      this.watermark = watermark;
-      this.headHash = headHash;
-      await this.adapter.transaction(async () => {
-        await this.adapter.exec([
-          { sql: "DELETE FROM local_pending_ops" },
-          {
-            sql: `INSERT INTO local_sync_meta (key, value)
+      await this.adapter.exec([{ sql: "PRAGMA foreign_keys = OFF" }]);
+      try {
+        await this.adapter.exec(DROP_SYNC_TABLES);
+        await this.adapter.execRaw(sql);
+        await this.adapter.exec(LOCAL_SCHEMA);
+        this.watermark = watermark;
+        this.headHash = headHash;
+        await this.adapter.transaction(async () => {
+          await this.adapter.exec([
+            { sql: "DELETE FROM local_pending_ops" },
+            {
+              sql: `INSERT INTO local_sync_meta (key, value)
               VALUES (?, ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-            params: [SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION],
-          },
-          {
-            sql: `INSERT INTO local_sync_meta (key, value)
+              params: [SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION],
+            },
+            {
+              sql: `INSERT INTO local_sync_meta (key, value)
               VALUES (?, ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-            params: [WATERMARK_KEY, String(this.watermark)],
-          },
-          {
-            sql: `INSERT INTO local_sync_meta (key, value)
+              params: [WATERMARK_KEY, String(this.watermark)],
+            },
+            {
+              sql: `INSERT INTO local_sync_meta (key, value)
               VALUES (?, ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-            params: [HEAD_HASH_KEY, this.headHash],
-          },
-        ]);
-      });
-    } finally {
-      await this.adapter.exec([{ sql: "PRAGMA foreign_keys = ON" }]);
-    }
+              params: [HEAD_HASH_KEY, this.headHash],
+            },
+          ]);
+        });
+      } finally {
+        await this.adapter.exec([{ sql: "PRAGMA foreign_keys = ON" }]);
+      }
 
-    await this.loadPendingOps();
-    await this.refreshTables();
-    this.emit();
+      await this.loadPendingOps();
+      await this.refreshTables();
+      this.emit();
+    });
   }
 
   async execute(statements: LocalSqlStatement[]): Promise<void> {
-    await this.open();
-    await this.adapter.transaction(async () => {
-      await this.adapter.exec(statements);
+    await this.serialize(async () => {
+      await this.open();
+      await this.adapter.transaction(async () => {
+        await this.adapter.exec(statements);
+      });
+      await this.refreshTables();
+      this.emit();
     });
-    await this.refreshTables();
-    this.emit();
   }
 
   async applySequencedOp(op: SequencedSyncOp): Promise<void> {
@@ -466,17 +479,19 @@ class SqliteLocalDb implements LocalDb {
   }
 
   async setSyncCursor(seq: number, headHash: SyncHash): Promise<void> {
-    await this.open();
-    this.watermark = Math.max(0, seq);
-    this.headHash =
-      this.watermark === 0
-        ? GENESIS_SYNC_HASH
-        : SyncHashSchema.parse(headHash);
-    await this.adapter.transaction(async () => {
-      await this.setMeta(WATERMARK_KEY, String(this.watermark));
-      await this.setMeta(HEAD_HASH_KEY, this.headHash);
+    await this.serialize(async () => {
+      await this.open();
+      this.watermark = Math.max(0, seq);
+      this.headHash =
+        this.watermark === 0
+          ? GENESIS_SYNC_HASH
+          : SyncHashSchema.parse(headHash);
+      await this.adapter.transaction(async () => {
+        await this.setMeta(WATERMARK_KEY, String(this.watermark));
+        await this.setMeta(HEAD_HASH_KEY, this.headHash);
+      });
+      this.emit();
     });
-    this.emit();
   }
 
   getPendingOps(): ClientSyncOp[] {
@@ -484,29 +499,33 @@ class SqliteLocalDb implements LocalDb {
   }
 
   async addPendingOp(op: ClientSyncOp): Promise<void> {
-    await this.open();
-    await this.adapter.exec([
-      {
-        sql: `INSERT OR IGNORE INTO local_pending_ops (op_id, op_json, created_at)
+    await this.serialize(async () => {
+      await this.open();
+      await this.adapter.exec([
+        {
+          sql: `INSERT OR IGNORE INTO local_pending_ops (op_id, op_json, created_at)
           VALUES (?, ?, ?)`,
-        params: [op.opId, JSON.stringify(op), op.createdAt],
-      },
-    ]);
-    await this.loadPendingOps();
-    this.emit();
+          params: [op.opId, JSON.stringify(op), op.createdAt],
+        },
+      ]);
+      await this.loadPendingOps();
+      this.emit();
+    });
   }
 
   async removePendingOps(opIds: readonly string[]): Promise<void> {
     if (opIds.length === 0) return;
-    await this.open();
-    await this.adapter.exec(
-      opIds.map((opId) => ({
-        sql: "DELETE FROM local_pending_ops WHERE op_id = ?",
-        params: [opId],
-      })),
-    );
-    await this.loadPendingOps();
-    this.emit();
+    await this.serialize(async () => {
+      await this.open();
+      await this.adapter.exec(
+        opIds.map((opId) => ({
+          sql: "DELETE FROM local_pending_ops WHERE op_id = ?",
+          params: [opId],
+        })),
+      );
+      await this.loadPendingOps();
+      this.emit();
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -545,8 +564,25 @@ class SqliteLocalDb implements LocalDb {
   }
 
   async close(): Promise<void> {
-    await this.adapter.close();
-    this.opened = false;
+    await this.serialize(async () => {
+      await this.adapter.close();
+      this.opened = false;
+    });
+  }
+
+  private async serialize<T>(run: () => Promise<T>): Promise<T> {
+    const previous = this.operationQueue.catch(() => undefined);
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.operationQueue = previous.then(() => current);
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+    }
   }
 
   private async open(): Promise<void> {

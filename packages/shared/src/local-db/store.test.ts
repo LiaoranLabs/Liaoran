@@ -102,6 +102,50 @@ test("sqlite local db applies sequenced SQL through the adapter without parsing 
   await db.close();
 });
 
+test("sqlite local db serializes concurrent writes on one adapter", async () => {
+  const base = createNodeSqliteTestAdapter();
+  let activeTransaction = false;
+  const adapter = {
+    ...base,
+    async transaction<T>(run: () => Promise<T>) {
+      if (activeTransaction) {
+        throw new Error("overlapping transaction");
+      }
+      activeTransaction = true;
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return await base.transaction(run);
+      } finally {
+        activeTransaction = false;
+      }
+    },
+  };
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+
+  await Promise.all([
+    db.execute([
+      {
+        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+        params: ["project-a", "A", "active"],
+      },
+    ]),
+    db.execute([
+      {
+        sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+        params: ["project-b", "B", "active"],
+      },
+    ]),
+  ]);
+
+  assert.deepEqual(
+    db.listProjects().map((project) => project.id).sort(),
+    ["project-a", "project-b"],
+  );
+
+  await db.close();
+});
+
 test("sqlite local db resets stale schema versions before restoring data", async () => {
   const adapter = createNodeSqliteTestAdapter();
   await adapter.open();
