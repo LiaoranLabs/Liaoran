@@ -3,9 +3,8 @@
  *
  * Cloud rebuild port of apps/server/src/services/agent.ts. The legacy
  * version stored agents as users rows with isBot=1 and a botConfig JSON
- * column; the cloud rebuild moves them into a dedicated per-user
- * `agents` table. Every query that filtered users by isBot=1 is
- * rewritten against `agents` (the table is implicitly bot-only).
+ * column. In cloud, the per-scope `agents` table is the actor directory:
+ * human agents have botConfig=null, runnable AI agents have botConfig JSON.
  */
 
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
@@ -74,14 +73,27 @@ function rowToAgent(row: typeof schema.agents.$inferSelect) {
 
 // ── Agent CRUD ──────────────────────────────────────────
 
+/**
+ * The one place that encodes the human/AI distinction: runnable AI
+ * agents carry a botConfig JSON, human agents share the table with
+ * botConfig=null.
+ */
+export function agentIsRunnable(botConfig: unknown): boolean {
+  return botConfig != null;
+}
+
 export interface ListAgentsFilters {
   persona?: string;
+  includeHumans?: boolean;
 }
 
 export async function listAgents(db: Db, filters: ListAgentsFilters = {}) {
   let rows = (await db
     .select()
     .from(schema.agents)) as Array<typeof schema.agents.$inferSelect>;
+  if (!filters.includeHumans) {
+    rows = rows.filter((r) => agentIsRunnable(r.botConfig));
+  }
   if (filters.persona) {
     rows = rows.filter((r) => {
       const cfg = normalizeDefaultPersonaBotConfig(parseBotConfig(r.botConfig));
@@ -89,6 +101,36 @@ export async function listAgents(db: Db, filters: ListAgentsFilters = {}) {
     });
   }
   return rows.map(rowToAgent);
+}
+
+export interface UpsertHumanAgentParams {
+  id: string;
+  name: string;
+}
+
+export async function upsertHumanAgent(
+  db: Db,
+  params: UpsertHumanAgentParams,
+): Promise<void> {
+  const now = sqliteNow();
+  const name = params.name.trim() || "User";
+  await db
+    .insert(schema.agents)
+    .values({
+      id: params.id,
+      name,
+      avatarUrl: null,
+      botConfig: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: schema.agents.id,
+      set: {
+        name,
+        updatedAt: now,
+      },
+    });
 }
 
 export async function getAgent(db: Db, id: string) {
@@ -123,9 +165,8 @@ export async function listAgentsByIds(db: Db, agentIds: string[]) {
 }
 
 /**
- * Returns the raw agent row (parity with server's getAgentUser, which
- * returned the bot-flagged users row). The cloud equivalent is the
- * agents table row.
+ * Returns the raw runnable agent row (parity with server's getAgentUser,
+ * which returned the bot-flagged users row).
  */
 export async function getAgentUser(db: Db, agentId: string) {
   const [row] = (await db
@@ -133,7 +174,8 @@ export async function getAgentUser(db: Db, agentId: string) {
     .from(schema.agents)
     .where(eq(schema.agents.id, agentId))
     .limit(1)) as Array<typeof schema.agents.$inferSelect>;
-  return row ?? null;
+  if (!row || !agentIsRunnable(row.botConfig)) return null;
+  return row;
 }
 
 export interface CreateAgentParams {
@@ -201,6 +243,7 @@ export async function updateAgent(
 ) {
   const existing = await getAgent(db, agentId);
   if (!existing) return null;
+  if (!agentIsRunnable(existing.botConfig)) return null;
 
   const existingConfig = existing.botConfig ?? {};
   const mergedConfig: BotConfig = {
@@ -240,6 +283,7 @@ export async function updateAgent(
 export async function deleteAgent(db: Db, agentId: string) {
   const existing = await getAgent(db, agentId);
   if (!existing) return false;
+  if (!agentIsRunnable(existing.botConfig)) return false;
   await db.delete(schema.agents).where(eq(schema.agents.id, agentId));
   return true;
 }

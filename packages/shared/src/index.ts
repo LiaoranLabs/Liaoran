@@ -19,6 +19,7 @@ export * from "./task-search";
 export * from "./task-sort";
 export * from "./task-order";
 export * from "./task-reminders";
+export * from "./comments/author-hydration";
 export * from "./theme";
 export * from "./locales/index";
 export * from "./recurrence";

@@ -1,18 +1,33 @@
 import {
   createLocalComment,
   deleteLocalComment,
+  hydrateCommentAuthors,
   updateLocalComment,
   type Comment,
   type CommentAuthor,
   type CommentWithAuthor,
 } from "@liaoran/shared";
+import { useComments as useLocalComments } from "@liaoran/shared/hooks/use-comments";
+import { useMemo } from "react";
 import { localFirstClient } from "@/lib/local-first";
 import { useLocalMutation } from "@/lib/local-mutation";
+import { useAgents } from "@/hooks/use-agents";
 import { useCurrentUser } from "@/hooks/use-users";
 
-export { useComments } from "@liaoran/shared/hooks/use-comments";
-
 type OptimisticCommentAuthor = CommentAuthor | null;
+
+export function useComments(taskId: string | null | undefined) {
+  const result = useLocalComments(taskId);
+  const { data: agents = [] } = useAgents({ includeHumans: true });
+  const data = useMemo(
+    () =>
+      result.data
+        ? hydrateCommentAuthors(result.data, agents)
+        : result.data,
+    [agents, result.data],
+  );
+  return { ...result, data };
+}
 
 export function useCreateComment() {
   const { data: me } = useCurrentUser();

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { buildClientSyncOp } from "@liaoran/shared";
+import { buildClientSyncOp, SYNC_BOOTSTRAP_TABLES } from "@liaoran/shared";
 import { describe, expect, it, vi } from "vitest";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -47,6 +47,23 @@ async function pushSql(
     }),
   );
 }
+
+const SYNC_TABLE_SUBQUERY_STATEMENTS = {
+  projects:
+    "UPDATE projects SET name = (SELECT name FROM projects WHERE id = ?) WHERE id = ?",
+  sections:
+    "UPDATE sections SET title = (SELECT title FROM sections WHERE id = ?) WHERE id = ?",
+  tasks:
+    "UPDATE tasks SET title = (SELECT title FROM tasks WHERE id = ?) WHERE id = ?",
+  labels:
+    "UPDATE labels SET color = (SELECT color FROM labels WHERE name = ?) WHERE name = ?",
+  task_labels:
+    "UPDATE task_labels SET label_name = (SELECT label_name FROM task_labels WHERE task_id = ?) WHERE task_id = ?",
+  comments:
+    "UPDATE comments SET text = (SELECT text FROM comments WHERE id = ?) WHERE id = ?",
+  notifications:
+    "UPDATE notifications SET payload = (SELECT payload FROM notifications WHERE id = ?) WHERE id = ?",
+} satisfies Record<(typeof SYNC_BOOTSTRAP_TABLES)[number], string>;
 
 describe("sync SQL validation", () => {
   it("accepts portable sync SQL using SQLite parsing instead of string scanning", async () => {
@@ -144,6 +161,24 @@ describe("sync SQL validation", () => {
     await expect(res.json()).resolves.toMatchObject({
       error: expect.stringMatching(/only simple/i),
     });
+  });
+
+  it("rejects subqueries for every synced table", async () => {
+    const { oplog, userId } = await provisionSyncUser();
+
+    for (const table of SYNC_BOOTSTRAP_TABLES) {
+      const res = await pushSql(oplog, userId, `op-parser-${table}-subquery`, [
+        {
+          sql: SYNC_TABLE_SUBQUERY_STATEMENTS[table],
+          params: ["source", "target"],
+        },
+      ]);
+
+      expect(res.status, `${table}: ${await res.clone().text()}`).toBe(400);
+      await expect(res.json()).resolves.toMatchObject({
+        error: expect.stringMatching(/only simple/i),
+      });
+    }
   });
 
   it("allows any existing columns on synced tables so full table schema can sync", async () => {

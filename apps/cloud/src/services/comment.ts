@@ -2,106 +2,18 @@
  * Comment service — DB operations for comment CRUD in UserData SQLite.
  *
  * Cloud rebuild port of apps/server/src/services/comment.ts. The
- * `users` table doesn't live in the per-user DB (it's in the control
- * plane), so:
- *   - listComments drops the LEFT JOIN on users.{name,avatarUrl,isBot};
- *     listCommentsWithAuthors rebuilds that shape from the authed user
- *     and per-user agents table.
- *   - getUserBotStatus / getUserNameAndBotStatus look up the agents
- *     table instead (the cloud rebuild moved bot users into agents).
- *   - There is no comments.userId → users.id FK; userId is plain text.
+ * per-scope agents table is the actor directory: human agents have
+ * bot_config=NULL, runnable AI agents have bot_config JSON.
+ * There is no comments.userId → agents.id FK; userId is plain text so
+ * old comments can still render even if an actor profile is removed.
  */
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
+import { agentIsRunnable } from "./agent";
 import type { UserDb as Db } from "../lib/user-db";
 
 const sqliteNow = () => new Date().toISOString();
-
-export interface CommentHumanAuthor {
-  id: string;
-  name: string;
-  avatarUrl?: string | null;
-}
-
-export interface CommentAgentAuthor {
-  id: string;
-  name: string;
-  avatarUrl?: string | null;
-}
-
-export interface CommentAuthor {
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-  isBot: boolean;
-}
-
-export function attachCommentAuthors<T extends { userId: string }>(
-  comments: T[],
-  authors: {
-    human: CommentHumanAuthor;
-    agents: CommentAgentAuthor[];
-  },
-): Array<T & { author: CommentAuthor | null }> {
-  const byId = new Map<string, CommentAuthor>();
-  const humanName = authors.human.name.trim();
-  if (humanName) {
-    byId.set(authors.human.id, {
-      id: authors.human.id,
-      name: humanName,
-      avatarUrl: authors.human.avatarUrl ?? null,
-      isBot: false,
-    });
-  }
-
-  for (const agent of authors.agents) {
-    const name = agent.name.trim();
-    if (!name) continue;
-    byId.set(agent.id, {
-      id: agent.id,
-      name,
-      avatarUrl: agent.avatarUrl ?? null,
-      isBot: true,
-    });
-  }
-
-  return comments.map((comment) => ({
-    ...comment,
-    author: byId.get(comment.userId) ?? null,
-  }));
-}
-
-async function listAgentAuthorsByIds(
-  db: Db,
-  agentIds: string[],
-): Promise<CommentAgentAuthor[]> {
-  if (agentIds.length === 0) return [];
-  return db
-    .select({
-      id: schema.agents.id,
-      name: schema.agents.name,
-      avatarUrl: schema.agents.avatarUrl,
-    })
-    .from(schema.agents)
-    .where(inArray(schema.agents.id, agentIds));
-}
-
-export async function addAuthorsToComments<T extends { userId: string }>(
-  db: Db,
-  comments: T[],
-  human: CommentHumanAuthor,
-) {
-  const agentIds = Array.from(
-    new Set(
-      comments
-        .map((comment) => comment.userId)
-        .filter((userId) => userId !== human.id),
-    ),
-  );
-  const agents = await listAgentAuthorsByIds(db, agentIds);
-  return attachCommentAuthors(comments, { human, agents });
-}
 
 export async function listComments(db: Db, taskId: string) {
   const rows = await db
@@ -109,8 +21,8 @@ export async function listComments(db: Db, taskId: string) {
     .from(schema.comments)
     .where(eq(schema.comments.taskId, taskId))
     .orderBy(asc(schema.comments.createdAt));
-  // author block is intentionally absent — users live in the control
-  // DB. Return the bare row; callers join author info elsewhere.
+  // author block is intentionally absent from the row. Callers join
+  // actor info from the agents directory when they need display data.
   return rows;
 }
 
@@ -130,15 +42,6 @@ export async function hasAgentTaskComment(
     .where(eq(schema.comments.agentTaskId, agentTaskId))
     .limit(1);
   return rows.length > 0;
-}
-
-export async function listCommentsWithAuthors(
-  db: Db,
-  taskId: string,
-  human: CommentHumanAuthor,
-) {
-  const rows = await listComments(db, taskId);
-  return addAuthorsToComments(db, rows, human);
 }
 
 export interface CreateCommentParams {
@@ -185,18 +88,19 @@ export async function getTaskMembersForNotification(db: Db, taskId: string) {
 }
 
 /**
- * Apps/server resolved isBot via users.isBot. In cloud, "bot users"
- * live in the agents table — if a row exists there for this id it's
- * a bot, otherwise it isn't. Returns the same shape the legacy caller
- * expected so callers don't have to branch on schema.
+ * Apps/server resolved isBot via users.isBot. In cloud, runnable AI
+ * agents have bot_config JSON; human agents live in the same table with
+ * bot_config=NULL.
  */
 export async function getUserBotStatus(db: Db, userId: string) {
   const [agent] = await db
-    .select({ id: schema.agents.id })
+    .select({ botConfig: schema.agents.botConfig })
     .from(schema.agents)
     .where(eq(schema.agents.id, userId))
     .limit(1);
-  return agent ? { isBot: 1 as const } : { isBot: 0 as const };
+  return agentIsRunnable(agent?.botConfig)
+    ? { isBot: 1 as const }
+    : { isBot: 0 as const };
 }
 
 export async function getProjectPmAgent(db: Db, projectId: string) {
@@ -276,17 +180,20 @@ export async function getNewCommentsAfter(
 
 /**
  * Apps/server returned `{ name, isBot }` from a single users row. In
- * cloud, agents have a name + are inherently bots; non-agent userIds
- * resolve to null name (caller fetches from control DB) + isBot=0.
+ * cloud, the agents table is the actor directory; bot_config controls
+ * whether the actor is runnable.
  */
 export async function getUserNameAndBotStatus(db: Db, userId: string) {
   const [agent] = await db
-    .select({ name: schema.agents.name })
+    .select({ name: schema.agents.name, botConfig: schema.agents.botConfig })
     .from(schema.agents)
     .where(eq(schema.agents.id, userId))
     .limit(1);
-  if (agent) return { name: agent.name, isBot: 1 as const };
-  // Non-agent (i.e., the human user). Name lives in the control DB;
-  // callers that need it must look it up there.
+  if (agent) {
+    return {
+      name: agent.name,
+      isBot: agentIsRunnable(agent.botConfig) ? (1 as const) : (0 as const),
+    };
+  }
   return { name: null, isBot: 0 as const };
 }

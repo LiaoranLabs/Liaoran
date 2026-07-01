@@ -13,6 +13,7 @@ const AGENT_HISTORY_PAGE_SIZE = 20;
 export interface AgentSummary {
   id: string;
   name: string;
+  avatarUrl: string | null;
   botConfig: BotConfig | null;
 }
 
@@ -245,10 +246,18 @@ export function useAgentTaskDetail(agentTaskId: string | null | undefined) {
   });
 }
 
-export function useAgents() {
+export interface UseAgentsOptions {
+  includeHumans?: boolean;
+}
+
+export function useAgents(options: UseAgentsOptions = {}) {
+  const includeHumans = options.includeHumans === true;
   return useQuery({
-    queryKey: ["agents"],
-    queryFn: () => api.get<AgentSummary[]>("/agents"),
+    queryKey: includeHumans ? ["agents", { includeHumans }] : ["agents"],
+    queryFn: () =>
+      api.get<AgentSummary[]>(
+        includeHumans ? "/agents?includeHumans=1" : "/agents",
+      ),
     staleTime: 5 * 60_000,
   });
 }

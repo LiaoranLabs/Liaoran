@@ -56,6 +56,10 @@ export async function provisionUser(
       },
       { schema: userSchema },
     );
+    await agentService.upsertHumanAgent(userDb, {
+      id: input.userId,
+      name: input.name,
+    });
     const liaoran = DEFAULT_PERSONAS.liaoran;
     const existing = await agentService.listAgents(userDb, {
       persona: "liaoran",

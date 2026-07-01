@@ -144,7 +144,8 @@ agentsRouter.get("/tasks/:agentTaskId", (c) =>
 
 agentsRouter.get("/", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    const rows = await agentService.listAgents(db);
+    const includeHumans = c.req.query("includeHumans") === "1";
+    const rows = await agentService.listAgents(db, { includeHumans });
     return c.json(rows.map((row) => applyProviderFallback(c.env, row)));
   }),
 );

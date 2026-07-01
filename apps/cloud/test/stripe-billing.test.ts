@@ -105,6 +105,7 @@ async function countControlUsageSnapshots(userId: string) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -474,9 +475,11 @@ describe("Stripe billing", () => {
   });
 
   it("keeps the usage period and control snapshot when cancellation is toggled", async () => {
+    const now = new Date("2026-06-08T00:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
     const db = drizzle(env.liaoran_control, { schema: control });
-    const now = new Date("2026-06-08T00:00:00.000Z");
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     const shiftedPeriodStart = new Date("2026-06-08T00:00:00.000Z");
@@ -744,9 +747,11 @@ describe("Stripe billing", () => {
   });
 
   it("keeps the usage period when an active subscription is canceled immediately", async () => {
+    const now = new Date("2026-06-08T00:00:00.000Z");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
     const { userId, token } = await createStripeBillingFixture();
     const db = drizzle(env.liaoran_control, { schema: control });
-    const now = new Date("2026-06-08T00:00:00.000Z");
     const periodStart = new Date("2026-06-01T00:00:00.000Z");
     const periodEnd = new Date("2026-07-01T00:00:00.000Z");
     await db

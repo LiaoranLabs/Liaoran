@@ -31,7 +31,7 @@ test("mobile websocket does not reconnect after every subscriber unmounts", () =
   assert.match(source, /if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/);
   assert.match(
     source,
-    /const accessToken = await tokens\.getAccessToken\(\);[\s\S]*?if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/,
+    /const auth = await resolveWsAuthDecision\([\s\S]*?\);[\s\S]*?if \(wsSubscriberCount <= 0\) \{\s*return;\s*\}/,
   );
   assert.match(
     source,

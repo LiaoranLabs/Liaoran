@@ -11,6 +11,7 @@
 
 import { and, desc, eq, inArray, lt, ne } from "drizzle-orm";
 import * as schema from "../db/user/schema";
+import { agentIsRunnable } from "./agent";
 import { parseTaskRelationIds } from "../lib/task-rules";
 
 import type { UserDb as Db } from "../lib/user-db";
@@ -385,17 +386,17 @@ export async function validateTaskWorkflowChange(
     (agentTask) => agentTask.status === RUNNING_TASK_STATUS,
   );
 
-  // Source joined `users WHERE id = ? AND isBot = 1`. Cloud's per-user
-  // DB has no users table — agents are the only bots and live in the
-  // dedicated `agents` table; presence in that table = isBot.
+  // Source joined `users WHERE id = ? AND isBot = 1`. Cloud uses the
+  // agents actor directory; bot_config distinguishes runnable agents
+  // from human agents.
   let nextAssigneeIsBot = false;
   if (params.nextAssigneeId) {
     const [assignee] = await db
-      .select({ id: schema.agents.id })
+      .select({ botConfig: schema.agents.botConfig })
       .from(schema.agents)
       .where(eq(schema.agents.id, params.nextAssigneeId))
       .limit(1);
-    nextAssigneeIsBot = Boolean(assignee);
+    nextAssigneeIsBot = agentIsRunnable(assignee?.botConfig);
   }
 
   validateTaskHierarchy({
@@ -557,13 +558,17 @@ export async function queueClarify(
   },
 ): Promise<QueueAgentTaskResult> {
   // Source queried `users WHERE id = ? AND isBot = 1`. Cloud uses
-  // `agents` (implicit isBot).
+  // agents with bot_config JSON for runnable AI agents.
   const [agent] = await db
-    .select({ id: schema.agents.id, name: schema.agents.name })
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      botConfig: schema.agents.botConfig,
+    })
     .from(schema.agents)
     .where(eq(schema.agents.id, params.agentId))
     .limit(1);
-  if (!agent)
+  if (!agent || !agentIsRunnable(agent.botConfig))
     return fail("agent_not_found", `Agent not found: ${params.agentId}`);
 
   if (params.kind === "gtd-task-triage") {
@@ -683,13 +688,17 @@ export async function requeueAgentTaskForChat(
     return fail("task_not_found", "This activity is not attached to a task.");
   }
 
-  // Source queried users; cloud uses agents.
+  // Source queried users; cloud uses runnable agents.
   const [agent] = await db
-    .select({ id: schema.agents.id, name: schema.agents.name })
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      botConfig: schema.agents.botConfig,
+    })
     .from(schema.agents)
     .where(eq(schema.agents.id, existingTask.agentId))
     .limit(1);
-  if (!agent)
+  if (!agent || !agentIsRunnable(agent.botConfig))
     return fail("agent_not_found", `Agent not found: ${existingTask.agentId}`);
 
   const [task] = await db
@@ -755,13 +764,17 @@ export async function explainQueueAgentTaskForTask(
     .limit(1);
   if (!task) return fail("task_not_found", `Task not found: ${params.taskId}`);
 
-  // Source queried users; cloud uses agents (implicit isBot).
+  // Source queried users; cloud uses runnable agents.
   const [agent] = await db
-    .select({ id: schema.agents.id, name: schema.agents.name })
+    .select({
+      id: schema.agents.id,
+      name: schema.agents.name,
+      botConfig: schema.agents.botConfig,
+    })
     .from(schema.agents)
     .where(eq(schema.agents.id, params.agentId))
     .limit(1);
-  if (!agent) {
+  if (!agent || !agentIsRunnable(agent.botConfig)) {
     return fail("agent_not_found", `Agent not found: ${params.agentId}`);
   }
   if (task.assigneeId !== params.agentId) {

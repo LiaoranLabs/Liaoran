@@ -611,7 +611,7 @@ describe("billing AI usage", () => {
       },
     );
 
-    const result = await assertCanStartAi(env, userId, db);
+    const result = await assertCanStartAi(env, userId, db, NOW);
 
     expect(result.quota.aiCredits).toBe(2);
     expect(result.usage.aiCreditsUsed).toBe(1);
@@ -636,7 +636,7 @@ describe("billing AI usage", () => {
 
     let error: unknown;
     try {
-      await assertCanStartAi(env, userId, db);
+      await assertCanStartAi(env, userId, db, NOW);
     } catch (caught) {
       error = caught;
     }
@@ -672,7 +672,7 @@ describe("billing AI usage", () => {
       },
     );
 
-    await expect(assertCanStartAi(env, userId, db)).rejects.toMatchObject({
+    await expect(assertCanStartAi(env, userId, db, NOW)).rejects.toMatchObject({
       code: "ai_credits_exhausted",
     });
   });

@@ -234,7 +234,7 @@ export function createTaskUpdateTool(deps: ToolDeps) {
           deps.db,
           args.assigneeId,
         );
-        if (!assigneeAgent) {
+        if (!agentService.agentIsRunnable(assigneeAgent?.botConfig)) {
           const actorAgent = await agentService.getAgent(deps.db, deps.agentId);
           await notificationService.createNotification(deps.db, {
             kind: "task_assigned",

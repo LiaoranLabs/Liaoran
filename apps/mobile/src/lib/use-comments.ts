@@ -1,14 +1,15 @@
 import {
   createLocalComment,
+  hydrateCommentAuthors,
   type CommentAuthor,
   type CommentWithAuthor,
 } from "@liaoran/shared";
+import { useComments as useLocalComments } from "@liaoran/shared/hooks/use-comments";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { localFirstClient } from "./local-first";
-
-export { useComments } from "@liaoran/shared/hooks/use-comments";
+import { useAgents } from "./use-agents";
 
 interface CurrentUser {
   id: string;
@@ -37,6 +38,19 @@ function useCurrentUser() {
     queryKey: ["users", "me"],
     queryFn: () => api.get<CurrentUser>("/users/me"),
   });
+}
+
+export function useComments(taskId: string | null | undefined) {
+  const result = useLocalComments(taskId);
+  const { data: agents = [] } = useAgents({ includeHumans: true });
+  const data = useMemo(
+    () =>
+      result.data
+        ? hydrateCommentAuthors(result.data, agents)
+        : result.data,
+    [agents, result.data],
+  );
+  return { ...result, data };
 }
 
 export function useCreateComment() {

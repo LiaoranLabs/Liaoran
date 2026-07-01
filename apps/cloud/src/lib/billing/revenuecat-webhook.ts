@@ -30,6 +30,7 @@ const RevenueCatWebhookPayloadSchema = z.object({
     original_app_user_id: z.string().nullish().catch(null),
     aliases: z.array(z.string()).catch([]),
     environment: z.string().nullish().catch(null),
+    event_timestamp_ms: z.number().finite().nullish().catch(null),
   }),
 });
 
@@ -114,6 +115,12 @@ function latestDate(dates: Array<Date | null>): Date | null {
 
 function dateIsFuture(date: Date | null, now: Date): boolean {
   return date != null && date.getTime() > now.getTime();
+}
+
+function dateFromMillis(value: number | null | undefined): Date | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 
 function productSubscription(
@@ -326,12 +333,12 @@ export async function syncRevenueCatSubscriber(input: {
   now?: Date;
   fetcher?: typeof fetch;
 }): Promise<void> {
-  const now = input.now ?? new Date();
   const customerInfo = await fetchRevenueCatSubscriber({
     config: input.config,
     appUserId: input.userId,
     fetcher: input.fetcher,
   });
+  const now = input.now ?? parseDateOrNull(customerInfo.request_date) ?? new Date();
   const subscriber = customerInfo.subscriber;
   const selected = activeSnapshotForSubscriber({
     config: input.config,
@@ -392,7 +399,10 @@ export async function processRevenueCatWebhookEvent(input: {
   now?: Date;
   fetcher?: typeof fetch;
 }): Promise<{ processed: boolean }> {
-  const now = input.now ?? new Date();
+  const now =
+    input.now ??
+    dateFromMillis(input.payload.event.event_timestamp_ms) ??
+    new Date();
   if (
     await hasProcessedBillingProviderEvent({
       controlDb: input.controlDb,
