@@ -7,6 +7,7 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { seedSampleInbox } from "../src/services/sample-inbox";
+import { shouldServeSyncPullDump } from "../src/sync/user-data";
 
 async function provisionUserDb() {
   const userId = crypto.randomUUID();
@@ -119,6 +120,12 @@ async function sqlOp(opId: string, statements: unknown[]) {
 }
 
 describe("UserData sql ops", () => {
+  it("switches pull to dump only when the diff op count exceeds the limit", () => {
+    expect(shouldServeSyncPullDump(2, 3)).toBe(false);
+    expect(shouldServeSyncPullDump(3, 3)).toBe(false);
+    expect(shouldServeSyncPullDump(4, 3)).toBe(true);
+  });
+
   it("only routes connect requests over GET", async () => {
     const { oplog } = await provisionUserDb();
 

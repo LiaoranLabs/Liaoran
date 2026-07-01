@@ -201,15 +201,20 @@ describe("UserData section oplog", () => {
     expect(pullBody.headHash).toBe(pullBody.ops[1]?.hash);
   });
 
-  it("starts a new verifiable chain when oplog rows are gone", async () => {
+  it("continues the verifiable chain from sync metadata when oplog rows are gone", async () => {
     const { projectId, oplog, userId } = await provisionUserDb();
-    await push(oplog, userId, [
+    const first = await push(oplog, userId, [
       await sectionCreateOp(
         projectId,
         crypto.randomUUID(),
         "op-before-oplog-reset",
       ),
     ]);
+    const firstBody = (await first.json()) as {
+      results: Array<{ op: { hash: string } }>;
+    };
+    const firstHash = firstBody.results[0]?.op.hash;
+    expect(firstHash).toMatch(/^sha256:[0-9a-f]{64}$/);
     await queryUserData(oplog, "DELETE FROM user_oplog");
 
     const res = await push(oplog, userId, [
@@ -227,24 +232,24 @@ describe("UserData section oplog", () => {
         op: { seq: number; opId: string; parentHash: string; hash: string };
       }>;
     };
-    expect(body.head).toBe(1);
+    expect(body.head).toBe(2);
     expect(body.results[0]?.op).toMatchObject({
-      seq: 1,
+      seq: 2,
       opId: "op-after-oplog-reset",
-      parentHash: GENESIS_SYNC_HASH,
+      parentHash: firstHash,
     });
     expect(body.results[0]?.op.hash).toMatch(/^sha256:[0-9a-f]{64}$/);
 
-    const pullRes = await pull(oplog, userId, 0);
+    const pullRes = await pull(oplog, userId, 1);
     expect(pullRes.status).toBe(200);
     const pullBody = (await pullRes.json()) as {
       ops: Array<{ opId: string; parentHash: string }>;
     };
     expect(pullBody.ops).toHaveLength(1);
-    expect(pullBody.ops[0]?.parentHash).toBe(GENESIS_SYNC_HASH);
+    expect(pullBody.ops[0]?.parentHash).toBe(firstHash);
   });
 
-  it("serves pull from UserData SQLite after checkpointing", async () => {
+  it("compacts old oplog rows and serves dump when a pull starts before the retained tail", async () => {
     const { projectId, oplog, userId } = await provisionUserDb();
     await push(oplog, userId, [
       await sectionCreateOp(projectId, crypto.randomUUID(), "op-archive-1"),
@@ -260,22 +265,39 @@ describe("UserData section oplog", () => {
       deletedThroughSeq: number;
     };
     expect(flushBody.checkpointSeq).toBe(3);
-    expect(flushBody.deletedThroughSeq).toBe(0);
+    expect(flushBody.deletedThroughSeq).toBe(2);
 
-    const res = await pull(oplog, userId, 0);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
+    const remaining = await queryUserData(
+      oplog,
+      "SELECT seq, op_id FROM user_oplog ORDER BY seq ASC",
+    );
+    expect(remaining.rows).toEqual([[3, "op-archive-3"]]);
+
+    const tailRes = await pull(oplog, userId, 2);
+    expect(tailRes.status).toBe(200);
+    const tailBody = (await tailRes.json()) as {
       ok: true;
       head: number;
       ops: Array<{ seq: number; opId: string }>;
     };
 
+    expect(tailBody.head).toBe(3);
+    expect(tailBody.ops.map((op) => op.opId)).toEqual(["op-archive-3"]);
+
+    const res = await pull(oplog, userId, 0);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      ok: true;
+      status?: "ready";
+      head: number;
+      baseline?: { seq: number; dump: { url: string } };
+      ops: unknown[];
+    };
+
+    expect(body.status).toBe("ready");
     expect(body.head).toBe(3);
-    expect(body.ops.map((op) => op.opId)).toEqual([
-      "op-archive-1",
-      "op-archive-2",
-      "op-archive-3",
-    ]);
+    expect(body.baseline?.seq).toBe(3);
+    expect(body.ops).toEqual([]);
   });
 
   it("repairs legacy task ops that reference agent_tasks before serving pull", async () => {

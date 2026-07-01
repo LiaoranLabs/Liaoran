@@ -26,12 +26,17 @@ import { createTaskReminderNotification } from "./services/notification";
 import * as taskService from "./services/task";
 import {
   checkpointUserOps,
+  countUserOpsSince,
+  getUserOplogDeletedThrough,
   getUserOplogHead,
   getUserOplogHeadHash,
   ingestCloudSqlMutation,
   ingestUserOp,
-  listUserOpsSinceFromUserData,
+  listUserOpsSince,
+  prepareUserOplog,
   repairLegacyNonPortableOplog,
+  shouldServeSyncPullDump,
+  syncPullMaxDiffOps,
 } from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
@@ -408,16 +413,20 @@ export class UserData extends DurableObject<Env> {
     if (!Number.isFinite(since) || since < 0) {
       return Response.json({ error: "invalid since" }, { status: 400 });
     }
+    const sql = this.ctx.storage.sql;
+    await prepareUserOplog(sql);
+    if (since < getUserOplogDeletedThrough(sql)) {
+      return this.handleSyncBootstrap(userId);
+    }
+    const opCount = countUserOpsSince(sql, since);
+    if (shouldServeSyncPullDump(opCount, syncPullMaxDiffOps(this.env))) {
+      return this.handleSyncBootstrap(userId);
+    }
     return Response.json({
       ok: true,
-      ops: await listUserOpsSinceFromUserData({
-        sql: this.ctx.storage.sql,
-        env: this.env,
-        userId,
-        since,
-      }),
-      head: getUserOplogHead(this.ctx.storage.sql),
-      headHash: getUserOplogHeadHash(this.ctx.storage.sql),
+      ops: listUserOpsSince(sql, since),
+      head: getUserOplogHead(sql),
+      headHash: getUserOplogHeadHash(sql),
     });
   }
 

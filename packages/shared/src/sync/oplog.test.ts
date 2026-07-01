@@ -413,3 +413,31 @@ test("parses a ready sync bootstrap response at genesis", () => {
   assert.equal(response.status, "ready");
   assert.equal(response.baseline.headHash, GENESIS_SYNC_HASH);
 });
+
+test("parses a ready sync pull response with a dump baseline", () => {
+  const response = SyncPullResponseSchema.parse({
+    ok: true,
+    status: "ready",
+    baseline: {
+      seq: 12,
+      headHash:
+        "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      schemaVersion: "3",
+      createdAt: "2026-06-28T00:00:00.000Z",
+      dump: {
+        format: "sqlite-sql",
+        url: "/api/sync/bootstrap/dump?key=large-diff.sql",
+        tables: ["projects"],
+      },
+    },
+    ops: [],
+    head: 12,
+    headHash:
+      "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  });
+
+  assert.equal("status" in response, true);
+  if (!("status" in response)) throw new Error("expected pull dump response");
+  assert.equal(response.status, "ready");
+  assert.equal(response.baseline.seq, 12);
+});

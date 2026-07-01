@@ -25,6 +25,10 @@ import { errorMessage, log } from "../lib/log";
 
 type DurableSql = SqlStorage;
 const HEAD_HASH_META_KEY = "head_hash";
+const HEAD_SEQ_META_KEY = "head_seq";
+const DELETED_THROUGH_SEQ_META_KEY = "deleted_through_seq";
+const DEFAULT_USER_OPLOG_RETENTION_TAIL = 500;
+const DEFAULT_SYNC_PULL_MAX_DIFF_OPS = 500;
 const LEGACY_AGENT_TASK_PARENT_SQL =
   /^update\s+"?tasks"?\s+set\s+(.+?)\s+where\s+"?tasks"?\."?id"?\s*=\s*\(\s*select\s+"?agent_tasks"?\."?task_id"?\s+from\s+"?agent_tasks"?\s+where\s+"?agent_tasks"?\."?id"?\s*=\s*\?\s*\)$/i;
 const SYNC_PRIMARY_KEYS: Record<SyncBootstrapTable, readonly string[]> = {
@@ -135,7 +139,7 @@ export function getUserOplogHead(sql: DurableSql): number {
       "SELECT COALESCE(MAX(seq), 0) AS head FROM user_oplog",
     ),
   ];
-  return rows[0]?.head ?? 0;
+  return Math.max(rows[0]?.head ?? 0, getSyncMetaNumber(sql, HEAD_SEQ_META_KEY));
 }
 
 export function getUserOplogHeadHash(sql: DurableSql): string {
@@ -145,12 +149,34 @@ export function getUserOplogHeadHash(sql: DurableSql): string {
       "SELECT hash FROM user_oplog ORDER BY seq DESC LIMIT 1",
     ),
   ];
-  if (!rows[0]) return GENESIS_SYNC_HASH;
-  const hotHash = rows[0].hash;
+  const hotHash = rows[0]?.hash;
   if (SyncHashSchema.safeParse(hotHash).success) return hotHash;
   const storedHash = getSyncMeta(sql, HEAD_HASH_META_KEY);
   if (SyncHashSchema.safeParse(storedHash).success) return storedHash;
   return GENESIS_SYNC_HASH;
+}
+
+export function getUserOplogDeletedThrough(sql: DurableSql): number {
+  ensureUserOplogTables(sql);
+  const stored = getSyncMetaNumber(sql, DELETED_THROUGH_SEQ_META_KEY);
+  const rows = [
+    ...sql.exec<{ minSeq: number | null }>(
+      "SELECT MIN(seq) AS minSeq FROM user_oplog",
+    ),
+  ];
+  const head = getUserOplogHead(sql);
+  const minSeq = rows[0]?.minSeq ?? null;
+  if (minSeq == null) return Math.max(stored, head);
+  // seq starts at 1, so minSeq - 1 is already >= 0.
+  return Math.max(stored, minSeq - 1);
+}
+
+// Every read path needs the oplog tables present and any legacy
+// non-portable rows repaired. Run this once at the request boundary
+// rather than inside each accessor (repair is a full-table scan).
+export async function prepareUserOplog(sql: DurableSql): Promise<void> {
+  ensureUserOplogTables(sql);
+  await repairLegacyNonPortableOplog(sql);
 }
 
 export function listUserOpsSince(
@@ -168,6 +194,17 @@ export function listUserOpsSince(
     ),
   ];
   return rows.map(rowToSequencedOp);
+}
+
+export function countUserOpsSince(sql: DurableSql, since: number): number {
+  ensureUserOplogTables(sql);
+  const rows = [
+    ...sql.exec<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM user_oplog WHERE seq > ?",
+      since,
+    ),
+  ];
+  return rows[0]?.count ?? 0;
 }
 
 export async function repairLegacyNonPortableOplog(
@@ -244,19 +281,31 @@ export async function checkpointUserOps(params: {
   userId: string;
   retentionTail?: number;
 }): Promise<{ checkpointSeq: number; deletedThroughSeq: number }> {
+  await prepareUserOplog(params.sql);
   const head = getUserOplogHead(params.sql);
-  return { checkpointSeq: head, deletedThroughSeq: 0 };
-}
+  const headHash = getUserOplogHeadHash(params.sql);
+  setSyncMeta(params.sql, HEAD_SEQ_META_KEY, String(head));
+  setSyncMeta(params.sql, HEAD_HASH_META_KEY, headHash);
 
-export async function listUserOpsSinceFromUserData(params: {
-  sql: DurableSql;
-  env: Env;
-  userId: string;
-  since: number;
-}): Promise<SequencedSyncOp[]> {
-  ensureUserOplogTables(params.sql);
-  await repairLegacyNonPortableOplog(params.sql);
-  return listUserOpsSince(params.sql, params.since);
+  const retentionTail =
+    params.retentionTail ?? syncOplogRetentionTail(params.env);
+  const requestedDeleteThrough = Math.max(0, head - retentionTail);
+  const deletedThroughSeq = Math.max(
+    getUserOplogDeletedThrough(params.sql),
+    requestedDeleteThrough,
+  );
+  if (deletedThroughSeq > 0) {
+    params.sql.exec(
+      "DELETE FROM user_oplog WHERE seq <= ?",
+      deletedThroughSeq,
+    );
+    setSyncMeta(
+      params.sql,
+      DELETED_THROUGH_SEQ_META_KEY,
+      String(deletedThroughSeq),
+    );
+  }
+  return { checkpointSeq: head, deletedThroughSeq };
 }
 
 export async function ingestUserOp(params: {
@@ -373,6 +422,7 @@ async function appendAppliedUserOp(
     createdAt,
   );
   setSyncMeta(sql, HEAD_HASH_META_KEY, sequenced.hash);
+  setSyncMeta(sql, HEAD_SEQ_META_KEY, String(sequenced.seq));
   return sequenced;
 }
 
@@ -618,6 +668,25 @@ function getSyncMeta(sql: DurableSql, key: string): string {
   return rows[0]?.value ?? "";
 }
 
+function parseNonNegativeInt(raw: string, fallback: number): number {
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function readNonNegativeIntEnv(
+  env: Env,
+  key: string,
+  fallback: number,
+): number {
+  const raw = (env as unknown as Record<string, unknown>)[key];
+  if (typeof raw !== "string" || raw.trim() === "") return fallback;
+  return parseNonNegativeInt(raw, fallback);
+}
+
+function getSyncMetaNumber(sql: DurableSql, key: string): number {
+  return parseNonNegativeInt(getSyncMeta(sql, key), 0);
+}
+
 function setSyncMeta(sql: DurableSql, key: string, value: string): void {
   ensureUserOplogTables(sql);
   sql.exec(
@@ -627,6 +696,32 @@ function setSyncMeta(sql: DurableSql, key: string, value: string): void {
     key,
     value,
   );
+}
+
+function syncOplogRetentionTail(env: Env): number {
+  return readNonNegativeIntEnv(
+    env,
+    "SYNC_OPLOG_RETENTION_TAIL",
+    DEFAULT_USER_OPLOG_RETENTION_TAIL,
+  );
+}
+
+export function syncPullMaxDiffOps(env: Env): number {
+  return readNonNegativeIntEnv(
+    env,
+    "SYNC_PULL_MAX_DIFF_OPS",
+    DEFAULT_SYNC_PULL_MAX_DIFF_OPS,
+  );
+}
+
+// The pull endpoint ships an op diff up to this many ops; past it, a
+// bootstrap dump is cheaper than replaying the tail. Coupled with the
+// retention tail above — the diff should never need to exceed it.
+export function shouldServeSyncPullDump(
+  opCount: number,
+  maxDiffOps = DEFAULT_SYNC_PULL_MAX_DIFF_OPS,
+): boolean {
+  return opCount > maxDiffOps;
 }
 
 function rowToSequencedOp(row: OplogRow): SequencedSyncOp {

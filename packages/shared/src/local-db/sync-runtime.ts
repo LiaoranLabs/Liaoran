@@ -9,9 +9,11 @@ import {
   GENESIS_SYNC_HASH,
   normalizeClientSyncOp,
   SyncBootstrapResponseSchema,
+  SyncPullResponseSchema,
   verifySequencedSyncOp,
   type ClientSyncOp,
   type SequencedSyncOp,
+  type SyncBootstrapReadyResponse,
   type SyncHash,
   type SyncPullResponse,
   type SyncPushResponse,
@@ -209,6 +211,40 @@ export function createLocalFirstSyncRuntime({
     db.getPendingOps().length === 0 &&
     (force || db.getWatermark() === 0);
 
+  const assertCanImportDump = (skipAppliedOpIds: ReadonlySet<string>): void => {
+    if (!api.getText) {
+      throw new Error("Sync pull returned a dump but this client cannot download it");
+    }
+    const unprotectedPending = db
+      .getPendingOps()
+      .filter((op) => !skipAppliedOpIds.has(op.opId));
+    if (unprotectedPending.length > 0) {
+      throw new Error(
+        `Sync pull returned a dump while ${unprotectedPending.length} local ops are still pending`,
+      );
+    }
+  };
+
+  const importReadyBootstrap = async (
+    body: SyncBootstrapReadyResponse,
+    skipAppliedOpIds = new Set<string>(),
+  ): Promise<void> => {
+    assertCanImportDump(skipAppliedOpIds);
+    const dump = await api.getText!(dumpApiPath(body.baseline.dump.url));
+    await db.importSqlDump(dump, {
+      watermark: body.baseline.seq,
+      headHash: body.baseline.headHash,
+    });
+    await applyRemoteOps({
+      since: body.baseline.seq,
+      parentHash: body.baseline.headHash,
+      ops: body.ops,
+      head: body.head,
+      headHash: body.headHash,
+      skipAppliedOpIds,
+    });
+  };
+
   const needsBootstrapForEmptyLocalData = (
     hasExplicitSince: boolean,
     since: number,
@@ -233,18 +269,7 @@ export function createLocalFirstSyncRuntime({
       }
 
       clearBootstrapRetry();
-      const dump = await api.getText!(dumpApiPath(body.baseline.dump.url));
-      await db.importSqlDump(dump, {
-        watermark: body.baseline.seq,
-        headHash: body.baseline.headHash,
-      });
-      await applyRemoteOps({
-        since: body.baseline.seq,
-        parentHash: body.baseline.headHash,
-        ops: body.ops,
-        head: body.head,
-        headHash: body.headHash,
-      });
+      await importReadyBootstrap(body);
       markSyncSuccess(attemptSeq, {
         lastSyncedAt: now(),
       });
@@ -293,9 +318,25 @@ export function createLocalFirstSyncRuntime({
     const attemptSeq = beginSyncAttempt();
     status.update({ isSyncing: true });
     try {
-      const body = await api.get<SyncPullResponse>(`/sync/pull?since=${since}`);
+      const body = SyncPullResponseSchema.parse(
+        await api.get<SyncPullResponse>(`/sync/pull?since=${since}`),
+      );
       if (!hasExplicitSince && db.getWatermark() !== since) {
         markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
+        return;
+      }
+      if (body.head < since) {
+        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
+          return;
+        }
+        throw remoteHeadBehindLocalError(since, body.head);
+      }
+      if ("status" in body && body.status === "ready") {
+        await importReadyBootstrap(body, skipAppliedOpIds);
+        markSyncSuccess(attemptSeq, {
+          lastSyncedAt: now(),
+        });
+        emitRefetch();
         return;
       }
       const emptyLocalBootstrapKey = needsBootstrapForEmptyLocalData(
@@ -311,12 +352,6 @@ export function createLocalFirstSyncRuntime({
           }
           return;
         }
-      }
-      if (body.head < since) {
-        if (!hasExplicitSince && (await recoverWithBootstrap(attemptSeq))) {
-          return;
-        }
-        throw remoteHeadBehindLocalError(since, body.head);
       }
       try {
         await applyRemoteOps({

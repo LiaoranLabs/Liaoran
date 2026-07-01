@@ -278,13 +278,12 @@ export const SyncPushResponseSchema = z.object({
 });
 export type SyncPushResponse = z.infer<typeof SyncPushResponseSchema>;
 
-export const SyncPullResponseSchema = z.object({
+export const SyncPullDiffResponseSchema = z.object({
   ok: z.literal(true),
   ops: z.array(SequencedSyncOpSchema),
   head: z.number().int().nonnegative(),
   headHash: SyncHashSchema,
 });
-export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
 
 export const SYNC_BOOTSTRAP_TABLES = [
   "projects",
@@ -341,6 +340,12 @@ export const SyncBootstrapReadyResponseSchema = z.object({
 export type SyncBootstrapReadyResponse = z.infer<
   typeof SyncBootstrapReadyResponseSchema
 >;
+
+export const SyncPullResponseSchema = z.union([
+  SyncBootstrapReadyResponseSchema,
+  SyncPullDiffResponseSchema,
+]);
+export type SyncPullResponse = z.infer<typeof SyncPullResponseSchema>;
 
 export const SyncBootstrapResponseSchema = z.discriminatedUnion("status", [
   SyncBootstrapPendingResponseSchema,

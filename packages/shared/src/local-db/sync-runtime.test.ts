@@ -923,6 +923,75 @@ test("pull recovers from a local oplog replay failure with a fresh SQL dump", as
   assert.equal(runtime.status.getSnapshot().isOnline, true);
 });
 
+test("pull imports a dump returned directly by the pull response", async () => {
+  const db = createTestLocalDb();
+  const localHash =
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+  const dumpHash =
+    "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+  await db.setSyncCursor(1, localHash);
+
+  const calls: string[] = [];
+  const api: HttpClient = {
+    get: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/pull?since=1");
+      return {
+        ok: true,
+        status: "ready",
+        baseline: {
+          seq: 2,
+          headHash: dumpHash,
+          schemaVersion: "3",
+          createdAt: "2026-06-28T00:00:00.000Z",
+          dump: {
+            format: "sqlite-sql",
+            url: "/api/sync/bootstrap/dump?key=large-diff",
+            tables: ["tasks"],
+          },
+        },
+        ops: [],
+        head: 2,
+        headHash: dumpHash,
+      } as never;
+    },
+    getText: async (path) => {
+      calls.push(path);
+      assert.equal(path, "/sync/bootstrap/dump?key=large-diff");
+      return [
+        "CREATE TABLE `tasks` (`id` TEXT PRIMARY KEY, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `kind` TEXT NOT NULL, `project_id` TEXT, `section_id` TEXT, `created_at` TEXT, `updated_at` TEXT);",
+        "INSERT INTO `tasks` (`id`, `title`, `status`, `kind`, `project_id`, `section_id`, `created_at`, `updated_at`) VALUES ('dump-task', 'Loaded from pull dump', 'inbox', 'user', NULL, NULL, '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+      ].join("\n");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await runtime.pull();
+
+  assert.deepEqual(calls, [
+    "/sync/pull?since=1",
+    "/sync/bootstrap/dump?key=large-diff",
+  ]);
+  assert.equal(db.getWatermark(), 2);
+  assert.equal(db.getHeadHash(), dumpHash);
+  assert.deepEqual(
+    db.listTasks().map((task) => task.id),
+    ["dump-task"],
+  );
+});
+
 test("pull recovers with bootstrap when the remote oplog head is behind the local cursor", async () => {
   const db = createTestLocalDb();
   await db.setSyncCursor(
