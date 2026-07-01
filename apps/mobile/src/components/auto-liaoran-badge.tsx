@@ -5,7 +5,7 @@ import { cn } from "../lib/utils";
 import { Icon as UiIcon } from "./ui/icon";
 import LogoSvg from "../../../../logo.svg";
 
-function LiaoranLogoIcon({
+export function LiaoranLogoIcon({
   disabled,
   pressed,
   size,

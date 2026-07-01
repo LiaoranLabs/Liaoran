@@ -9,7 +9,7 @@ import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { useTask } from "@liaoran/shared/hooks/use-tasks";
 import { getTaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { Check, ChevronDown, Sparkles, X } from "lucide-react-native";
+import { Check, ChevronDown, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -37,6 +37,7 @@ import {
   AgentActivityBanner,
   AgentRunsList,
 } from "../../src/components/task-agent-section";
+import { LiaoranLogoIcon } from "../../src/components/auto-liaoran-badge";
 import {
   TaskAttachmentPickerChip,
   TaskAttachmentsSection,
@@ -529,7 +530,7 @@ function TaskDetailLiaoranButton({ task }: { task: Task }) {
       {busy ? (
         <ActivityIndicator size="small" color="white" />
       ) : (
-        <UiIcon as={Sparkles} className="text-muted-foreground" size={15} />
+        <LiaoranLogoIcon disabled={ask.isPending} pressed={active} size={15} />
       )}
       {active && (
         <View className="absolute bottom-0 right-0 size-3 items-center justify-center rounded-full bg-primary-foreground">
