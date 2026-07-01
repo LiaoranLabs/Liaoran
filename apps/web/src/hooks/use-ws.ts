@@ -2,6 +2,8 @@ import type { WsServerMessage } from "@liaoran/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { clearAccessSession } from "@/lib/access-session";
+import { resolveWsAuthDecision } from "@/lib/ws-auth";
 import { offlineRuntime } from "@/offline/runtime";
 
 let ws: WebSocket | null = null;
@@ -130,42 +132,74 @@ function handleMessage(msg: WsServerMessage, queryClient: ReturnType<typeof useQ
 export function useWsConnection() {
   const queryClient = useQueryClient();
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const connecting = useRef(false);
+  const active = useRef(false);
 
   const connect = useCallback(() => {
-    if (ws?.readyState === WebSocket.OPEN) return;
+    if (
+      !active.current ||
+      connecting.current ||
+      ws?.readyState === WebSocket.OPEN ||
+      ws?.readyState === WebSocket.CONNECTING
+    ) {
+      return;
+    }
 
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    connecting.current = true;
+    void resolveWsAuthDecision()
+      .then((decision) => {
+        if (!active.current) return;
+        if (decision === "stop") return;
+        if (decision === "retry") {
+          reconnectTimer.current = setTimeout(connect, 5000);
+          return;
+        }
 
-    ws.onopen = () => {
-      // A live socket is the strongest online signal we have: drain
-      // pending SQL ops, and on re-connects pull the ordered oplog to
-      // recover changes missed while disconnected.
-      if (hadConnection) {
-        offlineRuntime.reconcile();
-      } else {
-        offlineRuntime.notifyWsConnected();
-      }
-      hadConnection = true;
-    };
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+        ws = socket;
 
-    ws.onmessage = (evt) => {
-      try {
-        const msg = JSON.parse(evt.data) as WsServerMessage;
-        handleMessage(msg, queryClient);
-      } catch {
-        // Ignore invalid messages
-      }
-    };
+        socket.onopen = () => {
+          // A live socket is the strongest online signal we have: drain
+          // pending SQL ops, and on re-connects pull the ordered oplog to
+          // recover changes missed while disconnected.
+          if (hadConnection) {
+            offlineRuntime.reconcile();
+          } else {
+            offlineRuntime.notifyWsConnected();
+          }
+          hadConnection = true;
+        };
 
-    ws.onclose = () => {
-      reconnectTimer.current = setTimeout(connect, 2000);
-    };
+        socket.onmessage = (evt) => {
+          try {
+            const msg = JSON.parse(evt.data) as WsServerMessage;
+            handleMessage(msg, queryClient);
+          } catch {
+            // Ignore invalid messages
+          }
+        };
+
+        socket.onclose = () => {
+          if (ws === socket) {
+            ws = null;
+          }
+          clearAccessSession();
+          if (active.current) {
+            reconnectTimer.current = setTimeout(connect, 2000);
+          }
+        };
+      })
+      .finally(() => {
+        connecting.current = false;
+      });
   }, [queryClient]);
 
   useEffect(() => {
+    active.current = true;
     connect();
     return () => {
+      active.current = false;
       clearTimeout(reconnectTimer.current);
       if (ws) {
         // Detach onclose before closing: close() fires it asynchronously and

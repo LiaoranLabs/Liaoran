@@ -1,9 +1,9 @@
 import type { WsServerMessage } from "@liaoran/shared";
 import { useEffect } from "react";
-import { tokens } from "../auth/tokens";
 import { offlineRuntime } from "../offline/runtime";
 import { queryClient } from "../query-client";
 import { CLOUD_URL } from "./env";
+import { resolveWsAuthDecision } from "./ws-auth";
 
 // Module-singleton socket so concurrent useWsConnection calls — e.g.,
 // remounting the root layout via Fast Refresh — don't open duplicates.
@@ -11,6 +11,7 @@ let ws: WebSocket | null = null;
 let wsSubscriberCount = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let connectPromise: Promise<void> | null = null;
+let forceRefreshNextConnect = false;
 // Only RE-connects need the catch-up refetch — broadcasts sent while
 // the socket was down are gone; the boot fetch covers the first connect.
 let hadConnection = false;
@@ -103,16 +104,23 @@ function connect() {
   }
 
   connectPromise = (async () => {
-    const accessToken = await tokens.getAccessToken();
+    const auth = await resolveWsAuthDecision({
+      forceRefresh: forceRefreshNextConnect,
+    });
     if (wsSubscriberCount <= 0) {
       return;
     }
-    if (!accessToken) {
+    if (auth.type === "retry") {
       scheduleReconnect(5000);
       return;
     }
+    if (auth.type === "stop") {
+      forceRefreshNextConnect = false;
+      return;
+    }
+    forceRefreshNextConnect = false;
 
-    const socket = new WebSocket(buildWsUrl(accessToken));
+    const socket = new WebSocket(buildWsUrl(auth.token));
     ws = socket;
     socket.onopen = () => {
       // The live socket is the strongest online signal: drain pending
@@ -137,6 +145,7 @@ function connect() {
       if (ws === socket) {
         ws = null;
       }
+      forceRefreshNextConnect = true;
       scheduleReconnect(2000);
     };
   })().finally(() => {
