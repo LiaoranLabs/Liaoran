@@ -27,7 +27,7 @@ import { useLocalMutation } from "@/lib/local-mutation";
 import { filterTaskQueryTasks } from "@/lib/task-query";
 import { useTasks, useTask } from "@liaoran/shared/hooks/use-tasks";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
-import { useSections } from "@liaoran/shared/hooks/use-sections";
+import { useAllSections } from "@liaoran/shared/hooks/use-sections";
 
 export { useTasks, useTask };
 
@@ -112,9 +112,7 @@ export function useTaskQuery(input: TaskQueryInput, options?: { enabled?: boolea
     includeArchived: input.includeArchived,
   });
   const { data: projects = [] } = useProjects(true);
-  const projectIdForSections =
-    input.projectIds?.length === 1 ? input.projectIds[0] : null;
-  const { data: sections = [] } = useSections(projectIdForSections, {
+  const { data: sections = [] } = useAllSections({
     includeArchived: true,
   });
   if (!enabled) {

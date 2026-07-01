@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { localFirstClient } from "../lib/local-first";
 
 export {
+  useAllSections,
   useSections,
   type UseSectionsOptions,
 } from "@liaoran/shared/hooks/use-sections";

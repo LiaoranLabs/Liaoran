@@ -45,7 +45,7 @@ import { useHiddenSearchRowList } from "../lib/use-hidden-search-row-list";
 import { useTaskListRefresh } from "../lib/use-task-list-refresh";
 import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
-import { useSections } from "../hooks/use-sections";
+import { useAllSections, useSections } from "../hooks/use-sections";
 
 interface ProjectSection {
   /** null = the unprojected bucket. */
@@ -156,17 +156,21 @@ export function TaskProjectListScreen({
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
-  const { data: allSectionsData } = useSections(sectionFilterProjectId, {
+  const { data: filterSectionsData } = useSections(sectionFilterProjectId, {
     includeArchived: true,
   });
-  const allSections = allSectionsData ?? EMPTY_SECTIONS;
+  const filterSections = filterSectionsData ?? EMPTY_SECTIONS;
+  const { data: searchSectionsData } = useAllSections({
+    includeArchived: true,
+  });
+  const searchSections = searchSectionsData ?? EMPTY_SECTIONS;
   const projectsById = useMemo(
     () => new Map(projects.map((project) => [project.id, project])),
     [projects],
   );
   const sectionsById = useMemo(
-    () => new Map(allSections.map((section) => [section.id, section])),
-    [allSections],
+    () => new Map(searchSections.map((section) => [section.id, section])),
+    [searchSections],
   );
 
   useFocusEffect(
@@ -307,7 +311,7 @@ export function TaskProjectListScreen({
           title={title}
           filters={filters}
           projects={projects}
-          sections={allSections}
+          sections={filterSections}
           showStatusFilter={showStatusFilter}
           onFiltersChange={setFilters}
         />
@@ -334,7 +338,7 @@ export function TaskProjectListScreen({
         title={title}
         filters={filters}
         projects={projects}
-        sections={allSections}
+        sections={filterSections}
         showStatusFilter={showStatusFilter}
         onFiltersChange={setFilters}
       />
