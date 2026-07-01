@@ -1,6 +1,7 @@
 import type { Task } from "@liaoran/shared";
 import { useEffect, useState } from "react";
 import {
+  LoaderCircle,
   Archive,
   BookOpen,
   CheckCircle2,
@@ -11,7 +12,6 @@ import {
   MoreHorizontal,
   Pause,
   Play,
-  Sparkles,
   Trash2,
   User,
   XCircle,
@@ -76,7 +76,7 @@ const PILL_ICON: Record<TaskPillVariant, typeof Inbox> = {
   next: Play,
   scheduled: Clock,
   waiting: Pause,
-  in_progress: Sparkles,
+  in_progress: LoaderCircle,
   blocked: XCircle,
   someday: Moon,
   reference: BookOpen,

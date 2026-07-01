@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
 import {
+  LoaderCircle,
   Archive,
   AtSign,
   BookOpen,
@@ -11,7 +12,6 @@ import {
   Pause,
   Play,
   Search,
-  Sparkles,
   Tag,
   X,
   XCircle,
@@ -56,7 +56,7 @@ const PRIORITY_OPTIONS: Priority[] = ["urgent", "high", "medium", "low"];
 const STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   inbox: Circle,
   next: Play,
-  in_progress: Sparkles,
+  in_progress: LoaderCircle,
   waiting: Pause,
   blocked: XCircle,
   someday: Moon,

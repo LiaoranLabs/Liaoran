@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
 import {
+  LoaderCircle,
   Archive,
   BookOpen,
   CheckCircle2,
@@ -7,7 +8,6 @@ import {
   Moon,
   Pause,
   Play,
-  Sparkles,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -48,7 +48,7 @@ export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, string> = {
 export const TASK_STATUS_ICON: Record<TaskStatus, LucideIcon> = {
   inbox: Circle,
   next: Play,
-  in_progress: Sparkles,
+  in_progress: LoaderCircle,
   waiting: Pause,
   blocked: XCircle,
   someday: Moon,

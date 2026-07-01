@@ -6,6 +6,7 @@ import {
   type Section,
 } from "@liaoran/shared";
 import {
+  LoaderCircle,
   Archive,
   ArrowUpDown,
   Battery,
@@ -28,7 +29,6 @@ import {
   Pause,
   Pencil,
   Play,
-  Sparkles,
   type LucideIcon,
   Search,
   Type,
@@ -88,7 +88,7 @@ interface SheetAction {
 const STATUS_ICON = {
   inbox: Circle,
   next: Play,
-  in_progress: Sparkles,
+  in_progress: LoaderCircle,
   waiting: Pause,
   blocked: XCircle,
   someday: Moon,

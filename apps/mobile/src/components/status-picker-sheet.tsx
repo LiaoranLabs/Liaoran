@@ -1,5 +1,6 @@
 import type { TaskStatus } from "@liaoran/shared";
 import {
+  LoaderCircle,
   Archive,
   BookOpen,
   Check,
@@ -8,7 +9,6 @@ import {
   Moon,
   Pause,
   Play,
-  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react-native";
@@ -31,7 +31,7 @@ const STATUS_OPTIONS: StatusOption[] = [
   {
     status: "in_progress",
     labelKey: "task.status.in_progress",
-    icon: Sparkles,
+    icon: LoaderCircle,
   },
   { status: "waiting", labelKey: "task.status.waiting", icon: Pause },
   { status: "someday", labelKey: "task.status.someday", icon: Moon },

@@ -1,5 +1,6 @@
 import type { TaskPillVariant } from "@liaoran/shared/util/task-pill-variant";
 import {
+  LoaderCircle,
   Archive,
   BookOpen,
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   Moon,
   Pause,
   Play,
-  Sparkles,
   XCircle,
   type LucideIcon,
 } from "lucide-react-native";
@@ -40,7 +40,7 @@ const VARIANT_ICON: Record<TaskPillVariant, LucideIcon> = {
   inbox: Circle,
   next: Play,
   scheduled: Clock,
-  in_progress: Sparkles,
+  in_progress: LoaderCircle,
   waiting: Pause,
   blocked: XCircle,
   someday: Moon,
