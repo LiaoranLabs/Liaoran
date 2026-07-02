@@ -6,46 +6,17 @@ export type SqlTraceDatabase = {
   databaseName?: string;
   userId?: string;
   source?: string;
+  // Enforced at the sink: bound values are dropped before logging. Set for
+  // the control DB, whose params carry credentials (session tokens, OAuth
+  // secrets) rather than user task data.
+  redactParams?: boolean;
 };
 
-type SqlTraceEvent = SqlTraceDatabase & {
+type SqlTraceBase = SqlTraceDatabase & {
   sql: string;
   method: string;
   paramCount?: number;
-  durationMs: number;
-  rowCount?: number;
-  ok: boolean;
-  error?: string;
-};
-
-type NormalizedSqlTraceEvent = SqlTraceEvent & {
-  sqlHash: string;
-};
-
-type SqlSummaryEntry = SqlTraceDatabase & {
-  sql: string;
-  sqlHash: string;
-  count: number;
-  totalMs: number;
-  maxMs: number;
-  rowCount: number;
-  errors: number;
-  methods: Set<string>;
-  paramCounts: Set<number>;
-};
-
-type SqlSummaryJsonEntry = Omit<
-  SqlSummaryEntry,
-  "methods" | "paramCounts"
-> & {
-  methods: string[];
-  paramCounts: number[];
-};
-
-type SqlTraceRequestInfo = {
-  method: string;
-  path: string;
-  requestId?: string;
+  params?: readonly unknown[];
 };
 
 type D1StatementMeta = {
@@ -58,11 +29,13 @@ type D1TraceEnv = {
   liaoran_control?: D1Database;
 };
 
-const sqlTraceCollectors = new WeakMap<object, SqlTraceCollector>();
+const SQL_LOG_FLAG_VALUES = new Set(["1", "true", "on", "yes"]);
 const statementMeta = new WeakMap<object, D1StatementMeta>();
+const instrumentedEnvs = new WeakSet<object>();
 
 export function isSqlLogEnabled(env: unknown): boolean {
-  return isTruthySqlFlag(readEnvString(env, "SQL_LOG"));
+  const value = readEnvString(env, "SQL_LOG");
+  return SQL_LOG_FLAG_VALUES.has(value?.trim().toLowerCase() ?? "");
 }
 
 export function normalizeSql(sql: string): string {
@@ -75,6 +48,100 @@ export function normalizeSql(sql: string): string {
     .trim();
 }
 
+// Substitute bound values into `?` placeholders (SQLite literal quoting;
+// quote- and comment-aware so `?` inside string literals or comments is
+// left alone) — log lines carry one runnable statement instead of
+// template + params.
+export function interpolateSqlForLog(
+  sql: string,
+  params: readonly unknown[],
+): string {
+  if (params.length === 0) return sql;
+  let out = "";
+  let paramIndex = 0;
+  let quote: "'" | '"' | "`" | null = null;
+  let lineComment = false;
+  let blockComment = false;
+  for (let index = 0; index < sql.length; index += 1) {
+    const char = sql[index]!;
+    const next = sql[index + 1];
+    if (lineComment) {
+      out += char;
+      if (char === "\n") lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      out += char;
+      if (char === "*" && next === "/") {
+        out += next;
+        index += 1;
+        blockComment = false;
+      }
+      continue;
+    }
+    if (quote) {
+      out += char;
+      if (char === quote) {
+        if (next === quote) {
+          out += quote;
+          index += 1;
+        } else {
+          quote = null;
+        }
+      }
+      continue;
+    }
+    if (char === "-" && next === "-") {
+      lineComment = true;
+      out += char;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      blockComment = true;
+      out += char;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      out += char;
+      continue;
+    }
+    if (char === "?" && paramIndex < params.length) {
+      out += sqlLiteral(params[paramIndex]);
+      paramIndex += 1;
+      continue;
+    }
+    out += char;
+  }
+  return out;
+}
+
+// Render one value as a SQLite literal. Shared with the bootstrap dump
+// builder in user-data.ts, so interpolated log SQL and dump SQL agree.
+export function sqlLiteral(value: unknown): string {
+  if (value == null) return "NULL";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return "NULL";
+    return String(value);
+  }
+  if (typeof value === "bigint") return String(value);
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (value instanceof ArrayBuffer) return blobLiteral(new Uint8Array(value));
+  if (ArrayBuffer.isView(value)) {
+    return blobLiteral(
+      new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+    );
+  }
+  return `'${String(value).replaceAll("'", "''")}'`;
+}
+
+function blobLiteral(bytes: Uint8Array): string {
+  const hex = [...bytes]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `X'${hex}'`;
+}
+
 export function hashSql(sql: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < sql.length; i += 1) {
@@ -84,162 +151,47 @@ export function hashSql(sql: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export class SqlTraceCollector {
-  private entries = new Map<string, SqlSummaryEntry>();
-  private totalQueries = 0;
-  private flushed = false;
-  readonly sqlTextMax: number;
-  private readonly summaryLimit: number;
-
-  constructor(
-    env: unknown,
-    private readonly request?: SqlTraceRequestInfo,
-  ) {
-    this.sqlTextMax = readPositiveIntEnv(env, "SQL_LOG_SQL_MAX", 2000);
-    this.summaryLimit = readPositiveIntEnv(env, "SQL_LOG_LIMIT", 50);
-  }
-
-  record(event: SqlTraceEvent): void {
-    const normalized = normalizeSqlEvent(event, this.sqlTextMax);
-    const key = [
-      normalized.db,
-      normalized.binding ?? "",
-      normalized.databaseName ?? "",
-      normalized.userId ?? "",
-      normalized.sqlHash,
-    ].join("\0");
-    let entry = this.entries.get(key);
-    if (!entry) {
-      entry = {
-        db: normalized.db,
-        binding: normalized.binding,
-        databaseName: normalized.databaseName,
-        userId: normalized.userId,
-        source: normalized.source,
-        sql: normalized.sql,
-        sqlHash: normalized.sqlHash,
-        count: 0,
-        totalMs: 0,
-        maxMs: 0,
-        rowCount: 0,
-        errors: 0,
-        methods: new Set<string>(),
-        paramCounts: new Set<number>(),
-      };
-      this.entries.set(key, entry);
-    }
-
-    entry.count += 1;
-    entry.totalMs += normalized.durationMs;
-    entry.maxMs = Math.max(entry.maxMs, normalized.durationMs);
-    entry.rowCount += normalized.rowCount ?? 0;
-    if (!normalized.ok) entry.errors += 1;
-    entry.methods.add(normalized.method);
-    if (typeof normalized.paramCount === "number") {
-      entry.paramCounts.add(normalized.paramCount);
-    }
-    this.totalQueries += 1;
-  }
-
-  flush(extra?: Record<string, unknown>): void {
-    if (this.flushed) return;
-    this.flushed = true;
-    if (this.totalQueries === 0) return;
-
-    const entries = [...this.entries.values()].sort(
-      (a, b) => b.count - a.count || b.totalMs - a.totalMs,
-    );
-    const shown = entries.slice(0, this.summaryLimit).map(serializeSummaryEntry);
-    log.info("sql", "summary", {
-      ...this.request,
-      ...extra,
-      totalQueries: this.totalQueries,
-      uniqueQueries: this.entries.size,
-      shownQueries: shown.length,
-      truncatedQueries: Math.max(0, entries.length - shown.length),
-      queries: shown,
+// Swap the control D1 binding for a logging proxy, once per env. Every
+// query logs one "sql"/"query" line — there is no aggregation mode. The
+// swap is isolate-permanent, not request-scoped; the middleware call in
+// worker.ts is just the first convenient entry point.
+export function instrumentControlDbForSqlLog(env: D1TraceEnv): void {
+  if (!isSqlLogEnabled(env)) return;
+  if (!isObject(env) || instrumentedEnvs.has(env)) return;
+  instrumentedEnvs.add(env);
+  const control = env.liaoran_control;
+  if (!control) return;
+  try {
+    env.liaoran_control = instrumentD1Database(control, {
+      db: "console-db",
+      binding: "liaoran_control",
+      databaseName: "liaoran-control",
+      redactParams: true,
+    });
+  } catch (error) {
+    log.warn("sql", "control-db instrumentation failed", {
+      error: errorMessage(error),
     });
   }
 }
 
-export function attachSqlTraceCollector(
-  env: unknown,
-  collector: SqlTraceCollector,
-): void {
-  if (isObject(env)) sqlTraceCollectors.set(env, collector);
-}
-
-export function detachSqlTraceCollector(env: unknown): void {
-  if (isObject(env)) sqlTraceCollectors.delete(env);
-}
-
-export function getSqlTraceCollector(env: unknown): SqlTraceCollector | undefined {
-  return isObject(env) ? sqlTraceCollectors.get(env) : undefined;
-}
-
-export function startSqlTraceRequest(
-  env: D1TraceEnv,
-  request: Request,
-): { finish(status?: number): void; collector: SqlTraceCollector } | undefined {
-  if (!isSqlLogEnabled(env)) return undefined;
-
-  const collector = new SqlTraceCollector(env, requestInfo(request));
-  attachSqlTraceCollector(env, collector);
-
-  const originalControlDb = env.liaoran_control;
-  let restoreControlDb: (() => void) | undefined;
-  if (originalControlDb) {
-    try {
-      env.liaoran_control = instrumentD1Database(
-        originalControlDb,
-        {
-          db: "console-db",
-          binding: "liaoran_control",
-          databaseName: "liaoran-control",
-        },
-        collector,
-      );
-      restoreControlDb = () => {
-        env.liaoran_control = originalControlDb;
-      };
-    } catch (error) {
-      log.warn("sql", "control-db instrumentation failed", {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  return {
-    collector,
-    finish(status?: number) {
-      try {
-        collector.flush(typeof status === "number" ? { status } : undefined);
-      } finally {
-        restoreControlDb?.();
-        detachSqlTraceCollector(env);
-      }
-    },
-  };
-}
-
-export function instrumentD1Database(
+function instrumentD1Database(
   database: D1Database,
   databaseInfo: SqlTraceDatabase,
-  sink: SqlTraceCollector | unknown,
 ): D1Database {
   return new Proxy(database, {
     get(target, prop, receiver) {
       if (prop === "prepare") {
         return (sql: string) =>
-          instrumentStatement(target.prepare(sql), databaseInfo, sql, sink);
+          instrumentStatement(target.prepare(sql), databaseInfo, sql);
       }
       if (prop === "batch") {
         return (statements: D1PreparedStatement[]) =>
-          tracedBatch(target, databaseInfo, statements, sink);
+          tracedBatch(target, databaseInfo, statements);
       }
       if (prop === "exec") {
         return (sql: string) =>
-          recordSqlExecution(sink, databaseInfo, sql, "exec", undefined, () =>
+          recordSqlExecution(databaseInfo, sql, "exec", undefined, () =>
             target.exec(sql),
           );
       }
@@ -248,7 +200,6 @@ export function instrumentD1Database(
           instrumentD1Session(
             target.withSession(constraintOrBookmark),
             databaseInfo,
-            sink,
           );
       }
       const value = Reflect.get(target, prop, receiver);
@@ -266,17 +217,16 @@ export function instrumentUserDataManager<
     ) => Promise<{ rows: unknown[][] }>;
   },
 >(manager: T, env: unknown): T {
-  if (!isSqlLogEnabled(env) && !getSqlTraceCollector(env)) return manager;
+  if (!isSqlLogEnabled(env)) return manager;
   return new Proxy(manager, {
     get(target, prop, receiver) {
       if (prop === "query") {
         return async (userId: string, sql: string, params: unknown[] = []) =>
           recordSqlExecution(
-            env,
             { db: "user-db", userId, source: "user-data-manager" },
             sql,
             "query",
-            params.length,
+            params,
             () => target.query(userId, sql, params),
           );
       }
@@ -286,20 +236,42 @@ export function instrumentUserDataManager<
   }) as T;
 }
 
+// Trace a synchronous DO SqlStorage execution (the sync engine runs SQL
+// inside the Durable Object, which neither the D1 nor the UserDataManager
+// instrumentation can see).
+export function traceSqlStorageExecution<T>(
+  env: unknown,
+  databaseInfo: SqlTraceDatabase,
+  sql: string,
+  params: readonly unknown[],
+  execute: () => T,
+): T {
+  if (!isSqlLogEnabled(env)) return execute();
+  const base: SqlTraceBase = { ...databaseInfo, sql, method: "exec", params };
+  const startedAt = Date.now();
+  try {
+    const result = execute();
+    emitSqlTrace(base, startedAt, { ok: true, result });
+    return result;
+  } catch (error) {
+    emitSqlTrace(base, startedAt, { ok: false, error });
+    throw error;
+  }
+}
+
 function instrumentD1Session(
   session: D1DatabaseSession,
   databaseInfo: SqlTraceDatabase,
-  sink: SqlTraceCollector | unknown,
 ): D1DatabaseSession {
   return new Proxy(session, {
     get(target, prop, receiver) {
       if (prop === "prepare") {
         return (sql: string) =>
-          instrumentStatement(target.prepare(sql), databaseInfo, sql, sink);
+          instrumentStatement(target.prepare(sql), databaseInfo, sql);
       }
       if (prop === "batch") {
         return (statements: D1PreparedStatement[]) =>
-          tracedBatch(target, databaseInfo, statements, sink);
+          tracedBatch(target, databaseInfo, statements);
       }
       const value = Reflect.get(target, prop, receiver);
       return typeof value === "function" ? value.bind(target) : value;
@@ -311,7 +283,6 @@ function instrumentStatement(
   statement: D1PreparedStatement,
   databaseInfo: SqlTraceDatabase,
   sql: string,
-  sink: SqlTraceCollector | unknown,
   paramCount?: number,
 ): D1PreparedStatement {
   const proxy = new Proxy(statement, {
@@ -322,7 +293,6 @@ function instrumentStatement(
             target.bind(...values),
             databaseInfo,
             sql,
-            sink,
             values.length,
           );
       }
@@ -333,19 +303,13 @@ function instrumentStatement(
         prop === "first"
       ) {
         return (...args: unknown[]) =>
-          recordSqlExecution(
-            sink,
-            databaseInfo,
-            sql,
-            String(prop),
-            paramCount,
-            () =>
-              (
-                target[prop as keyof Pick<
-                  D1PreparedStatement,
-                  "run" | "all" | "raw" | "first"
-                >] as (...methodArgs: unknown[]) => Promise<unknown>
-              ).apply(target, args),
+          recordSqlExecution(databaseInfo, sql, String(prop), paramCount, () =>
+            (
+              target[prop as keyof Pick<
+                D1PreparedStatement,
+                "run" | "all" | "raw" | "first"
+              >] as (...methodArgs: unknown[]) => Promise<unknown>
+            ).apply(target, args),
           );
       }
       const value = Reflect.get(target, prop, receiver);
@@ -362,151 +326,89 @@ async function tracedBatch(
   target: Pick<D1Database, "batch"> | Pick<D1DatabaseSession, "batch">,
   databaseInfo: SqlTraceDatabase,
   statements: D1PreparedStatement[],
-  sink: SqlTraceCollector | unknown,
 ): Promise<D1Result[]> {
   const metas = statements.map((statement) => unwrapStatement(statement));
   const rawStatements = metas.map((meta) => meta.statement);
   const startedAt = Date.now();
+  const baseFor = (meta: D1StatementMeta): SqlTraceBase => ({
+    ...databaseInfo,
+    sql: meta.sql,
+    method: "batch",
+    paramCount: meta.paramCount,
+  });
   try {
     const result = await target.batch(rawStatements);
-    const durationMs = elapsedMs(startedAt);
     metas.forEach((meta, index) => {
-      recordSqlTrace(sink, {
-        ...databaseInfo,
-        sql: meta.sql,
-        method: "batch",
-        paramCount: meta.paramCount,
-        durationMs,
-        rowCount: rowCountFromResult(result[index]),
+      emitSqlTrace(baseFor(meta), startedAt, {
         ok: true,
+        result: result[index],
       });
     });
     return result;
   } catch (error) {
-    const durationMs = elapsedMs(startedAt);
-    metas.forEach((meta) => {
-      recordSqlTrace(sink, {
-        ...databaseInfo,
-        sql: meta.sql,
-        method: "batch",
-        paramCount: meta.paramCount,
-        durationMs,
-        ok: false,
-        error: errorMessage(error),
-      });
-    });
+    for (const meta of metas) {
+      emitSqlTrace(baseFor(meta), startedAt, { ok: false, error });
+    }
     throw error;
   }
 }
 
+// Async twin of traceSqlStorageExecution for the D1/UserDataManager paths.
+// `paramCountOrParams`: D1 statements only know their bind count; user-db
+// callers pass the values themselves for interpolation.
 async function recordSqlExecution<T>(
-  sink: SqlTraceCollector | unknown,
   databaseInfo: SqlTraceDatabase,
   sql: string,
   method: string,
-  paramCount: number | undefined,
+  paramCountOrParams: number | readonly unknown[] | undefined,
   execute: () => Promise<T>,
 ): Promise<T> {
+  const base: SqlTraceBase =
+    typeof paramCountOrParams === "number" || paramCountOrParams === undefined
+      ? { ...databaseInfo, sql, method, paramCount: paramCountOrParams }
+      : { ...databaseInfo, sql, method, params: paramCountOrParams };
   const startedAt = Date.now();
   try {
     const result = await execute();
-    recordSqlTrace(sink, {
-      ...databaseInfo,
-      sql,
-      method,
-      paramCount,
-      durationMs: elapsedMs(startedAt),
-      rowCount: rowCountFromResult(result),
-      ok: true,
-    });
+    emitSqlTrace(base, startedAt, { ok: true, result });
     return result;
   } catch (error) {
-    recordSqlTrace(sink, {
-      ...databaseInfo,
-      sql,
-      method,
-      paramCount,
-      durationMs: elapsedMs(startedAt),
-      ok: false,
-      error: errorMessage(error),
-    });
+    emitSqlTrace(base, startedAt, { ok: false, error });
     throw error;
   }
 }
 
-function recordSqlTrace(
-  sink: SqlTraceCollector | unknown,
-  event: SqlTraceEvent,
+// Single sink for every trace line. Callers only exist when SQL_LOG is
+// enabled (installers and traceSqlStorageExecution gate), so no re-check
+// here. One runnable statement per line: raw SQL with bound values joined
+// in, unless the database is marked redactParams. The normalized shape
+// drives sqlHash so identical queries group in the dashboard.
+function emitSqlTrace(
+  base: SqlTraceBase,
+  startedAt: number,
+  outcome: { ok: true; result: unknown } | { ok: false; error: unknown },
 ): void {
-  const collector =
-    sink instanceof SqlTraceCollector ? sink : getSqlTraceCollector(sink);
-  if (collector) {
-    collector.record(event);
-    return;
-  }
-  if (!isSqlLogEnabled(sink)) return;
-
-  const normalized = normalizeSqlEvent(
-    event,
-    readPositiveIntEnv(sink, "SQL_LOG_SQL_MAX", 2000),
-  );
-  const fields = serializeSqlEvent(normalized);
-  if (event.ok) {
+  const params = base.redactParams ? undefined : base.params;
+  const fields = {
+    db: base.db,
+    binding: base.binding,
+    databaseName: base.databaseName,
+    userId: base.userId,
+    source: base.source,
+    method: base.method,
+    sqlHash: hashSql(normalizeSql(base.sql)),
+    sql: interpolateSqlForLog(base.sql, params ?? []),
+    paramCount: base.paramCount ?? base.params?.length,
+    durationMs: elapsedMs(startedAt),
+    rowCount: outcome.ok ? rowCountFromResult(outcome.result) : undefined,
+    ok: outcome.ok,
+    error: outcome.ok ? undefined : errorMessage(outcome.error),
+  };
+  if (outcome.ok) {
     log.info("sql", "query", fields);
   } else {
     log.warn("sql", "query error", fields);
   }
-}
-
-function normalizeSqlEvent(
-  event: SqlTraceEvent,
-  sqlTextMax: number,
-): NormalizedSqlTraceEvent {
-  const normalizedSql = normalizeSql(event.sql);
-  return {
-    ...event,
-    sql: truncate(normalizedSql, sqlTextMax),
-    sqlHash: hashSql(normalizedSql),
-  };
-}
-
-function serializeSqlEvent(
-  event: NormalizedSqlTraceEvent,
-): Record<string, unknown> {
-  return {
-    db: event.db,
-    binding: event.binding,
-    databaseName: event.databaseName,
-    userId: event.userId,
-    source: event.source,
-    method: event.method,
-    sqlHash: event.sqlHash,
-    sql: event.sql,
-    paramCount: event.paramCount,
-    durationMs: event.durationMs,
-    rowCount: event.rowCount,
-    ok: event.ok,
-    error: event.error,
-  };
-}
-
-function serializeSummaryEntry(entry: SqlSummaryEntry): SqlSummaryJsonEntry {
-  return {
-    db: entry.db,
-    binding: entry.binding,
-    databaseName: entry.databaseName,
-    userId: entry.userId,
-    source: entry.source,
-    sql: entry.sql,
-    sqlHash: entry.sqlHash,
-    count: entry.count,
-    totalMs: entry.totalMs,
-    maxMs: entry.maxMs,
-    rowCount: entry.rowCount,
-    errors: entry.errors,
-    methods: [...entry.methods].sort(),
-    paramCounts: [...entry.paramCounts].sort((a, b) => a - b),
-  };
 }
 
 function unwrapStatement(statement: D1PreparedStatement): D1StatementMeta {
@@ -517,19 +419,6 @@ function unwrapStatement(statement: D1PreparedStatement): D1StatementMeta {
   return {
     statement,
     sql: "<unknown prepared statement>",
-  };
-}
-
-function requestInfo(request: Request): SqlTraceRequestInfo {
-  const url = new URL(request.url);
-  const requestId =
-    request.headers.get("cf-ray") ??
-    request.headers.get("x-request-id") ??
-    undefined;
-  return {
-    method: request.method,
-    path: url.pathname,
-    requestId,
   };
 }
 
@@ -546,28 +435,6 @@ function readEnvString(env: unknown, key: string): string | undefined {
   if (!isObject(env)) return undefined;
   const value = (env as Record<string, unknown>)[key];
   return typeof value === "string" ? value : undefined;
-}
-
-function readPositiveIntEnv(
-  env: unknown,
-  key: string,
-  fallback: number,
-): number {
-  const value = readEnvString(env, key);
-  if (!value) return fallback;
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-function isTruthySqlFlag(value: string | undefined): boolean {
-  return ["1", "true", "on", "yes", "summary", "debug"].includes(
-    value?.trim().toLowerCase() ?? "",
-  );
-}
-
-function truncate(value: string, max: number): string {
-  if (value.length <= max) return value;
-  return `${value.slice(0, Math.max(0, max - 3))}...`;
 }
 
 function elapsedMs(startedAt: number): number {

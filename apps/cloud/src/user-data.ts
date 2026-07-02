@@ -12,6 +12,7 @@ import {
 } from "@liaoran/shared";
 import * as userSchema from "./db/user/schema";
 import { errorMessage, log } from "./lib/log";
+import { sqlLiteral } from "./lib/sql-log";
 import {
   SyncSqlValidationError,
   toSyncParam,
@@ -37,6 +38,7 @@ import {
   repairLegacyNonPortableOplog,
   shouldServeSyncPullDump,
   syncPullMaxDiffOps,
+  syncSqlStatementFailureOf,
 } from "./sync/user-data";
 
 const REMINDER_USER_KEY = "reminders:userId";
@@ -581,6 +583,10 @@ export class UserData extends DurableObject<Env> {
     status: number;
   }): void {
     const payload = params.op.payload as { statements?: unknown[] } | undefined;
+    // applySqlOp stamps the failing statement (params interpolated into a
+    // replayable statement) onto the error; surface it here so this line
+    // alone answers which statement broke and how.
+    const failure = syncSqlStatementFailureOf(params.error);
     log.critical("sync-push", "op rejected", {
       userId: params.userId,
       status: params.status,
@@ -594,6 +600,8 @@ export class UserData extends DurableObject<Env> {
       statementCount: Array.isArray(payload?.statements)
         ? payload.statements.length
         : undefined,
+      failedStatementIndex: failure?.statementIndex,
+      failedSql: failure?.sql,
       error: errorMessage(params.error),
     });
   }
@@ -1027,26 +1035,3 @@ function quoteIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
-function sqlLiteral(value: unknown): string {
-  if (value == null) return "NULL";
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) return "NULL";
-    return String(value);
-  }
-  if (typeof value === "bigint") return String(value);
-  if (typeof value === "boolean") return value ? "1" : "0";
-  if (value instanceof ArrayBuffer) return blobLiteral(new Uint8Array(value));
-  if (ArrayBuffer.isView(value)) {
-    return blobLiteral(
-      new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
-    );
-  }
-  return `'${String(value).replaceAll("'", "''")}'`;
-}
-
-function blobLiteral(bytes: Uint8Array): string {
-  const hex = [...bytes]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  return `X'${hex}'`;
-}

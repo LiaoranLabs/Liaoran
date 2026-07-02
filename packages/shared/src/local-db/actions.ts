@@ -22,6 +22,7 @@ import {
   buildDeleteStatement,
   buildInsertStatement,
   buildUpdateStatement,
+  canonicalizeInsertStatement,
 } from "./sql.ts";
 import type { ProjectWithRole } from "./types.ts";
 
@@ -304,8 +305,14 @@ export async function syncTaskSnapshot(
   client: LocalFirstClient,
   task: Task,
 ): Promise<Task> {
+  // Local-only resurrect (never synced) — canonicalize so an existing row
+  // is refreshed from the snapshot instead of failing the insert.
   await client.db
-    .execute([buildInsertStatement("tasks", taskToSqlRow(task))])
+    .execute([
+      canonicalizeInsertStatement(
+        buildInsertStatement("tasks", taskToSqlRow(task)),
+      ),
+    ])
     .catch(() => undefined);
   const statement = buildUpdateStatement(
     "tasks",

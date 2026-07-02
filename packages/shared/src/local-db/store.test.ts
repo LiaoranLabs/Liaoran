@@ -6,7 +6,10 @@ import {
   GENESIS_SYNC_HASH,
 } from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
-import { buildInsertStatement } from "./sql.ts";
+import {
+  buildInsertStatement,
+  canonicalizeInsertStatement,
+} from "./sql.ts";
 import { createSqliteLocalDb } from "./store.ts";
 
 test("sqlite local db stores entity rows, sync cursor, and pending ops in SQLite", async () => {
@@ -103,39 +106,45 @@ test("sqlite local db applies sequenced SQL through the adapter without parsing 
   await db.close();
 });
 
-test("sqlite local db applies generated label upserts and task label links idempotently", async () => {
+test("sqlite local db applies canonicalized label inserts and task label links idempotently", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();
 
-  await db.execute([
-    buildInsertStatement("tasks", {
-      id: "task-label-target",
-      title: "Label target",
-      status: "inbox",
-      kind: "user",
-    }),
-    buildInsertStatement("labels", {
-      name: "local-label",
-      kind: "label",
-      color: "red",
-    }),
-    buildInsertStatement("task_labels", {
-      taskId: "task-label-target",
-      labelName: "local-label",
-    }),
-  ]);
+  // Mirrors the sync-runtime execution boundary: generated inserts are
+  // plain and get canonicalized into upserts right before local apply.
+  await db.execute(
+    [
+      buildInsertStatement("tasks", {
+        id: "task-label-target",
+        title: "Label target",
+        status: "inbox",
+        kind: "user",
+      }),
+      buildInsertStatement("labels", {
+        name: "local-label",
+        kind: "label",
+        color: "red",
+      }),
+      buildInsertStatement("task_labels", {
+        taskId: "task-label-target",
+        labelName: "local-label",
+      }),
+    ].map(canonicalizeInsertStatement),
+  );
 
-  await db.execute([
-    buildInsertStatement("labels", {
-      name: "local-label",
-      kind: "label",
-      color: "blue",
-    }),
-    buildInsertStatement("task_labels", {
-      taskId: "task-label-target",
-      labelName: "local-label",
-    }),
-  ]);
+  await db.execute(
+    [
+      buildInsertStatement("labels", {
+        name: "local-label",
+        kind: "label",
+        color: "blue",
+      }),
+      buildInsertStatement("task_labels", {
+        taskId: "task-label-target",
+        labelName: "local-label",
+      }),
+    ].map(canonicalizeInsertStatement),
+  );
 
   assert.deepEqual(
     db.listLabels().map((label) => ({

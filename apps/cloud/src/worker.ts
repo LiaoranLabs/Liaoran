@@ -7,7 +7,7 @@ import { corsMiddleware } from "./lib/cors";
 import { getUserDataManager } from "./lib/user-data-manager";
 import { log } from "./lib/log";
 import { getMobileWebRedirectUrl } from "./lib/mobile-redirect";
-import { startSqlTraceRequest } from "./lib/sql-log";
+import { instrumentControlDbForSqlLog } from "./lib/sql-log";
 import { getUserDbByUserDataId } from "./lib/user-db";
 import * as agentTaskService from "./services/agent-task";
 import { agentsRouter } from "./routes/agents";
@@ -88,12 +88,8 @@ app.onError((err, c) => {
 app.use("*", corsMiddleware);
 
 app.use("*", async (c, next) => {
-  const sqlTrace = startSqlTraceRequest(c.env, c.req.raw);
-  try {
-    await next();
-  } finally {
-    sqlTrace?.finish(c.res.status);
-  }
+  instrumentControlDbForSqlLog(c.env);
+  return next();
 });
 
 app.use("*", async (c, next) => {

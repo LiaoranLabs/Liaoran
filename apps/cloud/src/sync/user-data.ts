@@ -24,6 +24,10 @@ import {
   assertSyncSqlAllowed,
   SyncSqlValidationError,
 } from "../lib/sync-sql";
+import {
+  interpolateSqlForLog,
+  traceSqlStorageExecution,
+} from "../lib/sql-log";
 import { errorMessage, log } from "../lib/log";
 
 type DurableSql = SqlStorage;
@@ -333,6 +337,7 @@ export async function ingestUserOp(params: {
 
   const canonicalOp = await canonicalizeUserSqlOp(op);
   const result = await applySqlOp(sql, canonicalOp.payload.statements, {
+    env: params.env,
     userId: params.userId,
     opId: canonicalOp.opId,
     clientId: canonicalOp.clientId,
@@ -356,7 +361,13 @@ export async function ingestCloudSqlMutation(params: {
   if (!analysis.syncMutationTable) {
     return {
       op: null,
-      result: { statements: 1, rows: execRows(params.sql, params.statement) },
+      result: {
+        statements: 1,
+        rows: execRows(params.sql, params.statement, {
+          env: params.env,
+          userId: params.userId,
+        }),
+      },
     };
   }
   const canonicalTable = canonicalizableCloudMutationTable(analysis);
@@ -443,7 +454,10 @@ async function ingestCanonicalizedCloudSqlMutation(params: {
 }): Promise<AppliedCloudSqlMutation> {
   return params.storage.transaction(async () => {
     const before = readSyncTableSnapshot(params.sql, params.table);
-    const rows = execRows(params.sql, params.statement);
+    const rows = execRows(params.sql, params.statement, {
+      env: params.env,
+      userId: params.userId,
+    });
     const after = readSyncTableSnapshot(params.sql, params.table);
     const statements = diffSyncTable(params.table, before, after);
     const op =
@@ -525,6 +539,7 @@ interface SyncTableSnapshot {
 }
 
 interface SyncSqlOpLogContext {
+  env: Env;
   userId: string;
   opId: string;
   clientId: string;
@@ -647,13 +662,21 @@ function syncParamFromStorageValue(value: SqlStorageValue | undefined): SqlParam
 function execRows(
   sql: DurableSql,
   statement: SqlStatementSyncPayload,
+  trace: { env: Env; userId: string },
 ): unknown[][] {
-  const cursor = sql.exec(statement.sql, ...statement.params);
-  const rows: unknown[][] = [];
-  for (const row of cursor) {
-    rows.push(Object.values(row as Record<string, unknown>));
-  }
-  return rows;
+  return traceSqlStorageExecution(
+    trace.env,
+    { db: "user-db", userId: trace.userId, source: "cloud-mutation" },
+    statement.sql,
+    statement.params,
+    () => {
+      const rows: unknown[][] = [];
+      for (const row of sql.exec(statement.sql, ...statement.params)) {
+        rows.push(Object.values(row as Record<string, unknown>));
+      }
+      return rows;
+    },
+  );
 }
 
 function findOpById(sql: DurableSql, opId: string): SequencedSyncOp | null {
@@ -766,35 +789,73 @@ async function applySqlOp(
   for (const [statementIndex, statement] of statements.entries()) {
     try {
       assertSyncSqlAllowed(durableSql, statement);
-      const cursor = durableSql.exec(statement.sql, ...statement.params);
-      for (const row of cursor) {
-        rows.push(Object.values(row as Record<string, unknown>));
-      }
+      const statementRows = traceSqlStorageExecution(
+        context.env,
+        { db: "user-db", userId: context.userId, source: "sync-push" },
+        statement.sql,
+        statement.params,
+        () => {
+          const out: unknown[][] = [];
+          for (const row of durableSql.exec(statement.sql, ...statement.params)) {
+            out.push(Object.values(row as Record<string, unknown>));
+          }
+          return out;
+        },
+      );
+      rows.push(...statementRows);
     } catch (error) {
-      logSyncSqlStatementFailure({
-        context,
-        statement,
+      const failure: SyncSqlStatementFailure = {
         statementIndex,
-        error,
-      });
+        sql: interpolateSqlForLog(statement.sql, statement.params),
+      };
+      logSyncSqlStatementFailure({ context, failure, error });
+      markSyncSqlStatementFailure(error, failure);
       throw error;
     }
   }
   return { statements: statements.length, rows };
 }
 
+export interface SyncSqlStatementFailure {
+  statementIndex: number;
+  sql: string;
+}
+
+// Stamp the failing statement onto the thrown error so op-level handlers
+// (sync-push "op rejected" logging) can report which SQL broke without
+// re-threading the statement list. `sql` carries the interpolated,
+// replayable statement (params joined in).
+function markSyncSqlStatementFailure(
+  error: unknown,
+  failure: SyncSqlStatementFailure,
+): void {
+  if (!error || typeof error !== "object") return;
+  (error as Record<string, unknown>).syncSqlStatementFailure = failure;
+}
+
+export function syncSqlStatementFailureOf(
+  error: unknown,
+): SyncSqlStatementFailure | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const failure = (error as Record<string, unknown>).syncSqlStatementFailure;
+  if (!failure || typeof failure !== "object") return undefined;
+  const { statementIndex, sql } = failure as Partial<SyncSqlStatementFailure>;
+  return typeof statementIndex === "number" && typeof sql === "string"
+    ? { statementIndex, sql }
+    : undefined;
+}
+
 function logSyncSqlStatementFailure(params: {
   context: SyncSqlOpLogContext;
-  statement: SqlStatementSyncPayload;
-  statementIndex: number;
+  failure: SyncSqlStatementFailure;
   error: unknown;
 }): void {
   log.warn("sync-sql", "statement failed", {
     userId: params.context.userId,
     opId: params.context.opId,
     clientId: params.context.clientId,
-    statementIndex: params.statementIndex,
-    sql: params.statement.sql,
+    statementIndex: params.failure.statementIndex,
+    sql: params.failure.sql,
     error: errorMessage(params.error),
   });
 }

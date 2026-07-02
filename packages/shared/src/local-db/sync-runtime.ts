@@ -19,6 +19,7 @@ import {
   type SyncPushResponse,
   type SqlStatementSyncPayload,
 } from "../sync/oplog.ts";
+import { canonicalizeInsertStatement } from "./sql.ts";
 import type { LocalDb } from "./types.ts";
 
 export interface LocalFirstSyncRuntime {
@@ -437,7 +438,10 @@ export function createLocalFirstSyncRuntime({
         payload: { statements },
         createdAt,
       });
-      await db.execute(statements);
+      // The queued payload carries plain INSERTs; upsert semantics are
+      // applied silently at each execution boundary. The cloud does the
+      // same on ingest, so replays stay idempotent on every replica.
+      await db.execute(statements.map(canonicalizeInsertStatement));
       await db.addPendingOp(op);
       status.update({ pendingCount: db.getPendingOps().length });
       emitRefetch();

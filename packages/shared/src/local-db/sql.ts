@@ -1,13 +1,12 @@
-import type { SqlStatementSyncPayload } from "../sync/oplog.ts";
+import type {
+  SqlStatementSyncPayload,
+  SyncBootstrapTable,
+} from "../sync/oplog.ts";
 
-export type SyncTableName =
-  | "projects"
-  | "sections"
-  | "tasks"
-  | "labels"
-  | "task_labels"
-  | "comments"
-  | "notifications";
+// Derived from SYNC_BOOTSTRAP_TABLES so upsert canonicalization can only
+// ever apply to synced tables — INSERTs into anything else (and every
+// non-INSERT statement) pass through canonicalizeInsertStatement untouched.
+export type SyncTableName = SyncBootstrapTable;
 
 // Canonical PK map for every synced table. The cloud sync engine consumes
 // this too (snapshot diffing in apps/cloud/src/sync/user-data.ts), so
@@ -104,6 +103,10 @@ export function upsertClause(
     .join(", ")}`;
 }
 
+// Emits a plain INSERT: upsert semantics are applied silently at the
+// execution boundaries instead — canonicalizeInsertStatement runs on local
+// apply (sync-runtime enqueue, sequenced replay, syncTaskSnapshot) and on
+// cloud ingest — so sync payloads never carry ON CONFLICT clauses.
 export function buildInsertStatement(
   table: SyncTableName,
   row: Record<string, unknown>,
@@ -116,7 +119,7 @@ export function buildInsertStatement(
   return {
     sql: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
       .map(() => "?")
-      .join(", ")})${upsertClause(table, columns)}`,
+      .join(", ")})`,
     params: entries.map(([, value]) => value),
   };
 }

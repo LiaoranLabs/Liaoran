@@ -16,6 +16,7 @@ import {
   type SyncHash,
 } from "../sync/oplog.ts";
 import { orphanLinkedLabel } from "../util/label-kind.ts";
+import { canonicalizeInsertStatement } from "./sql.ts";
 import type {
   LocalDb,
   LocalSqliteAdapter,
@@ -464,7 +465,10 @@ class SqliteLocalDb implements LocalDb {
   }
 
   async applySequencedOp(op: SequencedSyncOp): Promise<void> {
-    await this.execute(op.payload.statements);
+    // Server-sequenced ops are already canonicalized on ingest, so this is
+    // a no-op today — it guards replay idempotency against any op producer
+    // that missed canonicalization (e.g. a stale server).
+    await this.execute(op.payload.statements.map(canonicalizeInsertStatement));
   }
 
   getWatermark(): number {
