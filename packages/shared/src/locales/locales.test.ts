@@ -77,6 +77,8 @@ test("shared locales expose Auto Liaoran copy for web and mobile", () => {
     "Choose language",
   );
   assert.equal(translate("zh-CN", "settings.mobile.chooseLanguage"), "选择语言");
+  assert.equal(translate("en", "settings.mobile.version"), "Version");
+  assert.equal(translate("zh-CN", "settings.mobile.version"), "版本");
 });
 
 test("Simplified Chinese uses natural copy for project sections", () => {

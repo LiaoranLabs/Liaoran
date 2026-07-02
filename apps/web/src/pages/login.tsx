@@ -7,6 +7,7 @@ import {
   getPostAuthDestination,
   getSocialAuthCallbackURL,
 } from "@/lib/auth-redirect";
+import { APP_VERSION } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
@@ -143,7 +144,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center">
           <LogoMark label={t("login.logoAlt")} className="mb-4 size-14" />
@@ -263,6 +264,9 @@ export default function LoginPage() {
             ) : null}
           </div>
         )}
+      </div>
+      <div className="pointer-events-none absolute bottom-4 right-4 text-[11px] text-muted-foreground/60 sm:bottom-6 sm:right-6">
+        {APP_VERSION}
       </div>
     </div>
   );

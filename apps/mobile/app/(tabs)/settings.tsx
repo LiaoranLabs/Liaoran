@@ -12,7 +12,6 @@ import {
   Languages,
   Mail,
   Palette,
-  Server,
   Sparkles,
   User,
   type LucideIcon,
@@ -31,6 +30,7 @@ import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutSession } from "../../src/auth/access-token";
 import { clearLocalSessionData } from "../../src/auth/session";
+import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
@@ -275,7 +275,6 @@ export default function Settings() {
       </Section>
 
       <Section title={t("settings.mobile.app")}>
-        <Row icon={Server} label={t("settings.mobile.cloud")} value={CLOUD_URL} />
         <NavRow
           icon={FolderTree}
           label={t("sidebar.files")}
@@ -334,6 +333,18 @@ export default function Settings() {
             {t("header.signOut")}
           </Text>
         </Pressable>
+      </View>
+
+      <View className="px-4 mb-8 items-end">
+        <Text
+          className="text-muted-foreground text-xs opacity-60"
+          numberOfLines={1}
+        >
+          {t("settings.mobile.cloud")}: {CLOUD_URL}
+        </Text>
+        <Text className="text-muted-foreground text-xs opacity-60">
+          {t("settings.mobile.version")}: {APP_VERSION}
+        </Text>
       </View>
     </ScrollView>
   );

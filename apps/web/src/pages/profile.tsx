@@ -28,6 +28,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { APP_VERSION, CLOUD_DISPLAY_NAME } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
 import { resetOfflineCacheForReload } from "@/offline/runtime";
@@ -205,6 +206,13 @@ export default function ProfilePage() {
           />
         </CardContent>
       </Card>
+
+      <div className="flex justify-end">
+        <p className="max-w-full truncate text-right text-[11px] text-muted-foreground/60">
+          {t("settings.mobile.cloud")}: {CLOUD_DISPLAY_NAME} ·{" "}
+          {t("settings.mobile.version")}: {APP_VERSION}
+        </p>
+      </div>
     </div>
   );
 }

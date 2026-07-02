@@ -295,6 +295,7 @@ export const zhCN: TranslationDictionary = {
   "settings.billing.title": "用量与套餐",
   "settings.billing.open": "用量套餐",
   "settings.mobile.app": "应用",
+  "settings.mobile.version": "版本",
   "settings.mobile.cloud": "云端",
   "settings.mobile.manage": "管理",
   "settings.mobile.chooseTheme": "选择主题",

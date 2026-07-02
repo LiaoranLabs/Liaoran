@@ -306,6 +306,7 @@ export const messageKeys = [
   "settings.billing.title",
   "settings.billing.open",
   "settings.mobile.app",
+  "settings.mobile.version",
   "settings.mobile.cloud",
   "settings.mobile.manage",
   "settings.mobile.chooseTheme",

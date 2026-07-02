@@ -298,6 +298,7 @@ export const en: TranslationDictionary = {
   "settings.billing.title": "Usage and Plan",
   "settings.billing.open": "Billing",
   "settings.mobile.app": "App",
+  "settings.mobile.version": "Version",
   "settings.mobile.cloud": "Cloud",
   "settings.mobile.manage": "Manage",
   "settings.mobile.chooseTheme": "Choose theme",

@@ -33,6 +33,7 @@ import {
 } from "../../src/auth/social-providers";
 import { getSocialProviderButtonStyles } from "../../src/auth/social-provider-button-styles";
 import { SocialProviderLogo } from "../../src/auth/social-provider-logo";
+import { APP_VERSION } from "../../src/lib/app-version";
 import { useI18n } from "../../src/lib/i18n";
 import Logo from "../../../../logo.svg";
 
@@ -354,6 +355,11 @@ export default function Login() {
               />
             );
           })}
+      </View>
+      <View pointerEvents="none" className="absolute bottom-6 right-6">
+        <Text className="text-muted-foreground text-xs opacity-60">
+          {APP_VERSION}
+        </Text>
       </View>
     </SafeAreaView>
   );
