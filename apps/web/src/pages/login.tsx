@@ -3,22 +3,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SocialProviderLogo } from "@/components/auth/social-provider-logo";
 import { signIn, signUp } from "@/lib/auth";
-import { getPostAuthDestination } from "@/lib/auth-redirect";
+import {
+  getPostAuthDestination,
+  getSocialAuthCallbackURL,
+} from "@/lib/auth-redirect";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TranslationKey } from "@/locales";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-const APEX_HOST = "liaoran.com";
 const LOCAL_DOMAIN = "local.liaoran.com";
 const LOCAL_PASSWORD = "liaoran-local-auth";
-const MOBILE_WEB_LOGIN_URL = "https://m.liaoran.com/";
-const WEB_LOGIN_PATH = "/login";
-const MOBILE_USER_AGENT =
-  /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
 type SocialProvider = "github" | "google" | "apple";
 
@@ -66,33 +64,13 @@ async function fetchAuthModes(): Promise<AuthModes | null> {
   }
 }
 
-function shouldRedirectWebLoginToMobile(
-  location: Pick<Location, "hostname" | "pathname">,
-  userAgent: string,
-): boolean {
-  return (
-    location.hostname === APEX_HOST &&
-    location.pathname === WEB_LOGIN_PATH &&
-    MOBILE_USER_AGENT.test(userAgent)
-  );
-}
-
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useI18n();
-  const redirectingToMobileLogin = shouldRedirectWebLoginToMobile(
-    window.location,
-    window.navigator.userAgent,
-  );
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    if (redirectingToMobileLogin) {
-      window.location.assign(MOBILE_WEB_LOGIN_URL);
-    }
-  }, [redirectingToMobileLogin]);
 
   // Server-reported auth surface. emailAndPassword controls the dev
   // display-name form; socialProviders controls which OAuth buttons are
@@ -102,7 +80,6 @@ export default function LoginPage() {
     queryFn: fetchAuthModes,
     retry: false,
     staleTime: 5 * 60 * 1000,
-    enabled: !redirectingToMobileLogin,
   });
   const modes = authModes ?? null;
   const socialProviderButtons =
@@ -111,8 +88,6 @@ export default function LoginPage() {
       : SOCIAL_PROVIDER_BUTTONS.filter(({ provider }) =>
           modes.socialProviders.includes(provider),
         );
-
-  if (redirectingToMobileLogin) return null;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -154,7 +129,10 @@ export default function LoginPage() {
   async function handleSocial(provider: SocialProvider) {
     setError("");
     setLoading(true);
-    const callbackURL = getPostAuthDestination(location.state);
+    const callbackURL = getSocialAuthCallbackURL(
+      location.state,
+      window.navigator.userAgent,
+    );
     const result = await signIn.social({ provider, callbackURL });
     if (result.error) {
       setError(result.error.message ?? t("login.failed"));
