@@ -23,7 +23,13 @@ import {
   startNativeAppleSignIn,
 } from "../../src/auth/apple-native";
 import { signInDev } from "../../src/auth/dev-signin";
+import {
+  isNativeGoogleSignInCancel,
+  shouldAttemptNativeGoogleSignIn,
+  startNativeGoogleSignIn,
+} from "../../src/auth/google-native";
 import { startOAuthFlow } from "../../src/auth/oauth";
+import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import {
   getLoginSocialProviders,
   shouldUseNativeAppleSignIn,
@@ -39,6 +45,7 @@ type SocialProviderButtonStyles = ReturnType<
 
 interface AuthModes {
   emailAndPassword: boolean;
+  googleClientId?: string;
   socialProviders: string[];
 }
 
@@ -100,7 +107,14 @@ function SocialLoginButton({
 
 export default function Login() {
   const { t } = useI18n();
-  const modes = useQuery({
+  const {
+    data: authModes,
+    error: authModesError,
+    isError: authModesIsError,
+    isLoading: authModesIsLoading,
+    isRefetching: authModesIsRefetching,
+    refetch: refetchAuthModes,
+  } = useQuery({
     queryKey: ["auth-modes"],
     queryFn: () => api.get<AuthModes>("/auth-modes"),
     retry: false,
@@ -116,8 +130,9 @@ export default function Login() {
 
   useEffect(() => {
     let active = true;
-    void isNativeAppleSignInAvailable().then((available) => {
-      if (active) setNativeAppleAvailable(available);
+    void isNativeAppleSignInAvailable().then((appleAvailable) => {
+      if (!active) return;
+      setNativeAppleAvailable(appleAvailable);
     });
     return () => {
       active = false;
@@ -126,7 +141,9 @@ export default function Login() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (!(state === "active" && modes.isError && !modes.isRefetching)) {
+      if (
+        !(state === "active" && authModesIsError && !authModesIsRefetching)
+      ) {
         return;
       }
       const now = Date.now();
@@ -137,12 +154,12 @@ export default function Login() {
         return;
       }
       lastAuthModesAutoRetryAtRef.current = now;
-      void modes.refetch();
+      void refetchAuthModes();
     });
     return () => {
       subscription.remove();
     };
-  }, [modes.isError, modes.isRefetching, modes.refetch]);
+  }, [authModesIsError, authModesIsRefetching, refetchAuthModes]);
 
   async function handleDevSignIn() {
     if (!name.trim()) return;
@@ -150,7 +167,7 @@ export default function Login() {
     setSubmitError(null);
     try {
       await signInDev(name);
-      router.replace("/(tabs)/today");
+      router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
       setSubmitError((e as Error).message);
       setActiveAuth(null);
@@ -162,7 +179,7 @@ export default function Login() {
     setSubmitError(null);
     try {
       const result = await startOAuthFlow(provider);
-      if (result) router.replace("/(tabs)/today");
+      if (result) router.replace(POST_LOGIN_ROUTE);
       else {
         setActiveAuth(null);
       }
@@ -177,7 +194,7 @@ export default function Login() {
     setSubmitError(null);
     try {
       await startNativeAppleSignIn();
-      router.replace("/(tabs)/today");
+      router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code !== "ERR_REQUEST_CANCELED") {
@@ -187,10 +204,32 @@ export default function Login() {
     }
   }
 
+  async function handleNativeGoogleSignIn(webClientId: string | undefined) {
+    setActiveAuth("google");
+    setSubmitError(null);
+    try {
+      await startNativeGoogleSignIn({ webClientId });
+      router.replace(POST_LOGIN_ROUTE);
+    } catch (e) {
+      if (!isNativeGoogleSignInCancel(e)) {
+        setSubmitError((e as Error).message);
+      }
+      setActiveAuth(null);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    if (shouldAttemptNativeGoogleSignIn()) {
+      await handleNativeGoogleSignIn(authModes?.googleClientId);
+      return;
+    }
+    await handleOAuth("google");
+  }
+
   const socialProviders = getLoginSocialProviders({
-    emailAndPassword: modes.data?.emailAndPassword,
+    emailAndPassword: authModes?.emailAndPassword,
     nativeAppleAvailable,
-    socialProviders: modes.data?.socialProviders ?? [],
+    socialProviders: authModes?.socialProviders ?? [],
   });
 
   return (
@@ -214,7 +253,7 @@ export default function Login() {
       </View>
 
       <View className="mt-8 w-full max-w-sm gap-3">
-        {modes.isLoading && <ActivityIndicator />}
+        {authModesIsLoading && <ActivityIndicator />}
         {submitting && (
           <View
             testID="login-submit-loading"
@@ -226,18 +265,20 @@ export default function Login() {
             <Text className="text-muted-foreground text-sm">signing in…</Text>
           </View>
         )}
-        {modes.error && (
+        {authModesError && (
           <View className="w-full items-center gap-2">
             <Text className="text-destructive text-sm text-center">
-              {(modes.error as Error).message}
+              {(authModesError as Error).message}
             </Text>
             <Pressable
-              onPress={() => void modes.refetch()}
-              disabled={modes.isRefetching}
+              onPress={() => void refetchAuthModes()}
+              disabled={authModesIsRefetching}
               accessibilityRole="button"
               className="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2"
             >
-              {modes.isRefetching ? <ActivityIndicator size="small" /> : null}
+              {authModesIsRefetching ? (
+                <ActivityIndicator size="small" />
+              ) : null}
               <Text className="text-foreground text-sm font-medium">
                 try again
               </Text>
@@ -248,7 +289,7 @@ export default function Login() {
           <Text className="text-destructive text-sm">{submitError}</Text>
         )}
 
-        {modes.data?.emailAndPassword && (
+        {authModes?.emailAndPassword && (
           <View className="w-full gap-3">
             <TextInput
               value={name}
@@ -282,7 +323,7 @@ export default function Login() {
         {!submitting &&
           socialProviders.map((provider) => {
             if (
-              !modes.data?.emailAndPassword &&
+              !authModes?.emailAndPassword &&
               shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
             ) {
               return (
@@ -316,7 +357,13 @@ export default function Login() {
                 provider={provider}
                 label={label}
                 buttonStyles={buttonStyles}
-                onPress={() => void handleOAuth(provider)}
+                onPress={() => {
+                  if (provider === "google") {
+                    void handleGoogleSignIn();
+                    return;
+                  }
+                  void handleOAuth(provider);
+                }}
               />
             );
           })}

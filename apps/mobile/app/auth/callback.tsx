@@ -1,40 +1,17 @@
-import * as WebBrowser from "expo-web-browser";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
-import {
-  consumeRememberedOAuthCallback,
-  fetchCookieAccessToken,
-  rememberOAuthCallback,
-} from "../../src/auth/oauth";
-import { applyAccessToken, applySession } from "../../src/auth/session";
+import { completeOAuthCallback } from "../../src/auth/oauth-callback";
+import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 
 export default function AuthCallback() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function completeCallback() {
-      const href = typeof window === "undefined" ? "" : window.location.href;
-      const data = rememberOAuthCallback(href);
-
-      const completion = WebBrowser.maybeCompleteAuthSession();
-      if (completion.type === "success") return;
-
-      const callbackData = consumeRememberedOAuthCallback() ?? data;
-      if (!callbackData) {
-        const accessToken = await fetchCookieAccessToken();
-        if (!accessToken) {
-          setError("OAuth callback is missing a session token.");
-          return;
-        }
-        await applyAccessToken(accessToken);
-      } else {
-        await applySession(callbackData.token);
-      }
-      router.replace("/(tabs)/today");
-    }
-
-    void completeCallback().catch((e) => {
+    void completeOAuthCallback({
+      onComplete: () => router.replace(POST_LOGIN_ROUTE),
+      onError: setError,
+    }).catch((e) => {
       setError((e as Error).message);
     });
   }, []);

@@ -110,21 +110,38 @@ test("login and OAuth callback routes stay public", () => {
   );
 });
 
-test("root layout wires the mobile auth route gate", () => {
-  const source = readFileSync(resolve(mobileRoot, "app/_layout.tsx"), "utf8");
-  const gateIndex = source.indexOf("<AuthRouteGate");
-  const stackIndex = source.indexOf("<Stack");
+test("root stack protects private routes while auth routes are public", () => {
+  const { PROTECTED_ROOT_STACK_ROUTES } = loadRouteGuard();
 
-  assert.match(source, /function AuthRouteGate/);
-  assert.match(source, /useSegments\(\)/);
-  assert.match(source, /decideAuthRoute/);
-  assert.match(source, /router\.replace\("\/\(auth\)\/login"\)/);
-  assert.match(source, /publicRoute\) return;\n\s+setAuth\(\(current\) =>/);
-  assert.doesNotMatch(source, /<Redirect/);
-  assert.ok(gateIndex !== -1, "root layout should mount AuthRouteGate");
-  assert.ok(stackIndex !== -1, "root layout should mount Stack");
-  assert.ok(
-    gateIndex < stackIndex,
-    "auth route gate should run beside the Stack, not wrap/unmount it",
-  );
+  assert.deepEqual([...PROTECTED_ROOT_STACK_ROUTES], [
+    "(tabs)",
+    "capture",
+    "filter",
+    "manage-agents",
+    "manage-projects",
+    "agents/[id]",
+    "agents/tasks/[agentTaskId]/terminal",
+    "settings/language",
+    "settings/skills",
+    "settings/theme",
+    "settings/billing/index",
+    "settings/billing/usage",
+    "tasks/[id]",
+    "workspace/file",
+    "workspace/index",
+  ]);
+});
+
+test("root auth gate keeps private stack routes available for signed-in redirects", () => {
+  const { shouldEnableProtectedRootStackRoutes } = loadRouteGuard();
+
+  assert.equal(shouldEnableProtectedRootStackRoutes([]), true);
+  assert.equal(shouldEnableProtectedRootStackRoutes(["(tabs)", "today"]), true);
+  assert.equal(shouldEnableProtectedRootStackRoutes(["(auth)", "login"]), false);
+  assert.equal(shouldEnableProtectedRootStackRoutes(["auth", "callback"]), false);
+});
+
+test("post-login destination is the inbox tab", () => {
+  const { POST_LOGIN_ROUTE } = loadRouteGuard();
+  assert.equal(POST_LOGIN_ROUTE, "/(tabs)/inbox");
 });
