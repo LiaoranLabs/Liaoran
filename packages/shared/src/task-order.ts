@@ -5,10 +5,6 @@ import type { UserTaskFilterState } from "./task-filters.ts";
 type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate">;
 type ManualOrderFields = TaskOrderFields & Pick<Task, "orderNums">;
 
-function sorted(values: readonly string[] | undefined): string[] {
-  return [...(values ?? [])].sort();
-}
-
 export const taskOrderScope = {
   status(status: Task["status"]): string {
     return `status:${status}`;
@@ -31,18 +27,8 @@ export const taskOrderScope = {
   calendarDay(iso: string): string {
     return `calendar:day:${iso}`;
   },
-  filterState(user: UserTaskFilterState): string {
-    return `filters:${JSON.stringify({
-      search: user.search || null,
-      statuses: sorted(user.statuses),
-      priorities: sorted(user.priorities),
-      projectIds: sorted(user.projectIds),
-      builtInFilterKey: user.builtInFilterKey ?? null,
-      labelName: user.labelName ?? null,
-      contextName: user.contextName ?? null,
-      labels: sorted(user.labels),
-      contexts: sorted(user.contexts),
-    })}`;
+  filterState(_user: UserTaskFilterState): string {
+    return "filters";
   },
 };
 
@@ -60,9 +46,15 @@ export function taskOrderPatch(
   scope: string,
   orderNum: number,
 ): Pick<Task, "orderNums"> {
+  const orderNums = { ...(task.orderNums ?? {}) };
+  if (scope === "filters") {
+    for (const key of Object.keys(orderNums)) {
+      if (key.startsWith("filters:")) delete orderNums[key];
+    }
+  }
   return {
     orderNums: {
-      ...(task.orderNums ?? {}),
+      ...orderNums,
       [scope]: orderNum,
     },
   };

@@ -6,6 +6,7 @@ import {
   GENESIS_SYNC_HASH,
 } from "../sync/oplog.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
+import { buildInsertStatement } from "./sql.ts";
 import { createSqliteLocalDb } from "./store.ts";
 
 test("sqlite local db stores entity rows, sync cursor, and pending ops in SQLite", async () => {
@@ -98,6 +99,133 @@ test("sqlite local db applies sequenced SQL through the adapter without parsing 
       },
     ],
   );
+
+  await db.close();
+});
+
+test("sqlite local db applies generated label upserts and task label links idempotently", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+
+  await db.execute([
+    buildInsertStatement("tasks", {
+      id: "task-label-target",
+      title: "Label target",
+      status: "inbox",
+      kind: "user",
+    }),
+    buildInsertStatement("labels", {
+      name: "local-label",
+      kind: "label",
+      color: "red",
+    }),
+    buildInsertStatement("task_labels", {
+      taskId: "task-label-target",
+      labelName: "local-label",
+    }),
+  ]);
+
+  await db.execute([
+    buildInsertStatement("labels", {
+      name: "local-label",
+      kind: "label",
+      color: "blue",
+    }),
+    buildInsertStatement("task_labels", {
+      taskId: "task-label-target",
+      labelName: "local-label",
+    }),
+  ]);
+
+  assert.deepEqual(
+    db.listLabels().map((label) => ({
+      name: label.name,
+      color: label.color,
+    })),
+    [{ name: "local-label", color: "blue" }],
+  );
+  assert.deepEqual(
+    db.listTasks()[0]?.labels?.map((label) => label.name),
+    ["local-label"],
+  );
+
+  await db.close();
+});
+
+test("sqlite local db labels are global rows without project scope", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+
+  const columns = await adapter.select<{ name: string }>(
+    "PRAGMA table_info(labels)",
+  );
+
+  assert.equal(
+    columns.some((column) => column.name === "project_id"),
+    false,
+  );
+
+  await db.close();
+});
+
+test("sqlite local db exposes task label links even when the label row is missing", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["task-orphan-label", "Orphan label", "inbox", "user"],
+    },
+    {
+      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+      params: ["task-orphan-label", "c"],
+    },
+    {
+      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+      params: ["task-orphan-label", "@missing-context"],
+    },
+  ]);
+
+  assert.deepEqual(
+    db.listTasks()[0]?.labels?.map((label) => ({
+      name: label.name,
+      kind: label.kind,
+      color: label.color,
+    })),
+    [
+      { name: "c", kind: "label", color: null },
+      { name: "@missing-context", kind: "context", color: null },
+    ],
+  );
+
+  await db.close();
+});
+
+test("sqlite local db still rejects duplicate task inserts", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+
+  await db.execute([
+    {
+      sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+      params: ["duplicate-task", "Original", "inbox", "user"],
+    },
+  ]);
+
+  await assert.rejects(
+    () =>
+      db.execute([
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: ["duplicate-task", "Duplicate", "inbox", "user"],
+        },
+      ]),
+    /constraint|primary|unique/i,
+  );
+
+  assert.equal(db.listTasks()[0]?.title, "Original");
 
   await db.close();
 });

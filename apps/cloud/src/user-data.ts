@@ -11,7 +11,7 @@ import {
   type TaskReminderSource,
 } from "@liaoran/shared";
 import * as userSchema from "./db/user/schema";
-import { log } from "./lib/log";
+import { errorMessage, log } from "./lib/log";
 import {
   SyncSqlValidationError,
   toSyncParam,
@@ -350,9 +350,18 @@ export class UserData extends DurableObject<Env> {
     if (!userId) return this.syncUnauthorized();
 
     let body: SyncPushRequest;
+    let rawBody: unknown;
     try {
-      body = await normalizeSyncPushRequest(await request.json());
+      rawBody = await request.json();
+      body = await normalizeSyncPushRequest(rawBody);
     } catch (err) {
+      log.critical("sync-push", "request rejected", {
+        userId,
+        status: 400,
+        phase: "parse",
+        ...this.syncPushRequestLogFields(rawBody),
+        error: errorMessage(err),
+      });
       return Response.json(
         {
           error:
@@ -363,7 +372,7 @@ export class UserData extends DurableObject<Env> {
     }
 
     const results = [];
-    for (const op of body.ops) {
+    for (const [opIndex, op] of body.ops.entries()) {
       try {
         results.push(
           await ingestUserOp({
@@ -374,6 +383,15 @@ export class UserData extends DurableObject<Env> {
           }),
         );
       } catch (err) {
+        if (err instanceof SyncSqlValidationError) {
+          this.logSyncPushOpRejected({
+            userId,
+            op,
+            opIndex,
+            error: err,
+            status: 400,
+          });
+        }
         const response = this.syncMutationErrorResponse(err);
         if (response) return response;
         throw err;
@@ -525,6 +543,59 @@ export class UserData extends DurableObject<Env> {
     const body = (await request.json()) as TestFireBody;
     const result = await this.fireDueReminders(parseNow(body.now));
     return Response.json({ ok: true, ...result });
+  }
+
+  private syncPushRequestLogFields(rawBody: unknown): Record<string, unknown> {
+    if (!rawBody || typeof rawBody !== "object") {
+      return { bodyShape: rawBody === null ? "null" : typeof rawBody };
+    }
+    const ops = (rawBody as { ops?: unknown }).ops;
+    if (!Array.isArray(ops)) return { opCount: null };
+    const summaries = ops
+      .slice(0, 20)
+      .map((op) => (op && typeof op === "object" ? op : null))
+      .filter((op): op is Record<string, unknown> => op !== null);
+    const opIds = summaries
+      .map((op) => op.opId)
+      .filter((value): value is string => typeof value === "string");
+    const clientIds = [
+      ...new Set(
+        summaries
+          .map((op) => op.clientId)
+          .filter((value): value is string => typeof value === "string"),
+      ),
+    ];
+    return {
+      opCount: ops.length,
+      opIds,
+      clientIds,
+      opIdsTruncated: ops.length > summaries.length,
+    };
+  }
+
+  private logSyncPushOpRejected(params: {
+    userId: string;
+    op: SyncPushRequest["ops"][number];
+    opIndex: number;
+    error: unknown;
+    status: number;
+  }): void {
+    const payload = params.op.payload as { statements?: unknown[] } | undefined;
+    log.critical("sync-push", "op rejected", {
+      userId: params.userId,
+      status: params.status,
+      opIndex: params.opIndex,
+      opId: params.op.opId,
+      clientId: params.op.clientId,
+      entity: params.op.entity,
+      entityId: params.op.entityId,
+      kind: params.op.kind,
+      payloadHash: params.op.payloadHash,
+      statementCount: Array.isArray(payload?.statements)
+        ? payload.statements.length
+        : undefined,
+      error: errorMessage(params.error),
+    });
   }
 
   private syncMutationErrorResponse(err: unknown): Response | null {

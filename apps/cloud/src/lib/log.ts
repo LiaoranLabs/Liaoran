@@ -44,6 +44,9 @@ export const log = {
   warn(tag: string, msg: string, fields?: Fields): void {
     console.warn(stringify("warn", tag, msg, fields));
   },
+  critical(tag: string, msg: string, fields?: Fields): void {
+    console.error(stringify("critical", tag, msg, fields));
+  },
   error(tag: string, msg: string, err: unknown, fields?: Fields): void {
     console.error(stringify("error", tag, msg, errorFields(err, fields)));
   },

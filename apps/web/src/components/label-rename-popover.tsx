@@ -77,7 +77,7 @@ export function LabelRenamePopover({
       return;
     }
     try {
-      await del.mutateAsync({ name: label.name, projectId: null });
+      await del.mutateAsync({ name: label.name });
       onDeleted?.(label.name);
       onOpenChange(false);
     } catch (err) {

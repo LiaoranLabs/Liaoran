@@ -291,7 +291,7 @@ export function TaskMetaRows({
   const { data: allSections } = useSections(projectId, {
     includeArchived: true,
   });
-  const { data: allLabels } = useLabels(undefined);
+  const { data: allLabels } = useLabels();
   const labelColorByName = useMemo(() => {
     const map = new Map<string, string | null | undefined>();
     for (const l of allLabels ?? []) map.set(l.name, l.color);

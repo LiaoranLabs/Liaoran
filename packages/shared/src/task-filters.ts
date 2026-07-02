@@ -18,12 +18,15 @@ import {
   shouldShowSectionFilter,
 } from "./task-filter-predicates.ts";
 import {
-  parseTaskSearchContexts,
   taskMatchesSearch,
   type TaskSearchOptions,
 } from "./task-search.ts";
 import type { TaskSortKey } from "./task-sort";
-import { filterLabelsByKind } from "./util/label-kind.ts";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+  normalizeContextName,
+} from "./util/label-kind.ts";
 
 export type TaskFilterKey = BuiltInTaskFilterKey;
 export type TaskFilterPriority = TaskPriority;
@@ -207,7 +210,7 @@ export function matchesTaskEnergy(
 export function matchesTaskContexts(task: Task, contexts: readonly string[]): boolean {
   if (contexts.length === 0) return true;
   const taskContexts = new Set(
-    parseTaskSearchContexts(task.contexts).map((name) => name.toLowerCase()),
+    contextNamesFromLabels(task.labels).map((name) => name.toLowerCase()),
   );
   return contexts.some((name) => taskContexts.has(normalizeFilterContext(name)));
 }
@@ -305,7 +308,10 @@ function taskHasLabelName(task: Task, name: string): boolean {
 }
 
 function taskHasContextName(task: Task, name: string): boolean {
-  return parseTaskSearchContexts(task.contexts).includes(name);
+  const normalized = normalizeFilterContext(name);
+  return contextNamesFromLabels(task.labels).some(
+    (context) => context.toLowerCase() === normalized,
+  );
 }
 
 function matchesLockedScope(
@@ -402,5 +408,5 @@ export function groupOverdueVsToday(
 }
 
 function normalizeFilterContext(value: string): string {
-  return `@${value.trim().replace(/^@+/, "")}`.toLowerCase();
+  return (normalizeContextName(value) ?? "@").toLowerCase();
 }

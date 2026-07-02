@@ -1,6 +1,7 @@
 import {
   buildClientSyncOp,
   buildSequencedSyncOp,
+  canonicalizeInsertStatement,
   ClientSyncOpSchema,
   GENESIS_SYNC_HASH,
   hashSyncPayload,
@@ -12,6 +13,8 @@ import {
   type SqlParam,
   type SqlStatementSyncPayload,
   type SyncBootstrapTable,
+  SYNC_PRIMARY_KEYS,
+  upsertClause,
   verifyClientSyncOpPayloadHash,
 } from "@liaoran/shared";
 import {
@@ -31,16 +34,6 @@ const DEFAULT_USER_OPLOG_RETENTION_TAIL = 500;
 const DEFAULT_SYNC_PULL_MAX_DIFF_OPS = 500;
 const LEGACY_AGENT_TASK_PARENT_SQL =
   /^update\s+"?tasks"?\s+set\s+(.+?)\s+where\s+"?tasks"?\."?id"?\s*=\s*\(\s*select\s+"?agent_tasks"?\."?task_id"?\s+from\s+"?agent_tasks"?\s+where\s+"?agent_tasks"?\."?id"?\s*=\s*\?\s*\)$/i;
-const SYNC_PRIMARY_KEYS: Record<SyncBootstrapTable, readonly string[]> = {
-  projects: ["id"],
-  sections: ["id"],
-  tasks: ["id"],
-  labels: ["name"],
-  task_labels: ["task_id", "label_name"],
-  comments: ["id"],
-  notifications: ["id"],
-};
-
 export interface AppliedUserOp {
   op: SequencedSyncOp;
   result: unknown;
@@ -216,6 +209,10 @@ export async function repairLegacyNonPortableOplog(
       `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
        FROM user_oplog
        WHERE payload LIKE '%agent_tasks%'
+         OR (
+           lower(coalesce(payload, '')) LIKE '%insert into%'
+           AND lower(coalesce(payload, '')) NOT LIKE '%on conflict%'
+         )
        ORDER BY seq ASC`,
     ),
   ];
@@ -227,9 +224,12 @@ export async function repairLegacyNonPortableOplog(
     const statements: SqlStatementSyncPayload[] = [];
     let changed = false;
     for (const statement of op.payload.statements) {
-      const next = rewriteLegacyAgentTaskParentStatement(sql, statement);
-      statements.push(next ?? statement);
-      changed ||= !!next;
+      const legacyRewrite = rewriteLegacyAgentTaskParentStatement(sql, statement);
+      // Both rewriters return their input object untouched when they have
+      // nothing to do, so reference inequality means "changed".
+      const next = canonicalizeInsertStatement(legacyRewrite ?? statement);
+      statements.push(next);
+      changed ||= next !== statement;
     }
     if (!changed) continue;
     rewritten.set(op.seq, await toClientOpWithPayload(op, { statements }));
@@ -331,12 +331,13 @@ export async function ingestUserOp(params: {
     return { op: existing, result: { deduped: true } };
   }
 
-  const result = await applySqlOp(sql, op.payload.statements, {
+  const canonicalOp = await canonicalizeUserSqlOp(op);
+  const result = await applySqlOp(sql, canonicalOp.payload.statements, {
     userId: params.userId,
-    opId: op.opId,
-    clientId: op.clientId,
+    opId: canonicalOp.opId,
+    clientId: canonicalOp.clientId,
   });
-  const sequenced = await appendAppliedUserOp(sql, op);
+  const sequenced = await appendAppliedUserOp(sql, canonicalOp);
 
   return { op: sequenced, result };
 }
@@ -357,6 +358,13 @@ export async function ingestCloudSqlMutation(params: {
       op: null,
       result: { statements: 1, rows: execRows(params.sql, params.statement) },
     };
+  }
+  const canonicalTable = canonicalizableCloudMutationTable(analysis);
+  if (canonicalTable && isInsertSql(params.statement.sql)) {
+    return ingestCanonicalizedCloudSqlMutation({
+      ...params,
+      table: canonicalTable,
+    });
   }
 
   try {
@@ -382,11 +390,10 @@ export async function ingestCloudSqlMutation(params: {
     };
   } catch (err) {
     if (!(err instanceof SyncSqlValidationError)) throw err;
-    const table = canonicalizableCloudMutationTable(analysis);
-    if (!table) throw err;
+    if (!canonicalTable) throw err;
     return ingestCanonicalizedCloudSqlMutation({
       ...params,
-      table,
+      table: canonicalTable,
     });
   }
 }
@@ -507,6 +514,10 @@ function canonicalizableCloudMutationTable(analysis: {
   return analysis.syncMutationTable;
 }
 
+function isInsertSql(sql: string): boolean {
+  return /^\s*insert\b/i.test(sql);
+}
+
 type SnapshotRow = Record<string, SqlParam>;
 interface SyncTableSnapshot {
   columns: string[];
@@ -517,6 +528,16 @@ interface SyncSqlOpLogContext {
   userId: string;
   opId: string;
   clientId: string;
+}
+
+async function canonicalizeUserSqlOp(op: ClientSyncOp): Promise<ClientSyncOp> {
+  // canonicalizeInsertStatement returns its input object untouched when it
+  // has nothing to rewrite, so reference inequality means "changed".
+  const statements = op.payload.statements.map(canonicalizeInsertStatement);
+  const changed = statements.some(
+    (statement, index) => statement !== op.payload.statements[index],
+  );
+  return changed ? toClientOpWithPayload(op, { statements }) : op;
 }
 
 function readSyncTableSnapshot(
@@ -599,19 +620,10 @@ function buildUpsertSnapshotStatement(
   row: SnapshotRow,
   columns: readonly string[],
 ): SqlStatementSyncPayload {
-  const primaryKeys = SYNC_PRIMARY_KEYS[table];
-  const updateColumns = columns.filter((column) => !primaryKeys.includes(column));
-  const conflict = primaryKeys.join(", ");
-  const update =
-    updateColumns.length > 0
-      ? `DO UPDATE SET ${updateColumns
-          .map((column) => `${column} = excluded.${column}`)
-          .join(", ")}`
-      : "DO NOTHING";
   return {
     sql: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
       .map(() => "?")
-      .join(", ")}) ON CONFLICT(${conflict}) ${update}`,
+      .join(", ")})${upsertClause(table, columns)}`,
     params: columns.map((column) => row[column] ?? null),
   };
 }

@@ -288,8 +288,15 @@ export const en: TranslationDictionary = {
   "settings.language": "Language",
   "settings.sync.title": "Sync",
   "settings.sync.description":
-    "Repair this browser's local task cache without changing cloud data.",
+    "Repair or export this device's local task cache without changing cloud data.",
   "settings.sync.localData": "Local data",
+  "settings.sync.localSqlite": "SQLite",
+  "settings.sync.export": "Export",
+  "settings.sync.exporting": "Exporting…",
+  "settings.sync.exportSuccess": "Local SQLite export is ready.",
+  "settings.sync.exportFailed": "Couldn't export local SQLite.",
+  "settings.sync.exportUnavailable":
+    "This device doesn't expose a sharing sheet.",
   "settings.sync.resync": "Resync",
   "settings.sync.resyncing": "Resyncing…",
   "settings.sync.resyncConfirm":

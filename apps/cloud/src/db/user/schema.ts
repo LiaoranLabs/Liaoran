@@ -10,11 +10,9 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 // Per-user-D1 schema. One D1 per Liaoran user; everything in this
-// schema is owned by that user implicitly. Foreign keys that referenced
-// `users.id` in the legacy single-DB schema (apps/server) become plain
-// text columns here — `users` lives in the control plane DB, not in
-// the per-user DB, so a SQL-level FK is not enforceable. App-level
-// validation polices userId values where it matters.
+// schema is owned by that user implicitly. Relationships are soft text
+// references rather than SQL-level FKs so local-first sync can tolerate
+// out-of-order rows and orphaned labels/contexts.
 
 const timestamp = (name: string) => text(name);
 
@@ -57,9 +55,7 @@ export const projects = sqliteTable("projects", {
 
 export const projectWorkspaces = sqliteTable("project_workspaces", {
   id: uuid("id").primaryKey(),
-  projectId: text("project_id")
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
+  projectId: text("project_id").notNull(),
   name: text("name").notNull(),
   // In the cloud-first product this becomes a workspace identifier
   // (git remote URL, R2 prefix, etc.) rather than an absolute path.
@@ -73,9 +69,7 @@ export const projectAgents = sqliteTable(
   "project_agents",
   {
     id: uuid("id").primaryKey(),
-    projectId: text("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    projectId: text("project_id").notNull(),
     // agentId is a bot user id — see pmAgentId comment above.
     agentId: text("agent_id").notNull(),
     createdAt: timestamp("created_at").notNull().default(isoNow),
@@ -92,9 +86,7 @@ export const projectAgents = sqliteTable(
 
 export const sections = sqliteTable("sections", {
   id: uuid("id").primaryKey(),
-  projectId: text("project_id")
-    .notNull()
-    .references(() => projects.id, { onDelete: "cascade" }),
+  projectId: text("project_id").notNull(),
   title: text("title").notNull(),
   description: text("description"),
   orderNum: integer("order_num"),
@@ -123,16 +115,11 @@ export const tasks = sqliteTable("tasks", {
   startDate: timestamp("start_date"),
   reviewAt: timestamp("review_at"),
   completedAt: timestamp("completed_at"),
-  contexts: text("contexts"),
   recurrence: text("recurrence"),
   attachments: text("attachments"),
   checklist: text("checklist"),
-  projectId: text("project_id").references(() => projects.id, {
-    onDelete: "set null",
-  }),
-  sectionId: text("section_id").references(() => sections.id, {
-    onDelete: "set null",
-  }),
+  projectId: text("project_id"),
+  sectionId: text("section_id"),
   parentTaskId: text("parent_task_id"),
   // assigneeId is a user (or bot) id; FK stripped — see file header.
   assigneeId: text("assignee_id"),
@@ -156,10 +143,6 @@ export const tasks = sqliteTable("tasks", {
 
 export const labels = sqliteTable("labels", {
   name: text("name").primaryKey(),
-  // biome-ignore lint/suspicious/noExplicitAny: cyclic ref
-  projectId: text("project_id").references((): any => projects.id, {
-    onDelete: "cascade",
-  }),
   kind: text("kind").notNull().default("label"),
   color: text("color"),
   orderNum: integer("order_num"),
@@ -174,15 +157,8 @@ export const labels = sqliteTable("labels", {
 export const taskLabels = sqliteTable(
   "task_labels",
   {
-    taskId: text("task_id")
-      .notNull()
-      .references(() => tasks.id, { onDelete: "cascade" }),
-    labelName: text("label_name")
-      .notNull()
-      .references(() => labels.name, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
+    taskId: text("task_id").notNull(),
+    labelName: text("label_name").notNull(),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.labelName] })],
 );
@@ -193,21 +169,17 @@ export const taskLabels = sqliteTable(
 export const taskMembers = sqliteTable(
   "task_members",
   {
-    taskId: text("task_id")
-      .notNull()
-      .references(() => tasks.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
     userId: text("user_id").notNull(),
   },
   (t) => [primaryKey({ columns: [t.taskId, t.userId] })],
 );
 
-// === Comments + notifications + actions ===
+// === Comments + notifications ===
 
 export const comments = sqliteTable("comments", {
   id: uuid("id").primaryKey(),
-  taskId: text("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
+  taskId: text("task_id").notNull(),
   // userId is the comment author (human or bot user id).
   userId: text("user_id").notNull(),
   agentTaskId: text("agent_task_id"),
@@ -231,7 +203,7 @@ export const notifications = sqliteTable(
   {
     id: uuid("id").primaryKey(),
     kind: text("kind").notNull(),
-    taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+    taskId: text("task_id"),
     entityId: text("entity_id"),
     actorId: text("actor_id"),
     payload: text("payload"),
@@ -267,17 +239,6 @@ export const devicePushTokens = sqliteTable(
   ],
 );
 
-export const actions = sqliteTable("actions", {
-  id: uuid("id").primaryKey(),
-  taskId: text("task_id")
-    .notNull()
-    .references(() => tasks.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull(),
-  type: text("type").notNull(),
-  data: text("data"),
-  createdAt: timestamp("created_at").notNull().default(isoNow),
-});
-
 // === Agent runs ===
 
 export const usagePeriods = sqliteTable(
@@ -306,7 +267,7 @@ export const usagePeriods = sqliteTable(
 export const agentTasks = sqliteTable("agent_tasks", {
   id: uuid("id").primaryKey(),
   agentId: text("agent_id").notNull(),
-  taskId: text("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+  taskId: text("task_id"),
   kind: text("kind").notNull().default("execution"),
   triggerCommentId: text("trigger_comment_id"),
   status: text("status").notNull().default("pending"),

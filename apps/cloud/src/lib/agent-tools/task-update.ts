@@ -5,6 +5,8 @@
  * immediately regardless of run kind.
  */
 import { Type, type Static } from "@sinclair/typebox";
+import type { Label } from "@liaoran/shared";
+import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import { jsonSchema, tool } from "ai";
 import * as agentService from "../../services/agent";
 import * as notificationService from "../../services/notification";
@@ -114,24 +116,14 @@ function formatStoredDate(value: unknown): string {
   return new Date(String(value)).toISOString().slice(0, 10);
 }
 
-function formatStoredContexts(value: unknown): string {
-  if (!value) return "(none)";
-  try {
-    const parsed = JSON.parse(String(value));
-    if (Array.isArray(parsed))
-      return parsed.length > 0 ? parsed.join(", ") : "(none)";
-  } catch {
-    // Fall through.
-  }
-  return String(value);
-}
-
 function formatTaskField(
   task: Record<string, unknown>,
   field: string,
 ): string {
   if (field === "dueDate") return formatStoredDate(task[field]);
-  if (field === "contexts") return formatStoredContexts(task.contexts);
+  if (field === "contexts") {
+    return formatNullable(contextNamesFromLabels(task.labels as Label[] | undefined));
+  }
   if (field === "isFocusedToday") return task.isFocusedToday ? "yes" : "no";
   return formatNullable(task[field]);
 }

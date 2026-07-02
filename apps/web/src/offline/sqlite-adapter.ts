@@ -9,13 +9,18 @@ type WorkerRequest =
   | { id: number; type: "exec"; statements: LocalSqlStatement[] }
   | { id: number; type: "execRaw"; sql: string }
   | { id: number; type: "select"; sql: string; params?: LocalSqlParam[] }
+  | { id: number; type: "export" }
   | { id: number; type: "close" };
 
 type WorkerResponse =
-  | { id: number; ok: true; rows?: Record<string, unknown>[] }
+  | { id: number; ok: true; rows?: Record<string, unknown>[]; bytes?: Uint8Array }
   | { id: number; ok: false; error: string };
 
 type DatabaseName = string | (() => string);
+
+export type WebSqliteAdapter = LocalSqliteAdapter & {
+  exportDatabase(): Promise<Uint8Array>;
+};
 
 function resolveName(name: DatabaseName): string {
   return typeof name === "function" ? name() : name;
@@ -23,7 +28,7 @@ function resolveName(name: DatabaseName): string {
 
 export function createWebSqliteAdapter(params: {
   databaseName: DatabaseName;
-}): LocalSqliteAdapter {
+}): WebSqliteAdapter {
   let worker: Worker | null = null;
   let nextId = 0;
   let queue: Promise<unknown> = Promise.resolve();
@@ -44,7 +49,7 @@ export function createWebSqliteAdapter(params: {
           if (event.data.id !== id) return;
           activeWorker.removeEventListener("message", onMessage);
           if (event.data.ok) {
-            resolve((event.data.rows ?? undefined) as T);
+            resolve((event.data.bytes ?? event.data.rows ?? undefined) as T);
             return;
           }
           reject(new Error(event.data.error));
@@ -72,6 +77,9 @@ export function createWebSqliteAdapter(params: {
     },
     select<T extends Record<string, unknown>>(sql: string, params = []) {
       return request<T[]>({ type: "select", sql, params });
+    },
+    exportDatabase() {
+      return request<Uint8Array>({ type: "export" });
     },
     async transaction(run) {
       await request<void>({ type: "exec", statements: [{ sql: "BEGIN" }] });

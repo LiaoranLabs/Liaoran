@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as Sharing from "expo-sharing";
 import { router } from "expo-router";
 import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import { APP_THEMES, SYSTEM_THEME } from "@liaoran/shared/theme";
@@ -7,6 +8,7 @@ import {
   ChevronRight,
   CreditCard,
   Database,
+  Download,
   Folder,
   FolderTree,
   Languages,
@@ -34,7 +36,10 @@ import { APP_VERSION } from "../../src/lib/app-version";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
-import { resyncOfflineData } from "../../src/offline/runtime";
+import {
+  exportOfflineSqlite,
+  resyncOfflineData,
+} from "../../src/offline/runtime";
 import { DiscordBrandIcon, XBrandIcon } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
@@ -197,6 +202,7 @@ export default function Settings() {
   const qc = useQueryClient();
   const { t } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const { data: me, error: meError } = useQuery({
     queryKey: ["me"],
     queryFn: () => api.get<Me>("/users/me"),
@@ -234,6 +240,28 @@ export default function Settings() {
       Alert.alert(t("settings.sync.title"), t("settings.sync.resyncFailed"));
     } finally {
       setIsResyncing(false);
+    }
+  }
+
+  async function runExportSqlite() {
+    setIsExporting(true);
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert(
+          t("settings.sync.export"),
+          t("settings.sync.exportUnavailable"),
+        );
+        return;
+      }
+      const result = await exportOfflineSqlite();
+      await Sharing.shareAsync(result.uri, {
+        mimeType: result.mimeType,
+        dialogTitle: result.filename,
+      });
+    } catch {
+      Alert.alert(t("settings.sync.export"), t("settings.sync.exportFailed"));
+    } finally {
+      setIsExporting(false);
     }
   }
 
@@ -298,6 +326,17 @@ export default function Settings() {
       </Section>
 
       <Section title={t("settings.sync.title")}>
+        <ActionRow
+          icon={Download}
+          label={t("settings.sync.localSqlite")}
+          value={
+            isExporting
+              ? t("settings.sync.exporting")
+              : t("settings.sync.export")
+          }
+          onPress={() => void runExportSqlite()}
+          disabled={isExporting}
+        />
         <ActionRow
           icon={Database}
           label={t("settings.sync.localData")}

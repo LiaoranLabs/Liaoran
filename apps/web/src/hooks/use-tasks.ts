@@ -13,6 +13,7 @@ import {
   type TaskRecurrence,
   type TaskStatus,
 } from "@liaoran/shared";
+import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
   type QueryClient,
   type QueryKey,
@@ -94,12 +95,7 @@ function buildTaskFacets(tasks: Task[]): NonNullable<TaskQueryResult["facets"]> 
       tasks.flatMap((task) => (task.labels ?? []).filter((label) => label.kind === "label").map((label) => label.name)),
     ).map(({ value, count }) => ({ name: value, color: null, count })),
     contexts: facet(
-      tasks.flatMap((task) => [
-        ...(task.contexts ?? []),
-        ...(task.labels ?? [])
-          .filter((label) => label.kind === "context")
-          .map((label) => label.name),
-      ]),
+      tasks.flatMap((task) => contextNamesFromLabels(task.labels)),
     ).map(({ value, count }) => ({ name: value, color: null, count })),
     builtIn: [],
   };
@@ -159,10 +155,8 @@ export interface CreateTaskBody {
   sectionId?: string | null;
   orderNums?: Record<string, number> | null;
   /**
-   * GTD contexts (`@phone`, `@home`, …). The server normalizes —
-   * stripping/re-adding the leading `@` — so callers may pass either
-   * form. Persisted both as JSON on the task row and as `kind="context"`
-   * label rows in the join table.
+   * GTD contexts (`@phone`, `@home`, ...). Persisted as `kind="context"`
+   * label rows in the task_labels join table.
    */
   contexts?: string[];
   recurrence?: TaskRecurrence | null;

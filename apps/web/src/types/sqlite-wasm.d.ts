@@ -7,11 +7,15 @@ declare module "@sqlite.org/sqlite-wasm" {
   };
 
   type SqliteDb = {
+    pointer: number;
     exec(options: SqliteExecOptions | string): unknown;
     close(): void;
   };
 
   type SqliteApi = {
+    capi: {
+      sqlite3_js_db_export(pointer: number): Uint8Array;
+    };
     opfs?: unknown;
     oo1: {
       DB: new (filename: string, flags?: string) => SqliteDb;

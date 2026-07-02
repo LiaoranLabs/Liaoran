@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
 import { createLocalFirstClient, type LocalFirstClient } from "./client.ts";
-import { deleteLocalTask, updateLocalTask } from "./actions.ts";
+import {
+  createLocalTask,
+  deleteLocalTask,
+  detachLocalLabelFromTask,
+  syncLocalTaskLabels,
+  updateLocalTask,
+} from "./actions.ts";
 import { createNodeSqliteTestAdapter } from "./node-sqlite-test-adapter.ts";
 import { createSqliteLocalDb } from "./store.ts";
 import type { LocalDb } from "./types.ts";
@@ -231,6 +237,51 @@ test("deleteLocalTask soft-deletes the task and keeps synced dependents", async 
   );
   assert.equal(db.listCommentsForTask(taskId).length, 1);
   assert.equal(db.listNotifications().length, 1);
+
+  await db.close();
+});
+
+test("createLocalTask stores contexts as context label rows", async () => {
+  const { db, client } = await createTaskClient();
+
+  const task = await createLocalTask(client, {
+    title: "Context task",
+    contexts: ["home"],
+  });
+
+  assert.equal("contexts" in task, false);
+  assert.deepEqual(
+    task.labels?.map((label) => ({ name: label.name, kind: label.kind })),
+    [{ name: "@home", kind: "context" }],
+  );
+
+  await db.close();
+});
+
+test("detachLocalLabelFromTask allows deleting labels that are no longer attached", async () => {
+  const { db, client } = await createTaskClient();
+
+  await detachLocalLabelFromTask(client, "task-1", "urgent");
+
+  await db.close();
+});
+
+test("syncLocalTaskLabels removes current contexts from task label rows", async () => {
+  const { db, client } = await createTaskClient();
+  await db.execute([
+    {
+      sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
+      params: ["@home", "context"],
+    },
+    {
+      sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+      params: ["task-1", "@home"],
+    },
+  ]);
+
+  await syncLocalTaskLabels(client, "task-1", [], "context");
+
+  assert.deepEqual(db.listTasks()[0]?.labels, []);
 
   await db.close();
 });

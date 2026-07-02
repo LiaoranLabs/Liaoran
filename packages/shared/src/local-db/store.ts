@@ -15,13 +15,14 @@ import {
   type SyncBootstrapTable,
   type SyncHash,
 } from "../sync/oplog.ts";
+import { orphanLinkedLabel } from "../util/label-kind.ts";
 import type {
   LocalDb,
   LocalSqliteAdapter,
   LocalSqlStatement,
 } from "./types.ts";
 
-export const LOCAL_DB_SCHEMA_VERSION = "3";
+export const LOCAL_DB_SCHEMA_VERSION = "5";
 const WATERMARK_KEY = "watermark";
 const HEAD_HASH_KEY = "head_hash";
 const SCHEMA_VERSION_KEY = "schema_version";
@@ -86,7 +87,6 @@ const LOCAL_SCHEMA: LocalSqlStatement[] = [
       start_date TEXT,
       review_at TEXT,
       completed_at TEXT,
-      contexts TEXT,
       recurrence TEXT,
       attachments TEXT,
       checklist TEXT,
@@ -113,7 +113,6 @@ const LOCAL_SCHEMA: LocalSqlStatement[] = [
   {
     sql: `CREATE TABLE IF NOT EXISTS labels (
       name TEXT PRIMARY KEY,
-      project_id TEXT,
       kind TEXT NOT NULL DEFAULT 'label',
       color TEXT,
       order_num INTEGER,
@@ -260,7 +259,6 @@ function rowToSection(row: RawRow) {
 
 function rowToLabel(row: RawRow) {
   return LabelSchema.parse({
-    projectId: row.project_id ?? null,
     kind: row.kind ?? "label",
     name: String(row.name),
     color: row.color ?? null,
@@ -275,9 +273,11 @@ function labelsForTask(tables: Record<SyncTable, RawRow[]>, taskId: string) {
     .filter((row) => row.task_id === taskId)
     .map((row) => String(row.label_name));
   return linked
-    .map((name) => tables.labels.find((row) => row.name === name))
-    .filter((row): row is RawRow => !!row)
-    .map(rowToLabel);
+    .map((name) => {
+      const row = tables.labels.find((label) => label.name === name);
+      return row ? rowToLabel(row) : orphanLinkedLabel(name);
+    })
+    .filter((label): label is NonNullable<typeof label> => !!label);
 }
 
 function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
@@ -294,7 +294,6 @@ function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
     startDate: row.start_date ?? null,
     reviewAt: row.review_at ?? null,
     completedAt: row.completed_at ?? null,
-    contexts: parseJson(row.contexts),
     recurrence: parseJson(row.recurrence),
     attachments: parseJson(row.attachments),
     checklist: parseJson(row.checklist),

@@ -9,6 +9,19 @@ export type SyncTableName =
   | "comments"
   | "notifications";
 
+// Canonical PK map for every synced table. The cloud sync engine consumes
+// this too (snapshot diffing in apps/cloud/src/sync/user-data.ts), so
+// client-generated and server-canonicalized upserts stay byte-identical.
+export const SYNC_PRIMARY_KEYS: Record<SyncTableName, readonly string[]> = {
+  projects: ["id"],
+  sections: ["id"],
+  tasks: ["id"],
+  labels: ["name"],
+  task_labels: ["task_id", "label_name"],
+  comments: ["id"],
+  notifications: ["id"],
+};
+
 const COLUMN_MAP: Record<string, string> = {
   projectId: "project_id",
   backgroundUrl: "background_url",
@@ -76,6 +89,21 @@ function rowEntries(row: Record<string, unknown>) {
     .map(([key, value]) => [columnName(key), sqlParam(value)] as const);
 }
 
+export function upsertClause(
+  table: SyncTableName,
+  columns: readonly string[],
+): string {
+  const primaryKeys = SYNC_PRIMARY_KEYS[table];
+  const updateColumns = columns.filter((column) => !primaryKeys.includes(column));
+  const conflict = primaryKeys.join(", ");
+  if (updateColumns.length === 0) {
+    return ` ON CONFLICT(${conflict}) DO NOTHING`;
+  }
+  return ` ON CONFLICT(${conflict}) DO UPDATE SET ${updateColumns
+    .map((column) => `${column} = excluded.${column}`)
+    .join(", ")}`;
+}
+
 export function buildInsertStatement(
   table: SyncTableName,
   row: Record<string, unknown>,
@@ -88,9 +116,58 @@ export function buildInsertStatement(
   return {
     sql: `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns
       .map(() => "?")
-      .join(", ")})`,
+      .join(", ")})${upsertClause(table, columns)}`,
     params: entries.map(([, value]) => value),
   };
+}
+
+const INSERT_VALUES_RE =
+  /^\s*insert\s+(?:or\s+(?:abort|fail|ignore|replace|rollback)\s+)?into\s+(?<table>"[^"]+"|`[^`]+`|\[[^\]]+\]|[a-zA-Z_][\w$]*)\s*\((?<columns>[^)]+)\)\s*values\s*\([\s\S]*\)\s*(?<tail>.*)$/i;
+
+// A plain single-row INSERT ... VALUES reads nothing beyond FK checks, so
+// the sync validator can skip plan-portability analysis for this shape.
+export function isSimpleInsertValuesSql(sql: string): boolean {
+  return INSERT_VALUES_RE.test(sql) && !/\bselect\b/i.test(sql);
+}
+
+export function canonicalizeInsertStatement(
+  statement: SqlStatementSyncPayload,
+): SqlStatementSyncPayload {
+  const match = INSERT_VALUES_RE.exec(statement.sql);
+  if (!match?.groups) return statement;
+  const table = normalizeIdentifier(match.groups.table);
+  if (!isSyncTableName(table)) return statement;
+  const tail = match.groups.tail.trim();
+  if (/\bon\s+conflict\b/i.test(tail)) return statement;
+  if (tail && tail !== ";") return statement;
+  const columns = match.groups.columns
+    .split(",")
+    .map((column) => normalizeIdentifier(column))
+    .filter((column) => column.length > 0);
+  if (columns.length === 0) return statement;
+  const baseSql = statement.sql.trim().replace(/;\s*$/, "");
+  return {
+    ...statement,
+    sql: `${baseSql}${upsertClause(table, columns)}`,
+  };
+}
+
+function normalizeIdentifier(identifier: string): string {
+  const trimmed = identifier.trim();
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replaceAll('""', '"').toLowerCase();
+  }
+  if (trimmed.startsWith("`") && trimmed.endsWith("`")) {
+    return trimmed.slice(1, -1).replaceAll("``", "`").toLowerCase();
+  }
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    return trimmed.slice(1, -1).toLowerCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+function isSyncTableName(table: string): table is SyncTableName {
+  return table in SYNC_PRIMARY_KEYS;
 }
 
 export function buildUpdateStatement(

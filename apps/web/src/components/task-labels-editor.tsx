@@ -95,7 +95,6 @@ export function TaskLabelsEditor({
   taskId,
   selectedNames,
   onChange,
-  projectId,
   hideTitle = false,
   kind = "label",
 }: TaskLabelsEditorProps) {
@@ -103,7 +102,7 @@ export function TaskLabelsEditor({
   const copy = EDITOR_COPY[kind];
   const Icon = kind === "context" ? AtSign : Tag;
   const { data: serverTaskLabels = [] } = useTaskLabels(taskId, kind);
-  const { data: allLabels = [] } = useLabels(undefined, kind);
+  const { data: allLabels = [] } = useLabels(kind);
   const create = useCreateLabel();
   const del = useDeleteLabel();
   const attach = useAddTaskLabel();
@@ -131,7 +130,6 @@ export function TaskLabelsEditor({
             ({
               name,
               color: null,
-              projectId,
               kind,
             } as unknown as Label)
           );
@@ -220,7 +218,6 @@ export function TaskLabelsEditor({
       return;
     }
     const label = await create.mutateAsync({
-      projectId,
       kind,
       name,
       color: kind === "context" ? "blue" : createColor,
@@ -248,7 +245,7 @@ export function TaskLabelsEditor({
     );
     if (!confirmed) return;
     del.mutate(
-      { name: label.name, projectId: label.projectId ?? projectId },
+      { name: label.name },
       {
         onSuccess: () => {
           setDeletedKeys((prev) => new Set(prev).add(key));

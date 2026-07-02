@@ -7,6 +7,7 @@ import {
   applyTaskFilters,
   groupOverdueVsToday,
   matchesAllTaskFilters,
+  matchesTaskContexts,
   type MobileTaskFilterState,
 } from "./task-filters.ts";
 
@@ -25,7 +26,6 @@ function task(overrides: Partial<Task> = {}): Task {
     startDate: null,
     reviewAt: null,
     completedAt: null,
-    contexts: null,
     recurrence: null,
     attachments: null,
     checklist: null,
@@ -45,6 +45,17 @@ function task(overrides: Partial<Task> = {}): Task {
     labels: [],
     ...overrides,
   } as Task;
+}
+
+function contextLabel(name: string): NonNullable<Task["labels"]>[number] {
+  const now = new Date("2026-05-01T00:00:00.000Z");
+  return {
+    name,
+    kind: "context",
+    color: null,
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 function awaitingReview(overrides: Partial<Task> = {}): Task {
@@ -93,6 +104,23 @@ describe("matchesAllTaskFilters", () => {
       matchesAllTaskFilters(
         awaitingReview({ projectId: "p2", status: "done" }),
         filters({ projectIds: ["p1"], statuses: ["next"] }),
+      ),
+      false,
+    );
+  });
+
+  it("matches contexts from context labels", () => {
+    assert.equal(
+      matchesTaskContexts(
+        task({ labels: [contextLabel("@home")] }),
+        ["home"],
+      ),
+      true,
+    );
+    assert.equal(
+      matchesTaskContexts(
+        task({ labels: [contextLabel("@office")] }),
+        ["home"],
       ),
       false,
     );

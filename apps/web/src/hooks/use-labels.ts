@@ -24,7 +24,6 @@ export {
 } from "@liaoran/shared/hooks/use-labels";
 
 interface CreateLabelData {
-  projectId: string | null;
   kind?: LabelKind;
   name: string;
   color?: string;
@@ -40,7 +39,6 @@ export const useCreateLabel = () =>
 
 interface DeleteLabelVars {
   name: string;
-  projectId: string | null;
 }
 
 export const useDeleteLabel = () =>
@@ -79,6 +77,7 @@ async function attachLabelAndRefresh({
 }
 
 async function detachLabelAndRefresh({
+  kind,
   labelName,
   taskId,
 }: RemoveTaskLabelVars) {

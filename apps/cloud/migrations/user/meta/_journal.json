@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "6",
-      "when": 1778563270938,
-      "tag": "0000_initial",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1780387862563,
-      "tag": "0001_smooth_madame_hydra",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1780393378906,
-      "tag": "0002_closed_raider",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1780762118794,
-      "tag": "0003_billing_usage",
+      "when": 1783094403000,
+      "tag": "0000_init",
       "breakpoints": true
     }
   ]

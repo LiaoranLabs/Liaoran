@@ -14,7 +14,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     status: "next",
     priority: null,
     projectId: null,
-    contexts: null,
     labels: [],
     dueDate: null,
     assigneeId: null,

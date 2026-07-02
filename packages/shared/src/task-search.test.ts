@@ -8,7 +8,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     id: "task",
     title: "Task",
     status: "next",
-    contexts: null,
     labels: [],
     projectId: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
@@ -27,7 +26,15 @@ describe("taskMatchesSearch", () => {
       makeTask({ projectId: "p1" }),
       makeTask({ sectionId: "s1" }),
       makeTask({
-        contexts: JSON.stringify(["home"]) as unknown as Task["contexts"],
+        labels: [
+          {
+            name: "@home",
+            kind: "context",
+            color: null,
+            createdAt: labelEpoch,
+            updatedAt: labelEpoch,
+          },
+        ],
       }),
       makeTask({
         labels: [

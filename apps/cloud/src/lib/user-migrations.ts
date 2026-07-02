@@ -1,19 +1,17 @@
-import migration_0000 from "../../migrations/user/0000_initial.sql";
-import migration_0001 from "../../migrations/user/0001_smooth_madame_hydra.sql";
-import migration_0002 from "../../migrations/user/0002_closed_raider.sql";
-import migration_0003 from "../../migrations/user/0003_billing_usage.sql";
+import migration_0000 from "../../migrations/user/0000_init.sql";
 import type { UserDataManager } from "./user-data-manager";
 
 // UserData SQLite migration list. Manually maintained for now: each new
 // drizzle-kit generate output gets a corresponding import + entry here.
 // Order matters; matches migrations/user/meta/_journal.json.
+//
+// The chain was squashed to a single init before launch; DBs provisioned
+// from the pre-squash chain (tags 0000_initial..0007_drop_user_foreign_keys)
+// cannot upgrade and must be reprovisioned.
 type Migration = { tag: string; sql: string };
 
 export const USER_MIGRATIONS: readonly Migration[] = [
-  { tag: "0000_initial", sql: migration_0000 },
-  { tag: "0001_smooth_madame_hydra", sql: migration_0001 },
-  { tag: "0002_closed_raider", sql: migration_0002 },
-  { tag: "0003_billing_usage", sql: migration_0003 },
+  { tag: "0000_init", sql: migration_0000 },
 ];
 
 const CREATE_MIGRATIONS_TABLE = `

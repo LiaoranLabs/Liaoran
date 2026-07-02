@@ -36,7 +36,6 @@ export function buildOptimisticTask(
     startDate: overrides.startDate ?? null,
     reviewAt: null,
     completedAt: null,
-    contexts: overrides.contexts ?? null,
     recurrence: overrides.recurrence ?? null,
     attachments: null,
     checklist: null,

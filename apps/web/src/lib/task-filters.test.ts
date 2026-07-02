@@ -10,7 +10,6 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     status: "next",
     priority: null,
     projectId: null,
-    contexts: null,
     labels: [],
     dueDate: null,
     assigneeId: null,
@@ -202,10 +201,21 @@ describe("applyFilters", () => {
     expect(out.map((t) => t.id)).toEqual(["a"]);
   });
 
-  it("applies lockedScope.contextName by matching parsed contexts", () => {
+  it("applies lockedScope.contextName by matching context labels", () => {
+    const labelEpoch = new Date("2026-01-01T00:00:00Z");
     const tasks = [
-      makeTask({ id: "a", contexts: ["@home"] }),
-      makeTask({ id: "b", contexts: ["@office"] }),
+      makeTask({
+        id: "a",
+        labels: [
+          { name: "@home", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
+      makeTask({
+        id: "b",
+        labels: [
+          { name: "@office", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
     ];
     const out = applyFilters(tasks, { contextName: "@home" }, {}, now);
     expect(out.map((t) => t.id)).toEqual(["a"]);
@@ -221,7 +231,12 @@ describe("applyFilters", () => {
           { name: "foobar", kind: "label", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
         ],
       }),
-      makeTask({ id: "ctx", contexts: ["@foobar"] }),
+      makeTask({
+        id: "ctx",
+        labels: [
+          { name: "@foobar", kind: "context", color: null, createdAt: labelEpoch, updatedAt: labelEpoch },
+        ],
+      }),
       makeTask({ id: "proj", projectId: "p1", title: "unrelated" }),
       makeTask({ id: "section", sectionId: "s1", title: "unrelated" }),
       makeTask({ id: "none", title: "unrelated" }),

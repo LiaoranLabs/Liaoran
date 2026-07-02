@@ -3,19 +3,9 @@ import type { Label, LabelKind } from "../schemas/index";
 import { useLocalDbSelector } from "./use-local-first-context.ts";
 import { useTask } from "./use-tasks.ts";
 
-export function useLabels(
-  projectId: string | null | undefined,
-  kind: LabelKind = "label",
-) {
+export function useLabels(kind: LabelKind = "label") {
   const data = useLocalDbSelector((db) =>
-    db
-      .listLabels()
-      .filter((label) => label.kind === kind)
-      .filter((label) => {
-        if (projectId === null) return label.projectId == null;
-        if (projectId !== undefined) return label.projectId === projectId;
-        return true;
-      }),
+    db.listLabels().filter((label) => label.kind === kind),
   );
   return { data, isLoading: false, isError: false };
 }
@@ -72,17 +62,11 @@ export type LabelWithCount = Label & { taskCount: number };
 
 /**
  * Labels with task counts, derived from the shared local DB. Replaces the
- * previous GET /labels/with-counts aggregate query.
- *
- * Filter semantics match useLabels: projectId === null → global only,
- * undefined → all, string → that project. `kind` filters on the label's
- * own kind (label vs context).
+ * previous GET /labels/with-counts aggregate query. Labels are global;
+ * `kind` filters label vs context.
  */
-export function useLabelsWithCounts(
-  projectId: string | null | undefined,
-  kind: LabelKind = "label",
-) {
-  const labels = useLabels(projectId, kind);
+export function useLabelsWithCounts(kind: LabelKind = "label") {
+  const labels = useLabels(kind);
   const tasks = useLocalDbSelector((db) => db.listTasks());
 
   const data = useMemo<LabelWithCount[]>(() => {

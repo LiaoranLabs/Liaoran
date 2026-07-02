@@ -9,7 +9,10 @@ import {
   isAwaitingReviewTask,
   resolveChipHex,
 } from "@liaoran/shared";
-import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+} from "@liaoran/shared/util/label-kind";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
 import * as Haptics from "expo-haptics";
@@ -58,7 +61,6 @@ import {
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
-import { normalizeTaskContexts } from "../lib/normalize-task-contexts";
 import { cn } from "../lib/utils";
 import {
   ENERGY_CLASSES,
@@ -466,10 +468,8 @@ export function TaskRow({
   const statusClasses = TASK_STATUS_CLASSES[status];
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
-  // task.labels carries both kinds; contexts render below from
-  // task.contexts so filter the labels strip to "label" only.
   const labels = filterLabelsByKind(task.labels, "label");
-  const contexts = normalizeTaskContexts(task.contexts);
+  const contexts = contextNamesFromLabels(task.labels);
   const projectScope = useMemo(() => {
     if (!task.projectId) return null;
     const project = projects.find((p) => p.id === task.projectId);

@@ -9,13 +9,15 @@ type WorkerRequest =
   | { id: number; type: "exec"; statements: LocalSqlStatement[] }
   | { id: number; type: "execRaw"; sql: string }
   | { id: number; type: "select"; sql: string; params?: LocalSqlParam[] }
+  | { id: number; type: "export" }
   | { id: number; type: "close" };
 
 type WorkerResponse =
-  | { id: number; ok: true; rows?: Record<string, unknown>[] }
+  | { id: number; ok: true; rows?: Record<string, unknown>[]; bytes?: Uint8Array }
   | { id: number; ok: false; error: string };
 
 type SqliteDb = {
+  pointer: number;
   exec(
     options:
       | string
@@ -29,6 +31,12 @@ type SqliteDb = {
   close(): void;
 };
 
+type SqliteApi = Awaited<ReturnType<typeof sqlite3InitModule>> & {
+  capi: {
+    sqlite3_js_db_export(pointer: number): Uint8Array;
+  };
+};
+
 let sqlitePromise: ReturnType<typeof sqlite3InitModule> | null = null;
 let db: SqliteDb | null = null;
 let currentDatabaseName = "";
@@ -39,7 +47,7 @@ function sqlite() {
     print: () => undefined,
     printErr: (...args) => console.error(...args),
   });
-  return sqlitePromise;
+  return sqlitePromise as Promise<SqliteApi>;
 }
 
 async function openDatabase(databaseName: string): Promise<void> {
@@ -94,6 +102,11 @@ function selectRows(
   return rows;
 }
 
+async function exportDatabase(): Promise<Uint8Array> {
+  const api = await sqlite();
+  return api.capi.sqlite3_js_db_export(requireDb().pointer);
+}
+
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   void (async () => {
     const request = event.data;
@@ -121,6 +134,13 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
         });
         return;
       }
+      if (request.type === "export") {
+        const bytes = await exportDatabase();
+        const transfer =
+          bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : undefined;
+        post({ id: request.id, ok: true, bytes }, transfer);
+        return;
+      }
       if (request.type === "close") {
         db?.close();
         db = null;
@@ -138,6 +158,6 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   })();
 };
 
-function post(response: WorkerResponse): void {
-  self.postMessage(response);
+function post(response: WorkerResponse, transfer?: Transferable[]): void {
+  self.postMessage(response, transfer ?? []);
 }

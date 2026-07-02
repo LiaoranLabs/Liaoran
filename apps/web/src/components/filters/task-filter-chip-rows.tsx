@@ -1,8 +1,11 @@
 import type { Task } from "@liaoran/shared";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+} from "@liaoran/shared/util/label-kind";
 import { AtSign, Tag } from "lucide-react";
 import { useMemo } from "react";
 import type { UseTaskFiltersResult } from "@/hooks/use-task-filters";
-import { parseContexts } from "@/lib/task-contexts";
 import { useI18n } from "@/lib/i18n";
 import type { TaskFilterChipRowConfig } from "./task-filter-panel";
 
@@ -38,7 +41,7 @@ export function deriveTaskFilterChipOptions(tasks: Task[]): {
   for (const task of tasks) {
     const shouldCount = isOpenTask(task);
     const taskLabelNames = new Set<string>();
-    for (const label of task.labels ?? []) {
+    for (const label of filterLabelsByKind(task.labels, "label")) {
       taskLabelNames.add(label.name);
       const current = labels.get(label.name) ?? {
         name: label.name,
@@ -55,7 +58,7 @@ export function deriveTaskFilterChipOptions(tasks: Task[]): {
       }
     }
 
-    const taskContexts = new Set(parseContexts(task.contexts));
+    const taskContexts = new Set(contextNamesFromLabels(task.labels));
     for (const name of taskContexts) {
       const current = contexts.get(name) ?? {
         name,

@@ -1,4 +1,5 @@
 import type { Task } from "./schemas/index";
+import { contextNamesFromLabels } from "./util/label-kind.ts";
 
 export interface TaskSearchProject {
   name?: string | null;
@@ -15,27 +16,6 @@ export interface TaskSearchOptions {
 
 export function normalizeTaskSearchQuery(query: string): string {
   return query.trim().toLowerCase();
-}
-
-export function normalizeTaskSearchContext(raw: string): string | null {
-  const trimmed = raw.trim().replace(/^@+/, "");
-  if (!trimmed) return null;
-  return `@${trimmed}`;
-}
-
-export function parseTaskSearchContexts(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value
-      .filter((context): context is string => typeof context === "string")
-      .map((context) => normalizeTaskSearchContext(context))
-      .filter((context): context is string => context !== null);
-  }
-  if (typeof value !== "string" || value.length === 0) return [];
-  try {
-    return parseTaskSearchContexts(JSON.parse(value));
-  } catch {
-    return [];
-  }
 }
 
 function includesQuery(value: string | null | undefined, query: string): boolean {
@@ -62,11 +42,9 @@ export function taskMatchesSearch(
     : null;
   if (includesQuery(sectionTitle, normalizedQuery)) return true;
 
-  if (
-    parseTaskSearchContexts(task.contexts).some((context) =>
-      includesQuery(context, normalizedQuery),
-    )
-  ) {
+  if (contextNamesFromLabels(task.labels).some((context) =>
+    includesQuery(context, normalizedQuery),
+  )) {
     return true;
   }
 

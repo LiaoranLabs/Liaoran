@@ -1,5 +1,8 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
-import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+} from "@liaoran/shared/util/label-kind";
 import {
   Archive,
   Calendar,
@@ -32,17 +35,6 @@ import { useUiStore } from "@/stores/ui";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { InlineMarkdown } from "./ui/inline-markdown";
 import { TaskStatusMenuItems } from "./task/status-menu";
-
-function parseJsonArray(value: unknown): string[] {
-  if (Array.isArray(value)) return value as string[];
-  if (typeof value !== "string" || value.length === 0) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Surface the row is rendered in. "to-review" remaps Enter to ack
@@ -158,11 +150,9 @@ export function TaskItem({
           ?.fields ?? [])
       : [];
 
-  const contexts = parseJsonArray(task.contexts);
+  const contexts = contextNamesFromLabels(task.labels);
   const priority = task.priority ?? null;
   const energy = task.energyLevel ?? null;
-  // Contexts render from task.contexts; filter the labels strip to
-  // "label" so context-kind rows don't double-render.
   const labels = filterLabelsByKind(task.labels, "label");
   const status = task.status as TaskStatus;
   const statusLabel = t(TASK_STATUS_LABEL_KEYS[status]);

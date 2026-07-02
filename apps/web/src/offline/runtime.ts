@@ -8,6 +8,7 @@ import { clearCachedSession, readCachedSession } from "@/lib/session-cache";
 import { createWebSqliteAdapter } from "./sqlite-adapter";
 
 const LOCAL_DB_VERSION = 1;
+const SQLITE_MIME_TYPE = "application/vnd.sqlite3";
 
 let activeUserId = readCachedSession()?.userId ?? "anonymous";
 let pagehideListenerBound = false;
@@ -16,10 +17,12 @@ function buildLocalDbKey(userId: string): string {
   return `liaoran-local-db-${encodeURIComponent(userId)}-v${LOCAL_DB_VERSION}.sqlite3`;
 }
 
+const sqliteAdapter = createWebSqliteAdapter({
+  databaseName: () => buildLocalDbKey(activeUserId),
+});
+
 export const localDb = createLocalDb({
-  adapter: createWebSqliteAdapter({
-    databaseName: () => buildLocalDbKey(activeUserId),
-  }),
+  adapter: sqliteAdapter,
 });
 
 export const offlineRuntime = createLocalFirstSyncRuntime({
@@ -64,4 +67,17 @@ export async function resetOfflineCacheForReload(userId: string): Promise<void> 
   }
   await offlineRuntime.clear();
   await localDb.close().catch(() => undefined);
+}
+
+export async function exportOfflineSqlite(): Promise<{
+  bytes: Uint8Array;
+  filename: string;
+  mimeType: string;
+}> {
+  await localDb.flush();
+  return {
+    bytes: await sqliteAdapter.exportDatabase(),
+    filename: buildLocalDbKey(activeUserId),
+    mimeType: SQLITE_MIME_TYPE,
+  };
 }

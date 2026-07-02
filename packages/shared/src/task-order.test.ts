@@ -86,6 +86,30 @@ describe("sortTasksByManualOrder", () => {
       },
     );
   });
+
+  it("drops legacy query-specific filter order values when patching filters", () => {
+    assert.deepEqual(
+      taskOrderPatch(
+        {
+          orderNums: {
+            "filter:blocked": 32768,
+            'filters:{"search":"alpha"}': 65536,
+            'filters:{"search":"beta"}': 98304,
+            "project:p1:list": 131072,
+          },
+        },
+        "filters",
+        196608,
+      ),
+      {
+        orderNums: {
+          "filter:blocked": 32768,
+          "project:p1:list": 131072,
+          filters: 196608,
+        },
+      },
+    );
+  });
 });
 
 describe("taskOrderScope", () => {
@@ -97,5 +121,34 @@ describe("taskOrderScope", () => {
       "calendar:day:2026-06-30",
     );
     assert.equal(taskOrderScope.projectList("p1"), "project:p1:list");
+  });
+
+  it("uses one manual-order scope for ad-hoc filter queries", () => {
+    const base = {
+      search: "alpha",
+      statuses: ["next" as const],
+      priorities: ["high" as const],
+      projectIds: ["project-a"],
+      builtInFilterKey: null,
+      labelName: "client",
+      contextName: null,
+      labels: ["client"],
+      contexts: ["office"],
+    };
+
+    assert.equal(
+      taskOrderScope.filterState(base),
+      taskOrderScope.filterState({
+        search: "beta",
+        statuses: ["blocked"],
+        priorities: ["low"],
+        projectIds: ["project-b"],
+        builtInFilterKey: "high-priority",
+        labelName: null,
+        contextName: "home",
+        labels: ["internal"],
+        contexts: ["home"],
+      }),
+    );
   });
 });

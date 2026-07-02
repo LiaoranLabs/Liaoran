@@ -6,6 +6,7 @@ declare module "expo-sqlite" {
       sql: string,
       params?: unknown[],
     ): Promise<T[]>;
+    serializeAsync(databaseName?: string): Promise<Uint8Array>;
     withTransactionAsync<T>(run: () => Promise<T>): Promise<T>;
     closeAsync?: () => Promise<void>;
   };

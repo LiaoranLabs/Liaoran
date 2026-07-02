@@ -8,7 +8,11 @@ import type {
   Section,
   Task,
 } from "../schemas/index.ts";
-import { filterLabelsByKind } from "../util/label-kind.ts";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+  normalizeContextName,
+} from "../util/label-kind.ts";
 import { buildOptimisticTask } from "../util/build-optimistic-task.ts";
 import { buildTaskStatusPatch } from "../util/task-status-patch.ts";
 import { randomUUID } from "../util/uuid.ts";
@@ -417,7 +421,6 @@ export async function createLocalLabel(
   client: LocalFirstClient,
   data: {
     name: string;
-    projectId: string | null;
     kind?: LabelKind;
     color?: string | null;
   },
@@ -425,7 +428,6 @@ export async function createLocalLabel(
   const now = new Date();
   const label: Label = {
     name: data.name,
-    projectId: data.projectId,
     kind: data.kind ?? "label",
     color: data.color ?? null,
     orderNum: null,
@@ -445,7 +447,7 @@ export async function ensureLocalLabel(
 ): Promise<Label> {
   const existing = getLabel(client, name);
   if (existing) return existing;
-  return createLocalLabel(client, { name, projectId: null, kind });
+  return createLocalLabel(client, { name, kind });
 }
 
 export async function deleteLocalLabel(
@@ -477,19 +479,6 @@ export async function renameLocalLabel(
     buildDeleteStatement("labels", "name", oldName),
   ];
 
-  if (existing.kind === "context") {
-    for (const task of client.db.listTasks()) {
-      if (!task.contexts?.includes(oldName)) continue;
-      statements.push(
-        buildUpdateStatement("tasks", "id", task.id, {
-          contexts: task.contexts.map((name) =>
-            name === oldName ? newName : name,
-          ),
-        })!,
-      );
-    }
-  }
-
   await client.sync.enqueueStatements(statements);
 }
 
@@ -516,6 +505,13 @@ export async function detachLocalLabelFromTask(
   ]);
 }
 
+function normalizeTaskLabelName(
+  name: string,
+  kind: "label" | "context",
+): string | null {
+  return kind === "context" ? normalizeContextName(name) : name;
+}
+
 export async function addLocalTaskLabel(
   client: LocalFirstClient,
   input: { taskId: string; labelName: string; kind?: LabelKind },
@@ -523,12 +519,11 @@ export async function addLocalTaskLabel(
   const task = getTask(client, input.taskId);
   if (!task) return;
   const kind = input.kind ?? "label";
-  const current =
-    kind === "context"
-      ? (task.contexts ?? [])
-      : filterLabelsByKind(task.labels, "label").map((label) => label.name);
-  if (current.includes(input.labelName)) return;
-  await syncLocalTaskLabels(client, input.taskId, [...current, input.labelName], kind);
+  const labelName = normalizeTaskLabelName(input.labelName, kind);
+  if (!labelName) return;
+  const current = currentTaskLabelNames(task, kind);
+  if (current.includes(labelName)) return;
+  await syncLocalTaskLabels(client, input.taskId, [...current, labelName], kind);
 }
 
 export async function removeLocalTaskLabel(
@@ -538,20 +533,22 @@ export async function removeLocalTaskLabel(
   const task = getTask(client, input.taskId);
   if (!task) return;
   const kind = input.kind ?? "label";
-  const current =
-    kind === "context"
-      ? (task.contexts ?? [])
-      : filterLabelsByKind(task.labels, "label").map((label) => label.name);
+  const labelName = normalizeTaskLabelName(input.labelName, kind);
+  if (!labelName) return;
+  const current = currentTaskLabelNames(task, kind);
+  if (!current.includes(labelName)) return;
   await syncLocalTaskLabels(
     client,
     input.taskId,
-    current.filter((name) => name !== input.labelName),
+    current.filter((name) => name !== labelName),
     kind,
   );
 }
 
 function currentTaskLabelNames(task: Task, kind: "label" | "context"): string[] {
-  return filterLabelsByKind(task.labels, kind).map((label) => label.name);
+  return kind === "context"
+    ? contextNamesFromLabels(task.labels)
+    : filterLabelsByKind(task.labels, "label").map((label) => label.name);
 }
 
 export async function syncLocalTaskLabels(
@@ -563,14 +560,24 @@ export async function syncLocalTaskLabels(
   const task = getTask(client, taskId);
   if (!task) return;
 
+  const normalizedNextNames =
+    kind === "context"
+      ? Array.from(
+          new Set(
+            nextNames
+              .map((name) => normalizeContextName(name))
+              .filter((name): name is string => name !== null),
+          ),
+        )
+      : nextNames;
   const currentNames = currentTaskLabelNames(task, kind);
-  const toAdd = nextNames.filter((name) => !currentNames.includes(name));
-  const toRemove = currentNames.filter((name) => !nextNames.includes(name));
-  const contextValueChanged =
-    kind === "context" &&
-    ((task.contexts ?? []).length !== nextNames.length ||
-      (task.contexts ?? []).some((name, index) => name !== nextNames[index]));
-  if (toAdd.length === 0 && toRemove.length === 0 && !contextValueChanged) {
+  const toAdd = normalizedNextNames.filter(
+    (name) => !currentNames.includes(name),
+  );
+  const toRemove = currentNames.filter(
+    (name) => !normalizedNextNames.includes(name),
+  );
+  if (toAdd.length === 0 && toRemove.length === 0) {
     return;
   }
 
@@ -583,7 +590,6 @@ export async function syncLocalTaskLabels(
         buildInsertStatement("labels", {
           name,
           kind,
-          projectId: null,
           color: null,
           orderNum: null,
           createdAt: now,
@@ -601,13 +607,5 @@ export async function syncLocalTaskLabels(
       params: [taskId, name],
     });
   }
-  if (kind === "context") {
-    statements.push(
-      buildUpdateStatement("tasks", "id", taskId, {
-        contexts: nextNames.length > 0 ? nextNames : null,
-      })!,
-    );
-  }
-
   if (statements.length > 0) await client.sync.enqueueStatements(statements);
 }

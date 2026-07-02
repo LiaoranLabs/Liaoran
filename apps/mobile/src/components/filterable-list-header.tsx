@@ -666,6 +666,16 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           />
         )}
         <SelectChip
+          label={labels.label}
+          active={labels.active}
+          onPress={() => setLabelSheet("label")}
+        />
+        <SelectChip
+          label={contexts.label}
+          active={contexts.active}
+          onPress={() => setLabelSheet("context")}
+        />
+        <SelectChip
           label={priorityLabel(filters, t)}
           active={filters.priorities.length > 0}
           onPress={() => openSheet("priority")}
@@ -674,16 +684,6 @@ export const FilterableListHeader = memo(function FilterableListHeader({
           label={energyLabel(filters, t)}
           active={filters.energyLevels.length > 0}
           onPress={() => openSheet("energy")}
-        />
-        <SelectChip
-          label={contexts.label}
-          active={contexts.active}
-          onPress={() => setLabelSheet("context")}
-        />
-        <SelectChip
-          label={labels.label}
-          active={labels.active}
-          onPress={() => setLabelSheet("label")}
         />
       </ScrollView>
 

@@ -3,6 +3,7 @@ import { LIAORAN_COMMUNITY_LINKS } from "@liaoran/shared";
 import {
   CreditCard,
   Database,
+  Download,
   ExternalLink,
   Fingerprint,
   Languages,
@@ -31,7 +32,10 @@ import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { APP_VERSION, CLOUD_DISPLAY_NAME } from "@/lib/app-metadata";
 import { useI18n } from "@/lib/i18n";
 import { useProtectedSession } from "@/lib/session-context";
-import { resetOfflineCacheForReload } from "@/offline/runtime";
+import {
+  exportOfflineSqlite,
+  resetOfflineCacheForReload,
+} from "@/offline/runtime";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free Plan",
@@ -44,6 +48,7 @@ export default function ProfilePage() {
   const billingUsage = useBillingUsage();
   const { t } = useI18n();
   const [isResyncing, setIsResyncing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   const user = session.user;
 
@@ -66,6 +71,27 @@ export default function ProfilePage() {
     } catch {
       setIsResyncing(false);
       toast.error(t("settings.sync.resyncFailed"));
+    }
+  }
+
+  async function handleExportSqlite() {
+    setIsExporting(true);
+    try {
+      const { bytes, filename, mimeType } = await exportOfflineSqlite();
+      const blob = new Blob([bytes], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      toast.success(t("settings.sync.exportSuccess"));
+    } catch {
+      toast.error(t("settings.sync.exportFailed"));
+    } finally {
+      setIsExporting(false);
     }
   }
 
@@ -171,19 +197,32 @@ export default function ProfilePage() {
             icon={<Database className="size-4" />}
             label={t("settings.sync.localData")}
           >
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => void handleResync()}
-              disabled={isResyncing}
-            >
-              <RefreshCw
-                className={`size-4 ${isResyncing ? "animate-spin" : ""}`}
-              />
-              {isResyncing
-                ? t("settings.sync.resyncing")
-                : t("settings.sync.resync")}
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleExportSqlite()}
+                disabled={isExporting}
+              >
+                <Download className="size-4" />
+                {isExporting
+                  ? t("settings.sync.exporting")
+                  : t("settings.sync.export")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void handleResync()}
+                disabled={isResyncing}
+              >
+                <RefreshCw
+                  className={`size-4 ${isResyncing ? "animate-spin" : ""}`}
+                />
+                {isResyncing
+                  ? t("settings.sync.resyncing")
+                  : t("settings.sync.resync")}
+              </Button>
+            </div>
           </ProfileSettingRow>
         </CardContent>
       </Card>

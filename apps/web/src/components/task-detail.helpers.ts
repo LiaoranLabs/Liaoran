@@ -1,13 +1,6 @@
 import type { BotConfig } from "@liaoran/shared";
 
 export {
-  addContext,
-  normalizeContext,
-  parseContexts,
-  removeContext,
-} from "@/lib/task-contexts";
-
-export {
   getTaskPillVariant,
   getTaskStateValue,
   type TaskPillVariant,

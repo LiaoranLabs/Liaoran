@@ -23,7 +23,10 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { filterLabelsByKind } from "@liaoran/shared/util/label-kind";
+import {
+  contextNamesFromLabels,
+  filterLabelsByKind,
+} from "@liaoran/shared/util/label-kind";
 import { syncTaskLabels } from "../../src/lib/task-labels";
 import { CommentsList } from "../../src/components/comments-list";
 import { DescriptionChip } from "../../src/components/description-chip";
@@ -49,7 +52,6 @@ import { useAutoLiaoranCopy } from "../../src/lib/auto-liaoran-copy";
 import { useI18n } from "../../src/lib/i18n";
 import { localFirstClient } from "../../src/lib/local-first";
 import { safeBack } from "../../src/lib/navigation";
-import { normalizeTaskContexts } from "../../src/lib/normalize-task-contexts";
 import { useTaskDetailLiaoran } from "../../src/lib/use-auto-liaoran";
 import { getMutedPlaceholderTextColor } from "../../src/styles/themes/placeholders";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
@@ -251,13 +253,10 @@ export default function TaskDetail() {
     <TaskAttachmentPickerChip key="attach" task={task} />,
   ];
 
-  // Contexts come through task.contexts; filter task.labels (which
-  // now carries both kinds) so only label-kind names land in the chip
-  // strip.
   const taskLabelNames = filterLabelsByKind(task.labels, "label").map(
     (l) => l.name,
   );
-  const taskContexts = normalizeTaskContexts(task.contexts);
+  const taskContexts = contextNamesFromLabels(task.labels);
 
   const variant = getTaskPillVariant(task);
   const variantDisplay = getVariantDisplay(variant);
@@ -404,8 +403,6 @@ export default function TaskDetail() {
             supportsRecurrence={supportsDueRecurrence}
             contexts={taskContexts}
             onContextsChange={(names) => {
-              // Shared local-first label sync keeps the join table and
-              // task.contexts JSON aligned for every client.
               void syncTaskLabels(task!.id, names, "context");
             }}
             labelNames={taskLabelNames}

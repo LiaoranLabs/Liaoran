@@ -8,6 +8,8 @@
  */
 
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { LabelSchema, type Label } from "@liaoran/shared";
+import { orphanLinkedLabel } from "@liaoran/shared/util/label-kind";
 import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
@@ -47,7 +49,6 @@ async function getLabelByNameIncludingDeleted(db: Db, name: string) {
 export async function createLabel(
   db: Db,
   params: {
-    projectId?: string | null;
     kind?: LabelKind;
     name: string;
     color?: string;
@@ -68,7 +69,6 @@ export async function createLabel(
       const [revived] = await db
         .update(schema.labels)
         .set({
-          projectId: params.projectId ?? existing.projectId ?? null,
           kind,
           color:
             params.color ??
@@ -89,7 +89,6 @@ export async function createLabel(
   const [row] = await db
     .insert(schema.labels)
     .values({
-      projectId: params.projectId ?? null,
       kind,
       name,
       color: params.color ?? (kind === "context" ? "blue" : pickColor(name)),
@@ -114,15 +113,8 @@ export async function getLabel(db: Db, name: string) {
   return row ?? null;
 }
 
-export async function listLabels(
-  db: Db,
-  projectId?: string | null,
-  kind: LabelKind = "label",
-) {
+export async function listLabels(db: Db, kind: LabelKind = "label") {
   const conds = [eq(schema.labels.kind, kind), isNull(schema.labels.deletedAt)];
-  if (projectId === null) conds.push(isNull(schema.labels.projectId));
-  else if (projectId !== undefined)
-    conds.push(eq(schema.labels.projectId, projectId));
   return db
     .select()
     .from(schema.labels)
@@ -165,17 +157,12 @@ export async function renameLabel(db: Db, oldName: string, newName: string) {
   const conflict = await getLabel(db, normalized);
   if (conflict) throw new Error("conflict");
 
-  // Capture affected task IDs BEFORE the rename — needed for context JSON rewrite.
-  const affectedTaskIds =
-    existing.kind === "context" ? await listTaskIdsForLabel(db, oldName) : [];
-
   // labels.name is a primary key referenced by task_labels.labelName. Some
   // existing DBs were created before ON UPDATE CASCADE was added to that FK,
   // so an in-place UPDATE can fail. Insert the new label, repoint the join
   // rows, then delete the old label — works regardless of FK config.
   const now = sqliteNow();
   await db.insert(schema.labels).values({
-    projectId: existing.projectId,
     kind: existing.kind,
     name: normalized,
     color: existing.color,
@@ -189,12 +176,6 @@ export async function renameLabel(db: Db, oldName: string, newName: string) {
     .where(eq(schema.taskLabels.labelName, oldName));
   await db.delete(schema.labels).where(eq(schema.labels.name, oldName));
 
-  if (existing.kind === "context") {
-    for (const taskId of affectedTaskIds) {
-      await writeTaskContextsFromLabels(db, taskId);
-    }
-  }
-
   const [renamed] = await db
     .select()
     .from(schema.labels)
@@ -203,36 +184,29 @@ export async function renameLabel(db: Db, oldName: string, newName: string) {
 }
 
 export async function deleteLabel(db: Db, name: string) {
-  const label = await getLabel(db, name);
-  const taskIds =
-    label?.kind === "context" ? await listTaskIdsForLabel(db, name) : [];
   await db.delete(schema.labels).where(eq(schema.labels.name, name));
-  for (const taskId of taskIds) {
-    await writeTaskContextsFromLabels(db, taskId);
-  }
 }
 
 /** Find a label by its canonical name. Creates if missing. */
 export async function getOrCreateLabelByName(
   db: Db,
   name: string,
-  projectId: string | null = null,
   kind: LabelKind = "label",
 ) {
   const normalized = normalizeName(name, kind);
   const existing = await getLabel(db, normalized);
   if (existing) return existing;
-  return createLabel(db, { projectId, kind, name: normalized });
+  return createLabel(db, { kind, name: normalized });
 }
 
 /** Convenience for the inbox capture path: always global. */
 export async function getOrCreateGlobalLabel(db: Db, name: string) {
-  return getOrCreateLabelByName(db, name, null, "label");
+  return getOrCreateLabelByName(db, name, "label");
 }
 
 /** Convenience for GTD contexts: always global, rendered with @ in the UI. */
 export async function getOrCreateGlobalContextLabel(db: Db, name: string) {
-  return getOrCreateLabelByName(db, name, null, "context");
+  return getOrCreateLabelByName(db, name, "context");
 }
 
 export async function addLabelToTask(
@@ -244,8 +218,6 @@ export async function addLabelToTask(
     .insert(schema.taskLabels)
     .values({ taskId, labelName })
     .onConflictDoNothing();
-  const label = await getLabel(db, labelName);
-  if (label?.kind === "context") await writeTaskContextsFromLabels(db, taskId);
 }
 
 export async function removeLabelFromTask(
@@ -261,8 +233,6 @@ export async function removeLabelFromTask(
         eq(schema.taskLabels.labelName, labelName),
       ),
     );
-  const label = await getLabel(db, labelName);
-  if (label?.kind === "context") await writeTaskContextsFromLabels(db, taskId);
 }
 
 export async function listLabelsForTask(
@@ -270,29 +240,7 @@ export async function listLabelsForTask(
   taskId: string,
   kind: LabelKind = "label",
 ) {
-  return db
-    .select({
-      projectId: schema.labels.projectId,
-      kind: schema.labels.kind,
-      name: schema.labels.name,
-      color: schema.labels.color,
-      orderNum: schema.labels.orderNum,
-      createdAt: schema.labels.createdAt,
-      updatedAt: schema.labels.updatedAt,
-    })
-    .from(schema.labels)
-    .innerJoin(
-      schema.taskLabels,
-      eq(schema.taskLabels.labelName, schema.labels.name),
-    )
-    .where(
-      and(
-        eq(schema.taskLabels.taskId, taskId),
-        eq(schema.labels.kind, kind),
-        isNull(schema.labels.deletedAt),
-      ),
-    )
-    .orderBy(asc(schema.labels.orderNum), asc(schema.labels.name));
+  return (await listLabelsForTasks(db, [taskId], kind)).get(taskId) ?? [];
 }
 
 export async function listLabelsForTasks(
@@ -303,44 +251,74 @@ export async function listLabelsForTasks(
    *  shape on `task.labels` carries both, so the client can filter
    *  client-side by `label.kind`. */
   kind: LabelKind | "all" = "all",
-): Promise<Map<string, Array<typeof schema.labels.$inferSelect>>> {
-  const result = new Map<string, Array<typeof schema.labels.$inferSelect>>();
+): Promise<Map<string, Label[]>> {
+  const result = new Map<string, Label[]>();
   if (taskIds.length === 0) return result;
-  const baseConditions = [
-    inArray(schema.taskLabels.taskId, taskIds),
-    isNull(schema.labels.deletedAt),
-  ];
-  if (kind !== "all") baseConditions.push(eq(schema.labels.kind, kind));
   const rows = await db
     .select({
       taskId: schema.taskLabels.taskId,
+      labelName: schema.taskLabels.labelName,
       label: {
-        projectId: schema.labels.projectId,
         kind: schema.labels.kind,
         name: schema.labels.name,
         color: schema.labels.color,
         orderNum: schema.labels.orderNum,
+        deletedAt: schema.labels.deletedAt,
         createdAt: schema.labels.createdAt,
         updatedAt: schema.labels.updatedAt,
       },
     })
-    .from(schema.labels)
-    .innerJoin(
-      schema.taskLabels,
+    .from(schema.taskLabels)
+    .leftJoin(
+      schema.labels,
       eq(schema.taskLabels.labelName, schema.labels.name),
     )
-    .where(and(...baseConditions))
-    .orderBy(asc(schema.labels.orderNum), asc(schema.labels.name));
+    .where(inArray(schema.taskLabels.taskId, taskIds))
+    .orderBy(asc(schema.labels.orderNum), asc(schema.taskLabels.labelName));
 
   for (const row of rows as Array<{
     taskId: string;
-    label: typeof schema.labels.$inferSelect;
+    labelName: string;
+    label: LinkedLabelRow | null;
   }>) {
+    const label = linkedLabelForWire(row.labelName, row.label, kind);
+    if (!label) continue;
     const list = result.get(row.taskId) ?? [];
-    list.push(row.label);
+    list.push(label);
     result.set(row.taskId, list);
   }
   return result;
+}
+
+type LinkedLabelRow = {
+  kind: LabelKind;
+  name: string;
+  color: string | null;
+  orderNum: number | null;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function linkedLabelForWire(
+  labelName: string,
+  row: LinkedLabelRow | null,
+  kind: LabelKind | "all",
+): Label | null {
+  const label =
+    row && !row.deletedAt
+      ? LabelSchema.parse({
+          kind: row.kind,
+          name: row.name,
+          color: row.color,
+          orderNum: row.orderNum,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        })
+      : orphanLinkedLabel(labelName);
+  if (!label) return null;
+  if (kind !== "all" && label.kind !== kind) return null;
+  return label;
 }
 
 export async function listTaskIdsForLabel(db: Db, labelName: string) {
@@ -352,15 +330,8 @@ export async function listTaskIdsForLabel(db: Db, labelName: string) {
 }
 
 /** List labels with a count of attached open tasks (excluding done/archived/deleted). */
-export async function listLabelsWithCounts(
-  db: Db,
-  projectId?: string | null,
-  kind: LabelKind = "label",
-) {
+export async function listLabelsWithCounts(db: Db, kind: LabelKind = "label") {
   const conds = [eq(schema.labels.kind, kind), isNull(schema.labels.deletedAt)];
-  if (projectId === null) conds.push(isNull(schema.labels.projectId));
-  else if (projectId !== undefined)
-    conds.push(eq(schema.labels.projectId, projectId));
 
   const taskCount = sql<number>`
     COUNT(CASE
@@ -372,7 +343,6 @@ export async function listLabelsWithCounts(
 
   return db
     .select({
-      projectId: schema.labels.projectId,
       kind: schema.labels.kind,
       name: schema.labels.name,
       color: schema.labels.color,
@@ -414,22 +384,6 @@ export async function setContextLabelsForTask(
     const label = await getOrCreateGlobalContextLabel(db, name);
     await addLabelToTask(db, taskId, label.name);
   }
-}
-
-async function writeTaskContextsFromLabels(db: Db, taskId: string) {
-  const contextLabels = (await listLabelsForTask(db, taskId, "context")) as Array<{
-    name: string;
-  }>;
-  const contexts = contextLabels.map((label) =>
-    normalizeName(label.name, "context"),
-  );
-  await db
-    .update(schema.tasks)
-    .set({
-      contexts: JSON.stringify(contexts),
-      updatedAt: sqliteNow(),
-    })
-    .where(eq(schema.tasks.id, taskId));
 }
 
 /** List all live (non-deleted, non-archived) tasks attached to a given label. */

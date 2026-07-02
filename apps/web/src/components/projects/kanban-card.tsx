@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
   KeyboardSensor,
   PointerActivationConstraints,
@@ -6,7 +7,6 @@ import {
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
-import { useMemo } from "react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -26,17 +26,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { TaskStatusMenuItems } from "@/components/task/status-menu";
 import { SORTABLE_PLUGINS } from "./dnd";
-
-function parseJsonArray<T = unknown>(value: unknown): T[] {
-  if (Array.isArray(value)) return value as T[];
-  if (typeof value !== "string" || value.length === 0) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 const KANBAN_CHIP_SIZE_CLASS = "rounded border px-1.5 py-0.5 text-xs";
 
@@ -100,7 +89,7 @@ export function KanbanCard({
     plugins: SORTABLE_PLUGINS,
   });
 
-  const contexts = useMemo(() => parseJsonArray<string>(task.contexts), [task.contexts]);
+  const contexts = contextNamesFromLabels(task.labels);
   const due = task.dueDate ?? null;
   // Closed tasks aren't "late" — finished/archived rows skip the
   // tiered tone (overdue/today/etc.) and read as muted.

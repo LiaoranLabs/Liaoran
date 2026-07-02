@@ -73,7 +73,6 @@ function task(overrides: Partial<Task> = {}): Task {
     startDate: null,
     reviewAt: null,
     completedAt: null,
-    contexts: null,
     recurrence: null,
     attachments: null,
     checklist: null,

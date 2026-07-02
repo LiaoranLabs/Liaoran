@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { LOCAL_DB_SCHEMA_VERSION, buildClientSyncOp } from "@liaoran/shared";
 import { inArray } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as schema from "../src/db/user/schema";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -363,7 +363,7 @@ describe("UserData sql ops", () => {
     );
   });
 
-  it("returns conflict for duplicate SQL inserts without appending the op", async () => {
+  it("canonicalizes duplicate SQL inserts into upserts before appending the op", async () => {
     const { db, oplog, userId } = await provisionUserDb();
     const taskId = crypto.randomUUID();
 
@@ -377,7 +377,7 @@ describe("UserData sql ops", () => {
     ]);
     expect(createRes.status).toBe(200);
 
-    const conflictRes = await push(oplog, userId, [
+    const duplicateRes = await push(oplog, userId, [
       await sqlOp("op-sql-task-create-conflict-duplicate", [
         {
           sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
@@ -385,22 +385,96 @@ describe("UserData sql ops", () => {
         },
       ]),
     ]);
-    expect(conflictRes.status).toBe(409);
-    await expect(conflictRes.json()).resolves.toMatchObject({
-      error: expect.stringMatching(/UNIQUE constraint failed|SQLITE_CONSTRAINT/i),
-    });
+    expect(duplicateRes.status).toBe(200);
 
     const pullRes = await pull(oplog, userId, 1);
     expect(pullRes.status).toBe(200);
     const body = (await pullRes.json()) as {
-      ops: Array<{ opId: string }>;
+      ops: Array<{ opId: string; payload: { statements: Array<{ sql: string }> } }>;
     };
-    expect(body.ops.map((op) => op.opId)).not.toContain(
+    const duplicateOp = body.ops.find(
+      (op) => op.opId === "op-sql-task-create-conflict-duplicate",
+    );
+    expect(duplicateOp?.payload.statements[0]?.sql.toLowerCase()).toContain(
+      "on conflict(id) do update",
+    );
+    expect(body.ops.map((op) => op.opId)).toContain(
       "op-sql-task-create-conflict-duplicate",
     );
 
     const rows = await db.select({ title: schema.tasks.title }).from(schema.tasks);
-    expect(rows.find((row) => row.title === "Duplicate")).toBeUndefined();
+    expect(rows.find((row) => row.title === "Duplicate")).toBeDefined();
+  });
+
+  it("treats duplicate label SQL inserts and task label links as idempotent", async () => {
+    const { db, oplog, userId } = await provisionUserDb();
+    const taskId = crypto.randomUUID();
+    const labelName = `label-${crypto.randomUUID()}`;
+
+    const createRes = await push(oplog, userId, [
+      await sqlOp("op-sql-label-link-create", [
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: [taskId, "Label target", "inbox", "user"],
+        },
+        {
+          sql: "INSERT INTO labels (name, kind, color) VALUES (?, ?, ?)",
+          params: [labelName, "label", "red"],
+        },
+        {
+          sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+          params: [taskId, labelName],
+        },
+      ]),
+    ]);
+    expect(createRes.status).toBe(200);
+
+    const duplicateRes = await push(oplog, userId, [
+      await sqlOp("op-sql-label-link-duplicate", [
+        {
+          sql: "INSERT INTO labels (name, kind, color) VALUES (?, ?, ?)",
+          params: [labelName, "label", "blue"],
+        },
+        {
+          sql: "INSERT INTO task_labels (task_id, label_name) VALUES (?, ?)",
+          params: [taskId, labelName],
+        },
+      ]),
+    ]);
+    expect(duplicateRes.status).toBe(200);
+
+    const labels = await db.select().from(schema.labels);
+    expect(labels.filter((label) => label.name === labelName)).toEqual([
+      expect.objectContaining({ name: labelName, color: "blue" }),
+    ]);
+
+    const links = await db.select().from(schema.taskLabels);
+    expect(
+      links.filter(
+        (link) => link.taskId === taskId && link.labelName === labelName,
+      ),
+    ).toHaveLength(1);
+
+    const pullRes = await pull(oplog, userId, 1);
+    expect(pullRes.status).toBe(200);
+    const body = (await pullRes.json()) as {
+      ops: Array<{ opId: string; payload: { statements: Array<{ sql: string }> } }>;
+    };
+    expect(body.ops.map((op) => op.opId)).toEqual(
+      expect.arrayContaining([
+        "op-sql-label-link-create",
+        "op-sql-label-link-duplicate",
+      ]),
+    );
+    const duplicateOp = body.ops.find(
+      (op) => op.opId === "op-sql-label-link-duplicate",
+    );
+    expect(duplicateOp?.payload.statements.map((statement) =>
+      statement.sql.toLowerCase(),
+    )).toEqual([
+      expect.stringContaining("on conflict(name) do update"),
+      expect.stringContaining("on conflict(task_id, label_name) do nothing"),
+    ]);
   });
 
   it("rejects unsafe SQL before appending the op", async () => {
@@ -431,16 +505,40 @@ describe("UserData sql ops", () => {
       },
     ]);
 
-    const res = await push(oplog, userId, [
-      {
-        ...op,
-        payloadHash:
-          "sha256:1111111111111111111111111111111111111111111111111111111111111111",
-      },
-    ]);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let res: Response | null = null;
+    let errorCalls: unknown[][] = [];
+    try {
+      res = await push(oplog, userId, [
+        {
+          ...op,
+          payloadHash:
+            "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        },
+      ]);
+      errorCalls = [...error.mock.calls];
+    } finally {
+      error.mockRestore();
+    }
 
+    if (!res) throw new Error("missing sync push response");
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toMatchObject({
+      error: expect.stringContaining("payload hash mismatch"),
+    });
+    const syncPushLog = errorCalls
+      .map(([line]) => (typeof line === "string" ? JSON.parse(line) : null))
+      .find((line) => line?.tag === "sync-push");
+    expect(syncPushLog).toMatchObject({
+      level: "critical",
+      tag: "sync-push",
+      msg: "request rejected",
+      userId,
+      status: 400,
+      phase: "parse",
+      opCount: 1,
+      opIds: ["op-sql-bad-payload-hash"],
+      clientIds: ["test:sql"],
       error: expect.stringContaining("payload hash mismatch"),
     });
 

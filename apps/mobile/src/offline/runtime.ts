@@ -2,15 +2,19 @@ import {
   createLocalDb,
   createLocalFirstSyncRuntime,
 } from "@liaoran/shared";
+import { File, Paths } from "expo-file-system";
 import { AppState } from "react-native";
 
 import { api } from "../api/client";
 import { createExpoSqliteAdapter } from "./sqlite-adapter";
 
 const LOCAL_DB_NAME = "liaoran-local-db-device-v1.sqlite3";
+const SQLITE_MIME_TYPE = "application/vnd.sqlite3";
+
+const sqliteAdapter = createExpoSqliteAdapter({ databaseName: LOCAL_DB_NAME });
 
 export const localDb = createLocalDb({
-  adapter: createExpoSqliteAdapter({ databaseName: LOCAL_DB_NAME }),
+  adapter: sqliteAdapter,
 });
 
 export const offlineRuntime = createLocalFirstSyncRuntime({
@@ -81,4 +85,21 @@ export async function resyncOfflineData(): Promise<void> {
   offlineRuntime.stop();
   await offlineRuntime.clear();
   await offlineRuntime.start();
+}
+
+export async function exportOfflineSqlite(): Promise<{
+  filename: string;
+  mimeType: string;
+  uri: string;
+}> {
+  await localDb.flush();
+  const bytes = await sqliteAdapter.exportDatabase();
+  const file = new File(Paths.cache, LOCAL_DB_NAME);
+  file.create({ intermediates: true, overwrite: true });
+  file.write(bytes);
+  return {
+    filename: LOCAL_DB_NAME,
+    mimeType: SQLITE_MIME_TYPE,
+    uri: file.uri,
+  };
 }

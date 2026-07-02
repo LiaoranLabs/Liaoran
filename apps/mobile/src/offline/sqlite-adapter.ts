@@ -7,13 +7,17 @@ import * as SQLite from "expo-sqlite";
 
 type DatabaseName = string | (() => string);
 
+export type ExpoSqliteAdapter = LocalSqliteAdapter & {
+  exportDatabase(): Promise<Uint8Array>;
+};
+
 function resolveName(name: DatabaseName): string {
   return typeof name === "function" ? name() : name;
 }
 
 export function createExpoSqliteAdapter(params: {
   databaseName: DatabaseName;
-}): LocalSqliteAdapter {
+}): ExpoSqliteAdapter {
   let db: SQLite.SQLiteDatabase | null = null;
   let currentName = "";
 
@@ -50,6 +54,9 @@ export function createExpoSqliteAdapter(params: {
       params: LocalSqlParam[] = [],
     ) {
       return (await openDb()).getAllAsync<T>(sql, params);
+    },
+    async exportDatabase() {
+      return (await openDb()).serializeAsync();
     },
     async transaction(run) {
       return (await openDb()).withTransactionAsync(run);

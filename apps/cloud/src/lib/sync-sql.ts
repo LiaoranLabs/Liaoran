@@ -1,4 +1,5 @@
 import {
+  isSimpleInsertValuesSql,
   SYNC_BOOTSTRAP_TABLES,
   type SqlParam,
   type SqlStatementSyncPayload,
@@ -73,11 +74,17 @@ export function analyzeSyncSql(
     `EXPLAIN ${statement.sql}`,
     statement.params,
   );
-  const planRows = execOptionalParserRows<QueryPlanRow>(
-    sql,
-    `EXPLAIN QUERY PLAN ${statement.sql}`,
-    statement.params,
-  );
+  // A plain INSERT ... VALUES only "reads" for FK checks, which the plan
+  // check would misflag — and since the plan feeds nothing else, skip the
+  // EXPLAIN QUERY PLAN round-trip entirely for that shape.
+  const simpleInsert = isSimpleInsertValuesSql(statement.sql);
+  const planRows = simpleInsert
+    ? []
+    : execOptionalParserRows<QueryPlanRow>(
+        sql,
+        `EXPLAIN QUERY PLAN ${statement.sql}`,
+        statement.params,
+      );
   const writeTables = new Set<string>();
   const readTables = new Set<string>();
 
@@ -99,7 +106,8 @@ export function analyzeSyncSql(
     readTables: [...readTables].sort(),
     syncMutationTable,
     hasSchemaWrite: writeTables.has(SQLITE_SCHEMA_TABLE),
-    hasNonPortablePlan: hasNonPortableQueryPlan(planRows, syncMutationTable),
+    hasNonPortablePlan:
+      !simpleInsert && hasNonPortableQueryPlan(planRows, syncMutationTable),
   };
 }
 

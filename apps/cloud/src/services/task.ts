@@ -46,11 +46,10 @@ export interface CreateTaskParams {
 // shows None, calendar projection no-ops. Apply on every read site.
 type WireTaskRow<R> = Omit<
   R,
-  "recurrence" | "attachments" | "contexts" | "orderNums"
+  "recurrence" | "attachments" | "orderNums"
 > & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
-  contexts: string[] | null;
   orderNums: Record<string, number> | null;
 };
 function parseRecurrenceForWire(
@@ -79,24 +78,6 @@ function parseAttachmentsForWire(raw: unknown): unknown[] | null {
     return null;
   }
 }
-// Contexts ride the same TEXT(JSON) pattern as recurrence/attachments.
-// Without this parse the wire payload is a raw string and the client's
-// TaskSchema (z.array(z.string())) rejects the whole list.
-function parseContextsForWire(raw: unknown): string[] | null {
-  if (raw == null) return null;
-  if (Array.isArray(raw))
-    return raw.filter((v): v is string => typeof v === "string");
-  if (typeof raw !== "string" || raw.length === 0) return null;
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((v): v is string => typeof v === "string")
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 function parseOrderNumsForWire(raw: unknown): Record<string, number> | null {
   if (raw == null) return null;
   let parsed = raw;
@@ -136,7 +117,6 @@ function toWireTask<
   R extends {
     recurrence?: unknown;
     attachments?: unknown;
-    contexts?: unknown;
     orderNums?: unknown;
   },
 >(row: R): WireTaskRow<R> {
@@ -144,7 +124,6 @@ function toWireTask<
     ...row,
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
-    contexts: parseContextsForWire(row.contexts),
     orderNums: parseOrderNumsForWire(row.orderNums),
   } as WireTaskRow<R>;
 }
@@ -226,7 +205,6 @@ export async function createTask(db: Db, params: CreateTaskParams) {
       dueDate: toIsoOrNull(params.dueDate),
       startDate: toIsoOrNull(params.startDate),
       reviewAt: null,
-      contexts: toJsonString(contexts ?? null),
       recurrence: toJsonString(recurrence),
       attachments: toJsonString(params.attachments),
       checklist: toJsonString(params.checklist),
@@ -425,9 +403,6 @@ export async function updateTask(
   if (params.dueDate !== undefined) updates.dueDate = toIsoOrNull(params.dueDate);
   if (params.startDate !== undefined)
     updates.startDate = toIsoOrNull(params.startDate);
-  const normalizedContexts = normalizeContextsForStorage(params.contexts);
-  if (params.contexts !== undefined)
-    updates.contexts = toJsonString(normalizedContexts);
   if (params.recurrence !== undefined)
     updates.recurrence = toJsonString(params.recurrence);
   if (params.dueDate === null) updates.recurrence = null;
@@ -562,9 +537,9 @@ export async function updateTask(
     .where(eq(schema.tasks.id, id))
     .returning();
   if (row && params.contexts !== undefined) {
-    await syncContextLabels(db, id, normalizedContexts);
+    await syncContextLabels(db, id, normalizeContextsForStorage(params.contexts));
   }
-  return row ? toWireTask(row) : null;
+  return row ? getTask(db, id) : null;
 }
 
 export async function deleteTask(db: Db, id: string) {

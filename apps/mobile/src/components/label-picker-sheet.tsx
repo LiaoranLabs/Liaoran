@@ -49,6 +49,42 @@ function displayName(name: string, kind: LabelKind): string {
   return kind === "context" ? normalizeName(name, kind) : name;
 }
 
+// Copy `names` without whichever entry matches `name`'s label key, and
+// report whether one was there — the shared base for select/toggle/remove.
+function removeName(
+  names: Iterable<string>,
+  name: string,
+  kind: LabelKind,
+): { next: Set<string>; existed: boolean } {
+  const key = labelKey(name, kind);
+  const next = new Set(names);
+  const existing = Array.from(next).find(
+    (value) => labelKey(value, kind) === key,
+  );
+  if (existing) next.delete(existing);
+  return { next, existed: existing !== undefined };
+}
+
+function selectName(
+  names: Iterable<string>,
+  name: string,
+  kind: LabelKind,
+): Set<string> {
+  const { next } = removeName(names, name, kind);
+  next.add(name);
+  return next;
+}
+
+function toggleName(
+  names: Iterable<string>,
+  name: string,
+  kind: LabelKind,
+): Set<string> {
+  const { next, existed } = removeName(names, name, kind);
+  if (!existed) next.add(name);
+  return next;
+}
+
 function matchesQuery(label: Label, kind: LabelKind, query: string): boolean {
   const q = query.trim().replace(/^@+/, "").toLowerCase();
   if (!q) return true;
@@ -106,16 +142,14 @@ export function LabelPickerSheet({
   showSearch = true,
 }: LabelPickerSheetProps) {
   const { t } = useI18n();
-  // useLabels(undefined, kind) → all labels of this kind across every
-  // project (no projectId restriction). Matches the inline query's
-  // "give me everything, then filter by kind" pattern.
-  const { data: labelsData } = useLabels(undefined, kind);
+  // Labels are global; filter by kind for this picker.
+  const { data: labelsData } = useLabels(kind);
   const labels = useMemo(() => labelsData ?? [], [labelsData]);
   const title =
     kind === "context" ? t("mobile.label.contexts") : t("mobile.label.labels");
 
-  // Local draft state so the user can toggle multiple labels before
-  // committing on Done. Reset draft whenever the sheet opens.
+  // Local draft state so the user can toggle multiple labels before committing
+  // on Done. Creating from search commits immediately for task editors.
   const [draft, setDraft] = useState<Set<string>>(new Set(selectedNames));
   const [query, setQuery] = useState("");
   const [createColor, setCreateColor] = useState("gray");
@@ -127,15 +161,15 @@ export function LabelPickerSheet({
     }
   }, [open, selectedNames]);
 
+  // Task editors (allowManageLabels) commit live on every draft change;
+  // pure pickers batch into the Done button.
+  function applyDraft(next: Set<string>) {
+    setDraft(next);
+    if (allowManageLabels) onCommit(Array.from(next));
+  }
+
   function toggle(name: string) {
-    const key = labelKey(name, kind);
-    setDraft((prev) => {
-      const next = new Set(prev);
-      const existing = Array.from(next).find((n) => labelKey(n, kind) === key);
-      if (existing) next.delete(existing);
-      else next.add(name);
-      return next;
-    });
+    applyDraft(toggleName(draft, name, kind));
   }
 
   const draftKeys = useMemo(
@@ -155,7 +189,9 @@ export function LabelPickerSheet({
   );
   const normalizedQuery = normalizeName(query, kind);
   const exactQueryMatch = normalizedQuery
-    ? labels.find((label) => labelKey(label.name, kind) === labelKey(normalizedQuery, kind))
+    ? labels.find(
+        (label) => labelKey(label.name, kind) === labelKey(normalizedQuery, kind),
+      )
     : undefined;
   const canCreate =
     allowManageLabels && normalizedQuery.length > 0 && !exactQueryMatch;
@@ -174,22 +210,21 @@ export function LabelPickerSheet({
     return next;
   }, [canCreate, normalizedQuery, selectedLabels, unselectedLabels]);
 
-  function handleQuerySubmit() {
+  async function handleQuerySubmit() {
     const name = normalizedQuery;
     if (!name) return;
     if (exactQueryMatch) {
-      setDraft((prev) => new Set(prev).add(exactQueryMatch.name));
+      applyDraft(selectName(draft, exactQueryMatch.name, kind));
       setQuery("");
       return;
     }
     if (!allowManageLabels) return;
-    void createLocalLabel(localFirstClient, {
+    await createLocalLabel(localFirstClient, {
       name,
-      projectId: null,
       kind,
       color: kind === "context" ? "blue" : createColor,
     });
-    setDraft((prev) => new Set(prev).add(name));
+    applyDraft(selectName(draft, name, kind));
     setQuery("");
   }
 
@@ -208,15 +243,7 @@ export function LabelPickerSheet({
           style: "destructive",
           onPress: () => {
             void deleteLocalLabel(localFirstClient, name);
-            const key = labelKey(name, kind);
-            setDraft((prev) => {
-              const next = new Set(prev);
-              const existing = Array.from(next).find(
-                (value) => labelKey(value, kind) === key,
-              );
-              if (existing) next.delete(existing);
-              return next;
-            });
+            applyDraft(removeName(draft, name, kind).next);
           },
         },
       ],
@@ -250,7 +277,9 @@ export function LabelPickerSheet({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              onSubmitEditing={handleQuerySubmit}
+              onSubmitEditing={() => {
+                void handleQuerySubmit();
+              }}
               placeholder={
                 kind === "context"
                   ? t("task.detail.contextPickerPlaceholder")
@@ -299,7 +328,9 @@ export function LabelPickerSheet({
             return (
               <View className="border-b border-border">
                 <Pressable
-                  onPress={handleQuerySubmit}
+                  onPress={() => {
+                    void handleQuerySubmit();
+                  }}
                   className="flex-row items-center px-4 py-3 active:bg-muted/20"
                 >
                   <View className="w-5 h-5 rounded items-center justify-center bg-primary/15">

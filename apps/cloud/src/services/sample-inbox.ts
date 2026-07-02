@@ -22,7 +22,7 @@ import type { UserData } from "../user-data";
 import { submitUserOp } from "../lib/user-data";
 import type { UserDb as Db } from "../lib/user-db";
 
-/** Internal marker label. Global (projectId=null), kind="label". */
+/** Internal marker label, kind="label". */
 const SAMPLE_LABEL = "sample";
 
 interface SampleItem {
@@ -111,10 +111,9 @@ export async function seedSampleInbox(
   const newIds: string[] = [];
   const statements: Array<{ sql: string; params: SqlParam[] }> = [
     {
-      sql: "INSERT INTO labels (name, project_id, kind, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(name) DO NOTHING",
+      sql: "INSERT INTO labels (name, kind, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(name) DO NOTHING",
       params: [
         SAMPLE_LABEL,
-        null,
         "label",
         "#64748b",
         labelTimestamp,
