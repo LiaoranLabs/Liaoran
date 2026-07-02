@@ -17,23 +17,39 @@ function documentRequest(url: string, userAgent = IPHONE_UA): Request {
 }
 
 describe("getMobileWebRedirectUrl", () => {
-  it("does not redirect mobile document navigations to normal web routes", () => {
+  it("redirects mobile document navigations from liaoran.com to m.liaoran.com", () => {
     expect(
       getMobileWebRedirectUrl(
         documentRequest("https://liaoran.com/today?view=inbox"),
       ),
-    ).toBeUndefined();
+    ).toBe("https://m.liaoran.com/today?view=inbox");
+    expect(
+      getMobileWebRedirectUrl(documentRequest("https://liaoran.com/inbox")),
+    ).toBe("https://m.liaoran.com/inbox");
+  });
+
+  it("keeps the apex root on liaoran.com to avoid mobile-web sign-out loops", () => {
     expect(
       getMobileWebRedirectUrl(documentRequest("https://liaoran.com/")),
     ).toBeUndefined();
   });
 
-  it("redirects mobile document navigations to the web login route", () => {
+  it("keeps apex login on the canonical OAuth login host", () => {
     expect(
       getMobileWebRedirectUrl(
         documentRequest("https://liaoran.com/login?redirectTo=%2Ftoday"),
       ),
-    ).toBe("https://m.liaoran.com/");
+    ).toBeUndefined();
+  });
+
+  it("keeps apex OAuth callbacks on the auth host before entering the app", () => {
+    expect(
+      getMobileWebRedirectUrl(
+        documentRequest(
+          "https://liaoran.com/auth/callback?token=session&userId=user-1",
+        ),
+      ),
+    ).toBeUndefined();
   });
 
   it("does not redirect desktop browsers or already-mobile hosts", () => {
@@ -52,6 +68,7 @@ describe("getMobileWebRedirectUrl", () => {
       "/api/tasks",
       "/api/auth/access-token",
       "/oauth/start/google",
+      "/oauth/finish?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
       "/signin/google",
       "/agents/liaoran-task-agent/task-1",
       "/artifacts/task-1/file.txt",

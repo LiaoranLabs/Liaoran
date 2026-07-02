@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSocialProviders } from "../src/lib/auth-server";
-import { getConfiguredSocialProviders } from "../src/routes/auth";
+import { getAuthModes, getConfiguredSocialProviders } from "../src/routes/auth";
 
 describe("getConfiguredSocialProviders", () => {
   it("exposes Apple when the Apple OAuth credentials are configured", () => {
@@ -33,6 +33,33 @@ describe("getConfiguredSocialProviders", () => {
         APPLE_CLIENT_ID: "com.liaoran.web",
       }),
     ).not.toContain("apple");
+  });
+});
+
+describe("getAuthModes", () => {
+  it("exposes the public Google client id without exposing the secret", () => {
+    const modes = getAuthModes({
+      IS_DEV: "1",
+      GOOGLE_CLIENT_ID: " google-client ",
+      GOOGLE_CLIENT_SECRET: "google-secret",
+    });
+
+    expect(modes).toEqual({
+      emailAndPassword: true,
+      socialProviders: ["google"],
+      googleClientId: "google-client",
+    });
+    expect(modes).not.toHaveProperty("GOOGLE_CLIENT_SECRET");
+    expect(modes).not.toHaveProperty("googleClientSecret");
+  });
+
+  it("omits the public Google client id when it is blank", () => {
+    expect(
+      getAuthModes({
+        GOOGLE_CLIENT_ID: " ",
+        GOOGLE_CLIENT_SECRET: "google-secret",
+      }),
+    ).not.toHaveProperty("googleClientId");
   });
 });
 

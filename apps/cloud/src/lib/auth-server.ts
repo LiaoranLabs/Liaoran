@@ -74,6 +74,9 @@ type SessionRedirectPayload = {
   userId: string | undefined;
 };
 
+export const APEX_WEB_ORIGIN = "https://liaoran.com";
+export const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
+
 type AppleClientSecretInput = {
   clientId: string;
   teamId: string;
@@ -363,7 +366,7 @@ export function getTrustedAuthOrigins(
   return [...origins];
 }
 
-function isNativeOAuthCallback(url: URL): boolean {
+export function isNativeOAuthCallback(url: URL): boolean {
   if (url.protocol !== "liaoran:") return false;
   const route = [url.hostname, url.pathname.replace(/^\/+/, "")]
     .filter(Boolean)
@@ -376,6 +379,9 @@ function isTrustedWebOAuthCallback(
   env: TrustedOriginsEnv,
 ): boolean {
   if (url.pathname !== "/auth/callback") return false;
+  if (url.origin === APEX_WEB_ORIGIN || url.origin === MOBILE_WEB_ORIGIN) {
+    return true;
+  }
   if (trustedFrontendOrigins(env.BETTER_AUTH_TRUSTED_ORIGINS).includes(url.origin)) {
     return true;
   }

@@ -1,7 +1,7 @@
+import { isMobileUserAgent } from "./auth-redirect";
+
 const APEX_HOST = "liaoran.com";
 const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
-const MOBILE_USER_AGENT =
-  /Android.*Mobile|BlackBerry|iPhone|iPod|IEMobile|Mobile|Opera Mini|Windows Phone/i;
 
 type LandingCtaInput = {
   isSignedIn: boolean;
@@ -21,7 +21,7 @@ export function isMobileApexVisitor({
   hostname = currentHostname(),
   userAgent = currentUserAgent(),
 }: Omit<LandingCtaInput, "isSignedIn"> = {}): boolean {
-  return hostname === APEX_HOST && MOBILE_USER_AGENT.test(userAgent);
+  return hostname === APEX_HOST && isMobileUserAgent(userAgent);
 }
 
 export function getLandingCtaHref({

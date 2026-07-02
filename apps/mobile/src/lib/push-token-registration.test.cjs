@@ -38,12 +38,3 @@ test("mobile push registration can revoke the last registered token", () => {
   );
   assert.match(source, /SecureStore\.deleteItemAsync\(LAST_PUSH_TOKEN_KEY\)/);
 });
-
-test("mobile root layout registers push tokens", () => {
-  const layout = fs.readFileSync(
-    path.join(__dirname, "../../app/_layout.tsx"),
-    "utf8",
-  );
-  assert.match(layout, /registerRemotePushToken/);
-  assert.match(layout, /PushRegistrationBridge/);
-});

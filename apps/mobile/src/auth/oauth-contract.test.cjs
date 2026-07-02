@@ -96,31 +96,27 @@ test("RNW OAuth callback can be remembered and consumed by the opener", () => {
   assert.equal(consumeRememberedOAuthCallback(), null);
 });
 
-test("OAuth flow always uses the cloud launcher with the native handoff", async () => {
+test("native web login flow opens the apex login page with an app callback", async () => {
   const openCalls = [];
   const oauth = loadOauth({
-    platform: "web",
+    platform: "android",
     openAuthSessionAsync: async (...args) => {
       openCalls.push(args);
       return { type: "cancel" };
     },
-    window: {
-      localStorage: createMemoryStorage(),
-      location: { origin: "https://m.liaoran.com" },
-    },
   });
 
-  const result = await oauth.startOAuthFlow("google");
+  const result = await oauth.startWebLoginFlow();
 
   assert.equal(result, null);
   assert.equal(
     openCalls[0][0],
-    "https://liaoran.com/oauth/start/google?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback%3Fnative%3D1",
+    "https://liaoran.com/login?native=1&callbackURL=liaoran%3A%2F%2Fauth%2Fcallback",
   );
   assert.equal(openCalls[0][1], "liaoran://auth/callback");
 });
 
-test("native OAuth flow uses mobile web as a handoff but waits for the app scheme", async () => {
+test("native web login flow waits for the app scheme", async () => {
   const openCalls = [];
   const applied = [];
   const oauth = loadOauth({
@@ -137,13 +133,13 @@ test("native OAuth flow uses mobile web as a handoff but waits for the app schem
     },
   });
 
-  const result = await oauth.startOAuthFlow("github");
+  const result = await oauth.startWebLoginFlow();
 
   assert.equal(result.token, "native-session");
   assert.deepEqual(applied, ["native-session"]);
   assert.equal(
     openCalls[0][0],
-    "https://liaoran.com/oauth/start/github?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback%3Fnative%3D1",
+    "https://liaoran.com/login?native=1&callbackURL=liaoran%3A%2F%2Fauth%2Fcallback",
   );
   assert.equal(openCalls[0][1], "liaoran://auth/callback");
 });

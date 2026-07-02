@@ -132,6 +132,7 @@ export default function LoginPage() {
     const callbackURL = getSocialAuthCallbackURL(
       location.state,
       window.navigator.userAgent,
+      location.search,
     );
     const result = await signIn.social({ provider, callbackURL });
     if (result.error) {

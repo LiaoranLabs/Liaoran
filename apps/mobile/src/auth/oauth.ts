@@ -5,11 +5,9 @@ import { applySession } from "./session";
 
 // Custom-scheme deep link the cloud's OAuth callback redirects to.
 // Matches "scheme": "liaoran" in app.json.
-const NATIVE_REDIRECT = "liaoran://auth/callback";
+export const NATIVE_REDIRECT = "liaoran://auth/callback";
 const WEB_CALLBACK_PATH = "/auth/callback";
 const WEB_CALLBACK_STORAGE_KEY = "liaoran.oauth.callback";
-const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
-const NATIVE_WEB_HANDOFF_CALLBACK = `${MOBILE_WEB_ORIGIN}${WEB_CALLBACK_PATH}?native=1`;
 
 export interface CallbackData {
   token: string;
@@ -36,15 +34,6 @@ function isOAuthCallback(parsed: URL): boolean {
     return normalizeRoute(parsed) === "auth/callback";
   }
   return parsed.pathname === WEB_CALLBACK_PATH;
-}
-
-export function getOAuthSignOutUrl(
-  platform: string = Platform.OS,
-): string | null {
-  if (platform === "web") return null;
-  return `${CLOUD_URL}/oauth/sign-out?callbackURL=${encodeURIComponent(
-    NATIVE_REDIRECT,
-  )}`;
 }
 
 export function parseCallback(url: string): CallbackData | null {
@@ -98,17 +87,15 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
     : null;
 }
 
-// Native launches the cloud's 302 launcher in a custom tab because RN fetch
-// and the in-app browser do not share a cookie jar. Production web never
-// starts OAuth here — m.liaoran.com/login redirects to liaoran.com/login.
-export async function startOAuthFlow(
-  provider: string,
-): Promise<CallbackData | null> {
-  const launcher =
-    `${CLOUD_URL}/oauth/start/${provider}` +
-    `?callbackURL=${encodeURIComponent(NATIVE_WEB_HANDOFF_CALLBACK)}`;
+// Native fallback uses the same apex login page as web/RNW. The login page
+// selects the OAuth provider and returns the Better Auth session through the
+// app scheme callback.
+export async function startWebLoginFlow(): Promise<CallbackData | null> {
+  const loginUrl = new URL("/login", CLOUD_URL);
+  loginUrl.searchParams.set("native", "1");
+  loginUrl.searchParams.set("callbackURL", NATIVE_REDIRECT);
   const result = await WebBrowser.openAuthSessionAsync(
-    launcher,
+    loginUrl.toString(),
     NATIVE_REDIRECT,
   );
   const direct =
@@ -120,8 +107,11 @@ export async function startOAuthFlow(
 }
 
 export async function signOutBrowserSession(): Promise<void> {
-  const signOutUrl = getOAuthSignOutUrl();
-  if (!signOutUrl) return;
+  // RNW leaves cookie clearing to the credentialed sign-out fetch.
+  if (Platform.OS === "web") return;
+  const signOutUrl = `${CLOUD_URL}/oauth/sign-out?callbackURL=${encodeURIComponent(
+    NATIVE_REDIRECT,
+  )}`;
   await WebBrowser.openAuthSessionAsync(signOutUrl, NATIVE_REDIRECT).catch(
     () => undefined,
   );

@@ -20,31 +20,8 @@ const svgCopies = [
 
 const CANVAS_SIZE = 1024;
 const ADAPTIVE_ICON_SCALE = 0.625;
-// Maskable icons are cropped to a safe zone (inner ~80%); pad the logo so
-// the circle/squircle mask never clips it. Solid background required.
-const MASKABLE_ICON_SCALE = 0.7;
-const BRAND_BACKGROUND = "#0b0f14";
-
-const webIconDir = resolve(rootDir, "apps/web/public/icons");
 
 const pngOutputs = [
-  { target: resolve(webIconDir, "icon-1024.png") },
-  // Web PWA icons. Only the two SVG can't cover: iOS apple-touch (no SVG
-  // support) and a padded maskable (a bare logo gets clipped by the
-  // adaptive mask). The manifest `any` icon + favicon stay on logo.svg.
-  // `size` resizes the 1024 canvas; the solid background avoids
-  // transparency on home screens / install prompts.
-  {
-    target: resolve(webIconDir, "apple-touch-icon-180x180.png"),
-    size: 180,
-    background: BRAND_BACKGROUND,
-  },
-  {
-    target: resolve(webIconDir, "maskable-icon-512x512.png"),
-    size: 512,
-    scale: MASKABLE_ICON_SCALE,
-    background: BRAND_BACKGROUND,
-  },
   { target: resolve(rootDir, "apps/mobile/assets/icon.png") },
   {
     target: resolve(rootDir, "apps/mobile/assets/adaptive-icon.png"),

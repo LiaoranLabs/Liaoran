@@ -5,6 +5,7 @@
  * uses better-auth's client SDK in production.
  */
 import { Hono } from "hono";
+import { splitSetCookieHeader } from "better-auth/cookies";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
@@ -14,8 +15,11 @@ import {
   signAccessToken,
 } from "../lib/access-token";
 import {
+  appendSessionToOAuthRedirect,
   createAuth,
+  isNativeOAuthCallback,
   isSocialAuthProviderConfigured,
+  MOBILE_WEB_ORIGIN,
   SOCIAL_AUTH_PROVIDERS,
   type SocialAuthProvider,
 } from "../lib/auth-server";
@@ -31,7 +35,6 @@ export const authRouter = new Hono<{ Bindings: RouteEnv }>();
 const ACCESS_TOKEN_CLEAR_AUTH_PREFIXES = [
   "/api/auth/sign-in",
   "/api/auth/sign-up",
-  "/api/auth/callback",
   "/api/auth/sign-out",
 ] as const;
 
@@ -43,20 +46,63 @@ export function getConfiguredSocialProviders(
   ).map((provider) => provider.id);
 }
 
+function publicString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+
+export function getAuthModes(env: Record<string, unknown>) {
+  const googleClientId = publicString(env.GOOGLE_CLIENT_ID);
+  return {
+    emailAndPassword: env.IS_DEV === "1",
+    socialProviders: getConfiguredSocialProviders(env),
+    ...(googleClientId ? { googleClientId } : {}),
+  };
+}
+
 export function shouldClearAccessTokenForAuthPath(pathname: string): boolean {
   return ACCESS_TOKEN_CLEAR_AUTH_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 
-function appendSetCookie(response: Response, cookie: string): Response {
+function appendSetCookies(response: Response, cookies: string[]): Response {
   const next = new Response(response.body, response);
-  next.headers.append("Set-Cookie", cookie);
+  for (const cookie of cookies) next.headers.append("Set-Cookie", cookie);
   return next;
+}
+
+export function getSetCookieHeaders(headers: Headers): string[] {
+  const withGetSetCookie = headers as Headers & {
+    getSetCookie?: () => string[];
+  };
+  const cookies = withGetSetCookie.getSetCookie?.();
+  if (cookies?.length) return cookies;
+  const header = headers.get("Set-Cookie");
+  return header ? splitSetCookieHeader(header) : [];
+}
+
+export function normalizeAuthHandlerRequest(request: Request): Request {
+  const url = new URL(request.url);
+  if (
+    request.method !== "POST" ||
+    url.pathname !== "/api/auth/sign-out" ||
+    request.headers.has("Content-Type")
+  ) {
+    return request;
+  }
+
+  const headers = new Headers(request.headers);
+  headers.set("Content-Type", "application/json");
+  return new Request(request.url, {
+    method: request.method,
+    headers,
+    body: "{}",
+  });
 }
 
 type AccessTokenSession = {
   sessionId: string;
+  sessionToken: string | null;
   user: {
     id: string;
     email: string;
@@ -74,15 +120,14 @@ function readAccessTokenSession(session: unknown): AccessTokenSession | null {
     | undefined;
   const userId = value?.user?.id;
   if (typeof userId !== "string" || !userId) return null;
-  const sessionToken = value?.session?.token;
-  const sessionId = value?.session?.id;
+  const rawToken = value?.session?.token;
+  const rawId = value?.session?.id;
+  const sessionToken =
+    typeof rawToken === "string" && rawToken ? rawToken : null;
   return {
+    sessionToken,
     sessionId:
-      typeof sessionToken === "string" && sessionToken
-        ? sessionToken
-        : typeof sessionId === "string" && sessionId
-          ? sessionId
-          : userId,
+      sessionToken ?? (typeof rawId === "string" && rawId ? rawId : userId),
     user: {
       id: userId,
       email: typeof value?.user?.email === "string" ? value.user.email : "",
@@ -114,6 +159,40 @@ function isBackofficeAdminEmail(env: RouteEnv, email: string): boolean {
   return parseAdminEmailAllowlist(env).has(email.trim().toLowerCase());
 }
 
+export function buildOAuthFinishCallbackURL(
+  requestUrl: string,
+  callbackURL: string,
+): string {
+  const finishURL = new URL(requestUrl);
+  finishURL.pathname = "/oauth/finish";
+  finishURL.search = "";
+  finishURL.hash = "";
+  finishURL.searchParams.set("callbackURL", callbackURL);
+  return finishURL.toString();
+}
+
+const WEB_AUTH_CALLBACK_COMPLETE_URL = `${MOBILE_WEB_ORIGIN}/inbox`;
+const NATIVE_OAUTH_CALLBACK_URL = "liaoran://auth/callback";
+
+export function resolveOAuthSignOutCallbackURL(
+  callbackURL: string,
+): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(callbackURL);
+  } catch {
+    return undefined;
+  }
+  if (isNativeOAuthCallback(parsed)) return NATIVE_OAUTH_CALLBACK_URL;
+  if (
+    parsed.origin === MOBILE_WEB_ORIGIN &&
+    parsed.pathname === "/auth/callback"
+  ) {
+    return parsed.toString();
+  }
+  return undefined;
+}
+
 // Tells the unauthenticated login page which auth modes the server
 // actually supports. emailAndPassword is dev-only (gated on env.IS_DEV
 // in auth-server.ts), so the client uses this to swap between the
@@ -129,10 +208,7 @@ authRouter.get("/api/auth-modes", (c) => {
   // (they're discovered from `.dev.vars`), so read through an `unknown`
   // cast to keep this typechecking on fresh clones.
   const env = c.env as unknown as Record<string, unknown>;
-  return c.json({
-    emailAndPassword: c.env.IS_DEV === "1",
-    socialProviders: getConfiguredSocialProviders(env),
-  });
+  return c.json(getAuthModes(env));
 });
 
 authRouter.post("/api/auth/access-token", async (c) => {
@@ -165,14 +241,78 @@ authRouter.post("/api/auth/access-token", async (c) => {
     expiresAt: issuedAt + ACCESS_TOKEN_TTL_SECONDS,
   });
   response.headers.set("Cache-Control", "no-store");
-  return appendSetCookie(response, createAccessTokenCookie(c.env, token));
+  return appendSetCookies(response, [createAccessTokenCookie(c.env, token)]);
 });
 
 authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
-  const response = await (await createAuth(c.env)).handler(c.req.raw);
+  const response = await (await createAuth(c.env)).handler(
+    normalizeAuthHandlerRequest(c.req.raw),
+  );
   const pathname = new URL(c.req.url).pathname;
   if (!shouldClearAccessTokenForAuthPath(pathname)) return response;
-  return appendSetCookie(response, createClearAccessTokenCookie(c.env));
+  return appendSetCookies(response, [createClearAccessTokenCookie(c.env)]);
+});
+
+authRouter.get("/oauth/sign-out", async (c) => {
+  const callbackURL = c.req.query("callbackURL");
+  const location = callbackURL
+    ? resolveOAuthSignOutCallbackURL(callbackURL)
+    : undefined;
+  if (!location) return c.text("invalid callbackURL", 400);
+
+  const signOutURL = new URL(c.req.url);
+  signOutURL.pathname = "/api/auth/sign-out";
+  signOutURL.search = "";
+  signOutURL.hash = "";
+  const headers = new Headers(c.req.raw.headers);
+  headers.set("Origin", signOutURL.origin);
+  headers.set("Content-Type", "application/json");
+  const signOutResponse = await (
+    await createAuth(c.env)
+  ).handler(
+    new Request(signOutURL.toString(), {
+      method: "POST",
+      headers,
+      body: "{}",
+    }),
+  );
+
+  const response = c.redirect(location, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  return appendSetCookies(response, [
+    ...getSetCookieHeaders(signOutResponse.headers),
+    createClearAccessTokenCookie(c.env),
+  ]);
+});
+
+authRouter.get("/oauth/finish", async (c) => {
+  const callbackURL = c.req.query("callbackURL");
+  if (!callbackURL) return c.text("callbackURL required", 400);
+
+  const auth = await createAuth(c.env);
+  const session = await auth.api.getSession({ headers: c.req.raw.headers });
+  const accessSession = readAccessTokenSession(session);
+  if (!accessSession?.sessionToken) {
+    const response = c.text("authentication required", 401);
+    response.headers.set("Cache-Control", "no-store");
+    return response;
+  }
+
+  const location = appendSessionToOAuthRedirect(callbackURL, c.env, {
+    token: accessSession.sessionToken,
+    userId: accessSession.user.id,
+  });
+  if (!location) return c.text("invalid callbackURL", 400);
+
+  const response = c.redirect(location, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+});
+
+authRouter.get("/auth/callback", (c) => {
+  const response = c.redirect(WEB_AUTH_CALLBACK_COMPLETE_URL, 302);
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
 });
 
 // Mobile in-app browsers can't reach the JSON POST /sign-in/social
@@ -180,13 +320,20 @@ authRouter.on(["GET", "POST"], "/api/auth/*", async (c) => {
 // server-side, copies the Set-Cookie (state cookie) onto a 302 to the
 // provider's authorize URL — same response, same cookie jar, so the
 // GitHub callback later finds the state.
+//
+// Current clients start OAuth from /login?native=1 instead; this stays
+// for app builds that still launch /oauth/start directly.
 authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
   const callbackURL = c.req.query("callbackURL");
   if (!callbackURL) return c.text("callbackURL required", 400);
+  const finishCallbackURL = buildOAuthFinishCallbackURL(c.req.url, callbackURL);
   const auth = await createAuth(c.env);
   const { response, headers } = await auth.api.signInSocial({
-    body: { provider: provider as SocialAuthProvider, callbackURL },
+    body: {
+      provider: provider as SocialAuthProvider,
+      callbackURL: finishCallbackURL,
+    },
     returnHeaders: true,
   });
   if (!response?.url) return c.text("sign-in init failed", 502);

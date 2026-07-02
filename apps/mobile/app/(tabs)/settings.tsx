@@ -30,14 +30,12 @@ import {
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutSession } from "../../src/auth/access-token";
-import { tokens } from "../../src/auth/tokens";
+import { signOutBrowserSession } from "../../src/auth/oauth";
+import { clearLocalSessionData } from "../../src/auth/session";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
 import { revokeRemotePushToken } from "../../src/lib/push-token-registration";
-import {
-  clearOfflineState,
-  resyncOfflineData,
-} from "../../src/offline/runtime";
+import { resyncOfflineData } from "../../src/offline/runtime";
 import { DiscordBrandIcon, XBrandIcon } from "../../src/components/community-brand-icons";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { ThemeConsumer } from "../../src/styles/themes/theme-provider";
@@ -223,10 +221,12 @@ export default function Settings() {
     } catch {
       /* ignore — clearing locally anyway */
     }
-    await tokens.clear();
-    // Drop the offline snapshot + queued mutations: the next account on
-    // this device must not see or sync this user's data.
-    await clearOfflineState().catch(() => undefined);
+    // The in-app-browser cookie clear and the local storage clear are
+    // independent; let the local clear ride under the browser round trip.
+    await Promise.all([
+      signOutBrowserSession().catch(() => undefined),
+      clearLocalSessionData(),
+    ]);
     qc.clear();
     router.replace("/(auth)/login");
   }

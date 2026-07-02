@@ -131,7 +131,15 @@ function patchIndexHtml(outputDir) {
 
 function writeCloudflarePagesFiles(outputDir = distDir) {
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(resolve(outputDir, "_redirects"), "/* /index.html 200\n");
+  writeFileSync(
+    resolve(outputDir, "_redirects"),
+    [
+      "/login https://liaoran.com/login 302",
+      "/login/ https://liaoran.com/login 302",
+      "/* /index.html 200",
+      "",
+    ].join("\n"),
+  );
   writeFileSync(
     resolve(outputDir, "_headers"),
     [

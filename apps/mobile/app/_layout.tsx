@@ -11,7 +11,7 @@ import { router, Stack, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { vars } from "nativewind";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -23,56 +23,17 @@ import {
   isPublicAuthRoute,
   type AuthRouteStatus,
 } from "../src/auth/route-guard";
-import { SyncStatusPill } from "../src/components/sync-status-pill";
-import { TabsFab } from "../src/components/tabs-fab";
-import { bootOffline, localDb, offlineRuntime } from "../src/offline/runtime";
+import { RuntimeLoadingOverlay } from "../src/components/runtime-loading-overlay";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
-import {
-  useTaskReminderCleanup,
-  useTaskReminderNotificationObserver,
-} from "../src/lib/task-reminder-notifications";
-import { registerRemotePushToken } from "../src/lib/push-token-registration";
-import { useWsConnection } from "../src/lib/use-ws";
+import { localDb, offlineRuntime } from "../src/offline/runtime";
 import { ThemeConsumer, ThemeProvider } from "../src/styles/themes/theme-provider";
 import type { Theme } from "../src/styles/themes/colors";
 
 WebBrowser.maybeCompleteAuthSession();
 
-// Lives inside QueryClientProvider so realtime invalidations stay scoped.
-// Returns null — it only owns the WebSocket lifecycle.
-function RealtimeBridge() {
-  useWsConnection();
-  return null;
-}
-
-// Blocks the app shell until the persisted local-db snapshot has
-// hydrated and pending SQL ops have replayed over it — otherwise an
-// offline cold start briefly renders an empty task
-// list. bootOffline() is a local file read, so the gate is invisible
-// in practice; failures fall through to online-only behavior.
-function OfflineBootGate({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    void bootOffline()
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  if (!ready) {
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <ActivityIndicator />
-      </View>
-    );
-  }
-  return <>{children}</>;
-}
+const AppRuntimeShell = lazy(() => import("../src/offline/offline-shell"));
+const localFirstContext = { db: localDb, sync: offlineRuntime };
 
 function AuthRouteGate() {
   const segments = useSegments();
@@ -141,19 +102,6 @@ function AuthRouteGate() {
   );
 }
 
-function TaskReminderBridge() {
-  useTaskReminderNotificationObserver();
-  useTaskReminderCleanup();
-  return null;
-}
-
-function PushRegistrationBridge() {
-  useEffect(() => {
-    void registerRemotePushToken().catch(() => undefined);
-  }, []);
-  return null;
-}
-
 export default function RootLayout() {
   return (
     <I18nProvider>
@@ -205,11 +153,7 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
         <SafeAreaProvider>
           <KeyboardProvider>
             <QueryClientProvider client={queryClient}>
-              <OfflineBootGate>
-              <LocalFirstProvider value={{ db: localDb, sync: offlineRuntime }}>
-                <RealtimeBridge />
-                <TaskReminderBridge />
-                <PushRegistrationBridge />
+              <LocalFirstProvider value={localFirstContext}>
                 <AuthRouteGate />
                 <Stack
                   screenOptions={{
@@ -250,18 +194,26 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
                     }}
                   />
                 </Stack>
-                {/* Rendered outside <Stack> so the task-create FAB sits
-                  above the whole navigator and never re-composites /
-                  flickers on tab switches; it self-hides off the tabs. */}
-                <TabsFab />
-                <SyncStatusPill />
+                <ProtectedRuntimeMount />
               </LocalFirstProvider>
-              </OfflineBootGate>
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
       </View>
     </GestureHandlerRootView>
+  );
+}
+
+// Mounts the lazy runtime shell (offline boot, realtime, push, FAB) only on
+// protected routes. Reads segments here — not in ThemedRootLayout — so route
+// changes re-render this leaf instead of the whole root tree.
+function ProtectedRuntimeMount() {
+  const segments = useSegments();
+  if (isPublicAuthRoute(segments)) return null;
+  return (
+    <Suspense fallback={<RuntimeLoadingOverlay />}>
+      <AppRuntimeShell />
+    </Suspense>
   );
 }
 

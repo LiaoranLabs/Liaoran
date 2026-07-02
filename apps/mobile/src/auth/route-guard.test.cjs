@@ -110,38 +110,46 @@ test("login and OAuth callback routes stay public", () => {
   );
 });
 
-test("root stack protects private routes while auth routes are public", () => {
-  const { PROTECTED_ROOT_STACK_ROUTES } = loadRouteGuard();
+test("root gate is not an auth-only public route", () => {
+  const { isAuthOnlyPublicRoute } = loadRouteGuard();
 
-  assert.deepEqual([...PROTECTED_ROOT_STACK_ROUTES], [
-    "(tabs)",
-    "capture",
-    "filter",
-    "manage-agents",
-    "manage-projects",
-    "agents/[id]",
-    "agents/tasks/[agentTaskId]/terminal",
-    "settings/language",
-    "settings/skills",
-    "settings/theme",
-    "settings/billing/index",
-    "settings/billing/usage",
-    "tasks/[id]",
-    "workspace/file",
-    "workspace/index",
-  ]);
-});
-
-test("root auth gate keeps private stack routes available for signed-in redirects", () => {
-  const { shouldEnableProtectedRootStackRoutes } = loadRouteGuard();
-
-  assert.equal(shouldEnableProtectedRootStackRoutes([]), true);
-  assert.equal(shouldEnableProtectedRootStackRoutes(["(tabs)", "today"]), true);
-  assert.equal(shouldEnableProtectedRootStackRoutes(["(auth)", "login"]), false);
-  assert.equal(shouldEnableProtectedRootStackRoutes(["auth", "callback"]), false);
+  assert.equal(isAuthOnlyPublicRoute([]), false);
+  assert.equal(isAuthOnlyPublicRoute(["(tabs)", "inbox"]), false);
+  assert.equal(isAuthOnlyPublicRoute(["(auth)", "login"]), true);
+  assert.equal(isAuthOnlyPublicRoute(["auth", "callback"]), true);
 });
 
 test("post-login destination is the inbox tab", () => {
   const { POST_LOGIN_ROUTE } = loadRouteGuard();
   assert.equal(POST_LOGIN_ROUTE, "/(tabs)/inbox");
+});
+
+test("mobile web root routes signed-in users to inbox and signed-out users to apex", () => {
+  const { decideRootAuthDestination, POST_LOGIN_ROUTE } = loadRouteGuard();
+
+  const signedIn = decideRootAuthDestination({
+    accessToken: "token",
+    platform: "web",
+  });
+  const signedOut = decideRootAuthDestination({
+    accessToken: null,
+    platform: "web",
+  });
+
+  assert.equal(signedIn.type, "internal");
+  assert.equal(signedIn.href, POST_LOGIN_ROUTE);
+  assert.equal(signedOut.type, "external");
+  assert.equal(signedOut.href, "https://liaoran.com/");
+});
+
+test("native root still sends signed-out users to app login", () => {
+  const { decideRootAuthDestination } = loadRouteGuard();
+
+  const destination = decideRootAuthDestination({
+    accessToken: null,
+    platform: "ios",
+  });
+
+  assert.equal(destination.type, "internal");
+  assert.equal(destination.href, "/(auth)/login");
 });

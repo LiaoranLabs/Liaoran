@@ -30,7 +30,7 @@ import {
   shouldAttemptNativeGoogleSignIn,
   startNativeGoogleSignIn,
 } from "../../src/auth/google-native";
-import { startOAuthFlow } from "../../src/auth/oauth";
+import { startWebLoginFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
 import { getWebLoginRedirectUrl } from "../../src/auth/web-login";
 import {
@@ -186,11 +186,11 @@ export default function Login() {
     }
   }
 
-  async function handleOAuth(provider: string) {
-    setActiveAuth(provider);
+  async function handleWebLoginFallback() {
+    setActiveAuth("google");
     setSubmitError(null);
     try {
-      const result = await startOAuthFlow(provider);
+      const result = await startWebLoginFlow();
       if (result) router.replace(POST_LOGIN_ROUTE);
       else {
         setActiveAuth(null);
@@ -216,17 +216,21 @@ export default function Login() {
     }
   }
 
-  async function handleNativeGoogleSignIn(webClientId: string | undefined) {
+  async function handleGoogleSignIn() {
+    if (!shouldAttemptNativeGoogleSignIn()) {
+      await handleWebLoginFallback();
+      return;
+    }
     setActiveAuth("google");
     setSubmitError(null);
     try {
-      await startNativeGoogleSignIn({ webClientId });
+      await startNativeGoogleSignIn({ webClientId: authModes?.googleClientId });
       router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
       if (isNativeGoogleSignInUnavailable(e)) {
-        // No Play Services on this device — silently continue with the
-        // browser launcher, which goes straight to Google's consent page.
-        await handleOAuth("google");
+        // No Play Services on this device — continue with the canonical
+        // apex login page and return through the app callback.
+        await handleWebLoginFallback();
         return;
       }
       if (!isNativeGoogleSignInCancel(e)) {
@@ -234,14 +238,6 @@ export default function Login() {
       }
       setActiveAuth(null);
     }
-  }
-
-  async function handleGoogleSignIn() {
-    if (shouldAttemptNativeGoogleSignIn()) {
-      await handleNativeGoogleSignIn(authModes?.googleClientId);
-      return;
-    }
-    await handleOAuth("google");
   }
 
   const socialProviders =
@@ -352,7 +348,6 @@ export default function Login() {
         {!submitting &&
           socialProviders.map((provider) => {
             if (
-              !authModes?.emailAndPassword &&
               shouldUseNativeAppleSignIn(provider, { nativeAppleAvailable })
             ) {
               return (
@@ -386,13 +381,10 @@ export default function Login() {
                 provider={provider}
                 label={label}
                 buttonStyles={buttonStyles}
-                onPress={() => {
-                  if (provider === "google") {
-                    void handleGoogleSignIn();
-                    return;
-                  }
-                  void handleOAuth(provider);
-                }}
+                // Only Google survives getVisibleSocialProviders on native
+                // (Apple renders the native button above), so this generic
+                // button is Google by construction.
+                onPress={() => void handleGoogleSignIn()}
               />
             );
           })}

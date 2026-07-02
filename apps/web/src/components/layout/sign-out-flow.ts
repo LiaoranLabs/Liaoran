@@ -13,14 +13,15 @@ export async function runSignOutFlow({
   clearOfflineState,
   redirect,
 }: SignOutFlowDeps): Promise<void> {
+  clearAccessSession();
+  const localCleanup = Promise.allSettled([resetPostHog(), clearOfflineState()]);
   try {
     await signOut();
   } catch {
     // Local cleanup still needs to run when the server cannot be
     // reached; redirecting to login clears the visible session.
   } finally {
-    clearAccessSession();
-    await Promise.allSettled([resetPostHog(), clearOfflineState()]);
+    await localCleanup;
     redirect();
   }
 }

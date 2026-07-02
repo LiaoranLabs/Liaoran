@@ -10,6 +10,7 @@ const mobileRoot = resolve(__dirname, "../..");
 function loadSession({
   calls = [],
   meId = "user-1",
+  refreshLocalData = async () => calls.push("local.refresh"),
   storedUserId = null,
   exchangeSessionForAccessToken = async (token) => {
     calls.push(`exchange:${token}`);
@@ -50,6 +51,7 @@ function loadSession({
           },
           deleteItemAsync: async (key) => {
             secureStore.delete(key);
+            calls.push(`store.delete:${key}`);
           },
         };
       }
@@ -60,7 +62,7 @@ function loadSession({
       }
       if (request === "@liaoran/shared") {
         return {
-          refreshLocalData: async () => calls.push("local.refresh"),
+          refreshLocalData,
         };
       }
       if (request === "../lib/local-first") {
@@ -75,6 +77,7 @@ function loadSession({
         return {
           tokens: {
             setAccessToken: async (token) => calls.push(`access.set:${token}`),
+            clear: async () => calls.push("tokens.clear"),
           },
         };
       }
@@ -123,6 +126,30 @@ test("applySession refreshes local sync data after storing the access JWT", asyn
   assert.ok(accessTokenIndex < refreshIndex);
 });
 
+test("applySession does not wait for local sync refresh before resolving", async () => {
+  const calls = [];
+  const { applySession } = loadSession({
+    calls,
+    refreshLocalData: () => {
+      calls.push("local.refresh");
+      return new Promise(() => undefined);
+    },
+  });
+
+  const result = await Promise.race([
+    applySession("session-token").then(() => "resolved"),
+    new Promise((resolve) => setImmediate(() => resolve("pending"))),
+  ]);
+
+  assert.equal(result, "resolved");
+  assert.deepEqual(calls.slice(0, 3), [
+    "exchange:session-token",
+    "access.set:access-token",
+    "push.register",
+  ]);
+  assert.ok(calls.includes("local.refresh"));
+});
+
 test("applySession purges device offline state when a different user signs in", async () => {
   const calls = [];
   const { applySession } = loadSession({
@@ -163,4 +190,18 @@ test("applySession records the first user without purging", async () => {
 
   assert.ok(!calls.includes("offline.clear"));
   assert.ok(calls.includes("store.set:liaoran-offline-last-user=user-A"));
+});
+
+test("clearLocalSessionData clears auth tokens, offline owner marker, and offline data", async () => {
+  const calls = [];
+  const { clearLocalSessionData } = loadSession({
+    calls,
+    storedUserId: "user-A",
+  });
+
+  await clearLocalSessionData();
+
+  assert.ok(calls.includes("tokens.clear"));
+  assert.ok(calls.includes("store.delete:liaoran-offline-last-user"));
+  assert.ok(calls.includes("offline.clear"));
 });

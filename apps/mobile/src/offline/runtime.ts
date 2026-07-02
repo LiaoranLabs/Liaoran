@@ -36,11 +36,20 @@ offlineRuntime.status.subscribe(() => {
 });
 
 let bootPromise: Promise<void> | null = null;
+let bootSession = 0;
+let appStateSubscription: ReturnType<typeof AppState.addEventListener> | null =
+  null;
 
 export function bootOffline(): Promise<void> {
+  if (bootPromise) return bootPromise;
+  const session = bootSession;
   bootPromise ??= (async () => {
     await offlineRuntime.start();
-    AppState.addEventListener("change", (state) => {
+    if (session !== bootSession) {
+      offlineRuntime.stop();
+      return;
+    }
+    appStateSubscription ??= AppState.addEventListener("change", (state) => {
       if (state === "background" || state === "inactive") {
         void localDb.flush().catch(() => undefined);
       }
@@ -48,8 +57,20 @@ export function bootOffline(): Promise<void> {
         offlineRuntime.reconcile();
       }
     });
-  })();
+  })().catch((error) => {
+    bootPromise = null;
+    throw error;
+  });
   return bootPromise;
+}
+
+export async function stopOffline(): Promise<void> {
+  bootSession += 1;
+  bootPromise = null;
+  appStateSubscription?.remove();
+  appStateSubscription = null;
+  offlineRuntime.stop();
+  await localDb.close().catch(() => undefined);
 }
 
 export async function clearOfflineState(): Promise<void> {

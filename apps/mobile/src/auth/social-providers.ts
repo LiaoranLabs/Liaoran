@@ -10,7 +10,7 @@ type LoginSocialProviderOptions = SocialProviderVisibilityOptions & {
   socialProviders: string[];
 };
 
-const DEV_LOGIN_SOCIAL_PROVIDERS = ["github", "google", "apple"] as const;
+const DEV_LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
 
 function uniqueProviders(providers: readonly string[]): string[] {
   return Array.from(new Set(providers));
@@ -24,10 +24,9 @@ export function getVisibleSocialProviders(
   }: SocialProviderVisibilityOptions,
 ): string[] {
   return providers.filter((provider) => {
-    if (provider !== "apple") return true;
     if (platform === "web") return true;
-    if (platform === "ios") return nativeAppleAvailable;
-    if (platform === "android") return true;
+    if (platform === "android") return provider === "google";
+    if (platform === "ios") return provider === "apple" && nativeAppleAvailable;
     return false;
   });
 }
@@ -38,11 +37,10 @@ export function getLoginSocialProviders({
   platform = Platform.OS,
   socialProviders,
 }: LoginSocialProviderOptions): string[] {
-  if (emailAndPassword) {
-    return uniqueProviders([...DEV_LOGIN_SOCIAL_PROVIDERS, ...socialProviders]);
-  }
-
-  return getVisibleSocialProviders(socialProviders, {
+  const providers = emailAndPassword
+    ? uniqueProviders([...DEV_LOGIN_SOCIAL_PROVIDERS, ...socialProviders])
+    : socialProviders;
+  return getVisibleSocialProviders(providers, {
     nativeAppleAvailable,
     platform,
   });

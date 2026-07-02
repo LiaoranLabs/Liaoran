@@ -124,3 +124,139 @@ test("refreshAccessToken shares one in-flight exchange across concurrent callers
   assert.equal(calls.filter(([type]) => type === "fetch").length, 2);
   assert.equal(calls.filter(([type]) => type === "access.set").length, 2);
 });
+
+test("signOutSession clears browser cookies before revoking the stored session", async () => {
+  const calls = [];
+  const auth = loadAccessToken({
+    fetch: async (...args) => {
+      calls.push(args);
+      return {
+        ok: true,
+        json: async () => ({ status: true }),
+      };
+    },
+    tokens: {
+      getSessionToken: async () => "better-session",
+      clear: async () => calls.push(["tokens.clear"]),
+    },
+  });
+
+  await auth.signOutSession();
+
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[0], ["tokens.clear"]);
+  assert.equal(calls[1][0], "https://liaoran.com/api/auth/sign-out");
+  assert.equal(calls[1][1].method, "POST");
+  assert.equal(calls[1][1].credentials, "include");
+  assert.equal(calls[1][1].headers.Authorization, undefined);
+  assert.equal(calls[1][1].headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(calls[1][1].body), {});
+  assert.equal(calls[2][0], "https://liaoran.com/api/auth/revoke-session");
+  assert.equal(calls[2][1].method, "POST");
+  assert.equal(calls[2][1].credentials, "include");
+  assert.equal(calls[2][1].headers.Authorization, "Bearer better-session");
+  assert.equal(calls[2][1].headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(calls[2][1].body), {
+    token: "better-session",
+  });
+});
+
+test("pending refresh does not write a token after sign-out starts", async () => {
+  const calls = [];
+  let releaseRefresh;
+  const refreshGate = new Promise((resolve) => {
+    releaseRefresh = resolve;
+  });
+  const auth = loadAccessToken({
+    fetch: async (...args) => {
+      calls.push(["fetch", args[0]]);
+      if (args[0] === "https://liaoran.com/api/auth/access-token") {
+        await refreshGate;
+        return {
+          ok: true,
+          json: async () => ({ token: "fresh-after-signout" }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ status: true }),
+      };
+    },
+    tokens: {
+      getSessionToken: async () => "better-session",
+      setAccessToken: async (token) => calls.push(["access.set", token]),
+      clear: async () => calls.push(["tokens.clear"]),
+    },
+  });
+
+  const refresh = auth.refreshAccessToken();
+  await Promise.resolve();
+  await Promise.resolve();
+  await auth.signOutSession();
+  releaseRefresh();
+
+  assert.equal(await refresh, false);
+  assert.deepEqual(
+    calls.filter(([type]) => type === "access.set"),
+    [],
+  );
+});
+
+test("refreshAccessToken does not restore a cookie-backed token while sign-out is in progress", async () => {
+  const calls = [];
+  let cleared = false;
+  let releaseSignOut;
+  const signOutGate = new Promise((resolve) => {
+    releaseSignOut = resolve;
+  });
+  const auth = loadAccessToken({
+    fetch: async (...args) => {
+      calls.push(["fetch", args[0]]);
+      if (args[0] === "https://liaoran.com/api/auth/sign-out") {
+        await signOutGate;
+        return {
+          ok: true,
+          json: async () => ({ success: true }),
+        };
+      }
+      if (args[0] === "https://liaoran.com/api/auth/access-token") {
+        return {
+          ok: true,
+          json: async () => ({ token: "stale-cookie-access-token" }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ status: true }),
+      };
+    },
+    tokens: {
+      getSessionToken: async () => (cleared ? null : "better-session"),
+      setAccessToken: async (token) => calls.push(["access.set", token]),
+      clear: async () => {
+        cleared = true;
+        calls.push(["tokens.clear"]);
+      },
+    },
+  });
+
+  const signOut = auth.signOutSession();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(await auth.refreshAccessToken(), false);
+  assert.equal(
+    calls.some(
+      ([type, url]) =>
+        type === "fetch" && url === "https://liaoran.com/api/auth/access-token",
+    ),
+    false,
+  );
+  assert.deepEqual(
+    calls.filter(([type]) => type === "access.set"),
+    [],
+  );
+
+  releaseSignOut();
+  await signOut;
+});

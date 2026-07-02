@@ -11,8 +11,6 @@ export default function AuthCallback() {
     void completeOAuthCallback({
       onComplete: () => router.replace(POST_LOGIN_ROUTE),
       onError: setError,
-    }).catch((e) => {
-      setError((e as Error).message);
     });
   }, []);
 

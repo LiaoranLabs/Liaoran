@@ -30,9 +30,17 @@ export async function applyAccessToken(token: string): Promise<void> {
   await tokens.setAccessToken(token);
   void registerRemotePushToken().catch(() => undefined);
   await purgeOfflineStateOnUserSwitch();
-  await refreshLocalData(localFirstClient);
+  void refreshLocalData(localFirstClient).catch(() => undefined);
 }
 
 export async function applySession(sessionToken: string): Promise<void> {
   await applyAccessToken(await exchangeSessionForAccessToken(sessionToken));
+}
+
+export async function clearLocalSessionData(): Promise<void> {
+  await Promise.allSettled([
+    tokens.clear(),
+    SecureStore.deleteItemAsync(LAST_USER_KEY),
+    clearOfflineState(),
+  ]);
 }

@@ -10,8 +10,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src"],
-  // sw.ts is a WebWorker context (conflicts with the DOM lib) and is
-  // built by vite-plugin-pwa, not tsc.
-  "exclude": ["src/sw.ts"]
+  "include": ["src"]
 }

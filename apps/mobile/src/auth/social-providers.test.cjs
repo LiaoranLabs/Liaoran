@@ -32,14 +32,14 @@ function loadSocialProviders({ platform = "ios" } = {}) {
   return mod.exports;
 }
 
-test("Android shows Apple sign-in through OAuth instead of native Apple auth", () => {
+test("Android shows only Google on the native login screen", () => {
   const socialProviders = loadSocialProviders({ platform: "android" });
 
   assert.deepEqual(
-    socialProviders.getVisibleSocialProviders(["github", "apple"], {
+    socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: false,
     }),
-    ["github", "apple"],
+    ["google"],
   );
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
