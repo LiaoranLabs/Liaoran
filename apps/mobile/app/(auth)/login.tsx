@@ -26,6 +26,7 @@ import {
 import { signInDev } from "../../src/auth/dev-signin";
 import {
   isNativeGoogleSignInCancel,
+  isNativeGoogleSignInUnavailable,
   shouldAttemptNativeGoogleSignIn,
   startNativeGoogleSignIn,
 } from "../../src/auth/google-native";
@@ -222,6 +223,12 @@ export default function Login() {
       await startNativeGoogleSignIn({ webClientId });
       router.replace(POST_LOGIN_ROUTE);
     } catch (e) {
+      if (isNativeGoogleSignInUnavailable(e)) {
+        // No Play Services on this device — silently continue with the
+        // browser launcher, which goes straight to Google's consent page.
+        await handleOAuth("google");
+        return;
+      }
       if (!isNativeGoogleSignInCancel(e)) {
         setSubmitError((e as Error).message);
       }
