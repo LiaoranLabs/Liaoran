@@ -20,7 +20,6 @@
     "@expo/metro-runtime": "~6.1.2",
     "@liaoran/shared": "workspace:*",
     "@react-native-community/datetimepicker": "8.4.4",
-    "@react-native-google-signin/google-signin": "16.1.2",
     "@rn-primitives/slot": "^1.4.0",
     "@sqlite.org/sqlite-wasm": "3.53.0-build1",
     "@tanstack/react-query": "^5.100.10",

@@ -32,14 +32,23 @@ function loadSocialProviders({ platform = "ios" } = {}) {
   return mod.exports;
 }
 
-test("Android shows only Google on the native login screen", () => {
+test("native app login shows GitHub, Google, and Apple", () => {
   const socialProviders = loadSocialProviders({ platform: "android" });
 
+  assert.deepEqual(
+    Array.from(
+      socialProviders.getLoginSocialProviders({
+        nativeAppleAvailable: false,
+        socialProviders: [],
+      }),
+    ),
+    ["github", "google", "apple"],
+  );
   assert.deepEqual(
     socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: false,
     }),
-    ["google"],
+    ["github", "google", "apple"],
   );
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
@@ -49,25 +58,52 @@ test("Android shows only Google on the native login screen", () => {
   );
 });
 
-test("iOS keeps using native Apple sign-in only when native auth is available", () => {
+test("iOS keeps web OAuth providers visible and uses native Apple when available", () => {
   const socialProviders = loadSocialProviders({ platform: "ios" });
 
   assert.deepEqual(
-    socialProviders.getVisibleSocialProviders(["apple"], {
-      nativeAppleAvailable: false,
-    }),
-    [],
+    Array.from(
+      socialProviders.getLoginSocialProviders({
+        nativeAppleAvailable: true,
+        socialProviders: [],
+      }),
+    ),
+    ["github", "google", "apple"],
   );
   assert.deepEqual(
-    socialProviders.getVisibleSocialProviders(["apple"], {
+    socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
+      nativeAppleAvailable: false,
+    }),
+    ["github", "google", "apple"],
+  );
+  assert.deepEqual(
+    socialProviders.getVisibleSocialProviders(["github", "google", "apple"], {
       nativeAppleAvailable: true,
     }),
-    ["apple"],
+    ["github", "google", "apple"],
   );
   assert.equal(
     socialProviders.shouldUseNativeAppleSignIn("apple", {
       nativeAppleAvailable: true,
     }),
     true,
+  );
+  assert.equal(
+    socialProviders.shouldUseNativeAppleSignIn("apple", {
+      nativeAppleAvailable: false,
+    }),
+    false,
+  );
+  assert.equal(
+    socialProviders.shouldUseNativeAppleSignIn("github", {
+      nativeAppleAvailable: true,
+    }),
+    false,
+  );
+  assert.equal(
+    socialProviders.shouldUseNativeAppleSignIn("google", {
+      nativeAppleAvailable: true,
+    }),
+    false,
   );
 });

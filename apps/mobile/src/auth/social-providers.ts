@@ -10,7 +10,9 @@ type LoginSocialProviderOptions = SocialProviderVisibilityOptions & {
   socialProviders: string[];
 };
 
-const DEV_LOGIN_SOCIAL_PROVIDERS = ["google", "apple"] as const;
+const LOGIN_SOCIAL_PROVIDERS = ["github", "google", "apple"] as const;
+const LOGIN_SOCIAL_PROVIDER_SET = new Set<string>(LOGIN_SOCIAL_PROVIDERS);
+const NATIVE_LOGIN_PLATFORMS = new Set(["android", "ios"]);
 
 function uniqueProviders(providers: readonly string[]): string[] {
   return Array.from(new Set(providers));
@@ -19,14 +21,14 @@ function uniqueProviders(providers: readonly string[]): string[] {
 export function getVisibleSocialProviders(
   providers: string[],
   {
-    nativeAppleAvailable,
     platform = Platform.OS,
   }: SocialProviderVisibilityOptions,
 ): string[] {
   return providers.filter((provider) => {
     if (platform === "web") return true;
-    if (platform === "android") return provider === "google";
-    if (platform === "ios") return provider === "apple" && nativeAppleAvailable;
+    if (platform === "android" || platform === "ios") {
+      return LOGIN_SOCIAL_PROVIDER_SET.has(provider);
+    }
     return false;
   });
 }
@@ -37,8 +39,10 @@ export function getLoginSocialProviders({
   platform = Platform.OS,
   socialProviders,
 }: LoginSocialProviderOptions): string[] {
-  const providers = emailAndPassword
-    ? uniqueProviders([...DEV_LOGIN_SOCIAL_PROVIDERS, ...socialProviders])
+  const shouldIncludeDefaultProviders =
+    emailAndPassword || NATIVE_LOGIN_PLATFORMS.has(platform);
+  const providers = shouldIncludeDefaultProviders
+    ? uniqueProviders([...LOGIN_SOCIAL_PROVIDERS, ...socialProviders])
     : socialProviders;
   return getVisibleSocialProviders(providers, {
     nativeAppleAvailable,

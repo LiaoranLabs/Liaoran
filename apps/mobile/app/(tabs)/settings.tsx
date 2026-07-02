@@ -30,7 +30,6 @@ import {
 import { api } from "../../src/api/client";
 import { ApiError } from "@liaoran/shared/http";
 import { signOutSession } from "../../src/auth/access-token";
-import { signOutBrowserSession } from "../../src/auth/oauth";
 import { clearLocalSessionData } from "../../src/auth/session";
 import { CLOUD_URL } from "../../src/lib/env";
 import { useI18n } from "../../src/lib/i18n";
@@ -221,12 +220,7 @@ export default function Settings() {
     } catch {
       /* ignore — clearing locally anyway */
     }
-    // The in-app-browser cookie clear and the local storage clear are
-    // independent; let the local clear ride under the browser round trip.
-    await Promise.all([
-      signOutBrowserSession().catch(() => undefined),
-      clearLocalSessionData(),
-    ]);
+    await clearLocalSessionData();
     qc.clear();
     router.replace("/(auth)/login");
   }

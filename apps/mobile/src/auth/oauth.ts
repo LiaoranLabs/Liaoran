@@ -1,5 +1,4 @@
 import * as WebBrowser from "expo-web-browser";
-import { Platform } from "react-native";
 import { CLOUD_URL } from "../lib/env";
 import { applySession } from "./session";
 
@@ -87,12 +86,16 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
     : null;
 }
 
-// Native fallback uses the same apex login page as web/RNW. The login page
-// selects the OAuth provider and returns the Better Auth session through the
-// app scheme callback.
-export async function startWebLoginFlow(): Promise<CallbackData | null> {
-  const loginUrl = new URL("/login", CLOUD_URL);
-  loginUrl.searchParams.set("native", "1");
+// Native OAuth starts the selected provider directly. The cloud launcher
+// performs Better Auth's sign-in init on the auth origin, then redirects to
+// the provider while preserving the state cookie in the in-app browser.
+export async function startWebLoginFlow(
+  provider: string,
+): Promise<CallbackData | null> {
+  const loginUrl = new URL(
+    `/oauth/start/${encodeURIComponent(provider)}`,
+    CLOUD_URL,
+  );
   loginUrl.searchParams.set("callbackURL", NATIVE_REDIRECT);
   const result = await WebBrowser.openAuthSessionAsync(
     loginUrl.toString(),
@@ -104,15 +107,4 @@ export async function startWebLoginFlow(): Promise<CallbackData | null> {
   if (!data) return null;
   await applySession(data.token);
   return data;
-}
-
-export async function signOutBrowserSession(): Promise<void> {
-  // RNW leaves cookie clearing to the credentialed sign-out fetch.
-  if (Platform.OS === "web") return;
-  const signOutUrl = `${CLOUD_URL}/oauth/sign-out?callbackURL=${encodeURIComponent(
-    NATIVE_REDIRECT,
-  )}`;
-  await WebBrowser.openAuthSessionAsync(signOutUrl, NATIVE_REDIRECT).catch(
-    () => undefined,
-  );
 }

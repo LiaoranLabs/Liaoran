@@ -321,8 +321,8 @@ authRouter.get("/auth/callback", (c) => {
 // provider's authorize URL — same response, same cookie jar, so the
 // GitHub callback later finds the state.
 //
-// Current clients start OAuth from /login?native=1 instead; this stays
-// for app builds that still launch /oauth/start directly.
+// Mobile clients launch this route directly after the user chooses a provider
+// in the app, avoiding a second provider picker on the apex login page.
 authRouter.get("/oauth/start/:provider{[a-z]+}", async (c) => {
   const provider = c.req.param("provider");
   const callbackURL = c.req.query("callbackURL");
