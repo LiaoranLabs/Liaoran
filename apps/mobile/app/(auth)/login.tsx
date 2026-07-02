@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
+  Platform,
   Pressable,
   Text,
   TextInput,
@@ -30,6 +31,7 @@ import {
 } from "../../src/auth/google-native";
 import { startOAuthFlow } from "../../src/auth/oauth";
 import { POST_LOGIN_ROUTE } from "../../src/auth/route-guard";
+import { getWebLoginRedirectUrl } from "../../src/auth/web-login";
 import {
   getLoginSocialProviders,
   shouldUseNativeAppleSignIn,
@@ -107,6 +109,10 @@ function SocialLoginButton({
 
 export default function Login() {
   const { t } = useI18n();
+  const webLoginRedirect =
+    Platform.OS === "web" && typeof window !== "undefined"
+      ? getWebLoginRedirectUrl(window.location?.origin)
+      : null;
   const {
     data: authModes,
     error: authModesError,
@@ -119,6 +125,7 @@ export default function Login() {
     queryFn: () => api.get<AuthModes>("/auth-modes"),
     retry: false,
     staleTime: 5 * 60 * 1000,
+    enabled: !webLoginRedirect,
   });
 
   const [name, setName] = useState("");
@@ -160,6 +167,10 @@ export default function Login() {
       subscription.remove();
     };
   }, [authModesIsError, authModesIsRefetching, refetchAuthModes]);
+
+  useEffect(() => {
+    if (webLoginRedirect) window.location.replace(webLoginRedirect);
+  }, [webLoginRedirect]);
 
   async function handleDevSignIn() {
     if (!name.trim()) return;
@@ -226,11 +237,22 @@ export default function Login() {
     await handleOAuth("google");
   }
 
-  const socialProviders = getLoginSocialProviders({
-    emailAndPassword: authModes?.emailAndPassword,
-    nativeAppleAvailable,
-    socialProviders: authModes?.socialProviders ?? [],
-  });
+  const socialProviders =
+    Platform.OS === "web"
+      ? []
+      : getLoginSocialProviders({
+          emailAndPassword: authModes?.emailAndPassword,
+          nativeAppleAvailable,
+          socialProviders: authModes?.socialProviders ?? [],
+        });
+
+  if (webLoginRedirect) {
+    return (
+      <SafeAreaView className="flex-1 items-center justify-center bg-background">
+        <ActivityIndicator />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView
