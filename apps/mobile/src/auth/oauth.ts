@@ -8,23 +8,12 @@ import { applySession } from "./session";
 const NATIVE_REDIRECT = "liaoran://auth/callback";
 const WEB_CALLBACK_PATH = "/auth/callback";
 const WEB_CALLBACK_STORAGE_KEY = "liaoran.oauth.callback";
+const MOBILE_WEB_ORIGIN = "https://m.liaoran.com";
+const NATIVE_WEB_HANDOFF_CALLBACK = `${MOBILE_WEB_ORIGIN}${WEB_CALLBACK_PATH}?native=1`;
 
 export interface CallbackData {
   token: string;
   userId: string | null;
-}
-
-function getCurrentWebOrigin(): string | null {
-  if (typeof window === "undefined") return null;
-  return typeof window.location?.origin === "string"
-    ? window.location.origin
-    : null;
-}
-
-function navigateSameWindow(url: string): boolean {
-  if (Platform.OS !== "web" || typeof window === "undefined") return false;
-  window.location.assign(url);
-  return true;
 }
 
 function getWebStorage(): Storage | null {
@@ -49,14 +38,13 @@ function isOAuthCallback(parsed: URL): boolean {
   return parsed.pathname === WEB_CALLBACK_PATH;
 }
 
-export function getOAuthRedirectUrl(
+export function getOAuthSignOutUrl(
   platform: string = Platform.OS,
-  webOrigin: string | null = getCurrentWebOrigin(),
-): string {
-  if (platform === "web" && webOrigin) {
-    return `${webOrigin.replace(/\/+$/, "")}${WEB_CALLBACK_PATH}`;
-  }
-  return NATIVE_REDIRECT;
+): string | null {
+  if (platform === "web") return null;
+  return `${CLOUD_URL}/oauth/sign-out?callbackURL=${encodeURIComponent(
+    NATIVE_REDIRECT,
+  )}`;
 }
 
 export function parseCallback(url: string): CallbackData | null {
@@ -110,26 +98,31 @@ export async function fetchCookieAccessToken(): Promise<string | null> {
     : null;
 }
 
-// Hits the cloud's mobile OAuth launcher, which POSTs to better-auth's
-// /sign-in/social internally and 302s the browser to the provider's
-// authorize URL. The state cookie better-auth sets during sign-in and
-// the cookie the GitHub callback validates live in the same in-app
-// browser session — that doesn't work if the POST happens from RN
-// fetch (separate cookie jar). RNW uses a same-window navigation instead of
-// WebBrowser's popup-based web auth session.
+// Native launches the cloud's 302 launcher in a custom tab because RN fetch
+// and the in-app browser do not share a cookie jar. Production web never
+// starts OAuth here — m.liaoran.com/login redirects to liaoran.com/login.
 export async function startOAuthFlow(
   provider: string,
 ): Promise<CallbackData | null> {
-  const redirect = getOAuthRedirectUrl();
   const launcher =
     `${CLOUD_URL}/oauth/start/${provider}` +
-    `?callbackURL=${encodeURIComponent(redirect)}`;
-  if (navigateSameWindow(launcher)) return null;
-  const result = await WebBrowser.openAuthSessionAsync(launcher, redirect);
+    `?callbackURL=${encodeURIComponent(NATIVE_WEB_HANDOFF_CALLBACK)}`;
+  const result = await WebBrowser.openAuthSessionAsync(
+    launcher,
+    NATIVE_REDIRECT,
+  );
   const direct =
     result.type === "success" && result.url ? parseCallback(result.url) : null;
   const data = direct ?? consumeRememberedOAuthCallback();
   if (!data) return null;
   await applySession(data.token);
   return data;
+}
+
+export async function signOutBrowserSession(): Promise<void> {
+  const signOutUrl = getOAuthSignOutUrl();
+  if (!signOutUrl) return;
+  await WebBrowser.openAuthSessionAsync(signOutUrl, NATIVE_REDIRECT).catch(
+    () => undefined,
+  );
 }

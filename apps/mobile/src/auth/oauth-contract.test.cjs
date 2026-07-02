@@ -56,30 +56,6 @@ function loadOauth({
   return mod.exports;
 }
 
-test("OAuth redirect URL stays custom-scheme on native", () => {
-  const { getOAuthRedirectUrl } = loadOauth({ platform: "ios" });
-
-  assert.equal(getOAuthRedirectUrl("ios"), "liaoran://auth/callback");
-});
-
-test("native OAuth redirect does not read window.location", () => {
-  const { getOAuthRedirectUrl } = loadOauth({
-    platform: "ios",
-    window: {},
-  });
-
-  assert.equal(getOAuthRedirectUrl(), "liaoran://auth/callback");
-});
-
-test("OAuth redirect URL uses same-origin callback on RNW", () => {
-  const { getOAuthRedirectUrl } = loadOauth({ platform: "web" });
-
-  assert.equal(
-    getOAuthRedirectUrl("web", "https://m.liaoran.com"),
-    "https://m.liaoran.com/auth/callback",
-  );
-});
-
 test("OAuth callback parser accepts native and RNW callback URLs", () => {
   const { parseCallback } = loadOauth({ platform: "web" });
 
@@ -120,59 +96,94 @@ test("RNW OAuth callback can be remembered and consumed by the opener", () => {
   assert.equal(consumeRememberedOAuthCallback(), null);
 });
 
-test("RNW OAuth flow navigates the same window instead of opening a popup", async () => {
-  const localStorage = createMemoryStorage();
-  const assigned = [];
+test("OAuth flow always uses the cloud launcher with the native handoff", async () => {
   const openCalls = [];
   const oauth = loadOauth({
     platform: "web",
     openAuthSessionAsync: async (...args) => {
       openCalls.push(args);
-      return { type: "success", url: "https://m.liaoran.com/auth/callback" };
+      return { type: "cancel" };
     },
     window: {
-      localStorage,
-      location: {
-        origin: "https://m.liaoran.com",
-        assign: (url) => {
-          assigned.push(url);
-        },
-      },
+      localStorage: createMemoryStorage(),
+      location: { origin: "https://m.liaoran.com" },
     },
   });
 
   const result = await oauth.startOAuthFlow("google");
 
   assert.equal(result, null);
-  assert.deepEqual(openCalls, []);
   assert.equal(
-    assigned[0],
-    "https://liaoran.com/oauth/start/google?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
+    openCalls[0][0],
+    "https://liaoran.com/oauth/start/google?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback%3Fnative%3D1",
   );
+  assert.equal(openCalls[0][1], "liaoran://auth/callback");
 });
 
-test("RNW OAuth flow can launch Apple sign-in", async () => {
-  const assigned = [];
+test("native OAuth flow uses mobile web as a handoff but waits for the app scheme", async () => {
+  const openCalls = [];
+  const applied = [];
   const oauth = loadOauth({
-    platform: "web",
-    window: {
-      localStorage: createMemoryStorage(),
-      location: {
-        origin: "https://m.liaoran.com",
-        assign: (url) => {
-          assigned.push(url);
-        },
-      },
+    platform: "ios",
+    openAuthSessionAsync: async (...args) => {
+      openCalls.push(args);
+      return {
+        type: "success",
+        url: "liaoran://auth/callback?token=native-session&userId=user-4",
+      };
+    },
+    applySession: async (token) => {
+      applied.push(token);
     },
   });
 
-  const result = await oauth.startOAuthFlow("apple");
+  const result = await oauth.startOAuthFlow("github");
 
-  assert.equal(result, null);
+  assert.equal(result.token, "native-session");
+  assert.deepEqual(applied, ["native-session"]);
   assert.equal(
-    assigned[0],
-    "https://liaoran.com/oauth/start/apple?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback",
+    openCalls[0][0],
+    "https://liaoran.com/oauth/start/github?callbackURL=https%3A%2F%2Fm.liaoran.com%2Fauth%2Fcallback%3Fnative%3D1",
   );
+  assert.equal(openCalls[0][1], "liaoran://auth/callback");
+});
+
+test("native browser sign-out opens the auth-origin cookie clearing handoff", async () => {
+  const openCalls = [];
+  const oauth = loadOauth({
+    platform: "android",
+    openAuthSessionAsync: async (...args) => {
+      openCalls.push(args);
+      return {
+        type: "success",
+        url: "liaoran://auth/callback?signedOut=1",
+      };
+    },
+  });
+
+  await oauth.signOutBrowserSession();
+
+  assert.equal(openCalls.length, 1);
+  assert.equal(
+    openCalls[0][0],
+    "https://liaoran.com/oauth/sign-out?callbackURL=liaoran%3A%2F%2Fauth%2Fcallback",
+  );
+  assert.equal(openCalls[0][1], "liaoran://auth/callback");
+});
+
+test("RNW browser sign-out leaves cookie clearing to the credentialed fetch", async () => {
+  const openCalls = [];
+  const oauth = loadOauth({
+    platform: "web",
+    openAuthSessionAsync: async (...args) => {
+      openCalls.push(args);
+      return { type: "cancel" };
+    },
+  });
+
+  await oauth.signOutBrowserSession();
+
+  assert.deepEqual(openCalls, []);
 });
 
 test("RNW callback can fetch a cookie-backed access JWT", async () => {
