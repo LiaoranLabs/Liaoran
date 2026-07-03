@@ -39,20 +39,20 @@ function ThemedTabsLayout({ theme }: { theme: Theme }) {
         }}
       >
         <Tabs.Screen
-          name="today"
-          options={{
-            title: t("sidebar.today"),
-            tabBarIcon: ({ color, size }) => (
-              <CalendarCheck color={color} size={Math.max(size, 23)} />
-            ),
-          }}
-        />
-        <Tabs.Screen
           name="inbox"
           options={{
             title: t("sidebar.inbox"),
             tabBarIcon: ({ color, size }) => (
               <Inbox color={color} size={Math.max(size, 23)} />
+            ),
+          }}
+        />
+        <Tabs.Screen
+          name="today"
+          options={{
+            title: t("sidebar.today"),
+            tabBarIcon: ({ color, size }) => (
+              <CalendarCheck color={color} size={Math.max(size, 23)} />
             ),
           }}
         />
