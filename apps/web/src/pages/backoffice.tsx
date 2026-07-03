@@ -24,11 +24,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   type BackofficeAllUserDataObject,
-  type BackofficeUserDataObject,
   type BackofficeUserDataObjectStatus,
   useBackofficeAllUserDataObjects,
   useBackofficeMe,
-  useBackofficeUserDataObjects,
   useBackofficeUserDataObjectStatus,
   useBackofficeUserDetail,
   useBackofficeUsers,
@@ -167,122 +165,32 @@ export default function BackofficePage() {
   );
 }
 
-type UserDosMode = "by-user" | "all";
-
-// Admin debug panel for UserData Durable Objects. Loaded on demand.
-// "By user" reconstructs DOs from the control-DB user table and reads each
-// DO's schema/migration state. "All (Cloudflare)" lists every object in the
-// namespace via the CF REST API — orphans (no live user) included.
+// Admin debug panel: lists every object in the UserData namespace via the
+// Cloudflare API — orphans (no live user) included. Loaded on demand. The
+// main users table above shows per-user DO ids and state.
 function UserDataObjectsPanel() {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<UserDosMode>("by-user");
 
   return (
     <section className="rounded-lg border">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-        <h2 className="text-sm font-semibold">User DOs</h2>
-        <div className="flex items-center gap-2">
-          {open ? (
-            <div className="flex overflow-hidden rounded-md border text-xs">
-              <ModeTab
-                active={mode === "by-user"}
-                onClick={() => setMode("by-user")}
-              >
-                By user
-              </ModeTab>
-              <ModeTab active={mode === "all"} onClick={() => setMode("all")}>
-                All (Cloudflare)
-              </ModeTab>
-            </div>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setOpen((value) => !value)}
-          >
-            {open ? "Hide" : "Load user DOs"}
-          </Button>
-        </div>
+        <h2 className="text-sm font-semibold">User DOs (Cloudflare)</h2>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? "Hide" : "Load user DOs"}
+        </Button>
       </div>
 
       {open ? (
         <div className="border-t">
-          {mode === "by-user" ? (
-            <UserDosByUserView />
-          ) : (
-            <AllUserDosView />
-          )}
+          <AllUserDosView />
         </div>
       ) : null}
     </section>
-  );
-}
-
-function ModeTab({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "px-2 py-1 font-medium transition-colors",
-        active
-          ? "bg-accent text-accent-foreground"
-          : "text-muted-foreground hover:bg-accent/40",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-function UserDosByUserView() {
-  const dos = useBackofficeUserDataObjects(true);
-  return (
-    <>
-      <PanelToolbar
-        summary={
-          dos.data
-            ? `${dos.data.count} of ${dos.data.scannedUsers} scanned`
-            : null
-        }
-        onRefresh={() => dos.refetch()}
-        refreshing={dos.isFetching}
-      />
-      {dos.isLoading ? (
-        <PanelSkeleton />
-      ) : dos.isError ? (
-        <PanelError />
-      ) : (
-        <div className="overflow-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">User</th>
-                <th className="px-3 py-2 font-medium">DO id</th>
-                <th className="px-3 py-2 font-medium">Migrations</th>
-                <th className="px-3 py-2 font-medium">Tables</th>
-                <th className="px-3 py-2 font-medium">Oplog head</th>
-                <th className="px-3 py-2 font-medium">State</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {(dos.data?.items ?? []).map((item) => (
-                <UserDataObjectRow key={item.userId} item={item} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
   );
 }
 
@@ -290,50 +198,76 @@ function AllUserDosView() {
   const dos = useBackofficeAllUserDataObjects(true);
   const [inspectedDoId, setInspectedDoId] = useState<string | null>(null);
 
+  const pages = dos.data?.pages ?? [];
+  const unavailable = pages.find((page) => page.available === false) as
+    | { available: false; reason: string }
+    | undefined;
+  const items = pages.flatMap((page) => (page.available ? page.items : []));
+  const owned = items.filter((item) => item.userId !== null).length;
+
   return (
     <>
       <PanelToolbar
         summary={
-          dos.data
-            ? `${dos.data.totalObjects} objects · ${dos.data.ownedObjects} owned · ${dos.data.orphanObjects} orphan${
-                dos.data.truncated ? " · truncated" : ""
+          items.length > 0
+            ? `${items.length} loaded · ${owned} owned · ${items.length - owned} orphan${
+                dos.hasNextPage ? " · more available" : ""
               }`
             : null
         }
         onRefresh={() => dos.refetch()}
-        refreshing={dos.isFetching}
+        refreshing={dos.isFetching && !dos.isFetchingNextPage}
       />
       {dos.isLoading ? (
         <PanelSkeleton />
       ) : dos.isError ? (
         <PanelError message="Failed to list objects (check CF_API_TOKEN / account access)." />
-      ) : (
-        <div className="overflow-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-muted text-xs uppercase text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-medium">DO id</th>
-                <th className="px-3 py-2 font-medium">Owner</th>
-                <th className="px-3 py-2 font-medium">Stored data</th>
-                <th className="px-3 py-2 font-medium" />
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {(dos.data?.items ?? []).map((item) => (
-                <AllUserDataObjectRow
-                  key={item.doId}
-                  item={item}
-                  inspected={inspectedDoId === item.doId}
-                  onToggleInspect={() =>
-                    setInspectedDoId((current) =>
-                      current === item.doId ? null : item.doId,
-                    )
-                  }
-                />
-              ))}
-            </tbody>
-          </table>
+      ) : unavailable ? (
+        <div className="p-3 text-sm text-muted-foreground">
+          {unavailable.reason}.
         </div>
+      ) : (
+        <>
+          <div className="overflow-auto">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="bg-muted text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">DO id</th>
+                  <th className="px-3 py-2 font-medium">Owner</th>
+                  <th className="px-3 py-2 font-medium">Stored data</th>
+                  <th className="px-3 py-2 font-medium" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {items.map((item) => (
+                  <AllUserDataObjectRow
+                    key={item.doId}
+                    item={item}
+                    inspected={inspectedDoId === item.doId}
+                    onToggleInspect={() =>
+                      setInspectedDoId((current) =>
+                        current === item.doId ? null : item.doId,
+                      )
+                    }
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {dos.hasNextPage ? (
+            <div className="flex justify-center border-t p-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => dos.fetchNextPage()}
+                disabled={dos.isFetchingNextPage}
+              >
+                {dos.isFetchingNextPage ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </>
   );
@@ -525,61 +459,6 @@ function DoStatusDetail({
         }
       />
     </div>
-  );
-}
-
-function UserDataObjectRow({ item }: { item: BackofficeUserDataObject }) {
-  const status = item.status;
-  const tables = status?.tables ?? [];
-  const migrations = status?.migrations;
-  const rowTotal = status?.rowCounts
-    ? Object.values(status.rowCounts).reduce<number>(
-        (sum, value) => (typeof value === "number" ? sum + value : sum),
-        0,
-      )
-    : null;
-
-  return (
-    <tr className="align-top">
-      <td className="px-3 py-2">
-        <div className="truncate font-medium">{item.email}</div>
-        <div className="truncate text-xs text-muted-foreground">
-          {item.userId}
-        </div>
-      </td>
-      <td className="px-3 py-2">
-        <code className="break-all font-mono text-xs text-muted-foreground">
-          {item.doId}
-        </code>
-      </td>
-      <td className="px-3 py-2 text-xs">
-        {migrations === null || migrations === undefined ? (
-          <span className="text-muted-foreground">none</span>
-        ) : migrations.length === 0 ? (
-          <span className="text-muted-foreground">empty</span>
-        ) : (
-          <span className="break-words">{migrations.join(", ")}</span>
-        )}
-      </td>
-      <td className="px-3 py-2 text-xs">
-        {tables.length}
-        {rowTotal !== null ? (
-          <span className="text-muted-foreground"> ({rowTotal} rows)</span>
-        ) : null}
-      </td>
-      <td className="px-3 py-2 text-xs text-muted-foreground">
-        {status?.oplogHeadSeq ?? "-"}
-      </td>
-      <td className="px-3 py-2">
-        {status?.ok ? (
-          <Badge variant="outline">ok</Badge>
-        ) : (
-          <span className="text-xs text-destructive">
-            {status?.error ?? "unreachable"}
-          </span>
-        )}
-      </td>
-    </tr>
   );
 }
 
@@ -803,6 +682,9 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
         <div className="truncate text-xs text-muted-foreground">
           {item.user.name || item.user.id}
         </div>
+        <div className="truncate font-mono text-[10px] text-muted-foreground">
+          DO {item.user.doId ?? "—"}
+        </div>
       </div>
       <div className="px-3 py-2">
         <div className="flex flex-wrap gap-1">
@@ -893,6 +775,14 @@ function BackofficeDrawerContent({
           <KeyValue label="Email" value={data.user.email} />
           <KeyValue label="Name" value={data.user.name || "-"} />
           <KeyValue label="User ID" value={data.user.id} />
+          <KeyValue
+            label="DO id"
+            value={
+              <code className="break-all font-mono text-xs">
+                {data.user.doId ?? "-"}
+              </code>
+            }
+          />
           <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
           <KeyValue
             label="Last login"

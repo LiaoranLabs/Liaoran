@@ -6,7 +6,12 @@ import {
   type BackofficeUserListQuery,
   type BackofficeUserListResponse,
 } from "@liaoran/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
 
@@ -62,36 +67,6 @@ export interface BackofficeUserDataObjectStatus {
   error?: string;
 }
 
-export interface BackofficeUserDataObject {
-  userId: string;
-  email: string;
-  createdAt: string;
-  doId: string;
-  status: BackofficeUserDataObjectStatus | null;
-}
-
-export interface BackofficeUserDataObjectsResponse {
-  count: number;
-  scannedUsers: number;
-  items: BackofficeUserDataObject[];
-}
-
-// Debug: enumerate every user DO with its storage/migration state. Fans out
-// one DO subrequest per user server-side, so it's loaded on demand (enabled)
-// rather than eagerly.
-export function useBackofficeUserDataObjects(enabled: boolean, limit = 500) {
-  const session = useProtectedSession();
-  return useQuery({
-    queryKey: ["backoffice", "user-dos", limit],
-    queryFn: () =>
-      api.get<BackofficeUserDataObjectsResponse>(
-        `/backoffice/user-dos?limit=${limit}`,
-      ),
-    enabled: enabled && session.user.admin === true,
-    staleTime: 15_000,
-  });
-}
-
 export interface BackofficeAllUserDataObject {
   doId: string;
   hasStoredData: boolean;
@@ -100,29 +75,34 @@ export interface BackofficeAllUserDataObject {
   status?: BackofficeUserDataObjectStatus | null;
 }
 
-export interface BackofficeAllUserDataObjectsResponse {
-  namespaceId: string;
-  totalObjects: number;
-  ownedObjects: number;
-  orphanObjects: number;
-  truncated: boolean;
-  items: BackofficeAllUserDataObject[];
-}
+export type BackofficeAllUserDataObjectsPage =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      namespaceId: string;
+      items: BackofficeAllUserDataObject[];
+      nextCursor: string | null;
+    };
 
-// Debug: enumerate EVERY DO in the UserData namespace via the Cloudflare
-// REST API (orphans included). On-demand; one account-API call plus a
-// control-DB scan server-side.
+// Debug: page through EVERY DO in the UserData namespace via the Cloudflare
+// SDK (orphans included). On-demand, cursor-paginated ("Load more"). Returns
+// { available: false } in local dev where the account API isn't configured.
 export function useBackofficeAllUserDataObjects(
   enabled: boolean,
-  limit = 1000,
+  pageSize = 1000,
 ) {
   const session = useProtectedSession();
-  return useQuery({
-    queryKey: ["backoffice", "user-dos", "all", limit],
-    queryFn: () =>
-      api.get<BackofficeAllUserDataObjectsResponse>(
-        `/backoffice/user-dos/all?limit=${limit}`,
+  return useInfiniteQuery({
+    queryKey: ["backoffice", "user-dos", "all", pageSize],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      api.get<BackofficeAllUserDataObjectsPage>(
+        `/backoffice/user-dos/all?limit=${pageSize}${
+          pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""
+        }`,
       ),
+    getNextPageParam: (lastPage) =>
+      lastPage.available ? (lastPage.nextCursor ?? undefined) : undefined,
     enabled: enabled && session.user.admin === true,
     staleTime: 15_000,
   });

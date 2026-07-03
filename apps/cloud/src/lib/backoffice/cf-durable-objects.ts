@@ -12,6 +12,14 @@ export interface CfDurableObject {
 
 export class CfApiError extends Error {}
 
+// Whether the account-scoped Cloudflare API can be used. False in local dev,
+// where CF_ACCOUNT_ID / CF_API_TOKEN aren't configured.
+export function hasCfApiCredentials(
+  env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">,
+): boolean {
+  return Boolean(env.CF_ACCOUNT_ID?.trim() && env.CF_API_TOKEN?.trim());
+}
+
 function cfClient(env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">): {
   cf: Cloudflare;
   accountId: string;
@@ -41,22 +49,30 @@ export async function resolveNamespaceId(
   );
 }
 
-// List every object in a namespace via the SDK's auto-paginating iterator.
-// `limit` caps the total collected so a huge namespace can't run unbounded.
-export async function listNamespaceObjects(
+export interface NamespaceObjectsPage {
+  objects: CfDurableObject[];
+  // Opaque cursor for the next page, or null when this is the last page.
+  nextCursor: string | null;
+}
+
+// Fetch ONE page of objects in a namespace via the SDK, returning the next
+// cursor so the caller can page through the whole namespace on demand
+// instead of collecting everything (and hitting the subrequest cap) up front.
+export async function listNamespaceObjectsPage(
   env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">,
   namespaceId: string,
-  limit: number,
-): Promise<{ objects: CfDurableObject[]; truncated: boolean }> {
+  options: { pageSize: number; cursor?: string },
+): Promise<NamespaceObjectsPage> {
   const { cf, accountId } = cfClient(env);
+  const page = await cf.durableObjects.namespaces.objects.list(namespaceId, {
+    account_id: accountId,
+    limit: options.pageSize,
+    ...(options.cursor ? { cursor: options.cursor } : {}),
+  });
   const objects: CfDurableObject[] = [];
-  for await (const object of cf.durableObjects.namespaces.objects.list(
-    namespaceId,
-    { account_id: accountId },
-  )) {
+  for (const object of page.getPaginatedItems()) {
     if (!object.id) continue;
     objects.push({ id: object.id, hasStoredData: object.hasStoredData ?? false });
-    if (objects.length >= limit) return { objects, truncated: true };
   }
-  return { objects, truncated: false };
+  return { objects, nextCursor: page.nextPageParams()?.cursor ?? null };
 }

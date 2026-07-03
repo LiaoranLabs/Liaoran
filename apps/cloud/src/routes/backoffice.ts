@@ -17,8 +17,7 @@ import {
   backfillUserDoIds,
   deleteUserDataObject,
   getUserDataObjectStatus,
-  listAllUserDataObjects,
-  listUserDataObjects,
+  listUserDataObjectsPage,
 } from "../lib/backoffice/user-dos";
 import { CfApiError } from "../lib/backoffice/cf-durable-objects";
 
@@ -99,42 +98,28 @@ backofficeRouter.get(
   }),
 );
 
-// Debug: list every user DO (reconstructed from the control-DB user table)
-// with its storage/migration state. Admin-only.
-backofficeRouter.get(
-  "/user-dos",
-  withBackofficeAdmin(async (c) => {
-    const requested = Number(c.req.query("limit"));
-    const limit = Number.isFinite(requested)
-      ? Math.min(Math.max(Math.trunc(requested), 1), 1000)
-      : 200;
-    return c.json(
-      await listUserDataObjects({
-        controlDb: controlDb(c),
-        userData: c.env.UserData,
-        limit,
-      }),
-    );
-  }),
-);
-
-// Debug: list EVERY DO in the UserData namespace via the Cloudflare REST
-// API (orphans included), annotated with owner. Admin-only.
+// Debug: page through EVERY DO in the UserData namespace via the Cloudflare
+// SDK (orphans included), annotated with owner. Cursor-paginated: pass
+// ?cursor= from the previous page's nextCursor. Admin-only.
 backofficeRouter.get(
   "/user-dos/all",
   withBackofficeAdmin(async (c) => {
     const requested = Number(c.req.query("limit"));
-    const limit = Number.isFinite(requested)
-      ? Math.min(Math.max(Math.trunc(requested), 1), 5000)
+    // CF caps a page at 1000 objects; larger namespaces are reached by
+    // following nextCursor.
+    const pageSize = Number.isFinite(requested)
+      ? Math.min(Math.max(Math.trunc(requested), 1), 1000)
       : 1000;
+    const cursor = c.req.query("cursor") || undefined;
     const withStatus = c.req.query("status") === "1";
     try {
       return c.json(
-        await listAllUserDataObjects({
+        await listUserDataObjectsPage({
           controlDb: controlDb(c),
           userData: c.env.UserData,
           env: c.env,
-          limit,
+          pageSize,
+          cursor,
           withStatus,
         }),
       );

@@ -7,7 +7,6 @@ import { getUserDataManager } from "../src/lib/user-data-manager";
 import {
   backfillUserDoIds,
   deleteUserDataObject,
-  listUserDataObjects,
 } from "../src/lib/backoffice/user-dos";
 import { provisionUser } from "../src/lib/provision";
 
@@ -46,33 +45,6 @@ describe("user DO debug tool", () => {
     expect(status.ok).toBe(true);
     expect(status.tables).toContain("debug_probe");
     expect(status.rowCounts.debug_probe).toBe(2);
-  });
-
-  it("enumerates provisioned user DOs from the control DB and honors the limit", async () => {
-    const userId = await provisionUserId();
-    await provisionUserId();
-
-    const all = await listUserDataObjects({
-      controlDb: env.liaoran_control,
-      userData: env.UserData,
-      limit: 1000,
-    });
-    const item = all.items.find((entry) => entry.userId === userId);
-    expect(item).toBeDefined();
-    expect(item?.email).toBe(`${userId}@test.local`);
-    expect(item?.doId).toBe(
-      env.UserData.idFromName(userId).toString(),
-    );
-    expect(item?.doId).toMatch(/^[0-9a-f]{64}$/);
-    expect((item?.status as { ok: boolean }).ok).toBe(true);
-
-    const limited = await listUserDataObjects({
-      controlDb: env.liaoran_control,
-      userData: env.UserData,
-      limit: 1,
-    });
-    expect(limited.scannedUsers).toBe(1);
-    expect(limited.items).toHaveLength(1);
   });
 
   it("persists do_id at provision and backfills legacy null rows", async () => {
@@ -134,9 +106,10 @@ describe("user DO debug tool", () => {
     });
     expect(deleted.deleted).toBe(true);
 
-    // Storage is gone.
+    // Storage stays gone: re-instantiating (via the confirming status
+    // fetch) must not resurrect a schema — the DO reports zero tables.
     const status = await stub.fetch("http://user-data/debug/status");
     const body = (await status.json()) as { tables: string[] };
-    expect(body.tables).not.toContain("probe");
+    expect(body.tables).toEqual([]);
   });
 });

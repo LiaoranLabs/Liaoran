@@ -195,9 +195,13 @@ export class UserData extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    ctx.blockConcurrencyWhile(async () => {
-      this.ensureDataSql();
-    });
+    // Schema is provisioned lazily on the first real operation (query /
+    // dump / non-debug fetch all call ensureDataSql), not eagerly here.
+    // Eager provisioning would resurrect a deleted orphan: deleteAll wipes
+    // _migrations, and merely re-instantiating the DO (e.g. the Inspect
+    // that confirms the delete) would recreate all tables from 0000_init.
+    // ensureUserSqlCurrent is synchronous and DO events are serialized, so
+    // the first request provisions before any interleaving.
   }
 
   async query(sql: string, params: unknown[] = []): Promise<{ rows: unknown[][] }> {
@@ -685,7 +689,12 @@ export class UserData extends DurableObject<Env> {
         ...sql.exec<{ name: string }>(
           "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
         ),
-      ].map((row) => row.name);
+      ]
+        .map((row) => row.name)
+        // Skip Cloudflare's internal DO storage tables (_cf_KV etc.):
+        // SQLite's authorizer forbids reading them (SQLITE_AUTH) and they
+        // aren't user data.
+        .filter((name) => !name.startsWith("_cf_"));
       status.tables = tables;
       const has = (table: string) => tables.includes(table);
 

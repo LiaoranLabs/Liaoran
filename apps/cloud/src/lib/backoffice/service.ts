@@ -126,6 +126,7 @@ function userSummary(user: UserRow, lastLoginAt: Date | null) {
     email: user.email,
     name: user.name,
     image: user.image,
+    doId: user.doId ?? null,
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
     lastLoginAt: lastLoginAt ? iso(lastLoginAt) : null,

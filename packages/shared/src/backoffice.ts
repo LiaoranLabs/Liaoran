@@ -45,6 +45,9 @@ export const BackofficeUserSummarySchema = z.object({
   email: z.string(),
   name: z.string(),
   image: z.string().nullable(),
+  // Cloudflare Durable Object id for this user's UserData DO (persisted
+  // do_id). Null until backfilled; optional for older payloads.
+  doId: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   lastLoginAt: z.string().nullable(),

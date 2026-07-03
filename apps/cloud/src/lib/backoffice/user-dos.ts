@@ -1,72 +1,16 @@
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
 import { errorMessage } from "../log";
 import {
-  listNamespaceObjects,
+  hasCfApiCredentials,
+  listNamespaceObjectsPage,
   resolveNamespaceId,
 } from "./cf-durable-objects";
 
-export interface UserDataObjectStatus {
-  userId: string;
-  email: string;
-  createdAt: string;
-  // The Cloudflare Durable Object id (hex) for this user's UserData DO —
-  // usable directly in the dashboard / wrangler.
-  doId: string;
-  // The DO's /debug/status payload, or an error string if the DO could
-  // not be reached.
-  status: unknown;
-}
-
-export interface UserDataObjectListResult {
-  count: number;
-  scannedUsers: number;
-  items: UserDataObjectStatus[];
-}
-
-// Durable Objects can't be enumerated by the platform, so the list of user
-// DOs is reconstructed from the control-DB user table — every UserData DO
-// is named idFromName(user.id). For each user we fetch the DO's read-only
-// /debug/status, with bounded concurrency to stay under the subrequest cap.
+// Bounded fan-out for per-DO status fetches (stays under the subrequest cap).
 const DO_FETCH_CONCURRENCY = 10;
-
-export async function listUserDataObjects(input: {
-  controlDb: D1Database;
-  userData: Env["UserData"];
-  limit: number;
-}): Promise<UserDataObjectListResult> {
-  const db = drizzle(input.controlDb, { schema: control });
-  const users = await db.query.user.findMany({
-    columns: { id: true, email: true, createdAt: true },
-    orderBy: [desc(control.user.createdAt)],
-    limit: input.limit,
-  });
-
-  const items: UserDataObjectStatus[] = new Array(users.length);
-  let cursor = 0;
-
-  async function worker(): Promise<void> {
-    for (let index = cursor++; index < users.length; index = cursor++) {
-      const user = users[index]!;
-      const doId = input.userData.idFromName(user.id);
-      items[index] = {
-        userId: user.id,
-        email: user.email,
-        createdAt: user.createdAt.toISOString(),
-        doId: doId.toString(),
-        status: await fetchDebugStatus(input.userData, doId),
-      };
-    }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(DO_FETCH_CONCURRENCY, users.length) }, worker),
-  );
-
-  return { count: items.length, scannedUsers: users.length, items };
-}
 
 export interface AllUserDataObjectsItem {
   doId: string;
@@ -78,31 +22,42 @@ export interface AllUserDataObjectsItem {
   status: unknown;
 }
 
-export interface AllUserDataObjectsResult {
-  namespaceId: string;
-  totalObjects: number;
-  ownedObjects: number;
-  orphanObjects: number;
-  truncated: boolean;
-  items: AllUserDataObjectsItem[];
-}
+export type UserDataObjectsPageResult =
+  | { available: false; reason: string }
+  | {
+      available: true;
+      namespaceId: string;
+      items: AllUserDataObjectsItem[];
+      // Cursor for the next page, or null when this is the last page.
+      nextCursor: string | null;
+    };
 
-// List EVERY DO in the UserData namespace via the Cloudflare REST API
-// (empty or not, owner or not), then annotate each with its owning user by
-// reverse-mapping control users through idFromName. `withStatus` also
-// fetches each DO's /debug/status (one subrequest per DO — off by default).
-export async function listAllUserDataObjects(input: {
+// Fetch ONE page of DOs in the UserData namespace via the Cloudflare SDK
+// (empty or not, owner or not), annotated with each owning user via the
+// indexed do_id column. Callers page through with `cursor` — the whole
+// namespace is reachable without collecting it all up front. Returns
+// { available: false } when the account API isn't configured (local dev).
+// `withStatus` also fetches each DO's /debug/status (one subrequest per DO).
+export async function listUserDataObjectsPage(input: {
   controlDb: D1Database;
   userData: Env["UserData"];
   env: Pick<Env, "CF_ACCOUNT_ID" | "CF_API_TOKEN">;
-  limit: number;
+  pageSize: number;
+  cursor?: string;
   withStatus?: boolean;
-}): Promise<AllUserDataObjectsResult> {
+}): Promise<UserDataObjectsPageResult> {
+  if (!hasCfApiCredentials(input.env)) {
+    return {
+      available: false,
+      reason:
+        "Cloudflare API credentials (CF_ACCOUNT_ID / CF_API_TOKEN) are not configured",
+    };
+  }
   const namespaceId = await resolveNamespaceId(input.env, "UserData");
-  const { objects, truncated } = await listNamespaceObjects(
+  const { objects, nextCursor } = await listNamespaceObjectsPage(
     input.env,
     namespaceId,
-    input.limit,
+    { pageSize: input.pageSize, cursor: input.cursor },
   );
 
   // Attribute the page's DO ids via the indexed do_id column — an
@@ -145,15 +100,7 @@ export async function listAllUserDataObjects(input: {
     ),
   );
 
-  const ownedObjects = items.filter((item) => item.userId !== null).length;
-  return {
-    namespaceId,
-    totalObjects: items.length,
-    ownedObjects,
-    orphanObjects: items.length - ownedObjects,
-    truncated,
-    items,
-  };
+  return { available: true, namespaceId, items, nextCursor };
 }
 
 export interface BackfillDoIdResult {
