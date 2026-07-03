@@ -13,6 +13,10 @@ export interface UserDataManager {
   ): Promise<{ rows: unknown[][] }>;
 
   exportSqlDump(input: UserDataSqlDumpExportInput): Promise<UserDataSqlDumpExportResult>;
+
+  // Hex id of this user's UserData DO (idFromName(userId)). Persisted on the
+  // control-DB user row so DO-id → user attribution stays an indexed lookup.
+  doIdFor(userId: string): string;
 }
 
 export interface UserDataSqlDumpExportInput {
@@ -75,6 +79,10 @@ class UserDataSqlManager implements UserDataManager {
       filename: `${input.userId}.sql`,
       sql: dump.sql,
     };
+  }
+
+  doIdFor(userId: string): string {
+    return this.ns.idFromName(userId).toString();
   }
 }
 

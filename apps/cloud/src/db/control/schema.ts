@@ -11,17 +11,25 @@ import {
 // Better-Auth canonical tables (singular names per BA convention).
 // Step 5 wires Better-Auth's runtime against this schema unchanged.
 
-export const user = sqliteTable("user", {
-  id: text("id").primaryKey(),
-  email: text("email").notNull().unique(),
-  emailVerified: integer("email_verified", { mode: "boolean" })
-    .notNull()
-    .default(false),
-  name: text("name").notNull(),
-  image: text("image"),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
-});
+export const user = sqliteTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    emailVerified: integer("email_verified", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    name: text("name").notNull(),
+    image: text("image"),
+    // idFromName(user.id).toString() for this user's UserData DO. Persisted
+    // so DO-id → user attribution is an indexed lookup (O(page)) instead of
+    // hashing every user. Nullable until backfilled / set at provision.
+    doId: text("do_id"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("user_do_id_idx").on(table.doId)],
+);
 
 export const session = sqliteTable("session", {
   id: text("id").primaryKey(),

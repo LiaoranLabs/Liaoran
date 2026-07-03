@@ -245,8 +245,18 @@ export class UserData extends DurableObject<Env> {
   }
 
   async fetch(request: Request): Promise<Response> {
-    this.ensureDataSql();
     const url = new URL(request.url);
+    // Debug introspection must work even when the schema or migrations are
+    // broken, so it runs before ensureDataSql() and never mutates state.
+    if (request.method === "GET" && url.pathname === "/debug/status") {
+      return this.handleDebugStatus();
+    }
+    // Wipe this DO's storage (orphan cleanup). Runs before ensureDataSql()
+    // so it doesn't recreate the schema just to delete it.
+    if (request.method === "POST" && url.pathname === "/debug/delete") {
+      return this.handleDebugDelete();
+    }
+    this.ensureDataSql();
     const route = this.matchFetchRoute(request.method, url.pathname);
     if (!route) return new Response("not found", { status: 404 });
     if (route.devOnly && !this.isDev()) {
@@ -661,6 +671,66 @@ export class UserData extends DurableObject<Env> {
     if (this.dataSchemaReady) return;
     ensureUserSqlCurrent(this.ctx.storage.sql);
     this.dataSchemaReady = true;
+  }
+
+  // Read-only snapshot of this user DO's storage for the backoffice
+  // debug tool: which tables exist, applied migration tags, oplog head,
+  // and per-table row counts. Every probe is guarded so a half-migrated
+  // or empty DB reports what it can instead of throwing.
+  private handleDebugStatus(): Response {
+    const sql = this.ctx.storage.sql;
+    const status: Record<string, unknown> = { ok: true };
+    try {
+      const tables = [
+        ...sql.exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+        ),
+      ].map((row) => row.name);
+      status.tables = tables;
+      const has = (table: string) => tables.includes(table);
+
+      status.migrations = has("_migrations")
+        ? [
+            ...sql.exec<{ id: string }>(
+              "SELECT id FROM _migrations ORDER BY id",
+            ),
+          ].map((row) => row.id)
+        : null;
+
+      status.oplogHeadSeq = has("user_oplog")
+        ? ([
+            ...sql.exec<{ seq: number | null }>(
+              "SELECT MAX(seq) AS seq FROM user_oplog",
+            ),
+          ][0]?.seq ?? 0)
+        : null;
+
+      const rowCounts: Record<string, number | string> = {};
+      for (const table of tables) {
+        if (table === "_migrations") continue;
+        try {
+          const quoted = `"${table.replaceAll('"', '""')}"`;
+          rowCounts[table] =
+            [...sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM ${quoted}`)][0]
+              ?.n ?? 0;
+        } catch (error) {
+          rowCounts[table] = `error: ${errorMessage(error)}`;
+        }
+      }
+      status.rowCounts = rowCounts;
+    } catch (error) {
+      status.ok = false;
+      status.error = errorMessage(error);
+    }
+    return Response.json(status);
+  }
+
+  // Wipe all stored data for this DO. Orphan cleanup only — the caller
+  // (backoffice) refuses to invoke this for a DO owned by a live user.
+  private async handleDebugDelete(): Promise<Response> {
+    this.dataSchemaReady = false;
+    await this.ctx.storage.deleteAll();
+    return Response.json({ deleted: true });
   }
 
   private async handleSyncBootstrap(_userId: string): Promise<Response> {

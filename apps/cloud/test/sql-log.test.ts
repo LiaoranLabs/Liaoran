@@ -183,6 +183,10 @@ describe("sql log", () => {
       async query() {
         return { rows: [["row-1"]] };
       },
+      async exportSqlDump() {
+        return { status: "complete" as const };
+      },
+      doIdFor: (userId) => `do-${userId}`,
     };
 
     const wrapped = instrumentUserDataManager(manager, { SQL_LOG: "1" });

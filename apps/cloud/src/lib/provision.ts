@@ -1,3 +1,4 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import * as control from "../db/control/schema";
@@ -23,6 +24,7 @@ export async function provisionUser(
 ): Promise<{ userId: string }> {
   const db = drizzle(controlDb, { schema: control });
   const now = new Date();
+  const doId = userData.doIdFor(input.userId);
 
   await db
     .insert(control.user)
@@ -31,10 +33,18 @@ export async function provisionUser(
       email: input.email,
       name: input.name,
       emailVerified: false,
+      doId,
       createdAt: now,
       updatedAt: now,
     })
     .onConflictDoNothing();
+
+  // Fill do_id on rows that predate this column (better-auth may have
+  // created the user row before provisioning runs).
+  await db
+    .update(control.user)
+    .set({ doId })
+    .where(and(eq(control.user.id, input.userId), isNull(control.user.doId)));
 
   await createDefaultFreeEntitlement(controlDb, input.userId, now);
 
