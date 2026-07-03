@@ -49,12 +49,6 @@ interface TaskFlatListProps {
   filteredEmptyDescription: string;
   includeTask?: IncludeTask;
   showStatusFilter?: boolean;
-  /**
-   * Force every row onto one manual-order scope, overriding the
-   * status/project-derived scope. The Tasks tab passes
-   * `taskOrderScope.filterState()` so its order_nums share web's `filters` key.
-   */
-  orderScope?: string;
 }
 
 const includeEveryTask: IncludeTask = () => true;
@@ -73,7 +67,6 @@ export function TaskFlatList({
   filteredEmptyDescription,
   includeTask = includeEveryTask,
   showStatusFilter = true,
-  orderScope,
 }: TaskFlatListProps) {
   const { t } = useI18n();
   const [filters, setFilters] = useFilters(filterKey);
@@ -133,14 +126,13 @@ export function TaskFlatList({
     }
     return sortTasksByManualOrder(
       filtered,
-      orderScope ?? taskOrderScopeForList(filters, showStatusFilter),
+      taskOrderScopeForList(filters, showStatusFilter),
     );
   }, [
     allTasks,
     filters,
     includeTask,
     matchFilters,
-    orderScope,
     pendingId,
     projectsById,
     sectionsById,

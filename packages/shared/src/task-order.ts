@@ -1,5 +1,6 @@
 import { POSITION_GAP } from "./constants.ts";
 import type { Task } from "./schemas/index.ts";
+import { projectIdsToCreateProject } from "./task-filters.ts";
 import type { UserTaskFilterState } from "./task-filters.ts";
 
 type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate">;
@@ -31,6 +32,22 @@ export const taskOrderScope = {
     return "filters";
   },
 };
+
+/**
+ * Manual-order scope for an ad-hoc filter list (web's filters page, mobile's
+ * Tasks tab). When the filter narrows to a single concrete project, rows share
+ * that project's list order (`project:<id>:list`) so reordering matches the
+ * project view; otherwise they share the one `filters` scope. The status axis
+ * never changes the scope.
+ */
+export function taskOrderScopeForFilters(
+  projectIds: readonly string[],
+): string {
+  const projectId = projectIdsToCreateProject(projectIds);
+  return projectId
+    ? taskOrderScope.projectList(projectId)
+    : taskOrderScope.filterState();
+}
 
 export function taskOrderValue(
   task: Pick<Task, "orderNums">,

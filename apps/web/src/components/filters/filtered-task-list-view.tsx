@@ -30,7 +30,7 @@ import {
   taskOrderPatch,
   taskOrderValue,
 } from "@/lib/task-order";
-import { taskOrderScope as taskOrderScopes } from "@/lib/task-order-scopes";
+import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
 import {
   hasTaskSort,
   sortTasksByKeys,
@@ -300,7 +300,7 @@ export function FilteredTaskListShell({
   const { t } = useI18n();
   const [sortKeys, setSortKeys] = useState<TaskSortKey[]>([]);
   const resolvedOrderScope =
-    orderScope ?? taskOrderScopes.filterState(filters.user);
+    orderScope ?? taskOrderScopeForFilters(filters.user.projectIds);
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-col gap-1 border-b border-border px-6 py-4">

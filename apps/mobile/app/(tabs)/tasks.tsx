@@ -1,4 +1,3 @@
-import { taskOrderScope } from "@liaoran/shared";
 import { ListTodo } from "lucide-react-native";
 import { TaskFlatList } from "../../src/components/task-flat-list";
 import { useI18n } from "../../src/lib/i18n";
@@ -17,7 +16,6 @@ export default function Tasks() {
       emptyDescription={t("mobile.filters.noTasksDescription")}
       filteredEmptyTitle={t("mobile.filters.noMatches")}
       filteredEmptyDescription={t("mobile.filters.noMatchesDescription")}
-      orderScope={taskOrderScope.filterState()}
     />
   );
 }

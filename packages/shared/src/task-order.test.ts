@@ -6,6 +6,7 @@ import {
   sortTasksByManualOrder,
   taskOrderPatch,
   taskOrderScope,
+  taskOrderScopeForFilters,
 } from "./task-order.ts";
 
 function task(
@@ -121,6 +122,16 @@ describe("taskOrderScope", () => {
       "calendar:day:2026-06-30",
     );
     assert.equal(taskOrderScope.projectList("p1"), "project:p1:list");
+  });
+
+  it("orders a filter list by the project when narrowed to one project", () => {
+    assert.equal(taskOrderScopeForFilters(["p1"]), "project:p1:list");
+  });
+
+  it("orders a filter list by the shared filters scope otherwise", () => {
+    assert.equal(taskOrderScopeForFilters([]), "filters");
+    assert.equal(taskOrderScopeForFilters(["p1", "p2"]), "filters");
+    assert.equal(taskOrderScopeForFilters(["none"]), "filters");
   });
 
   it("uses one manual-order scope for ad-hoc filter queries", () => {

@@ -9,7 +9,7 @@ import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useProjects } from "@/hooks/use-projects";
 import { useTaskQuery } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
-import { taskOrderScope } from "@/lib/task-order-scopes";
+import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
 
 export function FiltersPage() {
   const { t } = useI18n();
@@ -99,7 +99,7 @@ export function FiltersPage() {
         hiddenAxes={["label", "context"]}
         chipRows={chipRows}
         totalCount={taskQuery.data?.total}
-        orderScope={taskOrderScope.filterState(filters.user)}
+        orderScope={taskOrderScopeForFilters(filters.user.projectIds)}
       />
       {renameTarget && (
         <LabelRenamePopover
