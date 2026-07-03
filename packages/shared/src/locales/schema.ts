@@ -660,6 +660,7 @@ export const messageKeys = [
   "labels.rename.placeholder",
   "labels.rename.conflict",
   "labels.rename.action",
+  "labels.color.title",
   "labels.delete.action",
   "labels.delete.confirm",
   "labels.delete.permanentConfirm",

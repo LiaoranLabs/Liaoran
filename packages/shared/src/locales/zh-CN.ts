@@ -663,6 +663,7 @@ export const zhCN: TranslationDictionary = {
   "labels.rename.placeholder": "名称",
   "labels.rename.conflict": "已经存在同名标签。",
   "labels.rename.action": "重命名",
+  "labels.color.title": "颜色",
   "labels.delete.action": "删除",
   "labels.delete.confirm": "确认",
   "labels.delete.permanentConfirm": "永久删除「{name}」？它会从所有使用它的任务中移除。",

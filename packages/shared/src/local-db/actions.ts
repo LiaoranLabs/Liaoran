@@ -489,6 +489,21 @@ export async function renameLocalLabel(
   await client.sync.enqueueStatements(statements);
 }
 
+export async function setLocalLabelColor(
+  client: LocalFirstClient,
+  name: string,
+  color: string | null,
+): Promise<void> {
+  const existing = getLabel(client, name);
+  if (!existing) return;
+  const statement = buildUpdateStatement("labels", "name", name, {
+    color,
+    updatedAt: new Date(),
+  });
+  if (!statement) return;
+  await client.sync.enqueueStatements([statement]);
+}
+
 export async function attachLocalLabelToTask(
   client: LocalFirstClient,
   taskId: string,

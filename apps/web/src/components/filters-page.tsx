@@ -4,6 +4,7 @@ import { FilteredTaskListShell } from "./filters/filtered-task-list-view";
 import {
   taskFacetLabelsToChipOptions,
   useTaskFilterChipRows,
+  type FilterChipEditTarget,
 } from "./filters/task-filter-chip-rows";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useProjects } from "@/hooks/use-projects";
@@ -77,10 +78,9 @@ export function FiltersPage() {
     () => taskFacetLabelsToChipOptions(facetQuery.data?.facets?.contexts),
     [facetQuery.data?.facets?.contexts],
   );
-  const [renameTarget, setRenameTarget] = useState<{
-    name: string;
-    kind: "label" | "context";
-  } | null>(null);
+  const [renameTarget, setRenameTarget] = useState<
+    (FilterChipEditTarget & { anchor: HTMLElement }) | null
+  >(null);
 
   const chipRows = useTaskFilterChipRows({
     filters,
@@ -104,6 +104,7 @@ export function FiltersPage() {
       {renameTarget && (
         <LabelRenamePopover
           label={renameTarget}
+          anchor={renameTarget.anchor}
           open={true}
           onOpenChange={(open) => {
             if (!open) setRenameTarget(null);

@@ -135,7 +135,9 @@ export default function ProjectDetailPage() {
     return filters.filtered.filter((t) => t.sectionId === sectionFilter);
   }, [filters.filtered, sectionFilter]);
 
-  const [renameTarget, setRenameTarget] = useState<FilterChipEditTarget | null>(null);
+  const [renameTarget, setRenameTarget] = useState<
+    (FilterChipEditTarget & { anchor: HTMLElement }) | null
+  >(null);
   const chipRows = useTaskFilterChipRows({
     filters,
     labels: projectLabels,
@@ -274,6 +276,7 @@ export default function ProjectDetailPage() {
       {renameTarget && (
         <LabelRenamePopover
           label={renameTarget}
+          anchor={renameTarget.anchor}
           open={true}
           onOpenChange={(open) => {
             if (!open) setRenameTarget(null);

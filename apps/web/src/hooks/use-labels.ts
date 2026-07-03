@@ -4,6 +4,7 @@ import {
   deleteLocalLabel,
   removeLocalTaskLabel,
   renameLocalLabel,
+  setLocalLabelColor,
   type Label,
   type LabelKind,
 } from "@liaoran/shared";
@@ -60,6 +61,19 @@ export const useRenameLabel = () =>
       await renameLocalLabel(localFirstClient, vars.oldName, vars.newName);
     },
     errorToast: "Couldn't rename label.",
+  });
+
+interface SetLabelColorVars {
+  name: string;
+  color: string | null;
+}
+
+export const useSetLabelColor = () =>
+  useLocalMutation<SetLabelColorVars>({
+    run: async (vars) => {
+      await setLocalLabelColor(localFirstClient, vars.name, vars.color);
+    },
+    errorToast: "Couldn't change label color.",
   });
 
 interface AddTaskLabelVars {

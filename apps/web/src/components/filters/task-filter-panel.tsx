@@ -22,7 +22,7 @@ export interface TaskFilterChipItem {
   iconColor?: string | null;
   onClick: () => void;
   editLabel?: string;
-  onEdit?: () => void;
+  onEdit?: (anchor: HTMLElement) => void;
 }
 
 export interface TaskFilterChipRowConfig {
@@ -67,7 +67,9 @@ function TaskFilterChip({ item }: { item: TaskFilterChipItem }) {
           type="button"
           onClick={(event) => {
             event.stopPropagation();
-            item.onEdit?.();
+            // Anchor the edit popover to the whole chip (the pencil's parent),
+            // not the bottom-of-page trigger, so it opens next to the badge.
+            item.onEdit?.(event.currentTarget.parentElement ?? event.currentTarget);
           }}
           aria-label={item.editLabel}
           className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground"

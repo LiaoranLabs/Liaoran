@@ -18,11 +18,17 @@ function PopoverContent({
   side = "bottom",
   sideOffset = 4,
   disableAnchorTracking,
+  anchor,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "disableAnchorTracking"
+    | "align"
+    | "alignOffset"
+    | "side"
+    | "sideOffset"
+    | "disableAnchorTracking"
+    | "anchor"
   >) {
   return (
     <PopoverPrimitive.Portal>
@@ -32,6 +38,7 @@ function PopoverContent({
         side={side}
         sideOffset={sideOffset}
         disableAnchorTracking={disableAnchorTracking}
+        anchor={anchor}
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup

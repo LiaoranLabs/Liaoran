@@ -108,7 +108,7 @@ export function useTaskFilterChipRows({
   filters: UseTaskFiltersResult;
   labels: TaskFilterChipOption[];
   contextLabels: TaskFilterChipOption[];
-  onEdit?: (target: FilterChipEditTarget) => void;
+  onEdit?: (target: FilterChipEditTarget & { anchor: HTMLElement }) => void;
 }): TaskFilterChipRowConfig[] {
   const { t } = useI18n();
 
@@ -132,7 +132,7 @@ export function useTaskFilterChipRows({
             filters.setLabels(toggleSelected(filters.user.labels, label.name)),
           editLabel: onEdit ? t("labels.rename.action") : undefined,
           onEdit: onEdit
-            ? () => onEdit({ name: label.name, kind: "label" })
+            ? (anchor) => onEdit({ name: label.name, kind: "label", anchor })
             : undefined,
         })),
       },
@@ -156,7 +156,7 @@ export function useTaskFilterChipRows({
             ),
           editLabel: onEdit ? t("labels.rename.action") : undefined,
           onEdit: onEdit
-            ? () => onEdit({ name: context.name, kind: "context" })
+            ? (anchor) => onEdit({ name: context.name, kind: "context", anchor })
             : undefined,
         })),
       },
