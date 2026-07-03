@@ -295,6 +295,7 @@ function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
     startDate: row.start_date ?? null,
     reviewAt: row.review_at ?? null,
     completedAt: row.completed_at ?? null,
+    archivedAt: row.archived_at ?? null,
     recurrence: parseJson(row.recurrence),
     attachments: parseJson(row.attachments),
     checklist: parseJson(row.checklist),

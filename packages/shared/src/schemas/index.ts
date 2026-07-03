@@ -152,6 +152,7 @@ export const TaskSchema = z.object({
   startDate: z.coerce.date().nullable().optional(),
   reviewAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
+  archivedAt: z.coerce.date().nullable().optional(),
   recurrence: TaskRecurrenceSchema.nullable().optional(),
   attachments: z.array(TaskAttachmentSchema).nullable().optional(),
   checklist: z.array(ChecklistItemSchema).nullable().optional(),

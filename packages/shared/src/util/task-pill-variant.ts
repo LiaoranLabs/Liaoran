@@ -67,5 +67,6 @@ export function buildMarkDonePatch(task: Task): Partial<Task> {
       return { status: "next", dueDate: nextDue, completedAt: null };
     }
   }
-  return { status: "done" };
+  // Terminal done — stamp the completion time.
+  return { status: "done", completedAt: new Date() };
 }

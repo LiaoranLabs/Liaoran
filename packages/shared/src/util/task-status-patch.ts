@@ -22,6 +22,7 @@ export function buildTaskStatusPatch(
         blockerReason: null,
         reviewAt: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "next":
       return {
@@ -29,23 +30,27 @@ export function buildTaskStatusPatch(
         blockerReason: null,
         reviewAt: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "in_progress":
       return {
         status: "in_progress",
         completedAt: null,
+        archivedAt: null,
       };
     case "waiting":
       return {
         status: "waiting",
         reviewAt: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "blocked":
       return {
         status: "blocked",
         reviewAt: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "someday":
       return {
@@ -54,6 +59,7 @@ export function buildTaskStatusPatch(
         reviewAt: null,
         blockerReason: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "reference":
       return {
@@ -61,8 +67,11 @@ export function buildTaskStatusPatch(
         blockerReason: null,
         reviewAt: null,
         completedAt: null,
+        archivedAt: null,
       };
     case "archived":
-      return { status: "archived" };
+      // Stamp the archival time; completedAt is left intact (a done task can
+      // be archived). Non-archived transitions above clear archivedAt.
+      return { status: "archived", archivedAt: new Date() };
   }
 }

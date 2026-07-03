@@ -129,6 +129,39 @@ test("updateLocalTask clears stale lifecycle fields when moving back to next", a
   await db.close();
 });
 
+test("updateLocalTask stamps completedAt when marked done", async () => {
+  const { db, client } = await createTaskClient();
+  const before = Date.now();
+
+  const task = await updateLocalTask(client, "task-1", { status: "done" });
+
+  assert.equal(task.status, "done");
+  const completedAt = task.completedAt;
+  assert.ok(completedAt, "completedAt should be set on done");
+  assert.ok(completedAt.getTime() >= before);
+
+  await db.close();
+});
+
+test("updateLocalTask stamps archivedAt when archived and clears it on restore", async () => {
+  const { db, client } = await createTaskClient();
+  const before = Date.now();
+
+  const archived = await updateLocalTask(client, "task-1", {
+    status: "archived",
+  });
+  assert.equal(archived.status, "archived");
+  const archivedAt = archived.archivedAt;
+  assert.ok(archivedAt, "archivedAt should be set on archive");
+  assert.ok(archivedAt.getTime() >= before);
+
+  const restored = await updateLocalTask(client, "task-1", { status: "inbox" });
+  assert.equal(restored.status, "inbox");
+  assert.equal(restored.archivedAt, null);
+
+  await db.close();
+});
+
 test("updateLocalTask keeps due date on someday and clears reviewAt", async () => {
   const { db, client } = await createTaskClient();
   await db.execute([
