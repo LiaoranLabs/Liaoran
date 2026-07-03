@@ -2,9 +2,16 @@ import { getPreferredLocale, resolveLocale, type Locale } from "@/locales";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export type ProjectView = "kanban" | "list";
+
 type UiState = {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
+  // Each project remembers its own board/list view (seeded from the URL for the
+  // project you're viewing), so the sidebar title/badge open each project in its
+  // own last-chosen view instead of a shared default.
+  projectViews: Record<string, ProjectView>;
+  setProjectView: (projectId: string, view: ProjectView) => void;
   taskDetailId: string | null;
   openTaskDetail: (taskId: string) => void;
   closeTaskDetail: () => void;
@@ -37,6 +44,13 @@ export const useUiStore = create<UiState>()(
     (set, get) => ({
       sidebarOpen: true,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+      projectViews: {},
+      setProjectView: (projectId, view) =>
+        set((s) =>
+          s.projectViews[projectId] === view
+            ? s
+            : { projectViews: { ...s.projectViews, [projectId]: view } },
+        ),
       taskDetailId: null,
       openTaskDetail: (taskId) => set({ taskDetailId: taskId }),
       closeTaskDetail: () => set({ taskDetailId: null }),
@@ -68,17 +82,26 @@ export const useUiStore = create<UiState>()(
       name: "liaoran-ui",
       partialize: (state) => ({
         locale: state.locale,
+        projectViews: state.projectViews,
       }),
-      merge: (persistedState, currentState) => ({
-        ...currentState,
-        locale:
-          typeof persistedState === "object" &&
-          persistedState &&
-          "locale" in persistedState &&
-          typeof persistedState.locale === "string"
-            ? resolveLocale(persistedState.locale)
-            : currentState.locale,
-      }),
+      merge: (persistedState, currentState) => {
+        const persisted =
+          typeof persistedState === "object" && persistedState
+            ? (persistedState as Partial<UiState>)
+            : undefined;
+        return {
+          ...currentState,
+          locale:
+            typeof persisted?.locale === "string"
+              ? resolveLocale(persisted.locale)
+              : currentState.locale,
+          projectViews:
+            persisted?.projectViews &&
+            typeof persisted.projectViews === "object"
+              ? persisted.projectViews
+              : currentState.projectViews,
+        };
+      },
     },
   ),
 );

@@ -9,7 +9,9 @@ import {
   FolderKanban,
   FolderTree,
   Inbox,
+  KanbanSquare,
   Keyboard,
+  List,
   Loader2,
   MessageSquare,
   Plus,
@@ -46,7 +48,7 @@ import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/ui";
+import { useUiStore, type ProjectView } from "@/stores/ui";
 import { UserAccountMenu } from "./user-account-menu";
 
 const SIDEBAR_MIN_WIDTH = 240;
@@ -127,16 +129,36 @@ function ProjectItem({
   isExpanded,
   onToggle,
   currentProjectId,
+  currentView,
 }: {
   project: { id: string; name: string };
   tasks: ProjectSectionTask[];
   isExpanded: boolean;
   onToggle: () => void;
   currentProjectId?: string;
+  currentView: ProjectView;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
+  const storedView = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
+  // Each project keeps its own view: the current project reflects the live URL
+  // view, others use their remembered view. The title opens that view; the
+  // single badge toggles to the other.
+  const view: ProjectView = isCurrent ? currentView : storedView;
+  const projectHref =
+    view === "list"
+      ? `/projects/${project.id}?view=list`
+      : `/projects/${project.id}`;
+  const targetView: ProjectView = view === "list" ? "kanban" : "list";
+
+  function goToView(view: ProjectView) {
+    navigate(
+      view === "list"
+        ? `/projects/${project.id}?view=list`
+        : `/projects/${project.id}`,
+    );
+  }
 
   return (
     <div>
@@ -155,7 +177,7 @@ function ProjectItem({
           />
         </button>
         <Link
-          to={`/projects/${project.id}`}
+          to={projectHref}
           // The project root link navigates and can open the subtree, but
           // collapsing is reserved for the chevron so section -> root
           // navigation does not hide the current project tree.
@@ -172,6 +194,26 @@ function ProjectItem({
             <span className="flex flex-1 items-center gap-1 min-w-0">
               <span className="flex-1 truncate">{project.name}</span>
             </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                goToView(targetView);
+              }}
+              aria-label={t(
+                targetView === "list"
+                  ? "project.view.list"
+                  : "project.view.kanban",
+              )}
+              className="shrink-0 rounded p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
+            >
+              {targetView === "list" ? (
+                <List className="h-3.5 w-3.5" />
+              ) : (
+                <KanbanSquare className="h-3.5 w-3.5" />
+              )}
+            </button>
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -268,9 +310,15 @@ function AgentRow({
 }
 
 export function Sidebar() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { projectId } = useParams<{ projectId?: string }>();
+  // The board/list view of the project you're viewing, from the URL (mirrors
+  // project-detail's viewFromParams). Each project keeps its own remembered view
+  // in the store; we seed the current one from the URL below.
+  const currentView: ProjectView =
+    new URLSearchParams(search).get("view") === "list" ? "list" : "kanban";
   const { t } = useI18n();
+  const setProjectView = useUiStore((s) => s.setProjectView);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
@@ -311,6 +359,12 @@ export function Sidebar() {
       return new Set(prev).add(projectId);
     });
   }, [projectId]);
+
+  // Remember the view of the project you're on so its sidebar row keeps that
+  // view once it's no longer the current project.
+  useEffect(() => {
+    if (projectId) setProjectView(projectId, currentView);
+  }, [projectId, currentView, setProjectView]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -529,6 +583,7 @@ export function Sidebar() {
                     isExpanded={expandedIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}
                     currentProjectId={projectId}
+                    currentView={currentView}
                   />
                 ))
               )}
