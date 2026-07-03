@@ -16,7 +16,11 @@ export function LiaoranLogoIcon({
 }) {
   return (
     <LogoSvg
-      accessible={false}
+      // Decorative — the parent Pressable owns the a11y role/label.
+      // aria-hidden works on native (RN maps it) and on web (RNW renders
+      // a real attribute), unlike accessible={false} which leaks the raw
+      // boolean onto the DOM <svg>.
+      aria-hidden
       height={size}
       opacity={disabled ? 0.28 : pressed ? 0.96 : 0.45}
       width={size}
