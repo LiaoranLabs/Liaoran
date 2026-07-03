@@ -89,6 +89,12 @@ interface TaskRowProps {
   animateUncompleteExit?: boolean;
   animateArchiveExit?: boolean;
   animateDeleteExit?: boolean;
+  /**
+   * Long-press handler. Reorderable lists pass the drag trigger here so a
+   * long-press picks the row up. Swipe actions activate on a horizontal swipe
+   * and never need a long-press.
+   */
+  onLongPress?: () => void;
 }
 
 const PRIORITY_DISPLAY: Record<
@@ -137,18 +143,19 @@ const SWIPE_ACTION_THRESHOLD = 56;
 const SWIPE_SETTLE_MS = 90;
 const TASK_ROW_EXIT_CONTENT_MS = 140;
 const TASK_ROW_EXIT_COLLAPSE_MS = 260;
-const TASK_ROW_SWIPE_ARM_DELAY_MS = 450;
+const TASK_ROW_LONG_PRESS_DELAY_MS = 450;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
 const TASK_ROW_SWIPE_FAIL_OFFSET_Y: [number, number] = [-16, 16];
-const TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-16, 16];
+const TASK_ROW_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-16, 16];
 type SwipeActionSide = "left" | "right";
 type SwipeActionRevealMode = "clipped" | "native";
 const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
   Platform.OS === "web" ? "clipped" : "native";
-const TASK_ROW_SWIPE_PAN_GESTURE_PROPS =
-  Platform.OS === "web"
-    ? { activeOffsetX: TASK_ROW_WEB_SWIPE_ACTIVE_OFFSET_X }
-    : { activateAfterLongPress: TASK_ROW_SWIPE_ARM_DELAY_MS };
+// Swipe activates on horizontal movement on every platform, leaving a
+// long-press free to start a reorder drag on lists that pass `onLongPress`.
+const TASK_ROW_SWIPE_PAN_GESTURE_PROPS = {
+  activeOffsetX: TASK_ROW_SWIPE_ACTIVE_OFFSET_X,
+};
 
 let taskRowSwipeArmedTaskId: string | null = null;
 const taskRowSwipeArmedListeners = new Set<() => void>();
@@ -401,9 +408,10 @@ export function TaskRow({
   animateUncompleteExit,
   animateArchiveExit,
   animateDeleteExit,
+  onLongPress,
 }: TaskRowProps) {
   const swipeTranslateX = useRef(new Animated.Value(0)).current;
-  // Brief scale "pop" played when a long-press arms the row. A scale
+  // Brief scale "pop" played when a horizontal swipe arms the row. A scale
   // (not a sideways shake) keeps the feedback off the swipe axis so it
   // never reads as an accidental swipe.
   const armPulseScale = useRef(new Animated.Value(1)).current;
@@ -413,7 +421,6 @@ export function TaskRow({
   const rowExitInFlightRef = useRef(false);
   const swipePointerHeldRef = useRef(false);
   const swipePanTrackingRef = useRef(false);
-  const longPressJustArmedRef = useRef(false);
   const swipeArmedRef = useRef(false);
   const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
   const swipeRevealWidthRef = useRef(0);
@@ -559,11 +566,9 @@ export function TaskRow({
     const wasArmed = swipeArmedRef.current;
     swipeArmedRef.current = next;
     if (next) {
-      // Fire on the not-armed -> armed transition regardless of which
-      // path armed the row. The long-press hold usually arms via the
-      // pan's activateAfterLongPress timer (ACTIVE), which preempts the
-      // inner Pressable's onLongPress — so keying off onLongPress alone
-      // would miss the common case.
+      // Fire on the not-armed -> armed transition. The row arms when the swipe
+      // pan reaches ACTIVE (a horizontal drag) — long-press is reserved for
+      // reorder and never arms the swipe.
       if (!wasArmed) playArmFeedback();
       setTaskRowSwipeArmedTaskId(task.id);
       return;
@@ -574,7 +579,6 @@ export function TaskRow({
   function disarmSwipeGestures() {
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    longPressJustArmedRef.current = false;
     setSwipeArmedState(false);
     if (!swipeActionInFlightRef.current) setConfirmingSwipeSide(null);
     resetSwipeTranslation();
@@ -608,10 +612,6 @@ export function TaskRow({
   function handleRowPress() {
     if (isDimmedByArmedTask) {
       setTaskRowSwipeArmedTaskId(null);
-      return;
-    }
-    if (longPressJustArmedRef.current) {
-      longPressJustArmedRef.current = false;
       return;
     }
     if (swipeArmed) {
@@ -650,11 +650,6 @@ export function TaskRow({
         useNativeDriver: true,
       }),
     ]).start();
-  }
-
-  function armSwipeGestures() {
-    longPressJustArmedRef.current = true;
-    setSwipeArmedState(true);
   }
 
   function handleRowPressIn() {
@@ -851,7 +846,6 @@ export function TaskRow({
     if (swipeArmed) return;
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    longPressJustArmedRef.current = false;
     if (swipeActionInFlightRef.current) return;
     resetSwipeTranslation();
   }, [swipeArmed]);
@@ -889,9 +883,9 @@ export function TaskRow({
                 swipeActionRevealWidth,
                 renderSwipeLeft,
               )}
-            {/* Native keeps the long-press arm. RNW accepts a regular
-                horizontal swipe because RNGH web fails activateAfterLongPress
-                pans once movement exceeds its default touch slop. */}
+            {/* Swipe activates on horizontal movement (activeOffsetX) on
+                every platform, so a long-press stays free to start a reorder
+                drag on lists that pass `onLongPress`. */}
             <PanGestureHandler
               {...TASK_ROW_SWIPE_PAN_GESTURE_PROPS}
               failOffsetY={TASK_ROW_SWIPE_FAIL_OFFSET_Y}
@@ -920,15 +914,14 @@ export function TaskRow({
                   onLayout={handleRowLayout}
                   onPress={handleRowPress}
                   onPressIn={handleRowPressIn}
-                  onLongPress={armSwipeGestures}
+                  onLongPress={onLongPress}
                   onPressOut={handleRowPressOut}
-                  delayLongPress={TASK_ROW_SWIPE_ARM_DELAY_MS}
+                  delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                   className={cn(
                     "rounded-md border px-4 py-4",
-                    // Stay highlighted while armed too: the long-press
-                    // hold cancels the Pressable when it arms (clearing
-                    // `pressed`), so `swipeArmed` carries the highlight
-                    // through the hold and keeps the armed row marked.
+                    // Stay highlighted while a horizontal swipe is armed too:
+                    // the swipe pan clears `pressed` when it activates, so
+                    // `swipeArmed` carries the highlight through the swipe.
                     pressed || swipeArmed ? "bg-muted" : "bg-background",
                     awaitingReview ? "border-review-border" : "border-transparent",
                   )}

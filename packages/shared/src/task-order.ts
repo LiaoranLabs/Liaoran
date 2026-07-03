@@ -1,4 +1,4 @@
-import { POSITION_GAP } from "./constants.ts";
+import { getPositionBetween, POSITION_GAP } from "./constants.ts";
 import type { Task } from "./schemas/index.ts";
 import { FILTER_NONE_ID } from "./task-filter-predicates.ts";
 import { projectIdsToCreateProject } from "./task-filters.ts";
@@ -128,6 +128,53 @@ export function keyedTasksByManualOrder<T extends ManualOrderFields>(
       (timeValue(a.task.createdAt) ?? -Infinity)
     );
   });
+}
+
+export interface TaskManualReorder {
+  taskId: string;
+  /** The new scoped order value that was written. */
+  orderNum: number;
+  /** Patch to persist (full orderNums map with `scope` set to `orderNum`). */
+  patch: Pick<Task, "orderNums">;
+}
+
+/**
+ * Compute the manual-order write for a task that has just moved to a new slot.
+ * `ordered` is the list in its final (post-move) order and `movedId` is the
+ * task that moved.
+ *
+ * Neighbor keys come from `keyedTasksByManualOrder` (real scoped order, or the
+ * date-derived synthetic for never-dragged tasks), so the task lands between
+ * its new neighbors' effective positions without rewriting anyone else's
+ * order. Returns `null` when the task is absent or the new value equals its
+ * existing scoped order (a no-op).
+ *
+ * Web drag-end and mobile drag-to-reorder both build the reordered list for
+ * their optimistic preview and pass it here, so both write identically.
+ */
+export function reorderTaskOrderWrite<T extends ManualOrderFields>(
+  ordered: readonly T[],
+  movedId: string,
+  scope: string,
+): TaskManualReorder | null {
+  const index = ordered.findIndex((task) => task.id === movedId);
+  if (index < 0) return null;
+  const moved = ordered[index];
+  if (!moved) return null;
+
+  const keyById = new Map<string, number>();
+  for (const keyed of keyedTasksByManualOrder(ordered, scope)) {
+    keyById.set(keyed.task.id, keyed.key);
+  }
+
+  const before = ordered[index - 1];
+  const after = ordered[index + 1];
+  const beforeKey = before ? (keyById.get(before.id) ?? null) : null;
+  const afterKey = after ? (keyById.get(after.id) ?? null) : null;
+  const orderNum = getPositionBetween(beforeKey, afterKey);
+  if (orderNum === taskOrderValue(moved, scope)) return null;
+
+  return { taskId: moved.id, orderNum, patch: taskOrderPatch(moved, scope, orderNum) };
 }
 
 function timeValue(value: Date | string | null | undefined): number | null {

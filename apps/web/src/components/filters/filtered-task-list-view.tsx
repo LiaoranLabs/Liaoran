@@ -1,4 +1,4 @@
-import { getPositionBetween, type Task } from "@liaoran/shared";
+import { type Task } from "@liaoran/shared";
 import {
   DragDropProvider,
   type DragEndEvent,
@@ -25,9 +25,8 @@ import {
   useTaskFilters,
 } from "@/hooks/use-task-filters";
 import {
-  keyedTasksByManualOrder,
+  reorderTaskOrderWrite,
   sortTasksByManualOrder,
-  taskOrderPatch,
   taskOrderValue,
 } from "@/lib/task-order";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
@@ -94,33 +93,17 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
       setPreview(null);
       return;
     }
-    const idx = effective.findIndex((t) => t.id === source.id);
-    if (idx === -1) {
-      setPreview(null);
-      return;
-    }
-    // Compute neighbor SYNTHETIC keys (real scoped order, or date-derived
-    // synthetic for unordered tasks) so the new order lands the task at the
-    // right absolute position in this list without affecting other lists.
-    const keyed = keyedTasksByManualOrder(effective, orderScope);
-    const keyById = new Map<string, number>();
-    for (const k of keyed) keyById.set(k.task.id, k.key);
-    const before = effective[idx - 1];
-    const after = effective[idx + 1];
-    const beforeKey = before ? keyById.get(before.id) ?? null : null;
-    const afterKey = after ? keyById.get(after.id) ?? null : null;
-    const orderNum = getPositionBetween(beforeKey, afterKey);
-    if (orderNum === taskOrderValue(source, orderScope)) {
+    // `effective` is already the post-move order; land the task between its
+    // new neighbors' effective keys (shared with mobile drag-to-reorder).
+    const write = reorderTaskOrderWrite(effective, source.id, orderScope);
+    if (!write) {
       setPreview(null);
       return;
     }
     // Keep the preview visible — the effect above clears it once the
     // optimistic state lands in `initial`.
-    pendingRef.current = { taskId: source.id, orderNum };
-    updateTask.mutate({
-      taskId: source.id,
-      ...taskOrderPatch(source, orderScope, orderNum),
-    });
+    pendingRef.current = { taskId: write.taskId, orderNum: write.orderNum };
+    updateTask.mutate({ taskId: write.taskId, ...write.patch });
   }
 
   return { effective, handleDragOver, handleDragEnd };

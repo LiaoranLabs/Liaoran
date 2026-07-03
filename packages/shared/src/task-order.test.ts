@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Task } from "./schemas/index.ts";
 import {
+  reorderTaskOrderWrite,
   sortTasksByDueOrCreatedDesc,
   sortTasksByManualOrder,
   taskOrderPatch,
@@ -148,5 +149,88 @@ describe("taskOrderScope", () => {
   it("ignores the section axis without a single project", () => {
     assert.equal(taskOrderScopeForFilters([], ["s1"]), "filters");
     assert.equal(taskOrderScopeForFilters(["p1"], ["s1", "s2"]), "project:p1:list");
+  });
+});
+
+describe("reorderTaskOrderWrite", () => {
+  const scope = "filters";
+  function ordered(entries: Array<[string, number]>) {
+    // `ordered` is the post-move order; each entry carries its scoped value so
+    // neighbor keys are deterministic.
+    return entries.map(([id, value]) => ({
+      ...task(id, "2026-05-01T09:00:00Z"),
+      orderNums: { [scope]: value },
+    }));
+  }
+
+  it("drops a task to the top using the midpoint below its new neighbor", () => {
+    // c moved above a (post-move order [c, a, b]).
+    const rows = ordered([
+      ["c", 196608],
+      ["a", 65536],
+      ["b", 131072],
+    ]);
+    const write = reorderTaskOrderWrite(rows, "c", scope);
+    assert.deepEqual(write, {
+      taskId: "c",
+      orderNum: 32768,
+      patch: { orderNums: { filters: 32768 } },
+    });
+  });
+
+  it("drops a task between two neighbors using their midpoint", () => {
+    // a moved between b and c (post-move order [b, a, c]).
+    const rows = ordered([
+      ["b", 131072],
+      ["a", 65536],
+      ["c", 196608],
+    ]);
+    const write = reorderTaskOrderWrite(rows, "a", scope);
+    assert.equal(write?.taskId, "a");
+    assert.equal(write?.orderNum, 163840);
+  });
+
+  it("preserves other scopes when patching", () => {
+    const withOrders = (id: string, orderNums: Record<string, number>) => ({
+      ...task(id, "2026-05-01T09:00:00Z"),
+      orderNums,
+    });
+    // b moved above a (post-move order [b, a]).
+    const rows = [
+      withOrders("b", { [scope]: 131072, "project:p1:list": 500 }),
+      withOrders("a", { [scope]: 65536 }),
+    ];
+    const write = reorderTaskOrderWrite(rows, "b", scope);
+    assert.deepEqual(write?.patch.orderNums, {
+      filters: 32768,
+      "project:p1:list": 500,
+    });
+  });
+
+  it("returns null for a no-op move (order value unchanged)", () => {
+    // a stays at the top of [a, b]; its midpoint (65536) equals its value.
+    const rows = ordered([
+      ["a", 65536],
+      ["b", 131072],
+    ]);
+    assert.equal(reorderTaskOrderWrite(rows, "a", scope), null);
+  });
+
+  it("returns null when the task is not in the list", () => {
+    const rows = ordered([["a", 65536]]);
+    assert.equal(reorderTaskOrderWrite(rows, "missing", scope), null);
+  });
+
+  it("orders never-dragged tasks by their date-derived synthetic keys", () => {
+    // No scoped orders; a (oldest) dragged to the top (post-move [a, c, b]).
+    const rows = [
+      task("a", "2026-05-01T09:00:00Z"),
+      task("c", "2026-05-03T09:00:00Z"),
+      task("b", "2026-05-02T09:00:00Z"),
+    ];
+    const write = reorderTaskOrderWrite(rows, "a", scope);
+    assert.equal(write?.taskId, "a");
+    // Synthetic keys are date-ranked (1..3)*65536; top slot lands below c's 65536.
+    assert.equal(write?.orderNum, 32768);
   });
 });

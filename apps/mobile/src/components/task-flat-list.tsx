@@ -1,10 +1,8 @@
 import {
   getSectionFilterProjectId,
   hasTaskSort,
-  deleteLocalTask,
   sortTasksByKeys,
   sortTasksByManualOrder,
-  updateLocalTask,
   type Task,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
@@ -12,10 +10,10 @@ import { useTasks } from "@liaoran/shared/hooks/use-tasks";
 import { type LucideIcon } from "lucide-react-native";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
-import { FlatList, View, type ListRenderItem } from "react-native";
-import { localFirstClient } from "../lib/local-first";
+import { FlatList, Platform, View, type ListRenderItem } from "react-native";
 import { isDefaultFilters, matchesAllFilters } from "../lib/task-filters";
 import { useFilters } from "../stores/filter-store";
+import { DraggableTaskList } from "./draggable-task-list";
 import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
   EmptyState,
@@ -24,10 +22,12 @@ import {
   FilterableListHeader,
   FilterableListSearchRow,
 } from "./filterable-list-header";
+import { RowSeparator } from "./reorderable-task-common";
 import {
   filtersForDefaultCheck,
   filtersForMatching,
   taskOrderScopeForList,
+  taskSwipeHandlers,
 } from "./task-list-common";
 import { TaskRow } from "./task-row";
 import { UndoToast } from "./undo-toast";
@@ -150,34 +150,32 @@ export function TaskFlatList({
     [includeTask, matchFilters, projectsById, sectionsById],
   );
 
-  const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => (
+  // Shared by both list paths. On the reorderable list `onLongPress` is the
+  // drag trigger; on the FlatList it's omitted (long-press arms the swipe).
+  const renderTaskRow = useCallback(
+    (item: Task, onLongPress?: () => void) => (
       <TaskRow
         task={item}
+        onLongPress={onLongPress}
         animateCompleteExit={!taskWouldRemainVisible(item, "done")}
         animateUncompleteExit={!taskWouldRemainVisible(item, "inbox")}
         animateArchiveExit={!taskWouldRemainVisible(item, "archived")}
         animateDeleteExit
-        onComplete={() => {
-          void updateLocalTask(localFirstClient, item.id, { status: "done" });
-        }}
-        onUncomplete={() => {
-          void updateLocalTask(localFirstClient, item.id, { status: "inbox" });
-        }}
-        onArchive={() => {
-          void updateLocalTask(localFirstClient, item.id, {
-            status: "archived",
-          });
-        }}
-        onDelete={() => {
-          queue(item.id, () => {
-            void deleteLocalTask(localFirstClient, item.id);
-          });
-        }}
+        {...taskSwipeHandlers(item, queue)}
       />
     ),
     [queue, taskWouldRemainVisible],
   );
+  const renderTaskItem = useCallback<ListRenderItem<Task>>(
+    ({ item }) => renderTaskRow(item),
+    [renderTaskRow],
+  );
+
+  // Long-press-to-reorder is native-only and only meaningful in manual order: a
+  // task sort supplies the order instead. Web (RNW) keeps the FlatList — its
+  // scroll relies on FlatList + the swipe layer's touch-action.
+  const canReorder =
+    Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
 
   if (isLoading) {
     return (
@@ -217,25 +215,40 @@ export function TaskFlatList({
         showStatusFilter={showStatusFilter}
         onFiltersChange={setFilters}
       />
-      <FlatList
-        ref={hiddenSearchRowList.ref}
-        className="flex-1"
-        data={visibleTasks}
-        keyExtractor={(item) => item.id}
-        contentOffset={hiddenSearchRowList.contentOffset}
-        contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
-        onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
-        onLayout={hiddenSearchRowList.onLayout}
-        refreshing={listRefresh.refreshing}
-        onRefresh={listRefresh.onRefresh}
-        ListHeaderComponent={
-          <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
-        }
-        ListEmptyComponent={emptyComponent}
-        renderItem={renderTaskItem}
-        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-        contentContainerClassName="pb-8 flex-grow"
-      />
+      {canReorder ? (
+        <DraggableTaskList
+          tasks={visibleTasks}
+          orderScope={taskOrderScopeForList(filters, showStatusFilter)}
+          renderRow={renderTaskRow}
+          header={
+            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+          }
+          empty={emptyComponent}
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+          hiddenSearchRow={hiddenSearchRowList}
+        />
+      ) : (
+        <FlatList
+          ref={hiddenSearchRowList.ref}
+          className="flex-1"
+          data={visibleTasks}
+          keyExtractor={(item) => item.id}
+          contentOffset={hiddenSearchRowList.contentOffset}
+          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+          onLayout={hiddenSearchRowList.onLayout}
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+          ListHeaderComponent={
+            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+          }
+          ListEmptyComponent={emptyComponent}
+          renderItem={renderTaskItem}
+          ItemSeparatorComponent={RowSeparator}
+          contentContainerClassName="pb-8 flex-grow"
+        />
+      )}
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />

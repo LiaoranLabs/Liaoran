@@ -1,0 +1,103 @@
+import {
+  reorderTaskOrderWrite,
+  updateLocalTask,
+  type Task,
+} from "@liaoran/shared";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+} from "react";
+import { View } from "react-native";
+import { Gesture } from "react-native-gesture-handler";
+import {
+  reorderItems,
+  useReorderableDrag,
+  type ReorderableListReorderEvent,
+} from "react-native-reorderable-list";
+import { localFirstClient } from "../lib/local-first";
+
+// Shared pieces for the reorderable task lists (the flat Inbox/Tasks list and
+// the Today buckets). Long-press a row to pick it up, drag vertically to
+// reorder; a horizontal swipe stays with the row (done/archive).
+
+export const REORDERABLE_LIST_CONTENT_STYLE = {
+  paddingBottom: 32,
+  flexGrow: 1,
+} as const;
+
+// Reorder is a vertical drag; the row's swipe (done/archive) is horizontal.
+// Constraining the list pan to the vertical axis (activeOffsetY) and failing it
+// on horizontal (failOffsetX) mirrors TaskRow's activeOffsetX/failOffsetY, so a
+// horizontal swipe yields to the row and a still long-press can fire
+// onLongPress -> drag() without the pan cancelling it. Caveat: a drag that
+// drifts >16px horizontally can fail the pan, so reorder drags stay ~vertical.
+const REORDER_PAN_OFFSET: [number, number] = [-16, 16];
+
+export function useReorderPanGesture() {
+  return useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetY(REORDER_PAN_OFFSET)
+        .failOffsetX(REORDER_PAN_OFFSET),
+    [],
+  );
+}
+
+export function RowSeparator() {
+  return <View className="h-px bg-border mx-4" />;
+}
+
+/**
+ * Optimistic preview + order_nums write for a reorderable task list. The
+ * preview leads the store during the window between drop and the live query
+ * reflecting the write, then clears once `tasks` catches up. `onReorder` writes
+ * via the shared `reorderTaskOrderWrite` (same as web).
+ */
+export function useTaskReorder(tasks: Task[], orderScope: string) {
+  const [previewOrder, setPreviewOrder] = useState<Task[] | null>(null);
+  const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
+  const effective = previewOrder ?? tasks;
+
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    const task = tasks.find((item) => item.id === pending.taskId);
+    if (!task || task.orderNums?.[orderScope] === pending.orderNum) {
+      pendingRef.current = null;
+      setPreviewOrder(null);
+    }
+  }, [tasks, orderScope]);
+
+  const onReorder = useCallback(
+    ({ from, to }: ReorderableListReorderEvent) => {
+      const moved = effective[from];
+      if (!moved) return;
+      const next = reorderItems(effective, from, to);
+      const write = reorderTaskOrderWrite(next, moved.id, orderScope);
+      if (!write) return;
+      setPreviewOrder(next);
+      pendingRef.current = { taskId: write.taskId, orderNum: write.orderNum };
+      void updateLocalTask(localFirstClient, write.taskId, write.patch);
+    },
+    [effective, orderScope],
+  );
+
+  return { effective, onReorder };
+}
+
+// Calls useReorderableDrag() (which needs the reorderable list's context) and
+// hands the drag trigger to the row's long-press.
+export function ReorderableRow({
+  task,
+  renderRow,
+}: {
+  task: Task;
+  renderRow: (task: Task, drag: () => void) => ReactElement;
+}) {
+  const drag = useReorderableDrag();
+  return renderRow(task, drag);
+}

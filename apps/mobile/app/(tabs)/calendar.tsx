@@ -1,12 +1,12 @@
 import {
+  DAY_MS,
+  endOfDay,
   expandRecurrenceInRange,
   getSectionFilterProjectId,
   hasTaskSort,
-  deleteLocalTask,
   sortTasksByManualOrder,
   sortTasksByKeys,
   taskOrderScope,
-  updateLocalTask,
   type Section,
   type Task,
 } from "@liaoran/shared";
@@ -17,6 +17,8 @@ import { AlertTriangle, Plus } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
+  Platform,
   Pressable,
   SectionList,
   Text,
@@ -28,6 +30,15 @@ import {
   FilterableListHeader,
   FilterableListSearchRow,
 } from "../../src/components/filterable-list-header";
+import {
+  FlatReorderableTaskList,
+  sectionReorderWrite,
+  type FlatReorderContext,
+  type FlatReorderItem,
+  type FlatReorderWrite,
+} from "../../src/components/flat-reorderable-task-list";
+import { RowSeparator } from "../../src/components/reorderable-task-common";
+import { taskSwipeHandlers } from "../../src/components/task-list-common";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { TaskRow } from "../../src/components/task-row";
 import { UndoToast } from "../../src/components/undo-toast";
@@ -47,7 +58,6 @@ import { coerceTaskDate, taskDateTime } from "../../src/lib/task-dates";
 import { captureRoute } from "../../src/lib/capture-route";
 import { formatCopy } from "../../src/lib/i18n-format";
 import { useI18n } from "../../src/lib/i18n";
-import { localFirstClient } from "../../src/lib/local-first";
 import { cn } from "../../src/lib/utils";
 import { useHiddenSearchRowList } from "../../src/lib/use-hidden-search-row-list";
 import { useUndoableDelete } from "../../src/lib/use-undoable-delete";
@@ -60,18 +70,10 @@ const INITIAL_WINDOW = 30;
 const WINDOW_STEP = 30;
 const EMPTY_SECTIONS: Section[] = [];
 
-// Sentinel iso used by the synthesized "Overdue" section. Headers
-// matching this iso don't get an add-task affordance — overdue is a
-// derived view, not a real date.
+// Sentinel iso used by the synthesized "Overdue" section. Headers matching
+// this iso don't get an add-task affordance — overdue is a derived view, not a
+// real date.
 const OVERDUE_ISO = "__overdue__";
-
-// Pre-fill the new task's dueDate at end-of-day of the tapped section
-// so it lands in that section (calendar buckets by calendar day).
-function endOfDay(d: Date): Date {
-  const out = new Date(d);
-  out.setHours(23, 59, 59, 999);
-  return out;
-}
 
 function calendarTaskKey(item: Task): string {
   const dueTime = taskDateTime(item.dueDate);
@@ -146,7 +148,7 @@ export default function Calendar() {
   const [filters, setFilters] = useFilters(FILTER_KEY);
   const listRefresh = useTaskListRefresh();
   const hiddenSearchRowList = useHiddenSearchRowList<
-    SectionList<Task, DaySection>
+    SectionList<Task, DaySection> | FlatList<FlatReorderItem>
   >(filters.search.length > 0);
   useFocusEffect(
     useCallback(() => () => {
@@ -269,10 +271,11 @@ export default function Calendar() {
     ],
   );
 
-  const renderRow = useCallback(
-    (item: Task) => (
+  const renderTaskRow = useCallback(
+    (item: Task, onLongPress?: () => void) => (
       <TaskRow
         task={item}
+        onLongPress={onLongPress}
         animateCompleteExit={
           !matchesStatus({ ...item, status: "done" }, filters.statuses)
         }
@@ -283,29 +286,14 @@ export default function Calendar() {
           !matchesStatus({ ...item, status: "archived" }, filters.statuses)
         }
         animateDeleteExit
-        onComplete={() => {
-          void updateLocalTask(localFirstClient, item.id, { status: "done" });
-        }}
-        onUncomplete={() => {
-          void updateLocalTask(localFirstClient, item.id, { status: "inbox" });
-        }}
-        onArchive={() => {
-          void updateLocalTask(localFirstClient, item.id, {
-            status: "archived",
-          });
-        }}
-        onDelete={() => {
-          queue(item.id, () => {
-            void deleteLocalTask(localFirstClient, item.id);
-          });
-        }}
+        {...taskSwipeHandlers(item, queue)}
       />
     ),
     [filters.statuses, queue],
   );
   const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => renderRow(item),
-    [renderRow],
+    ({ item }) => renderTaskRow(item),
+    [renderTaskRow],
   );
   const renderSectionHeader = useCallback(
     ({ section }: { section: SectionListData<Task, DaySection> }) => (
@@ -320,6 +308,72 @@ export default function Calendar() {
     setWindowDays((d) => d + WINDOW_STEP);
   }, []);
   const sections = useMemo(() => buildSections(), [buildSections]);
+
+  // Long-press-to-reorder is native-only and only in manual order (a task sort
+  // supplies the order instead). Web keeps the SectionList.
+  const canReorder =
+    Platform.OS !== "web" && !hasTaskSort(filters.sortKeys);
+
+  const flatItems = useMemo<FlatReorderItem[]>(() => {
+    const items: FlatReorderItem[] = [];
+    for (const section of sections) {
+      items.push({
+        type: "header",
+        key: `h:${section.iso}`,
+        sectionKey: section.iso,
+        element: (
+          <CalendarSectionHeader
+            section={section}
+            projectIds={filters.projectIds}
+          />
+        ),
+      });
+      for (const task of section.data) {
+        items.push({
+          type: "task",
+          key: calendarTaskKey(task),
+          sectionKey: section.iso,
+          task,
+        });
+      }
+    }
+    return items;
+  }, [sections, filters.projectIds]);
+
+  const onReorderTask = useCallback(
+    (context: FlatReorderContext): FlatReorderWrite | null => {
+      const { movedTask, targetSectionKey, targetTasks } = context;
+      // DEBT: Overdue has no manual-order scope, so a manual drop position is
+      // encoded as a synthetic past due date (midpoint of the neighbours' due
+      // times). Giving Overdue a real order scope would remove this — see
+      // Today's `today:overdue` bucket, which orders properly.
+      if (targetSectionKey === OVERDUE_ISO) {
+        const at = targetTasks.findIndex((task) => task.id === movedTask.id);
+        const prev = at > 0 ? targetTasks[at - 1] : undefined;
+        const next =
+          at >= 0 && at < targetTasks.length - 1 ? targetTasks[at + 1] : undefined;
+        const prevMs = prev ? taskDateTime(prev.dueDate) : null;
+        const nextMs = next ? taskDateTime(next.dueDate) : null;
+        const todayMs = today.getTime();
+        let dueMs: number;
+        if (prevMs != null && nextMs != null) dueMs = Math.floor((prevMs + nextMs) / 2);
+        else if (prevMs != null) dueMs = Math.floor((prevMs + todayMs) / 2);
+        else if (nextMs != null) dueMs = nextMs - DAY_MS;
+        else dueMs = todayMs - DAY_MS;
+        if (dueMs >= todayMs) dueMs = todayMs - 1;
+        return { update: { dueDate: new Date(dueMs) } };
+      }
+
+      const targetSection = sections.find((s) => s.iso === targetSectionKey);
+      if (!targetSection) return null;
+      return sectionReorderWrite(
+        context,
+        taskOrderScope.calendarDay(targetSectionKey),
+        () => endOfDay(targetSection.date),
+      );
+    },
+    [sections, today],
+  );
 
   if (allTasks === undefined) {
     return (
@@ -347,28 +401,48 @@ export default function Calendar() {
         sections={allSections}
         onFiltersChange={setFilters}
       />
-      <SectionList
-        ref={hiddenSearchRowList.ref}
-        className="flex-1"
-        sections={sections}
-        keyExtractor={calendarTaskKey}
-        stickySectionHeadersEnabled
-        contentOffset={hiddenSearchRowList.contentOffset}
-        contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
-        onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
-        onLayout={hiddenSearchRowList.onLayout}
-        refreshing={listRefresh.refreshing}
-        onRefresh={listRefresh.onRefresh}
-        ListHeaderComponent={
-          <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
-        }
-        renderSectionHeader={renderSectionHeader}
-        renderItem={renderTaskItem}
-        ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
-        onEndReached={handleEndReached}
-        onEndReachedThreshold={0.5}
-        contentContainerClassName="pb-8"
-      />
+      {canReorder ? (
+        <FlatReorderableTaskList
+          items={flatItems}
+          liveTasks={allTasks}
+          onReorderTask={onReorderTask}
+          renderRow={renderTaskRow}
+          header={
+            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+          }
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+          onEndReached={handleEndReached}
+          listRef={hiddenSearchRowList.ref}
+          contentOffset={hiddenSearchRowList.contentOffset}
+          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+          onListLayout={hiddenSearchRowList.onLayout}
+        />
+      ) : (
+        <SectionList
+          ref={hiddenSearchRowList.ref}
+          className="flex-1"
+          sections={sections}
+          keyExtractor={calendarTaskKey}
+          stickySectionHeadersEnabled
+          contentOffset={hiddenSearchRowList.contentOffset}
+          contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
+          onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
+          onLayout={hiddenSearchRowList.onLayout}
+          refreshing={listRefresh.refreshing}
+          onRefresh={listRefresh.onRefresh}
+          ListHeaderComponent={
+            <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
+          }
+          renderSectionHeader={renderSectionHeader}
+          renderItem={renderTaskItem}
+          ItemSeparatorComponent={RowSeparator}
+          onEndReached={handleEndReached}
+          onEndReachedThreshold={0.5}
+          contentContainerClassName="pb-8"
+        />
+      )}
 
       {pendingId && (
         <UndoToast message={t("mobile.undo.taskDeleted")} onUndo={undo} />
