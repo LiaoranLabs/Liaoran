@@ -15,7 +15,6 @@ import {
 } from "@liaoran/shared/util/label-kind";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useSections } from "@liaoran/shared/hooks/use-sections";
-import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import {
   Archive,
@@ -48,6 +47,7 @@ import {
   Easing,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   View,
   type LayoutChangeEvent,
@@ -59,6 +59,7 @@ import {
   type PanGestureHandlerStateChangeEvent,
 } from "react-native-gesture-handler";
 import { useActiveAgentTaskIds, useAgents } from "../lib/use-agents";
+import { playImpact } from "../lib/haptics";
 import { useI18n } from "../lib/i18n";
 import type { TranslationKey } from "../locales";
 import { cn } from "../lib/utils";
@@ -139,14 +140,35 @@ const RECURRENCE_LABEL_KEYS: Record<
 };
 
 const ACTION_PANE_WIDTH = 96;
-const SWIPE_ACTION_THRESHOLD = 56;
+// Finger travel (> pane width) needed to fully open a swipe pane — reduces the
+// swipe gain so it feels deliberate.
+const SWIPE_OPEN_TRAVEL = 1.7 * ACTION_PANE_WIDTH;
+// Single source of truth for the swipe transfer function: the eased fraction of
+// the pane that is open for a given fraction `t` of SWIPE_OPEN_TRAVEL travelled.
+// Slow → fast (t⁴, via RN's Easing.poly). Everything else derives from this —
+// the row's interpolation table, the settle-open target (SWIPE_OPEN_TRAVEL, where
+// swipeGain reaches 1), and the (web) reveal width — so they can't desync.
+const swipeGain = Easing.poly(4);
+const SWIPE_EASE_SAMPLES = [0, 0.25, 0.5, 0.75, 0.875, 1];
+// Mirror a positive-side sample array to a full symmetric range.
+const mirrorSwipeRange = (side: number[]) => [
+  ...side.slice(1).reverse().map((v) => -v),
+  ...side,
+];
+const SWIPE_INPUT_RANGE = mirrorSwipeRange(
+  SWIPE_EASE_SAMPLES.map((t) => t * SWIPE_OPEN_TRAVEL),
+);
+const SWIPE_OUTPUT_RANGE = mirrorSwipeRange(
+  SWIPE_EASE_SAMPLES.map((t) => swipeGain(t) * ACTION_PANE_WIDTH),
+);
+const SWIPE_ACTION_THRESHOLD = 80;
 const SWIPE_SETTLE_MS = 90;
 const TASK_ROW_EXIT_CONTENT_MS = 140;
 const TASK_ROW_EXIT_COLLAPSE_MS = 260;
 const TASK_ROW_LONG_PRESS_DELAY_MS = 450;
 const TASK_ROW_DIMMED_OPACITY = 0.34;
 const TASK_ROW_SWIPE_FAIL_OFFSET_Y: [number, number] = [-16, 16];
-const TASK_ROW_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-16, 16];
+const TASK_ROW_SWIPE_ACTIVE_OFFSET_X: [number, number] = [-28, 28];
 type SwipeActionSide = "left" | "right";
 type SwipeActionRevealMode = "clipped" | "native";
 const TASK_ROW_SWIPE_ACTION_REVEAL_MODE: SwipeActionRevealMode =
@@ -185,6 +207,84 @@ function useTaskRowSwipeArmedTaskId() {
     subscribeTaskRowSwipeArmedTask,
     getTaskRowSwipeArmedTaskId,
     getTaskRowSwipeArmedTaskId,
+  );
+}
+
+// The single open swipe pane, published for a top-level overlay that dismisses
+// on any tap outside the exposed confirm strip (empty space, headers, other
+// rows — a row can't catch taps outside its own bounds). Published IMMEDIATELY
+// (rect null) so the full-bleed dismiss layer is up the instant a pane opens,
+// independent of measureInWindow; the confirm strip's window rect fills in once
+// measured. `rect` is the exposed strip; everything else dismisses.
+interface ActiveSwipeReveal {
+  taskId: string;
+  rect: { x: number; y: number; width: number; height: number } | null;
+  confirm: () => void;
+  dismiss: () => void;
+}
+
+let activeSwipeReveal: ActiveSwipeReveal | null = null;
+const activeSwipeRevealListeners = new Set<() => void>();
+
+function getActiveSwipeReveal() {
+  return activeSwipeReveal;
+}
+
+function subscribeActiveSwipeReveal(listener: () => void) {
+  activeSwipeRevealListeners.add(listener);
+  return () => activeSwipeRevealListeners.delete(listener);
+}
+
+function setActiveSwipeReveal(next: ActiveSwipeReveal | null) {
+  activeSwipeReveal = next;
+  for (const listener of activeSwipeRevealListeners) listener();
+}
+
+function clearActiveSwipeReveal(taskId: string) {
+  if (activeSwipeReveal?.taskId !== taskId) return;
+  setActiveSwipeReveal(null);
+}
+
+function useActiveSwipeReveal() {
+  return useSyncExternalStore(
+    subscribeActiveSwipeReveal,
+    getActiveSwipeReveal,
+    getActiveSwipeReveal,
+  );
+}
+
+/**
+ * Top-level overlay for an open swipe pane. Mount ONCE near the app root (over
+ * the navigator, in window space) so its coordinates line up with the row's
+ * `measureInWindow`. While a pane is open it renders a full-screen catcher that
+ * dismisses on touch-down, and — layered above it — a confirm hit-target on the
+ * exposed strip. So a tap on the strip confirms; a tap/touch on anything else
+ * dismisses. Renders nothing when no pane is open.
+ */
+export function TaskSwipeRevealOverlay() {
+  const reveal = useActiveSwipeReveal();
+  if (!reveal) return null;
+  const { rect, confirm, dismiss } = reveal;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      {/* Dismiss on touch-DOWN so even the start of a scroll/drag on empty
+          space (or a re-swipe on the open row) closes the pane immediately. The
+          confirm strip sits above this and swallows its own touches. */}
+      <Pressable style={StyleSheet.absoluteFill} onPressIn={dismiss} />
+      {rect && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={confirm}
+          style={{
+            position: "absolute",
+            left: rect.x,
+            top: rect.y,
+            width: rect.width,
+            height: rect.height,
+          }}
+        />
+      )}
+    </View>
   );
 }
 
@@ -417,13 +517,21 @@ export function TaskRow({
   const armPulseScale = useRef(new Animated.Value(1)).current;
   const rowExitContentProgress = useRef(new Animated.Value(1)).current;
   const rowExitProgress = useRef(new Animated.Value(1)).current;
-  const swipeActionInFlightRef = useRef(false);
+  // True while a swipe action pane is held open (revealed, then committing) so
+  // the arm/disarm logic — which runs inside gesture callbacks — doesn't
+  // collapse it before the user taps to confirm or dismiss.
+  const swipeRevealedRef = useRef(false);
+  // Guards the confirm commit against a double-tap on the revealed pane.
+  const swipeCommitStartedRef = useRef(false);
   const rowExitInFlightRef = useRef(false);
   const swipePointerHeldRef = useRef(false);
   const swipePanTrackingRef = useRef(false);
   const swipeArmedRef = useRef(false);
   const swipeRevealSideRef = useRef<SwipeActionSide | null>(null);
   const swipeRevealWidthRef = useRef(0);
+  // The row's clip frame — measured in window space when a pane opens so the
+  // top-level overlay can place its confirm hit-target on the exposed strip.
+  const rowFrameRef = useRef<View>(null);
   const [swipeVisualStatus, setSwipeVisualStatus] =
     useState<TaskStatus | null>(null);
   const [confirmingSwipeSide, setConfirmingSwipeSide] =
@@ -516,11 +624,17 @@ export function TaskRow({
     !!projectScope?.projectScopeLabel ||
     !!assignee ||
     !!activeAgentTask;
-  const clampedSwipeTranslateX = swipeTranslateX.interpolate({
-    inputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
-    outputRange: [-ACTION_PANE_WIDTH, 0, ACTION_PANE_WIDTH],
-    extrapolate: "clamp",
-  });
+  // Row translation follows the eased swipe transfer (see swipeGain). Memoized
+  // so the AnimatedInterpolation node isn't rebuilt on every render of the row.
+  const clampedSwipeTranslateX = useMemo(
+    () =>
+      swipeTranslateX.interpolate({
+        inputRange: SWIPE_INPUT_RANGE,
+        outputRange: SWIPE_OUTPUT_RANGE,
+        extrapolate: "clamp",
+      }),
+    [swipeTranslateX],
+  );
   const handleSwipeGesture = Animated.event<PanGestureHandlerEventPayload>(
     [{ nativeEvent: { translationX: swipeTranslateX } }],
     {
@@ -579,18 +693,27 @@ export function TaskRow({
   function disarmSwipeGestures() {
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
+    // A revealed pane keeps the row armed (it holds the single "active row"
+    // slot, dimming the others) so tapping/swiping elsewhere dismisses it — see
+    // the swipeArmed effect. Don't tear that down here.
+    if (swipeRevealedRef.current) return;
     setSwipeArmedState(false);
-    if (!swipeActionInFlightRef.current) setConfirmingSwipeSide(null);
+    setConfirmingSwipeSide(null);
     resetSwipeTranslation();
   }
 
   function setSwipeActionRevealState(translationX: number) {
     const nextSide =
       translationX > 0 ? "right" : translationX < 0 ? "left" : null;
+    // Match the eased row translation (swipeGain), not the raw finger distance,
+    // so the revealed width and the sliding row body stay in sync.
     const nextWidth =
       nextSide === null
         ? 0
-        : Math.min(ACTION_PANE_WIDTH, Math.round(Math.abs(translationX)));
+        : Math.round(
+            ACTION_PANE_WIDTH *
+              swipeGain(Math.min(1, Math.abs(translationX) / SWIPE_OPEN_TRAVEL)),
+          );
     if (
       swipeRevealSideRef.current === nextSide &&
       swipeRevealWidthRef.current === nextWidth
@@ -610,6 +733,11 @@ export function TaskRow({
   }
 
   function handleRowPress() {
+    // Tap the revealed row → dismiss the open pane (one tap; see closeSwipeReveal).
+    if (confirmingSwipeSide !== null) {
+      closeSwipeReveal();
+      return;
+    }
     if (isDimmedByArmedTask) {
       setTaskRowSwipeArmedTaskId(null);
       return;
@@ -629,11 +757,8 @@ export function TaskRow({
   }
 
   function playArmFeedback() {
-    // Haptics can reject on simulators / unsupported hardware — the
-    // scale pop is the visible fallback, so swallow the rejection.
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-      () => {},
-    );
+    // The scale pop is the visible fallback when the haptic can't fire.
+    playImpact();
     armPulseScale.stopAnimation();
     armPulseScale.setValue(1);
     Animated.sequence([
@@ -689,12 +814,17 @@ export function TaskRow({
     }
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    if (translationX >= SWIPE_ACTION_THRESHOLD) {
-      runSwipeAction(swipeRightHandler, "right");
-      return;
-    }
-    if (translationX <= -SWIPE_ACTION_THRESHOLD) {
-      runSwipeAction(swipeLeftHandler, "left");
+    // The side the finger crossed the threshold toward, if any. A revealed pane
+    // is covered by the dismiss overlay, so this only ever runs for a fresh
+    // swipe — a touch on an open row hits the overlay and dismisses instead.
+    const side: SwipeActionSide | null =
+      translationX >= SWIPE_ACTION_THRESHOLD
+        ? "right"
+        : translationX <= -SWIPE_ACTION_THRESHOLD
+          ? "left"
+          : null;
+    if (side) {
+      revealSwipeAction(side);
       return;
     }
     resetSwipeTranslation();
@@ -756,10 +886,27 @@ export function TaskRow({
     });
   }
 
-  function runSwipeAction(
-    handler: (() => void) | undefined,
-    side: SwipeActionSide,
-  ) {
+  function getSwipeHandler(side: SwipeActionSide) {
+    return side === "right" ? swipeRightHandler : swipeLeftHandler;
+  }
+
+  // Clear the reveal/commit bookkeeping (shared by every path that leaves the
+  // revealed state: re-swipe, confirm, dismiss). Callers add their own tail
+  // (translation reset, disarm) as needed.
+  function clearSwipeRevealFlags() {
+    swipeCommitStartedRef.current = false;
+    swipeRevealedRef.current = false;
+    setConfirmingSwipeSide(null);
+    clearActiveSwipeReveal(task.id);
+  }
+
+  // A swipe past the threshold no longer fires the action — it settles the
+  // pane open and waits for a confirm tap. `swipeRevealedRef` stays true for
+  // the whole revealed→committed window so the disarm/arm logic leaves the open
+  // pane alone until the user taps the exposed strip (confirm) or the row body /
+  // another row (dismiss).
+  function revealSwipeAction(side: SwipeActionSide) {
+    const handler = getSwipeHandler(side);
     if (!handler) {
       resetSwipeTranslation();
       scheduleSwipeDisarm();
@@ -769,39 +916,75 @@ export function TaskRow({
       resetSwipeTranslation();
       return;
     }
-    if (swipeActionInFlightRef.current) return;
-    const previewStatus = getSwipeActionPreviewStatus(side);
-    const shouldExit = getSwipeActionShouldExit(side);
-    const completeSwipeAction = createTaskRowSwipeActionCommitter(() => {
-      swipeActionInFlightRef.current = false;
-      setConfirmingSwipeSide(null);
-      handler();
-    }, TASK_ROW_SWIPE_ACTION_FALLBACK_MS);
-    swipeActionInFlightRef.current = true;
+    if (swipeRevealedRef.current) return;
+    swipeRevealedRef.current = true;
     setConfirmingSwipeSide(side);
     previewConfirmedSwipeActionReveal(side, setSwipeActionRevealState);
     Animated.timing(swipeTranslateX, {
-      toValue: side === "right" ? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH,
+      // Target the raw travel that eases to a full pane width, not the pane
+      // width itself — otherwise the row settles back to ~1/8 open.
+      toValue: side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL,
       duration: SWIPE_SETTLE_MS,
       useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) {
-        resetSwipeTranslation();
-        completeSwipeAction.commit();
-        return;
-      }
-      if (previewStatus) setSwipeVisualStatus(previewStatus);
-      setSwipeArmedState(false);
-      if (shouldExit) {
-        runTaskRowExitAnimation(() => {
-          completeSwipeAction.commit();
-        });
-        return;
-      }
-      resetSwipeTranslation(() => {
-        completeSwipeAction.commit();
+    }).start();
+    // Show the dismiss overlay immediately (rect null → full-screen catcher up
+    // the instant the pane opens), then fill in the confirm strip's window rect
+    // once measured. A right swipe exposes the pane on the LEFT edge (and vice
+    // versa); the frame doesn't translate, so the rect is stable.
+    const publishReveal = (rect: ActiveSwipeReveal["rect"]) =>
+      setActiveSwipeReveal({
+        taskId: task.id,
+        rect,
+        confirm: () => commitSwipeAction(side),
+        dismiss: () => closeSwipeReveal(),
+      });
+    publishReveal(null);
+    rowFrameRef.current?.measureInWindow((x, y, width, height) => {
+      publishReveal({
+        x: side === "right" ? x : x + width - ACTION_PANE_WIDTH,
+        y,
+        width: ACTION_PANE_WIDTH,
+        height,
       });
     });
+  }
+
+  // Tapping the revealed pane confirms — runs the exit animation (if any) then
+  // the action, the way the swipe used to auto-commit.
+  function commitSwipeAction(side: SwipeActionSide) {
+    const handler = getSwipeHandler(side);
+    if (!handler || swipeCommitStartedRef.current) return;
+    swipeCommitStartedRef.current = true;
+    const previewStatus = getSwipeActionPreviewStatus(side);
+    const shouldExit = getSwipeActionShouldExit(side);
+    const completeSwipeAction = createTaskRowSwipeActionCommitter(() => {
+      clearSwipeRevealFlags();
+      handler();
+    }, TASK_ROW_SWIPE_ACTION_FALLBACK_MS);
+    if (previewStatus) setSwipeVisualStatus(previewStatus);
+    setSwipeArmedState(false);
+    if (shouldExit) {
+      runTaskRowExitAnimation(() => {
+        completeSwipeAction.commit();
+      });
+      return;
+    }
+    resetSwipeTranslation(() => {
+      completeSwipeAction.commit();
+    });
+  }
+
+  // Dismiss the revealed pane without running the action. This is an EXPLICIT
+  // dismiss, so tear down fully and immediately: clear the reveal flags, drop
+  // the armed slot, and snap the row closed. Do NOT route the disarm through
+  // scheduleSwipeDisarm — it's guarded by swipePointerHeldRef/swipePanTrackingRef,
+  // which are still set when this runs from a tap (a Pressable fires onPress
+  // before onPressOut/the pan resolves), so the guarded disarm no-ops and the
+  // row stays armed (dimmed "ActionState") until a second tap clears it.
+  function closeSwipeReveal() {
+    clearSwipeRevealFlags();
+    setSwipeArmedState(false);
+    resetSwipeTranslation();
   }
 
   useEffect(() => {
@@ -846,7 +1029,13 @@ export function TaskRow({
     if (swipeArmed) return;
     swipePointerHeldRef.current = false;
     swipePanTrackingRef.current = false;
-    if (swipeActionInFlightRef.current) return;
+    // Losing the armed slot while a pane is open means another row took the slot
+    // (e.g. a tap on a dimmed row) — dismiss this reveal so "tap another row"
+    // closes the open pane.
+    if (swipeRevealedRef.current) {
+      closeSwipeReveal();
+      return;
+    }
     resetSwipeTranslation();
   }, [swipeArmed]);
 
@@ -870,7 +1059,11 @@ export function TaskRow({
         <View
           style={{ opacity: isDimmedByArmedTask ? TASK_ROW_DIMMED_OPACITY : 1 }}
         >
-          <View className="relative overflow-hidden">
+          <View
+            ref={rowFrameRef}
+            collapsable={false}
+            className="relative overflow-hidden"
+          >
             {swipeActionVisibility.right &&
               renderSwipeActionReveal(
                 "right",
@@ -883,6 +1076,9 @@ export function TaskRow({
                 swipeActionRevealWidth,
                 renderSwipeLeft,
               )}
+            {/* The confirm hit-target for the revealed strip lives in the
+                top-level TaskSwipeRevealOverlay (window space), so a tap on any
+                other pixel — empty space, headers, other rows — dismisses. */}
             {/* Swipe activates on horizontal movement (activeOffsetX) on
                 every platform, so a long-press stays free to start a reorder
                 drag on lists that pass `onLongPress`. */}

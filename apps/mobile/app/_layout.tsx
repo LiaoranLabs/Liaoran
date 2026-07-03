@@ -24,6 +24,7 @@ import {
   type AuthRouteStatus,
 } from "../src/auth/route-guard";
 import { RuntimeLoadingOverlay } from "../src/components/runtime-loading-overlay";
+import { TaskSwipeRevealOverlay } from "../src/components/task-row";
 import { queryClient } from "../src/query-client";
 import { I18nProvider } from "../src/lib/i18n";
 import { localDb, offlineRuntime } from "../src/offline/runtime";
@@ -199,6 +200,11 @@ function ThemedRootLayout({ theme }: { theme: Theme }) {
             </QueryClientProvider>
           </KeyboardProvider>
         </SafeAreaProvider>
+        {/* Above the navigator, in window space: catches taps outside an open
+            swipe pane (dismiss) while keeping the confirm strip tappable. Its
+            rect comes from TaskRow's measureInWindow, so it must sit on this
+            full-window root view, not inside a safe-area/inset container. */}
+        <TaskSwipeRevealOverlay />
       </View>
     </GestureHandlerRootView>
   );

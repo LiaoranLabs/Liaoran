@@ -1,5 +1,5 @@
 import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
+import { ImpactFeedbackStyle, playImpact } from "../lib/haptics";
 import { memo, type ReactNode, useEffect } from "react";
 import {
   Pressable,
@@ -186,11 +186,8 @@ export function LiquidTabBar({
               canPreventDefault: true,
             });
             if (focused || event.defaultPrevented) return;
-            // Soft tactile tick on the transition. Rejects on web /
-            // unsupported hardware, so swallow.
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
-              () => undefined,
-            );
+            // Soft tactile tick on the transition.
+            playImpact(ImpactFeedbackStyle.Light);
             navigation.navigate(route.name, route.params);
           };
 

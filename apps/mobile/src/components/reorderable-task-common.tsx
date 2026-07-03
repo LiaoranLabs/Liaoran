@@ -13,11 +13,21 @@ import {
 } from "react";
 import { View } from "react-native";
 import { Gesture } from "react-native-gesture-handler";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import {
   reorderItems,
+  useIsActive,
   useReorderableDrag,
   type ReorderableListReorderEvent,
 } from "react-native-reorderable-list";
+import { playImpact } from "../lib/haptics";
 import { localFirstClient } from "../lib/local-first";
 
 // Shared pieces for the reorderable task lists (the flat Inbox/Tasks list and
@@ -89,8 +99,16 @@ export function useTaskReorder(tasks: Task[], orderScope: string) {
   return { effective, onReorder };
 }
 
+// A picked-up row jiggles (iOS drag-to-reorder feel) — a small rotation
+// oscillation while it's the active drag item. Transforms don't affect layout,
+// so the list's cell measurements are unaffected.
+const REORDER_JIGGLE_DEGREES = 1.6;
+const REORDER_JIGGLE_MS = 90;
+const REORDER_JIGGLE_SETTLE_MS = 120;
+
 // Calls useReorderableDrag() (which needs the reorderable list's context) and
-// hands the drag trigger to the row's long-press.
+// hands the drag trigger to the row's long-press. Adds a pickup haptic (the
+// phone buzz) and the active-row jiggle.
 export function ReorderableRow({
   task,
   renderRow,
@@ -99,5 +117,36 @@ export function ReorderableRow({
   renderRow: (task: Task, drag: () => void) => ReactElement;
 }) {
   const drag = useReorderableDrag();
-  return renderRow(task, drag);
+  const isActive = useIsActive();
+  const rotate = useSharedValue(0);
+
+  useEffect(() => {
+    if (isActive) {
+      rotate.value = withRepeat(
+        withSequence(
+          withTiming(REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
+          withTiming(-REORDER_JIGGLE_DEGREES, { duration: REORDER_JIGGLE_MS }),
+        ),
+        -1,
+      );
+    } else {
+      cancelAnimation(rotate);
+      rotate.value = withTiming(0, { duration: REORDER_JIGGLE_SETTLE_MS });
+    }
+  }, [isActive, rotate]);
+
+  const jiggleStyle = useAnimatedStyle(() => ({
+    transform: [{ rotateZ: `${rotate.value}deg` }],
+  }));
+
+  const startDrag = useCallback(() => {
+    playImpact(); // buzz the phone as the row is picked up
+    drag();
+  }, [drag]);
+
+  return (
+    <Animated.View style={jiggleStyle}>
+      {renderRow(task, startDrag)}
+    </Animated.View>
+  );
 }
