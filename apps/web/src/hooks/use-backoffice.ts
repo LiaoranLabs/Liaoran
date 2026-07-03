@@ -10,7 +10,6 @@ import {
   useInfiniteQuery,
   useMutation,
   useQuery,
-  useQueryClient,
 } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useProtectedSession } from "@/lib/session-context";
@@ -123,18 +122,13 @@ export function useBackofficeUserDataObjectStatus(doId: string | null) {
 }
 
 // Delete an orphan DO's storage. The server refuses if the DO is owned by a
-// live user, so this can only remove genuine orphans.
+// live user, so this can only remove genuine orphans. Callers remove the row
+// optimistically — the Cloudflare objects list is lagged, so invalidating
+// here would just re-show the just-deleted row until the index catches up.
 export function useDeleteUserDataObject() {
-  const session = useProtectedSession();
-  const qc = useQueryClient();
   return useMutation({
     mutationFn: (doId: string) =>
       api.delete<{ deleted: true }>(`/backoffice/user-dos/${doId}`),
-    onSuccess: () => {
-      if (session.user.admin === true) {
-        void qc.invalidateQueries({ queryKey: ["backoffice", "user-dos"] });
-      }
-    },
   });
 }
 

@@ -197,12 +197,20 @@ function UserDataObjectsPanel() {
 function AllUserDosView() {
   const dos = useBackofficeAllUserDataObjects(true);
   const [inspectedDoId, setInspectedDoId] = useState<string | null>(null);
+  // DOs deleted this session. The Cloudflare list is lagged, so we hide them
+  // locally instead of waiting for the index to drop them (and keep them
+  // hidden across refreshes that still return the stale rows).
+  const [deletedDoIds, setDeletedDoIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const pages = dos.data?.pages ?? [];
   const unavailable = pages.find((page) => page.available === false) as
     | { available: false; reason: string }
     | undefined;
-  const items = pages.flatMap((page) => (page.available ? page.items : []));
+  const items = pages
+    .flatMap((page) => (page.available ? page.items : []))
+    .filter((item) => !deletedDoIds.has(item.doId));
   const owned = items.filter((item) => item.userId !== null).length;
 
   return (
@@ -247,6 +255,11 @@ function AllUserDosView() {
                     onToggleInspect={() =>
                       setInspectedDoId((current) =>
                         current === item.doId ? null : item.doId,
+                      )
+                    }
+                    onDeleted={() =>
+                      setDeletedDoIds((current) =>
+                        new Set(current).add(item.doId),
                       )
                     }
                   />
@@ -318,10 +331,12 @@ function AllUserDataObjectRow({
   item,
   inspected,
   onToggleInspect,
+  onDeleted,
 }: {
   item: BackofficeAllUserDataObject;
   inspected: boolean;
   onToggleInspect: () => void;
+  onDeleted: () => void;
 }) {
   return (
     <>
@@ -354,7 +369,9 @@ function AllUserDataObjectRow({
             >
               {inspected ? "Hide" : "Inspect"}
             </Button>
-            {item.userId === null ? <DeleteOrphanButton doId={item.doId} /> : null}
+            {item.userId === null ? (
+              <DeleteOrphanButton doId={item.doId} onDeleted={onDeleted} />
+            ) : null}
           </div>
         </td>
       </tr>
@@ -369,7 +386,13 @@ function AllUserDataObjectRow({
   );
 }
 
-function DeleteOrphanButton({ doId }: { doId: string }) {
+function DeleteOrphanButton({
+  doId,
+  onDeleted,
+}: {
+  doId: string;
+  onDeleted: () => void;
+}) {
   const remove = useDeleteUserDataObject();
   return (
     <Button
@@ -387,6 +410,7 @@ function DeleteOrphanButton({ doId }: { doId: string }) {
           return;
         }
         remove.mutate(doId, {
+          onSuccess: onDeleted,
           onError: (error) =>
             window.alert(
               error instanceof Error ? error.message : "Delete failed",
