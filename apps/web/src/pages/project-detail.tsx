@@ -73,24 +73,23 @@ export default function ProjectDetailPage() {
     next.delete("section");
     setSearchParams(next, { replace: true });
   }
-  // Project view shows the full lifecycle by default — `done` plus
-  // the open set. Inbox / Today stick to open-only because completed
-  // tasks just become noise there, but inside a project the user
-  // wants to see what's been finished alongside what's still in
-  // flight (kanban needs the `done` column populated, list view
-  // wants the recent-completion history visible without an extra
-  // filter chip click).
-  const projectStatuses = useMemo(
+  // Kanban shows the full lifecycle by default — `done` plus the open
+  // set — because its Done column would otherwise sit empty. List view
+  // passes no override and falls back to the open-only default shared
+  // with the Filters page. Statuses the user picks explicitly live in
+  // the URL, so they survive a board/list switch.
+  const kanbanDefaults = useMemo(
     () => ({ statuses: [...DEFAULT_OPEN_STATUSES, "done" as const] }),
     [],
   );
+  const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;
 
   const filters = useTaskFilters({
     tasks,
     projects,
     lockedScope: projectId ? { projectId } : undefined,
     hiddenAxes: HIDDEN_FILTER_AXES,
-    defaults: projectStatuses,
+    defaults: filterDefaults,
   });
 
   // Facets drive the label/context chip rows only; keep them outside
@@ -232,7 +231,7 @@ export default function ProjectDetailPage() {
         hiddenAxes={HIDDEN_FILTER_AXES}
         projects={projects}
         chipRows={chipRows}
-        defaultStatuses={projectStatuses.statuses}
+        defaultStatuses={filterDefaults?.statuses}
         searchAccessory={
           <TaskSortMenu value={taskSortKeys} onChange={setTaskSortKeys} />
         }
