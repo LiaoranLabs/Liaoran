@@ -5,9 +5,11 @@ import {
   reorderTaskOrderWrite,
   sortTasksByDueOrCreatedDesc,
   sortTasksByManualOrder,
+  supersededOrderScopeKeys,
   taskOrderPatch,
   taskOrderScope,
   taskOrderScopeForFilters,
+  todayBucketOrderScope,
 } from "./task-order.ts";
 
 function task(
@@ -111,6 +113,120 @@ describe("sortTasksByManualOrder", () => {
         },
       },
     );
+  });
+
+  it("prunes stale calendar days and the legacy today:today on a day write", () => {
+    // The bloat case: reordering on the current day drops orders for days the
+    // task no longer sits on, and the legacy today:today alias.
+    assert.deepEqual(
+      taskOrderPatch(
+        {
+          orderNums: {
+            "project:p1:kanban:s1": 8192,
+            filters: 401792,
+            "status:inbox": 992,
+            "project:p1:list": 98304,
+            "calendar:day:2026-07-06": 32768,
+            "calendar:day:2026-07-05": 40960,
+            "calendar:day:2026-07-04": 21504,
+            "today:overdue": 15744,
+            "today:today": 98304,
+          },
+        },
+        "calendar:day:2026-07-06",
+        70000,
+      ),
+      {
+        orderNums: {
+          // stable scopes kept
+          "project:p1:kanban:s1": 8192,
+          filters: 401792,
+          "status:inbox": 992,
+          "project:p1:list": 98304,
+          "today:overdue": 15744,
+          // only the written calendar day survives; today:today (legacy alias)
+          // and the other calendar days are pruned
+          "calendar:day:2026-07-06": 70000,
+        },
+      },
+    );
+  });
+
+  it("prunes old status and other kanban sections", () => {
+    assert.deepEqual(
+      taskOrderPatch(
+        { orderNums: { "status:inbox": 1, "status:next": 2 } },
+        "status:next",
+        9,
+      ).orderNums,
+      { "status:next": 9 },
+    );
+    assert.deepEqual(
+      taskOrderPatch(
+        {
+          orderNums: {
+            "project:p1:kanban:s1": 1,
+            "project:p2:kanban:s9": 2,
+            "project:p1:list": 3,
+          },
+        },
+        "project:p1:kanban:s2",
+        9,
+      ).orderNums,
+      // one kanban section survives (all projects share the family); list kept
+      { "project:p1:list": 3, "project:p1:kanban:s2": 9 },
+    );
+  });
+});
+
+describe("todayBucketOrderScope", () => {
+  it("reuses the calendar today-column scope for the today bucket", () => {
+    const now = new Date(2026, 6, 6, 9, 0); // 2026-07-06 local
+    assert.equal(todayBucketOrderScope("today", now), "calendar:day:2026-07-06");
+    assert.equal(
+      todayBucketOrderScope("today", now),
+      taskOrderScope.calendarDay("2026-07-06"),
+    );
+    // Overdue spans many past days, so it keeps its own combined scope.
+    assert.equal(todayBucketOrderScope("overdue", now), "today:overdue");
+  });
+});
+
+describe("supersededOrderScopeKeys", () => {
+  it("returns present keys in a written key's single-membership family", () => {
+    assert.deepEqual(
+      supersededOrderScopeKeys(
+        ["calendar:day:2026-07-04", "calendar:day:2026-07-06", "status:inbox"],
+        ["calendar:day:2026-07-06"],
+      ),
+      ["calendar:day:2026-07-04"],
+    );
+  });
+
+  it("ignores multi-membership scopes and empty writes", () => {
+    assert.deepEqual(
+      supersededOrderScopeKeys(["filters", "project:p1:list", "today"], ["filters"]),
+      [],
+    );
+    assert.deepEqual(supersededOrderScopeKeys(["status:inbox"], []), []);
+  });
+
+  it("classifies keys minted by taskOrderScope (guards grammar drift)", () => {
+    // If taskOrderScope changes how it builds a scope string but orderScopeFamily's
+    // matchers don't follow, this fails instead of silently un-pruning.
+    const present = [
+      taskOrderScope.calendarDay("2026-07-04"),
+      taskOrderScope.status("inbox"),
+      taskOrderScope.projectKanban("p", "s1"),
+      taskOrderScope.projectList("p"),
+    ];
+    const written = [
+      taskOrderScope.calendarDay("2026-07-06"),
+      taskOrderScope.status("next"),
+      taskOrderScope.projectKanban("p", "s2"),
+      taskOrderScope.projectList("p2"),
+    ];
+    assert.deepEqual(supersededOrderScopeKeys(present, written).sort(), [...present].sort());
   });
 });
 

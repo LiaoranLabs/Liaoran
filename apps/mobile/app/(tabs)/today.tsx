@@ -6,7 +6,7 @@ import {
   rescheduleDateForTodayBucket,
   sortTasksByManualOrder,
   sortTasksByKeys,
-  taskOrderScope,
+  todayBucketOrderScope,
   type Section,
   type Task,
   type TaskSortKey,
@@ -78,7 +78,7 @@ function sortTodayTasks(
 ): Task[] {
   return hasTaskSort(sortKeys)
     ? sortTasksByKeys(tasks, sortKeys)
-    : sortTasksByManualOrder(tasks, `${taskOrderScope.today()}:${bucket}`);
+    : sortTasksByManualOrder(tasks, todayBucketOrderScope(bucket));
 }
 
 function TodaySectionHeader({
@@ -262,7 +262,7 @@ export default function Today() {
       // can't drift from groupOverdueVsToday's boundaries.
       return sectionReorderWrite(
         context,
-        `${taskOrderScope.today()}:${bucket}`,
+        todayBucketOrderScope(bucket),
         () => rescheduleDateForTodayBucket(bucket),
       );
     },

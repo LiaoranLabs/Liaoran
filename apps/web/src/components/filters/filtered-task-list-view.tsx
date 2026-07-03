@@ -33,6 +33,7 @@ import {
   reorderTaskOrderWrite,
   sortTasksByManualOrder,
   taskOrderValue,
+  todayBucketOrderScope,
 } from "@/lib/task-order";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
 import {
@@ -154,11 +155,7 @@ function TaskGroupDropZone({
 // Cross-section drag for the Today overdue/today buckets. Reorders within the
 // target bucket's manual scope and re-dates the task when it crosses buckets —
 // mirrors mobile Today's sectionReorderWrite + optimistic-preview settle.
-function useOverdueTodayDrag(
-  overdue: Task[],
-  today: Task[],
-  orderScope: string,
-) {
+function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
   const updateTask = useUpdateTask();
   const [preview, setPreview] = useState<Record<string, Task[]> | null>(null);
   // The group under the pointer, so its whole section highlights while dragging.
@@ -184,13 +181,14 @@ function useOverdueTodayDrag(
     if (!task) return;
     if (
       pending.orderNum != null &&
-      taskOrderValue(task, `${orderScope}:${pending.bucket}`) !== pending.orderNum
+      taskOrderValue(task, todayBucketOrderScope(pending.bucket)) !==
+        pending.orderNum
     ) {
       return;
     }
     pendingRef.current = null;
     setPreview(null);
-  }, [overdue, today, orderScope]);
+  }, [overdue, today]);
 
   function sourceTaskData(event: DragOverEvent | DragEndEvent) {
     return event.operation.source?.data as
@@ -246,7 +244,7 @@ function useOverdueTodayDrag(
     const rescheduled = sourceBucket !== targetBucket;
     // move() from the live base gives the position within the target group.
     const moved = move(base, event) as Record<string, Task[]>;
-    const scope = `${orderScope}:${targetBucket}`;
+    const scope = todayBucketOrderScope(targetBucket);
     const write = reorderTaskOrderWrite(moved[targetGroup], source.id, scope);
     if (!write && !rescheduled) {
       setPreview(null);
@@ -298,19 +296,25 @@ export function FilteredTaskListBody({
   const grouped = useMemo(() => {
     if (groupBy !== "overdueVsToday") return null;
     const { overdue, today } = groupOverdueVsToday(filtered, new Date());
-    const orderedOverdue = sortTasksByManualOrder(overdue, `${orderScope}:overdue`);
-    const orderedToday = sortTasksByManualOrder(today, `${orderScope}:today`);
+    const orderedOverdue = sortTasksByManualOrder(
+      overdue,
+      todayBucketOrderScope("overdue"),
+    );
+    // "today" shares the calendar's today-column order (todayBucketOrderScope).
+    const orderedToday = sortTasksByManualOrder(
+      today,
+      todayBucketOrderScope("today"),
+    );
     return {
       overdue: sortActive
         ? sortTasksByKeys(orderedOverdue, sortKeys)
         : orderedOverdue,
       today: sortActive ? sortTasksByKeys(orderedToday, sortKeys) : orderedToday,
     };
-  }, [filtered, groupBy, orderScope, sortActive, sortKeys]);
+  }, [filtered, groupBy, sortActive, sortKeys]);
   const groupedDnd = useOverdueTodayDrag(
     grouped?.overdue ?? [],
     grouped?.today ?? [],
-    orderScope,
   );
 
   if (isLoading) {

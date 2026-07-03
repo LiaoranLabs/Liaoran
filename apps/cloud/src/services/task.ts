@@ -9,6 +9,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import {
   nextDueFromRecurrence,
+  supersededOrderScopeKeys,
   TaskRecurrenceSchema,
   type TaskRecurrence,
 } from "@liaoran/shared";
@@ -107,10 +108,20 @@ async function mergeStoredOrderNums(
     .from(schema.tasks)
     .where(eq(schema.tasks.id, id))
     .limit(1);
-  return toJsonString({
-    ...(parseOrderNumsForWire(current?.orderNums) ?? {}),
-    ...patch,
-  });
+  const stored = parseOrderNumsForWire(current?.orderNums) ?? {};
+  const merged: Record<string, number> = { ...stored, ...patch };
+  // Merge preserves scopes the client didn't send, but drop stored keys the
+  // patch supersedes (stale calendar days, the other today bucket, an old
+  // status/section) so the map doesn't accumulate order for every context a
+  // task ever touched. Cleanup is lazy: it happens the next time the task is
+  // reordered in that family.
+  for (const key of supersededOrderScopeKeys(
+    Object.keys(stored),
+    Object.keys(patch),
+  )) {
+    delete merged[key];
+  }
+  return toJsonString(merged);
 }
 
 function toWireTask<

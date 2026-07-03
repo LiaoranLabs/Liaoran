@@ -5,5 +5,6 @@ export {
   sortTasksByManualOrder,
   taskOrderPatch,
   taskOrderValue,
+  todayBucketOrderScope,
   type KeyedTask,
 } from "@liaoran/shared";

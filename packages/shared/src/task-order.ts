@@ -33,6 +33,30 @@ export const taskOrderScope = {
   },
 };
 
+// Mirrors `formatLocalDate` in ./util/date but kept local: importing it (a
+// value import) needs a `.ts` extension for the strip-types test loader, which
+// the web tsconfig rejects (TS5097) — same tradeoff as this file's other local
+// helpers. Must stay identical to formatLocalDate so the scope isos line up.
+function localDateIso(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Order scope for a Today-list bucket. The "today" bucket reuses the calendar's
+ * `calendar:day:<todayIso>` scope — a task due today lives in both the Today
+ * list and the calendar's today column, so they share one order instead of a
+ * redundant `today:today`. "Overdue" spans many past days, so it keeps its own
+ * combined `today:overdue` scope. Shared by the web and mobile Today lists.
+ */
+export function todayBucketOrderScope(
+  bucket: "overdue" | "today",
+  now?: Date,
+): string {
+  if (bucket === "overdue") return `${taskOrderScope.today()}:overdue`;
+  return taskOrderScope.calendarDay(localDateIso(now ?? new Date()));
+}
+
 /**
  * Manual-order scope for an ad-hoc filter list (web's filters page, mobile's
  * Tasks tab). Rows share the tightest scope the filter narrows to:
@@ -68,6 +92,55 @@ export function taskOrderValue(
   return null;
 }
 
+// Scope families where a task holds exactly one key at a time, so writing one
+// member makes the others stale (a task is on one calendar day, in one today
+// bucket, has one status, one project list, one kanban section). Returns a
+// stable family id, or null for multi-membership scopes (`filters`, `filter:*`,
+// `label:*`, plain `today`) which are kept as-is.
+function orderScopeFamily(scope: string): string | null {
+  // `today:today` is the legacy alias for "due today" — same family as the
+  // calendar's current-day scope, so a calendar-day write supersedes it. (The
+  // Today list now writes calendar:day:<todayIso> for that bucket directly; see
+  // todayBucketOrderScope.) `today:overdue` is a lone singular scope — it never
+  // accumulates, so it needs no family.
+  if (scope === "today:today" || scope.startsWith("calendar:day:")) {
+    return "calendar-day";
+  }
+  if (scope.startsWith("status:")) return "status";
+  if (/^project:[^:]+:kanban:/.test(scope)) return "kanban";
+  if (/^project:[^:]+:list$/.test(scope)) return "project-list";
+  return null;
+}
+
+/**
+ * Given the order-scope keys already present and the keys a write is setting,
+ * return the present keys that are now superseded: same single-membership
+ * family as a written key, but not themselves written. Used to prune the
+ * accumulated `orderNums` map so a task doesn't keep an order for every calendar
+ * day / status / section it ever touched. Shared by the client write patch
+ * ({@link taskOrderPatch}) and the server-side merge so both agree on what to
+ * drop; cleanup happens lazily the next time a task is reordered in that family.
+ */
+export function supersededOrderScopeKeys(
+  presentKeys: Iterable<string>,
+  writtenKeys: Iterable<string>,
+): string[] {
+  const written = new Set(writtenKeys);
+  const writtenFamilies = new Set<string>();
+  for (const key of written) {
+    const family = orderScopeFamily(key);
+    if (family) writtenFamilies.add(family);
+  }
+  if (writtenFamilies.size === 0) return [];
+  const stale: string[] = [];
+  for (const key of presentKeys) {
+    if (written.has(key)) continue;
+    const family = orderScopeFamily(key);
+    if (family && writtenFamilies.has(family)) stale.push(key);
+  }
+  return stale;
+}
+
 export function taskOrderPatch(
   task: Pick<Task, "orderNums">,
   scope: string,
@@ -79,12 +152,13 @@ export function taskOrderPatch(
       if (key.startsWith("filters:")) delete orderNums[key];
     }
   }
-  return {
-    orderNums: {
-      ...orderNums,
-      [scope]: orderNum,
-    },
-  };
+  orderNums[scope] = orderNum;
+  // Drop keys this write supersedes (stale calendar days, the other today
+  // bucket, an old status/section) so the map doesn't grow without bound.
+  for (const key of supersededOrderScopeKeys(Object.keys(orderNums), [scope])) {
+    delete orderNums[key];
+  }
+  return { orderNums };
 }
 
 /**
