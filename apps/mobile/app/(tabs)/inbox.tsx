@@ -1,6 +1,6 @@
 import type { Task } from "@liaoran/shared";
 import { Inbox } from "lucide-react-native";
-import { TaskProjectListScreen } from "../../src/components/task-project-list-screen";
+import { TaskFlatList } from "../../src/components/task-flat-list";
 import { useI18n } from "../../src/lib/i18n";
 
 const FILTER_KEY = "inbox";
@@ -13,7 +13,7 @@ export default function InboxTab() {
   const { t } = useI18n();
 
   return (
-    <TaskProjectListScreen
+    <TaskFlatList
       filterKey={FILTER_KEY}
       title={t("sidebar.inbox")}
       icon={Inbox}

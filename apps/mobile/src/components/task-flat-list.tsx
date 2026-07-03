@@ -1,35 +1,20 @@
 import {
-  FILTER_NONE_ID,
   getSectionFilterProjectId,
   hasTaskSort,
   deleteLocalTask,
   sortTasksByKeys,
   sortTasksByManualOrder,
-  taskOrderScope,
   updateLocalTask,
-  type Project,
-  type Section,
   type Task,
-  type UserTaskFilterState,
 } from "@liaoran/shared";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import { useTasks } from "@liaoran/shared/hooks/use-tasks";
-import { Folder, FolderX, type LucideIcon } from "lucide-react-native";
+import { type LucideIcon } from "lucide-react-native";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo } from "react";
-import {
-  SectionList,
-  Text,
-  View,
-  type ListRenderItem,
-} from "react-native";
+import { FlatList, View, type ListRenderItem } from "react-native";
 import { localFirstClient } from "../lib/local-first";
-import {
-  DEFAULT_OPEN_STATUSES,
-  isDefaultFilters,
-  matchesAllFilters,
-  type TaskFilters,
-} from "../lib/task-filters";
+import { isDefaultFilters, matchesAllFilters } from "../lib/task-filters";
 import { useFilters } from "../stores/filter-store";
 import {
   EMPTY_STATE_LIST_CONTAINER_CLASS,
@@ -39,6 +24,11 @@ import {
   FilterableListHeader,
   FilterableListSearchRow,
 } from "./filterable-list-header";
+import {
+  filtersForDefaultCheck,
+  filtersForMatching,
+  taskOrderScopeForList,
+} from "./task-list-common";
 import { TaskRow } from "./task-row";
 import { UndoToast } from "./undo-toast";
 import { useHiddenSearchRowList } from "../lib/use-hidden-search-row-list";
@@ -47,15 +37,9 @@ import { useUndoableDelete } from "../lib/use-undoable-delete";
 import { useI18n } from "../lib/i18n";
 import { useAllSections, useSections } from "../hooks/use-sections";
 
-interface ProjectSection {
-  /** null = the unprojected bucket. */
-  project: Project | null;
-  data: Task[];
-}
-
 type IncludeTask = (task: Task) => boolean;
 
-interface TaskProjectListScreenProps {
+interface TaskFlatListProps {
   filterKey: string;
   title: string;
   icon: LucideIcon;
@@ -65,78 +49,21 @@ interface TaskProjectListScreenProps {
   filteredEmptyDescription: string;
   includeTask?: IncludeTask;
   showStatusFilter?: boolean;
+  /**
+   * Force every row onto one manual-order scope, overriding the
+   * status/project-derived scope. The Tasks tab passes
+   * `taskOrderScope.filterState()` so its order_nums share web's `filters` key.
+   */
+  orderScope?: string;
 }
 
 const includeEveryTask: IncludeTask = () => true;
-const EMPTY_SECTIONS: Section[] = [];
+const EMPTY_SECTIONS: never[] = [];
 
-function filtersForDefaultCheck(
-  filters: TaskFilters,
-  showStatusFilter: boolean,
-): TaskFilters {
-  return showStatusFilter
-    ? filters
-    : { ...filters, statuses: DEFAULT_OPEN_STATUSES };
-}
-
-function filtersForMatching(
-  filters: TaskFilters,
-  showStatusFilter: boolean,
-): TaskFilters {
-  return showStatusFilter ? filters : { ...filters, statuses: [] };
-}
-
-function userOrderFilters(filters: TaskFilters): UserTaskFilterState {
-  return {
-    search: filters.search,
-    statuses: filters.statuses,
-    priorities: filters.priorities,
-    projectIds: filters.projectIds,
-    builtInFilterKey: null,
-    labelName: null,
-    contextName: null,
-    labels: filters.labels,
-    contexts: filters.contexts,
-  };
-}
-
-function singleProjectScope(filters: TaskFilters): string | null {
-  const [projectId] = filters.projectIds;
-  if (
-    filters.projectIds.length !== 1 ||
-    projectId == null ||
-    projectId === FILTER_NONE_ID
-  ) {
-    return null;
-  }
-  return taskOrderScope.projectList(projectId);
-}
-
-function taskOrderScopeForList(
-  filters: TaskFilters,
-  showStatusFilter: boolean,
-): string {
-  const projectScope = singleProjectScope(filters);
-  if (projectScope) return projectScope;
-  if (!showStatusFilter) return taskOrderScope.status("inbox");
-  const [status] = filters.statuses;
-  if (filters.statuses.length === 1 && status) {
-    return taskOrderScope.status(status);
-  }
-  return taskOrderScope.filterState(userOrderFilters(filters));
-}
-
-function taskOrderScopeForProjectBucket(
-  project: Project | null,
-  filters: TaskFilters,
-  showStatusFilter: boolean,
-): string {
-  return project
-    ? taskOrderScope.projectList(project.id)
-    : taskOrderScopeForList(filters, showStatusFilter);
-}
-
-export function TaskProjectListScreen({
+// Flat task list (single FlatList, no project grouping). Filtering and the
+// manual-order scope live in task-list-common so a task's order is stored
+// under the same key across the Inbox and Tasks surfaces (and web).
+export function TaskFlatList({
   filterKey,
   title,
   icon,
@@ -146,13 +73,14 @@ export function TaskProjectListScreen({
   filteredEmptyDescription,
   includeTask = includeEveryTask,
   showStatusFilter = true,
-}: TaskProjectListScreenProps) {
+  orderScope,
+}: TaskFlatListProps) {
   const { t } = useI18n();
   const [filters, setFilters] = useFilters(filterKey);
   const listRefresh = useTaskListRefresh();
-  const hiddenSearchRowList = useHiddenSearchRowList<
-    SectionList<Task, ProjectSection>
-  >(filters.search.length > 0);
+  const hiddenSearchRowList = useHiddenSearchRowList<FlatList<Task>>(
+    filters.search.length > 0,
+  );
   const { data: allTasks } = useTasks({ kind: "all", includeArchived: true });
   const { data: projects = [] } = useProjects(true);
   const sectionFilterProjectId = getSectionFilterProjectId(filters.projectIds);
@@ -189,8 +117,6 @@ export function TaskProjectListScreen({
     sortKeys: [],
   });
   const isLoading = allTasks === undefined;
-  const groupByProject =
-    !hasTaskSort(filters.sortKeys) && filters.projectIds.length !== 1;
 
   const visibleTasks = useMemo(() => {
     if (!allTasks) return [];
@@ -207,13 +133,14 @@ export function TaskProjectListScreen({
     }
     return sortTasksByManualOrder(
       filtered,
-      taskOrderScopeForList(filters, showStatusFilter),
+      orderScope ?? taskOrderScopeForList(filters, showStatusFilter),
     );
   }, [
     allTasks,
     filters,
     includeTask,
     matchFilters,
+    orderScope,
     pendingId,
     projectsById,
     sectionsById,
@@ -231,8 +158,8 @@ export function TaskProjectListScreen({
     [includeTask, matchFilters, projectsById, sectionsById],
   );
 
-  const renderRow = useCallback(
-    (item: Task) => (
+  const renderTaskItem = useCallback<ListRenderItem<Task>>(
+    ({ item }) => (
       <TaskRow
         task={item}
         animateCompleteExit={!taskWouldRemainVisible(item, "done")}
@@ -259,50 +186,6 @@ export function TaskProjectListScreen({
     ),
     [queue, taskWouldRemainVisible],
   );
-  const renderTaskItem = useCallback<ListRenderItem<Task>>(
-    ({ item }) => renderRow(item),
-    [renderRow],
-  );
-
-  const listSections = useMemo<ProjectSection[]>(() => {
-    if (!groupByProject) return [{ project: null, data: visibleTasks }];
-
-    const byProject = new Map<string | null, Task[]>();
-    for (const task of visibleTasks) {
-      const key = task.projectId ?? null;
-      const bucket = byProject.get(key) ?? [];
-      bucket.push(task);
-      byProject.set(key, bucket);
-    }
-
-    const sortedProjects = [...projects].sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    const nextSections: ProjectSection[] = [];
-    const noProject = byProject.get(null);
-    if (noProject?.length) {
-      nextSections.push({
-        project: null,
-        data: sortTasksByManualOrder(
-          noProject,
-          taskOrderScopeForProjectBucket(null, filters, showStatusFilter),
-        ),
-      });
-    }
-    for (const project of sortedProjects) {
-      const data = byProject.get(project.id);
-      if (data?.length) {
-        nextSections.push({
-          project,
-          data: sortTasksByManualOrder(
-            data,
-            taskOrderScopeForProjectBucket(project, filters, showStatusFilter),
-          ),
-        });
-      }
-    }
-    return nextSections;
-  }, [filters, groupByProject, projects, showStatusFilter, visibleTasks]);
 
   if (isLoading) {
     return (
@@ -342,12 +225,11 @@ export function TaskProjectListScreen({
         showStatusFilter={showStatusFilter}
         onFiltersChange={setFilters}
       />
-      <SectionList
+      <FlatList
         ref={hiddenSearchRowList.ref}
         className="flex-1"
-        sections={listSections}
+        data={visibleTasks}
         keyExtractor={(item) => item.id}
-        stickySectionHeadersEnabled={groupByProject}
         contentOffset={hiddenSearchRowList.contentOffset}
         contentContainerStyle={hiddenSearchRowList.contentContainerStyle}
         onContentSizeChange={hiddenSearchRowList.onContentSizeChange}
@@ -358,25 +240,6 @@ export function TaskProjectListScreen({
           <FilterableListSearchRow filters={filters} onFiltersChange={setFilters} />
         }
         ListEmptyComponent={emptyComponent}
-        renderSectionHeader={
-          groupByProject
-            ? ({ section }) => {
-                const project = section.project;
-                const SectionIcon = project ? Folder : FolderX;
-                return (
-                  <View className="bg-background px-4 py-2 border-b border-border flex-row items-center gap-2">
-                    <SectionIcon size={14} />
-                    <Text className="text-muted-foreground text-xs uppercase tracking-wide flex-1">
-                      {project?.name ?? t("mobile.project.noProject")}
-                    </Text>
-                    <Text className="text-muted-foreground text-xs">
-                      {section.data.length}
-                    </Text>
-                  </View>
-                );
-              }
-            : undefined
-        }
         renderItem={renderTaskItem}
         ItemSeparatorComponent={() => <View className="h-px bg-border mx-4" />}
         contentContainerClassName="pb-8 flex-grow"

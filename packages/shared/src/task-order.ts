@@ -27,7 +27,7 @@ export const taskOrderScope = {
   calendarDay(iso: string): string {
     return `calendar:day:${iso}`;
   },
-  filterState(_user: UserTaskFilterState): string {
+  filterState(_user?: UserTaskFilterState): string {
     return "filters";
   },
 };
