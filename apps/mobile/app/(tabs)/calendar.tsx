@@ -1,9 +1,9 @@
 import {
-  DAY_MS,
   endOfDay,
   expandRecurrenceInRange,
   getSectionFilterProjectId,
   hasTaskSort,
+  overdueDropDueDate,
   sortTasksByManualOrder,
   sortTasksByKeys,
   taskOrderScope,
@@ -343,25 +343,15 @@ export default function Calendar() {
   const onReorderTask = useCallback(
     (context: FlatReorderContext): FlatReorderWrite | null => {
       const { movedTask, targetSectionKey, targetTasks } = context;
-      // DEBT: Overdue has no manual-order scope, so a manual drop position is
-      // encoded as a synthetic past due date (midpoint of the neighbours' due
-      // times). Giving Overdue a real order scope would remove this — see
-      // Today's `today:overdue` bucket, which orders properly.
       if (targetSectionKey === OVERDUE_ISO) {
-        const at = targetTasks.findIndex((task) => task.id === movedTask.id);
-        const prev = at > 0 ? targetTasks[at - 1] : undefined;
-        const next =
-          at >= 0 && at < targetTasks.length - 1 ? targetTasks[at + 1] : undefined;
-        const prevMs = prev ? taskDateTime(prev.dueDate) : null;
-        const nextMs = next ? taskDateTime(next.dueDate) : null;
-        const todayMs = today.getTime();
-        let dueMs: number;
-        if (prevMs != null && nextMs != null) dueMs = Math.floor((prevMs + nextMs) / 2);
-        else if (prevMs != null) dueMs = Math.floor((prevMs + todayMs) / 2);
-        else if (nextMs != null) dueMs = nextMs - DAY_MS;
-        else dueMs = todayMs - DAY_MS;
-        if (dueMs >= todayMs) dueMs = todayMs - 1;
-        return { update: { dueDate: new Date(dueMs) } };
+        // Overdue has no manual-order scope, so the drop position is encoded as
+        // a synthetic past due date between the neighbours (shared with the web
+        // Today/Calendar overdue lists).
+        return {
+          update: {
+            dueDate: overdueDropDueDate(targetTasks, movedTask.id, today),
+          },
+        };
       }
 
       const targetSection = sections.find((s) => s.iso === targetSectionKey);

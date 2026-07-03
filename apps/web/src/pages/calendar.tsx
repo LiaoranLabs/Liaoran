@@ -7,6 +7,7 @@ import {
   getPositionBetween,
   isOverdueEligibleTask,
   isTerminalStatus,
+  overdueDropDueDate,
   startOfDay,
   type Task,
 } from "@liaoran/shared";
@@ -28,7 +29,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AutoLiaoranSubmitButton } from "@/components/auto-liaoran-submit-button";
 import { TaskFilterToolbar } from "@/components/filters/task-filter-toolbar";
-import { DND_PROVIDER_PLUGINS } from "@/components/projects/dnd";
+import {
+  DND_PROVIDER_PLUGINS,
+  DROP_TARGET_HIGHLIGHT,
+} from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
@@ -502,7 +506,7 @@ function DayDropZone({
       ref={captureRefs}
       className={cn(
         "rounded-md transition-colors",
-        highlighted && "bg-primary/5 ring-1 ring-primary/30",
+        highlighted && DROP_TARGET_HIGHLIGHT,
       )}
     >
       <header className="flex items-center justify-between gap-3 px-1 py-1.5">
@@ -750,6 +754,9 @@ export default function CalendarPage() {
     () => buildAgenda(filters.filtered, now, windowDays),
     [filters.filtered, now, windowDays],
   );
+  // Per-group task record for move()/preview; memoized so it isn't rebuilt on
+  // every pointer move during a drag.
+  const dragGroups = useMemo(() => buildCalendarDragGroups(agenda), [agenda]);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const today = startOfDay(now);
@@ -934,6 +941,9 @@ export default function CalendarPage() {
         | undefined;
       if (!targetData) return null;
       if (targetData.type === "day" && targetData.iso) return targetData.iso;
+      // An overdue card carries the overdue group; resolve it to the section,
+      // not to the card's own (past) due date.
+      if (targetData.group === OVERDUE_GROUP) return "overdue";
       if (targetData.type === "task" && targetData.task?.dueDate) {
         const d = asDate(targetData.task.dueDate);
         if (d) return isoForDate(d);
@@ -949,14 +959,21 @@ export default function CalendarPage() {
   const handleDragOver = useCallback(
     (event: DragOverEvent) => {
       const iso = resolveTargetIso(event.operation.target);
-      setHoveredIso(iso && iso !== "overdue" ? iso : null);
+      setHoveredIso(iso);
 
       const sd = event.operation.source?.data as
         | { type?: string; task?: Task }
         | undefined;
       const source = sd?.task;
-      if (!source || !iso || iso === "overdue") {
+      if (!source || !iso) {
         setDayPreview(null);
+        return;
+      }
+      if (iso === "overdue") {
+        // Overdue is date-ordered; preview the moved order so the drop position
+        // is visible. The drop encodes it as a positioned past due date.
+        const moved = move(dragGroups, event) as Record<string, Task[]>;
+        setDayPreview({ iso: "overdue", tasks: moved[OVERDUE_GROUP] ?? [] });
         return;
       }
       const sourceIso = source.dueDate
@@ -978,7 +995,7 @@ export default function CalendarPage() {
       const next = move(base, event) as Task[];
       setDayPreview({ iso, tasks: next });
     },
-    [resolveTargetIso, agenda.days, dayPreview],
+    [resolveTargetIso, agenda, dragGroups, dayPreview],
   );
 
   const handleDragEnd = useCallback(
@@ -1004,7 +1021,29 @@ export default function CalendarPage() {
 
       const task = sourceData.task;
       if (targetIso === "overdue") {
+        // Encode the drop position in the date-ordered Overdue section as a
+        // positioned past due date (mirrors the mobile Calendar overdue).
         setDayPreview(null);
+        const moved = move(dragGroups, event) as Record<string, Task[]>;
+        const dueDate = overdueDropDueDate(moved[OVERDUE_GROUP] ?? [], task.id);
+        setTaskOverride(task.id, { dueDate });
+        updateTask.mutate(
+          { taskId: task.id, dueDate },
+          {
+            onSuccess: () => {
+              clearTaskOverride(task.id);
+              toast.success(
+                interp(t("calendar.reschedule.toast"), {
+                  date: formatLocalDate(dueDate),
+                }),
+              );
+            },
+            onError: () => {
+              clearTaskOverride(task.id);
+              toast.error(t("calendar.reschedule.error"));
+            },
+          },
+        );
         return;
       }
       const currentIso = task.dueDate ? isoForDate(asDate(task.dueDate)!) : null;
@@ -1077,6 +1116,7 @@ export default function CalendarPage() {
     },
     [
       agenda,
+      dragGroups,
       clearTaskOverride,
       dayPreview,
       resolveTargetIso,
@@ -1232,9 +1272,12 @@ export default function CalendarPage() {
                   count={agenda.overdue.length}
                   heading={t("calendar.section.overdue")}
                   subHeading={t("calendar.section.overdue.body")}
-                  dropDisabled
+                  isHovered={hoveredIso === "overdue"}
                 >
-                  {agenda.overdue.map((task, i) => (
+                  {(dayPreview?.iso === "overdue"
+                    ? dayPreview.tasks
+                    : agenda.overdue
+                  ).map((task, i) => (
                     <SortableTaskItem
                       key={task.id}
                       task={task}

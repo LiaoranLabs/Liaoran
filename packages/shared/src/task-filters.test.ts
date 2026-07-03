@@ -8,6 +8,8 @@ import {
   groupOverdueVsToday,
   matchesAllTaskFilters,
   matchesTaskContexts,
+  overdueDropDueDate,
+  rescheduleDateForTodayBucket,
   type MobileTaskFilterState,
 } from "./task-filters.ts";
 
@@ -161,5 +163,50 @@ describe("Today filtering", () => {
     const { overdue, today } = groupOverdueVsToday(doneFiltered, now);
     assert.deepEqual(overdue.map((row) => row.id), []);
     assert.deepEqual(today.map((row) => row.id), ["done"]);
+  });
+});
+
+describe("rescheduleDateForTodayBucket", () => {
+  it("re-dates so each bucket's drop reclassifies there, at noon", () => {
+    const now = new Date(2026, 4, 1, 15, 30); // May 1, 15:30 local
+    const dueOverdue = rescheduleDateForTodayBucket("overdue", now);
+    const dueToday = rescheduleDateForTodayBucket("today", now);
+
+    // Noon of the right day — never a boundary that can roll to an adjacent UTC day.
+    assert.equal(dueToday.getHours(), 12);
+    assert.equal(dueOverdue.getHours(), 12);
+    assert.equal(dueToday.getDate(), 1);
+    assert.equal(dueOverdue.getDate(), 30); // April 30
+
+    const { overdue, today } = groupOverdueVsToday(
+      [
+        task({ id: "o", dueDate: dueOverdue }),
+        task({ id: "t", dueDate: dueToday }),
+      ],
+      now,
+    );
+    assert.deepEqual(overdue.map((r) => r.id), ["o"]);
+    assert.deepEqual(today.map((r) => r.id), ["t"]);
+  });
+});
+
+describe("overdueDropDueDate", () => {
+  const now = new Date(2026, 4, 10, 9, 0); // May 10
+  const overdue = (id: string, day: number) =>
+    task({ id, dueDate: new Date(2026, 4, day, 12, 0) });
+
+  it("lands between the dropped neighbours' due times", () => {
+    const ordered = [overdue("a", 3), overdue("m", 99), overdue("b", 7)];
+    const due = overdueDropDueDate(ordered, "m", now);
+    assert.equal(
+      due.getTime(),
+      (ordered[0].dueDate!.getTime() + ordered[2].dueDate!.getTime()) / 2,
+    );
+    assert.ok(due < new Date(2026, 4, 10));
+  });
+
+  it("stays before today with no next neighbour or no neighbours", () => {
+    assert.ok(overdueDropDueDate([overdue("a", 3), overdue("m", 99)], "m", now) < new Date(2026, 4, 10));
+    assert.ok(overdueDropDueDate([overdue("m", 99)], "m", now) < new Date(2026, 4, 10));
   });
 });

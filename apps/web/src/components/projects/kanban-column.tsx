@@ -21,7 +21,7 @@ import { isImeComposing } from "@/lib/keyboard";
 import { syncTaskLabels } from "@/lib/task-labels";
 import { cn } from "@/lib/utils";
 import { KanbanCard } from "./kanban-card";
-import { SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
+import { DROP_TARGET_HIGHLIGHT, SECTION_GROUP, SORTABLE_PLUGINS } from "./dnd";
 
 // Single source of truth for the column show/hide transition duration —
 // both the CSS transition here and the board's unmount timer derive from
@@ -46,11 +46,13 @@ export function KanbanColumn({
   index,
   projectId,
   taskDragDisabled,
+  highlighted,
 }: {
   column: KanbanColumnData;
   index: number;
   projectId: string;
   taskDragDisabled?: boolean;
+  highlighted?: boolean;
 }) {
   const { t } = useI18n();
   const handleRef = useRef<HTMLDivElement>(null);
@@ -219,6 +221,7 @@ export function KanbanColumn({
           ? "pointer-events-none w-0 scale-x-[0.02] opacity-70 motion-reduce:w-72 motion-reduce:scale-x-100"
           : "w-72 scale-x-100 opacity-100",
         isDragging && !column.isExiting && "opacity-60",
+        (isDropTarget || highlighted) && !column.isExiting && DROP_TARGET_HIGHLIGHT,
       )}
     >
       <div className="group border-b border-border px-3 py-2">

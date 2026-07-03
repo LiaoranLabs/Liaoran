@@ -4,6 +4,11 @@ import { SortableKeyboardPlugin } from "@dnd-kit/dom/sortable";
 export const SECTION_GROUP = "kanban-sections";
 export const PROJECTS_GROUP = "projects-page";
 
+// The tint + ring applied to the section/column/bucket a dragged task will drop
+// into. Shared by the calendar day zones, the Today buckets, and kanban columns
+// so the drop affordance is identical everywhere.
+export const DROP_TARGET_HIGHLIGHT = "bg-primary/5 ring-1 ring-primary/30";
+
 // React state owns the final placement; the default feedback drop animation
 // animates back to its placeholder first, which looks like a snap-back.
 export const DND_PROVIDER_PLUGINS: NonNullable<

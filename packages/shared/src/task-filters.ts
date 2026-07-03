@@ -407,6 +407,59 @@ export function groupOverdueVsToday(
   return { overdue, today };
 }
 
+export type TodayBucket = "overdue" | "today";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The dueDate to write when a task is dragged into a Today bucket so it
+ * reclassifies there per {@link groupOverdueVsToday}: yesterday lands in
+ * `overdue` (< startToday), today lands in `today` (< startTomorrow). Uses NOON
+ * of the target day, not a day boundary — a 23:59 local time serializes to the
+ * adjacent UTC calendar day and would land the task on the wrong date. Shared by
+ * the web and mobile Today drag lists so the re-dating can't drift.
+ */
+export function rescheduleDateForTodayBucket(
+  bucket: TodayBucket,
+  now: Date = new Date(),
+): Date {
+  const date = startOfDay(now);
+  if (bucket === "overdue") date.setDate(date.getDate() - 1);
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
+/**
+ * The dueDate to write when a task is dropped at a manual position within the
+ * Overdue list, which is ordered by due date. Encodes the drop position as a
+ * synthetic past due date: the midpoint of the neighbours' due times, clamped
+ * before today so the task stays overdue. `ordered` is the overdue list
+ * (ascending due date) AFTER the drop, including the moved task at its dropped
+ * index. Shared by the web Today/Calendar overdue lists and the mobile Calendar.
+ */
+export function overdueDropDueDate(
+  ordered: Task[],
+  movedId: string,
+  now: Date = new Date(),
+): Date {
+  const at = ordered.findIndex((item) => item.id === movedId);
+  const prev = at > 0 ? taskDateForTodayScope(ordered[at - 1]) : null;
+  const next =
+    at >= 0 && at < ordered.length - 1
+      ? taskDateForTodayScope(ordered[at + 1])
+      : null;
+  const prevMs = prev?.getTime() ?? null;
+  const nextMs = next?.getTime() ?? null;
+  const todayMs = startOfDay(now).getTime();
+  let dueMs: number;
+  if (prevMs != null && nextMs != null) dueMs = Math.floor((prevMs + nextMs) / 2);
+  else if (prevMs != null) dueMs = Math.floor((prevMs + todayMs) / 2);
+  else if (nextMs != null) dueMs = nextMs - DAY_MS;
+  else dueMs = todayMs - DAY_MS;
+  if (dueMs >= todayMs) dueMs = todayMs - 1;
+  return new Date(dueMs);
+}
+
 function normalizeFilterContext(value: string): string {
   return (normalizeContextName(value) ?? "@").toLowerCase();
 }

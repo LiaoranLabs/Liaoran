@@ -1,14 +1,19 @@
-import { type Task } from "@liaoran/shared";
+import { rescheduleDateForTodayBucket, type Task } from "@liaoran/shared";
 import {
   DragDropProvider,
+  useDroppable,
   type DragEndEvent,
   type DragOverEvent,
 } from "@dnd-kit/react";
+import { CollisionPriority } from "@dnd-kit/abstract";
 import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
-import { DND_PROVIDER_PLUGINS } from "@/components/projects/dnd";
+import {
+  DND_PROVIDER_PLUGINS,
+  DROP_TARGET_HIGHLIGHT,
+} from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskSortMenu } from "@/components/task-sort-menu";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
@@ -109,6 +114,168 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
   return { effective, handleDragOver, handleDragEnd };
 }
 
+// The overdue/today groups share one DragDropProvider so a task can be dragged
+// across the boundary, which reschedules it — matching the mobile Today list.
+const OVERDUE_GROUP = "list-overdue";
+const TODAY_GROUP = "list-today";
+type TodayBucket = "overdue" | "today";
+
+// A group-level drop zone keyed by the sortable group id so an empty section
+// (e.g. Today with nothing due) still accepts a dropped task. Low priority so a
+// card-on-card drop resolves to the precise insertion index first.
+function TaskGroupDropZone({
+  group,
+  highlighted,
+  children,
+}: {
+  group: string;
+  highlighted?: boolean;
+  children: React.ReactNode;
+}) {
+  const { ref, isDropTarget } = useDroppable({
+    id: group,
+    type: "task-group",
+    accept: "task",
+    collisionPriority: CollisionPriority.Low,
+    data: { type: "task-group", group },
+  });
+  return (
+    <div
+      ref={ref}
+      className={`flex min-h-10 flex-col gap-2 rounded-md transition-colors ${
+        isDropTarget || highlighted ? DROP_TARGET_HIGHLIGHT : ""
+      }`}
+    >
+      {children}
+    </div>
+  );
+}
+
+// Cross-section drag for the Today overdue/today buckets. Reorders within the
+// target bucket's manual scope and re-dates the task when it crosses buckets —
+// mirrors mobile Today's sectionReorderWrite + optimistic-preview settle.
+function useOverdueTodayDrag(
+  overdue: Task[],
+  today: Task[],
+  orderScope: string,
+) {
+  const updateTask = useUpdateTask();
+  const [preview, setPreview] = useState<Record<string, Task[]> | null>(null);
+  // The group under the pointer, so its whole section highlights while dragging.
+  const [hoveredGroup, setHoveredGroup] = useState<string | null>(null);
+  const pendingRef = useRef<{
+    taskId: string;
+    bucket: TodayBucket;
+    orderNum: number | null;
+  } | null>(null);
+  const base = useMemo<Record<string, Task[]>>(
+    () => ({ [OVERDUE_GROUP]: overdue, [TODAY_GROUP]: today }),
+    [overdue, today],
+  );
+  const effective = preview ?? base;
+
+  useEffect(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    // Hold the preview until the task has reclassified into its target bucket's
+    // live list (and, when we reordered, its scoped order matches what we wrote).
+    const list = pending.bucket === "overdue" ? overdue : today;
+    const task = list.find((t) => t.id === pending.taskId);
+    if (!task) return;
+    if (
+      pending.orderNum != null &&
+      taskOrderValue(task, `${orderScope}:${pending.bucket}`) !== pending.orderNum
+    ) {
+      return;
+    }
+    pendingRef.current = null;
+    setPreview(null);
+  }, [overdue, today, orderScope]);
+
+  function sourceTaskData(event: DragOverEvent | DragEndEvent) {
+    return event.operation.source?.data as
+      | { type?: string; task?: Task; group?: string }
+      | undefined;
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    const sd = sourceTaskData(event);
+    if (sd?.type !== "task" || !sd.task) return;
+    const targetGroup = (
+      event.operation.target?.data as { group?: string } | undefined
+    )?.group;
+    setHoveredGroup(
+      targetGroup === OVERDUE_GROUP || targetGroup === TODAY_GROUP
+        ? targetGroup
+        : null,
+    );
+    // Preview the full move — including across the boundary — so the target
+    // section opens a gap where the row will land.
+    setPreview(move(base, event) as Record<string, Task[]>);
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const sd = sourceTaskData(event);
+    const source = sd?.task;
+    setHoveredGroup(null);
+    if (event.canceled || !source) {
+      setPreview(null);
+      return;
+    }
+    // Source bucket from the pre-move `base` (stable for the whole drag), not
+    // the row's live group — the preview re-renders the row into the other
+    // section, which would flip its group. Mirrors mobile's pre-move snapshot.
+    const sourceBucket: TodayBucket = base[OVERDUE_GROUP].some(
+      (t) => t.id === source.id,
+    )
+      ? "overdue"
+      : "today";
+    // Target bucket from the drop event's target data (the group of the card or
+    // zone under the pointer) — the same reliable signal the calendar uses via
+    // resolveTargetIso.
+    const targetData = event.operation.target?.data as
+      | { group?: string }
+      | undefined;
+    const targetBucket: TodayBucket =
+      targetData?.group === OVERDUE_GROUP
+        ? "overdue"
+        : targetData?.group === TODAY_GROUP
+          ? "today"
+          : sourceBucket;
+    const targetGroup = targetBucket === "overdue" ? OVERDUE_GROUP : TODAY_GROUP;
+    const rescheduled = sourceBucket !== targetBucket;
+    // move() from the live base gives the position within the target group.
+    const moved = move(base, event) as Record<string, Task[]>;
+    const scope = `${orderScope}:${targetBucket}`;
+    const write = reorderTaskOrderWrite(moved[targetGroup], source.id, scope);
+    if (!write && !rescheduled) {
+      setPreview(null);
+      return;
+    }
+    setPreview(moved);
+    pendingRef.current = {
+      taskId: source.id,
+      bucket: targetBucket,
+      orderNum: write?.orderNum ?? null,
+    };
+    updateTask.mutate({
+      taskId: source.id,
+      ...(rescheduled
+        ? { dueDate: rescheduleDateForTodayBucket(targetBucket) }
+        : {}),
+      ...(write?.patch ?? {}),
+    });
+  }
+
+  return {
+    overdue: effective[OVERDUE_GROUP],
+    today: effective[TODAY_GROUP],
+    hoveredGroup,
+    handleDragOver,
+    handleDragEnd,
+  };
+}
+
 export function FilteredTaskListBody({
   filtered,
   isLoading,
@@ -140,13 +307,10 @@ export function FilteredTaskListBody({
       today: sortActive ? sortTasksByKeys(orderedToday, sortKeys) : orderedToday,
     };
   }, [filtered, groupBy, orderScope, sortActive, sortKeys]);
-  const overdueDnd = useTaskDragHandlers(
+  const groupedDnd = useOverdueTodayDrag(
     grouped?.overdue ?? [],
-    `${orderScope}:overdue`,
-  );
-  const todayDnd = useTaskDragHandlers(
     grouped?.today ?? [],
-    `${orderScope}:today`,
+    orderScope,
   );
 
   if (isLoading) {
@@ -160,65 +324,65 @@ export function FilteredTaskListBody({
     );
   }
   if (grouped) {
-    const overdueSorted = overdueDnd.effective;
-    const todaySorted = todayDnd.effective;
+    const overdueSorted = groupedDnd.overdue;
+    const todaySorted = groupedDnd.today;
     return (
-      <div className="flex flex-col gap-6">
-        {overdueSorted.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-priority-urgent">
-              {t("today.overdue")}{" "}
-              <span className="text-xs text-muted-foreground">
-                ({overdueSorted.length})
-              </span>
-            </h2>
-            <DragDropProvider
-              plugins={DND_PROVIDER_PLUGINS}
-              onDragOver={overdueDnd.handleDragOver}
-              onDragEnd={overdueDnd.handleDragEnd}
-            >
-              <div className="flex flex-col gap-2">
+      <DragDropProvider
+        plugins={DND_PROVIDER_PLUGINS}
+        onDragOver={groupedDnd.handleDragOver}
+        onDragEnd={groupedDnd.handleDragEnd}
+      >
+        <div className="flex flex-col gap-6">
+          {overdueSorted.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h2 className="text-sm font-medium text-priority-urgent">
+                {t("today.overdue")}{" "}
+                <span className="text-xs text-muted-foreground">
+                  ({overdueSorted.length})
+                </span>
+              </h2>
+              <TaskGroupDropZone
+                group={OVERDUE_GROUP}
+                highlighted={groupedDnd.hoveredGroup === OVERDUE_GROUP}
+              >
                 {overdueSorted.map((task, i) => (
                   <SortableTaskItem
                     key={task.id}
                     task={task}
                     index={i}
-                    group="list-overdue"
+                    group={OVERDUE_GROUP}
                     surface={taskSurface}
                     dragDisabled={sortActive}
                   />
                 ))}
-              </div>
-            </DragDropProvider>
-          </section>
-        )}
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium">
-            {t("today.today")}{" "}
-            <span className="text-xs text-muted-foreground">
-              ({todaySorted.length})
-            </span>
-          </h2>
-          <DragDropProvider
-            plugins={DND_PROVIDER_PLUGINS}
-            onDragOver={todayDnd.handleDragOver}
-            onDragEnd={todayDnd.handleDragEnd}
-          >
-            <div className="flex flex-col gap-2">
+              </TaskGroupDropZone>
+            </section>
+          )}
+          <section className="flex flex-col gap-2">
+            <h2 className="text-sm font-medium">
+              {t("today.today")}{" "}
+              <span className="text-xs text-muted-foreground">
+                ({todaySorted.length})
+              </span>
+            </h2>
+            <TaskGroupDropZone
+              group={TODAY_GROUP}
+              highlighted={groupedDnd.hoveredGroup === TODAY_GROUP}
+            >
               {todaySorted.map((task, i) => (
                 <SortableTaskItem
                   key={task.id}
                   task={task}
                   index={i}
-                  group="list-today"
+                  group={TODAY_GROUP}
                   surface={taskSurface}
                   dragDisabled={sortActive}
                 />
               ))}
-            </div>
-          </DragDropProvider>
-        </section>
-      </div>
+            </TaskGroupDropZone>
+          </section>
+        </div>
+      </DragDropProvider>
     );
   }
   const sorted = flatDnd.effective;

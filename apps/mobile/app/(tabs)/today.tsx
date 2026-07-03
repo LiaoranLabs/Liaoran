@@ -1,9 +1,9 @@
 import { useFocusEffect } from "expo-router";
 import {
-  endOfDay,
   getSectionFilterProjectId,
   groupOverdueVsToday,
   hasTaskSort,
+  rescheduleDateForTodayBucket,
   sortTasksByManualOrder,
   sortTasksByKeys,
   taskOrderScope,
@@ -43,7 +43,6 @@ import { taskSwipeHandlers } from "../../src/components/task-list-common";
 import { TaskRow } from "../../src/components/task-row";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { UndoToast } from "../../src/components/undo-toast";
-import { startOfDay } from "../../src/lib/agenda";
 import {
   isDefaultFilters,
   matchesAllFilters,
@@ -120,7 +119,6 @@ function TodaySectionHeader({
 
 export default function Today() {
   const { t } = useI18n();
-  const today = useMemo(() => startOfDay(new Date()), []);
   const [filters, setFilters] = useFilters(FILTER_KEY);
   const listRefresh = useTaskListRefresh();
   const hiddenSearchRowList = useHiddenSearchRowList<
@@ -259,16 +257,16 @@ export default function Today() {
     (context: FlatReorderContext): FlatReorderWrite | null => {
       const bucket: TodayBucket =
         context.targetSectionKey === OVERDUE_ISO ? "overdue" : "today";
-      // Crossing buckets re-dates the task to reclassify it: end of yesterday
-      // makes it overdue, end of today makes it due-today. Reordering within a
-      // bucket keeps the real due date.
+      // Crossing buckets re-dates the task to reclassify it; reordering within a
+      // bucket keeps the real due date. The re-dating lives in shared so it
+      // can't drift from groupOverdueVsToday's boundaries.
       return sectionReorderWrite(
         context,
         `${taskOrderScope.today()}:${bucket}`,
-        () => (bucket === "overdue" ? new Date(today.getTime() - 1) : endOfDay(today)),
+        () => rescheduleDateForTodayBucket(bucket),
       );
     },
-    [today],
+    [],
   );
 
   if (isLoading) {

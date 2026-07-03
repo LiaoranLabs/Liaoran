@@ -174,6 +174,8 @@ export function KanbanBoard({
   // and makes Kanban feel less direct than task lists.
   const [taskPreview, setTaskPreview] = useState<Task[] | null>(null);
   const [sectionPreview, setSectionPreview] = useState<Section[] | null>(null);
+  // The column under the pointer, so its whole body highlights while dragging.
+  const [hoveredColumnId, setHoveredColumnId] = useState<string | null>(null);
 
   const effectiveTasks = taskPreview ?? tasks;
   const effectiveSections = sectionPreview ?? sections;
@@ -390,15 +392,17 @@ export function KanbanBoard({
     const after = move(groups, event) as Record<string, Task[]>;
 
     const flat: Task[] = [];
+    let hoveredCol: string | null = null;
     for (const col of columns) {
       const sectionId = col.section?.id ?? null;
       const arr = after[col.id] ?? [];
       for (const task of arr) {
-        flat.push(
-          task.id === sourceTaskId ? { ...task, sectionId } : task,
-        );
+        const isSource = task.id === sourceTaskId;
+        if (isSource) hoveredCol = col.id; // the column the drag landed in
+        flat.push(isSource ? { ...task, sectionId } : task);
       }
     }
+    setHoveredColumnId(hoveredCol);
     const visible = new Set(flat.map((t) => t.id));
     for (const task of base) {
       if (!visible.has(task.id)) flat.push(task);
@@ -409,6 +413,7 @@ export function KanbanBoard({
   function handleDragEnd(event: DragEndEvent) {
     const origin = dragOriginRef.current;
     dragOriginRef.current = null;
+    setHoveredColumnId(null);
 
     if (event.canceled || !origin) {
       // Discard the preview; live data takes over again.
@@ -516,6 +521,7 @@ export function KanbanBoard({
               index={sectionIndex(column.section)}
               projectId={projectId}
               taskDragDisabled={sortActive}
+              highlighted={hoveredColumnId === column.id}
             />
           ))}
           <div className="flex w-72 shrink-0 flex-col gap-2">
