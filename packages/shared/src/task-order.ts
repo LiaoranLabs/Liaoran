@@ -1,7 +1,7 @@
 import { POSITION_GAP } from "./constants.ts";
 import type { Task } from "./schemas/index.ts";
+import { FILTER_NONE_ID } from "./task-filter-predicates.ts";
 import { projectIdsToCreateProject } from "./task-filters.ts";
-import type { UserTaskFilterState } from "./task-filters.ts";
 
 type TaskOrderFields = Pick<Task, "id" | "createdAt" | "dueDate">;
 type ManualOrderFields = TaskOrderFields & Pick<Task, "orderNums">;
@@ -28,25 +28,35 @@ export const taskOrderScope = {
   calendarDay(iso: string): string {
     return `calendar:day:${iso}`;
   },
-  filterState(_user?: UserTaskFilterState): string {
+  filterState(): string {
     return "filters";
   },
 };
 
 /**
  * Manual-order scope for an ad-hoc filter list (web's filters page, mobile's
- * Tasks tab). When the filter narrows to a single concrete project, rows share
- * that project's list order (`project:<id>:list`) so reordering matches the
- * project view; otherwise they share the one `filters` scope. The status axis
- * never changes the scope.
+ * Tasks tab). Rows share the tightest scope the filter narrows to:
+ *   - single project + single section → that kanban column's order
+ *     (`project:<id>:kanban:<section>`), so reordering matches the board;
+ *   - single project → that project's list order (`project:<id>:list`);
+ *   - otherwise → the one `filters` scope.
+ * The status axis never changes the scope. `FILTER_NONE_ID` sections map to the
+ * "unsorted" kanban column (`sectionId === null`).
  */
 export function taskOrderScopeForFilters(
   projectIds: readonly string[],
+  sectionIds: readonly string[] = [],
 ): string {
   const projectId = projectIdsToCreateProject(projectIds);
-  return projectId
-    ? taskOrderScope.projectList(projectId)
-    : taskOrderScope.filterState();
+  if (!projectId) return taskOrderScope.filterState();
+  if (sectionIds.length === 1) {
+    const [sectionId] = sectionIds;
+    return taskOrderScope.projectKanban(
+      projectId,
+      sectionId === FILTER_NONE_ID ? null : sectionId,
+    );
+  }
+  return taskOrderScope.projectList(projectId);
 }
 
 export function taskOrderValue(

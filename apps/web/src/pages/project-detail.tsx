@@ -25,12 +25,17 @@ import { useProject, useProjects } from "@/hooks/use-projects";
 import { DEFAULT_OPEN_STATUSES, useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
-import { taskOrderScope } from "@/lib/task-order-scopes";
+import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
+import { FILTER_NONE_ID } from "@liaoran/shared";
 import type { TaskSortKey } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
 
 type ProjectView = "kanban" | "list";
+
+// Project axis is always hidden — this page is scoped. Labels and contexts are
+// rendered as full-width chip rows below the toolbar.
+const HIDDEN_FILTER_AXES: FilterAxis[] = ["project", "label", "context"];
 
 function viewFromParams(searchParams: URLSearchParams): ProjectView {
   return searchParams.get("view") === "list" ? "list" : "kanban";
@@ -68,10 +73,6 @@ export default function ProjectDetailPage() {
     next.delete("section");
     setSearchParams(next, { replace: true });
   }
-  // Project axis is always hidden — this page is scoped. Labels and
-  // contexts are rendered as full-width chip rows below the toolbar.
-  const hiddenAxes: FilterAxis[] = ["project", "label", "context"];
-
   // Project view shows the full lifecycle by default — `done` plus
   // the open set. Inbox / Today stick to open-only because completed
   // tasks just become noise there, but inside a project the user
@@ -88,7 +89,7 @@ export default function ProjectDetailPage() {
     tasks,
     projects,
     lockedScope: projectId ? { projectId } : undefined,
-    hiddenAxes,
+    hiddenAxes: HIDDEN_FILTER_AXES,
     defaults: projectStatuses,
   });
 
@@ -145,6 +146,16 @@ export default function ProjectDetailPage() {
   if (!projectId) {
     return null;
   }
+
+  // Share the section's kanban-column order (or the project list order) with the
+  // board and mobile via the one resolver. The `?section=` URL sentinel
+  // "unsorted" maps to the filter's FILTER_NONE_ID (the unsorted column).
+  const listOrderScope = taskOrderScopeForFilters(
+    [projectId],
+    sectionFilter
+      ? [sectionFilter === "unsorted" ? FILTER_NONE_ID : sectionFilter]
+      : [],
+  );
 
   function setView(next: ProjectView) {
     const merged = new URLSearchParams(searchParams);
@@ -216,7 +227,7 @@ export default function ProjectDetailPage() {
         setContexts={filters.setContexts}
         isFiltered={filters.isFiltered}
         onClearAll={filters.clearAll}
-        hiddenAxes={hiddenAxes}
+        hiddenAxes={HIDDEN_FILTER_AXES}
         projects={projects}
         chipRows={chipRows}
         defaultStatuses={projectStatuses.statuses}
@@ -253,7 +264,7 @@ export default function ProjectDetailPage() {
             <FilteredTaskListBody
               filtered={sectionFilteredTasks}
               emptyMessage={t("project.list.empty")}
-              orderScope={taskOrderScope.projectList(projectId)}
+              orderScope={listOrderScope}
               sortKeys={taskSortKeys}
             />
           </div>

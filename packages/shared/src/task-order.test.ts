@@ -134,32 +134,19 @@ describe("taskOrderScope", () => {
     assert.equal(taskOrderScopeForFilters(["none"]), "filters");
   });
 
-  it("uses one manual-order scope for ad-hoc filter queries", () => {
-    const base = {
-      search: "alpha",
-      statuses: ["next" as const],
-      priorities: ["high" as const],
-      projectIds: ["project-a"],
-      builtInFilterKey: null,
-      labelName: "client",
-      contextName: null,
-      labels: ["client"],
-      contexts: ["office"],
-    };
-
+  it("orders by the kanban column when narrowed to one project and section", () => {
     assert.equal(
-      taskOrderScope.filterState(base),
-      taskOrderScope.filterState({
-        search: "beta",
-        statuses: ["blocked"],
-        priorities: ["low"],
-        projectIds: ["project-b"],
-        builtInFilterKey: "high-priority",
-        labelName: null,
-        contextName: "home",
-        labels: ["internal"],
-        contexts: ["home"],
-      }),
+      taskOrderScopeForFilters(["p1"], ["s1"]),
+      "project:p1:kanban:s1",
     );
+    assert.equal(
+      taskOrderScopeForFilters(["p1"], ["none"]),
+      "project:p1:kanban:unsorted",
+    );
+  });
+
+  it("ignores the section axis without a single project", () => {
+    assert.equal(taskOrderScopeForFilters([], ["s1"]), "filters");
+    assert.equal(taskOrderScopeForFilters(["p1"], ["s1", "s2"]), "project:p1:list");
   });
 });

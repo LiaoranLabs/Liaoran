@@ -1,13 +1,13 @@
 import {
-  FILTER_NONE_ID,
+  projectIdsToCreateProject,
   taskOrderScope,
   taskOrderScopeForFilters,
 } from "@liaoran/shared";
 import { DEFAULT_OPEN_STATUSES, type TaskFilters } from "../lib/task-filters";
 
-// Shared filter/order-scope helpers for the task-list screens (grouped
-// SectionList and flat FlatList) so their filtering and — critically — the
-// manual-order scope key stay identical.
+// Shared filter/order-scope helpers for the flat task-list screens (Inbox and
+// Tasks) so their filtering and — critically — the manual-order scope key stay
+// identical (and match web).
 
 export function filtersForDefaultCheck(
   filters: TaskFilters,
@@ -25,27 +25,18 @@ export function filtersForMatching(
   return showStatusFilter ? filters : { ...filters, statuses: [] };
 }
 
-export function singleProjectScope(filters: TaskFilters): string | null {
-  const [projectId] = filters.projectIds;
-  if (
-    filters.projectIds.length !== 1 ||
-    projectId == null ||
-    projectId === FILTER_NONE_ID
-  ) {
-    return null;
-  }
-  return taskOrderScope.projectList(projectId);
-}
-
 export function taskOrderScopeForList(
   filters: TaskFilters,
   showStatusFilter: boolean,
 ): string {
   // Inbox surface: one status:inbox order, unless narrowed to one project.
   if (!showStatusFilter) {
-    return singleProjectScope(filters) ?? taskOrderScope.status("inbox");
+    const projectId = projectIdsToCreateProject(filters.projectIds);
+    return projectId
+      ? taskOrderScope.projectList(projectId)
+      : taskOrderScope.status("inbox");
   }
-  // Filters surface (Tasks tab): share web's project/filters order; the status
-  // axis never changes the scope.
-  return taskOrderScopeForFilters(filters.projectIds);
+  // Filters surface (Tasks tab): share web's project/section/filters order; the
+  // status axis never changes the scope.
+  return taskOrderScopeForFilters(filters.projectIds, filters.sectionIds);
 }
