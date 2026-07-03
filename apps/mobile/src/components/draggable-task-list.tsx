@@ -60,7 +60,7 @@ export function DraggableTaskList({
 
   const renderItem = useCallback(
     ({ item }: ReorderableListRenderItemInfo<Task>) => (
-      <ReorderableRow task={item} renderRow={renderRow} />
+      <ReorderableRow>{(drag) => renderRow(item, drag)}</ReorderableRow>
     ),
     [renderRow],
   );

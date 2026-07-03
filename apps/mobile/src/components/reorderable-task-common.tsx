@@ -107,14 +107,14 @@ const REORDER_JIGGLE_MS = 90;
 const REORDER_JIGGLE_SETTLE_MS = 120;
 
 // Calls useReorderableDrag() (which needs the reorderable list's context) and
-// hands the drag trigger to the row's long-press. Adds a pickup haptic (the
-// phone buzz) and the active-row jiggle.
+// hands the drag trigger to the row via a render prop — wire it to the row's
+// long-press. Adds a pickup haptic (the phone buzz) and the active-row jiggle.
+// Generic over the row content so both the task lists and the projects list
+// share the pickup feel.
 export function ReorderableRow({
-  task,
-  renderRow,
+  children,
 }: {
-  task: Task;
-  renderRow: (task: Task, drag: () => void) => ReactElement;
+  children: (drag: () => void) => ReactElement;
 }) {
   const drag = useReorderableDrag();
   const isActive = useIsActive();
@@ -144,9 +144,5 @@ export function ReorderableRow({
     drag();
   }, [drag]);
 
-  return (
-    <Animated.View style={jiggleStyle}>
-      {renderRow(task, startDrag)}
-    </Animated.View>
-  );
+  return <Animated.View style={jiggleStyle}>{children(startDrag)}</Animated.View>;
 }

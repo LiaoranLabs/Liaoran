@@ -189,7 +189,7 @@ export function FlatReorderableTaskList({
       item.type === "header" ? (
         item.element
       ) : (
-        <ReorderableRow task={item.task} renderRow={renderRow} />
+        <ReorderableRow>{(drag) => renderRow(item.task, drag)}</ReorderableRow>
       ),
     [renderRow],
   );
