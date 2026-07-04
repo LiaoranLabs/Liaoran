@@ -33,20 +33,3 @@ export function getAgentName(id: string | null | undefined): string | null {
   return agents?.find((a) => a.id === id)?.name ?? null;
 }
 
-/**
- * Resolve a comment-author token from the task-view tool's text
- * output. The server resolves to a name when it can (agents, +
- * post-fix the workspace owner) and otherwise leaks the raw userId.
- * This is the client-side last-chance fallback: agent ids and the
- * current user's id both get resolved here too, so historical
- * transcripts authored before the server fix still render with a
- * name. Returns the input unchanged if no resolver matches.
- */
-export function resolveCommentAuthor(author: string): string {
-  if (!author) return author;
-  const agentName = getAgentName(author);
-  if (agentName) return agentName;
-  const me = queryClient.getQueryData<CurrentUser>(["users", "me"]);
-  if (me && me.id === author && me.name) return me.name;
-  return author;
-}

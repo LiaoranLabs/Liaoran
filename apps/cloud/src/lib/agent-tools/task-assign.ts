@@ -1,6 +1,10 @@
 /**
  * task_assign — assign a task to a public agent and queue it for execution.
  */
+import {
+  gtdToModelOutput,
+  type TaskAssignResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as agentService from "../../services/agent";
@@ -64,7 +68,14 @@ export function createTaskAssignTool(deps: ToolDeps) {
         return `Failed to dispatch: ${result.reason} — ${result.message}`;
       }
 
-      return `Assigned task ${args.taskId} to agent ${args.agentId}; queued agent-task ${result.taskId}.`;
+      const payload: TaskAssignResult = {
+        kind: "task_assign",
+        taskId: args.taskId,
+        agentId: args.agentId,
+        agentTaskId: result.taskId,
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

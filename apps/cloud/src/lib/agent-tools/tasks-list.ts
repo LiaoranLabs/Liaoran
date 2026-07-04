@@ -1,6 +1,10 @@
 /**
  * tasks_list — list GTD tasks with status / project / assignee filters.
  */
+import {
+  gtdToModelOutput,
+  type TasksListResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as taskService from "../../services/task";
@@ -94,61 +98,44 @@ export function createTasksListTool(deps: ToolDeps) {
             )
           : rows;
 
-      const shown = visibleRows.slice(0, limit);
-      const lines: string[] = [];
-      const filterParts: string[] = [];
-      if (view) filterParts.push(`view=${view}`);
-      if (effectiveStatus) filterParts.push(`status=${effectiveStatus}`);
-      if (args.projectId) filterParts.push(`projectId=${args.projectId}`);
-      if (args.assigneeId) filterParts.push(`assigneeId=${args.assigneeId}`);
-      const filterDesc =
-        filterParts.length > 0 ? `(${filterParts.join(", ")})` : "(no filters)";
+      const shown = visibleRows.slice(0, limit) as Array<{
+        id: string;
+        title: string;
+        status: string;
+        projectId?: string | null;
+        dueDate?: string | Date | null;
+        priority?: string | null;
+        blockerReason?: string | null;
+        createdAt?: string | Date | null;
+        updatedAt?: string | Date | null;
+      }>;
 
-      lines.push(
-        `# Tasks ${filterDesc} — ${shown.length} of ${visibleRows.length} total`,
-      );
-      if (shown.length === 0) {
-        lines.push("");
-        lines.push("(no matching tasks)");
-      } else {
-        for (const t of shown as Array<{
-          id: string;
-          title: string;
-          status: string;
-          projectId?: string | null;
-          dueDate?: string | Date | null;
-          priority?: string | null;
-          blockerReason?: string | null;
-          createdAt?: string | Date | null;
-          updatedAt?: string | Date | null;
-        }>) {
-          const project = t.projectId ? ` proj:${t.projectId.slice(0, 8)}` : "";
-          const due = t.dueDate
-            ? ` due:${new Date(t.dueDate).toISOString().slice(0, 10)}`
-            : "";
-          const priority = t.priority ? ` p:${t.priority}` : "";
-          const blocker =
-            t.status === "blocked" && t.blockerReason
-              ? ` — ${t.blockerReason.slice(0, 80)}`
-              : "";
-          const created = t.createdAt
-            ? ` created:${new Date(t.createdAt).toISOString().slice(0, 10)}`
-            : "";
-          const updated = t.updatedAt
-            ? ` updated:${new Date(t.updatedAt).toISOString().slice(0, 10)}`
-            : "";
-          lines.push(
-            `- [${t.status}] ${t.id} — ${t.title}${project}${due}${priority}${blocker}${created}${updated}`,
-          );
-        }
-        if (visibleRows.length > shown.length) {
-          lines.push(
-            `… ${visibleRows.length - shown.length} more not shown (raise the limit to see them).`,
-          );
-        }
-      }
+      const iso = (v: string | Date | null | undefined) =>
+        v ? new Date(v).toISOString() : null;
 
-      return lines.join("\n");
+      const payload: TasksListResult = {
+        kind: "tasks_list",
+        filters: {
+          ...(view ? { view } : {}),
+          ...(effectiveStatus ? { status: effectiveStatus } : {}),
+          ...(args.projectId ? { projectId: args.projectId } : {}),
+          ...(args.assigneeId ? { assigneeId: args.assigneeId } : {}),
+        },
+        total: visibleRows.length,
+        tasks: shown.map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+          priority: t.priority ?? null,
+          dueDate: iso(t.dueDate),
+          projectId: t.projectId ?? null,
+          blockerReason: t.blockerReason ?? null,
+          createdAt: iso(t.createdAt),
+          updatedAt: iso(t.updatedAt),
+        })),
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

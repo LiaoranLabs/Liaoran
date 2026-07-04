@@ -2,11 +2,15 @@
  * task_view — read a single GTD task with its recent comments and
  * attachments.
  */
+import {
+  gtdToModelOutput,
+  type TaskViewResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import * as commentService from "../../services/comment";
 import * as taskService from "../../services/task";
-import { formatAttachmentsBlock, readAttachments } from "./attachments";
+import { readAttachments } from "./attachments";
 import type { ToolDeps } from "./types";
 
 const Parameters = Type.Object({
@@ -33,30 +37,6 @@ interface TaskRow {
   blocks?: string | null;
   description?: string | null;
   attachments?: unknown;
-}
-
-function formatTask(task: TaskRow | null): string {
-  if (!task) return "Not found.";
-  const lines = [
-    `# ${task.title}`,
-    `id: ${task.id}`,
-    `status: ${task.status}`,
-  ];
-  if (task.priority) lines.push(`priority: ${task.priority}`);
-  if (task.energyLevel) lines.push(`energy: ${task.energyLevel}`);
-  if (task.dueDate)
-    lines.push(`due: ${new Date(task.dueDate).toISOString().slice(0, 10)}`);
-  if (task.projectId) lines.push(`project: ${task.projectId}`);
-  if (task.assigneeId) lines.push(`assignee: ${task.assigneeId}`);
-  if (task.blockerReason) lines.push(`blocker reason: ${task.blockerReason}`);
-  if (task.blockedBy) lines.push(`blockedBy: ${task.blockedBy}`);
-  if (task.blocks) lines.push(`blocks: ${task.blocks}`);
-  if (task.description) {
-    lines.push("");
-    lines.push("## Description");
-    lines.push(task.description);
-  }
-  return lines.join("\n");
 }
 
 export function createTaskViewTool(deps: ToolDeps) {
@@ -87,36 +67,48 @@ export function createTaskViewTool(deps: ToolDeps) {
         createdAt: string | Date;
       }>;
       const recent = comments.slice(-10);
-      const commentLines: string[] = [];
-      if (recent.length > 0) {
-        commentLines.push("");
-        commentLines.push(
-          `## Comments (${comments.length} total, showing latest ${recent.length})`,
-        );
-        for (const c of recent) {
-          const who = await commentService
-            .getUserNameAndBotStatus(deps.db, c.userId)
-            .catch(() => null);
-          // getUserNameAndBotStatus only resolves agents (per-user DB
-          // has no users table). For the workspace owner's userId,
-          // fall back to the pre-resolved deps.userName; only if both
-          // miss do we leak the bare UUID.
-          const author =
-            who?.name ??
-            (c.userId === deps.userId ? deps.userName : null) ??
-            c.userId;
-          const ts = new Date(c.createdAt)
-            .toISOString()
-            .replace("T", " ")
-            .slice(0, 16);
-          commentLines.push(`- [${ts}] ${author}: ${c.text}`);
-        }
+      const payloadComments: TaskViewResult["comments"] = [];
+      for (const c of recent) {
+        const who = await commentService
+          .getUserNameAndBotStatus(deps.db, c.userId)
+          .catch(() => null);
+        // getUserNameAndBotStatus only resolves agents (per-user DB
+        // has no users table). For the workspace owner's userId,
+        // fall back to the pre-resolved deps.userName; only if both
+        // miss do we leak the bare UUID.
+        const author =
+          who?.name ??
+          (c.userId === deps.userId ? deps.userName : null) ??
+          c.userId;
+        payloadComments.push({
+          author,
+          text: c.text,
+          createdAt: new Date(c.createdAt).toISOString(),
+        });
       }
 
-      const attachments = readAttachments(task.attachments);
-      const attachmentsBlock = formatAttachmentsBlock(attachments);
-
-      return `${formatTask(task)}${attachmentsBlock}${commentLines.join("\n")}`;
+      const payload: TaskViewResult = {
+        kind: "task_view",
+        task: {
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          priority: task.priority ?? null,
+          energyLevel: task.energyLevel ?? null,
+          dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : null,
+          projectId: task.projectId ?? null,
+          assigneeId: task.assigneeId ?? null,
+          blockerReason: task.blockerReason ?? null,
+          blockedBy: task.blockedBy ?? null,
+          blocks: task.blocks ?? null,
+          description: task.description ?? null,
+        },
+        attachments: readAttachments(task.attachments),
+        commentsTotal: comments.length,
+        comments: payloadComments,
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

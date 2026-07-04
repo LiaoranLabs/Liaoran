@@ -2,7 +2,6 @@ import {
   getAgentName,
   getProjectName,
   getTaskTitle,
-  resolveCommentAuthor,
 } from "./resolve-names";
 
 export type Tone = "neutral" | "success" | "warning" | "danger";
@@ -97,18 +96,3 @@ export function panelTone(tone: Tone): string {
   }
 }
 
-export function parseComments(
-  lines: string[],
-): Array<{ time: string; author: string; text: string }> {
-  return lines
-    .map((line) => line.match(/^\s*-\s+\[([^\]]+)]\s+([^:]+):\s*(.*)$/))
-    .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => ({
-      time: match[1],
-      // Last-chance resolution for transcripts authored before the
-      // server-side getUserNameAndBotStatus fallback landed — see
-      // resolveCommentAuthor for the lookup chain.
-      author: resolveCommentAuthor(match[2]),
-      text: match[3],
-    }));
-}

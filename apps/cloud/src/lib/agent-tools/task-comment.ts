@@ -2,6 +2,10 @@
  * task_comment — post a comment on a GTD task. Broadcasts comment.created
  * so apps/web's task view refreshes.
  */
+import {
+  gtdToModelOutput,
+  type TaskCommentResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { postAgentComment } from "../agent-comment";
@@ -60,18 +64,18 @@ export function createTaskCommentTool(deps: ToolDeps) {
           : `Task ${taskId} not found.`;
       }
 
-      return [
-        "# Comment posted",
-        `taskId: ${taskId}`,
-        `title: ${result.taskTitle}`,
-        `commentId: ${result.id}`,
-        `author: ${result.authorName}`,
-        `authorId: ${deps.agentId}`,
-        `createdAt: ${formatDate(result.createdAt)}`,
-        "",
-        "## Comment",
-        args.text.trim(),
-      ].join("\n");
+      const payload: TaskCommentResult = {
+        kind: "task_comment",
+        taskId,
+        taskTitle: result.taskTitle,
+        commentId: result.id,
+        author: result.authorName,
+        authorId: deps.agentId,
+        createdAt: formatDate(result.createdAt),
+        text: args.text.trim(),
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

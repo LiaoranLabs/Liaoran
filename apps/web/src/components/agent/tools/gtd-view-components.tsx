@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import {
   compactMetaValue,
   panelTone,
-  parseComments,
   shortId,
   statusTone,
   type ChangeRow,
@@ -135,9 +134,14 @@ export function ChangeRows({ rows }: { rows: ChangeRow[] }) {
   );
 }
 
-export function Comments({ lines }: { lines: string[] }) {
-  const comments = parseComments(lines);
-  if (comments.length === 0) return <BodySection title="Comments" lines={lines} />;
+export interface CommentEntry {
+  author: string;
+  time: string;
+  text: string;
+}
+
+export function Comments({ entries }: { entries: CommentEntry[] }) {
+  if (entries.length === 0) return null;
 
   return (
     <section className="space-y-2">
@@ -145,7 +149,7 @@ export function Comments({ lines }: { lines: string[] }) {
         Comments
       </h4>
       <div className="divide-y divide-tool-border rounded-md border border-tool-border bg-tool-surface-muted">
-        {comments.map((comment, index) => (
+        {entries.map((comment, index) => (
           <article key={`${comment.time}-${comment.author}-${index}`} className="px-3 py-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="text-xs font-semibold text-tool-foreground">

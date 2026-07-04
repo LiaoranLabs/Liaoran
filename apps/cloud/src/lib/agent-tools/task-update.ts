@@ -6,6 +6,10 @@
  */
 import { Type, type Static } from "@sinclair/typebox";
 import type { Label } from "@liaoran/shared";
+import {
+  gtdToModelOutput,
+  type TaskUpdateResult,
+} from "@liaoran/shared/agent/tool-results";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import { jsonSchema, tool } from "ai";
 import * as agentService from "../../services/agent";
@@ -243,26 +247,26 @@ export function createTaskUpdateTool(deps: ToolDeps) {
       }
 
       const changedFields = Object.keys(patch);
-      const changeLines = changedFields.map((field) => {
-        const before = formatChangeValue(
-          formatTaskField(existing as Record<string, unknown>, field),
-        );
-        const after = formatChangeValue(
-          formatTaskField(updated as Record<string, unknown>, field),
-        );
-        return `- ${labelForField(field)}: ${before} → ${after}`;
-      });
-
-      return [
-        "# Task updated",
-        `id: ${taskId}`,
-        `title: ${(updated as { title?: string }).title}`,
-        `status: ${(updated as { status?: string }).status}`,
-        `changed: ${changedFields.join(", ") || "(none)"}`,
-        "",
-        "## Changes",
-        ...(changeLines.length > 0 ? changeLines : ["- No fields changed."]),
-      ].join("\n");
+      const payload: TaskUpdateResult = {
+        kind: "task_update",
+        task: {
+          id: taskId,
+          title: (updated as { title?: string }).title ?? "",
+          status: (updated as { status?: string }).status ?? "",
+        },
+        changes: changedFields.map((field) => ({
+          field,
+          label: labelForField(field),
+          before: formatChangeValue(
+            formatTaskField(existing as Record<string, unknown>, field),
+          ),
+          after: formatChangeValue(
+            formatTaskField(updated as Record<string, unknown>, field),
+          ),
+        })),
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

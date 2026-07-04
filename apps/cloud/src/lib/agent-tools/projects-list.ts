@@ -3,6 +3,10 @@
  * in (id, name, dir, description, archived flag). `dir` is the
  * absolute path the user and the agent both see in the shell.
  */
+import {
+  gtdToModelOutput,
+  type ProjectsListResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { inArray } from "drizzle-orm";
@@ -63,22 +67,22 @@ export function createProjectsListTool(deps: ToolDeps) {
         }
       }
 
-      const lines: string[] = [
-        `# Projects (${projects.length}${args.includeArchived ? " incl. archived" : ""})`,
-      ];
-      if (projects.length === 0) {
-        lines.push("");
-        lines.push("(no projects)");
-      } else {
-        for (const p of projects) {
-          const archived = p.archivedAt ? " [archived]" : "";
-          const desc = p.description ? ` — ${p.description.slice(0, 80)}` : "";
-          const dir = dirById.get(p.id) ?? "(no dir)";
-          lines.push(`- ${p.id} (${dir}) — ${p.name}${archived}${desc}`);
-        }
-      }
-
-      return lines.join("\n");
+      // Structured result: the UI consumes this payload directly
+      // (transcripts carry it as JSON); toModelOutput below renders
+      // the legacy markdown for the model, byte-identical.
+      const payload: ProjectsListResult = {
+        kind: "projects_list",
+        includeArchived: args.includeArchived ?? false,
+        projects: projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          dir: dirById.get(p.id) ?? null,
+          archived: Boolean(p.archivedAt),
+          description: p.description,
+        })),
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

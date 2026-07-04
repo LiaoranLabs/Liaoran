@@ -9,18 +9,14 @@
  * round-trip safely.
  */
 
-export interface AttachmentLite {
-  id?: string;
-  title?: string;
-  uri?: string;
-  path?: string;
-  source?: string;
-  agentName?: string;
-  createdAt?: string;
-  updatedAt?: string;
-  mimeType?: string;
-  size?: number;
-}
+import {
+  formatAttachmentLine,
+  type AttachmentLite,
+} from "@liaoran/shared/agent/tool-results";
+
+// Single source: the shared module owns the type and the line format
+// (the task_view payload and project_view output must match).
+export { formatAttachmentLine, type AttachmentLite };
 
 export function readAttachments(raw: unknown): AttachmentLite[] {
   if (Array.isArray(raw)) return raw as AttachmentLite[];
@@ -33,35 +29,6 @@ export function readAttachments(raw: unknown): AttachmentLite[] {
     }
   }
   return [];
-}
-
-function basename(path: string): string {
-  const idx = path.lastIndexOf("/");
-  return idx >= 0 ? path.slice(idx + 1) : path;
-}
-
-/**
- * Format one attachment as a single markdown-list line for tool
- * output. Optional `taskContext` annotates the line when the same
- * attachment list mixes multiple tasks (project_view scenario).
- */
-export function formatAttachmentLine(
-  att: AttachmentLite,
-  opts: { taskContext?: string } = {},
-): string {
-  const title = att.title || (att.path ? basename(att.path) : "(untitled)");
-  const pathPart = att.path ? ` — \`${att.path}\`` : "";
-  const who =
-    att.source === "manual_upload"
-      ? "uploaded by user"
-      : att.agentName
-        ? `by ${att.agentName}`
-        : "by agent";
-  const when = att.createdAt
-    ? ` · ${String(att.createdAt).slice(0, 10)}`
-    : "";
-  const ctx = opts.taskContext ? ` [task: ${opts.taskContext}]` : "";
-  return `- ${title}${pathPart} — ${who}${when}${ctx}`;
 }
 
 /**

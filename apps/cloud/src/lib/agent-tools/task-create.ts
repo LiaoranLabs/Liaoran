@@ -6,6 +6,10 @@
  * cached list yet), and the prefix-invalidation fallback is
  * suppressed by that handler's `handled.add("tasks")`.
  */
+import {
+  gtdToModelOutput,
+  type TaskCreateResult,
+} from "@liaoran/shared/agent/tool-results";
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { assertCanCreateTask } from "../billing/plan-features";
@@ -79,7 +83,17 @@ export function createTaskCreateTool(deps: ToolDeps) {
 
       await deps.broadcast({ type: "task.created", task });
 
-      return `Created task ${task.id} ("${task.title}", status=${task.status}, parent=${parentTaskId ?? "(none)"}).`;
+      const payload: TaskCreateResult = {
+        kind: "task_create",
+        task: {
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          parentTaskId,
+        },
+      };
+      return payload;
     },
+    toModelOutput: gtdToModelOutput,
   });
 }

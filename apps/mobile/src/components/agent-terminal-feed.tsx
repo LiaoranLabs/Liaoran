@@ -14,6 +14,10 @@ import {
   formatStepTimestamp,
 } from "@liaoran/shared/agent/timeline";
 import {
+  formatGtdToolResultText,
+  parseGtdToolResult,
+} from "@liaoran/shared/agent/tool-results";
+import {
   ChevronDown,
   ChevronRight,
   CircleDashed,
@@ -183,7 +187,14 @@ const ToolResultBody = memo(function ToolResultBody({
   resultText: string;
   isError: boolean;
 }) {
-  const lines = useMemo(() => resultText.split("\n"), [resultText]);
+  // Structured GTD payloads (JSON transcripts) render as the same
+  // readable markdown the model sees, via the shared formatter — no
+  // raw JSON on screen, no regex parsing.
+  const displayText = useMemo(() => {
+    const payload = parseGtdToolResult(resultText);
+    return payload ? formatGtdToolResultText(payload) : resultText;
+  }, [resultText]);
+  const lines = useMemo(() => displayText.split("\n"), [displayText]);
   return (
     <View className="mt-1">
       {lines.map((line, i) => (
