@@ -47,6 +47,7 @@ Per-user data lives in the `UserData` Durable Object SQLite store and is migrate
 | `CF_ACCOUNT_ID`        | Workers AI catalog | `wrangler.jsonc` `vars`    | Used by the live Workers AI model listing.                                                       |
 | `CF_API_TOKEN`         | Workers AI catalog | secret                     | Optional token for the live Workers AI model list. User data does not use the Cloudflare D1 REST API. |
 | `IS_DEV`               | dev only          | `.dev.vars`                 | Enables local-development behavior. User data still uses `UserData` Durable Object SQLite.       |
+| `BACKOFFICE_ADMIN_EMAILS` | backoffice admin access | secret / `.dev.vars` | Comma-separated canonical user emails allowed to open `/backoffice` and admin-only backoffice APIs. |
 | `AI_PROVIDER`          | optional          | secret (prod) / `.dev.vars` | Deploy-time fallback for agents that haven't bound a provider/model. See below.                  |
 | `BRAVE_SEARCH_API_KEY` | optional          | secret (prod) / `.dev.vars` | Brave Search subscription token. Unlocks the agent's `web_search` tool. See below.               |
 | `STRIPE_SECRET_KEY`    | for paid billing  | secret                      | Stripe restricted or secret key used by Checkout, Portal, and subscription lookups.              |
@@ -271,9 +272,11 @@ pnpm --dir apps/cloud exec wrangler secret put GITHUB_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_ID
 pnpm --dir apps/cloud exec wrangler secret put GOOGLE_CLIENT_SECRET
 pnpm --dir apps/cloud exec wrangler secret put CF_API_TOKEN
-pnpm --dir apps/cloud exec wrangler secret put CF_ACCOUNT_ID
+# Set vars.CF_ACCOUNT_ID in wrangler.jsonc for the target Cloudflare account.
 # Optional — only needed for the agent's web_search tool.
 pnpm --dir apps/cloud exec wrangler secret put BRAVE_SEARCH_API_KEY
+# Optional — only needed for the /backoffice operator UI and APIs.
+pnpm --dir apps/cloud exec wrangler secret put BACKOFFICE_ADMIN_EMAILS
 # Required for paid Stripe billing.
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_SECRET_KEY
 pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
@@ -281,7 +284,7 @@ pnpm --dir apps/cloud exec wrangler secret put STRIPE_WEBHOOK_SECRET
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_SECRET_API_KEY
 pnpm --dir apps/cloud exec wrangler secret put REVENUECAT_WEBHOOK_AUTHORIZATION
 
-# apply remote control-plane migrations (auth, billing usage, Stripe billing)
+# apply remote control-plane migrations (auth, billing, subscriptions, snapshots)
 pnpm --dir apps/cloud db:migrate:control
 
 # build apps/web and deploy the worker
@@ -305,7 +308,7 @@ Provider callbacks stay on the Cloud Worker. For RNW, `https://m.liaoran.com/aut
 
 ```bash
 # one-time, if the Pages project does not exist yet
-pnpm --dir apps/cloud exec wrangler pages project create liaoran-mobile --production-branch main
+pnpm --dir apps/cloud exec wrangler pages project create liaoran-mobile --production-branch master
 
 # build apps/mobile/dist and upload it to Pages
 LIAORAN_CLOUD_URL=https://liaoran.example.com pnpm --dir apps/mobile run deploy:rnw

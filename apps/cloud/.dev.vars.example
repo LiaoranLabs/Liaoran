@@ -23,6 +23,11 @@ BETTER_AUTH_URL=http://localhost:8787
 # from a different origin. https://m.liaoran.com is trusted in code.
 # BETTER_AUTH_TRUSTED_ORIGINS=https://liaoran-mobile.pages.dev
 
+# --- Backoffice (optional) ---
+# Comma-separated canonical user emails allowed to open /backoffice and
+# admin-only backoffice APIs.
+# BACKOFFICE_ADMIN_EMAILS=admin@example.com,ops@example.com
+
 # --- GitHub OAuth (optional in dev, required for GitHub signin) ---
 # Register an OAuth app at https://github.com/settings/developers
 # with callback URL: http://localhost:8787/api/auth/callback/github
