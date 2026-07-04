@@ -4,7 +4,7 @@ import {
 } from "@tanstack/react-query";
 import {
   ChevronRight,
-  FolderClosed,
+  Folder,
   FolderOpen,
   Loader2,
   RefreshCw,
@@ -130,13 +130,13 @@ interface ChildrenProps {
 
 function FileTreeChildren(props: ChildrenProps) {
   const { t } = useI18n();
-  const filesQuery = useQuery({
+  const { data, isError, isLoading } = useQuery({
     queryKey: props.queryKey(props.dir),
     queryFn: () => props.queryFn(props.dir),
   });
   const indent = Math.max(props.depth * 12 + 8, 8);
 
-  if (filesQuery.isLoading) {
+  if (isLoading) {
     return (
       <div
         className="flex items-center gap-2 py-1 text-xs text-muted-foreground"
@@ -147,7 +147,7 @@ function FileTreeChildren(props: ChildrenProps) {
       </div>
     );
   }
-  if (filesQuery.isError) {
+  if (isError) {
     return (
       <div
         className="py-1 text-xs text-destructive"
@@ -157,7 +157,7 @@ function FileTreeChildren(props: ChildrenProps) {
       </div>
     );
   }
-  const entries = filesQuery.data?.entries ?? [];
+  const entries = data?.entries ?? [];
   if (entries.length === 0) {
     return (
       <div
@@ -220,7 +220,7 @@ function FileTreeNode(props: NodeProps) {
   const Icon: LucideIcon = isDir
     ? isOpen
       ? FolderOpen
-      : FolderClosed
+      : Folder
     : iconForFile(entry.name);
 
   return (

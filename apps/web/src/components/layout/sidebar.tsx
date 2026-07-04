@@ -7,7 +7,7 @@ import {
   Filter,
   Folder,
   FolderKanban,
-  FolderTree,
+  FolderOpen,
   Inbox,
   KanbanSquare,
   Keyboard,
@@ -78,6 +78,7 @@ interface NavItem {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  activeIcon?: React.ComponentType<{ className?: string }>;
 }
 
 type ProjectSectionTask = {
@@ -415,7 +416,8 @@ export function Sidebar() {
     {
       to: "/workspace",
       label: t("sidebar.workspace"),
-      icon: FolderTree,
+      icon: Folder,
+      activeIcon: FolderOpen,
     },
     ...(backofficeMe.data?.admin
       ? [
@@ -490,11 +492,12 @@ export function Sidebar() {
               <ShortcutHint shortcutId="command" />
             </button>
             {gtdItems.map((item) => {
-              const Icon = item.icon;
               const active =
                 pathname === item.to ||
                 pathname.startsWith(`${item.to}/`) ||
                 (item.to === "/filters" && pathname.startsWith("/labels/"));
+              const Icon =
+                active && item.activeIcon ? item.activeIcon : item.icon;
               return (
                 <Link
                   key={item.to}
