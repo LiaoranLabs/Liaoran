@@ -199,16 +199,39 @@ export function isUniqueConstraintError(error: unknown): boolean {
   return false;
 }
 
-export async function createTask(db: Db, params: CreateTaskParams) {
+export interface CreateTaskOptions {
+  /** "agent" stamps `clarifyLastRunId` / `clarifyLastTouchedAt` (when
+   *  `agentTaskId` is provided) so the new row is born in the
+   *  To-review queue — the invariant is that ANY agent write to a
+   *  task (create / update / comment / attach / assign) flags it for
+   *  review. Default: "human" (no stamp). */
+  actor?: "human" | "agent";
+  /** The agent_task UUID owning this write; required for the stamp. */
+  agentTaskId?: string;
+}
+
+export async function createTask(
+  db: Db,
+  params: CreateTaskParams,
+  options: CreateTaskOptions = {},
+) {
   const id = params.id ?? crypto.randomUUID();
   const status = params.status ?? "inbox";
   const contexts = normalizeContextsForStorage(params.contexts);
   const recurrence = status === "someday" ? null : params.recurrence;
+  const reviewStamp =
+    options.actor === "agent" && options.agentTaskId
+      ? {
+          clarifyLastRunId: options.agentTaskId,
+          clarifyLastTouchedAt: new Date().toISOString(),
+        }
+      : {};
   try {
     await db.insert(schema.tasks).values({
       id,
       title: params.title,
       status,
+      ...reviewStamp,
       kind: params.kind ?? "user",
       description: params.description ?? null,
       priority: params.priority ?? null,
@@ -243,6 +266,28 @@ export async function createTask(db: Db, params: CreateTaskParams) {
   const created = await getTask(db, id);
   if (!created) throw new Error(`Task ${id} disappeared after insert`);
   return created;
+}
+
+/**
+ * Flag a task as awaiting review after an agent write that doesn't
+ * route through `updateTask` (e.g. posting a comment). Plain UPDATE on
+ * the tasks row only — keeps the write portable to client-local SQLite
+ * via the sync oplog (it must not reference server-only tables).
+ */
+export async function stampTaskForAgentReview(
+  db: Db,
+  taskId: string,
+  agentTaskId: string,
+  touchedAt: string = new Date().toISOString(),
+): Promise<void> {
+  await db
+    .update(schema.tasks)
+    .set({
+      clarifyLastRunId: agentTaskId,
+      clarifyLastTouchedAt: touchedAt,
+      updatedAt: touchedAt,
+    })
+    .where(eq(schema.tasks.id, taskId));
 }
 
 export async function getTask(db: Db, id: string) {

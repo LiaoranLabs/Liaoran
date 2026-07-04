@@ -61,6 +61,18 @@ export async function postAgentComment(
     | undefined;
   if (!comment?.id) return { ok: false, reason: "task-not-found" };
 
+  // Any agent write to a task flags it for review; comments were the
+  // one write path that didn't route through updateTask's stamp.
+  if (params.agentTaskId) {
+    await taskService.stampTaskForAgentReview(
+      db,
+      params.taskId,
+      params.agentTaskId,
+    );
+    const stamped = await taskService.getTask(db, params.taskId);
+    if (stamped) await broadcast({ type: "task.updated", task: stamped });
+  }
+
   const author = await commentService
     .getUserNameAndBotStatus(db, params.agentId)
     .catch(() => null);

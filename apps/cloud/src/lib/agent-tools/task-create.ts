@@ -63,13 +63,19 @@ export function createTaskCreateTool(deps: ToolDeps) {
         : null;
       const projectId = parent?.projectId ?? deps.projectId ?? null;
 
-      const task = await taskService.createTask(deps.db, {
-        title: args.title,
-        description: args.description ?? null,
-        status: args.status ?? "inbox",
-        projectId,
-        parentTaskId,
-      });
+      const task = await taskService.createTask(
+        deps.db,
+        {
+          title: args.title,
+          description: args.description ?? null,
+          status: args.status ?? "inbox",
+          projectId,
+          parentTaskId,
+        },
+        // Agent-born rows start in the To-review queue, same as any
+        // other agent write to a task.
+        { actor: "agent", agentTaskId: deps.agentTaskId },
+      );
 
       await deps.broadcast({ type: "task.created", task });
 
