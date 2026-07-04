@@ -40,8 +40,6 @@ export const CLOUD_TOOL_NAMES = Object.keys(
   ALL_BUILDERS,
 ) as (keyof typeof ALL_BUILDERS)[];
 
-export { normalizeConfiguredTools } from "./normalize";
-
 /**
  * Build an AI SDK `ToolSet` for the run's deps, optionally filtered by
  * an `allowed` whitelist (e.g. botConfig.tools).

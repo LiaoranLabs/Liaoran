@@ -463,10 +463,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     // / missing array = no restriction (so agents created before the
     // gate landed don't lose access). Non-empty = the listed names are
     // callable this turn; the skill tools are added below when a
-    // skills index is injected so older saved agents (including ones
-    // that stored the retired invoke_skills name) keep skill access.
-    // Already canonical: agentService normalizes legacy tool aliases
-    // at the botConfig load/save chokepoint.
+    // skills index is injected so agents with a narrowed allowlist
+    // keep skill access.
     const configuredTools = agent?.botConfig?.tools ?? [];
     const configuredToolSet =
       configuredTools.length > 0 ? new Set(configuredTools) : null;
