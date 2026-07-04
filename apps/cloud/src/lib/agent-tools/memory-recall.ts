@@ -12,13 +12,13 @@ const Parameters = Type.Object({
   query: Type.Optional(
     Type.String({
       description:
-        "Keywords, topic, file/module name, or concept to search in project memory files.",
+        "Space-separated keywords, topic, file/module name, or concept to search for. Prefer short keywords over full sentences.",
     }),
   ),
   projectId: Type.Optional(
     Type.String({
       description:
-        "Project UUID. Defaults to the current/source task's project. Required when this run is not attached to a project task.",
+        "Project UUID. Defaults to the current/source task's project. Without one, only the general (projectless) memory is searched.",
     }),
   ),
   sourceTaskId: Type.Optional(
@@ -40,19 +40,21 @@ type Args = Static<typeof Parameters>;
 export function createMemoryRecallTool(deps: ToolDeps) {
   return tool({
     description:
-      "Recall long-term project memory from markdown files under /.liaoran/memory in the user's shared workspace. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences.",
+      "Recall long-term memory from markdown files under /.liaoran/memory in the user's shared workspace. Searches the current project's memory (when the run has one) plus the general projectless memory. Use before making assumptions about project conventions, prior decisions, pitfalls, or user preferences. When the query matches nothing, the most recent memories are returned instead — judge their relevance yourself.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);
-      if (!project) {
-        return "Valid project required. Memory files are project-scoped; pass projectId or run from a project-bound task.";
-      }
+      const scopes = project
+        ? [
+            { projectId: project.id, projectName: project.name },
+            memoryReferenceService.GENERAL_MEMORY_SCOPE,
+          ]
+        : [memoryReferenceService.GENERAL_MEMORY_SCOPE];
 
-      const rows = await memoryReferenceService.recallMemoryReferences(
+      const rows = await memoryReferenceService.recallMemories(
         deps.workspace,
         {
-          projectId: project.id,
-          projectName: project.name,
+          scopes,
           query: args.query,
           limit: args.limit,
         },

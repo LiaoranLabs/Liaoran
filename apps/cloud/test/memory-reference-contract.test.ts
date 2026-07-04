@@ -2,15 +2,13 @@ import type { FileInfo } from "@cloudflare/shell";
 import { describe, expect, it } from "vitest";
 
 import {
+  GENERAL_MEMORY_SCOPE,
   MEMORY_ROOT,
   formatMemoryReferences,
+  recallMemories,
   recallMemoryReferences,
   saveMemoryReference,
 } from "../src/services/memory-reference";
-import {
-  buildAgentMemoryExtractionPrompt,
-  saveAgentRunMemoryReferences,
-} from "../src/services/agent-memory-extractor";
 
 class FakeWorkspace {
   private files = new Map<
@@ -260,97 +258,68 @@ describe("memory references", () => {
     expect(formatMemoryReferences([])).toBe("(no matching memory references)");
   });
 
-  it("auto-saves only durable high-confidence run memory candidates", async () => {
+  it("matches CJK sentence queries via character bigrams", async () => {
     const workspace = new FakeWorkspace();
-    const result = await saveAgentRunMemoryReferences(workspace, {
+    await saveMemoryReference(workspace, {
       projectId: "project-1",
       projectName: "Memory Project",
-      taskId: "task-1",
-      taskTitle: "Implement memory",
-      taskDescription: "Make project memory visible.",
-      summary: "Memory should be stored in the UserWorkspace.",
-      agentId: "agent-1",
-      agentTaskId: "run-1",
-      agentName: "Developer",
-      extractCandidates: async () => [
-        {
-          title: "Memory files live in UserWorkspace",
-          topic: "project:liaoran:decision:userworkspace-memory",
-          kind: "decision",
-          content:
-            "Project memory is stored as markdown under UserWorkspace /.liaoran/memory so users and agents share the same durable files.",
-          confidence: 0.92,
-        },
-        {
-          title: "Temporary progress",
-          topic: "project:liaoran:fact:temporary-progress",
-          kind: "fact",
-          content: "The implementation is halfway done.",
-          confidence: 0.4,
-        },
-      ],
+      title: "用户称呼偏好",
+      content: "用户要求以后都称呼他为爸爸。",
+      kind: "preference",
     });
 
-    expect(result.saved).toBe(1);
-    expect(result.rejected).toBe(1);
+    // Sentence-shaped Chinese query — no whitespace, so the old
+    // whole-string substring match scored 0 and returned nothing.
+    const memories = await recallMemoryReferences(workspace, {
+      projectId: "project-1",
+      projectName: "Memory Project",
+      query: "用户希望被怎么称呼",
+    });
+    expect(memories.map((m) => m.title)).toContain("用户称呼偏好");
+  });
+
+  it("falls back to recent memories when a query matches nothing", async () => {
+    const workspace = new FakeWorkspace();
+    await saveMemoryReference(workspace, {
+      projectId: "project-1",
+      projectName: "Memory Project",
+      title: "Deploy cadence",
+      content: "Deploys happen on Fridays.",
+    });
 
     const memories = await recallMemoryReferences(workspace, {
       projectId: "project-1",
       projectName: "Memory Project",
-      query: "UserWorkspace",
+      query: "zzz-nonexistent-term",
     });
     expect(memories).toHaveLength(1);
-    expect(memories[0]?.title).toBe("Memory files live in UserWorkspace");
-    expect(memories[0]?.path).toContain(
-      `${MEMORY_ROOT}/projects/Memory-Project/`,
-    );
+    expect(memories[0]?.title).toBe("Deploy cadence");
   });
 
-  it("rejects auto-memory candidates that look like secrets", async () => {
+  it("recalls across the project and general scopes together", async () => {
     const workspace = new FakeWorkspace();
-
-    const result = await saveAgentRunMemoryReferences(workspace, {
+    await saveMemoryReference(workspace, {
       projectId: "project-1",
       projectName: "Memory Project",
-      summary: "Never persist secrets.",
-      agentId: "agent-1",
-      agentTaskId: "run-1",
-      extractCandidates: async () => [
-        {
-          title: "API key",
-          topic: "project:secret:fact:api-key",
-          kind: "fact",
-          content: "Use apiKey=synthetic-example for requests.",
-          confidence: 0.99,
-        },
+      title: "Project convention",
+      content: "Use pnpm for scripts.",
+    });
+    await saveMemoryReference(workspace, {
+      ...GENERAL_MEMORY_SCOPE,
+      title: "用户称呼偏好",
+      content: "用户要求以后都称呼他为爸爸。",
+      kind: "preference",
+    });
+
+    const memories = await recallMemories(workspace, {
+      scopes: [
+        { projectId: "project-1", projectName: "Memory Project" },
+        GENERAL_MEMORY_SCOPE,
       ],
+      query: "称呼",
     });
-
-    expect(result.saved).toBe(0);
-    expect(result.rejected).toBe(1);
-    expect(
-      await recallMemoryReferences(workspace, {
-        projectId: "project-1",
-        projectName: "Memory Project",
-      }),
-    ).toEqual([]);
-  });
-
-  it("instructs auto-memory extraction to follow the user's language", () => {
-    const prompt = buildAgentMemoryExtractionPrompt({
-      projectId: "project-1",
-      projectName: "Memory Project",
-      taskTitle: "记忆需要符合用户语言",
-      taskDescription: "用户希望 memory file 的标题和正文使用中文。",
-      summary: "保存项目记忆时，标题和正文应该跟随用户主语言。",
-      runComments: ["topic 仍然要用稳定 slug，方便合并。"],
-    });
-
-    expect(prompt).toContain(
-      "Write title and content in the user's dominant language",
-    );
-    expect(prompt).toContain("Keep topic as a stable ASCII slug");
-    expect(prompt).toContain("记忆需要符合用户语言");
+    expect(memories.map((m) => m.title)).toEqual(["用户称呼偏好"]);
+    expect(memories[0]?.path).toContain(`${MEMORY_ROOT}/projects/general/`);
   });
 
   it("soft-archives old memory files when the active cap is exceeded", async () => {

@@ -48,19 +48,19 @@ type Args = Static<typeof Parameters>;
 export function createMemorySaveTool(deps: ToolDeps) {
   return tool({
     description:
-      "Save or update a long-term project memory as markdown under /.liaoran/memory in the user's shared workspace. Use for stable project facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
+      "Save or update a long-term memory as markdown under /.liaoran/memory in the user's shared workspace. Use for stable facts, decisions, workflows, pitfalls, and user preferences worth reusing in future runs. Project-bound runs save into the project's memory; without a project (or for facts about the user rather than any project) it goes to the general memory, which every run can recall. Write title/content in the user's dominant language and keep topic as a stable ASCII slug.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args) => {
       const project = await resolveToolProject(deps, args);
-      if (!project) {
-        return "Valid project required. Memory files are project-scoped under /.liaoran/memory/projects/<project-name>; pass projectId or run from a project-bound task.";
-      }
+      const scope = project
+        ? { projectId: project.id, projectName: project.name }
+        : memoryReferenceService.GENERAL_MEMORY_SCOPE;
 
       const result = await memoryReferenceService.saveMemoryReference(
         deps.workspace,
         {
-          projectId: project.id,
-          projectName: project.name,
+          projectId: scope.projectId,
+          projectName: scope.projectName,
           content: args.content,
           title: args.title,
           topic: args.topic,
@@ -77,7 +77,10 @@ export function createMemorySaveTool(deps: ToolDeps) {
         result.archivedMemories.length > 0
           ? ` Archived ${result.archivedMemories.length} older memory file(s).`
           : "";
-      return `${action} memory file ${result.memory.path} (project ${project.name}).${archived}`;
+      const scopeLabel = project
+        ? `project ${project.name}`
+        : "general memory";
+      return `${action} memory file ${result.memory.path} (${scopeLabel}).${archived}`;
     },
   });
 }

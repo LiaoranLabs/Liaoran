@@ -66,6 +66,7 @@ import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
 } from "./switchable-workspace";
+import { loadProjectMemory, writeProjectMemory } from "./memory-context";
 import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -73,9 +74,8 @@ import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
-import * as agentMemoryExtractorService from "../services/agent-memory-extractor";
 import * as commentService from "../services/comment";
-import * as memoryReferenceService from "../services/memory-reference";
+import type { MemoryWorkspace } from "../services/memory-reference";
 import * as projectService from "../services/project";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
@@ -366,6 +366,26 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
 
     return session
+      .withContext("memory", {
+        description:
+          "Curated long-term memory for this run's project — shared across runs and agents. Keep it a current, deduplicated digest.",
+        provider: {
+          get: async () => {
+            const target = await this.resolveMemoryTarget();
+            if (!target) return null;
+            return loadProjectMemory(target.workspace, target);
+          },
+          set: async (content: string) => {
+            const target = await this.resolveMemoryTarget();
+            if (!target) {
+              throw new Error(
+                "memory block unavailable: this run has no project binding",
+              );
+            }
+            await writeProjectMemory(target.workspace, target, content);
+          },
+        },
+      })
       .onCompaction(
         createCompactFunction({
           summarize: async (prompt) => {
@@ -378,6 +398,38 @@ export class LiaoranTaskAgent extends Think<Env> {
         }),
       )
       .compactAfter(COMPACT_AFTER_TOKENS);
+  }
+
+  /**
+   * Resolve where the "memory" context block lives for this run:
+   * the run's project (via meta → task → project) on the user's
+   * UserWorkspace DO. Null for runs without a project binding —
+   * their block renders empty and set_context reports the error.
+   *
+   * Talks to the UserWorkspace stub directly instead of
+   * this.workspace: block providers run during session load, before
+   * beforeTurn points the switchable proxy anywhere.
+   */
+  private async resolveMemoryTarget(): Promise<
+    | { workspace: MemoryWorkspace; projectId: string; projectName: string }
+    | null
+  > {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta?.taskId) return null;
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
+    const task = await taskService.getTask(db, meta.taskId).catch(() => null);
+    if (!task?.projectId) return null;
+    const project = await projectService
+      .getProject(db, task.projectId)
+      .catch(() => null);
+    if (!project?.name) return null;
+    const stub = await getAgentByName(this.env.UserWorkspace, meta.userId);
+    return {
+      workspace: stub as unknown as MemoryWorkspace,
+      projectId: task.projectId,
+      projectName: project.name,
+    };
   }
 
   /**
@@ -493,16 +545,11 @@ export class LiaoranTaskAgent extends Think<Env> {
     // see in the shell as "this project's folder". Read from
     // project_workspaces.path so the agent's primer can name the
     // real directory the user is browsing, not a UUID.
-    let project: Awaited<ReturnType<typeof projectService.getProject>> = null;
     let projectDir: string | null = null;
     if (task?.projectId) {
-      const [projectRow, projectWs] = await Promise.all([
-        projectService.getProject(db, task.projectId).catch(() => null),
-        projectWorkspaceService
-          .getDefaultWorkspace(db, task.projectId)
-          .catch(() => null),
-      ]);
-      project = projectRow;
+      const projectWs = await projectWorkspaceService
+        .getDefaultWorkspace(db, task.projectId)
+        .catch(() => null);
       projectDir = projectWs?.path ?? null;
     }
 
@@ -583,15 +630,25 @@ export class LiaoranTaskAgent extends Think<Env> {
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
     ].join("\n");
 
-    const memoryContext = task?.projectId && project?.name
-      ? await memoryReferenceService
-          .buildMemoryContext(this.workspace, {
-            projectId: task.projectId,
-            projectName: project.name,
-            limit: 6,
-            budgetChars: 3000,
-          })
-          .catch(() => "")
+    // The "memory" block loaded when Think assembled the session prompt
+    // for this turn (freezeSystemPrompt runs before beforeTurn), but our
+    // returned `system` REPLACES that assembled prompt — so splice the
+    // block content in here. set_context (auto-generated for writable
+    // blocks) is how the agent updates it; there is no post-run
+    // extraction anymore.
+    //
+    // The section renders for EVERY project-bound run, even with an
+    // empty block — a project with no memory yet is exactly where the
+    // maintenance instructions matter most.
+    const memoryText =
+      this.session.getContextBlock("memory")?.content.trim() ?? "";
+    const memoryContext = task?.projectId
+      ? [
+          "## Project Memory",
+          '(Shared across runs and agents; you own it. Update it with the set_context tool, label "memory" — mode "replace" to rewrite the digest, "append" for quick additions. Record durable facts as you discover them. For discrete facts worth archiving with provenance, use memory_save; search the archive with memory_recall.)',
+          "",
+          memoryText || "(empty — nothing recorded for this project yet)",
+        ].join("\n")
       : "";
 
     const mcpAllowed = await assertCanUseBillingFeature({
@@ -649,6 +706,10 @@ export class LiaoranTaskAgent extends Think<Env> {
               ...(skillsContext
                 ? ["activate_skill", "read_skill_resource"]
                 : []),
+              // Same carve-out for the session's block-write tool so a
+              // narrowed allowlist doesn't lock the agent out of its
+              // own memory.
+              ...(memoryContext ? ["set_context"] : []),
               ...mcpToolNames,
             ]),
           )
@@ -994,15 +1055,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         taskId: meta.taskId,
       }),
     );
-    this.ctx.waitUntil(
-      this.saveMemoryFromCompletedRun(meta, db, summary).catch((err) => {
-        log.warn("LiaoranTaskAgent", "auto memory extraction failed", {
-          agentTaskId: meta.agentTaskId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }),
-    );
-
     // Post the agent's closing summary as a task comment so the result
     // lands on the task (skipped when this turn already commented).
     if (meta.taskId && summary.trim() && !this.turnCommentPosted) {
@@ -1105,100 +1157,6 @@ export class LiaoranTaskAgent extends Think<Env> {
         phase,
         error: error instanceof Error ? error.message : String(error),
       });
-    }
-  }
-
-  private async saveMemoryFromCompletedRun(
-    meta: TaskMeta,
-    db: UserDb,
-    summary: string,
-  ): Promise<void> {
-    if (!meta.taskId || !summary.trim()) return;
-
-    const [task, agent] = await Promise.all([
-      taskService.getTask(db, meta.taskId).catch(() => null),
-      agentService.getAgent(db, meta.agentId).catch(() => null),
-    ]);
-    if (!task?.projectId) return;
-    const project = await projectService
-      .getProject(db, task.projectId)
-      .catch(() => null);
-    if (!project?.name) return;
-
-    const configuredTools = agent?.botConfig?.tools ?? [];
-    if (configuredTools.length > 0 && !configuredTools.includes("memory_save")) {
-      return;
-    }
-
-    // Memory extraction below makes its own LLM call. Skip it for a user
-    // already over their AI credit quota rather than deepen the overage —
-    // it's a best-effort nicety, not part of the requested run.
-    try {
-      await assertCanStartAi(this.env, meta.userId, db);
-    } catch (error) {
-      if (error instanceof BillingLimitError) {
-        log.info("LiaoranTaskAgent", "skip auto memory: billing limit", {
-          agentTaskId: meta.agentTaskId,
-          code: error.code,
-        });
-        return;
-      }
-      throw error;
-    }
-
-    const [model, comments] = await Promise.all([
-      resolveModel(meta.provider, meta.model, db, this.env),
-      commentService.listComments(db, meta.taskId).catch(() => []),
-    ]);
-    const runComments = comments
-      .filter((comment) => comment.agentTaskId === meta.agentTaskId)
-      .map((comment) => comment.text);
-
-    const result =
-      await agentMemoryExtractorService.saveAgentRunMemoryReferences(
-        this.workspace,
-        {
-          model,
-          projectId: task.projectId,
-          projectName: project.name,
-          taskId: task.id,
-          taskTitle: task.title,
-          taskDescription: task.description,
-          summary,
-          agentId: meta.agentId,
-          agentTaskId: meta.agentTaskId,
-          agentName: agent?.name ?? null,
-          runComments,
-        },
-      );
-
-    if (result.saved > 0) {
-      log.info("LiaoranTaskAgent", "auto memory files saved", {
-        agentTaskId: meta.agentTaskId,
-        saved: result.saved,
-        candidates: result.candidates,
-        rejected: result.rejected,
-      });
-    }
-
-    if (result.usage) {
-      try {
-        await agentTaskService.addAgentTaskUsage(
-          db,
-          meta.agentTaskId,
-          result.usage,
-        );
-        await this.settlePersistedAgentTaskUsage(
-          meta,
-          db,
-          "memory-extraction",
-        );
-      } catch (error) {
-        log.warn("LiaoranTaskAgent", "auto memory usage persistence failed", {
-          agentTaskId: meta.agentTaskId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
     }
   }
 

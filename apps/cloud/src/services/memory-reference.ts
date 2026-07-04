@@ -2,6 +2,20 @@ export const MEMORY_ROOT = "/.liaoran/memory";
 export const MEMORY_INDEX_FILENAME = "MEMORY.md";
 export const DEFAULT_MAX_ACTIVE_MEMORY_REFERENCES = 80;
 
+/**
+ * Reserved scope for memories with no project affiliation — saved from
+ * taskless runs (agent-chat) or facts that aren't about any one project.
+ * Reuses the whole topic-file machinery (index, retention, archival) as
+ * a pseudo-project under the same projects/ root; the projectId filter
+ * partitions it from any real project the user happens to name
+ * "general". memory_recall always searches this scope in addition to
+ * the run's project.
+ */
+export const GENERAL_MEMORY_SCOPE = {
+  projectId: "__general__",
+  projectName: "general",
+} as const;
+
 const DEFAULT_MEMORY_KIND = "fact";
 const MAX_MEMORY_BODY_CHARS = 8000;
 const MAX_MEMORY_REFERENCE_CAP = 500;
@@ -495,8 +509,32 @@ export async function saveMemoryReference(
   return { memory: finalMemory, created: !existing, archivedMemories };
 }
 
-function scoreMemory(memory: MemoryFile, query: string): number {
-  if (!query.trim()) return 1;
+const CJK_RE = /[぀-ヿ㐀-鿿豈-﫿]/;
+
+/**
+ * Split a query into matchable terms. Whitespace-delimited words as
+ * before; terms containing CJK additionally contribute character
+ * bigrams, because CJK carries no whitespace boundaries — without this
+ * a sentence-shaped Chinese query is one giant term that never
+ * substring-matches keyword-shaped memory files.
+ */
+function queryTerms(query: string): string[] {
+  const terms = new Set<string>();
+  for (const raw of query.toLowerCase().split(/\s+/)) {
+    const term = raw.trim();
+    if (!term) continue;
+    terms.add(term);
+    if (CJK_RE.test(term) && term.length >= 2) {
+      for (let i = 0; i < term.length - 1; i++) {
+        terms.add(term.slice(i, i + 2));
+      }
+    }
+  }
+  return [...terms];
+}
+
+function scoreMemory(memory: MemoryFile, terms: string[]): number {
+  if (terms.length === 0) return 1;
   const haystacks = [
     { text: memory.title, weight: 4 },
     { text: memory.topic, weight: 5 },
@@ -504,11 +542,6 @@ function scoreMemory(memory: MemoryFile, query: string): number {
     { text: memory.path, weight: 2 },
     { text: memory.content, weight: 1 },
   ];
-  const terms = query
-    .toLowerCase()
-    .split(/\s+/)
-    .map((term) => term.trim())
-    .filter(Boolean);
   let score = 0;
   for (const term of terms) {
     for (const haystack of haystacks) {
@@ -520,6 +553,45 @@ function scoreMemory(memory: MemoryFile, query: string): number {
   return score;
 }
 
+/**
+ * Recall across one or more scopes (a project, the general scope, or
+ * both), scored together so the best match wins regardless of scope.
+ *
+ * No-hit fallback: when a query matches nothing, return the most
+ * recently updated entries instead of an empty list — recall doubles as
+ * "what do you know", and a recency sample beats silence when substring
+ * scoring misses (the model judges relevance from the excerpts).
+ */
+export async function recallMemories(
+  workspace: MemoryWorkspace,
+  params: {
+    scopes: ReadonlyArray<{ projectId: string; projectName: string }>;
+    query?: string;
+    limit?: number;
+  },
+): Promise<MemoryFile[]> {
+  const terms = queryTerms(params.query ?? "");
+  const memories = (
+    await Promise.all(
+      params.scopes.map((scope) => listProjectMemoryFiles(workspace, scope)),
+    )
+  ).flat();
+  const scored = memories.map((memory) => ({
+    memory,
+    score: scoreMemory(memory, terms),
+  }));
+  const hits = scored.filter((entry) => entry.score > 0);
+  const pool = hits.length > 0 ? hits : scored;
+  return pool
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        timeValue(b.memory.updatedAt) - timeValue(a.memory.updatedAt),
+    )
+    .slice(0, Math.max(1, Math.min(params.limit ?? 8, 20)))
+    .map((entry) => entry.memory);
+}
+
 export async function recallMemoryReferences(
   workspace: MemoryWorkspace,
   params: {
@@ -529,18 +601,11 @@ export async function recallMemoryReferences(
     limit?: number;
   },
 ): Promise<MemoryFile[]> {
-  const query = params.query?.trim() ?? "";
-  const memories = await listProjectMemoryFiles(workspace, params);
-  return memories
-    .map((memory) => ({ memory, score: scoreMemory(memory, query) }))
-    .filter((entry) => !query || entry.score > 0)
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        timeValue(b.memory.updatedAt) - timeValue(a.memory.updatedAt),
-    )
-    .slice(0, Math.max(1, Math.min(params.limit ?? 8, 20)))
-    .map((entry) => entry.memory);
+  return recallMemories(workspace, {
+    scopes: [params],
+    query: params.query,
+    limit: params.limit,
+  });
 }
 
 export function formatMemoryReferences(memories: MemoryFile[]): string {
