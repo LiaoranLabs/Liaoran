@@ -24,14 +24,17 @@ allowBuilds:
   workerd: true
 minimumReleaseAge: 4320
 
-# react-native-worklets' babel plugin require()s @babel/types without
-# declaring it, so it resolves via pnpm's hidden hoist — which flipped
-# to @babel/types@8 when agents@0.17 brought its Babel 8 plugin chain
-# in. Babel 8's numericLiteral validator throws on the negative
-# literals the worklets factory emits ("NumericLiterals must be
-# non-negative"), killing Metro bundling. Pin the plugin to its own
-# Babel 7 types; the agents package keeps Babel 8 untouched.
+# react-native-worklets' babel plugin require()s @babel/types,
+# @babel/generator, and @babel/traverse without declaring them, so they
+# resolve via pnpm's hidden hoist — which flipped to the Babel 8 copies
+# when agents@0.17 brought its Babel 8 plugin chain in. Babel 8 under a
+# Babel 7 pipeline breaks Metro bundling (v8 numericLiteral validation
+# throws on the worklets factory's negative literals; v8 generator
+# can't print v7 TS AST). Pin the plugin to its own Babel 7 copies; the
+# agents package keeps Babel 8 untouched.
 packageExtensions:
   react-native-worklets:
     dependencies:
+      '@babel/generator': ^7.29.0
+      '@babel/traverse': ^7.29.0
       '@babel/types': ^7.29.0
