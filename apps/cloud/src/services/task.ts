@@ -131,23 +131,8 @@ function toWireTask<
     orderNums?: unknown;
   },
 >(row: R): WireTaskRow<R> {
-  // Deprecated wire aliases: native app binaries built before the
-  // clarify* → agent* rename still parse the old keys. Physical DB
-  // columns keep the clarify_* names forever (the sync oplog replays
-  // raw SQL against them); these JSON aliases can be dropped once
-  // pre-rename mobile builds age out.
-  const raw = row as Record<string, unknown>;
-  const legacyReviewAliases =
-    "agentLastRunId" in raw
-      ? {
-          clarifyLastRunId: raw.agentLastRunId ?? null,
-          clarifyLastTouchedAt: raw.agentLastTouchedAt ?? null,
-          clarifyReviewedAt: raw.agentReviewedAt ?? null,
-        }
-      : {};
   return {
     ...row,
-    ...legacyReviewAliases,
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),

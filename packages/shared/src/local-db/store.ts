@@ -23,7 +23,7 @@ import type {
   LocalSqlStatement,
 } from "./types.ts";
 
-export const LOCAL_DB_SCHEMA_VERSION = "5";
+export const LOCAL_DB_SCHEMA_VERSION = "6";
 const WATERMARK_KEY = "watermark";
 const HEAD_HASH_KEY = "head_hash";
 const SCHEMA_VERSION_KEY = "schema_version";
@@ -99,9 +99,9 @@ const LOCAL_SCHEMA: LocalSqlStatement[] = [
       blocked_by TEXT,
       blocks TEXT,
       order_nums TEXT,
-      clarify_last_run_id TEXT,
-      clarify_last_touched_at TEXT,
-      clarify_reviewed_at TEXT,
+      agent_last_run_id TEXT,
+      agent_last_touched_at TEXT,
+      agent_reviewed_at TEXT,
       rev INTEGER,
       rev_by TEXT,
       archived_at TEXT,
@@ -303,9 +303,9 @@ function rowToTask(tables: Record<SyncTable, RawRow[]>, row: RawRow) {
     sectionId: row.section_id ?? null,
     parentTaskId: row.parent_task_id ?? null,
     assigneeId: row.assignee_id ?? null,
-    agentLastRunId: row.clarify_last_run_id ?? null,
-    agentLastTouchedAt: row.clarify_last_touched_at ?? null,
-    agentReviewedAt: row.clarify_reviewed_at ?? null,
+    agentLastRunId: row.agent_last_run_id ?? null,
+    agentLastTouchedAt: row.agent_last_touched_at ?? null,
+    agentReviewedAt: row.agent_reviewed_at ?? null,
     blockerReason: row.blocker_reason ?? null,
     blockedBy: parseJson(row.blocked_by),
     blocks: parseJson(row.blocks),

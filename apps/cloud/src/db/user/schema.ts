@@ -127,9 +127,12 @@ export const tasks = sqliteTable("tasks", {
   blockedBy: text("blocked_by"),
   blocks: text("blocks"),
   orderNums: text("order_nums"),
-  agentLastRunId: text("clarify_last_run_id"),
-  agentLastTouchedAt: timestamp("clarify_last_touched_at"),
-  agentReviewedAt: timestamp("clarify_reviewed_at"),
+  // Physical agent_* columns added by migration 0001; the legacy
+  // clarify_* columns from 0000_init still exist in every user DB but
+  // are deliberately ignored (dead weight, never read or written).
+  agentLastRunId: text("agent_last_run_id"),
+  agentLastTouchedAt: timestamp("agent_last_touched_at"),
+  agentReviewedAt: timestamp("agent_reviewed_at"),
   rev: integer("rev"),
   revBy: text("rev_by"),
   archivedAt: timestamp("archived_at"),

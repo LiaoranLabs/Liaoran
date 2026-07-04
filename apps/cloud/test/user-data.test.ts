@@ -341,7 +341,7 @@ describe("UserData section oplog", () => {
         payload: {
           statements: [
             {
-              sql: 'update "tasks" set "clarify_last_run_id" = ?, "clarify_last_touched_at" = ?, "updated_at" = ? where "tasks"."id" = (SELECT "agent_tasks"."task_id" FROM "agent_tasks" WHERE "agent_tasks"."id" = ?)',
+              sql: 'update "tasks" set "agent_last_run_id" = ?, "agent_last_touched_at" = ?, "updated_at" = ? where "tasks"."id" = (SELECT "agent_tasks"."task_id" FROM "agent_tasks" WHERE "agent_tasks"."id" = ?)',
               params: [agentTaskId, touchedAt, touchedAt, agentTaskId],
             },
           ],
