@@ -11,7 +11,7 @@ import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useAgentTaskDetail, useEndAgentChat } from "@/hooks/use-agents";
-import { useAutoAckTaskOnMount } from "@/hooks/use-clarify";
+import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 import { AgentTaskLogFeed } from "./agent-task-log-feed";

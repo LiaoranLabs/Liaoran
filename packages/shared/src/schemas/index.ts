@@ -317,7 +317,7 @@ export const CommentWithAuthorSchema = CommentSchema.extend({
 export type CommentWithAuthor = z.infer<typeof CommentWithAuthorSchema>;
 
 export const NotificationKindSchema = z.enum([
-  "clarify",
+  "agent_run",
   "agent_comment",
   "task_assigned",
   "mention",
@@ -462,28 +462,28 @@ export const CreateProjectAgentInput = z.object({
   ollamaBaseUrl: z.string().nullable().optional(),
 });
 
-// === Clarify (GTD-step agent run) summary ===
+// === AgentRun (GTD-step agent run) summary ===
 
-export const ClarifyTouchedTaskSchema = z.object({
+export const AgentRunTouchedTaskSchema = z.object({
   taskId: z.string(),
   fields: z.array(z.string()),
   assigneeChanged: z.boolean().optional(),
   assignedTo: z.string().nullable().optional(),
 });
 
-export const ClarifyCommentSchema = z.object({
+export const AgentRunCommentSchema = z.object({
   taskId: z.string(),
   preview: z.string(),
 });
 
-export const ClarifySummarySchema = z.object({
-  touchedTasks: z.array(ClarifyTouchedTaskSchema),
-  comments: z.array(ClarifyCommentSchema),
+export const AgentRunSummarySchema = z.object({
+  touchedTasks: z.array(AgentRunTouchedTaskSchema),
+  comments: z.array(AgentRunCommentSchema),
   completedAt: z.coerce.date(),
 });
-export type ClarifySummary = z.infer<typeof ClarifySummarySchema>;
+export type AgentRunSummary = z.infer<typeof AgentRunSummarySchema>;
 
-export const ClarifySchema = z.object({
+export const AgentRunSchema = z.object({
   id: z.string(),
   agentId: z.string(),
   agentName: z.string().nullable().optional(),
@@ -491,13 +491,13 @@ export const ClarifySchema = z.object({
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
   // Wire-format field — matches DB column agent_tasks.clarify_summary.
-  clarifySummary: ClarifySummarySchema.nullable().optional(),
+  runSummary: AgentRunSummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
   startedAt: z.coerce.date().nullable().optional(),
   completedAt: z.coerce.date().nullable().optional(),
   createdAt: z.coerce.date(),
 });
-export type Clarify = z.infer<typeof ClarifySchema>;
+export type AgentRun = z.infer<typeof AgentRunSchema>;
 
 export {
   MemoryTypeSchema,

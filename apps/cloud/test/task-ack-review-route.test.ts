@@ -16,9 +16,9 @@ vi.mock("../src/lib/task-reminder-sync", () => ({
   reconcileTaskReminder: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../src/services/clarify", () => ({
-  ackClarifyReview: vi.fn(),
-  listClarifyHistoryForTask: vi.fn(),
+vi.mock("../src/services/agent-review", () => ({
+  ackAgentReview: vi.fn(),
+  listAgentRunHistoryForTask: vi.fn(),
 }));
 
 vi.mock("../src/services/task", () => ({
@@ -27,7 +27,7 @@ vi.mock("../src/services/task", () => ({
 
 import { broadcastToUser } from "../src/lib/broadcast";
 import { tasksRouter } from "../src/routes/tasks";
-import * as clarifyService from "../src/services/clarify";
+import * as agentReviewService from "../src/services/agent-review";
 import * as taskService from "../src/services/task";
 
 const staleTask = {
@@ -49,7 +49,7 @@ describe("POST /:taskId/ack-review", () => {
       ...staleTask,
       agentReviewedAt: reviewedAt,
     };
-    vi.mocked(clarifyService.ackClarifyReview).mockResolvedValue(updatedRow);
+    vi.mocked(agentReviewService.ackAgentReview).mockResolvedValue(updatedRow);
     vi.mocked(taskService.getTask).mockResolvedValue(staleTask);
     const executionCtx = { waitUntil: vi.fn() };
 

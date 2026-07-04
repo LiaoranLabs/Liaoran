@@ -27,7 +27,7 @@ import {
   useInfiniteAgentTasksByAgent,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
-import { useAutoAckTaskOnMount } from "@/hooks/use-clarify";
+import { useAutoAckTaskOnMount } from "@/hooks/use-agent-review";
 import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 

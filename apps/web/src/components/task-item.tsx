@@ -15,7 +15,7 @@ import {
 import { useEffect, useRef } from "react";
 import { EnergyChip, PriorityChip } from "@/lib/task-meta";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
-import { useAckClarifyReview, useClarify } from "@/hooks/use-clarify";
+import { useAckAgentReview, useAgentRun } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
@@ -130,7 +130,7 @@ export function TaskItem({
   // status-derived flag the row reads (isDone / isArchived etc).
   task = effectiveTask;
   const rowRef = useRef<HTMLDivElement>(null);
-  const ackLiaoran = useAckClarifyReview();
+  const ackLiaoran = useAckAgentReview();
   const openTaskDetail = useUiStore((s) => s.openTaskDetail);
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const taskListFocusTaskId = useUiStore((s) => s.taskListFocusTaskId);
@@ -141,12 +141,12 @@ export function TaskItem({
   // case: all 5 rows from one inbox triage point at the same run id).
   const clarifyFetchEnabled =
     surface === "to-review" && !!task.agentLastRunId;
-  const { data: clarify } = useClarify(
+  const { data: clarify } = useAgentRun(
     clarifyFetchEnabled ? task.agentLastRunId : null,
   );
   const proposedFields: string[] =
-    clarifyFetchEnabled && clarify?.clarifySummary?.touchedTasks
-      ? (clarify.clarifySummary.touchedTasks.find((tt) => tt.taskId === task.id)
+    clarifyFetchEnabled && clarify?.runSummary?.touchedTasks
+      ? (clarify.runSummary.touchedTasks.find((tt) => tt.taskId === task.id)
           ?.fields ?? [])
       : [];
 

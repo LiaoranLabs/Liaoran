@@ -4,7 +4,7 @@ import {
   syncTaskSnapshot,
   TaskSchema,
   useLocalDbSelector,
-  type Clarify,
+  type AgentRun,
   type Notification,
 } from "@liaoran/shared";
 import {
@@ -24,25 +24,25 @@ import { useTaskOverridesStore } from "@/stores/task-overrides";
 // Review counts are local-db derived, so plain task updates do not need
 // a server refetch.
 
-export function useLastInboxClarify() {
-  return useQuery<Clarify | null>({
+export function useLastInboxAgentRun() {
+  return useQuery<AgentRun | null>({
     queryKey: ["liaoran", "inbox-last"],
-    queryFn: () => api.get<Clarify | null>("/inbox/last-clarify"),
+    queryFn: () => api.get<AgentRun | null>("/inbox/last-agent-run"),
   });
 }
 
-// Look up a single Clarify notification by agent_task id (entityId).
+// Look up a single AgentRun notification by agent_task id (entityId).
 // Used by the To-Review surface to render proposed-field pills off the
 // run's snapshotted summary. Returns null if the notification has been
 // dismissed or never created.
-export function useClarify(runId: string | null | undefined) {
+export function useAgentRun(runId: string | null | undefined) {
   const { t } = useI18n();
   const fallbackAgentName = t("brand.agentName");
   const data = useLocalDbSelector((db) => {
     if (!runId) return null;
     const row = db
       .listNotifications()
-      .find((n) => n.kind === "clarify" && n.entityId === runId);
+      .find((n) => n.kind === "agent_run" && n.entityId === runId);
     return row ? notificationToClarify(row, fallbackAgentName) : null;
   });
   return { data, isLoading: false, isError: false };
@@ -51,7 +51,7 @@ export function useClarify(runId: string | null | undefined) {
 function notificationToClarify(
   row: Notification,
   fallbackAgentName: string,
-): Clarify | null {
+): AgentRun | null {
   const p = (row.payload ?? {}) as Record<string, unknown>;
   const status = String(p.status ?? "pending");
   const runKind = String(p.runKind ?? "");
@@ -76,20 +76,20 @@ function notificationToClarify(
     kind: runKind,
     status,
     targetTaskId: (p.targetTaskId as string | null | undefined) ?? null,
-    clarifySummary: (p.summary as Clarify["clarifySummary"]) ?? null,
+    runSummary: (p.summary as AgentRun["runSummary"]) ?? null,
     startedAt: (p.startedAt as string | null | undefined) ?? null,
     completedAt: (p.completedAt as string | null | undefined) ?? null,
     createdAt: row.createdAt,
-  } as unknown as Clarify;
+  } as unknown as AgentRun;
 }
 
-export interface AckClarifyReviewResult {
+export interface AckAgentReviewResult {
   ok: true;
   task?: unknown;
 }
 
-export async function applyAckClarifyReviewResult(
-  result: AckClarifyReviewResult,
+export async function applyAckAgentReviewResult(
+  result: AckAgentReviewResult,
   queryClient: QueryClient,
 ): Promise<void> {
   const parsed = result.task ? TaskSchema.safeParse(result.task) : null;
@@ -106,12 +106,12 @@ export async function applyAckClarifyReviewResult(
   }
 }
 
-export function useAckClarifyReview() {
+export function useAckAgentReview() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (taskId: string) =>
-      api.post<AckClarifyReviewResult>(`/tasks/${taskId}/ack-review`, {}),
-    onSuccess: (result) => applyAckClarifyReviewResult(result, queryClient),
+      api.post<AckAgentReviewResult>(`/tasks/${taskId}/ack-review`, {}),
+    onSuccess: (result) => applyAckAgentReviewResult(result, queryClient),
     // The route still broadcasts task.updated for other clients/tabs,
     // but the initiating client writes the HTTP response immediately
     // so review badges don't depend on websocket delivery timing.
@@ -130,7 +130,7 @@ export function useAckClarifyReview() {
  * loading; the hook waits.
  */
 export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
-  const ack = useAckClarifyReview();
+  const ack = useAckAgentReview();
   const ackedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!taskId) return;
@@ -141,7 +141,7 @@ export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
   }, [taskId]);
 }
 
-export function useClarifyReviewCount() {
+export function useAgentReviewCount() {
   const data = useLocalDbSelector(
     (db) => db.listTasks().filter(isAwaitingReviewTask).length,
   );

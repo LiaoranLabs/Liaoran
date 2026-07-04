@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { api } from "../api/client";
 
-export function useAckClarifyReview() {
+export function useAckAgentReview() {
   return useMutation({
     mutationFn: (taskId: string) =>
       api.post<{ ok: true }>(`/tasks/${taskId}/ack-review`, {}),
@@ -10,7 +10,7 @@ export function useAckClarifyReview() {
 }
 
 export function useAutoAckTaskOnMount(taskId: string | null | undefined) {
-  const ack = useAckClarifyReview();
+  const ack = useAckAgentReview();
   const ackedRef = useRef<string | null>(null);
 
   useEffect(() => {

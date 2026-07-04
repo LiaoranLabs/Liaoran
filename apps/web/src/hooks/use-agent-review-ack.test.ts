@@ -56,7 +56,7 @@ import {
   mergeTaskOverrides,
   useTaskOverridesStore,
 } from "@/stores/task-overrides";
-import { applyAckClarifyReviewResult } from "./use-clarify";
+import { applyAckAgentReviewResult } from "./use-agent-review";
 
 function task(overrides: Partial<Task> = {}): Task {
   const now = new Date("2026-05-01T00:00:00.000Z");
@@ -109,7 +109,7 @@ async function writeLocalTask(row: Task) {
     .catch(() => undefined);
 }
 
-describe("applyAckClarifyReviewResult", () => {
+describe("applyAckAgentReviewResult", () => {
   afterAll(async () => {
     await localFirstClient.db.close();
   });
@@ -125,7 +125,7 @@ describe("applyAckClarifyReviewResult", () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await writeLocalTask(task());
 
-    await applyAckClarifyReviewResult(
+    await applyAckAgentReviewResult(
       {
         ok: true,
         task: task({
@@ -151,7 +151,7 @@ describe("applyAckClarifyReviewResult", () => {
       .mockResolvedValue(undefined);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 
-    await applyAckClarifyReviewResult({ ok: true }, queryClient);
+    await applyAckAgentReviewResult({ ok: true }, queryClient);
 
     expect(pull).toHaveBeenCalled();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks-query"] });
@@ -161,7 +161,7 @@ describe("applyAckClarifyReviewResult", () => {
     const queryClient = new QueryClient();
     const stale = task();
 
-    await applyAckClarifyReviewResult(
+    await applyAckAgentReviewResult(
       {
         ok: true,
         task: task({

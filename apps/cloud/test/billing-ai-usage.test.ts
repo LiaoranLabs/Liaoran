@@ -1321,7 +1321,7 @@ describe("billing AI usage", () => {
     });
     vi.spyOn(
       notificationService,
-      "updateClarifyNotification",
+      "updateAgentRunNotification",
     ).mockRejectedValueOnce(new Error("notification unavailable"));
 
     await expect(

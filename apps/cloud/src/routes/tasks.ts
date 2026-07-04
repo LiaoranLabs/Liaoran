@@ -22,7 +22,7 @@ import {
 } from "../lib/task-attachment-upload-target";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
-import * as clarifyService from "../services/clarify";
+import * as agentReviewService from "../services/agent-review";
 import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as taskWorkflowService from "../services/task-workflow";
@@ -218,7 +218,7 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
-    const reviewedRow = await clarifyService.ackClarifyReview(db, taskId);
+    const reviewedRow = await agentReviewService.ackAgentReview(db, taskId);
     if (!reviewedRow) return c.json({ error: "Not found" }, 404);
     const task = await taskService.getTask(db, taskId);
     const reviewedTask = task
@@ -356,7 +356,7 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
 tasksRouter.get("/:taskId/clarify-history", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
     const taskId = c.req.param("taskId");
-    const rows = await clarifyService.listClarifyHistoryForTask(db, taskId);
+    const rows = await agentReviewService.listAgentRunHistoryForTask(db, taskId);
     return c.json(rows);
   }),
 );

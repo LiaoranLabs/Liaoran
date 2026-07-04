@@ -416,13 +416,13 @@ async function resolveClarifyReviewedAtUpdate(
   }
 
   const [run] = await db
-    .select({ clarifySummary: schema.agentTasks.clarifySummary })
+    .select({ runSummary: schema.agentTasks.runSummary })
     .from(schema.agentTasks)
     .where(eq(schema.agentTasks.id, existing.agentLastRunId));
   let touchedFields: string[] = [];
-  if (run?.clarifySummary) {
+  if (run?.runSummary) {
     try {
-      const summary = JSON.parse(run.clarifySummary) as {
+      const summary = JSON.parse(run.runSummary) as {
         touchedTasks?: Array<{ taskId: string; fields: string[] }>;
       };
       if (Array.isArray(summary?.touchedTasks)) {
@@ -430,7 +430,7 @@ async function resolveClarifyReviewedAtUpdate(
           summary.touchedTasks.find((t) => t.taskId === id)?.fields ?? [];
       }
     } catch {
-      // Malformed clarifySummary JSON — treat as nothing touched rather
+      // Malformed runSummary JSON — treat as nothing touched rather
       // than 500-ing the (human) task edit that triggered this lookup.
     }
   }

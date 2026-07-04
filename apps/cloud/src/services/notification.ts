@@ -8,7 +8,7 @@
  *
  * The bell list reads this table directly with no joins — emitters
  * (agent-task lifecycle, comment.create, task.update) keep the
- * payload snapshot fresh via updateClarifyNotification on status
+ * payload snapshot fresh via updateAgentRunNotification on status
  * transitions.
  */
 
@@ -18,7 +18,7 @@ import * as schema from "../db/user/schema";
 import type { UserDb as Db } from "../lib/user-db";
 
 export type NotificationKind =
-  | "clarify"
+  | "agent_run"
   | "agent_comment"
   | "task_assigned"
   | "mention"
@@ -227,7 +227,7 @@ export interface ClarifyPayload {
   targetTaskId: string | null;
 }
 
-export async function updateClarifyNotification(
+export async function updateAgentRunNotification(
   db: Db,
   agentTaskId: string,
   patch: Partial<ClarifyPayload>,
@@ -237,7 +237,7 @@ export async function updateClarifyNotification(
     .from(schema.notifications)
     .where(
       and(
-        eq(schema.notifications.kind, "clarify"),
+        eq(schema.notifications.kind, "agent_run"),
         eq(schema.notifications.entityId, agentTaskId),
       ),
     )

@@ -66,7 +66,7 @@ import {
   type AgentSummary,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
-import { useAutoAckTaskOnMount, useClarify } from "@/hooks/use-clarify";
+import { useAutoAckTaskOnMount, useAgentRun } from "@/hooks/use-agent-review";
 import {
   useComments,
   useCreateComment,
@@ -911,14 +911,14 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
   const { t } = useI18n();
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const unreviewed = isAwaitingReviewTask(task);
-  const { data: run } = useClarify(
+  const { data: run } = useAgentRun(
     unreviewed ? task.agentLastRunId ?? null : null,
   );
 
-  if (!unreviewed || !run?.clarifySummary) return null;
+  if (!unreviewed || !run?.runSummary) return null;
 
-  const touchedTasks = Array.isArray(run.clarifySummary.touchedTasks)
-    ? run.clarifySummary.touchedTasks
+  const touchedTasks = Array.isArray(run.runSummary.touchedTasks)
+    ? run.runSummary.touchedTasks
     : [];
   const fieldCount =
     touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;

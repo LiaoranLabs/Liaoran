@@ -127,9 +127,8 @@ export const tasks = sqliteTable("tasks", {
   blockedBy: text("blocked_by"),
   blocks: text("blocks"),
   orderNums: text("order_nums"),
-  // Physical agent_* columns added by migration 0001; the legacy
-  // clarify_* columns from 0000_init still exist in every user DB but
-  // are deliberately ignored (dead weight, never read or written).
+  // Physical agent_* columns added (and the legacy clarify_* columns
+  // from 0000_init dropped) by migration 0001.
   agentLastRunId: text("agent_last_run_id"),
   agentLastTouchedAt: timestamp("agent_last_touched_at"),
   agentReviewedAt: timestamp("agent_reviewed_at"),
@@ -194,12 +193,12 @@ export const comments = sqliteTable("comments", {
 // Per-user D1 means this table is implicitly owned by the DB owner —
 // every row is a notification for them. `kind` discriminates the
 // payload shape (see packages/shared/src/schemas/index.ts NotificationKind):
-//   clarify        → entityId = agent_tasks.id, payload snapshots run state
+//   agent_run      → entityId = agent_tasks.id, payload snapshots run state
 //   agent_comment  → entityId = comments.id, payload has preview/title
 //   task_assigned  → entityId = tasks.id, payload has task title
 //   mention        → entityId = comments.id, payload has preview/title
 // Bell list reads this table directly (no joins) — emitters keep the
-// payload snapshot fresh via updateClarifyNotification on lifecycle
+// payload snapshot fresh via updateAgentRunNotification on lifecycle
 // transitions.
 export const notifications = sqliteTable(
   "notifications",
@@ -275,7 +274,7 @@ export const agentTasks = sqliteTable("agent_tasks", {
   triggerCommentId: text("trigger_comment_id"),
   status: text("status").notNull().default("pending"),
   summary: text("summary"),
-  clarifySummary: text("clarify_summary"),
+  runSummary: text("run_summary"),
   error: text("error"),
   logs: text("logs"),
   startedAt: timestamp("started_at"),

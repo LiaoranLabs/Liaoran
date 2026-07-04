@@ -13,15 +13,15 @@ import { broadcastToUser } from "../lib/broadcast";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
-import * as clarifyService from "../services/clarify";
+import * as agentReviewService from "../services/agent-review";
 import * as sampleInboxService from "../services/sample-inbox";
 
 export const inboxExtraRouter = new Hono<{ Bindings: Env }>();
 
-// GET /inbox/last-clarify — latest gtd-inbox Clarify summary (or null).
-inboxExtraRouter.get("/last-clarify", (c) =>
+// GET /inbox/last-agent-run — latest gtd-inbox run summary (or null).
+inboxExtraRouter.get("/last-agent-run", (c) =>
   withAuthedUserDb(c, async (_user, db) => {
-    const run = await clarifyService.getLastClarifyByKind(db, "gtd-inbox");
+    const run = await agentReviewService.getLastAgentRunByKind(db, "gtd-inbox");
     return c.json(run ?? null);
   }),
 );

@@ -35,7 +35,7 @@ import { Icon as UiIcon } from "../../../../src/components/ui/icon";
 import { useI18n } from "../../../../src/lib/i18n";
 import { safeBack } from "../../../../src/lib/navigation";
 import { useAgentTaskChat } from "../../../../src/lib/use-agent-task-chat";
-import { useAutoAckTaskOnMount } from "../../../../src/lib/use-clarify-review";
+import { useAutoAckTaskOnMount } from "../../../../src/lib/use-agent-review";
 import { cn } from "../../../../src/lib/utils";
 import { TONE_CLASSES, type TokenClassNames } from "../../../../src/styles/themes/classes";
 import {

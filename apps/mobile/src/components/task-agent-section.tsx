@@ -17,7 +17,7 @@ import {
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Icon as UiIcon } from "./ui/icon";
-import { useAutoAckTaskOnMount } from "../lib/use-clarify-review";
+import { useAutoAckTaskOnMount } from "../lib/use-agent-review";
 import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import { TONE_CLASSES, type TokenClassNames } from "../styles/themes/classes";

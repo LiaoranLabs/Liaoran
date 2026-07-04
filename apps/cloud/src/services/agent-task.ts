@@ -418,7 +418,7 @@ export async function loadCompletedDependencyContext(
  * agent_tasks.task_id and carry kind="gtd-task-triage"; no internal task row is
  * created.
  */
-export async function listClarifyHistoryForTask(db: Db, parentTaskId: string) {
+export async function listAgentRunHistoryForTask(db: Db, parentTaskId: string) {
   return db
     .select({
       id: schema.agentTasks.id,
@@ -658,7 +658,7 @@ export async function resetCardToReady(
 }
 
 
-// ackClarifyReview lives on services/clarify.ts — that's the version the
+// ackAgentReview lives on services/clarify.ts — that's the version the
 // /api/tasks/:id/ack-review route calls. It returns the updated row so
 // the route can broadcast task.updated. Leaving the duplicate out of
 // agent-task.ts to avoid a dead-code path.
@@ -695,7 +695,7 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
       .where(eq(schema.agents.id, row.agentId))
       .limit(1)) as Array<{ name: string }>;
     await notificationService.createNotification(db, {
-      kind: "clarify",
+      kind: "agent_run",
       taskId: row.taskId ?? null,
       entityId: row.id,
       actorId: row.agentId,
@@ -1079,7 +1079,7 @@ async function updateAgentTaskTerminalSideEffects(
   }
 
   try {
-    await notificationService.updateClarifyNotification(
+    await notificationService.updateAgentRunNotification(
       db,
       agentTaskId,
       payload,

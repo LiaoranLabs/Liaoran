@@ -2,19 +2,19 @@
  * Clarify service — DB-side helpers for the inbox/review headers,
  * the per-task run history panel, the to-review counter, and the
  * "I read this" stamp on tasks. The bell list and per-run dismissals
- * now live in services/notification.ts (kind = 'clarify').
+ * now live in services/notification.ts (kind = 'agent_run').
  */
 
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import type { ClarifySummary } from "@liaoran/shared";
+import type { AgentRunSummary } from "@liaoran/shared";
 import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
 
-function parseClarifySummary(raw: string | null): ClarifySummary | null {
+function parseClarifySummary(raw: string | null): AgentRunSummary | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as ClarifySummary;
+    const parsed = JSON.parse(raw) as AgentRunSummary;
     if (!parsed || !Array.isArray(parsed.touchedTasks)) return null;
     return parsed;
   } catch {
@@ -25,14 +25,14 @@ function parseClarifySummary(raw: string | null): ClarifySummary | null {
 // Wire-format wrapper for a single Clarify (gtd-* agent_task) returned
 // to the inbox/review header. Mirrors shared's `Clarify` schema with
 // looser status/kind typing for service-internal flexibility.
-export interface ClarifyView {
+export interface AgentRunView {
   id: string;
   agentId: string;
   agentName: string;
   kind: string;
   targetTaskId: string | null;
   status: string;
-  clarifySummary: ClarifySummary | null;
+  runSummary: AgentRunSummary | null;
   unreviewedCount: number;
   startedAt: string | null;
   completedAt: string | null;
@@ -70,11 +70,11 @@ async function countUnreviewedForRun(db: Db, runId: string): Promise<number> {
   return Number(rows[0]?.count ?? 0) || 0;
 }
 
-export async function getLastClarifyByKind(
+export async function getLastAgentRunByKind(
   db: Db,
   kind: string,
   agentId?: string,
-): Promise<ClarifyView | null> {
+): Promise<AgentRunView | null> {
   const rows = (await db
     .select()
     .from(schema.agentTasks)
@@ -101,7 +101,7 @@ export async function getLastClarifyByKind(
     kind: run.kind,
     targetTaskId: run.taskId ?? null,
     status: run.status,
-    clarifySummary: parseClarifySummary(run.clarifySummary),
+    runSummary: parseClarifySummary(run.runSummary),
     unreviewedCount: unreviewed,
     startedAt: run.startedAt,
     completedAt: run.completedAt,
@@ -109,7 +109,7 @@ export async function getLastClarifyByKind(
   };
 }
 
-export async function listClarifyHistoryForTask(db: Db, taskId: string) {
+export async function listAgentRunHistoryForTask(db: Db, taskId: string) {
   return await db
     .select({
       id: schema.agentTasks.id,
@@ -153,7 +153,7 @@ export async function countUnreviewedTasks(db: Db): Promise<number> {
   return Number(rows[0]?.count ?? 0) || 0;
 }
 
-export async function ackClarifyReview(
+export async function ackAgentReview(
   db: Db,
   taskId: string,
 ): Promise<typeof schema.tasks.$inferSelect | null> {

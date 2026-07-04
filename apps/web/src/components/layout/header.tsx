@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import { Menu } from "lucide-react";
 import { useUiStore } from "@/stores/ui";
 import { Link } from "react-router";
-import { ClarifyBell } from "@/components/clarify-bell";
+import { NotificationBell } from "@/components/notification-bell";
 import { SyncStatusIndicator } from "@/components/sync-status-indicator";
 
 export function Header() {
@@ -45,7 +45,7 @@ export function Header() {
           <LanguageToggle className="rounded-full" />
           <ThemeToggle className="rounded-full" />
         </div>
-        <ClarifyBell />
+        <NotificationBell />
       </div>
     </header>
   );

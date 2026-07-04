@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useBackofficeMe } from "@/hooks/use-backoffice";
-import { useClarifyReviewCount } from "@/hooks/use-clarify";
+import { useAgentReviewCount } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
@@ -403,7 +403,7 @@ export function Sidebar() {
     });
   }
 
-  const { data: toReviewCount = 0 } = useClarifyReviewCount();
+  const { data: toReviewCount = 0 } = useAgentReviewCount();
 
   const gtdItems: NavItem[] = [
     {

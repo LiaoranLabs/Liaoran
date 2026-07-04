@@ -34,12 +34,12 @@ function groupNotifications(rows: Notification[]): Record<"now" | "today" | "ear
 }
 
 function isInFlight(n: Notification): boolean {
-  if (n.kind !== "clarify") return false;
+  if (n.kind !== "agent_run") return false;
   const status = String((n.payload as Record<string, unknown> | null)?.status ?? "");
   return status === "pending" || status === "running";
 }
 
-export function ClarifyBell() {
+export function NotificationBell() {
   const { t } = useI18n();
   const { data: rows = [] } = useNotifications();
   const dismissAll = useDismissAllNotifications();
@@ -53,7 +53,7 @@ export function ClarifyBell() {
   const groups = groupNotifications(rows);
 
   function onClickRow(n: Notification) {
-    if (n.kind === "clarify") {
+    if (n.kind === "agent_run") {
       const payload = (n.payload ?? {}) as Record<string, unknown>;
       const runKind = String(payload.runKind ?? "");
       if (runKind === "gtd-inbox" && n.entityId) {
@@ -83,7 +83,7 @@ export function ClarifyBell() {
         <Bell className="h-4 w-4" />
         {hasDot && (
           <span
-            data-testid="clarify-bell-dot"
+            data-testid="notification-bell-dot"
             className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-success-solid ring-2 ring-background"
           />
         )}
@@ -178,7 +178,7 @@ function NotificationRow({
 }
 
 function pickIcon(n: Notification, payload: Record<string, unknown>) {
-  if (n.kind === "clarify") {
+  if (n.kind === "agent_run") {
     const status = String(payload.status ?? "");
     if (status === "pending" || status === "running") return Loader2;
     if (status === "failed") return AlertTriangle;
@@ -190,7 +190,7 @@ function pickIcon(n: Notification, payload: Record<string, unknown>) {
 }
 
 function pickIconClass(n: Notification, payload: Record<string, unknown>): string {
-  if (n.kind === "clarify") {
+  if (n.kind === "agent_run") {
     const status = String(payload.status ?? "");
     if (status === "running") return "animate-spin text-primary";
     if (status === "failed") return "text-destructive";
@@ -204,7 +204,7 @@ function pickTitle(
   payload: Record<string, unknown>,
   labels: { inboxLabel: string; taskLabel: string; agentFallbackLabel: string },
 ): string {
-  if (n.kind === "clarify") {
+  if (n.kind === "agent_run") {
     const runKind = String(payload.runKind ?? "");
     if (runKind === "gtd-inbox") return labels.inboxLabel;
     return labels.taskLabel.replace("{title}", "");
