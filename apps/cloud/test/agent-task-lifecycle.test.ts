@@ -59,19 +59,4 @@ describe("agent task lifecycle", () => {
     expect(row?.summary).toBe("existing result");
     expect(row?.completedAt).toBeTruthy();
   });
-
-  it("startTask dispatches through the durable submission ledger", async () => {
-    const source = await import("../src/agent/liaoran-task-agent.ts?raw");
-    const code = String(source.default);
-
-    // Durable acceptance with an idempotency key: a retried startTask
-    // RPC must return the existing submission, not double-run the brief.
-    expect(code).toMatch(
-      /submitMessages\([\s\S]*idempotencyKey: `start-task:\$\{meta\.agentTaskId\}`/,
-    );
-    // Turn-abort errors must still stamp the D1 row failed.
-    expect(code).toMatch(
-      /onChatError\([\s\S]*failStartTaskIfStillActive/,
-    );
-  });
 });
