@@ -184,7 +184,7 @@ const ToolResultBody = memo(function ToolResultBody({
 }) {
   const lines = useMemo(() => resultText.split("\n"), [resultText]);
   return (
-    <View className="mt-1 ml-3 pl-2">
+    <View className="mt-1">
       {lines.map((line, i) => (
         <Text
           key={i}
@@ -223,7 +223,7 @@ function ToolCallDetail({
           if (!hasResultOutput) return;
           setExpanded((v) => !v);
         }}
-        className="flex-row items-start gap-2 pl-3 border-l-2 border-border active:opacity-80"
+        className="flex-row items-start gap-2 active:opacity-80"
       >
         <Text className="text-muted-foreground text-xs font-mono mt-0.5">
           {call.toolName ?? "tool"}
@@ -259,7 +259,7 @@ function ToolCallDetail({
         <ToolResultBody resultText={resultText} isError={isError} />
       )}
       {expanded && result && !hasResultOutput && (
-        <Text className="ml-3 pl-2 text-muted-foreground/60 text-xs mt-1">
+        <Text className="text-muted-foreground/60 text-xs mt-1">
           (no output)
         </Text>
       )}

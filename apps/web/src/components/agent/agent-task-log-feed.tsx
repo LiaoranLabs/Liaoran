@@ -71,7 +71,7 @@ function PlanUpgradeBlock({ feature }: { feature: string }) {
   const messageKey =
     PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
   return (
-    <div className="mt-2 pl-8">
+    <div className="mt-2">
       <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
         <span className="min-w-0 flex-1 text-sm leading-6 text-foreground">
           {t(messageKey)}
@@ -101,7 +101,7 @@ function ToolResultBlock({
   const lines = result.split("\n");
 
   return (
-    <div className="pl-18">
+    <div>
       <pre
         className={`${
           preserveFormatting
@@ -171,7 +171,7 @@ function ToolCallBlock({
       <div
         role={hasDetails ? "button" : undefined}
         tabIndex={hasDetails ? 0 : undefined}
-        className={`flex w-full select-text items-start gap-2 border-l-2 border-transparent pl-3 text-left ${
+        className={`flex w-full select-text items-start gap-2 border-l-2 border-transparent text-left ${
           hasDetails ? "cursor-pointer" : "cursor-default"
         }`}
         onClick={() => {
@@ -221,9 +221,7 @@ function ToolCallBlock({
       {/* Blocked-by-plan call: always-visible upgrade card. The raw
           output below keeps its normal expand/collapse behavior. */}
       {planGateFeature && <PlanUpgradeBlock feature={planGateFeature} />}
-      {expanded && customView && (
-        <div className="mt-2 pl-18">{customView}</div>
-      )}
+      {expanded && customView && <div className="mt-2">{customView}</div>}
       {expanded && !customView && result && hasResultOutput && (
         <ToolResultBlock
           result={resultText}
@@ -232,7 +230,7 @@ function ToolCallBlock({
         />
       )}
       {expanded && !customView && result && !hasResultOutput && (
-        <div className="pl-18 text-tool-muted">(no output)</div>
+        <div className="text-tool-muted">(no output)</div>
       )}
     </div>
   );
@@ -386,7 +384,7 @@ function ActivityDetails({
   defaultToolExpanded: boolean;
 }) {
   return (
-    <div className="mt-2 space-y-2 pl-8">
+    <div className="mt-2 space-y-2">
       {activity.entries.map((entry) => {
         if (entry.type === "tool") {
           return (
