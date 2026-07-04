@@ -8,7 +8,12 @@
  */
 export type WorkspaceUploadConflict = "overwrite" | "rename" | "skip";
 
-export const WORKSPACE_UPLOAD_MAX_FILES = 500;
+// File-count cap per upload action (workspace page + skills directory
+// upload; the cloud request parser enforces the same constant). Sized
+// for file-heavy skill directories with bundled references/assets —
+// the 100 MB total-bytes cap below is the guard that actually bounds
+// the request; this one mainly keeps formdata part counts sane.
+export const WORKSPACE_UPLOAD_MAX_FILES = 2000;
 export const WORKSPACE_UPLOAD_MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_REQUEST_BYTES =
