@@ -11,8 +11,13 @@
  */
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
+  Session,
   Think,
+  defaultContextOverflowClassifier,
+  type ChatErrorClassification,
   type ChatErrorContext,
+  type ChatRecoveryConfig,
+  type ContextOverflowConfig,
   type StepContext,
   type TurnConfig,
   type TurnContext,
@@ -20,7 +25,13 @@ import {
 import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
-import type { LanguageModel, ToolSet, UIMessage } from "ai";
+import { createCompactFunction } from "agents/experimental/memory/utils";
+import {
+  generateText,
+  type LanguageModel,
+  type ToolSet,
+  type UIMessage,
+} from "ai";
 import { createWorkersAI } from "workers-ai-provider";
 
 import { postAgentComment } from "../lib/agent-comment";
@@ -126,10 +137,18 @@ const GC_HEARTBEAT_SECONDS = 7 * 24 * 60 * 60;
 const GC_ORPHAN_GRACE_SECONDS = 7 * 24 * 60 * 60;
 const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 
+// Auto-compact the session once its estimated token count crosses this.
+// Checked after each appended message (session.compactAfter). 100k keeps
+// well under every configured provider's context window while letting
+// normal runs finish without ever compacting.
+const COMPACT_AFTER_TOKENS = 100_000;
+
 /**
- * Default model for fallback paths (recovery turns that bypass
- * `beforeTurn`). Resolved synchronously, so no per-user provider
- * settings — falls back to a Workers AI Llama 3.3.
+ * Synchronous last-resort model. In 0.12.1 `beforeTurn` runs on
+ * recovery continuations too (TurnContext.continuation), so real runs
+ * always get their per-run provider from meta; this only serves
+ * getModel() calls outside a configured turn (e.g. side calls like
+ * compaction summarization). Falls back to a Workers AI Llama 3.3.
  */
 function fallbackModel(env: Env): LanguageModel {
   if (!env.AI) {
@@ -155,14 +174,6 @@ function extractAssistantText(message: UIMessage): string {
     .join("\n")
     .trim();
 }
-
-// Structural type — the agents experimental Session isn't re-exported
-// from @cloudflare/think's public surface, but appendMessage's shape is
-// stable. Local declaration avoids depending on the experimental import.
-type AppendMessageFn = (
-  message: UIMessage,
-  parentId?: string | null,
-) => Promise<void> | void;
 
 export class LiaoranTaskAgent extends Think<Env> {
   // Late-bound by `beforeTurn` via switchTo(userStub). The placeholder
@@ -210,9 +221,48 @@ export class LiaoranTaskAgent extends Think<Env> {
     timeoutMs: 10_000,
   };
 
-  // Recovery is opt-in; the single-turn pattern doesn't benefit from it
-  // for now. Re-enable once we want resumable streams across hibernation.
-  override chatRecovery = false;
+  // Fiber-backed durable execution: each turn is wrapped in `runFiber`,
+  // so a DO eviction / redeploy mid-turn resumes the stream instead of
+  // wedging the run. Must be a class field — the SDK evaluates recovery
+  // budgets before onStart() runs, so config set later is ignored.
+  //
+  // onExhausted is the single terminal-fail path for a recovery
+  // incident: it fires only after the retry budget is spent (see the
+  // ChatRecoveryExhaustedContext.reason values). Errors observed DURING
+  // recovery attempts reach onChatError with stage "recovery" and are
+  // deliberately not treated as terminal there.
+  override chatRecovery: ChatRecoveryConfig = {
+    maxAttempts: 3,
+    onExhausted: async (ctx) => {
+      const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+      if (!meta) return;
+      log.warn("LiaoranTaskAgent", "chat recovery exhausted", {
+        agentTaskId: meta.agentTaskId,
+        reason: ctx.reason,
+        attempt: ctx.attempt,
+        requestId: ctx.requestId,
+      });
+      await this.failStartTaskIfStillActive(
+        meta,
+        new Error(`turn recovery exhausted: ${ctx.reason}`),
+      );
+    },
+  };
+
+  // Reactive compact-and-retry backstop: when a turn dies with a
+  // context-overflow error (per classifyChatError below), compact the
+  // session once and re-run the turn instead of failing the run.
+  override contextOverflow: ContextOverflowConfig = {
+    reactive: true,
+    maxRetries: 1,
+  };
+
+  // Teach Think to recognize provider context-window errors. The SDK
+  // ships the provider-string matching as an opt-in helper so core
+  // stays provider-agnostic; we have no custom cases to add.
+  override classifyChatError(error: unknown): ChatErrorClassification | void {
+    return defaultContextOverflowClassifier(error);
+  }
 
   private turnUsageByAgentTaskId = new Map<string, NormalizedAiUsage>();
 
@@ -269,10 +319,18 @@ export class LiaoranTaskAgent extends Think<Env> {
    * Messages persisted before this hook existed won't have a
    * timestamp; the web client falls back to its render-time stamp
    * cache for those.
+   *
+   * Also wires compaction: past COMPACT_AFTER_TOKENS the session
+   * summarizes its middle (hermes-style reference implementation from
+   * agents/experimental/memory/utils), protecting head and tail.
+   * session.compact() throws without an onCompaction handler, and the
+   * contextOverflow backstop calls it — so the handler is load-bearing,
+   * not an optimization. Summarization runs on resolveModel() (the
+   * Workers AI fallback, not the per-run provider): cheap, always
+   * available, and not billed against user credits — an accepted
+   * simplification until compaction usage gets its own accounting.
    */
-  override configureSession<S extends { appendMessage: AppendMessageFn }>(
-    session: S,
-  ): S {
+  override configureSession(session: Session): Session {
     const originalAppend = session.appendMessage.bind(session);
     session.appendMessage = (message, parentId) => {
       const meta = (message as { metadata?: unknown }).metadata;
@@ -306,20 +364,41 @@ export class LiaoranTaskAgent extends Think<Env> {
 
       return originalAppend(stamped, parentId);
     };
-    return session;
+
+    return session
+      .onCompaction(
+        createCompactFunction({
+          summarize: async (prompt) => {
+            const { text } = await generateText({
+              model: this.resolveModel(),
+              prompt,
+            });
+            return text;
+          },
+        }),
+      )
+      .compactAfter(COMPACT_AFTER_TOKENS);
   }
 
   /**
    * If this DO is running an agent-chat, set the agent_task summary to
    * the first user message text (truncated). No-op for non-chat kinds
    * and after a summary has been set once.
+   *
+   * Structural param: callers pass whatever message shape the session's
+   * appendMessage declares (SessionMessage's parts / UIMessage's parts
+   * both satisfy it); only text parts are read.
    */
-  private async captureChatTitle(message: UIMessage) {
+  private async captureChatTitle(message: {
+    parts: ReadonlyArray<{ type: string; text?: string }>;
+  }) {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta || meta.kind !== "agent-chat") return;
 
     const text = message.parts
-      .flatMap((p) => (p.type === "text" ? [p.text] : []))
+      .flatMap((p) =>
+        p.type === "text" && typeof p.text === "string" ? [p.text] : [],
+      )
       .join(" ")
       .replace(/\s+/g, " ")
       .trim();
@@ -604,25 +683,12 @@ export class LiaoranTaskAgent extends Think<Env> {
   /**
    * RPC. Cancel any in-flight Think inference for this run.
    *
-   * Think's `_runInferenceLoop` passes an AbortSignal (from its
-   * private `AbortRegistry`) into `streamText`. Aborting all
-   * controllers makes the model fetch throw, the loop unwinds, and
-   * `onChatResponse` fires with `status: "aborted"` (which schedules
-   * the GC alarm — the route handler is responsible for the D1
-   * status flip).
-   *
-   * Think v0.2.5 doesn't expose a public abort method — its only
-   * cancel path is a `{ type: "cancel" }` WebSocket message routed
-   * by the chat handler, which an HTTP /stop route can't reach.
-   * We tunnel through the (compile-time) private `_aborts` field.
-   * If upstream Think exposes an abort/cancel method later, swap to
-   * that and drop the cast.
+   * Aborting makes the model stream throw, the loop unwinds, and
+   * `onChatResponse` fires with `status: "aborted"`. The route handler
+   * is responsible for the D1 status flip.
    */
   async abort(): Promise<{ aborted: true }> {
-    const aborts = (this as unknown as {
-      _aborts?: { destroyAll(): void };
-    })._aborts;
-    aborts?.destroyAll();
+    this.cancelAllChats();
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
   }
@@ -798,6 +864,11 @@ export class LiaoranTaskAgent extends Think<Env> {
    * "running" until the GC notices.
    */
   override onChatError(error: unknown, ctx?: ChatErrorContext): unknown {
+    // Recovery-stage errors: the fiber recovery machinery still owns
+    // the turn — it retries within its budget, and terminal give-up
+    // routes through chatRecovery.onExhausted. Failing the D1 row here
+    // would stamp the run failed while a later attempt may complete it.
+    if (ctx?.stage === "recovery") return error;
     this.ctx.waitUntil(
       (async () => {
         const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
