@@ -26,7 +26,6 @@ import { postAgentComment } from "../lib/agent-comment";
 import {
   buildToolSet,
   CLOUD_TOOL_NAMES,
-  normalizeConfiguredTools,
   type ToolDeps,
 } from "../lib/agent-tools";
 import {
@@ -44,7 +43,6 @@ import {
 import { BillingLimitError } from "../lib/billing/errors";
 import {
   assertCanUseBillingFeature,
-  type BillingFeature,
 } from "../lib/billing/plan-features";
 import { persistBlockedAiTurn } from "./billing-block";
 import {
@@ -467,9 +465,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     // callable this turn; the skill tools are added below when a
     // skills index is injected so older saved agents (including ones
     // that stored the retired invoke_skills name) keep skill access.
-    const configuredTools = normalizeConfiguredTools(
-      agent?.botConfig?.tools ?? [],
-    );
+    // Already canonical: agentService normalizes legacy tool aliases
+    // at the botConfig load/save chokepoint.
+    const configuredTools = agent?.botConfig?.tools ?? [];
     const configuredToolSet =
       configuredTools.length > 0 ? new Set(configuredTools) : null;
     const latestUserText =
@@ -503,19 +501,17 @@ export class LiaoranTaskAgent extends Think<Env> {
           .catch(() => "")
       : "";
 
-    const featureAllowed = async (feature: BillingFeature) =>
-      assertCanUseBillingFeature({
-        env: this.env,
-        controlDb: this.env.liaoran_control,
-        userId: meta.userId,
-        feature,
-      })
-        .then(() => true)
-        .catch((error) => {
-          if (error instanceof BillingLimitError) return false;
-          throw error;
-        });
-    const mcpAllowed = await featureAllowed("mcpAccess");
+    const mcpAllowed = await assertCanUseBillingFeature({
+      env: this.env,
+      controlDb: this.env.liaoran_control,
+      userId: meta.userId,
+      feature: "mcpAccess",
+    })
+      .then(() => true)
+      .catch((error) => {
+        if (error instanceof BillingLimitError) return false;
+        throw error;
+      });
 
     // Think's registry refreshed the skills scan at the top of this
     // turn (it owns activate_skill / read_skill_resource); the primer

@@ -9,6 +9,7 @@
 
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { DEFAULT_PERSONAS } from "../lib/personas";
+import { normalizeConfiguredTools } from "../lib/agent-tools/normalize";
 import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
@@ -49,15 +50,32 @@ export function normalizeDefaultPersonaBotConfig(
 ): BotConfig | null {
   if (!config) return null;
   const persona = config.persona;
-  if (!isSystemDefaultPersonaKey(persona)) return config;
+  if (!isSystemDefaultPersonaKey(persona)) return normalizeBotConfigTools(config);
   const preset = DEFAULT_PERSONAS[persona];
-  if (!preset) return config;
+  if (!preset) return normalizeBotConfigTools(config);
   return {
     ...config,
     persona,
     systemPrompt: preset.systemPrompt,
     tools: [...preset.tools],
   };
+}
+
+/**
+ * Map retired tool names in a stored allowlist to their current
+ * equivalents. Runs at this load/save chokepoint so every consumer —
+ * turn wiring, the memory-extraction gate, the web tool picker — sees
+ * only canonical names, and re-saving a config heals the stored row.
+ * (Presets are canonical by construction, so the preset branch above
+ * doesn't need it.)
+ */
+function normalizeBotConfigTools(config: BotConfig): BotConfig {
+  if (!config.tools?.length) return config;
+  const tools = normalizeConfiguredTools(config.tools);
+  return tools.length === config.tools.length &&
+    tools.every((name, i) => name === config.tools?.[i])
+    ? config
+    : { ...config, tools };
 }
 
 function rowToAgent(row: typeof schema.agents.$inferSelect) {

@@ -36,7 +36,7 @@ import {
   skillFallbackNameFromPath,
   WORKSPACE_SKILLS_DIR,
 } from "@liaoran/shared/files/workspace-skills";
-import { fnv1a32 } from "../lib/sql-log";
+import { fnv1a32 } from "../lib/hash";
 import { parentDirForUploadPath as parentDir } from "../lib/workspace-upload-path";
 
 export const SKILLS_ROOT = WORKSPACE_SKILLS_DIR;

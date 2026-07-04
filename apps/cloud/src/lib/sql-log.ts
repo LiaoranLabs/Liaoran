@@ -1,4 +1,5 @@
 import { errorMessage, log } from "./log";
+import { fnv1a32 } from "./hash";
 
 export type SqlTraceDatabase = {
   db: string;
@@ -140,17 +141,6 @@ function blobLiteral(bytes: Uint8Array): string {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
   return `X'${hex}'`;
-}
-
-/** 32-bit FNV-1a over a string. Shared by SQL fingerprints here and the
- * workspace skills catalog fingerprint. */
-export function fnv1a32(input: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
 }
 
 export function hashSql(sql: string): string {
