@@ -60,16 +60,18 @@ describe("agent task lifecycle", () => {
     expect(row?.completedAt).toBeTruthy();
   });
 
-  it("startTask records a fallback for completed turns with no response hook", async () => {
+  it("startTask dispatches through the durable submission ledger", async () => {
     const source = await import("../src/agent/liaoran-task-agent.ts?raw");
     const code = String(source.default);
 
-    expect(code).toContain("settleCompletedStartTaskFallback");
+    // Durable acceptance with an idempotency key: a retried startTask
+    // RPC must return the existing submission, not double-run the brief.
     expect(code).toMatch(
-      /saveMessages\([\s\S]*\)\s*\.then\(async \(result\)[\s\S]*settleCompletedStartTaskFallback/,
+      /submitMessages\([\s\S]*idempotencyKey: `start-task:\$\{meta\.agentTaskId\}`/,
     );
+    // Turn-abort errors must still stamp the D1 row failed.
     expect(code).toMatch(
-      /\.catch\(async \(err: unknown\)[\s\S]*failStartTaskIfStillActive/,
+      /onChatError\([\s\S]*failStartTaskIfStillActive/,
     );
   });
 });

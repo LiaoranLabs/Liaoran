@@ -12,6 +12,7 @@
 import { Workspace, type WorkspaceFsLike } from "@cloudflare/shell";
 import {
   Think,
+  type ChatErrorContext,
   type StepContext,
   type TurnConfig,
   type TurnContext,
@@ -630,38 +631,32 @@ export class LiaoranTaskAgent extends Think<Env> {
   }> {
     const meta: TaskMeta = { ...input, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
-    // GC heartbeat is armed by `beforeTurn` on the first turn (fired
-    // synchronously from the `saveMessages` below); no need to arm here.
+    // GC heartbeat is armed by `beforeTurn` on the first turn; no need
+    // to arm here.
     log.info("LiaoranTaskAgent", "startTask", {
       agentTaskId: meta.agentTaskId,
       kind: meta.kind,
       taskId: meta.taskId,
     });
 
-    // saveMessages runs the full inference turn under the hood. The
-    // route's RPC awaits this method (so it gets `accepted: true` back
-    // immediately), but the inference itself can outlive the RPC —
-    // waitUntil keeps the DO alive until the turn finishes so the
-    // runtime can't evict mid-turn.
-    this.ctx.waitUntil(
-      this.saveMessages([
+    // Durable dispatch: submitMessages persists the brief in Think's
+    // submission ledger BEFORE inference runs, then executes the turn
+    // off it. Unlike the previous waitUntil(saveMessages(...)) this
+    // survives eviction between acceptance and execution, and the
+    // idempotency key makes a retried startTask RPC return the
+    // existing submission instead of appending a duplicate brief and
+    // running the turn twice. Turn outcomes flow through
+    // onChatResponse (completed / error) and onChatError; the GC
+    // heartbeat remains the backstop for runs that never execute.
+    await this.submitMessages(
+      [
         {
           id: crypto.randomUUID(),
           role: "user",
           parts: [{ type: "text", text: meta.brief }],
         },
-      ])
-        .then(async (result) => {
-          if (result.status === "completed") {
-            await this.settleCompletedStartTaskFallback(meta);
-          }
-        })
-        .catch(async (err: unknown) => {
-          log.error("LiaoranTaskAgent", "saveMessages failed", err, {
-            agentTaskId: meta.agentTaskId,
-          });
-          await this.failStartTaskIfStillActive(meta, err);
-        }),
+      ],
+      { idempotencyKey: `start-task:${meta.agentTaskId}` },
     );
 
     return { accepted: true };
@@ -774,27 +769,27 @@ export class LiaoranTaskAgent extends Think<Env> {
     await this.wipe();
   }
 
-  private async settleCompletedStartTaskFallback(meta: TaskMeta): Promise<void> {
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
-    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
-    if (!row || row.status !== "running") return;
-
-    log.warn(
-      "LiaoranTaskAgent",
-      "saveMessages completed without terminal hook; settling run",
-      {
-        agentTaskId: meta.agentTaskId,
-        kind: meta.kind,
-        taskId: meta.taskId,
-      },
+  /**
+   * Chat-turn error hook. onChatResponse's "error" branch handles the
+   * normal errored-turn settle; this covers errors that abort a turn
+   * before that hook can fire (e.g. beforeTurn throwing after a
+   * submission started executing), so a startTask run can't wedge in
+   * "running" until the GC notices.
+   */
+  override onChatError(error: unknown, ctx?: ChatErrorContext): unknown {
+    this.ctx.waitUntil(
+      (async () => {
+        const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+        if (!meta) return;
+        log.warn("LiaoranTaskAgent", "chat turn errored", {
+          agentTaskId: meta.agentTaskId,
+          stage: ctx?.stage,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        await this.failStartTaskIfStillActive(meta, error);
+      })().catch(() => {}),
     );
-    await this.settleTurn(
-      meta,
-      db,
-      "",
-      this.getTurnUsage(meta.agentTaskId),
-    );
+    return error;
   }
 
   private async failStartTaskIfStillActive(
