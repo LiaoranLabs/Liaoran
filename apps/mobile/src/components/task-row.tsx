@@ -1114,12 +1114,18 @@ export function TaskRow({
                   onPressOut={handleRowPressOut}
                   delayLongPress={TASK_ROW_LONG_PRESS_DELAY_MS}
                   className={cn(
-                    "rounded-md border px-4 py-4",
+                    "rounded-md border border-transparent px-4 py-4",
                     // Stay highlighted while a horizontal swipe is armed too:
                     // the swipe pan clears `pressed` when it activates, so
                     // `swipeArmed` carries the highlight through the swipe.
-                    pressed || swipeArmed ? "bg-muted" : "bg-background",
-                    awaitingReview ? "border-review-border" : "border-transparent",
+                    // Awaiting-review rows get the green review wash as the
+                    // row BACKGROUND — a review-colored border read as just
+                    // another row border. The press highlight still wins.
+                    pressed || swipeArmed
+                      ? "bg-muted"
+                      : awaitingReview
+                        ? "bg-review"
+                        : "bg-background",
                   )}
                 >
                   {/* Top line: status pill · title (truncated) · due chip */}
