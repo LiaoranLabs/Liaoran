@@ -23,3 +23,15 @@ allowBuilds:
   sharp: true
   workerd: true
 minimumReleaseAge: 4320
+
+# react-native-worklets' babel plugin require()s @babel/types without
+# declaring it, so it resolves via pnpm's hidden hoist — which flipped
+# to @babel/types@8 when agents@0.17 brought its Babel 8 plugin chain
+# in. Babel 8's numericLiteral validator throws on the negative
+# literals the worklets factory emits ("NumericLiterals must be
+# non-negative"), killing Metro bundling. Pin the plugin to its own
+# Babel 7 types; the agents package keeps Babel 8 untouched.
+packageExtensions:
+  react-native-worklets:
+    dependencies:
+      '@babel/types': ^7.29.0
