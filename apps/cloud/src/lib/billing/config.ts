@@ -23,6 +23,8 @@ export interface BillingPlanFeatures {
   maxProjects: number | null;
   skills: boolean;
   mcpAccess: boolean;
+  codeExecution: boolean;
+  webAccess: boolean;
   customAgents: boolean;
   sandbox: boolean;
 }
@@ -41,6 +43,8 @@ const BillingPlanFeaturesSchema = z
     maxProjects: z.number().int().nonnegative().nullable(),
     skills: z.boolean(),
     mcpAccess: z.boolean(),
+    codeExecution: z.boolean(),
+    webAccess: z.boolean(),
     customAgents: z.boolean(),
     sandbox: z.boolean(),
   })

@@ -37,6 +37,7 @@ import {
   useStopAgentTask,
 } from "@/hooks/use-agents";
 import { useI18n } from "@/lib/i18n";
+import type { TranslationKey } from "@/locales";
 import { isImeComposing } from "@/lib/keyboard";
 import { useAgentTaskChat } from "@/hooks/use-agent-task-chat";
 import {
@@ -47,6 +48,45 @@ import {
   type AgentStepLog,
   type WorkspaceBinding,
 } from "./agent-task-log-feed.helpers";
+
+/** First line of a plan-gate blocked tool result (see the cloud's
+ * plan-gated-tools.ts). Rendered as an upgrade card instead of the raw
+ * model-facing directive text. */
+const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
+
+const PLAN_GATE_MESSAGE_KEYS: Record<string, TranslationKey> = {
+  webAccess: "agent.featureBlocked.message.webAccess",
+  codeExecution: "agent.featureBlocked.message.codeExecution",
+  skills: "agent.featureBlocked.message.skills",
+};
+
+function parsePlanGateFeature(result: string): string | null {
+  if (!result.startsWith(PLAN_GATE_BLOCK_MARKER)) return null;
+  const firstLine = result.split("\n", 1)[0] ?? "";
+  return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
+}
+
+function PlanUpgradeBlock({ feature }: { feature: string }) {
+  const { t } = useI18n();
+  const messageKey =
+    PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
+  return (
+    <div className="mt-2 pl-8">
+      <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
+        <span className="min-w-0 flex-1 text-sm leading-6 text-foreground">
+          {t(messageKey)}
+        </span>
+        <Link
+          to="/settings/billing"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          {t("agent.featureBlocked.action")}
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 function ToolResultBlock({
   result,
@@ -102,6 +142,7 @@ function ToolCallBlock({
       : defaultExpanded,
   );
   const ts = formatStepTimestamp(call.timestamp);
+  const planGateFeature = parsePlanGateFeature(resultText);
   const hasDetails = hasResultOutput || !!customView;
   const isError = resultText.startsWith("ERROR:");
   const producedPath = isError ? null : extractProducedPath(call);
@@ -177,6 +218,9 @@ function ToolCallBlock({
             <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-tool-muted" />
           ))}
       </div>
+      {/* Blocked-by-plan call: always-visible upgrade card. The raw
+          output below keeps its normal expand/collapse behavior. */}
+      {planGateFeature && <PlanUpgradeBlock feature={planGateFeature} />}
       {expanded && customView && (
         <div className="mt-2 pl-18">{customView}</div>
       )}
@@ -334,30 +378,6 @@ function ActivityIcon({
   }
 }
 
-function formatRawArgValue(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value === null) return "null";
-  if (Array.isArray(value)) return value.map(formatRawArgValue).join(", ");
-  if (typeof value === "object") return JSON.stringify(value) ?? "";
-  return String(value);
-}
-
-function RawToolArgs({ args }: { args?: Record<string, unknown> }) {
-  const entries = Object.entries(args ?? {}).filter(
-    ([, value]) => value !== undefined,
-  );
-
-  if (entries.length === 0) return null;
-
-  return (
-    <pre className="ml-18 mt-1 whitespace-pre-wrap break-words rounded border border-tool-border bg-tool-surface px-2 py-1.5 text-xs text-tool-muted">
-      {entries
-        .map(([key, value]) => `${key}: ${formatRawArgValue(value)}`)
-        .join("\n")}
-    </pre>
-  );
-}
-
 function ActivityDetails({
   activity,
   defaultToolExpanded,
@@ -371,6 +391,8 @@ function ActivityDetails({
         if (entry.type === "tool") {
           return (
             <div key={entry.key}>
+              {/* The header's commandText already renders every arg —
+                  the old RawToolArgs dump below it was a duplicate. */}
               <ToolCallBlock
                 call={entry.call}
                 result={entry.result}
@@ -378,7 +400,6 @@ function ActivityDetails({
                 workspaceBinding={entry.workspaceBinding}
                 respectFoldByDefault={false}
               />
-              <RawToolArgs args={entry.call.args} />
             </div>
           );
         }
@@ -427,6 +448,15 @@ export function ActivityTimelineRow({
   const toneClass = activityToneClass(activity.tone);
   const ts = formatStepTimestamp(activity.timestamp);
   const canExpand = activity.isExpandable && activity.entries.length > 0;
+  // A plan-gate block inside this activity must stay visible even when
+  // the details are collapsed — the upgrade prompt is for the user,
+  // and "View details" is exactly what they won't click.
+  let planGateFeature: string | null = null;
+  for (const entry of activity.entries) {
+    if (entry.type !== "tool") continue;
+    planGateFeature = parsePlanGateFeature(entry.result?.result ?? "");
+    if (planGateFeature) break;
+  }
   const isSubtleActivity =
     canExpand && activity.tone !== "danger" && activity.tone !== "warning";
   const rowToneClass = isSubtleActivity ? "border-border/60" : toneClass;
@@ -491,6 +521,12 @@ export function ActivityTimelineRow({
           )}
         </div>
       </div>
+      {/* Collapsed: surface the upgrade card at row level (the
+          expanded details render their own copy inside the blocked
+          tool call). */}
+      {!expanded && planGateFeature && (
+        <PlanUpgradeBlock feature={planGateFeature} />
+      )}
       {expanded && canExpand && (
         <ActivityDetails
           activity={activity}

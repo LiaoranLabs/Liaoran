@@ -20,6 +20,8 @@ import {
 export type BillingFeature =
   | "skills"
   | "mcpAccess"
+  | "codeExecution"
+  | "webAccess"
   | "customAgents"
   | "sandbox";
 
@@ -33,6 +35,8 @@ export function getPlanFeatures(
     maxProjects: config.maxProjects,
     skills: config.skills,
     mcpAccess: config.mcpAccess,
+    codeExecution: config.codeExecution,
+    webAccess: config.webAccess,
     customAgents: config.customAgents,
     sandbox: config.sandbox,
   };

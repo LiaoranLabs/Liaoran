@@ -19,6 +19,8 @@ import {
   type ChatRecoveryConfig,
   type ContextOverflowConfig,
   type StepContext,
+  type ToolCallContext,
+  type ToolCallDecision,
   type TurnConfig,
   type TurnContext,
 } from "@cloudflare/think";
@@ -55,7 +57,10 @@ import {
 import { BillingLimitError } from "../lib/billing/errors";
 import {
   assertCanUseBillingFeature,
+  getPlanFeatures,
 } from "../lib/billing/plan-features";
+import type { BillingPlanFeatures } from "../lib/billing/config";
+import { resolveUserEntitlement } from "../lib/billing/entitlements";
 import { persistBlockedAiTurn } from "./billing-block";
 import {
   buildAgentSystemPrompt,
@@ -68,6 +73,14 @@ import {
   type SwitchableWorkspace,
 } from "./switchable-workspace";
 import { loadProjectMemory, writeProjectMemory } from "./memory-context";
+import {
+  isPlanGateOpen,
+  PLAN_GATED_TOOLS,
+  planGateBlockReason,
+  planGateHardStopReason,
+  planGateUserQuestion,
+  type PlanGate,
+} from "./plan-gated-tools";
 import { resolveModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
@@ -272,6 +285,29 @@ export class LiaoranTaskAgent extends Think<Env> {
    * "the agent asked the user something" signals settleTurn uses to
    * park triage runs in "discussion". */
   private turnCommentPosted = false;
+
+  /** This turn's resolved plan features (set in beforeTurn, one
+   * control-D1 read per turn). beforeToolCall reads it to enforce the
+   * PLAN_GATED_TOOLS map — gated tools stay registered on every plan
+   * and are blocked at call time with an upgrade directive. Defaults
+   * to null (= every gate closed) so a tool call racing ahead of
+   * beforeTurn is denied, not allowed. */
+  private turnPlanFeatures: BillingPlanFeatures | null = null;
+
+  /** Run identity for beforeToolCall's feature-blocked broadcast (the
+   * hook is sync, so it can't read META_KEY from storage itself). */
+  private turnMeta: TaskMeta | null = null;
+
+  /** Set after the first blocked plan-gated call this turn (warning
+   * issued + UI nudge broadcast). A SECOND gated call in the same turn
+   * — any gated tool, live testing showed models hopping
+   * web_search → fetch_url → substitute APIs — means the model ignored
+   * the stop directive: the host parks the run itself and cancels the
+   * turn. Reset in beforeTurn. */
+  private turnPlanGateWarned = false;
+
+  /** Guard so the hard-stop park runs once per turn. */
+  private turnPlanGateParked = false;
 
   private workspaceSkills: WorkspaceSkillSource | null = null;
 
@@ -618,6 +654,36 @@ export class LiaoranTaskAgent extends Think<Env> {
       ? configuredTools.filter((name) => name !== MCP_TOOL_TOGGLE)
       : undefined;
 
+    // Plan features for this run's owner, resolved once per turn (one
+    // control-D1 read serves the mcp / codeExecution / webAccess gates
+    // below). On resolution failure every gated feature stays off for
+    // this turn instead of failing the run — same net behavior as the
+    // old per-feature assertCanUseBillingFeature → BillingLimitError →
+    // false pattern, minus two D1 round-trips.
+    let planFeatures: BillingPlanFeatures | null = null;
+    try {
+      const entitlement = await resolveUserEntitlement(
+        this.env.liaoran_control,
+        meta.userId,
+      );
+      planFeatures = getPlanFeatures(this.env, entitlement.plan);
+    } catch (error) {
+      log.warn("LiaoranTaskAgent", "plan feature resolution failed", {
+        agentTaskId: meta.agentTaskId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    const mcpAllowed = planFeatures?.mcpAccess ?? false;
+    // execute_code additionally needs the worker_loaders binding, so
+    // environments without it (vitest, older dev) stay unchanged.
+    const codeExecutionAllowed =
+      Boolean(this.env.LOADER) && (planFeatures?.codeExecution ?? false);
+    // Feeds beforeToolCall's PLAN_GATED_TOOLS enforcement for this turn.
+    this.turnPlanFeatures = planFeatures;
+    this.turnMeta = meta;
+    this.turnPlanGateWarned = false;
+    this.turnPlanGateParked = false;
+
     const workspacePrimer = [
       "",
       "Workspace:",
@@ -630,8 +696,8 @@ export class LiaoranTaskAgent extends Think<Env> {
         ? `For this task: the project's directory is ${projectDir}.`
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
       // Only pitch execute_code where the tool actually exists (it is
-      // gated on the LOADER binding below).
-      ...(this.env.LOADER
+      // gated on the LOADER binding + pro entitlement below).
+      ...(codeExecutionAllowed
         ? [
             "",
             "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
@@ -659,18 +725,6 @@ export class LiaoranTaskAgent extends Think<Env> {
           memoryText || "(empty — nothing recorded for this project yet)",
         ].join("\n")
       : "";
-
-    const mcpAllowed = await assertCanUseBillingFeature({
-      env: this.env,
-      controlDb: this.env.liaoran_control,
-      userId: meta.userId,
-      feature: "mcpAccess",
-    })
-      .then(() => true)
-      .catch((error) => {
-        if (error instanceof BillingLimitError) return false;
-        throw error;
-      });
 
     // Think's registry refreshed the skills scan at the top of this
     // turn (it owns activate_skill / read_skill_resource); the primer
@@ -702,6 +756,10 @@ export class LiaoranTaskAgent extends Think<Env> {
       );
     }
     const mcpToolNames = Object.keys(mcpToolSet);
+    // Plan-gated tools stay registered on every plan — enforcement is
+    // beforeToolCall's block (with the upgrade directive), so the
+    // model can explain what an upgrade would unlock instead of the
+    // capability silently not existing.
     const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
     const activeTools =
       configuredTools.length > 0
@@ -720,7 +778,8 @@ export class LiaoranTaskAgent extends Think<Env> {
               // own memory.
               ...(memoryContext ? ["set_context"] : []),
               // execute_code orchestrates the SAME allowlisted tools,
-              // so a narrowed allowlist keeps it available.
+              // so a narrowed allowlist keeps it available (call-time
+              // plan gating still applies via beforeToolCall).
               ...(this.env.LOADER ? ["execute_code"] : []),
               ...mcpToolNames,
             ]),
@@ -742,12 +801,24 @@ export class LiaoranTaskAgent extends Think<Env> {
     // The injected tools are the SAME billing-wrapped instances the
     // turn exposes directly, so allowlists and billing hold inside the
     // sandbox. Network is isolated (default globalOutbound: null) —
-    // outbound work goes through tools.*. Gated on the LOADER binding
-    // so dev/test environments without worker_loaders keep working.
+    // outbound work goes through tools.*.
+    //
+    // Registered whenever the LOADER binding exists (environments
+    // without worker_loaders keep working); the codeExecution
+    // entitlement is enforced at call time by beforeToolCall, like
+    // every plan-gated tool. The sandbox's tools.* set is pre-filtered
+    // by isPlanGateOpen because sandbox calls bypass beforeToolCall
+    // (tools are handed to the codemode runtime before Think wraps
+    // them with the decision hook).
+    const sandboxCloudTools = Object.fromEntries(
+      Object.entries(cloudTools).filter(([name]) =>
+        isPlanGateOpen(name, planFeatures),
+      ),
+    ) as ToolSet;
     const executeTools: ToolSet = this.env.LOADER
       ? {
           execute_code: createExecuteTool(this, {
-            tools: cloudTools,
+            tools: sandboxCloudTools,
             name: "execute_code",
           }),
         }
@@ -769,6 +840,99 @@ export class LiaoranTaskAgent extends Think<Env> {
       },
       ...(activeTools ? { activeTools } : {}),
     };
+  }
+
+  /**
+   * Enforce the PLAN_GATED_TOOLS map: every plan-gated tool (web
+   * search/fetch, code execution, skills) stays registered, and a call
+   * without the entitlement is blocked here with an upgrade directive.
+   *
+   * The first blocked call this turn is a warning: the block result
+   * (rendered by the terminal feed as an upgrade card) directs the
+   * model to stop and ask the user ONE question — question-parking
+   * keeps the run resumable in place. A SECOND gated call in the same
+   * turn means the model ignored the directive (live testing showed
+   * hopping web_search → fetch_url → substitute APIs): the host takes
+   * over — parks the run with the canned question and cancels the
+   * turn.
+   */
+  override beforeToolCall(
+    ctx: ToolCallContext,
+  ): ToolCallDecision | void {
+    const gate = PLAN_GATED_TOOLS[ctx.toolName];
+    if (!gate || this.turnPlanFeatures?.[gate.feature]) return;
+
+    if (this.turnPlanGateWarned) {
+      if (!this.turnPlanGateParked) {
+        this.turnPlanGateParked = true;
+        this.ctx.waitUntil(
+          this.parkPlanGatedRun(gate).catch((err: unknown) => {
+            log.warn("LiaoranTaskAgent", "plan-gate park failed", {
+              agentTaskId: this.turnMeta?.agentTaskId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }),
+        );
+        this.cancelAllChats();
+      }
+      return { action: "block", reason: planGateHardStopReason(gate) };
+    }
+    this.turnPlanGateWarned = true;
+    return { action: "block", reason: planGateBlockReason(gate) };
+  }
+
+  /**
+   * Hard stop for a run that kept calling plan-gated tools after the
+   * warning: post the ask-the-user question (alternative approach vs
+   * upgrade) on the task thread, park the run in "discussion" so the
+   * user's reply resumes it in place, and broadcast the state flip.
+   * The caller cancels the in-flight turn.
+   */
+  private async parkPlanGatedRun(gate: PlanGate): Promise<void> {
+    const meta = this.turnMeta;
+    if (!meta) return;
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
+    const preferChinese = /[一-鿿]/.test(
+      `${meta.responseLanguage ?? ""}${meta.brief}`,
+    );
+    const question = planGateUserQuestion(gate, preferChinese);
+
+    await agentTaskService.markAgentTaskDiscussing(
+      db,
+      meta.agentTaskId,
+      undefined,
+      { summary: question },
+    );
+    if (meta.taskId) {
+      await postAgentComment(
+        db,
+        {
+          taskId: meta.taskId,
+          agentId: meta.agentId,
+          agentTaskId: meta.agentTaskId,
+          ownerUserId: meta.userId,
+          text: question,
+        },
+        (event) => broadcastToUser(this.env.UserData, meta.userId, event),
+      ).catch((err: unknown) => {
+        log.warn("LiaoranTaskAgent", "plan-gate question comment failed", {
+          agentTaskId: meta.agentTaskId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }
+    this.ctx.waitUntil(
+      broadcastToUser(this.env.UserData, meta.userId, {
+        type: "agent.discussion",
+        agentId: meta.agentId,
+        agentTaskId: meta.agentTaskId,
+      }),
+    );
+    log.info("LiaoranTaskAgent", "plan-gate hard stop: run parked", {
+      agentTaskId: meta.agentTaskId,
+      feature: gate.feature,
+    });
   }
 
   /**

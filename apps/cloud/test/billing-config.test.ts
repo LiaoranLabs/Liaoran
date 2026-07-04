@@ -37,6 +37,8 @@ const FREE_CONFIG = {
   maxProjects: 5,
   skills: false,
   mcpAccess: false,
+  codeExecution: false,
+  webAccess: false,
   customAgents: false,
   sandbox: false,
 };
@@ -47,6 +49,8 @@ const PRO_CONFIG = {
   maxProjects: null,
   skills: true,
   mcpAccess: true,
+  codeExecution: true,
+  webAccess: true,
   customAgents: true,
   sandbox: false,
 };
@@ -57,6 +61,8 @@ const MAX_CONFIG = {
   maxProjects: null,
   skills: true,
   mcpAccess: true,
+  codeExecution: true,
+  webAccess: true,
   customAgents: true,
   sandbox: true,
 };
