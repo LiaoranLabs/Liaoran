@@ -221,10 +221,7 @@ export async function createTask(
   const recurrence = status === "someday" ? null : params.recurrence;
   const reviewStamp =
     options.actor === "agent" && options.agentTaskId
-      ? {
-          agentLastRunId: options.agentTaskId,
-          agentLastTouchedAt: new Date().toISOString(),
-        }
+      ? agentReviewStamp(options.agentTaskId)
       : {};
   try {
     await db.insert(schema.tasks).values({
@@ -269,25 +266,39 @@ export async function createTask(
 }
 
 /**
+ * The column set that flags a task as awaiting review. The ONLY place
+ * that knows which columns constitute the stamp — createTask,
+ * updateTask, stampTaskForAgentReview, and agent-task's parent-task
+ * stamp all build from it, so the "any agent write flags the task for
+ * review" invariant has a single definition.
+ */
+export function agentReviewStamp(
+  agentTaskId: string,
+  touchedAt: string = new Date().toISOString(),
+): { agentLastRunId: string; agentLastTouchedAt: string } {
+  return { agentLastRunId: agentTaskId, agentLastTouchedAt: touchedAt };
+}
+
+/**
  * Flag a task as awaiting review after an agent write that doesn't
  * route through `updateTask` (e.g. posting a comment). Plain UPDATE on
  * the tasks row only — keeps the write portable to client-local SQLite
  * via the sync oplog (it must not reference server-only tables).
+ * Returns the stamped values so callers can patch an already-fetched
+ * row instead of re-reading it.
  */
 export async function stampTaskForAgentReview(
   db: Db,
   taskId: string,
   agentTaskId: string,
   touchedAt: string = new Date().toISOString(),
-): Promise<void> {
+): Promise<{ agentLastRunId: string; agentLastTouchedAt: string; updatedAt: string }> {
+  const stamp = { ...agentReviewStamp(agentTaskId, touchedAt), updatedAt: touchedAt };
   await db
     .update(schema.tasks)
-    .set({
-      agentLastRunId: agentTaskId,
-      agentLastTouchedAt: touchedAt,
-      updatedAt: touchedAt,
-    })
+    .set(stamp)
     .where(eq(schema.tasks.id, taskId));
+  return stamp;
 }
 
 export async function getTask(db: Db, id: string) {
@@ -387,7 +398,7 @@ export interface UpdateTaskOptions {
   agentTaskId?: string;
 }
 
-async function resolveClarifyReviewedAtUpdate(
+async function resolveAgentReviewedAtUpdate(
   db: Db,
   id: string,
   params: UpdateTaskParams,
@@ -569,7 +580,7 @@ export async function updateTask(
 
   // Human edits to Liaoran-touched fields auto-clear agentReviewedAt so the
   // Liaoran review banner stays visible until the user explicitly dismisses it.
-  const agentReviewedAt = await resolveClarifyReviewedAtUpdate(
+  const agentReviewedAt = await resolveAgentReviewedAtUpdate(
     db,
     id,
     params,
@@ -583,8 +594,10 @@ export async function updateTask(
   // entry point (task_update, task_assign, and anything else that
   // routes through this service with `actor: "agent"`).
   if (actor === "agent" && options.agentTaskId) {
-    updates.agentLastRunId = options.agentTaskId;
-    updates.agentLastTouchedAt = updates.updatedAt;
+    Object.assign(
+      updates,
+      agentReviewStamp(options.agentTaskId, updates.updatedAt as string),
+    );
   }
 
   const [row] = await db

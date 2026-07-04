@@ -142,13 +142,19 @@ function blobLiteral(bytes: Uint8Array): string {
   return `X'${hex}'`;
 }
 
-export function hashSql(sql: string): string {
+/** 32-bit FNV-1a over a string. Shared by SQL fingerprints here and the
+ * workspace skills catalog fingerprint. */
+export function fnv1a32(input: string): number {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < sql.length; i += 1) {
-    hash ^= sql.charCodeAt(i);
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  return hash >>> 0;
+}
+
+export function hashSql(sql: string): string {
+  return fnv1a32(sql).toString(16).padStart(8, "0");
 }
 
 // Swap the control D1 binding for a logging proxy, once per env. Every

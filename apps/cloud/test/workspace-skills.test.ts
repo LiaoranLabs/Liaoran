@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   SKILLS_ROOT,
   buildSkillsPrimer,
-  createWorkspaceSkillSource,
+  WorkspaceSkillSource,
   type WorkspaceEntry,
 } from "../src/agent/workspace-skills";
 
@@ -71,7 +71,7 @@ const TDD_SKILL = [
 ].join("\n");
 
 function sourceOver(workspace: FakeWorkspace | null) {
-  return createWorkspaceSkillSource(async () => workspace);
+  return new WorkspaceSkillSource(async () => workspace);
 }
 
 describe("workspace skill source", () => {

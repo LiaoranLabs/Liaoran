@@ -1,5 +1,5 @@
 /**
- * Clarify service — DB-side helpers for the inbox/review headers,
+ * Agent-review service — DB-side helpers for the inbox/review headers,
  * the per-task run history panel, the to-review counter, and the
  * "I read this" stamp on tasks. The bell list and per-run dismissals
  * now live in services/notification.ts (kind = 'agent_run').
@@ -11,7 +11,7 @@ import * as schema from "../db/user/schema";
 
 import type { UserDb as Db } from "../lib/user-db";
 
-function parseClarifySummary(raw: string | null): AgentRunSummary | null {
+function parseRunSummary(raw: string | null): AgentRunSummary | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AgentRunSummary;
@@ -101,7 +101,7 @@ export async function getLastAgentRunByKind(
     kind: run.kind,
     targetTaskId: run.taskId ?? null,
     status: run.status,
-    runSummary: parseClarifySummary(run.runSummary),
+    runSummary: parseRunSummary(run.runSummary),
     unreviewedCount: unreviewed,
     startedAt: run.startedAt,
     completedAt: run.completedAt,

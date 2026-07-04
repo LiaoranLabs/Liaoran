@@ -490,7 +490,7 @@ export const AgentRunSchema = z.object({
   kind: z.enum(["gtd-inbox", "gtd-task-triage"]),
   status: z.enum(["pending", "running", "completed", "failed"]),
   targetTaskId: z.string().nullable().optional(),
-  // Wire-format field — matches DB column agent_tasks.clarify_summary.
+  // Wire-format field — matches DB column agent_tasks.run_summary.
   runSummary: AgentRunSummarySchema.nullable().optional(),
   unreviewedCount: z.number().optional(),
   startedAt: z.coerce.date().nullable().optional(),

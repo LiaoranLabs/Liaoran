@@ -31,10 +31,16 @@ import type {
   SkillResourceDescriptor,
   SkillSource,
 } from "agents/skills";
+import {
+  SKILL_FILENAME,
+  skillFallbackNameFromPath,
+  WORKSPACE_SKILLS_DIR,
+} from "@liaoran/shared/files/workspace-skills";
+import { fnv1a32 } from "../lib/sql-log";
+import { parentDirForUploadPath as parentDir } from "../lib/workspace-upload-path";
 
-export const SKILLS_ROOT = "/.liaoran/skills";
+export const SKILLS_ROOT = WORKSPACE_SKILLS_DIR;
 
-const SKILL_FILENAME = "SKILL.md";
 const RESOURCE_FILE_CAP = 40;
 const RESOURCE_DEPTH_CAP = 3;
 const SOURCE_ID = "liaoran-user-workspace";
@@ -68,23 +74,7 @@ type ScannedSkill = {
   hasResourceDir: boolean;
 };
 
-export interface WorkspaceSkillsSource extends SkillSource {
-  /**
-   * Last-scan catalog without a rescan. Think's registry refresh scans
-   * at the top of every turn, before `beforeTurn` builds the system
-   * prompt — this lets the primer reuse that scan instead of paying a
-   * second RPC walk of /.liaoran/skills.
-   */
-  cachedDescriptors(): SkillDescriptor[];
-}
-
-export function createWorkspaceSkillSource(
-  resolveWorkspace: SkillsWorkspaceResolver,
-): WorkspaceSkillsSource {
-  return new WorkspaceSkillSource(resolveWorkspace);
-}
-
-class WorkspaceSkillSource implements WorkspaceSkillsSource {
+export class WorkspaceSkillSource implements SkillSource {
   readonly id = SOURCE_ID;
   fingerprint = "empty";
 
@@ -98,6 +88,12 @@ class WorkspaceSkillSource implements WorkspaceSkillsSource {
     return this.cachedDescriptors();
   }
 
+  /**
+   * Last-scan catalog without a rescan. Think's registry refresh scans
+   * at the top of every turn, before `beforeTurn` builds the system
+   * prompt — this lets the primer reuse that scan instead of paying a
+   * second RPC walk of /.liaoran/skills.
+   */
   cachedDescriptors(): SkillDescriptor[] {
     return [...this.skills.values()].map((skill) => skill.descriptor);
   }
@@ -135,13 +131,12 @@ class WorkspaceSkillSource implements WorkspaceSkillsSource {
   private find(name: string): ScannedSkill | null {
     const wanted = normalizeSkillName(name);
     if (!wanted) return null;
-    for (const [key, skill] of this.skills) {
-      if (key === wanted) return skill;
-    }
+    const direct = this.skills.get(wanted);
+    if (direct) return direct;
     for (const skill of this.skills.values()) {
       const aliases = [
         skill.path,
-        stripMdExtension(basename(skill.path)),
+        skillFallbackNameFromPath(skill.path),
         basename(skill.baseDir),
       ].map(normalizeSkillName);
       if (aliases.includes(wanted)) return skill;
@@ -163,23 +158,23 @@ class WorkspaceSkillSource implements WorkspaceSkillsSource {
     const hashParts: string[] = [];
 
     for (const entry of entries) {
-      const candidate = skillCandidate(entry);
-      if (!candidate) continue;
-      const content = await workspace
-        .readFile(candidate.path)
-        .catch(() => null);
+      const path = skillCandidatePath(entry);
+      if (!path) continue;
+      const content = await workspace.readFile(path).catch(() => null);
       if (content == null) continue;
 
-      const scanned = parseSkill(content, candidate);
+      const scanned = parseSkill(content, path);
       const key = normalizeSkillName(scanned.descriptor.name);
       if (!key || next.has(key)) continue;
       next.set(key, scanned);
-      hashParts.push(`${candidate.path}\0${content}`);
+      hashParts.push(`${path}\0${content}`);
     }
 
     this.skills = next;
     this.fingerprint =
-      next.size === 0 ? "empty" : fnv1a(hashParts.sort().join(""));
+      next.size === 0
+        ? "empty"
+        : fnv1a32(hashParts.sort().join("\u0001")).toString(36);
   }
 
   private async enumerateResources(
@@ -257,16 +252,12 @@ function whenToUseOf(descriptor: SkillDescriptor): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function parseSkill(
-  content: string,
-  candidate: { path: string; fallbackName: string },
-): ScannedSkill {
+function parseSkill(content: string, path: string): ScannedSkill {
   const { data, body } = parseSkillFrontmatter(content);
-  const name = stringOf(data.name) ?? candidate.fallbackName;
+  const name = stringOf(data.name) ?? skillFallbackNameFromPath(path);
   const description =
     stringOf(data.description) ?? firstBodyLine(body) ?? name;
   const whenToUse = stringOf(data.whenToUse) ?? stringOf(data.when_to_use);
-  const baseDir = parentDir(candidate.path);
   return {
     descriptor: {
       name,
@@ -275,26 +266,18 @@ function parseSkill(
       ...(whenToUse ? { metadata: { whenToUse } } : {}),
     },
     body,
-    path: candidate.path,
-    baseDir,
-    hasResourceDir: basename(candidate.path) === SKILL_FILENAME,
+    path,
+    baseDir: parentDir(path),
+    hasResourceDir: basename(path) === SKILL_FILENAME,
   };
 }
 
-function skillCandidate(
-  entry: WorkspaceEntry,
-): { path: string; fallbackName: string } | null {
+function skillCandidatePath(entry: WorkspaceEntry): string | null {
   if (entry.type === "directory") {
-    return {
-      path: `${trimTrailingSlash(entry.path)}/${SKILL_FILENAME}`,
-      fallbackName: entry.name ?? basename(entry.path),
-    };
+    return `${trimTrailingSlash(entry.path)}/${SKILL_FILENAME}`;
   }
   if (entry.type === "file" && entry.path.toLowerCase().endsWith(".md")) {
-    return {
-      path: entry.path,
-      fallbackName: stripMdExtension(entry.name ?? basename(entry.path)),
-    };
+    return entry.path;
   }
   return null;
 }
@@ -339,24 +322,7 @@ function basename(path: string): string {
   return idx === -1 ? trimmed : trimmed.slice(idx + 1);
 }
 
-function parentDir(path: string): string {
-  const idx = path.lastIndexOf("/");
-  return idx <= 0 ? "/" : path.slice(0, idx);
-}
-
-function stripMdExtension(name: string): string {
-  return name.replace(/\.md$/i, "");
-}
-
 function trimTrailingSlash(path: string): string {
   return path.replace(/\/+$/, "");
 }
 
-function fnv1a(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(36);
-}

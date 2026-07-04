@@ -40,6 +40,24 @@ export const CLOUD_TOOL_NAMES = Object.keys(
   ALL_BUILDERS,
 ) as (keyof typeof ALL_BUILDERS)[];
 
+// Retired tool names still stored in older agents' botConfig.tools,
+// mapped to their current equivalents. Normalization happens once at
+// config-read time so nothing downstream ever sees a dead name.
+const LEGACY_TOOL_ALIASES: Record<string, string> = {
+  // Replaced by Think's built-in fetch tools (the fetchTools field).
+  web_fetch: "fetch_url",
+  // Replaced by Think's skill registry off getSkills().
+  invoke_skills: "activate_skill",
+};
+
+/** Map legacy tool names in a stored allowlist to their current
+ * equivalents (deduped, order preserved). */
+export function normalizeConfiguredTools(tools: string[]): string[] {
+  return Array.from(
+    new Set(tools.map((name) => LEGACY_TOOL_ALIASES[name] ?? name)),
+  );
+}
+
 /**
  * Build an AI SDK `ToolSet` for the run's deps, optionally filtered by
  * an `allowed` whitelist (e.g. botConfig.tools).

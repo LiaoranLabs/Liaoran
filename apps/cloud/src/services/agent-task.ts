@@ -18,6 +18,7 @@ import { log } from "../lib/log";
 import { parseTaskRelationIds } from "../lib/task-rules";
 import { getAgent } from "./agent";
 import * as notificationService from "./notification";
+import * as taskService from "./task";
 import { syncParentTaskStatus } from "./task-workflow";
 
 import type { NormalizedAiUsage } from "../lib/billing/ai-usage";
@@ -658,7 +659,7 @@ export async function resetCardToReady(
 }
 
 
-// ackAgentReview lives on services/clarify.ts — that's the version the
+// ackAgentReview lives on services/agent-review.ts — that's the version the
 // /api/tasks/:id/ack-review route calls. It returns the updated row so
 // the route can broadcast task.updated. Leaving the duplicate out of
 // agent-task.ts to avoid a dead-code path.
@@ -1118,14 +1119,12 @@ async function stampParentTaskForReview(
     .limit(1);
   if (!agentTask?.taskId) return;
 
-  await db
-    .update(schema.tasks)
-    .set({
-      agentLastRunId: agentTaskId,
-      agentLastTouchedAt: touchedAt,
-      updatedAt: touchedAt,
-    })
-    .where(eq(schema.tasks.id, agentTask.taskId));
+  await taskService.stampTaskForAgentReview(
+    db,
+    agentTask.taskId,
+    agentTaskId,
+    touchedAt,
+  );
 }
 
 export interface ListAgentTasksFilters {
