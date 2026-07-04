@@ -214,7 +214,7 @@ tasksRouter.delete("/:taskId/attachments/:attachmentId", (c) =>
 );
 
 // Mark a task's Liaoran activity as reviewed. Updates the row's
-// clarifyReviewedAt and broadcasts so the inbox + dialog refresh.
+// agentReviewedAt and broadcasts so the inbox + dialog refresh.
 tasksRouter.post("/:taskId/ack-review", (c) =>
   withAuthedUserDb(c, async (user, db) => {
     const taskId = c.req.param("taskId");
@@ -224,9 +224,9 @@ tasksRouter.post("/:taskId/ack-review", (c) =>
     const reviewedTask = task
       ? {
           ...task,
-          clarifyLastRunId: reviewedRow.clarifyLastRunId,
-          clarifyLastTouchedAt: reviewedRow.clarifyLastTouchedAt,
-          clarifyReviewedAt: reviewedRow.clarifyReviewedAt,
+          agentLastRunId: reviewedRow.agentLastRunId,
+          agentLastTouchedAt: reviewedRow.agentLastTouchedAt,
+          agentReviewedAt: reviewedRow.agentReviewedAt,
         }
       : null;
     if (reviewedTask) {

@@ -60,10 +60,10 @@ async function countUnreviewedForRun(db: Db, runId: string): Promise<number> {
     .from(schema.tasks)
     .where(
       and(
-        eq(schema.tasks.clarifyLastRunId, runId),
+        eq(schema.tasks.agentLastRunId, runId),
         or(
-          isNull(schema.tasks.clarifyReviewedAt),
-          gt(schema.tasks.clarifyLastTouchedAt, schema.tasks.clarifyReviewedAt),
+          isNull(schema.tasks.agentReviewedAt),
+          gt(schema.tasks.agentLastTouchedAt, schema.tasks.agentReviewedAt),
         ),
       ),
     )) as Array<{ count: number }>;
@@ -142,10 +142,10 @@ export async function countUnreviewedTasks(db: Db): Promise<number> {
     .from(schema.tasks)
     .where(
       and(
-        sql`${schema.tasks.clarifyLastRunId} IS NOT NULL`,
+        sql`${schema.tasks.agentLastRunId} IS NOT NULL`,
         or(
-          isNull(schema.tasks.clarifyReviewedAt),
-          gt(schema.tasks.clarifyLastTouchedAt, schema.tasks.clarifyReviewedAt),
+          isNull(schema.tasks.agentReviewedAt),
+          gt(schema.tasks.agentLastTouchedAt, schema.tasks.agentReviewedAt),
         ),
         isNull(schema.tasks.deletedAt),
       ),
@@ -160,7 +160,7 @@ export async function ackClarifyReview(
   // Short-circuit: every terminal/task-detail mount fires this even
   // for already-reviewed rows. Skip the write (and the WS task.updated
   // broadcast cascade) when the row isn't actually pending review.
-  // Must match the ISO format used when clarifyLastTouchedAt is stamped
+  // Must match the ISO format used when agentLastTouchedAt is stamped
   // (lib/agent-tools/task-update.ts). Mismatched formats break both the
   // SQL-side gt() comparison (text sort: space < 'T') and the client's
   // Date(...) comparison (TZ-naive string parses as local time).
@@ -170,17 +170,17 @@ export async function ackClarifyReview(
     .where(eq(schema.tasks.id, taskId))
     .limit(1);
   if (!existing) return null;
-  if (!existing.clarifyLastRunId) return existing;
+  if (!existing.agentLastRunId) return existing;
   if (
-    existing.clarifyReviewedAt &&
-    existing.clarifyLastTouchedAt &&
-    existing.clarifyReviewedAt >= existing.clarifyLastTouchedAt
+    existing.agentReviewedAt &&
+    existing.agentLastTouchedAt &&
+    existing.agentReviewedAt >= existing.agentLastTouchedAt
   ) {
     return existing;
   }
   const [row] = await db
     .update(schema.tasks)
-    .set({ clarifyReviewedAt: new Date().toISOString() })
+    .set({ agentReviewedAt: new Date().toISOString() })
     .where(eq(schema.tasks.id, taskId))
     .returning();
   return row ?? null;

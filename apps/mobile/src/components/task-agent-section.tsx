@@ -80,7 +80,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
 
   const active = pickActiveRun(rows);
   const awaitingReview = isAwaitingReviewTask(task);
-  const reviewRunId = task.clarifyLastRunId;
+  const reviewRunId = task.agentLastRunId;
   useAutoAckTaskOnMount(awaitingReview ? task.id : null);
 
   const assignee = task.assigneeId
@@ -150,8 +150,8 @@ export function AgentActivityBanner({ task }: { task: Task }) {
   }
 
   if (awaitingReview && reviewRunId) {
-    const touchedAt = task.clarifyLastTouchedAt
-      ? relativeTime(task.clarifyLastTouchedAt)
+    const touchedAt = task.agentLastTouchedAt
+      ? relativeTime(task.agentLastTouchedAt)
       : "just now";
     const openTerminal = () =>
       router.push({

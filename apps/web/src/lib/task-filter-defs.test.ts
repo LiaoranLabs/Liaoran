@@ -21,9 +21,9 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     blocks: null,
     blockedBy: null,
     energy: null,
-    clarifyLastRunId: null,
-    clarifyLastTouchedAt: null,
-    clarifyReviewedAt: null,
+    agentLastRunId: null,
+    agentLastTouchedAt: null,
+    agentReviewedAt: null,
     createdAt: new Date("2026-05-01T00:00:00Z"),
     updatedAt: new Date("2026-05-01T00:00:00Z"),
     ...overrides,
@@ -64,32 +64,32 @@ describe("built-in task filter definitions", () => {
   });
 
   it("matches to-review only when a Liaoran change is still unreviewed", () => {
-    expect(isAwaitingReviewTask(makeTask({ clarifyLastRunId: null }))).toBe(false);
-    expect(isAwaitingReviewTask(makeTask({ clarifyLastRunId: "run-1", clarifyReviewedAt: null }))).toBe(true);
+    expect(isAwaitingReviewTask(makeTask({ agentLastRunId: null }))).toBe(false);
+    expect(isAwaitingReviewTask(makeTask({ agentLastRunId: "run-1", agentReviewedAt: null }))).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          clarifyLastRunId: "run-1",
-          clarifyLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
-          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          agentLastRunId: "run-1",
+          agentLastTouchedAt: new Date("2026-05-04T10:00:00Z"),
+          agentReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(true);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          clarifyLastRunId: "run-1",
-          clarifyLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
-          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          agentLastRunId: "run-1",
+          agentLastTouchedAt: new Date("2026-05-04T08:00:00Z"),
+          agentReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);
     expect(
       isAwaitingReviewTask(
         makeTask({
-          clarifyLastRunId: "run-1",
-          clarifyLastTouchedAt: null,
-          clarifyReviewedAt: new Date("2026-05-04T09:00:00Z"),
+          agentLastRunId: "run-1",
+          agentLastTouchedAt: null,
+          agentReviewedAt: new Date("2026-05-04T09:00:00Z"),
         }),
       ),
     ).toBe(false);

@@ -137,12 +137,12 @@ export function TaskItem({
   const consumeTaskListFocus = useUiStore((s) => s.consumeTaskListFocus);
   // To-review surface fetches the Clarify summary so each row can render
   // a "Liaoran proposed: status, project, due" pill list. React Query
-  // dedups across rows that share the same clarifyLastRunId (the common
+  // dedups across rows that share the same agentLastRunId (the common
   // case: all 5 rows from one inbox triage point at the same run id).
   const clarifyFetchEnabled =
-    surface === "to-review" && !!task.clarifyLastRunId;
+    surface === "to-review" && !!task.agentLastRunId;
   const { data: clarify } = useClarify(
-    clarifyFetchEnabled ? task.clarifyLastRunId : null,
+    clarifyFetchEnabled ? task.agentLastRunId : null,
   );
   const proposedFields: string[] =
     clarifyFetchEnabled && clarify?.clarifySummary?.touchedTasks
@@ -220,7 +220,7 @@ export function TaskItem({
         // for rows with no Liaoran activity, or surfaces other than to-review.
         if (
           surface === "to-review" &&
-          task.clarifyLastRunId &&
+          task.agentLastRunId &&
           e.key === "Enter"
         ) {
           e.preventDefault();
@@ -405,13 +405,13 @@ export function TaskItem({
           <span>{t("task.list.agentRunning")}</span>
         </button>
       )}
-      {task.clarifyLastRunId && (
+      {task.agentLastRunId && (
         <button
           type="button"
           onClick={(e) => {
             stop(e);
-            if (task.clarifyLastRunId) {
-              openAgentTerminal(task.clarifyLastRunId);
+            if (task.agentLastRunId) {
+              openAgentTerminal(task.agentLastRunId);
             }
           }}
           className="text-muted-foreground hover:text-foreground"

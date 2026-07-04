@@ -95,9 +95,9 @@ export async function applyAckClarifyReviewResult(
   const parsed = result.task ? TaskSchema.safeParse(result.task) : null;
   if (parsed?.success) {
     await syncTaskSnapshot(localFirstClient, parsed.data);
-    if (parsed.data.clarifyReviewedAt) {
+    if (parsed.data.agentReviewedAt) {
       useTaskOverridesStore.getState().setPatch(parsed.data.id, {
-        clarifyReviewedAt: parsed.data.clarifyReviewedAt,
+        agentReviewedAt: parsed.data.agentReviewedAt,
       });
     }
   } else {

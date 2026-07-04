@@ -42,13 +42,13 @@ describe("agent writes flag tasks for review", () => {
     );
 
     const row = await readTaskRow(db, task.id);
-    expect(row?.clarifyLastRunId).toBe(agentTaskId);
-    expect(row?.clarifyLastTouchedAt).toBeTruthy();
+    expect(row?.agentLastRunId).toBe(agentTaskId);
+    expect(row?.agentLastTouchedAt).toBeTruthy();
     expect(
       isAwaitingReviewTask({
-        clarifyLastRunId: row?.clarifyLastRunId,
-        clarifyLastTouchedAt: row?.clarifyLastTouchedAt,
-        clarifyReviewedAt: row?.clarifyReviewedAt,
+        agentLastRunId: row?.agentLastRunId,
+        agentLastTouchedAt: row?.agentLastTouchedAt,
+        agentReviewedAt: row?.agentReviewedAt,
       }),
     ).toBe(true);
   });
@@ -59,12 +59,12 @@ describe("agent writes flag tasks for review", () => {
     const task = await taskService.createTask(db, { title: "human-born" });
 
     const row = await readTaskRow(db, task.id);
-    expect(row?.clarifyLastRunId).toBeNull();
+    expect(row?.agentLastRunId).toBeNull();
     expect(
       isAwaitingReviewTask({
-        clarifyLastRunId: row?.clarifyLastRunId,
-        clarifyLastTouchedAt: row?.clarifyLastTouchedAt,
-        clarifyReviewedAt: row?.clarifyReviewedAt,
+        agentLastRunId: row?.agentLastRunId,
+        agentLastTouchedAt: row?.agentLastTouchedAt,
+        agentReviewedAt: row?.agentReviewedAt,
       }),
     ).toBe(false);
   });
@@ -91,12 +91,12 @@ describe("agent writes flag tasks for review", () => {
 
     expect(result.ok).toBe(true);
     const row = await readTaskRow(db, task.id);
-    expect(row?.clarifyLastRunId).toBe(agentTaskId);
+    expect(row?.agentLastRunId).toBe(agentTaskId);
     expect(
       isAwaitingReviewTask({
-        clarifyLastRunId: row?.clarifyLastRunId,
-        clarifyLastTouchedAt: row?.clarifyLastTouchedAt,
-        clarifyReviewedAt: row?.clarifyReviewedAt,
+        agentLastRunId: row?.agentLastRunId,
+        agentLastTouchedAt: row?.agentLastTouchedAt,
+        agentReviewedAt: row?.agentReviewedAt,
       }),
     ).toBe(true);
     expect(events.some((event) => event.type === "task.updated")).toBe(true);

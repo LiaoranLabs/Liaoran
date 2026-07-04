@@ -1121,8 +1121,8 @@ async function stampParentTaskForReview(
   await db
     .update(schema.tasks)
     .set({
-      clarifyLastRunId: agentTaskId,
-      clarifyLastTouchedAt: touchedAt,
+      agentLastRunId: agentTaskId,
+      agentLastTouchedAt: touchedAt,
       updatedAt: touchedAt,
     })
     .where(eq(schema.tasks.id, agentTask.taskId));

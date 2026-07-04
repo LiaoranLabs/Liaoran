@@ -35,9 +35,9 @@ function task(overrides: Partial<Task> = {}): Task {
     sectionId: null,
     parentTaskId: null,
     assigneeId: null,
-    clarifyLastRunId: null,
-    clarifyLastTouchedAt: null,
-    clarifyReviewedAt: null,
+    agentLastRunId: null,
+    agentLastTouchedAt: null,
+    agentReviewedAt: null,
     blockerReason: null,
     blockedBy: null,
     blocks: null,
@@ -62,9 +62,9 @@ function contextLabel(name: string): NonNullable<Task["labels"]>[number] {
 
 function awaitingReview(overrides: Partial<Task> = {}): Task {
   return task({
-    clarifyLastRunId: "run-1",
-    clarifyLastTouchedAt: new Date("2026-05-04T10:00:00.000Z"),
-    clarifyReviewedAt: null,
+    agentLastRunId: "run-1",
+    agentLastTouchedAt: new Date("2026-05-04T10:00:00.000Z"),
+    agentReviewedAt: null,
     ...overrides,
   });
 }

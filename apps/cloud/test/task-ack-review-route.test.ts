@@ -35,9 +35,9 @@ const staleTask = {
   title: "Needs review",
   status: "next",
   kind: "user",
-  clarifyLastRunId: "run-1",
-  clarifyLastTouchedAt: "2026-06-01T10:00:00.000Z",
-  clarifyReviewedAt: null,
+  agentLastRunId: "run-1",
+  agentLastTouchedAt: "2026-06-01T10:00:00.000Z",
+  agentReviewedAt: null,
   createdAt: "2026-06-01T09:00:00.000Z",
   updatedAt: "2026-06-01T09:00:00.000Z",
 };
@@ -47,7 +47,7 @@ describe("POST /:taskId/ack-review", () => {
     const reviewedAt = "2026-06-01T10:00:01.000Z";
     const updatedRow = {
       ...staleTask,
-      clarifyReviewedAt: reviewedAt,
+      agentReviewedAt: reviewedAt,
     };
     vi.mocked(clarifyService.ackClarifyReview).mockResolvedValue(updatedRow);
     vi.mocked(taskService.getTask).mockResolvedValue(staleTask);
@@ -65,7 +65,7 @@ describe("POST /:taskId/ack-review", () => {
       ok: true,
       task: {
         id: "task-1",
-        clarifyReviewedAt: reviewedAt,
+        agentReviewedAt: reviewedAt,
       },
     });
     expect(broadcastToUser).toHaveBeenCalledWith(
@@ -73,7 +73,7 @@ describe("POST /:taskId/ack-review", () => {
       "user-1",
       expect.objectContaining({
         type: "task.updated",
-        task: expect.objectContaining({ clarifyReviewedAt: reviewedAt }),
+        task: expect.objectContaining({ agentReviewedAt: reviewedAt }),
       }),
     );
   });

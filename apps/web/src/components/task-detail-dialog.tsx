@@ -912,7 +912,7 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
   const openAgentTerminal = useUiStore((s) => s.openAgentTerminal);
   const unreviewed = isAwaitingReviewTask(task);
   const { data: run } = useClarify(
-    unreviewed ? task.clarifyLastRunId ?? null : null,
+    unreviewed ? task.agentLastRunId ?? null : null,
   );
 
   if (!unreviewed || !run?.clarifySummary) return null;
@@ -922,8 +922,8 @@ export function TaskLiaoranBanner({ task }: { task: Task }) {
     : [];
   const fieldCount =
     touchedTasks.find((t) => t.taskId === task.id)?.fields.length ?? 0;
-  const timeAgo = task.clarifyLastTouchedAt
-    ? relativeTime(new Date(task.clarifyLastTouchedAt))
+  const timeAgo = task.agentLastTouchedAt
+    ? relativeTime(new Date(task.agentLastTouchedAt))
     : "just now";
 
   return (

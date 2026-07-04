@@ -80,9 +80,9 @@ function task(overrides: Partial<Task> = {}): Task {
     sectionId: null,
     parentTaskId: null,
     assigneeId: null,
-    clarifyLastRunId: "run-1",
-    clarifyLastTouchedAt: new Date("2026-05-04T10:00:00.000Z"),
-    clarifyReviewedAt: null,
+    agentLastRunId: "run-1",
+    agentLastTouchedAt: new Date("2026-05-04T10:00:00.000Z"),
+    agentReviewedAt: null,
     blockerReason: null,
     blockedBy: null,
     blocks: null,
@@ -129,7 +129,7 @@ describe("applyAckClarifyReviewResult", () => {
       {
         ok: true,
         task: task({
-          clarifyReviewedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
+          agentReviewedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
           updatedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
         }),
       },
@@ -139,7 +139,7 @@ describe("applyAckClarifyReviewResult", () => {
     const updated = localFirstClient.db
       .listTasks()
       .find((row) => row.id === "t1");
-    expect(updated?.clarifyReviewedAt).toBeInstanceOf(Date);
+    expect(updated?.agentReviewedAt).toBeInstanceOf(Date);
     expect(isAwaitingReviewTask(updated!)).toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -165,7 +165,7 @@ describe("applyAckClarifyReviewResult", () => {
       {
         ok: true,
         task: task({
-          clarifyReviewedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
+          agentReviewedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
           updatedAt: "2026-05-04T10:00:01.000Z" as unknown as Date,
         }),
       },
@@ -188,9 +188,9 @@ describe("applyAckClarifyReviewResult", () => {
     const laterReview = mergeTaskOverrides(
       [
         task({
-          clarifyLastRunId: "run-2",
-          clarifyLastTouchedAt: new Date("2026-05-04T11:00:00.000Z"),
-          clarifyReviewedAt: null,
+          agentLastRunId: "run-2",
+          agentLastTouchedAt: new Date("2026-05-04T11:00:00.000Z"),
+          agentReviewedAt: null,
         }),
       ],
       useTaskOverridesStore.getState().overrides,

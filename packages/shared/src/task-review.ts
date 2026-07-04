@@ -6,16 +6,16 @@
  * one place.
  */
 export function isAwaitingReviewTask(task: {
-  clarifyLastRunId?: string | null;
-  clarifyLastTouchedAt?: Date | string | null;
-  clarifyReviewedAt?: Date | string | null;
+  agentLastRunId?: string | null;
+  agentLastTouchedAt?: Date | string | null;
+  agentReviewedAt?: Date | string | null;
 }): boolean {
-  if (!task.clarifyLastRunId) return false;
-  if (!task.clarifyReviewedAt) return true;
-  if (!task.clarifyLastTouchedAt) return false;
+  if (!task.agentLastRunId) return false;
+  if (!task.agentReviewedAt) return true;
+  if (!task.agentLastTouchedAt) return false;
   return (
-    new Date(task.clarifyLastTouchedAt).getTime() >
-    new Date(task.clarifyReviewedAt).getTime()
+    new Date(task.agentLastTouchedAt).getTime() >
+    new Date(task.agentReviewedAt).getTime()
   );
 }
 

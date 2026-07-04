@@ -131,8 +131,23 @@ function toWireTask<
     orderNums?: unknown;
   },
 >(row: R): WireTaskRow<R> {
+  // Deprecated wire aliases: native app binaries built before the
+  // clarify* → agent* rename still parse the old keys. Physical DB
+  // columns keep the clarify_* names forever (the sync oplog replays
+  // raw SQL against them); these JSON aliases can be dropped once
+  // pre-rename mobile builds age out.
+  const raw = row as Record<string, unknown>;
+  const legacyReviewAliases =
+    "agentLastRunId" in raw
+      ? {
+          clarifyLastRunId: raw.agentLastRunId ?? null,
+          clarifyLastTouchedAt: raw.agentLastTouchedAt ?? null,
+          clarifyReviewedAt: raw.agentReviewedAt ?? null,
+        }
+      : {};
   return {
     ...row,
+    ...legacyReviewAliases,
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),
@@ -200,7 +215,7 @@ export function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export interface CreateTaskOptions {
-  /** "agent" stamps `clarifyLastRunId` / `clarifyLastTouchedAt` (when
+  /** "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
    *  `agentTaskId` is provided) so the new row is born in the
    *  To-review queue — the invariant is that ANY agent write to a
    *  task (create / update / comment / attach / assign) flags it for
@@ -222,8 +237,8 @@ export async function createTask(
   const reviewStamp =
     options.actor === "agent" && options.agentTaskId
       ? {
-          clarifyLastRunId: options.agentTaskId,
-          clarifyLastTouchedAt: new Date().toISOString(),
+          agentLastRunId: options.agentTaskId,
+          agentLastTouchedAt: new Date().toISOString(),
         }
       : {};
   try {
@@ -283,8 +298,8 @@ export async function stampTaskForAgentReview(
   await db
     .update(schema.tasks)
     .set({
-      clarifyLastRunId: agentTaskId,
-      clarifyLastTouchedAt: touchedAt,
+      agentLastRunId: agentTaskId,
+      agentLastTouchedAt: touchedAt,
       updatedAt: touchedAt,
     })
     .where(eq(schema.tasks.id, taskId));
@@ -374,8 +389,8 @@ export interface UpdateTaskParams {
 }
 
 export interface UpdateTaskOptions {
-  /** "human" auto-clears clarifyReviewedAt when a touched field is edited.
-   *  "agent" stamps `clarifyLastRunId` / `clarifyLastTouchedAt` (when
+  /** "human" auto-clears agentReviewedAt when a touched field is edited.
+   *  "agent" stamps `agentLastRunId` / `agentLastTouchedAt` (when
    *  `agentTaskId` is provided) so the row lands in the To-review queue.
    *  Default: "human". */
   actor?: "human" | "agent";
@@ -401,16 +416,16 @@ async function resolveClarifyReviewedAtUpdate(
 
   const [existing] = await db
     .select({
-      clarifyLastRunId: schema.tasks.clarifyLastRunId,
-      clarifyLastTouchedAt: schema.tasks.clarifyLastTouchedAt,
-      clarifyReviewedAt: schema.tasks.clarifyReviewedAt,
+      agentLastRunId: schema.tasks.agentLastRunId,
+      agentLastTouchedAt: schema.tasks.agentLastTouchedAt,
+      agentReviewedAt: schema.tasks.agentReviewedAt,
     })
     .from(schema.tasks)
     .where(eq(schema.tasks.id, id));
-  if (!existing?.clarifyLastRunId) return null;
+  if (!existing?.agentLastRunId) return null;
   if (
-    existing.clarifyReviewedAt != null &&
-    (existing.clarifyLastTouchedAt ?? "") <= (existing.clarifyReviewedAt ?? "")
+    existing.agentReviewedAt != null &&
+    (existing.agentLastTouchedAt ?? "") <= (existing.agentReviewedAt ?? "")
   ) {
     return null;
   }
@@ -418,7 +433,7 @@ async function resolveClarifyReviewedAtUpdate(
   const [run] = await db
     .select({ clarifySummary: schema.agentTasks.clarifySummary })
     .from(schema.agentTasks)
-    .where(eq(schema.agentTasks.id, existing.clarifyLastRunId));
+    .where(eq(schema.agentTasks.id, existing.agentLastRunId));
   let touchedFields: string[] = [];
   if (run?.clarifySummary) {
     try {
@@ -567,15 +582,15 @@ export async function updateTask(
   if (params.archivedAt !== undefined)
     updates.archivedAt = toIsoOrNull(params.archivedAt);
 
-  // Human edits to Liaoran-touched fields auto-clear clarifyReviewedAt so the
+  // Human edits to Liaoran-touched fields auto-clear agentReviewedAt so the
   // Liaoran review banner stays visible until the user explicitly dismisses it.
-  const clarifyReviewedAt = await resolveClarifyReviewedAtUpdate(
+  const agentReviewedAt = await resolveClarifyReviewedAtUpdate(
     db,
     id,
     params,
     actor,
   );
-  if (clarifyReviewedAt) updates.clarifyReviewedAt = clarifyReviewedAt;
+  if (agentReviewedAt) updates.agentReviewedAt = agentReviewedAt;
 
   // Agent writes stamp the row into the To-review queue so the user
   // sees what changed. Previously only gtd-* runs did this from the
@@ -583,8 +598,8 @@ export async function updateTask(
   // entry point (task_update, task_assign, and anything else that
   // routes through this service with `actor: "agent"`).
   if (actor === "agent" && options.agentTaskId) {
-    updates.clarifyLastRunId = options.agentTaskId;
-    updates.clarifyLastTouchedAt = updates.updatedAt;
+    updates.agentLastRunId = options.agentTaskId;
+    updates.agentLastTouchedAt = updates.updatedAt;
   }
 
   const [row] = await db
