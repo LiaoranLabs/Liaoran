@@ -62,6 +62,7 @@ import {
   latestUserTextFromMessages,
   resolveResponseLanguage,
 } from "../lib/agent-language";
+import { createExecuteTool } from "@cloudflare/think/tools/execute";
 import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
@@ -628,6 +629,14 @@ export class LiaoranTaskAgent extends Think<Env> {
       projectDir
         ? `For this task: the project's directory is ${projectDir}.`
         : `This run has no project binding. To work on a project, discover one via projects_list and write inside its dir.`,
+      // Only pitch execute_code where the tool actually exists (it is
+      // gated on the LOADER binding below).
+      ...(this.env.LOADER
+        ? [
+            "",
+            "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
+          ]
+        : []),
     ].join("\n");
 
     // The "memory" block loaded when Think assembled the session prompt
@@ -710,6 +719,9 @@ export class LiaoranTaskAgent extends Think<Env> {
               // narrowed allowlist doesn't lock the agent out of its
               // own memory.
               ...(memoryContext ? ["set_context"] : []),
+              // execute_code orchestrates the SAME allowlisted tools,
+              // so a narrowed allowlist keeps it available.
+              ...(this.env.LOADER ? ["execute_code"] : []),
               ...mcpToolNames,
             ]),
           )
@@ -724,6 +736,23 @@ export class LiaoranTaskAgent extends Think<Env> {
       fallbackText: meta.brief,
     });
 
+    const cloudTools = buildToolSet(deps, allowedCloudTools);
+    // Dynamic Workers code execution: one LLM-written program calling
+    // tools.* / state.* replaces long chains of tool-call round-trips.
+    // The injected tools are the SAME billing-wrapped instances the
+    // turn exposes directly, so allowlists and billing hold inside the
+    // sandbox. Network is isolated (default globalOutbound: null) —
+    // outbound work goes through tools.*. Gated on the LOADER binding
+    // so dev/test environments without worker_loaders keep working.
+    const executeTools: ToolSet = this.env.LOADER
+      ? {
+          execute_code: createExecuteTool(this, {
+            tools: cloudTools,
+            name: "execute_code",
+          }),
+        }
+      : {};
+
     return {
       model,
       system: buildAgentSystemPrompt({
@@ -734,8 +763,9 @@ export class LiaoranTaskAgent extends Think<Env> {
         responseLanguage,
       }),
       tools: {
-        ...buildToolSet(deps, allowedCloudTools),
+        ...cloudTools,
         ...mcpToolSet,
+        ...executeTools,
       },
       ...(activeTools ? { activeTools } : {}),
     };

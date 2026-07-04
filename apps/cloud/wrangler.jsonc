@@ -53,6 +53,14 @@
             }
         ]
     },
+    // Dynamic Workers for the execute_code tool (codemode). The
+    // runtime facet class is exported from src/worker.ts; facets ride
+    // the parent DO, so no durable_objects binding or migration entry.
+    "worker_loaders": [
+        {
+            "binding": "LOADER"
+        }
+    ],
     "migrations": [
         {
             "tag": "v1",

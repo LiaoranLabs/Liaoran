@@ -32,6 +32,10 @@ import { workspacesRouter } from "./routes/workspaces";
 export { UserData } from "./user-data";
 export { LiaoranTaskAgent } from "./agent/liaoran-task-agent";
 export { UserWorkspace } from "./agent/user-workspace";
+// Codemode runtime facet for the execute_code tool. Facets are
+// instantiated by exported class name from the worker module — no
+// durable_objects binding or migration entry involved.
+export { CodemodeRuntime } from "@cloudflare/think/server-entry";
 
 const app = new Hono<{ Bindings: Env }>();
 const CROSS_ORIGIN_ISOLATION_HEADERS = {
