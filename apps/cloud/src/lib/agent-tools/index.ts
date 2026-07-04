@@ -16,7 +16,6 @@ import { createTaskCreateTool } from "./task-create";
 import { createTaskUpdateTool } from "./task-update";
 import { createTaskViewTool } from "./task-view";
 import { createTasksListTool } from "./tasks-list";
-import { createWebFetchTool } from "./web-fetch";
 import { createWebSearchTool } from "./web-search";
 import type { ToolDeps } from "./types";
 
@@ -35,7 +34,6 @@ const ALL_BUILDERS = {
   projects_list: createProjectsListTool,
   project_view: createProjectViewTool,
   web_search: createWebSearchTool,
-  web_fetch: createWebFetchTool,
 } as const satisfies Record<string, (deps: ToolDeps) => unknown>;
 
 export const CLOUD_TOOL_NAMES = Object.keys(

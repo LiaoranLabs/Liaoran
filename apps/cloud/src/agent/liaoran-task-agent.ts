@@ -194,6 +194,17 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   override maxSteps = 50;
 
+  // Think's built-in fetch tools (fetch_url) replace the hand-rolled
+  // web_fetch. The open http(s) allowlist preserves the old tool's
+  // reach; on top of it Think adds SSRF guards (localhost /
+  // *.internal / IP-literal hosts are refused), a hard download cap,
+  // and a markdown-first Accept header. Caps mirror the old tool.
+  override fetchTools = {
+    allowlist: ["https://**", "http://**"],
+    maxModelChars: 15_000,
+    timeoutMs: 10_000,
+  };
+
   // Recovery is opt-in; the single-turn pattern doesn't benefit from it
   // for now. Re-enable once we want resumable streams across hibernation.
   override chatRecovery = false;
@@ -545,6 +556,11 @@ export class LiaoranTaskAgent extends Think<Env> {
               // (parity with the old invoke_skills carve-out).
               ...(skillsContext
                 ? ["activate_skill", "read_skill_resource"]
+                : []),
+              // Legacy configs stored the retired web_fetch name; it
+              // now means Think's fetch_url.
+              ...(allowedCloudTools.includes("web_fetch")
+                ? ["fetch_url"]
                 : []),
               ...mcpToolNames,
             ]),

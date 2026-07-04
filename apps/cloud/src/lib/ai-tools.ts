@@ -161,7 +161,9 @@ const TOOLS: ToolInfo[] = [
     category: "search",
   },
   {
-    name: "web_fetch",
+    // Served by Think's built-in fetch tools (the `fetchTools` field on
+    // LiaoranTaskAgent), not the cloud builder registry.
+    name: "fetch_url",
     description:
       "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
     isReadOnly: true,
