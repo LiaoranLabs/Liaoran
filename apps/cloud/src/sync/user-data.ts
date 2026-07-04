@@ -36,8 +36,6 @@ const HEAD_SEQ_META_KEY = "head_seq";
 const DELETED_THROUGH_SEQ_META_KEY = "deleted_through_seq";
 const DEFAULT_USER_OPLOG_RETENTION_TAIL = 500;
 const DEFAULT_SYNC_PULL_MAX_DIFF_OPS = 500;
-const LEGACY_AGENT_TASK_PARENT_SQL =
-  /^update\s+"?tasks"?\s+set\s+(.+?)\s+where\s+"?tasks"?\."?id"?\s*=\s*\(\s*select\s+"?agent_tasks"?\."?task_id"?\s+from\s+"?agent_tasks"?\s+where\s+"?agent_tasks"?\."?id"?\s*=\s*\?\s*\)$/i;
 export interface AppliedUserOp {
   op: SequencedSyncOp;
   result: unknown;
@@ -212,11 +210,8 @@ export async function repairLegacyNonPortableOplog(
     ...sql.exec<OplogRow>(
       `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
        FROM user_oplog
-       WHERE payload LIKE '%agent_tasks%'
-         OR (
-           lower(coalesce(payload, '')) LIKE '%insert into%'
-           AND lower(coalesce(payload, '')) NOT LIKE '%on conflict%'
-         )
+       WHERE lower(coalesce(payload, '')) LIKE '%insert into%'
+         AND lower(coalesce(payload, '')) NOT LIKE '%on conflict%'
        ORDER BY seq ASC`,
     ),
   ];
@@ -228,10 +223,9 @@ export async function repairLegacyNonPortableOplog(
     const statements: SqlStatementSyncPayload[] = [];
     let changed = false;
     for (const statement of op.payload.statements) {
-      const legacyRewrite = rewriteLegacyAgentTaskParentStatement(sql, statement);
-      // Both rewriters return their input object untouched when they have
+      // The rewriter returns its input object untouched when it has
       // nothing to do, so reference inequality means "changed".
-      const next = canonicalizeInsertStatement(legacyRewrite ?? statement);
+      const next = canonicalizeInsertStatement(statement);
       statements.push(next);
       changed ||= next !== statement;
     }
@@ -499,26 +493,6 @@ async function toClientOpWithPayload(
   });
 }
 
-function rewriteLegacyAgentTaskParentStatement(
-  sql: DurableSql,
-  statement: SqlStatementSyncPayload,
-): SqlStatementSyncPayload | null {
-  const match = LEGACY_AGENT_TASK_PARENT_SQL.exec(statement.sql.trim());
-  if (!match) return null;
-  const agentTaskId = statement.params.at(-1);
-  if (typeof agentTaskId !== "string") return null;
-  const rows = [
-    ...sql.exec<{ task_id: string | null }>(
-      "SELECT task_id FROM agent_tasks WHERE id = ? LIMIT 1",
-      agentTaskId,
-    ),
-  ];
-  const taskId = rows[0]?.task_id ?? "__liaoran_missing_agent_task_parent__";
-  return {
-    sql: `update "tasks" set ${match[1]} where "tasks"."id" = ?`,
-    params: [...statement.params.slice(0, -1), taskId],
-  };
-}
 
 function canonicalizableCloudMutationTable(analysis: {
   hasSchemaWrite: boolean;
