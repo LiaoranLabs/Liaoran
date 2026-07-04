@@ -17,6 +17,8 @@ import {
   type ChatErrorClassification,
   type ChatErrorContext,
   type ChatRecoveryConfig,
+  type ChatRecoveryContext,
+  type ChatRecoveryOptions,
   type ContextOverflowConfig,
   type StepContext,
   type ToolCallContext,
@@ -175,6 +177,17 @@ function fallbackModel(env: Env): LanguageModel {
   return createWorkersAI({ binding: env.AI }).chat(
     "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
   );
+}
+
+/**
+ * "The run is actively executing inference" — pending|running only.
+ * Deliberately narrower than the shared isActiveAgentTaskStatus set,
+ * which also counts parked states (discussion / awaiting_approval):
+ * the recovery gate and the failure guard below must NOT touch parked
+ * or terminal rows.
+ */
+function isRunLive(status: string | null | undefined): boolean {
+  return status === "pending" || status === "running";
 }
 
 function endsWithQuestion(text: string): boolean {
@@ -944,8 +957,55 @@ export class LiaoranTaskAgent extends Think<Env> {
    */
   async abort(): Promise<{ aborted: true }> {
     this.cancelAllChats();
+    // A stop must also drain the submission queue: cancelAllChats only
+    // kills the in-flight turn, and a queued submission (e.g. a comment
+    // wake-up accepted while the turn ran) would start the next turn
+    // right after the abort — resurrecting a run the user just closed.
+    try {
+      const queued = await this.listSubmissions({
+        status: ["pending", "running"],
+      });
+      for (const sub of queued) {
+        await this.cancelSubmission(sub.submissionId, "stopped by user").catch(
+          () => {},
+        );
+      }
+    } catch (err) {
+      log.warn("LiaoranTaskAgent", "abort: submission drain failed", {
+        agentTaskId: this.name,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
+  }
+
+  /**
+   * Crash-recovery gate. Fiber recovery replays turns interrupted by
+   * eviction/redeploy — but only while the user still considers the
+   * run live. If the D1 row was stopped/closed/settled between the
+   * interruption and this wake (stop RPC racing an eviction), resuming
+   * would flip a terminal row back to "running" via beforeTurn and
+   * burn inference the user explicitly cancelled. Seal instead:
+   * persist the partial, skip the continuation.
+   */
+  protected override async onChatRecovery(
+    ctx: ChatRecoveryContext,
+  ): Promise<ChatRecoveryOptions | void> {
+    const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+    if (!meta) return { persist: true, continue: false };
+    const userData = getUserDataManager(this.env);
+    const db = await getUserDb(meta.userId, userData);
+    const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+    if (isRunLive(row?.status)) {
+      return; // live run — let the framework recover normally
+    }
+    log.info("LiaoranTaskAgent", "recovery skipped: run not live", {
+      agentTaskId: meta.agentTaskId,
+      status: row?.status ?? "(row deleted)",
+      requestId: ctx.requestId,
+    });
+    return { persist: true, continue: false };
   }
 
   /**
@@ -1146,7 +1206,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
-    if (!row || (row.status !== "pending" && row.status !== "running")) {
+    if (!isRunLive(row?.status)) {
       return;
     }
 

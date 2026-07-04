@@ -1,6 +1,7 @@
 import { buildActivityTimeline } from "@liaoran/shared/agent/activity";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { buildTimeline } from "@liaoran/shared/agent/timeline";
+import { agentRunAwaitsComment } from "@liaoran/shared";
 import type { UIMessage } from "ai";
 import { useLocalSearchParams } from "expo-router";
 import {
@@ -66,6 +67,13 @@ const STATUS_BADGES: Record<string, StatusBadge> = {
     animate: false,
   },
   failed: { Icon: XCircle, classes: TONE_CLASSES.danger, label: "Failed", animate: false },
+  // Deliberate user cancel — neutral, never the failure red.
+  stopped: {
+    Icon: XCircle,
+    classes: TONE_CLASSES.neutral,
+    label: "Stopped",
+    animate: false,
+  },
 };
 
 // readyState: 0=CONNECTING, 1=OPEN, 2=CLOSING, 3=CLOSED. 1 renders no
@@ -189,12 +197,18 @@ function AgentTerminal({
     setDraft("");
   }
 
+  const isWaitingReply = agentRunAwaitsComment({
+    status: row?.status ?? "",
+    kind: row?.kind ?? "",
+  });
+  const stopLabel = isWaitingReply ? "Cancel" : "Stop";
+
   function handleStop() {
     if (!agentTaskId) return;
-    Alert.alert("Stop run?", "The agent will halt its current turn.", [
+    Alert.alert(`${stopLabel} run?`, "This closes the run.", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Stop",
+        text: stopLabel,
         style: "destructive",
         onPress: () =>
           stop.mutate({ agentTaskId, taskId: row?.taskId ?? null }),
@@ -203,7 +217,10 @@ function AgentTerminal({
   }
 
   const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
-  const canStop = row?.status === "running" || row?.status === "pending";
+  // "discussion" (waiting for the user's reply) stays closable too —
+  // Cancel concludes the parked run as "completed" server-side.
+  const canStop =
+    row?.status === "running" || row?.status === "pending" || isWaitingReply;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top"]}>
@@ -252,7 +269,7 @@ function AgentTerminal({
               style={{ opacity: stop.isPending ? 0.5 : 1 }}
             >
               <Square size={12} />
-              <Text className="text-muted-foreground text-xs">Stop</Text>
+              <Text className="text-muted-foreground text-xs">{stopLabel}</Text>
             </Pressable>
           )}
         </View>

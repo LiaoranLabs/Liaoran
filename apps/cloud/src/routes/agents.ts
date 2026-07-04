@@ -488,6 +488,13 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
 
     if (agentTask.kind === "agent-chat") {
       await agentTaskService.markAgentTaskDiscussing(db, agentTaskId);
+    } else if (agentTask.status === "discussion") {
+      // Cancelling a parked "waiting for reply" run CONCLUDES it — the
+      // agent finished its part (asked the question); the user chose
+      // not to continue. Completed, not stopped/red. Also: a parked
+      // row isn't in ACTIVE_TASK_STATUSES, so the task-scoped sweep
+      // below would have left it in discussion forever.
+      await agentTaskService.completeAgentTask(db, agentTaskId);
     } else if (agentTask.taskId) {
       await abortActiveTasksForTask(db, {
         taskId: agentTask.taskId,

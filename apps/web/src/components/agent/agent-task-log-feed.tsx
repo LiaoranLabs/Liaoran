@@ -20,6 +20,7 @@ import {
   type AgentActivityItem,
 } from "@liaoran/shared/agent/activity";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
+import { agentRunAwaitsComment } from "@liaoran/shared";
 import { looksLikeMarkdown } from "@liaoran/shared/agent/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -588,6 +589,17 @@ export function AgentTaskLogFeed({
   // fires, which can lag a beat behind the live chunk stream. Treat the
   // run as active while either side says so.
   const isActive = dbActive || isStreaming;
+  // A task-bound run parked in "discussion" (waiting for the user's
+  // reply) stays closable — Cancel concludes it as "completed"
+  // server-side. agent-chat is excluded: discussion is its normal open
+  // state and closing goes through the explicit End-chat button.
+  const isWaitingReply = agentRunAwaitsComment({
+    status: status ?? "",
+    kind: detail?.kind ?? "",
+  });
+  // One boolean drives everything cancel-related: button visibility
+  // (with isActive), label, and the calm non-destructive styling.
+  const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
 
   if (inputAgentTaskIdRef.current !== agentTaskId) {
     inputAgentTaskIdRef.current = agentTaskId;
@@ -768,7 +780,7 @@ export function AgentTaskLogFeed({
 
       {showComposer && (
         <div className="shrink-0 border-t border-border bg-card px-4 py-3">
-          {isActive ? (
+          {isActive || isWaitingReply ? (
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {status === "running" && (
                 <Badge variant="default" className="gap-1 font-mono text-xs">
@@ -781,8 +793,17 @@ export function AgentTaskLogFeed({
                   pending
                 </Badge>
               )}
+              {isWaitingReply && (
+                <Badge variant="outline" className="gap-1 font-mono text-xs">
+                  <MessageCircle className="h-3 w-3" />
+                  {t("agentTask.status.discussion")}
+                </Badge>
+              )}
               <Button
-                variant="destructive"
+                // Cancelling a parked "waiting for reply" run is a
+                // calm, expected action — not the red emergency brake
+                // that interrupting a live inference is.
+                variant={isWaitingReply ? "outline" : "destructive"}
                 size="sm"
                 className="h-7 gap-1.5 font-mono text-xs sm:ml-auto"
                 onClick={() => {
@@ -797,7 +818,7 @@ export function AgentTaskLogFeed({
                 disabled={stop.isPending}
               >
                 <Square className="h-3 w-3" />
-                {stop.isPending ? t("terminal.stopping") : t("terminal.stop")}
+                {stop.isPending ? t("terminal.stopping") : stopLabel}
               </Button>
             </div>
           ) : (
