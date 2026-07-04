@@ -24,9 +24,10 @@ import {
   UserRound,
   XCircle,
 } from "lucide-react-native";
+import { router } from "expo-router";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useI18n } from "../lib/i18n";
+import { useI18n, type TranslateFn } from "../lib/i18n";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -198,6 +199,49 @@ const ToolResultBody = memo(function ToolResultBody({
   );
 });
 
+/** First line of a plan-gate blocked tool result (see the cloud's
+ * plan-gated-tools.ts). Rendered as an upgrade card, mirroring the web
+ * terminal feed. */
+const PLAN_GATE_BLOCK_MARKER = "[plan-upgrade-required]";
+
+type MessageKey = Parameters<TranslateFn>[0];
+
+const PLAN_GATE_MESSAGE_KEYS: Record<string, MessageKey> = {
+  webAccess: "agent.featureBlocked.message.webAccess",
+  codeExecution: "agent.featureBlocked.message.codeExecution",
+  skills: "agent.featureBlocked.message.skills",
+};
+
+function parsePlanGateFeature(result: string): string | null {
+  if (!result.startsWith(PLAN_GATE_BLOCK_MARKER)) return null;
+  const firstLine = result.split("\n", 1)[0] ?? "";
+  return /feature=([\w-]+)/.exec(firstLine)?.[1] ?? "generic";
+}
+
+function PlanUpgradeCard({ feature }: { feature: string }) {
+  const { t } = useI18n();
+  const messageKey =
+    PLAN_GATE_MESSAGE_KEYS[feature] ?? "agent.featureBlocked.message.generic";
+  return (
+    <View className="mt-2 flex-row flex-wrap items-center gap-3 rounded-md border border-border bg-muted/40 px-3 py-2">
+      <Text
+        className="flex-1 min-w-0 text-foreground text-sm leading-5"
+        selectable
+      >
+        {t(messageKey)}
+      </Text>
+      <Pressable
+        onPress={() => router.push("/settings/billing")}
+        className="h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 active:opacity-80"
+      >
+        <Text className="text-primary-foreground text-sm font-medium">
+          {t("agent.featureBlocked.action")}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function ToolCallDetail({
   call,
   result,
@@ -211,6 +255,7 @@ function ToolCallDetail({
   const hasResultOutput =
     Boolean(resultText) && resultText !== "(no output)";
   const isError = resultText.startsWith("ERROR:");
+  const planGateFeature = parsePlanGateFeature(resultText);
   const [expanded, setExpanded] = useState(() =>
     shouldFoldByDefault(call.toolName) ? false : defaultExpanded,
   );
@@ -255,6 +300,9 @@ function ToolCallDetail({
             />
           ))}
       </Pressable>
+      {/* Blocked-by-plan call: always-visible upgrade card; the raw
+          output keeps its normal expand behavior. */}
+      {planGateFeature && <PlanUpgradeCard feature={planGateFeature} />}
       {expanded && hasResultOutput && (
         <ToolResultBody resultText={resultText} isError={isError} />
       )}
@@ -353,6 +401,14 @@ function ActivityDetails({ activity }: { activity: AgentActivityItem }) {
 export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
   const [expanded, setExpanded] = useState(false);
   const canExpand = entry.isExpandable && entry.entries.length > 0;
+  // A plan-gate block inside this activity must stay visible even when
+  // the details are collapsed — the upgrade prompt is for the user.
+  let planGateFeature: string | null = null;
+  for (const activityEntry of entry.entries) {
+    if (activityEntry.type !== "tool") continue;
+    planGateFeature = parsePlanGateFeature(activityEntry.result?.result ?? "");
+    if (planGateFeature) break;
+  }
   const isSubtleActivity =
     canExpand && entry.tone !== "danger" && entry.tone !== "warning";
   const rowToneClass = isSubtleActivity
@@ -428,6 +484,11 @@ export function TimelineRow({ entry }: { entry: AgentActivityItem }) {
           )}
         </View>
       </View>
+      {/* Collapsed: surface the upgrade card at row level (expanded
+          details render their own copy inside the blocked call). */}
+      {!expanded && planGateFeature && (
+        <PlanUpgradeCard feature={planGateFeature} />
+      )}
       {expanded && canExpand && <ActivityDetails activity={entry} />}
     </View>
   );
