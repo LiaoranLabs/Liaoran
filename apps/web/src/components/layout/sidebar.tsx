@@ -102,7 +102,7 @@ function ProjectSections({
     <div>
       {hasUnsortedTasks && (
         <Link
-          to={`/projects/${projectId}?view=list&section=unsorted`}
+          to={`/projects/${projectId}?section=unsorted`}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
         >
           <Columns3 className="h-3.5 w-3.5" />
@@ -112,7 +112,7 @@ function ProjectSections({
       {sections.map((section) => (
         <Link
           key={section.id}
-          to={`/projects/${projectId}?view=list&section=${section.id}`}
+          to={`/projects/${projectId}?section=${section.id}`}
           className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
         >
           <Columns3 className="h-3.5 w-3.5" />
@@ -129,35 +129,30 @@ function ProjectItem({
   isExpanded,
   onToggle,
   currentProjectId,
-  currentView,
 }: {
   project: { id: string; name: string };
   tasks: ProjectSectionTask[];
   isExpanded: boolean;
   onToggle: () => void;
   currentProjectId?: string;
-  currentView: ProjectView;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-  const storedView = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
-  // Each project keeps its own view: the current project reflects the live URL
-  // view, others use their remembered view. The title opens that view; the
-  // single badge toggles to the other.
-  const view: ProjectView = isCurrent ? currentView : storedView;
-  const projectHref =
-    view === "list"
-      ? `/projects/${project.id}?view=list`
-      : `/projects/${project.id}`;
+  // The row always reflects the project's REMEMBERED view (written only
+  // by the explicit board/list toggle on the project page) — never the
+  // transient URL, so a section deep-link's forced list rendering
+  // doesn't repaint or re-target this row.
+  const view = useUiStore((s) => s.projectViews[project.id] ?? "kanban");
+  const setProjectView = useUiStore((s) => s.setProjectView);
+  // Plain URL: the project page resolves its view from the store. Only
+  // the explicit toggles (this badge, the page header) write the store.
+  const projectHref = `/projects/${project.id}`;
   const targetView: ProjectView = view === "list" ? "kanban" : "list";
 
-  function goToView(view: ProjectView) {
-    navigate(
-      view === "list"
-        ? `/projects/${project.id}?view=list`
-        : `/projects/${project.id}`,
-    );
+  function goToView(nextView: ProjectView) {
+    setProjectView(project.id, nextView);
+    navigate(`/projects/${project.id}`);
   }
 
   return (
@@ -310,15 +305,12 @@ function AgentRow({
 }
 
 export function Sidebar() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const { projectId } = useParams<{ projectId?: string }>();
   // The board/list view of the project you're viewing, from the URL (mirrors
   // project-detail's viewFromParams). Each project keeps its own remembered view
   // in the store; we seed the current one from the URL below.
-  const currentView: ProjectView =
-    new URLSearchParams(search).get("view") === "list" ? "list" : "kanban";
   const { t } = useI18n();
-  const setProjectView = useUiStore((s) => s.setProjectView);
   const sidebarOpen = useUiStore((s) => s.sidebarOpen);
   const openCommand = useUiStore((s) => s.openCommand);
   const openQuickAdd = useUiStore((s) => s.openQuickAdd);
@@ -359,12 +351,6 @@ export function Sidebar() {
       return new Set(prev).add(projectId);
     });
   }, [projectId]);
-
-  // Remember the view of the project you're on so its sidebar row keeps that
-  // view once it's no longer the current project.
-  useEffect(() => {
-    if (projectId) setProjectView(projectId, currentView);
-  }, [projectId, currentView, setProjectView]);
 
   useEffect(() => {
     if (!isResizing) return;
@@ -583,7 +569,6 @@ export function Sidebar() {
                     isExpanded={expandedIds.has(project.id)}
                     onToggle={() => toggleProject(project.id)}
                     currentProjectId={projectId}
-                    currentView={currentView}
                   />
                 ))
               )}

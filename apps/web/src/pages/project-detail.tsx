@@ -25,6 +25,7 @@ import { useProject, useProjects } from "@/hooks/use-projects";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
+import { useUiStore } from "@/stores/ui";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
 import { FILTER_NONE_ID, OPEN_TASK_STATUSES } from "@liaoran/shared";
 import type { TaskSortKey } from "@/lib/task-sort";
@@ -37,16 +38,32 @@ type ProjectView = "kanban" | "list";
 // rendered as full-width chip rows below the toolbar.
 const HIDDEN_FILTER_AXES: FilterAxis[] = ["project", "label", "context"];
 
-function viewFromParams(searchParams: URLSearchParams): ProjectView {
-  return searchParams.get("view") === "list" ? "list" : "kanban";
+/**
+ * Effective view, one deterministic rule:
+ *   1. explicit ?view= (only written by the toggles, this session)
+ *   2. a section deep-link implies list DISPLAY (not a preference)
+ *   3. the remembered per-project preference (UI store)
+ */
+function resolveProjectView(
+  searchParams: URLSearchParams,
+  storedView: ProjectView,
+): ProjectView {
+  const explicit = searchParams.get("view");
+  if (explicit === "list" || explicit === "kanban") return explicit;
+  if (searchParams.get("section")) return "list";
+  return storedView;
 }
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const view = viewFromParams(searchParams);
+  const storedView = useUiStore((s) =>
+    projectId ? s.projectViews[projectId] ?? "kanban" : "kanban",
+  );
+  const view = resolveProjectView(searchParams, storedView);
   const [taskSortKeys, setTaskSortKeys] = useState<TaskSortKey[]>([]);
+  const setProjectView = useUiStore((s) => s.setProjectView);
 
   const { data: project, isLoading } = useProject(projectId ?? "");
   const { data: projects = [] } = useProjects();
@@ -159,10 +176,12 @@ export default function ProjectDetailPage() {
   );
 
   function setView(next: ProjectView) {
+    // Explicit toggle: write the preference AND pin the choice in the
+    // URL for this session (so it beats the section-implies-list rule).
     const merged = new URLSearchParams(searchParams);
-    if (next === "kanban") merged.delete("view");
-    else merged.set("view", next);
+    merged.set("view", next);
     setSearchParams(merged, { replace: true });
+    if (projectId) setProjectView(projectId, next);
   }
 
   return (

@@ -353,6 +353,10 @@ export async function listTasksForAgent(
     .leftJoin(schema.tasks, eq(schema.agentTasks.taskId, schema.tasks.id))
     .where(and(...conditions))
     .orderBy(
+      // Runs waiting on the USER (parked chats/questions) pin to the
+      // top of the agent's history; offset pagination stays stable
+      // because the ORDER BY prefix is deterministic.
+      sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
       desc(
         sql`coalesce(${schema.agentTasks.completedAt}, ${schema.agentTasks.startedAt}, ${schema.agentTasks.createdAt})`,
       ),
@@ -395,6 +399,12 @@ export async function listTasksForAgentIds(
       statusFilter
         ? and(inArray(schema.agentTasks.agentId, agentIds), statusFilter)
         : inArray(schema.agentTasks.agentId, agentIds),
+    )
+    // Discussion runs wait on the user — pin them first (see
+    // DISCUSSION_FIRST_ORDER in agent-task.ts).
+    .orderBy(
+      sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
+      desc(schema.agentTasks.createdAt),
     );
 }
 

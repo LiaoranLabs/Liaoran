@@ -1119,6 +1119,14 @@ export interface ListAgentTasksFilters {
   status?: string;
 }
 
+// Runs parked in "discussion" are waiting on the USER — pin them ahead
+// of everything else, newest first within each group. Shared by every
+// list consumer (task run history, /agents/tasks, active-pill map).
+const DISCUSSION_FIRST_ORDER = [
+  sql`CASE WHEN ${schema.agentTasks.status} = 'discussion' THEN 0 ELSE 1 END`,
+  desc(schema.agentTasks.createdAt),
+] as const;
+
 export async function listAgentTasks(
   db: Db,
   filters: ListAgentTasksFilters = {},
@@ -1131,11 +1139,10 @@ export async function listAgentTasks(
   if (filters.status)
     conditions.push(eq(schema.agentTasks.status, filters.status));
 
-  if (conditions.length === 0) {
-    return db.select().from(schema.agentTasks);
-  }
-  return db
-    .select()
-    .from(schema.agentTasks)
-    .where(conditions.length === 1 ? conditions[0] : and(...conditions));
+  const base = db.select().from(schema.agentTasks);
+  const scoped =
+    conditions.length === 0
+      ? base
+      : base.where(conditions.length === 1 ? conditions[0] : and(...conditions));
+  return scoped.orderBy(...DISCUSSION_FIRST_ORDER);
 }
