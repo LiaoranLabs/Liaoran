@@ -33,17 +33,17 @@
   },
   "peerDependencies": {
     "@ai-sdk/react": "^3",
-    "@cloudflare/ai-chat": "^0.7.0",
-    "agents": "^0.12.4",
+    "@cloudflare/ai-chat": "^0.9.3",
+    "agents": "^0.17.3",
     "ai": "^6",
     "react": ">=19"
   },
   "devDependencies": {
     "@ai-sdk/react": "^3",
-    "@cloudflare/ai-chat": "^0.7.0",
+    "@cloudflare/ai-chat": "^0.9.3",
     "@types/node": "^25.8.0",
     "@types/react": "^19",
-    "agents": "^0.12.4",
+    "agents": "^0.17.3",
     "ai": "^6",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
