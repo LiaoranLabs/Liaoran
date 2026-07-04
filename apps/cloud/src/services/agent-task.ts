@@ -12,7 +12,7 @@
  */
 
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { isClarify, isTasklessClarify } from "@liaoran/agent-core";
+import { kindDef } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { log } from "../lib/log";
 import { parseTaskRelationIds } from "../lib/task-rules";
@@ -142,8 +142,8 @@ export async function saveTaskSummary(
 
 /**
  * On startup, reset interrupted "running" agent-tasks.
- * Tasks with a linked GTD task go back to "pending"; taskless Liaoran
- * runs (see isTasklessClarify) also go back to pending. Truly orphan
+ * Tasks with a linked GTD task go back to "pending"; taskless kinds
+ * flagged resumeTasklessOnRestart also go back to pending. Truly orphan
  * tasks are marked failed.
  * Returns the number of recovered tasks.
  */
@@ -158,7 +158,7 @@ export async function resetStaleTasks(db: Db): Promise<number> {
     .where(eq(schema.agentTasks.status, "running"));
 
   for (const agentTask of stale) {
-    if (!agentTask.taskId && !isTasklessClarify(agentTask.kind)) {
+    if (!agentTask.taskId && !kindDef(agentTask.kind).resumeTasklessOnRestart) {
       await db
         .update(schema.agentTasks)
         .set({ status: "failed", error: "Interrupted by restart" })
@@ -689,7 +689,7 @@ export async function createAgentTask(db: Db, params: CreateAgentTaskParams) {
       resumeFromTaskId: params.resumeFromTaskId ?? null,
     })
     .returning();
-  if (row && isClarify(row.kind)) {
+  if (row && kindDef(row.kind).notifyOnQueue) {
     const [agent] = (await db
       .select({ name: schema.agents.name })
       .from(schema.agents)
@@ -812,13 +812,14 @@ export async function markAgentTaskDiscussing(
   db: Db,
   id: string,
   usage?: NormalizedAiUsage,
-  options: { error?: string | null } = {},
+  options: { error?: string | null; summary?: string } = {},
 ) {
   const [updated] = await db
     .update(schema.agentTasks)
     .set({
       status: "discussion",
       ...(options.error !== undefined ? { error: options.error } : {}),
+      ...(options.summary !== undefined ? { summary: options.summary } : {}),
       ...(usage ? usageIncrementSet(usage, 1) : {}),
     })
     .where(eq(schema.agentTasks.id, id))
@@ -1012,6 +1013,22 @@ export async function deleteAgentTask(db: Db, id: string): Promise<boolean> {
   return result.length > 0;
 }
 
+/**
+ * Deliberate user stop — terminal like `failed`, but neutral: no error
+ * text, and the UI renders it as "stopped" rather than a failure.
+ */
+export async function stopAgentTask(db: Db, id: string) {
+  const completedAt = sqliteNow();
+  await db
+    .update(schema.agentTasks)
+    .set({ status: "stopped", error: null, completedAt })
+    .where(eq(schema.agentTasks.id, id));
+  await updateAgentTaskTerminalSideEffects(db, id, {
+    status: "stopped",
+    completedAt,
+  });
+}
+
 export async function failAgentTask(db: Db, id: string, error: string) {
   const completedAt = sqliteNow();
   await db
@@ -1033,7 +1050,7 @@ async function updateAgentTaskTerminalSideEffects(
   db: Db,
   agentTaskId: string,
   payload: {
-    status: "completed" | "failed";
+    status: "completed" | "failed" | "stopped";
     completedAt: string;
     error?: string;
   },

@@ -53,6 +53,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
         deps.broadcast,
       );
 
+      if (result.ok) deps.noteCommentPosted?.();
       if (!result.ok) {
         return result.reason === "empty"
           ? "Refusing to post empty comment."

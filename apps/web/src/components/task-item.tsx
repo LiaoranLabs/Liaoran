@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { AGENT_TASK_STATUS_LABEL_KEYS } from "@liaoran/shared";
 import {
   contextNamesFromLabels,
   filterLabelsByKind,
@@ -7,8 +8,11 @@ import {
   Archive,
   Calendar,
   Check,
+  Hourglass,
   Loader2,
+  MessageSquare,
   RotateCw,
+  ShieldAlert,
   Terminal,
   Trash2,
 } from "lucide-react";
@@ -63,6 +67,52 @@ const LIAORAN_FIELD_LABELS: Record<string, string> = {
 
 function liaoranFieldLabel(field: string): string {
   return LIAORAN_FIELD_LABELS[field] ?? field;
+}
+
+const AGENT_PILL_BASE =
+  "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors";
+
+/** Active-run pill: one row per status so label / style / icon can never
+ * skew apart. Runs needing the USER (reply, approval) read info; queued
+ * reads muted (never the busy spinner); in-flight reads warning. */
+const AGENT_PILL: Record<
+  "pending" | "running" | "discussion" | "awaiting_approval",
+  { labelKey: TranslationKey; className: string; icon: "hourglass" | "spinner" | "chat" | "shield" }
+> = {
+  pending: {
+    labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
+    className: `${AGENT_PILL_BASE} border-border bg-muted text-muted-foreground hover:bg-accent`,
+    icon: "hourglass",
+  },
+  running: {
+    labelKey: "task.list.agentRunning",
+    className: `${AGENT_PILL_BASE} border-warning-border bg-warning text-warning-foreground hover:border-warning-border-strong hover:bg-warning-hover`,
+    icon: "spinner",
+  },
+  discussion: {
+    labelKey: "task.list.agentWaiting",
+    className: `${AGENT_PILL_BASE} border-info-border bg-info text-info-foreground hover:bg-info-hover`,
+    icon: "chat",
+  },
+  awaiting_approval: {
+    labelKey: "task.list.agentApproval",
+    className: `${AGENT_PILL_BASE} border-info-border bg-info text-info-foreground hover:bg-info-hover`,
+    icon: "shield",
+  },
+};
+
+const AGENT_PILL_ICONS = {
+  hourglass: <Hourglass className="size-3" />,
+  spinner: <Loader2 className="size-3 animate-spin" />,
+  chat: <MessageSquare className="size-3" />,
+  shield: <ShieldAlert className="size-3" />,
+} as const;
+
+function agentPillFor(status: string) {
+  return (
+    (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[status] ??
+    AGENT_PILL.running
+  );
 }
 
 function ProjectScopeChip({ label }: { label: string }) {
@@ -165,7 +215,13 @@ export function TaskItem({
   });
   const { data: agents = [] } = useAgents();
   const { data: activeAgentTaskIds } = useActiveAgentTaskIds();
-  const activeAgentTaskId = activeAgentTaskIds?.get(task.id)?.id ?? null;
+  const activeAgentRun = activeAgentTaskIds?.get(task.id) ?? null;
+  const activeAgentTaskId = activeAgentRun?.id ?? null;
+  // Runs that need the USER to act get distinct pills instead of the
+  // busy spinner (pending/running both read as "the agent is on it"):
+  // "discussion" waits on a chat reply, "awaiting_approval" waits on an
+  // approval decision.
+  const agentPill = activeAgentRun ? agentPillFor(activeAgentRun.status) : null;
   const project = task.projectId
     ? projects.find((p) => p.id === task.projectId)
     : null;
@@ -390,19 +446,19 @@ export function TaskItem({
           @{assignee.name}
         </span>
       )}
-      {activeAgentTaskId && (
+      {activeAgentTaskId && agentPill && (
         <button
           type="button"
           onClick={(e) => {
             stop(e);
             openAgentTerminal(activeAgentTaskId);
           }}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning-border bg-warning px-2 py-0.5 text-xs text-warning-foreground transition-colors hover:border-warning-border-strong hover:bg-warning-hover"
-          title={t("task.list.agentRunning")}
-          aria-label={t("task.list.agentRunning")}
+          className={agentPill.className}
+          title={t(agentPill.labelKey)}
+          aria-label={t(agentPill.labelKey)}
         >
-          <Loader2 className="size-3 animate-spin" />
-          <span>{t("task.list.agentRunning")}</span>
+          {AGENT_PILL_ICONS[agentPill.icon]}
+          <span>{t(agentPill.labelKey)}</span>
         </button>
       )}
       {task.agentLastRunId && (

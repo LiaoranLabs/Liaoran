@@ -1,4 +1,4 @@
-import { AlertTriangle, Bell, Check, Loader2, MessageSquare, UserCheck } from "lucide-react";
+import { AlertTriangle, Bell, Check, Loader2, MessageSquare, ShieldAlert, UserCheck } from "lucide-react";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { useNavigate } from "react-router";
 import {
@@ -181,6 +181,8 @@ function pickIcon(n: Notification, payload: Record<string, unknown>) {
   if (n.kind === "agent_run") {
     const status = String(payload.status ?? "");
     if (status === "pending" || status === "running") return Loader2;
+    if (status === "discussion") return MessageSquare;
+    if (status === "awaiting_approval") return ShieldAlert;
     if (status === "failed") return AlertTriangle;
     return Check;
   }
@@ -193,7 +195,9 @@ function pickIconClass(n: Notification, payload: Record<string, unknown>): strin
   if (n.kind === "agent_run") {
     const status = String(payload.status ?? "");
     if (status === "running") return "animate-spin text-primary";
+    if (status === "awaiting_approval") return "text-info-foreground";
     if (status === "failed") return "text-destructive";
+    if (status === "stopped") return "text-muted-foreground";
     return "text-success-foreground";
   }
   return "text-muted-foreground";

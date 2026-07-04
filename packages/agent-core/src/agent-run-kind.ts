@@ -3,8 +3,8 @@
  * agent_task run. Adding a new kind = add a row to KIND_REGISTRY.
  *
  * Each kind defines:
- *  - metadata flags (clarify, taskless) used by guards in the
- *    processor and stale-task recovery.
+ *  - behavior flags (notifyOnQueue, taskless, resumeTasklessOnRestart,
+ *    parkOnQuestion) used by guards, recovery, and turn settlement.
  *  - defaultTitle, used as the cardTitle when there's no backing
  *    user task.
  *  - buildModeInstruction(cardId): the single-paragraph "Mode: ..."
@@ -17,8 +17,17 @@
  *    actively wrong.
  */
 export interface AgentRunKindDef {
-  clarify: boolean;
+  /** Queueing this kind creates an agent_run bell notification. */
+  notifyOnQueue: boolean;
   taskless: boolean;
+  /** Whether a TASKLESS run of this kind flips back to pending after a
+   * restart interrupted it (vs failing). Named narrowly on purpose:
+   * task-bound runs always requeue regardless of this flag. */
+  resumeTasklessOnRestart: boolean;
+  /** Task-bound runs that end by asking the user something park in
+   * "discussion" (waiting for the reply) instead of completing. False
+   * for chat-shaped kinds whose normal output IS a comment. */
+  parkOnQuestion: boolean;
   defaultTitle: string;
   buildModeInstruction: (cardId: string) => string;
   buildResumePrompt: (taskPrompt: string) => string;
@@ -34,10 +43,12 @@ export interface SystemPromptParams {
 
 const join = (lines: string[]) => lines.join("\n");
 
-export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
+export const KIND_REGISTRY = {
   execution: {
-    clarify: false,
+    notifyOnQueue: false,
     taskless: false,
+    resumeTasklessOnRestart: false,
+    parkOnQuestion: true,
     defaultTitle: "Task execution",
     buildModeInstruction: () =>
       "**Trigger:** New assignment — follow the assignment-triggered workflow.",
@@ -54,8 +65,10 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   chat: {
-    clarify: false,
+    notifyOnQueue: false,
     taskless: false,
+    resumeTasklessOnRestart: false,
+    parkOnQuestion: false,
     defaultTitle: "Chat",
     buildModeInstruction: () =>
       "**Mode:** Chat — this is a conversation task. Reply to the user's latest comment using `task_comment`. Be helpful and conversational. Do NOT change the task status, do NOT set it to in_progress or done. Just respond to what the user said.",
@@ -76,8 +89,10 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
   // agent replies conversationally; project context flows through the
   // GTD tools (projects_list / tasks_list) the agent can call itself.
   "agent-chat": {
-    clarify: false,
+    notifyOnQueue: false,
     taskless: true,
+    resumeTasklessOnRestart: false,
+    parkOnQuestion: false,
     defaultTitle: "Direct chat",
     buildModeInstruction: () =>
       "**Mode:** Direct chat — the user opened a free-form conversation with you from the agent sidebar. There is no backing task. Respond conversationally; if the user asks you to act on tasks or projects, use the GTD tools (`tasks_list`, `task_view`, `task_update`, etc.) directly. Don't invent a parent task.",
@@ -92,8 +107,10 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   "gtd-task-triage": {
-    clarify: true,
+    notifyOnQueue: true,
     taskless: false,
+    resumeTasklessOnRestart: false,
+    parkOnQuestion: true,
     defaultTitle: "Liaoran triage",
     buildModeInstruction: (cardId) =>
       `**Mode:** Liaoran task triage — this is an agent_task run against target task \`${cardId}\`, not a separate GTD meta task. Do not mark the target done and do not change its assignee; you are organizing, not executing. Read the target with \`task_view({ taskId: "${cardId}" })\`, load broader context with \`projects_list()\` and \`tasks_list({ view: "available" })\`, then apply triage via \`task_update({ taskId: "${cardId}", ... })\`. If intent is ambiguous, post one focused question via \`task_comment({ taskId: "${cardId}", text: ... })\` and stop. When triage is complete or waiting on the user, stop; the runner closes this run automatically.`,
@@ -110,8 +127,10 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
       ]),
   },
   "gtd-inbox": {
-    clarify: true,
+    notifyOnQueue: true,
     taskless: true,
+    resumeTasklessOnRestart: true,
+    parkOnQuestion: false,
     defaultTitle: "Process my inbox",
     buildModeInstruction: () =>
       `**Mode:** Liaoran inbox triage run — this is an agent_task only, not a GTD task. There is no internal meta task to update or complete. Use \`tasks_list({status: "inbox"})\` to find captured items, then use explicit task IDs with \`task_view\`, \`task_update\`, and \`task_comment\`. For each inbox item decide and apply: actionable → next/waiting/someday/reference with contexts, priority, project/area when clear; ambiguous → ask one focused question on that specific task. When no more inbox items can be clarified now, stop; the runner closes this run automatically.`,
@@ -131,26 +150,19 @@ export const KIND_REGISTRY: Record<string, AgentRunKindDef> = {
     buildSystemPrompt: (params) =>
       `You are running GTD inbox clarification.\n\n**Run ID:** ${params.cardId}\n**Title:** ${params.cardTitle}\n${params.memoriesSection}\n${params.instruction}`,
   },
-};
+} as const satisfies Record<string, AgentRunKindDef>;
+
+/** Every registered run kind. */
+export type AgentRunKind = keyof typeof KIND_REGISTRY;
 
 const FALLBACK = KIND_REGISTRY.execution;
 
 export function kindDef(kind: string): AgentRunKindDef {
-  return KIND_REGISTRY[kind] ?? FALLBACK;
+  return (
+    (KIND_REGISTRY as Record<string, AgentRunKindDef>)[kind] ?? FALLBACK
+  );
 }
 
-// Convenience helpers (kept exported because call sites read more
-// cleanly with isClarify(kind) than kindDef(kind).clarify).
-export function isClarify(kind: string): boolean {
-  return kindDef(kind).clarify;
-}
-export function isTasklessClarify(kind: string): boolean {
-  const d = kindDef(kind);
-  return d.clarify && d.taskless;
-}
 export function isChatRun(kind: string): boolean {
   return kind === "chat";
-}
-export function isNonExecutionRun(kind: string): boolean {
-  return isClarify(kind) || isChatRun(kind);
 }

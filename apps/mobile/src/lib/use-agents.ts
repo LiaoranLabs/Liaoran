@@ -1,3 +1,4 @@
+import type { AgentTaskStatus } from "@liaoran/shared";
 import type { BotConfig } from "@liaoran/shared";
 import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,12 +19,7 @@ export interface AgentTaskRow {
   taskTitle?: string | null;
   kind: string;
   triggerCommentId?: string | null;
-  status:
-    | "pending"
-    | "running"
-    | "discussion"
-    | "completed"
-    | "failed";
+  status: AgentTaskStatus;
   summary: string | null;
   error: string | null;
   startedAt: string | null;

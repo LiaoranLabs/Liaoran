@@ -1,3 +1,5 @@
+import type { TranslationKey } from "./locales/schema";
+
 /**
  * A task is "awaiting review" when an agent_task has touched it and
  * the user hasn't acked the activity yet. Shared by the cloud
@@ -21,12 +23,71 @@ export function isAwaitingReviewTask(task: {
 
 /**
  * Agent-task statuses that count as "in flight" from the user's
- * perspective. `discussion` is included — a chat awaiting input is
- * still "open" on the row.
+ * perspective. `discussion` (a chat awaiting the user's reply) and
+ * `awaiting_approval` (a run paused on an approval gate) are included —
+ * both are "open" on the row and need the user to act.
  */
 export const ACTIVE_AGENT_TASK_STATUSES = [
   "pending",
   "running",
   "discussion",
+  "awaiting_approval",
 ] as const;
 export type ActiveAgentTaskStatus = (typeof ACTIVE_AGENT_TASK_STATUSES)[number];
+
+/** Every status an agent_task row can hold. */
+export type AgentTaskStatus = (typeof AGENT_TASK_STATUSES)[number];
+export const AGENT_TASK_STATUSES = [
+  "pending",
+  "running",
+  "discussion",
+  "awaiting_approval",
+  "completed",
+  "failed",
+  "stopped",
+] as const;
+
+/**
+ * Canonical status → label key, shared by every web and mobile badge
+ * so run states never render as raw enum strings. Surfaces with richer
+ * copy (e.g. the task-row pills' "Waiting for your reply") keep their
+ * own keys; this map is the generic short label.
+ */
+export const AGENT_TASK_STATUS_LABEL_KEYS: Record<
+  AgentTaskStatus,
+  TranslationKey
+> = {
+  pending: "agentTask.status.pending",
+  running: "agentTask.status.running",
+  discussion: "agentTask.status.discussion",
+  awaiting_approval: "agentTask.status.awaiting_approval",
+  completed: "agentTask.status.completed",
+  failed: "agentTask.status.failed",
+  stopped: "agentTask.status.stopped",
+};
+
+export function agentTaskStatusLabelKey(
+  status: string,
+): TranslationKey | null {
+  return (AGENT_TASK_STATUS_LABEL_KEYS as Record<string, TranslationKey>)[
+    status
+  ] ?? null;
+}
+
+/**
+ * A run parked in "discussion" that treats the user's next task comment
+ * as its wake-up. Sidebar chats (agent-chat) also sit in "discussion"
+ * between turns but own their reply channel (the chat socket), so they
+ * are excluded. Mirrors the server's parkOnQuestion registry rule —
+ * keep in sync with packages/agent-core KIND_REGISTRY.
+ */
+export function agentRunAwaitsComment(run: {
+  status: string;
+  kind: string;
+}): boolean {
+  return run.status === "discussion" && run.kind !== "agent-chat";
+}
+
+export function isActiveAgentTaskStatus(status: string): boolean {
+  return (ACTIVE_AGENT_TASK_STATUSES as readonly string[]).includes(status);
+}

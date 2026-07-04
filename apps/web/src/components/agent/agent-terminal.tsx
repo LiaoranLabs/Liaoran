@@ -4,8 +4,9 @@ import {
   LogOut,
   MessageCircle,
   Terminal,
-  XCircle,
+  XCircle,  ShieldAlert,
 } from "lucide-react";
+import { agentTaskStatusLabelKey } from "@liaoran/shared";
 import { localizeDefaultAgentName } from "@liaoran/shared/agent/display-name";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -28,40 +29,54 @@ function TerminalLoading() {
   );
 }
 
-function statusBadge(status: string | undefined, discussionLabel: string) {
+function statusBadge(status: string | undefined, label: string) {
   switch (status) {
     case "running":
       return (
         <span className="inline-flex items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs text-priority-high">
           <Loader2 className="h-3 w-3 animate-spin" />
-          {status}
+          {label}
         </span>
       );
     case "discussion":
       return (
         <span className="inline-flex items-center gap-1 rounded bg-discussion px-1.5 py-0.5 text-xs text-discussion-foreground">
           <MessageCircle className="h-3 w-3" />
-          {discussionLabel}
+          {label}
+        </span>
+      );
+    case "awaiting_approval":
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground">
+          <ShieldAlert className="h-3 w-3" />
+          {label}
         </span>
       );
     case "completed":
       return (
         <span className="inline-flex items-center gap-1 rounded bg-success px-1.5 py-0.5 text-xs text-success-foreground">
           <CheckCircle2 className="h-3 w-3" />
-          {status}
+          {label}
         </span>
       );
     case "failed":
       return (
         <span className="inline-flex items-center gap-1 rounded bg-danger px-1.5 py-0.5 text-xs text-priority-urgent">
           <XCircle className="h-3 w-3" />
-          {status}
+          {label}
+        </span>
+      );
+    case "stopped":
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          <XCircle className="h-3 w-3" />
+          {label}
         </span>
       );
     case "pending":
       return (
         <span className="rounded bg-info px-1.5 py-0.5 text-xs text-info-foreground">
-          {status}
+          {label}
         </span>
       );
     default:
@@ -129,7 +144,15 @@ function TerminalBody({ agentTaskId }: { agentTaskId: string }) {
           <span className="truncate font-mono text-sm">
             {agentDisplayName ?? "Agent activity"}
           </span>
-          {statusBadge(detail?.status, t("terminal.discussion"))}
+          {statusBadge(
+            detail?.status,
+            (() => {
+              const key = detail?.status
+                ? agentTaskStatusLabelKey(detail.status)
+                : null;
+              return key ? t(key) : (detail?.status ?? "");
+            })(),
+          )}
         </SheetTitle>
         {isOpenChat && (
           <Button

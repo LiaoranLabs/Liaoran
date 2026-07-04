@@ -1,4 +1,9 @@
-import { isAwaitingReviewTask, type Task } from "@liaoran/shared";
+import {
+  AGENT_TASK_STATUS_LABEL_KEYS,
+  isActiveAgentTaskStatus,
+  isAwaitingReviewTask,
+  type Task,
+} from "@liaoran/shared";
 import {
   getAgentDisplayName,
   getAgentRunDisplayName,
@@ -13,6 +18,7 @@ import {
   Square,
   XCircle,
   type LucideIcon,
+  ShieldAlert,
 } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -43,26 +49,24 @@ function relativeTime(when: string | Date | null | undefined): string {
 }
 
 function pickActiveRun(rows: AgentTaskRow[]): AgentTaskRow | undefined {
-  return rows.find(
-    (r) =>
-      r.status === "pending" ||
-      r.status === "running" ||
-      r.status === "discussion",
-  );
+  return rows.find((r) => isActiveAgentTaskStatus(r.status));
 }
 
 interface StatusBadge {
   Icon: LucideIcon;
   classes: TokenClassNames;
-  label: string;
 }
 
+// Labels come from the shared AGENT_TASK_STATUS_LABEL_KEYS map so run
+// states render localized everywhere; this map only picks icon + tone.
 const RUN_STATUS_BADGE: Record<AgentTaskRow["status"], StatusBadge> = {
-  pending: { Icon: Loader2, classes: TONE_CLASSES.neutral, label: "Queued" },
-  running: { Icon: Loader2, classes: TONE_CLASSES.warning, label: "Running" },
-  discussion: { Icon: MessageCircle, classes: TONE_CLASSES.info, label: "In discussion" },
-  completed: { Icon: CheckCircle2, classes: TONE_CLASSES.success, label: "Done" },
-  failed: { Icon: XCircle, classes: TONE_CLASSES.danger, label: "Failed" },
+  pending: { Icon: Loader2, classes: TONE_CLASSES.neutral },
+  running: { Icon: Loader2, classes: TONE_CLASSES.warning },
+  discussion: { Icon: MessageCircle, classes: TONE_CLASSES.info },
+  awaiting_approval: { Icon: ShieldAlert, classes: TONE_CLASSES.info },
+  completed: { Icon: CheckCircle2, classes: TONE_CLASSES.success },
+  failed: { Icon: XCircle, classes: TONE_CLASSES.danger },
+  stopped: { Icon: XCircle, classes: TONE_CLASSES.neutral },
 };
 
 /**
@@ -124,7 +128,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           >
             {active.agentName
               ? `@${localizeDefaultAgentName(active.agentName, t("brand.agentName"))}`
-              : "Agent"} · {badge.label}
+              : "Agent"} · {t(AGENT_TASK_STATUS_LABEL_KEYS[active.status])}
           </Text>
           <Text className="text-muted-foreground text-sm">
             started {relativeTime(startedAt)}
@@ -282,7 +286,7 @@ export function AgentRunsList({ task }: { task: Task }) {
                 className="text-muted-foreground text-sm"
                 numberOfLines={1}
               >
-                {badge.label} · {relativeTime(when)}
+                {t(AGENT_TASK_STATUS_LABEL_KEYS[row.status])} · {relativeTime(when)}
               </Text>
             </View>
           </Pressable>

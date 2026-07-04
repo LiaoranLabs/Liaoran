@@ -8,9 +8,9 @@ import {
   MessageCircle,
   Pencil,
   Trash2,
-  XCircle,
+  XCircle,  ShieldAlert,
 } from "lucide-react";
-import { formatLocalDateTime } from "@liaoran/shared";
+import { agentTaskStatusLabelKey, formatLocalDateTime } from "@liaoran/shared";
 import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
@@ -32,11 +32,22 @@ import { useI18n } from "@/lib/i18n";
 import { useUiStore } from "@/stores/ui";
 
 function StatusIcon({ status }: { status: AgentTaskRow["status"] }) {
-  if (status === "running") return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
-  if (status === "pending") return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" />;
-  if (status === "discussion") return <MessageCircle className="h-3.5 w-3.5 text-discussion-foreground" />;
-  if (status === "completed") return <CheckCircle2 className="h-3.5 w-3.5 text-success-solid" />;
-  return <XCircle className="h-3.5 w-3.5 text-destructive" />;
+  const { t } = useI18n();
+  const key = agentTaskStatusLabelKey(status);
+  const label = key ? t(key) : status;
+  if (status === "running")
+    return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-label={label} />;
+  if (status === "pending")
+    return <Loader2 className="h-3.5 w-3.5 text-muted-foreground" aria-label={label} />;
+  if (status === "discussion")
+    return <MessageCircle className="h-3.5 w-3.5 text-discussion-foreground" aria-label={label} />;
+  if (status === "awaiting_approval")
+    return <ShieldAlert className="h-3.5 w-3.5 text-info-foreground" aria-label={label} />;
+  if (status === "completed")
+    return <CheckCircle2 className="h-3.5 w-3.5 text-success-solid" aria-label={label} />;
+  if (status === "stopped")
+    return <XCircle className="h-3.5 w-3.5 text-muted-foreground" aria-label={label} />;
+  return <XCircle className="h-3.5 w-3.5 text-destructive" aria-label={label} />;
 }
 
 function DeleteRunButton({

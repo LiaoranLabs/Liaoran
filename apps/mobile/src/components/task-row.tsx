@@ -4,6 +4,7 @@ import type {
   TaskStatus,
 } from "@liaoran/shared";
 import {
+  AGENT_TASK_STATUS_LABEL_KEYS,
   formatDueDate,
   getDueDateTier,
   isAwaitingReviewTask,
@@ -26,9 +27,12 @@ import {
   ChevronDown,
   ChevronUp,
   ChevronsUp,
+  Hourglass,
   Inbox,
   Loader2,
+  MessageSquare,
   Minus,
+  ShieldAlert,
   RotateCw,
   Trash2,
   Zap,
@@ -261,6 +265,37 @@ function useActiveSwipeReveal() {
  * exposed strip. So a tap on the strip confirms; a tap/touch on anything else
  * dismisses. Renders nothing when no pane is open.
  */
+// Active-run pill: one row per status the pill can show, so tone /
+// icon / label can never skew apart. Runs needing the USER (reply or
+// approval) read info; queued reads neutral; in-flight reads warning.
+const AGENT_PILL: Record<
+  "pending" | "running" | "discussion" | "awaiting_approval",
+  { tone: keyof typeof TONE_CLASSES; Icon: LucideIcon; labelKey: TranslationKey }
+> = {
+  pending: {
+    tone: "neutral",
+    Icon: Hourglass,
+    labelKey: AGENT_TASK_STATUS_LABEL_KEYS.pending,
+  },
+  running: { tone: "warning", Icon: Loader2, labelKey: "mobile.task.agentRunning" },
+  discussion: {
+    tone: "info",
+    Icon: MessageSquare,
+    labelKey: "mobile.task.agentWaiting",
+  },
+  awaiting_approval: {
+    tone: "info",
+    Icon: ShieldAlert,
+    labelKey: "mobile.task.agentApproval",
+  },
+};
+
+function agentPillFor(status: string) {
+  return (AGENT_PILL as Record<string, (typeof AGENT_PILL)["running"]>)[
+    status
+  ] ?? AGENT_PILL.running;
+}
+
 export function TaskSwipeRevealOverlay() {
   const reveal = useActiveSwipeReveal();
   if (!reveal) return null;
@@ -1264,26 +1299,29 @@ export function TaskRow({
                           </Text>
                         </View>
                       )}
-                      {activeAgentTask && (
-                        <View
-                          className={cn(
-                            "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
-                            TONE_CLASSES.warning.bg,
-                            TONE_CLASSES.warning.border,
-                          )}
-                        >
-                          <UiIcon
-                            as={Loader2}
-                            className={TONE_CLASSES.warning.text}
-                            size={13}
-                          />
-                          <Text
-                            className={cn("text-sm", TONE_CLASSES.warning.text)}
-                          >
-                            {t("mobile.task.agentRunning")}
-                          </Text>
-                        </View>
-                      )}
+                      {activeAgentTask &&
+                        (() => {
+                          const pill = agentPillFor(activeAgentTask.status);
+                          const tone = TONE_CLASSES[pill.tone];
+                          return (
+                            <View
+                              className={cn(
+                                "flex-row items-center gap-1 rounded-full border px-2.5 py-1",
+                                tone.bg,
+                                tone.border,
+                              )}
+                            >
+                              <UiIcon
+                                as={pill.Icon}
+                                className={tone.text}
+                                size={13}
+                              />
+                              <Text className={cn("text-sm", tone.text)}>
+                                {t(pill.labelKey)}
+                              </Text>
+                            </View>
+                          );
+                        })()}
                     </View>
                   )}
                 </Pressable>

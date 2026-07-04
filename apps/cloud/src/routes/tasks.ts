@@ -328,6 +328,7 @@ tasksRouter.post("/:taskId/ask-ai", zValidator("json", AskAiInput), (c) =>
       ? `The user just left a new comment on task ${taskId}. Read it via task_view (returns recent comments) and respond. Continue the existing Liaoran task activity instead of starting a separate plan.`
       : `Triage task ${taskId}.`;
     await stub.startTask({
+      dispatchId: triggerCommentId ?? undefined,
       userId: user.id,
       agentId: liaoran.id,
       agentTaskId: result.taskId,

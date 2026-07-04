@@ -333,6 +333,7 @@ agentsRouter.post("/:agentId/run", (c) =>
 
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
     await stub.startTask({
+      dispatchId: triggerCommentId ?? undefined,
       userId: user.id,
       agentId,
       agentTaskId,
@@ -491,13 +492,10 @@ agentsRouter.post("/tasks/:agentTaskId/stop", (c) =>
       await abortActiveTasksForTask(db, {
         taskId: agentTask.taskId,
         error: "stopped by user",
+        outcome: "stopped",
       });
     } else {
-      await agentTaskService.failAgentTask(
-        db,
-        agentTaskId,
-        "stopped by user",
-      );
+      await agentTaskService.stopAgentTask(db, agentTaskId);
     }
 
     return c.json({ ok: true });

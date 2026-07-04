@@ -10,6 +10,7 @@
  */
 
 import { and, desc, eq, inArray, lt, ne } from "drizzle-orm";
+import { kindDef, type AgentRunKind } from "@liaoran/agent-core";
 import * as schema from "../db/user/schema";
 import { agentIsRunnable } from "./agent";
 import { parseTaskRelationIds } from "../lib/task-rules";
@@ -35,8 +36,10 @@ export type WorkflowAgentTaskStatus =
   | "pending"
   | "running"
   | "discussion"
+  | "awaiting_approval"
   | "completed"
-  | "failed";
+  | "failed"
+  | "stopped";
 
 const ACTIVE_TASK_STATUSES: WorkflowAgentTaskStatus[] = ["pending", "running"];
 const RUNNING_TASK_STATUS: WorkflowAgentTaskStatus = "running";
@@ -289,7 +292,6 @@ function fail(
   return { ok: false, reason, message };
 }
 
-export type ClarifyKind = "gtd-inbox" | "gtd-task-triage";
 
 // Direct chat sessions (kind="agent-chat") are long-lived conversations
 // that cycle pending→running→completed across many turns. They must NOT
@@ -551,7 +553,7 @@ export async function queueClarify(
   db: Db,
   params: {
     agentId: string;
-    kind: ClarifyKind;
+    kind: AgentRunKind;
     targetTaskId?: string | null;
     triggerCommentId?: string | null;
     resumeFromTaskId?: string | null;
@@ -571,7 +573,7 @@ export async function queueClarify(
   if (!agent || !agentIsRunnable(agent.botConfig))
     return fail("agent_not_found", `Agent not found: ${params.agentId}`);
 
-  if (params.kind === "gtd-task-triage") {
+  if (!kindDef(params.kind).taskless) {
     if (!params.targetTaskId)
       return fail("task_not_found", "Target task is required.");
     const [task] = await db
@@ -822,6 +824,9 @@ export async function abortActiveTasksForTask(
   params: {
     taskId: string;
     error: string;
+    /** "stopped" = deliberate user stop (neutral, no error text on the
+     * row); "failed" (default) = abnormal termination. */
+    outcome?: "stopped" | "failed";
   },
 ): Promise<ActiveAgentTaskRow[]> {
   const activeTasks = await listActiveTasksForTask(db, params.taskId);
@@ -832,11 +837,12 @@ export async function abortActiveTasksForTask(
   // Durable Objects; in-flight cancellation is handled at the route
   // layer via the sandbox API. Pure DB-side abort here.
 
+  const stopped = params.outcome === "stopped";
   await db
     .update(schema.agentTasks)
     .set({
-      status: "failed",
-      error: params.error,
+      status: stopped ? "stopped" : "failed",
+      error: stopped ? null : params.error,
       completedAt: new Date().toISOString(),
     })
     .where(

@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@liaoran/shared";
+import { agentTaskStatusLabelKey } from "@liaoran/shared";
 import { contextNamesFromLabels } from "@liaoran/shared/util/label-kind";
 import {
   KeyboardSensor,
@@ -6,7 +7,7 @@ import {
   PointerSensor,
 } from "@dnd-kit/dom";
 import { useSortable } from "@dnd-kit/react/sortable";
-import { Bot, Calendar, Loader2, RotateCw } from "lucide-react";
+import { Bot, Calendar, Loader2, MessageSquare, RotateCw, ShieldAlert } from "lucide-react";
 import { useActiveAgentTaskIds, useAgents } from "@/hooks/use-agents";
 import { getLabelClasses, useTaskLabels } from "@/hooks/use-labels";
 import { useUpdateTask } from "@/hooks/use-tasks";
@@ -247,10 +248,23 @@ export function KanbanCard({
             >
               {activeRun.status === "running" ? (
                 <Loader2 className="size-3 animate-spin" />
+              ) : activeRun.status === "discussion" ? (
+                <MessageSquare className="size-3" />
+              ) : activeRun.status === "awaiting_approval" ? (
+                <ShieldAlert className="size-3" />
               ) : (
                 <span className="size-2 rounded-full bg-current" />
               )}
-              {activeRun.status}
+              {activeRun.status === "running"
+                ? t("task.list.agentRunning")
+                : activeRun.status === "discussion"
+                  ? t("task.list.agentWaiting")
+                  : activeRun.status === "awaiting_approval"
+                    ? t("task.list.agentApproval")
+                    : (() => {
+                        const key = agentTaskStatusLabelKey(activeRun.status);
+                        return key ? t(key) : activeRun.status;
+                      })()}
             </span>
           )}
         </div>

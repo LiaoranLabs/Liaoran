@@ -51,4 +51,7 @@ export interface ToolDeps {
    * instead of crashing the run.
    */
   braveSearchApiKey: string | null;
+  /** Invoked when the run posts a task comment mid-turn — settleTurn
+   * uses it to park question-asking triage runs in "discussion". */
+  noteCommentPosted?: () => void;
 }

@@ -1,4 +1,6 @@
 import {
+  agentRunAwaitsComment,
+  isActiveAgentTaskStatus,
   formatLocalDateTime,
   type Task,
   type TaskStatus,
@@ -20,6 +22,7 @@ import {
   ExternalLink,
   Loader2,
   MessageCircle,
+  ShieldAlert,
   Minus,
   Pencil,
   Plus,
@@ -721,13 +724,14 @@ function TaskCommentsThread({ task }: { task: Task }) {
   const commentAgentBound = !!(
     commentAgent?.botConfig?.provider && commentAgent?.botConfig?.model
   );
-  const activeRun = agentTasks.find(
-    (r) =>
-      r.status === "pending" ||
-      r.status === "running" ||
-      r.status === "discussion",
-  );
-  const canTrigger = !!commentAgent && commentAgentBound && !activeRun;
+  const activeRun = agentTasks.find((r) => isActiveAgentTaskStatus(r.status));
+  // A run parked in "discussion" is WAITING for exactly this comment —
+  // the reply is its wake-up (the queue reuses the row and the run
+  // resumes in place). pending/running turns must not be
+  // double-dispatched.
+  const parkedRun = !!activeRun && agentRunAwaitsComment(activeRun);
+  const canTrigger =
+    !!commentAgent && commentAgentBound && (!activeRun || parkedRun);
   const agentActionPending = ask.isPending || runAgent.isPending;
   const commentAgentDisplayName = commentAgent
     ? getAgentDisplayName(commentAgent, t("brand.agentName"))
@@ -983,16 +987,23 @@ function AgentActivityBanner({ task }: { task: Task }) {
     active.status === "discussion"
       ? "border-status-scheduled-border bg-status-scheduled text-status-scheduled-foreground"
       : "border-status-in-progress-border bg-status-in-progress text-status-in-progress-foreground";
+  const needsUser =
+    active.status === "discussion" || active.status === "awaiting_approval";
   const Icon =
-    active.status === "discussion" ? MessageCircle : Loader2;
-  const iconSpin =
-    active.status !== "discussion" ? "animate-spin" : "";
+    active.status === "discussion"
+      ? MessageCircle
+      : active.status === "awaiting_approval"
+        ? ShieldAlert
+        : Loader2;
+  const iconSpin = needsUser ? "" : "animate-spin";
   const headlineKey: TranslationKey =
     active.status === "discussion"
       ? "task.detail.agentActivity.discussion"
-      : active.status === "running"
-        ? "task.detail.agentActivity.running"
-        : "task.detail.agentActivity.pending";
+      : active.status === "awaiting_approval"
+        ? "task.detail.agentActivity.awaiting_approval"
+        : active.status === "running"
+          ? "task.detail.agentActivity.running"
+          : "task.detail.agentActivity.pending";
 
   return (
     <div

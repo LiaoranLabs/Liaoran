@@ -17,6 +17,7 @@ import {
   type TurnConfig,
   type TurnContext,
 } from "@cloudflare/think";
+import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
 import { getAgentByName } from "agents";
 import type { LanguageModel, ToolSet, UIMessage } from "ai";
@@ -143,6 +144,11 @@ function fallbackModel(env: Env): LanguageModel {
   );
 }
 
+function endsWithQuestion(text: string): boolean {
+  const trimmed = text.trim();
+  return trimmed.endsWith("?") || trimmed.endsWith("？");
+}
+
 function extractAssistantText(message: UIMessage): string {
   return message.parts
     .flatMap((p) => (p.type === "text" ? [p.text] : []))
@@ -209,6 +215,12 @@ export class LiaoranTaskAgent extends Think<Env> {
   override chatRecovery = false;
 
   private turnUsageByAgentTaskId = new Map<string, NormalizedAiUsage>();
+
+  /** True when the current turn posted a task comment (set via
+   * ToolDeps.noteCommentPosted, reset each beforeTurn). One of the two
+   * "the agent asked the user something" signals settleTurn uses to
+   * park triage runs in "discussion". */
+  private turnCommentPosted = false;
 
   private workspaceSkills: WorkspaceSkillSource | null = null;
 
@@ -437,7 +449,11 @@ export class LiaoranTaskAgent extends Think<Env> {
       userId: meta.userId,
     });
 
+    this.turnCommentPosted = false;
     const deps: ToolDeps = {
+      noteCommentPosted: () => {
+        this.turnCommentPosted = true;
+      },
       db,
       billingEnv: this.env,
       controlDb: this.env.liaoran_control,
@@ -617,10 +633,22 @@ export class LiaoranTaskAgent extends Think<Env> {
    * brief as the first user message. Returns immediately; the run streams
    * in the background.
    */
-  async startTask(input: Omit<TaskMeta, "startedAt">): Promise<{
+  async startTask(
+    input: Omit<TaskMeta, "startedAt"> & {
+      /** Identifies THIS dispatch for submission dedup. queueClarify
+       * reuses one agent_task row across comment wake-ups, so the run
+       * id alone must NOT be the idempotency key — a completed ledger
+       * entry from a previous dispatch would swallow every re-dispatch
+       * (agent_task 5a2a9424 sat "pending" forever exactly this way).
+       * Callers pass the trigger (e.g. commentId) when they have one;
+       * otherwise each call is its own dispatch. */
+      dispatchId?: string;
+    },
+  ): Promise<{
     accepted: true;
   }> {
-    const meta: TaskMeta = { ...input, startedAt: Date.now() };
+    const { dispatchId, ...rest } = input;
+    const meta: TaskMeta = { ...rest, startedAt: Date.now() };
     await this.ctx.storage.put(META_KEY, meta);
     // GC heartbeat is armed by `beforeTurn` on the first turn; no need
     // to arm here.
@@ -647,7 +675,9 @@ export class LiaoranTaskAgent extends Think<Env> {
           parts: [{ type: "text", text: meta.brief }],
         },
       ],
-      { idempotencyKey: `start-task:${meta.agentTaskId}` },
+      {
+        idempotencyKey: `start-task:${meta.agentTaskId}:${dispatchId ?? crypto.randomUUID()}`,
+      },
     );
 
     return { accepted: true };
@@ -828,7 +858,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     // broadcast agent.completed / agent.discussion twice per turn.
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
-    if (meta.kind === "agent-chat") {
+    // A task-bound run that ended by asking the user something parks
+    // in "discussion" (waiting for the reply) instead of completing —
+    // the comment wake-up reuses this same row/DO, so the conversation
+    // resumes in place. Registry-driven (parkOnQuestion excludes
+    // chat-shaped kinds whose normal output IS a comment). Two "asked
+    // something" signals: a task comment posted during the turn, or a
+    // closing summary that is itself a question.
+    const askedUser =
+      meta.taskId != null &&
+      kindDef(meta.kind).parkOnQuestion &&
+      (this.turnCommentPosted || endsWithQuestion(summary));
+    if (meta.kind === "agent-chat" || askedUser) {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
@@ -836,9 +877,14 @@ export class LiaoranTaskAgent extends Think<Env> {
         db,
         meta.agentTaskId,
         usage,
+        askedUser && summary.trim() ? { summary } : {},
       );
       this.clearTurnUsage(meta.agentTaskId);
-      await this.settlePersistedAgentTaskUsage(meta, db, "chat-turn");
+      await this.settlePersistedAgentTaskUsage(
+        meta,
+        db,
+        meta.kind === "agent-chat" ? "chat-turn" : "turn",
+      );
       this.ctx.waitUntil(
         broadcastToUser(this.env.UserData, meta.userId, {
           type: "agent.discussion",
@@ -846,6 +892,21 @@ export class LiaoranTaskAgent extends Think<Env> {
           agentTaskId: meta.agentTaskId,
         }),
       );
+      // Surface the question on the task thread so the user can reply
+      // (same summary-as-comment behavior the completed branch has).
+      if (
+        askedUser &&
+        meta.taskId &&
+        summary.trim() &&
+        // Known-commented: the question already reached the thread via
+        // task_comment this turn (flag = this turn; the DB check inside
+        // postSummaryCommentOnce covers earlier turns of a reused row).
+        !this.turnCommentPosted
+      ) {
+        this.ctx.waitUntil(
+          this.postSummaryCommentOnce(meta, db, summary),
+        );
+      }
       return;
     }
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
@@ -872,36 +933,45 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
 
     // Post the agent's closing summary as a task comment so the result
-    // lands on the task. Skipped when the run produced no summary, or
-    // when the agent already commented during the run (its tool comments
-    // carry this agentTaskId) — don't echo it.
-    const taskId = meta.taskId;
-    if (taskId && summary.trim()) {
-      this.ctx.waitUntil(
-        (async () => {
-          try {
-            if (await commentService.hasAgentTaskComment(db, meta.agentTaskId)) {
-              return;
-            }
-            await postAgentComment(
-              db,
-              {
-                taskId,
-                agentId: meta.agentId,
-                agentTaskId: meta.agentTaskId,
-                ownerUserId: meta.userId,
-                text: summary,
-              },
-              (event) => broadcastToUser(this.env.UserData, meta.userId, event),
-            );
-          } catch (err) {
-            log.warn("LiaoranTaskAgent", "auto task comment failed", {
-              agentTaskId: meta.agentTaskId,
-              err,
-            });
-          }
-        })(),
+    // lands on the task (skipped when this turn already commented).
+    if (meta.taskId && summary.trim() && !this.turnCommentPosted) {
+      this.ctx.waitUntil(this.postSummaryCommentOnce(meta, db, summary));
+    }
+  }
+
+  /**
+   * Post the run's closing summary to the task thread, unless the run
+   * already commented during the turn (its tool comments carry this
+   * agentTaskId) — don't echo it. Shared by the completed branch and
+   * the triage "discussion" park, where the summary IS the question
+   * the user needs to see and reply to.
+   */
+  private async postSummaryCommentOnce(
+    meta: TaskMeta,
+    db: UserDb,
+    summary: string,
+  ): Promise<void> {
+    if (!meta.taskId) return;
+    try {
+      if (await commentService.hasAgentTaskComment(db, meta.agentTaskId)) {
+        return;
+      }
+      await postAgentComment(
+        db,
+        {
+          taskId: meta.taskId,
+          agentId: meta.agentId,
+          agentTaskId: meta.agentTaskId,
+          ownerUserId: meta.userId,
+          text: summary,
+        },
+        (event) => broadcastToUser(this.env.UserData, meta.userId, event),
       );
+    } catch (err) {
+      log.warn("LiaoranTaskAgent", "auto task comment failed", {
+        agentTaskId: meta.agentTaskId,
+        err,
+      });
     }
   }
 
