@@ -122,11 +122,18 @@ const TOOLS: ToolInfo[] = [
     isReadOnly: true,
     category: "gtd",
   },
-  // --- Skills ---
+  // --- Skills (served by Think's skill registry off getSkills()) ---
   {
-    name: "invoke_skills",
+    name: "activate_skill",
     description:
-      "Load full local SKILL.md instructions from /.liaoran/skills when a listed skill matches the user's request.",
+      "Load a local skill's full instructions from /.liaoran/skills when a listed skill matches the user's request.",
+    isReadOnly: true,
+    category: "skills",
+  },
+  {
+    name: "read_skill_resource",
+    description:
+      "Read a file bundled with an activated skill (references, templates, scripts) by skill name and relative path.",
     isReadOnly: true,
     category: "skills",
   },

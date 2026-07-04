@@ -6,7 +6,6 @@
  */
 import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
-import { createInvokeSkillsTool } from "./invoke-skills";
 import { createMemoryRecallTool } from "./memory-recall";
 import { createMemorySaveTool } from "./memory-save";
 import { createProjectViewTool } from "./project-view";
@@ -31,7 +30,6 @@ const ALL_BUILDERS = {
   task_assign: createTaskAssignTool,
   task_comment: createTaskCommentTool,
   attach_to_task: createAttachToTaskTool,
-  invoke_skills: createInvokeSkillsTool,
   memory_save: createMemorySaveTool,
   memory_recall: createMemoryRecallTool,
   projects_list: createProjectsListTool,

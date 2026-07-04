@@ -60,7 +60,6 @@ import { getUserDataManager } from "../lib/user-data-manager";
 import { log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
-import * as agentSkillsService from "../services/agent-skills";
 import * as agentTaskService from "../services/agent-task";
 import * as agentMemoryExtractorService from "../services/agent-memory-extractor";
 import * as commentService from "../services/comment";
@@ -70,6 +69,13 @@ import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
 import * as userService from "../services/user";
 import type { UserWorkspace } from "./user-workspace";
+import type { SkillSource } from "agents/skills";
+import {
+  buildSkillsPrimer,
+  createWorkspaceSkillSource,
+  type SkillsWorkspaceLike,
+  type WorkspaceSkillsSource,
+} from "./workspace-skills";
 import { drizzle } from "drizzle-orm/d1";
 import * as control from "../db/control/schema";
 
@@ -193,6 +199,39 @@ export class LiaoranTaskAgent extends Think<Env> {
   override chatRecovery = false;
 
   private turnUsageByAgentTaskId = new Map<string, NormalizedAiUsage>();
+
+  private workspaceSkills: WorkspaceSkillsSource | null = null;
+
+  /**
+   * Local SKILL.md files under /.liaoran/skills, served to Think's
+   * skill registry (which owns the activate_skill /
+   * read_skill_resource tools). The source is returned unconditionally
+   * because Think calls this once at DO start — before startTask has
+   * stored the run's meta — and only ever refreshes sources it already
+   * has. The source itself resolves meta + the billing gate per scan
+   * and returns an empty catalog until both pass.
+   */
+  override getSkills(): SkillSource[] {
+    this.workspaceSkills ??= createWorkspaceSkillSource(async () => {
+      const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
+      if (!meta) return null;
+      const billingOk = await assertCanUseBillingFeature({
+        env: this.env,
+        controlDb: this.env.liaoran_control,
+        userId: meta.userId,
+        feature: "skills",
+      })
+        .then(() => true)
+        .catch((error) => {
+          if (error instanceof BillingLimitError) return false;
+          throw error;
+        });
+      if (!billingOk) return null;
+      const stub = await getAgentByName(this.env.UserWorkspace, meta.userId);
+      return stub as unknown as SkillsWorkspaceLike;
+    });
+    return [this.workspaceSkills];
+  }
 
   /**
    * Bake `metadata.createdAt` into every message at append time so the
@@ -413,9 +452,9 @@ export class LiaoranTaskAgent extends Think<Env> {
     // Honor the agent's per-tool allowlist from botConfig.tools. Empty
     // / missing array = no restriction (so agents created before the
     // gate landed don't lose access). Non-empty = the listed names are
-    // callable this turn; invoke_skills is added below when a skills
-    // index is injected so older saved agents can still use local
-    // SKILL.md files.
+    // callable this turn; the skill tools are added below when a
+    // skills index is injected so older saved agents (including ones
+    // that stored the retired invoke_skills name) keep skill access.
     const configuredTools = agent?.botConfig?.tools ?? [];
     const configuredToolSet =
       configuredTools.length > 0 ? new Set(configuredTools) : null;
@@ -465,13 +504,16 @@ export class LiaoranTaskAgent extends Think<Env> {
     const skillsAllowed = await featureAllowed("skills");
     const mcpAllowed = await featureAllowed("mcpAccess");
 
+    // Think's registry refreshed the skills scan at the top of this
+    // turn (it owns activate_skill / read_skill_resource); the primer
+    // below is our index of that same catalog. It lives in our system
+    // prompt because returning `system` from beforeTurn bypasses the
+    // session context block Think would normally inject it into.
     const skillsContext = skillsAllowed
-      ? await agentSkillsService
-          .buildSkillsContext(this.workspace, {
-            limit: 8,
-            budgetChars: 6000,
-          })
-          .catch(() => "")
+      ? buildSkillsPrimer(this.workspaceSkills?.cachedDescriptors() ?? [], {
+          limit: 8,
+          budgetChars: 6000,
+        })
       : "";
     let mcpToolSet: ToolSet = {};
     if (mcpEnabled && mcpAllowed) {
@@ -491,15 +533,19 @@ export class LiaoranTaskAgent extends Think<Env> {
       );
     }
     const mcpToolNames = Object.keys(mcpToolSet);
-    const allowedCloudTools = (
-      baseAllowedTools ?? CLOUD_TOOL_NAMES
-    ).filter((toolName) => skillsAllowed || toolName !== "invoke_skills");
+    const allowedCloudTools = baseAllowedTools ?? [...CLOUD_TOOL_NAMES];
     const activeTools =
       configuredTools.length > 0
         ? Array.from(
             new Set([
               ...allowedCloudTools,
-              ...(skillsContext ? ["invoke_skills"] : []),
+              // Think's skill tools ride outside the cloud registry;
+              // surface them whenever the catalog is live so agents
+              // with a narrowed allowlist can still activate skills
+              // (parity with the old invoke_skills carve-out).
+              ...(skillsContext
+                ? ["activate_skill", "read_skill_resource"]
+                : []),
               ...mcpToolNames,
             ]),
           )
