@@ -4,7 +4,6 @@ export {
   DEFAULT_THEME_SELECTION,
   SYSTEM_THEME,
   THEME_STORAGE_KEY,
-  getMigratedThemeName,
   isThemeSelection,
   isThemeName,
   resolveThemeSelection,

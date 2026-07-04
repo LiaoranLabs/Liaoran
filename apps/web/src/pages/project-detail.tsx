@@ -22,11 +22,11 @@ import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useProject, useProjects } from "@/hooks/use-projects";
-import { DEFAULT_OPEN_STATUSES, useTaskFilters } from "@/hooks/use-task-filters";
+import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import { taskOrderScopeForFilters } from "@/lib/task-order-scopes";
-import { FILTER_NONE_ID } from "@liaoran/shared";
+import { FILTER_NONE_ID, OPEN_TASK_STATUSES } from "@liaoran/shared";
 import type { TaskSortKey } from "@/lib/task-sort";
 import { cn } from "@/lib/utils";
 import type { FilterAxis } from "@/lib/task-filters";
@@ -79,7 +79,7 @@ export default function ProjectDetailPage() {
   // with the Filters page. Statuses the user picks explicitly live in
   // the URL, so they survive a board/list switch.
   const kanbanDefaults = useMemo(
-    () => ({ statuses: [...DEFAULT_OPEN_STATUSES, "done" as const] }),
+    () => ({ statuses: [...OPEN_TASK_STATUSES, "done" as const] }),
     [],
   );
   const filterDefaults = view === "kanban" ? kanbanDefaults : undefined;

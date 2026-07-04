@@ -94,13 +94,7 @@ function decodeCursor(value: string | undefined): ListCursor | null {
       }
     }
   } catch {
-    // Try the legacy timestamp cursor fallback below.
-  }
-
-  const legacyTime = Number(raw);
-  const legacyDate = new Date(legacyTime);
-  if (Number.isFinite(legacyTime) && Number.isFinite(legacyDate.getTime())) {
-    return { sortValue: legacyDate, id: "" };
+    // fall through to the invalid-cursor error
   }
   throw new BackofficeHttpError(422, "invalid cursor");
 }

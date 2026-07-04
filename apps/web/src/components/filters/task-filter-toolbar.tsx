@@ -1,4 +1,4 @@
-import type { TaskStatus } from "@liaoran/shared";
+import { OPEN_TASK_STATUSES, type TaskStatus } from "@liaoran/shared";
 import {
   LoaderCircle,
   Archive,
@@ -26,7 +26,7 @@ import {
   type Priority,
   type UserFilterState,
 } from "@/lib/task-filters";
-import { DEFAULT_OPEN_STATUSES } from "@/hooks/use-task-filters";
+
 import type { TranslationKey } from "@/locales/schema";
 import { cn } from "@/lib/utils";
 import {
@@ -107,7 +107,7 @@ export function TaskFilterToolbar({
   projects,
   labelOptions,
   contextOptions,
-  defaultStatuses = DEFAULT_OPEN_STATUSES,
+  defaultStatuses = OPEN_TASK_STATUSES,
   searchAccessory,
   className,
 }: TaskFilterToolbarProps) {

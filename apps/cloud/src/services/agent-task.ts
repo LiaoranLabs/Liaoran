@@ -908,44 +908,13 @@ export interface CompleteAgentTaskResult {
   summary?: string;
   logs?: unknown;
   usage?: NormalizedAiUsage;
-  /** @deprecated Pass usage instead. */
-  totalInputTokens?: number;
-  /** @deprecated Pass usage instead. */
-  totalOutputTokens?: number;
-  /** @deprecated Pass usage instead. */
-  totalCacheReadTokens?: number;
-  /** @deprecated Pass usage instead. */
-  totalCost?: number;
-  /** @deprecated Pass usage instead. */
-  turnCount?: number;
-  /** @deprecated Pass usage instead. */
-  modelId?: string | null;
 }
 
-function hasLegacyUsage(result: CompleteAgentTaskResult | undefined): boolean {
-  return (
-    result?.totalInputTokens != null ||
-    result?.totalOutputTokens != null ||
-    result?.totalCacheReadTokens != null ||
-    result?.totalCost != null ||
-    result?.turnCount != null
-  );
-}
 
 function usageFromCompleteResult(
   result: CompleteAgentTaskResult | undefined,
 ): NormalizedAiUsage | undefined {
-  if (result?.usage) return result.usage;
-  if (!hasLegacyUsage(result)) return undefined;
-
-  return {
-    inputTokens: result?.totalInputTokens ?? 0,
-    outputTokens: result?.totalOutputTokens ?? 0,
-    cacheReadTokens: result?.totalCacheReadTokens ?? 0,
-    cost: result?.totalCost ?? 0,
-    turnCount: result?.turnCount ?? 0,
-    modelId: result?.modelId ?? null,
-  };
+  return result?.usage;
 }
 
 function modelIdFromUsage(usage: NormalizedAiUsage): string | undefined {

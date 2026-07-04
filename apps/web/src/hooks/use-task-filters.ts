@@ -22,11 +22,6 @@ import {
   useTaskOverridesStore,
 } from "@/stores/task-overrides";
 
-// Re-exported under the legacy name so the rest of the web app
-// doesn't need to migrate; the canonical name now lives in
-// @liaoran/shared next to the TaskStatus enum.
-export const DEFAULT_OPEN_STATUSES = OPEN_TASK_STATUSES;
-
 const SEARCH_DEBOUNCE_MS = 250;
 const SET_KEY_SEPARATOR = "\u0000";
 const UNSET_SET_KEY = "\u0001";
@@ -111,7 +106,7 @@ export function useTaskFilters(options: UseTaskFiltersOptions): UseTaskFiltersRe
   const defaults = useMemo<UserFilterState>(
     () => ({
       ...EMPTY_USER_FILTER_STATE,
-      statuses: DEFAULT_OPEN_STATUSES,
+      statuses: OPEN_TASK_STATUSES,
       ...userDefaults,
     }),
     // userDefaults reference equality is fine; pages should pass stable objects.

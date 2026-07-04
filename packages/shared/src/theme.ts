@@ -103,11 +103,6 @@ export const APP_THEMES = [
   { value: "forest", label: "Forest", colorScheme: "light" },
 ] as const satisfies readonly ThemeOption[];
 
-const LEGACY_THEME_NAMES: Record<ThemeColorScheme, AppThemeName> = {
-  dark: "midnight",
-  light: "daylight",
-};
-
 function tone(fg: string, bg: string, border: string): StatusColor {
   return { fg, bg, border };
 }
@@ -545,9 +540,7 @@ export function isThemeSelection(
   return value === SYSTEM_THEME || isThemeName(value);
 }
 
-export function getMigratedThemeName(value: string | undefined) {
-  return value ? LEGACY_THEME_NAMES[value as ThemeColorScheme] : undefined;
-}
+
 
 export function resolveSystemThemeName(
   colorScheme: ThemeColorScheme | string | null | undefined,

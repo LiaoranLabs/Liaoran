@@ -166,12 +166,10 @@ export function getUserOplogDeletedThrough(sql: DurableSql): number {
   return Math.max(stored, minSeq - 1);
 }
 
-// Every read path needs the oplog tables present and any legacy
-// non-portable rows repaired. Run this once at the request boundary
-// rather than inside each accessor (repair is a full-table scan).
+// Every read path needs the oplog tables present. Run this once at
+// the request boundary rather than inside each accessor.
 export async function prepareUserOplog(sql: DurableSql): Promise<void> {
   ensureUserOplogTables(sql);
-  await repairLegacyNonPortableOplog(sql);
 }
 
 export function listUserOpsSince(
@@ -202,76 +200,6 @@ export function countUserOpsSince(sql: DurableSql, since: number): number {
   return rows[0]?.count ?? 0;
 }
 
-export async function repairLegacyNonPortableOplog(
-  sql: DurableSql,
-): Promise<void> {
-  ensureUserOplogTables(sql);
-  const candidates = [
-    ...sql.exec<OplogRow>(
-      `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
-       FROM user_oplog
-       WHERE lower(coalesce(payload, '')) LIKE '%insert into%'
-         AND lower(coalesce(payload, '')) NOT LIKE '%on conflict%'
-       ORDER BY seq ASC`,
-    ),
-  ];
-  if (candidates.length === 0) return;
-
-  const rewritten = new Map<number, ClientSyncOp>();
-  for (const row of candidates) {
-    const op = rowToSequencedOp(row);
-    const statements: SqlStatementSyncPayload[] = [];
-    let changed = false;
-    for (const statement of op.payload.statements) {
-      // The rewriter returns its input object untouched when it has
-      // nothing to do, so reference inequality means "changed".
-      const next = canonicalizeInsertStatement(statement);
-      statements.push(next);
-      changed ||= next !== statement;
-    }
-    if (!changed) continue;
-    rewritten.set(op.seq, await toClientOpWithPayload(op, { statements }));
-  }
-  if (rewritten.size === 0) return;
-
-  const firstSeq = Math.min(...rewritten.keys());
-  const rows = [
-    ...sql.exec<OplogRow>(
-      `SELECT seq, op_id, client_id, entity, entity_id, kind, payload, payload_hash, parent_hash, hash, hlc, applied, created_at
-       FROM user_oplog
-       WHERE seq >= ?
-       ORDER BY seq ASC`,
-      firstSeq,
-    ),
-  ];
-  let parentHash = rows[0] ? rowToSequencedOp(rows[0]).parentHash : GENESIS_SYNC_HASH;
-  let headHash = parentHash;
-  for (const row of rows) {
-    const existing = rowToSequencedOp(row);
-    const clientOp =
-      rewritten.get(existing.seq) ??
-      (await toClientOpWithPayload(existing, existing.payload));
-    const repaired = await buildSequencedSyncOp({
-      op: clientOp,
-      seq: existing.seq,
-      parentHash,
-      applied: existing.applied,
-    });
-    sql.exec(
-      `UPDATE user_oplog
-       SET payload = ?, payload_hash = ?, parent_hash = ?, hash = ?
-       WHERE seq = ?`,
-      JSON.stringify(repaired.payload ?? {}),
-      repaired.payloadHash,
-      repaired.parentHash,
-      repaired.hash,
-      repaired.seq,
-    );
-    parentHash = repaired.hash;
-    headHash = repaired.hash;
-  }
-  setSyncMeta(sql, HEAD_HASH_META_KEY, headHash);
-}
 
 export async function checkpointUserOps(params: {
   sql: DurableSql;
@@ -315,7 +243,6 @@ export async function ingestUserOp(params: {
   const { sql } = params;
   const op = ClientSyncOpSchema.parse(params.op);
   ensureUserOplogTables(sql);
-  await repairLegacyNonPortableOplog(sql);
   try {
     await verifyClientSyncOpPayloadHash(op);
   } catch (err) {
@@ -349,7 +276,6 @@ export async function ingestCloudSqlMutation(params: {
   statement: SqlStatementSyncPayload;
 }): Promise<AppliedCloudSqlMutation> {
   ensureUserOplogTables(params.sql);
-  await repairLegacyNonPortableOplog(params.sql);
   const analysis = analyzeSyncSql(params.sql, params.statement);
   assertDoesNotWriteSyncMetadata(analysis);
   if (!analysis.syncMutationTable) {

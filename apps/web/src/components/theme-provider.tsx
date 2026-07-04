@@ -14,7 +14,6 @@ import {
   THEME_ATTRIBUTE,
   THEME_STORAGE_KEY,
   THEME_TRANSITION_CLASS,
-  getMigratedTheme,
   getThemeCssVariables,
   getThemeOption,
   isDarkPaletteTheme,
@@ -122,9 +121,6 @@ export function AppThemeProvider({ children }: AppThemeProviderProps) {
 function normalizeThemeSelection(
   theme: AppThemeSelection | string,
 ): AppThemeSelection {
-  const migratedTheme = getMigratedTheme(theme);
-
-  if (migratedTheme) return migratedTheme;
   if (isThemeSelection(theme)) return theme;
 
   return DEFAULT_THEME_SELECTION;

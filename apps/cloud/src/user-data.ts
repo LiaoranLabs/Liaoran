@@ -35,7 +35,6 @@ import {
   ingestUserOp,
   listUserOpsSince,
   prepareUserOplog,
-  repairLegacyNonPortableOplog,
   shouldServeSyncPullDump,
   syncPullMaxDiffOps,
   syncSqlStatementFailureOf,
@@ -743,7 +742,6 @@ export class UserData extends DurableObject<Env> {
   }
 
   private async handleSyncBootstrap(_userId: string): Promise<Response> {
-    await repairLegacyNonPortableOplog(this.ctx.storage.sql);
     const job = await this.createBootstrapJob();
 
     const dumpUrl = `/api/sync/bootstrap/dump?key=${encodeURIComponent(
@@ -800,7 +798,6 @@ export class UserData extends DurableObject<Env> {
   }
 
   private async createBootstrapJob(): Promise<StoredBootstrapJob> {
-    await repairLegacyNonPortableOplog(this.ctx.storage.sql);
     const stored =
       await this.ctx.storage.get<StoredBootstrapJob>(BOOTSTRAP_JOB_KEY);
     const head = getUserOplogHead(this.ctx.storage.sql);

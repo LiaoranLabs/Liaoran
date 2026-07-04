@@ -8,7 +8,6 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_SELECTION,
   SYSTEM_THEME,
-  getMigratedThemeName,
   isThemeName,
   isThemeSelection,
   resolveThemeSelection,
@@ -74,10 +73,6 @@ const THEME_BY_NAME = new Map<AppThemeName, AppTheme>(
 const THEME_SELECTION_BY_NAME = new Map<AppThemeSelection, ThemeOption>(
   THEME_OPTIONS.map((theme) => [theme.value, theme]),
 );
-
-export function getMigratedTheme(themeName: string | undefined) {
-  return getMigratedThemeName(themeName);
-}
 
 export function getThemeOption(themeName: string | undefined) {
   if (isThemeName(themeName)) {

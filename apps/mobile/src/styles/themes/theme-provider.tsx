@@ -10,7 +10,6 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_SELECTION,
   THEME_STORAGE_KEY,
-  getMigratedThemeName,
   isThemeSelection,
   resolveThemeSelection,
   themes,
@@ -42,15 +41,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     void SecureStore.getItemAsync(THEME_STORAGE_KEY).then((stored) => {
       if (cancelled || stored == null) return;
 
-      const migratedTheme = getMigratedThemeName(stored);
-      const nextTheme =
-        migratedTheme ?? (isThemeSelection(stored) ? stored : undefined);
-
-      if (nextTheme) {
-        setSelectedTheme(nextTheme);
-        if (migratedTheme) {
-          void SecureStore.setItemAsync(THEME_STORAGE_KEY, migratedTheme);
-        }
+      if (isThemeSelection(stored)) {
+        setSelectedTheme(stored);
         return;
       }
     });
