@@ -12,13 +12,30 @@
  * transcript-poisoning note in fetch-url.ts).
  */
 import { createExecuteTool } from "@cloudflare/think/tools/execute";
-import type { Tool } from "ai";
+import type { Tool, ToolSet } from "ai";
 import type { ToolDeps } from "./types";
+
+// Sandbox JS may invoke `tools.foo()` with no argument; codemode's
+// ToolSetConnector passes that `undefined` straight into the tool's
+// execute, which our builders dereference (`args.includeArchived` in
+// projects_list threw a TypeError this way). The direct AI-SDK path
+// always delivers schema-validated args, so `{}` here is only ever
+// substituting for "called with nothing".
+function tolerateMissingArgs(tools: ToolSet): ToolSet {
+  const out: ToolSet = {};
+  for (const [name, t] of Object.entries(tools)) {
+    const execute = t.execute;
+    out[name] = execute
+      ? { ...t, execute: (input, options) => execute(input ?? {}, options) }
+      : t;
+  }
+  return out;
+}
 
 export function createExecuteCodeTool(deps: ToolDeps): Tool | null {
   if (!deps.codemode) return null;
   return createExecuteTool(deps.codemode.host, {
-    tools: deps.codemode.sandboxTools,
+    tools: tolerateMissingArgs(deps.codemode.sandboxTools),
     name: "execute_code",
   }) as Tool;
 }
