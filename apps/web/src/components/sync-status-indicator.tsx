@@ -1,5 +1,5 @@
 import { useSyncStatus } from "@liaoran/shared/hooks/use-sync-status";
-import { CloudOff, RefreshCw } from "lucide-react";
+import { CloudOff, RefreshCw, TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import {
@@ -30,6 +30,15 @@ export function SyncStatusIndicator() {
       });
     }
   }, [status.failedOps.length, t]);
+
+  if (status.upgradeRequired) {
+    return (
+      <div className="flex items-center gap-1.5 rounded-full border border-destructive/40 px-2.5 py-1 text-xs text-destructive">
+        <TriangleAlert className="size-3.5" />
+        <span>{t("sync.upgradeRequired")}</span>
+      </div>
+    );
+  }
 
   if (status.isOnline && status.pendingCount === 0 && !status.isSyncing) {
     return null;

@@ -24,6 +24,19 @@ import type {
 } from "./types.ts";
 
 export const LOCAL_DB_SCHEMA_VERSION = "6";
+// Oldest client schema the server still accepts ops/pulls from. Bump ONLY on
+// destructive schema changes (rename/drop/semantic change); additive changes
+// must leave it alone so stale apps keep working via server-forced bootstrap.
+export const MIN_SUPPORTED_SCHEMA_VERSION = "6";
+
+export function schemaVersionNumber(
+  version: string | null | undefined,
+): number {
+  if (!version) return 0;
+  const parsed = Number.parseInt(version, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
 const WATERMARK_KEY = "watermark";
 const HEAD_HASH_KEY = "head_hash";
 const SCHEMA_VERSION_KEY = "schema_version";
@@ -358,6 +371,10 @@ class SqliteLocalDb implements LocalDb {
   private opened = false;
   private watermark = 0;
   private headHash: SyncHash = GENESIS_SYNC_HASH;
+  // The schema version the local tables are ACTUALLY in — the app constant
+  // for locally-created tables, or the dump's version after a bootstrap
+  // import (which may be newer than this build's LOCAL_DB_SCHEMA_VERSION).
+  private schemaVersion = LOCAL_DB_SCHEMA_VERSION;
   private pendingOps: ClientSyncOp[] = [];
   private tables = emptyTables();
   private listeners = new Set<() => void>();
@@ -392,6 +409,12 @@ class SqliteLocalDb implements LocalDb {
           ...SYNC_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` })),
           { sql: "DELETE FROM local_pending_ops" },
           { sql: "DELETE FROM local_sync_meta" },
+          {
+            // The (possibly dump-provided) tables survive a clear, so the
+            // stamped version must survive with them.
+            sql: `INSERT INTO local_sync_meta (key, value) VALUES (?, ?)`,
+            params: [SCHEMA_VERSION_KEY, this.schemaVersion],
+          },
         ]);
       });
       this.watermark = 0;
@@ -404,7 +427,7 @@ class SqliteLocalDb implements LocalDb {
 
   async importSqlDump(
     sql: string,
-    cursor: { watermark: number; headHash: SyncHash },
+    cursor: { watermark: number; headHash: SyncHash; schemaVersion?: string },
   ): Promise<void> {
     await this.serialize(async () => {
       await this.open();
@@ -413,6 +436,18 @@ class SqliteLocalDb implements LocalDb {
         watermark === 0
           ? GENESIS_SYNC_HASH
           : SyncHashSchema.parse(cursor.headHash);
+      // The dump's CREATE TABLEs define what the local tables now are, so
+      // record its version when it's NEWER than this build's constant (a
+      // server-forced bootstrap on a stale client). An older dump means the
+      // server lags this build — LOCAL_SCHEMA below still ensures this
+      // build's tables, and stamping the older number would make the next
+      // open() drop + re-bootstrap in a loop, so keep the build version.
+      const schemaVersion =
+        cursor.schemaVersion &&
+        schemaVersionNumber(cursor.schemaVersion) >
+          schemaVersionNumber(LOCAL_DB_SCHEMA_VERSION)
+          ? cursor.schemaVersion
+          : LOCAL_DB_SCHEMA_VERSION;
 
       await this.adapter.exec([{ sql: "PRAGMA foreign_keys = OFF" }]);
       try {
@@ -421,6 +456,7 @@ class SqliteLocalDb implements LocalDb {
         await this.adapter.exec(LOCAL_SCHEMA);
         this.watermark = watermark;
         this.headHash = headHash;
+        this.schemaVersion = schemaVersion;
         await this.adapter.transaction(async () => {
           await this.adapter.exec([
             { sql: "DELETE FROM local_pending_ops" },
@@ -428,7 +464,7 @@ class SqliteLocalDb implements LocalDb {
               sql: `INSERT INTO local_sync_meta (key, value)
               VALUES (?, ?)
               ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-              params: [SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION],
+              params: [SCHEMA_VERSION_KEY, schemaVersion],
             },
             {
               sql: `INSERT INTO local_sync_meta (key, value)
@@ -474,6 +510,10 @@ class SqliteLocalDb implements LocalDb {
 
   getWatermark(): number {
     return this.watermark;
+  }
+
+  getSchemaVersion(): string {
+    return this.schemaVersion;
   }
 
   getHeadHash(): SyncHash {
@@ -602,7 +642,7 @@ class SqliteLocalDb implements LocalDb {
     await this.adapter.open();
     await this.resetStaleSchemaIfNeeded();
     await this.adapter.exec(LOCAL_SCHEMA);
-    await this.setMeta(SCHEMA_VERSION_KEY, LOCAL_DB_SCHEMA_VERSION);
+    await this.setMeta(SCHEMA_VERSION_KEY, this.schemaVersion);
     this.opened = true;
   }
 
@@ -616,8 +656,17 @@ class SqliteLocalDb implements LocalDb {
     // Full-table sync: the bootstrap dump carries the CREATE TABLE schema,
     // so a schema change is signalled by bumping LOCAL_DB_SCHEMA_VERSION.
     // No per-column check needed — a stale local DB is one whose version
-    // doesn't match, and it gets dropped + re-bootstrapped below.
-    if (storedVersion === LOCAL_DB_SCHEMA_VERSION) {
+    // is OLDER than this build's, and it gets dropped + re-bootstrapped
+    // below. A NEWER stored version means a server bootstrap already
+    // upgraded the tables past this build (schema changes are additive
+    // between forced upgrades) — keep it, dropping would just re-import
+    // the same newer dump.
+    if (
+      storedVersion &&
+      schemaVersionNumber(storedVersion) >=
+        schemaVersionNumber(LOCAL_DB_SCHEMA_VERSION)
+    ) {
+      this.schemaVersion = storedVersion;
       return;
     }
     if (!storedVersion && !(await this.hasExistingLocalData())) return;
@@ -626,6 +675,7 @@ class SqliteLocalDb implements LocalDb {
     this.headHash = GENESIS_SYNC_HASH;
     this.pendingOps = [];
     this.tables = emptyTables();
+    this.schemaVersion = LOCAL_DB_SCHEMA_VERSION;
   }
 
   private async hasExistingLocalData(): Promise<boolean> {
@@ -664,6 +714,8 @@ class SqliteLocalDb implements LocalDb {
       this.watermark === 0 || !parsedHeadHash.success
         ? GENESIS_SYNC_HASH
         : parsedHeadHash.data;
+    // schemaVersion is not re-read here: open() (which always precedes
+    // loadMeta) has already normalized and re-stamped it.
   }
 
   private async loadPendingOps(): Promise<void> {

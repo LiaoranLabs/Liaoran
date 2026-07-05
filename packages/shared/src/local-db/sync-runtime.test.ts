@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ApiError } from "../http/errors.ts";
 import type { HttpClient } from "../http/types.ts";
 import {
   buildClientSyncOp,
@@ -79,7 +80,7 @@ test("pull replays remote SQL ops and advances the local watermark", async () =>
   const db = createTestLocalDb();
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       return okPull(
         [
           await sqlOp(1, {
@@ -125,7 +126,7 @@ test("reconcile coalesces concurrent remote sync pulls", async () => {
   const api: HttpClient = {
     get: async (path) => {
       pullCount += 1;
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       markPullStarted();
       await pullGate;
       return okPull([], 0) as never;
@@ -188,7 +189,7 @@ test("reconcile lets pending drain own the catch-up pull", async () => {
   const api: HttpClient = {
     get: async (path) => {
       pullPaths.push(path);
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       return ack ? (okPull([ack], 1) as never) : (okPull([], 0) as never);
     },
     post: async (path, body) => {
@@ -222,7 +223,7 @@ test("reconcile lets pending drain own the catch-up pull", async () => {
   runtime.reconcile();
   await runtime.drain();
 
-  assert.deepEqual(pullPaths, ["/sync/pull?since=0"]);
+  assert.deepEqual(pullPaths, ["/sync/pull?since=0&schemaVersion=6"]);
   assert.equal(db.getWatermark(), 1);
 });
 
@@ -289,7 +290,7 @@ test("stale pull failure does not overwrite a later successful drain", async () 
   let ack: SyncPushResponse["results"][number]["op"] | null = null;
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       getCalls += 1;
       if (getCalls === 1) {
         markStalePullStarted();
@@ -347,7 +348,7 @@ test("drain retries remote sync when offline even without pending ops", async ()
   const api: HttpClient = {
     get: async (path) => {
       getCalls += 1;
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       if (getCalls === 1) {
         throw new Error("temporary pull failure");
       }
@@ -408,7 +409,7 @@ test("stale pull success does not rewind a cursor advanced by drain", async () =
   let ack: SyncPushResponse["results"][number]["op"] | null = null;
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       getCalls += 1;
       if (getCalls === 1) {
         markStalePullStarted();
@@ -465,7 +466,7 @@ test("enqueue applies local SQL immediately and pushes one SQL exec op", async (
   let localAck: SyncPushResponse["results"][number]["op"] | null = null;
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       assert.ok(localAck);
       return okPull([localAck], 1) as never;
     },
@@ -532,6 +533,7 @@ test("enqueue applies local SQL immediately and pushes one SQL exec op", async (
         createdAt: "2026-03-01T00:00:00.000Z",
       }),
     ],
+    schemaVersion: "6",
   });
   assert.equal(db.getWatermark(), 1);
   assert.equal(db.getPendingOps().length, 0);
@@ -616,6 +618,7 @@ test("drain normalizes legacy pending ops before pushing", async () => {
         createdAt: "2026-06-28T09:06:42.358Z",
       }),
     ],
+    schemaVersion: "6",
   });
   assert.equal(db.getPendingOps().length, 0);
 });
@@ -632,7 +635,7 @@ test("push catches up missing remote ops before advancing to the returned head",
   const api: HttpClient = {
     get: async (path) => {
       pullPaths.push(path);
-      assert.equal(path, "/sync/pull?since=8");
+      assert.equal(path, "/sync/pull?since=8&schemaVersion=6");
       assert.ok(localAck);
       remoteOp ??= await sqlOp(
         9,
@@ -698,7 +701,7 @@ test("push catches up missing remote ops before advancing to the returned head",
     },
   ]);
 
-  assert.deepEqual(pullPaths, ["/sync/pull?since=8"]);
+  assert.deepEqual(pullPaths, ["/sync/pull?since=8&schemaVersion=6"]);
   assert.deepEqual(
     db.listTasks().map((task) => task.id).sort(),
     ["mobile-task", "web-task"],
@@ -715,7 +718,7 @@ test("pull refuses to advance past a sequence gap", async () => {
   );
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=8");
+      assert.equal(path, "/sync/pull?since=8&schemaVersion=6");
       return okPull(
         [
           await sqlOp(10, {
@@ -755,7 +758,7 @@ test("full pull rewinds a stale watermark to the contiguous applied prefix", asy
   await db.setWatermark(16);
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=0");
+      assert.equal(path, "/sync/pull?since=0&schemaVersion=6");
       return okPull(
         [
           await sqlOp(1, {
@@ -796,7 +799,7 @@ test("pull refuses a contiguous op with the wrong parent hash", async () => {
   );
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/pull?since=1");
+      assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
       return okPull(
         [
           await sqlOp(
@@ -861,10 +864,10 @@ test("pull recovers from a local oplog replay failure with a fresh SQL dump", as
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=1") {
+      if (path === "/sync/pull?since=1&schemaVersion=6") {
         return okPull([incompatibleOp], 2) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -910,8 +913,8 @@ test("pull recovers from a local oplog replay failure with a fresh SQL dump", as
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=1",
-    "/sync/bootstrap",
+    "/sync/pull?since=1&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=recovery",
   ]);
   assert.equal(db.getWatermark(), 2);
@@ -935,7 +938,7 @@ test("pull imports a dump returned directly by the pull response", async () => {
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      assert.equal(path, "/sync/pull?since=1");
+      assert.equal(path, "/sync/pull?since=1&schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -981,7 +984,7 @@ test("pull imports a dump returned directly by the pull response", async () => {
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=1",
+    "/sync/pull?since=1&schemaVersion=6",
     "/sync/bootstrap/dump?key=large-diff",
   ]);
   assert.equal(db.getWatermark(), 2);
@@ -1002,10 +1005,10 @@ test("pull recovers with bootstrap when the remote oplog head is behind the loca
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=55") {
+      if (path === "/sync/pull?since=55&schemaVersion=6") {
         return okPull([], 0) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1051,8 +1054,8 @@ test("pull recovers with bootstrap when the remote oplog head is behind the loca
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=55",
-    "/sync/bootstrap",
+    "/sync/pull?since=55&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=oplog-reset",
   ]);
   assert.equal(db.getWatermark(), 0);
@@ -1073,10 +1076,10 @@ test("pull bootstraps when local data is empty but the cursor is already current
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=7") {
+      if (path === "/sync/pull?since=7&schemaVersion=6") {
         return okPull([], 7, currentHash) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1122,8 +1125,8 @@ test("pull bootstraps when local data is empty but the cursor is already current
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=7",
-    "/sync/bootstrap",
+    "/sync/pull?since=7&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=empty-local-current-cursor",
   ]);
   assert.equal(db.getWatermark(), 7);
@@ -1151,10 +1154,10 @@ test("pull recovers when the remote head hash differs at the same watermark", as
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=7") {
+      if (path === "/sync/pull?since=7&schemaVersion=6") {
         return okPull([], 7, remoteHash) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1200,8 +1203,8 @@ test("pull recovers when the remote head hash differs at the same watermark", as
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=7",
-    "/sync/bootstrap",
+    "/sync/pull?since=7&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=head-hash-mismatch",
   ]);
   assert.equal(db.getWatermark(), 7);
@@ -1221,10 +1224,10 @@ test("pull does not repeatedly bootstrap a verified empty local dataset", async 
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=7") {
+      if (path === "/sync/pull?since=7&schemaVersion=6") {
         return okPull([], 7, currentHash) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1268,10 +1271,10 @@ test("pull does not repeatedly bootstrap a verified empty local dataset", async 
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=7",
-    "/sync/bootstrap",
+    "/sync/pull?since=7&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=empty-local-verified",
-    "/sync/pull?since=7",
+    "/sync/pull?since=7&schemaVersion=6",
   ]);
   assert.equal(db.getWatermark(), 7);
   assert.deepEqual(db.listTasks(), []);
@@ -1292,13 +1295,13 @@ test("pull applies later remote ops normally after an oplog reset recovery", asy
   const api: HttpClient = {
     get: async (path) => {
       calls.push(path);
-      if (path === "/sync/pull?since=55") {
+      if (path === "/sync/pull?since=55&schemaVersion=6") {
         return okPull([], 0) as never;
       }
-      if (path === "/sync/pull?since=0") {
+      if (path === "/sync/pull?since=0&schemaVersion=6") {
         return okPull([remoteAfterReset], 1) as never;
       }
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1345,10 +1348,10 @@ test("pull applies later remote ops normally after an oplog reset recovery", asy
   await runtime.pull();
 
   assert.deepEqual(calls, [
-    "/sync/pull?since=55",
-    "/sync/bootstrap",
+    "/sync/pull?since=55&schemaVersion=6",
+    "/sync/bootstrap?schemaVersion=6",
     "/sync/bootstrap/dump?key=oplog-reset",
-    "/sync/pull?since=0",
+    "/sync/pull?since=0&schemaVersion=6",
   ]);
   assert.equal(db.getWatermark(), 1);
   assert.deepEqual(
@@ -1468,7 +1471,7 @@ test("start bootstraps genesis local SQLite from a SQLite dump before tailing op
   });
   const api: HttpClient = {
     get: async (path) => {
-      assert.equal(path, "/sync/bootstrap");
+      assert.equal(path, "/sync/bootstrap?schemaVersion=6");
       return {
         ok: true,
         status: "ready",
@@ -1516,4 +1519,63 @@ test("start bootstraps genesis local SQLite from a SQLite dump before tailing op
   assert.equal(db.listSections()[0]?.title, "After Bootstrap");
   assert.equal(db.getWatermark(), 2);
   assert.equal(db.getHeadHash(), tail.hash);
+});
+
+test("a 426 upgrade-required response latches upgradeRequired and halts sync", async () => {
+  const db = createTestLocalDb();
+  await db.setSyncCursor(
+    1,
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  );
+  let gets = 0;
+  let posts = 0;
+  const api: HttpClient = {
+    get: async () => {
+      gets += 1;
+      throw new ApiError("upgrade_required", 426, {
+        ok: false,
+        error: "upgrade_required",
+        minSchemaVersion: "7",
+        serverSchemaVersion: "7",
+      });
+    },
+    post: async () => {
+      posts += 1;
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({ api, db, clientId: "web" });
+
+  await assert.rejects(runtime.pull());
+
+  const snapshot = runtime.status.getSnapshot();
+  assert.equal(snapshot.upgradeRequired, true);
+  assert.equal(snapshot.isOnline, true);
+
+  // Local-first writes still land locally, but nothing is pushed or pulled
+  // again until the app is updated.
+  await runtime.enqueueStatements([
+    {
+      sql: "INSERT INTO projects (id, name, status) VALUES (?, ?, ?)",
+      params: ["project-1", "Local Project", "active"],
+    },
+  ]);
+  assert.equal(db.listProjects()[0]?.name, "Local Project");
+  assert.equal(db.getPendingOps().length, 1);
+  assert.equal(posts, 0);
+  assert.equal(gets, 1);
+
+  // Direct pull() calls (hook-driven refreshes) are gated too — no further
+  // doomed round-trips while the latch is set.
+  await runtime.pull();
+  assert.equal(gets, 1);
 });

@@ -22,6 +22,7 @@ export const zhCN: TranslationDictionary = {
   "sync.syncing": "同步中…",
   "sync.pendingCount": "{count} 条待同步",
   "sync.changesDiscarded": "有一项更改无法同步，已被丢弃。",
+  "sync.upgradeRequired": "版本过旧，请更新应用后继续同步",
   "header.signOut": "退出登录",
 
   "sidebar.inbox": "收件箱",

@@ -22,6 +22,7 @@ export const en: TranslationDictionary = {
   "sync.syncing": "Syncing…",
   "sync.pendingCount": "{count} unsynced",
   "sync.changesDiscarded": "A change could not sync and was discarded.",
+  "sync.upgradeRequired": "Update the app to keep syncing",
   "header.signOut": "Sign out",
 
   "sidebar.inbox": "Inbox",

@@ -3,10 +3,15 @@ import { drizzle as proxyDrizzle } from "drizzle-orm/sqlite-proxy";
 import {
   buildTaskReminderRequests,
   LOCAL_DB_SCHEMA_VERSION,
+  MIN_SUPPORTED_SCHEMA_VERSION,
   normalizeSyncPushRequest,
+  schemaVersionNumber,
   SYNC_BOOTSTRAP_TABLES,
+  SYNC_UPGRADE_REQUIRED_ERROR,
+  SYNC_UPGRADE_REQUIRED_STATUS,
   SyncBootstrapResponseSchema,
   type SyncPushRequest,
+  type SyncUpgradeRequiredResponse,
   type Task,
   type TaskReminderSource,
 } from "@liaoran/shared";
@@ -120,6 +125,36 @@ function parseNow(value: string | undefined): Date {
   return value ? new Date(value) : new Date();
 }
 
+// How far behind this deploy's schema a sync client is. Missing version =
+// legacy client from before version negotiation shipped — pass it through
+// unchanged rather than bricking it. "upgrade": below the supported minimum,
+// only an app update helps. "bootstrap": older but still supported — a fresh
+// dump (which carries the current CREATE TABLE schema) brings its local
+// tables up so newer-schema ops apply cleanly without an app update.
+export function staleSyncSchema(
+  version: string | null,
+  minVersion: string = MIN_SUPPORTED_SCHEMA_VERSION,
+  currentVersion: string = LOCAL_DB_SCHEMA_VERSION,
+): "upgrade" | "bootstrap" | null {
+  if (!version) return null;
+  const num = schemaVersionNumber(version);
+  if (num < schemaVersionNumber(minVersion)) return "upgrade";
+  if (num < schemaVersionNumber(currentVersion)) return "bootstrap";
+  return null;
+}
+
+function syncUpgradeRequiredResponse(): Response {
+  return Response.json(
+    {
+      ok: false,
+      error: SYNC_UPGRADE_REQUIRED_ERROR,
+      minSchemaVersion: MIN_SUPPORTED_SCHEMA_VERSION,
+      serverSchemaVersion: LOCAL_DB_SCHEMA_VERSION,
+    } satisfies SyncUpgradeRequiredResponse,
+    { status: SYNC_UPGRADE_REQUIRED_STATUS },
+  );
+}
+
 // One DO per Liaoran user. Owns the user's ordered sync oplog and the
 // transient websocket/reminder channels that still live with the same
 // per-user coordinator during the local-db cutover.
@@ -154,7 +189,7 @@ export class UserData extends DurableObject<Env> {
     {
       method: "GET",
       pathname: "/sync/bootstrap",
-      handler: (request) => this.handleSyncBootstrapRequest(request),
+      handler: (request, url) => this.handleSyncBootstrapRequest(request, url),
     },
     {
       method: "GET",
@@ -385,6 +420,9 @@ export class UserData extends DurableObject<Env> {
         { status: 400 },
       );
     }
+    if (staleSyncSchema(body.schemaVersion ?? null) === "upgrade") {
+      return syncUpgradeRequiredResponse();
+    }
 
     const results = [];
     for (const [opIndex, op] of body.ops.entries()) {
@@ -441,10 +479,15 @@ export class UserData extends DurableObject<Env> {
   ): Promise<Response> {
     const userId = this.getSyncUserId(request);
     if (!userId) return this.syncUnauthorized();
+    const staleSchema = staleSyncSchema(url.searchParams.get("schemaVersion"));
+    if (staleSchema === "upgrade") return syncUpgradeRequiredResponse();
     const sinceRaw = url.searchParams.get("since") ?? "0";
     const since = Number.parseInt(sinceRaw, 10);
     if (!Number.isFinite(since) || since < 0) {
       return Response.json({ error: "invalid since" }, { status: 400 });
+    }
+    if (staleSchema === "bootstrap") {
+      return this.handleSyncBootstrap(userId);
     }
     const sql = this.ctx.storage.sql;
     await prepareUserOplog(sql);
@@ -465,9 +508,12 @@ export class UserData extends DurableObject<Env> {
 
   private async handleSyncBootstrapRequest(
     request: Request,
+    url: URL,
   ): Promise<Response> {
     const userId = this.getSyncUserId(request);
     if (!userId) return this.syncUnauthorized();
+    const staleSchema = staleSyncSchema(url.searchParams.get("schemaVersion"));
+    if (staleSchema === "upgrade") return syncUpgradeRequiredResponse();
     return this.handleSyncBootstrap(userId);
   }
 

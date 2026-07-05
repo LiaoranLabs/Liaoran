@@ -329,6 +329,86 @@ test("sqlite local db resets stale schema versions before restoring data", async
   await db.close();
 });
 
+test("sqlite local db keeps tables stamped with a newer schema version", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  await adapter.open();
+  // A server-forced bootstrap on an older app build leaves the tables at the
+  // dump's (newer) version — reopening with this build must not drop them.
+  await adapter.execRaw(`
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'inbox',
+      kind TEXT NOT NULL DEFAULT 'user',
+      future_column TEXT,
+      project_id TEXT,
+      section_id TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    );
+    CREATE TABLE local_sync_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT INTO tasks (id, title, status, kind, created_at, updated_at)
+      VALUES ('newer-task', 'Newer schema task', 'inbox', 'user', '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');
+    INSERT INTO local_sync_meta (key, value) VALUES ('schema_version', '7');
+    INSERT INTO local_sync_meta (key, value) VALUES ('watermark', '5');
+    INSERT INTO local_sync_meta (key, value) VALUES ('head_hash', 'sha256:3333333333333333333333333333333333333333333333333333333333333333');
+  `);
+
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+
+  assert.equal(db.getSchemaVersion(), "7");
+  assert.equal(db.getWatermark(), 5);
+  assert.equal(db.listTasks()[0]?.id, "newer-task");
+
+  await db.close();
+});
+
+test("sqlite local db stamps a newer dump schema version and keeps it across restore", async () => {
+  const adapter = createNodeSqliteTestAdapter();
+  const db = createSqliteLocalDb({ adapter });
+  await db.restore();
+  assert.equal(db.getSchemaVersion(), "6");
+
+  const baselineHash =
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444";
+  await db.importSqlDump(
+    [
+      "CREATE TABLE `projects` (`id` TEXT PRIMARY KEY, `name` TEXT NOT NULL, `status` TEXT NOT NULL, `created_at` TEXT, `updated_at` TEXT);",
+      "INSERT INTO `projects` (`id`, `name`, `status`, `created_at`, `updated_at`) VALUES ('project-7', 'Newer Dump', 'active', '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+    ].join("\n"),
+    { watermark: 3, headHash: baselineHash, schemaVersion: "7" },
+  );
+  assert.equal(db.getSchemaVersion(), "7");
+
+  const restored = createSqliteLocalDb({ adapter });
+  await restored.restore();
+  assert.equal(restored.getSchemaVersion(), "7");
+  assert.equal(restored.listProjects()[0]?.id, "project-7");
+  await restored.close();
+});
+
+test("sqlite local db ignores an older dump schema version", async () => {
+  const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
+  await db.restore();
+
+  await db.importSqlDump(
+    [
+      "CREATE TABLE `projects` (`id` TEXT PRIMARY KEY, `name` TEXT NOT NULL, `status` TEXT NOT NULL, `created_at` TEXT, `updated_at` TEXT);",
+      "INSERT INTO `projects` (`id`, `name`, `status`, `created_at`, `updated_at`) VALUES ('project-3', 'Older Dump', 'active', '2026-06-28T00:00:00.000Z', '2026-06-28T00:00:00.000Z');",
+    ].join("\n"),
+    {
+      watermark: 3,
+      headHash:
+        "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      schemaVersion: "3",
+    },
+  );
+
+  assert.equal(db.getSchemaVersion(), "6");
+  await db.close();
+});
+
 test("sqlite local db imports a SQLite dump and tails later sequenced ops", async () => {
   const db = createSqliteLocalDb({ adapter: createNodeSqliteTestAdapter() });
   await db.restore();

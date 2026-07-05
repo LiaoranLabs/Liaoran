@@ -1,7 +1,7 @@
 import { useSyncStatus } from "@liaoran/shared/hooks/use-sync-status";
-import { CloudOff, RefreshCw } from "lucide-react-native";
+import { CloudOff, RefreshCw, TriangleAlert } from "lucide-react-native";
 import { useEffect, useRef } from "react";
-import { Alert, Pressable, Text } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { formatCopy } from "../lib/i18n-format";
 import { useI18n } from "../lib/i18n";
 import { offlineRuntime } from "../offline/runtime";
@@ -27,6 +27,20 @@ export function SyncStatusPill() {
       { text: "OK", onPress: () => (alerting.current = false) },
     ]);
   }, [status.failedOps.length, t]);
+
+  if (status.upgradeRequired) {
+    return (
+      <View
+        className="absolute bottom-24 self-center flex-row items-center gap-1.5 rounded-full border border-destructive/40 bg-card px-3 py-1.5"
+        style={{ zIndex: 10 }}
+      >
+        <UiIcon as={TriangleAlert} className="text-destructive" size={14} />
+        <Text className="text-destructive text-xs font-medium">
+          {t("sync.upgradeRequired")}
+        </Text>
+      </View>
+    );
+  }
 
   if (status.isOnline && status.pendingCount === 0 && !status.isSyncing) {
     return null;

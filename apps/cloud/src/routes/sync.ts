@@ -46,6 +46,7 @@ syncRouter.post("/push", (c) =>
 syncRouter.get("/pull", (c) =>
   proxyToUserData(c, (userId) => {
     const target = forwardParam(c, new URL("http://user-data/sync/pull"), "since");
+    forwardParam(c, target, "schemaVersion");
     return new Request(target, {
       method: "GET",
       headers: { "x-liaoran-user-id": userId },
@@ -54,14 +55,17 @@ syncRouter.get("/pull", (c) =>
 );
 
 syncRouter.get("/bootstrap", (c) =>
-  proxyToUserData(
-    c,
-    (userId) =>
-      new Request("http://user-data/sync/bootstrap", {
-        method: "GET",
-        headers: { "x-liaoran-user-id": userId },
-      }),
-  ),
+  proxyToUserData(c, (userId) => {
+    const target = forwardParam(
+      c,
+      new URL("http://user-data/sync/bootstrap"),
+      "schemaVersion",
+    );
+    return new Request(target, {
+      method: "GET",
+      headers: { "x-liaoran-user-id": userId },
+    });
+  }),
 );
 
 syncRouter.get("/bootstrap/dump", (c) =>

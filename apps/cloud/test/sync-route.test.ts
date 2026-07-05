@@ -58,12 +58,17 @@ describe("syncRouter", () => {
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
 
-    const res = await app.request("/api/sync/pull?since=7", {}, env);
+    const res = await app.request(
+      "/api/sync/pull?since=7&schemaVersion=6",
+      {},
+      env,
+    );
 
     expect(res.status).toBe(200);
     const url = new URL(calls[0]?.url ?? "");
     expect(url.pathname).toBe("/sync/pull");
     expect(url.searchParams.get("since")).toBe("7");
+    expect(url.searchParams.get("schemaVersion")).toBe("6");
     expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe(
       "user-sync-route",
     );
@@ -74,10 +79,16 @@ describe("syncRouter", () => {
     app.route("/api/sync", syncRouter);
     const { calls, env } = createEnv();
 
-    const res = await app.request("/api/sync/bootstrap", {}, env);
+    const res = await app.request(
+      "/api/sync/bootstrap?schemaVersion=6",
+      {},
+      env,
+    );
 
     expect(res.status).toBe(200);
-    expect(new URL(calls[0]?.url ?? "").pathname).toBe("/sync/bootstrap");
+    const url = new URL(calls[0]?.url ?? "");
+    expect(url.pathname).toBe("/sync/bootstrap");
+    expect(url.searchParams.get("schemaVersion")).toBe("6");
     expect(calls[0]?.headers.get("x-liaoran-user-id")).toBe(
       "user-sync-route",
     );

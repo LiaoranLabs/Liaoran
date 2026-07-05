@@ -1,5 +1,9 @@
 import { env } from "cloudflare:test";
-import { LOCAL_DB_SCHEMA_VERSION, buildClientSyncOp } from "@liaoran/shared";
+import {
+  LOCAL_DB_SCHEMA_VERSION,
+  MIN_SUPPORTED_SCHEMA_VERSION,
+  buildClientSyncOp,
+} from "@liaoran/shared";
 import { inArray } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as schema from "../src/db/user/schema";
@@ -8,6 +12,7 @@ import { provisionUser } from "../src/lib/provision";
 import { getUserDb } from "../src/lib/user-db";
 import { seedSampleInbox } from "../src/services/sample-inbox";
 import { shouldServeSyncPullDump } from "../src/sync/user-data";
+import { staleSyncSchema } from "../src/user-data";
 
 async function provisionUserDb() {
   const userId = crypto.randomUUID();
@@ -646,5 +651,87 @@ describe("UserData sql ops", () => {
     );
     expect(secondDump.status).toBe(200);
     await expect(secondDump.text()).resolves.toContain("After Bootstrap");
+  });
+});
+
+describe("sync schema version gate", () => {
+  it("classifies client schema versions against min/current", () => {
+    expect(staleSyncSchema(null, "6", "8")).toBe(null);
+    expect(staleSyncSchema("5", "6", "8")).toBe("upgrade");
+    expect(staleSyncSchema("6", "6", "8")).toBe("bootstrap");
+    expect(staleSyncSchema("7", "6", "8")).toBe("bootstrap");
+    expect(staleSyncSchema("8", "6", "8")).toBe(null);
+    expect(staleSyncSchema("9", "6", "8")).toBe(null);
+    expect(staleSyncSchema("not-a-number", "6", "8")).toBe("upgrade");
+  });
+
+  it("rejects pull, push, and bootstrap from clients below the supported minimum", async () => {
+    const { oplog, userId } = await provisionUserDb();
+
+    const pullRes = await oplog.fetch(
+      new Request("http://user-data/sync/pull?since=0&schemaVersion=1", {
+        headers: { "x-liaoran-user-id": userId },
+      }),
+    );
+    expect(pullRes.status).toBe(426);
+    const pullBody = (await pullRes.json()) as Record<string, unknown>;
+    expect(pullBody.error).toBe("upgrade_required");
+    expect(pullBody.minSchemaVersion).toBe(MIN_SUPPORTED_SCHEMA_VERSION);
+    expect(pullBody.serverSchemaVersion).toBe(LOCAL_DB_SCHEMA_VERSION);
+
+    const bootstrapRes = await oplog.fetch(
+      new Request("http://user-data/sync/bootstrap?schemaVersion=1", {
+        headers: { "x-liaoran-user-id": userId },
+      }),
+    );
+    expect(bootstrapRes.status).toBe(426);
+
+    const op = await sqlOp("gate-op-1", [
+      {
+        sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
+        params: ["gated", "label"],
+      },
+    ]);
+    const pushRes = await oplog.fetch(
+      new Request("http://user-data/sync/push", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-liaoran-user-id": userId,
+        },
+        body: JSON.stringify({ ops: [op], schemaVersion: "1" }),
+      }),
+    );
+    expect(pushRes.status).toBe(426);
+    const pushBody = (await pushRes.json()) as Record<string, unknown>;
+    expect(pushBody.error).toBe("upgrade_required");
+  });
+
+  it("serves current-version and legacy (no version) clients unchanged", async () => {
+    const { oplog, userId } = await provisionUserDb();
+
+    const currentRes = await oplog.fetch(
+      new Request(
+        `http://user-data/sync/pull?since=0&schemaVersion=${LOCAL_DB_SCHEMA_VERSION}`,
+        { headers: { "x-liaoran-user-id": userId } },
+      ),
+    );
+    expect(currentRes.status).toBe(200);
+    const currentBody = (await currentRes.json()) as Record<string, unknown>;
+    expect(currentBody.ok).toBe(true);
+
+    const legacyRes = await pull(oplog, userId, 0);
+    expect(legacyRes.status).toBe(200);
+    const legacyBody = (await legacyRes.json()) as Record<string, unknown>;
+    expect(legacyBody.ok).toBe(true);
+
+    const op = await sqlOp("gate-op-2", [
+      {
+        sql: "INSERT INTO labels (name, kind) VALUES (?, ?)",
+        params: ["current-version", "label"],
+      },
+    ]);
+    const pushRes = await push(oplog, userId, [op]);
+    expect(pushRes.status).toBe(200);
   });
 });

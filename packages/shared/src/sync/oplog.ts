@@ -251,17 +251,39 @@ export const SyncServerMessageSchema = z.union([
 ]);
 export type SyncServerMessage = z.infer<typeof SyncServerMessageSchema>;
 
+export const SYNC_UPGRADE_REQUIRED_ERROR = "upgrade_required";
+/** HTTP status the server answers with when the client's schema version is below the supported minimum. */
+export const SYNC_UPGRADE_REQUIRED_STATUS = 426;
+
+export const SyncUpgradeRequiredResponseSchema = z.object({
+  ok: z.literal(false),
+  error: z.literal(SYNC_UPGRADE_REQUIRED_ERROR),
+  minSchemaVersion: z.string().min(1),
+  serverSchemaVersion: z.string().min(1),
+});
+export type SyncUpgradeRequiredResponse = z.infer<
+  typeof SyncUpgradeRequiredResponseSchema
+>;
+
 export const SyncPushRequestSchema = z.object({
   ops: z.array(ClientSyncOpSchema).min(1),
+  /** The pushing client's local DB schema version; absent on legacy clients. */
+  schemaVersion: z.string().min(1).optional(),
 });
 export type SyncPushRequest = z.infer<typeof SyncPushRequestSchema>;
 
 export async function normalizeSyncPushRequest(
   input: unknown,
 ): Promise<SyncPushRequest> {
-  const raw = z.object({ ops: z.array(z.unknown()).min(1) }).parse(input);
+  const raw = z
+    .object({
+      ops: z.array(z.unknown()).min(1),
+      schemaVersion: z.string().min(1).optional(),
+    })
+    .parse(input);
   return {
     ops: await Promise.all(raw.ops.map((op) => normalizeClientSyncOp(op))),
+    ...(raw.schemaVersion ? { schemaVersion: raw.schemaVersion } : {}),
   };
 }
 

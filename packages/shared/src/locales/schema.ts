@@ -33,6 +33,7 @@ export const messageKeys = [
   "sync.syncing",
   "sync.pendingCount",
   "sync.changesDiscarded",
+  "sync.upgradeRequired",
 
   "sidebar.inbox",
   "sidebar.today",

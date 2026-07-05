@@ -48,11 +48,13 @@ export interface LocalDb {
   clear(): Promise<void>;
   importSqlDump(
     sql: string,
-    cursor: { watermark: number; headHash: SyncHash },
+    cursor: { watermark: number; headHash: SyncHash; schemaVersion?: string },
   ): Promise<void>;
   execute(statements: SqlStatementSyncPayload[]): Promise<void>;
   applySequencedOp(op: SequencedSyncOp): Promise<void>;
   getWatermark(): number;
+  /** Schema version the local tables are actually in (may exceed the app's build constant after a server-forced bootstrap). */
+  getSchemaVersion(): string;
   getHeadHash(): SyncHash;
   setWatermark(seq: number): Promise<void>;
   setSyncCursor(seq: number, headHash: SyncHash): Promise<void>;

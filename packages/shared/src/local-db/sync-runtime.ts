@@ -1,3 +1,4 @@
+import { ApiError } from "../http/errors.ts";
 import type { HttpClient } from "../http/types.ts";
 import { createSyncStatusStore } from "../offline/sync-status.ts";
 import type {
@@ -8,6 +9,7 @@ import {
   buildClientSyncOp,
   GENESIS_SYNC_HASH,
   normalizeClientSyncOp,
+  SYNC_UPGRADE_REQUIRED_STATUS,
   SyncBootstrapResponseSchema,
   SyncPullResponseSchema,
   verifySequencedSyncOp,
@@ -89,6 +91,13 @@ function expectedParentHashForPull(
   if (since === db.getWatermark()) return db.getHeadHash();
   throw new Error(
     `Cannot verify sync pull from seq ${since}; local cursor is ${db.getWatermark()}`,
+  );
+}
+
+function isUpgradeRequiredError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === SYNC_UPGRADE_REQUIRED_STATUS
   );
 }
 
@@ -198,14 +207,26 @@ export function createLocalFirstSyncRuntime({
 
   const markSyncFailure = (
     attemptSeq: number,
+    error?: unknown,
     partial?: SyncStatusUpdate,
   ): void => {
     status.update({
       ...(latestSuccessfulAttemptSeq > attemptSeq ? {} : { isOnline: false }),
       isSyncing: false,
+      // A 426 means this build's schema is too old for the server — no retry
+      // can succeed until the app itself is updated, so latch upgradeRequired
+      // (the isUpgradeBlocked gates stop further attempts; a restart
+      // re-probes the server) and keep isOnline true: the server IS
+      // reachable, "offline" would mislead.
+      ...(isUpgradeRequiredError(error)
+        ? { upgradeRequired: true, isOnline: true }
+        : {}),
       ...(partial ?? {}),
     });
   };
+
+  const isUpgradeBlocked = (): boolean =>
+    status.getSnapshot().upgradeRequired;
 
   const canBootstrap = (force: boolean): boolean =>
     !!api.getText &&
@@ -235,6 +256,7 @@ export function createLocalFirstSyncRuntime({
     await db.importSqlDump(dump, {
       watermark: body.baseline.seq,
       headHash: body.baseline.headHash,
+      schemaVersion: body.baseline.schemaVersion,
     });
     await applyRemoteOps({
       since: body.baseline.seq,
@@ -261,7 +283,9 @@ export function createLocalFirstSyncRuntime({
     status.update({ isSyncing: true });
     try {
       const body = SyncBootstrapResponseSchema.parse(
-        await api.get("/sync/bootstrap"),
+        await api.get(
+          `/sync/bootstrap?schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
+        ),
       );
       if (body.status === "pending") {
         markSyncSuccess(attemptSeq);
@@ -277,7 +301,7 @@ export function createLocalFirstSyncRuntime({
       emitRefetch();
       return true;
     } catch (error) {
-      markSyncFailure(attemptSeq);
+      markSyncFailure(attemptSeq, error);
       throw error;
     }
   };
@@ -296,6 +320,7 @@ export function createLocalFirstSyncRuntime({
   };
 
   const runSyncFromRemote = async (): Promise<void> => {
+    if (isUpgradeBlocked()) return;
     if (await bootstrapIfNeeded()) return;
     await pull();
   };
@@ -312,6 +337,7 @@ export function createLocalFirstSyncRuntime({
     since?: number;
     skipAppliedOpIds?: readonly string[];
   }): Promise<void> => {
+    if (isUpgradeBlocked()) return;
     const requestWatermark = db.getWatermark();
     const hasExplicitSince = options?.since !== undefined;
     const since = options?.since ?? requestWatermark;
@@ -320,7 +346,9 @@ export function createLocalFirstSyncRuntime({
     status.update({ isSyncing: true });
     try {
       const body = SyncPullResponseSchema.parse(
-        await api.get<SyncPullResponse>(`/sync/pull?since=${since}`),
+        await api.get<SyncPullResponse>(
+          `/sync/pull?since=${since}&schemaVersion=${encodeURIComponent(db.getSchemaVersion())}`,
+        ),
       );
       if (!hasExplicitSince && db.getWatermark() !== since) {
         markSyncSuccess(attemptSeq, { lastSyncedAt: now() });
@@ -374,7 +402,7 @@ export function createLocalFirstSyncRuntime({
       });
       emitRefetch();
     } catch (error) {
-      markSyncFailure(attemptSeq);
+      markSyncFailure(attemptSeq, error);
       throw error;
     }
   };
@@ -387,6 +415,7 @@ export function createLocalFirstSyncRuntime({
         while (true) {
           const pending = db.getPendingOps();
           status.update({ pendingCount: pending.length });
+          if (isUpgradeBlocked()) return;
           if (pending.length === 0) {
             if (!status.getSnapshot().isOnline) {
               await syncFromRemote();
@@ -400,6 +429,7 @@ export function createLocalFirstSyncRuntime({
 
           const body = await api.post<SyncPushResponse>("/sync/push", {
             ops,
+            schemaVersion: db.getSchemaVersion(),
           });
           const ackedIds = body.results.map((result) => result.op.opId);
           await pull({ skipAppliedOpIds: ackedIds });
@@ -410,7 +440,7 @@ export function createLocalFirstSyncRuntime({
           });
         }
       } catch (error) {
-        markSyncFailure(attemptSeq, {
+        markSyncFailure(attemptSeq, error, {
           pendingCount: db.getPendingOps().length,
         });
       }

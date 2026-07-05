@@ -9,6 +9,8 @@ export interface SyncStatusSnapshot {
   pendingCount: number;
   isSyncing: boolean;
   lastSyncedAt: number | null;
+  /** Server refused this client's schema version — the app must be updated before sync can resume. */
+  upgradeRequired: boolean;
   /** Mutations dropped on terminal server rejection, for one-time UX surfacing. */
   failedOps: readonly FailedOp[];
 }
@@ -28,6 +30,7 @@ export function createSyncStatusStore(): SyncStatusStore {
     pendingCount: 0,
     isSyncing: false,
     lastSyncedAt: null,
+    upgradeRequired: false,
     failedOps: [],
   };
   const listeners = new Set<() => void>();
@@ -54,7 +57,8 @@ export function createSyncStatusStore(): SyncStatusStore {
         next.isOnline === snapshot.isOnline &&
         next.pendingCount === snapshot.pendingCount &&
         next.isSyncing === snapshot.isSyncing &&
-        next.lastSyncedAt === snapshot.lastSyncedAt
+        next.lastSyncedAt === snapshot.lastSyncedAt &&
+        next.upgradeRequired === snapshot.upgradeRequired
       ) {
         return;
       }
