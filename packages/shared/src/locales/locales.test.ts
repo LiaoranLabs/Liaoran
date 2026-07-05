@@ -102,3 +102,12 @@ test("shared locales map browser zh tags to Simplified Chinese", () => {
   assert.equal(getPreferredLocale("zh-Hans-CN"), "zh-CN");
   assert.equal(getPreferredLocale("en-US"), "en");
 });
+
+test("plan-gate question keeps its {label} placeholder in every locale", () => {
+  // planGateUserQuestion interpolates via String.replace("{label}", …),
+  // which silently no-ops if a translation drops the placeholder — the
+  // user would see a question missing the feature name.
+  for (const locale of ["en", "zh-CN"] as const) {
+    assert.match(translate(locale, "agent.planGate.question"), /\{label\}/);
+  }
+});

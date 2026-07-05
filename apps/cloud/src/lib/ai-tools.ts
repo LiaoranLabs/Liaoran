@@ -1,25 +1,160 @@
 /**
- * Tool registry — exactly the tools cloud actually serves at runtime.
- * Two sources, both auto-merged into every turn:
- *   - 7 workspace tools wired by @cloudflare/think off this.workspace
- *     (read/write/edit/delete + list/find/grep). Names match Think's
- *     keys verbatim — the previous "file_read"/"glob"/"ls" labels here
- *     didn't match what the model actually sees.
- *   - GTD, memory, and search tool builders in agent-tools/index.ts.
- *   - MCP is a policy toggle: at runtime it expands to tools discovered
- *     from the user's connected MCP servers.
- *
- * Anything else that used to live here (browser_*, lsp, execute_code,
- * skill_*) was metadata-only — no implementation, so picking them in
- * the agent dialog did nothing. Removed.
+ * Tool catalog — exactly the tools cloud actually serves at runtime.
+ * The single-sourcing contract lives on CLOUD_TOOL_INFO below. The
+ * only literal names outside it are the 7 workspace tools Think
+ * auto-registers off `this.workspace` (their names are Think's,
+ * verbatim) and the MCP policy toggle (`MCP_TOOL_TOGGLE`), which
+ * expands at runtime to tools discovered from the user's MCP servers.
  */
-
 import type { ToolCategory, ToolInfo } from "@liaoran/shared/agent/tools";
+import { MCP_TOOL_TOGGLE } from "./agent-tools/mcp";
+import type { BillingFeature } from "./billing/plan-features";
 
 export type { ToolCategory, ToolInfo };
 
-const TOOLS: ToolInfo[] = [
-  // --- workspace (Think) ---
+/** Catalog entry: shared display metadata plus `planGate`, the
+ * billing feature that unlocks the tool at call time (cloud-only —
+ * clients render gating from the [plan-upgrade-required] marker, not
+ * this field). The feature's human name is i18n copy — see
+ * planGateLabel in agent/plan-gated-tools.ts. */
+export interface CloudToolInfo extends ToolInfo {
+  planGate?: BillingFeature;
+}
+
+/**
+ * THE tool descriptors — every cloud tool's name exists exactly once,
+ * as a key of this object; `planGate` here is the single declaration
+ * point for plan gating (agent/plan-gated-tools.ts derives its
+ * enforcement map from these entries). CLOUD_TOOL_NAMES and the
+ * CloudToolName type are derived from the keys, and the builder
+ * registry (agent-tools/index.ts) is locked to them via a TYPE-ONLY
+ * import (erased at compile time — a runtime import would recreate
+ * the ai-tools → index → builders → services → personas → ai-tools
+ * module cycle vitest caught).
+ */
+export const CLOUD_TOOL_INFO = {
+  // --- GTD ---
+  tasks_list: {
+    description:
+      "List GTD tasks across one or all projects, filtered by status / project / assignee.",
+    isReadOnly: true,
+    category: "gtd",
+  },
+  task_view: {
+    description:
+      "Read a single task's full state, including attachments (files attached to the task with their workspace paths).",
+    isReadOnly: true,
+    category: "gtd",
+  },
+  task_create: {
+    description: "Create a new task in the GTD inbox or a specific project.",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  task_update: {
+    description:
+      "Update fields on an existing task (status, priority, contexts, project, etc.).",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  task_assign: {
+    description: "Assign a task to an agent for dispatch.",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  task_comment: {
+    description:
+      "Post a comment on a task — the agent's voice in the task UI.",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  attach_to_task: {
+    description:
+      "Pin a file written to the bound project workspace onto a task's attachments list, so the user finds it from the task itself.",
+    isReadOnly: false,
+    category: "gtd",
+  },
+  projects_list: {
+    description: "List the user's projects.",
+    isReadOnly: true,
+    category: "gtd",
+  },
+  project_view: {
+    description:
+      "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
+    isReadOnly: true,
+    category: "gtd",
+  },
+  // --- Memory ---
+  memory_save: {
+    description:
+      "Save or update a project memory as markdown under /.liaoran/memory in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
+    isReadOnly: false,
+    category: "memory",
+  },
+  memory_recall: {
+    description:
+      "Recall project memory from markdown files under /.liaoran/memory.",
+    isReadOnly: true,
+    category: "memory",
+  },
+  // --- Search ---
+  web_search: {
+    description:
+      "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
+    isReadOnly: true,
+    category: "search",
+    planGate: "webAccess",
+  },
+  fetch_url: {
+    // Our string-tolerant wrapper around Think's fetch tool — a
+    // regular registry tool (lib/agent-tools/fetch-url.ts).
+    description:
+      "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
+    isReadOnly: true,
+    category: "search",
+    planGate: "webAccess",
+  },
+  // --- Codemode ---
+  execute_code: {
+    description:
+      "Run an LLM-written program in an isolated sandbox that calls the same allowlisted tools (tools.*) — one program instead of long chains of tool-call round trips.",
+    isReadOnly: false,
+    category: "codemode",
+    planGate: "codeExecution",
+  },
+  // --- Skills (instances constructed by Think's skill registry) ---
+  activate_skill: {
+    description:
+      "Load a local skill's full instructions from /.liaoran/skills when a listed skill matches the user's request.",
+    isReadOnly: true,
+    category: "skills",
+    planGate: "skills",
+  },
+  read_skill_resource: {
+    description:
+      "Read a file bundled with an activated skill (references, templates, scripts) by skill name and relative path.",
+    isReadOnly: true,
+    category: "skills",
+    planGate: "skills",
+  },
+  run_skill_script: {
+    description:
+      "Run a script bundled with an activated skill inside the workspace.",
+    isReadOnly: false,
+    category: "skills",
+    planGate: "skills",
+  },
+} satisfies Record<string, Omit<CloudToolInfo, "name">>;
+
+export type CloudToolName = keyof typeof CLOUD_TOOL_INFO;
+export const CLOUD_TOOL_NAMES = Object.keys(
+  CLOUD_TOOL_INFO,
+) as CloudToolName[];
+
+// Think-owned workspace tools: auto-registered off `this.workspace`;
+// names match Think's keys verbatim (not ours to derive).
+const WORKSPACE_TOOLS: CloudToolInfo[] = [
   {
     name: "read",
     description: "Read a file from the workspace.",
@@ -62,116 +197,13 @@ const TOOLS: ToolInfo[] = [
     isReadOnly: true,
     category: "files",
   },
-  // --- GTD ---
+];
+
+const TOOLS: CloudToolInfo[] = [
+  ...WORKSPACE_TOOLS,
+  ...CLOUD_TOOL_NAMES.map((name) => ({ name, ...CLOUD_TOOL_INFO[name] })),
   {
-    name: "tasks_list",
-    description:
-      "List GTD tasks across one or all projects, filtered by status / project / assignee.",
-    isReadOnly: true,
-    category: "gtd",
-  },
-  {
-    name: "task_view",
-    description:
-      "Read a single task's full state, including attachments (files attached to the task with their workspace paths).",
-    isReadOnly: true,
-    category: "gtd",
-  },
-  {
-    name: "task_create",
-    description: "Create a new task in the GTD inbox or a specific project.",
-    isReadOnly: false,
-    category: "gtd",
-  },
-  {
-    name: "task_update",
-    description:
-      "Update fields on an existing task (status, priority, contexts, project, etc.).",
-    isReadOnly: false,
-    category: "gtd",
-  },
-  {
-    name: "task_assign",
-    description: "Assign a task to an agent for dispatch.",
-    isReadOnly: false,
-    category: "gtd",
-  },
-  {
-    name: "task_comment",
-    description: "Post a comment on a task — the agent's voice in the task UI.",
-    isReadOnly: false,
-    category: "gtd",
-  },
-  {
-    name: "attach_to_task",
-    description:
-      "Pin a file written to the bound project workspace onto a task's attachments list, so the user finds it from the task itself.",
-    isReadOnly: false,
-    category: "gtd",
-  },
-  {
-    name: "projects_list",
-    description: "List the user's projects.",
-    isReadOnly: true,
-    category: "gtd",
-  },
-  {
-    name: "project_view",
-    description:
-      "Read a project's metadata, task summary, and aggregated attachments across all its tasks.",
-    isReadOnly: true,
-    category: "gtd",
-  },
-  // --- Skills (served by Think's skill registry off getSkills()) ---
-  {
-    name: "activate_skill",
-    description:
-      "Load a local skill's full instructions from /.liaoran/skills when a listed skill matches the user's request.",
-    isReadOnly: true,
-    category: "skills",
-  },
-  {
-    name: "read_skill_resource",
-    description:
-      "Read a file bundled with an activated skill (references, templates, scripts) by skill name and relative path.",
-    isReadOnly: true,
-    category: "skills",
-  },
-  // --- Memory ---
-  {
-    name: "memory_save",
-    description:
-      "Save or update a project memory as markdown under /.liaoran/memory in the user's shared workspace. Title/content should follow the user's dominant language; topic should stay a stable ASCII slug.",
-    isReadOnly: false,
-    category: "memory",
-  },
-  {
-    name: "memory_recall",
-    description:
-      "Recall project memory from markdown files under /.liaoran/memory.",
-    isReadOnly: true,
-    category: "memory",
-  },
-  // --- Search ---
-  {
-    name: "web_search",
-    description:
-      "Search the public web via Brave Search and read back the top result titles, URLs, and snippets.",
-    isReadOnly: true,
-    category: "search",
-  },
-  {
-    // Served by Think's built-in fetch tools (the `fetchTools` field on
-    // LiaoranTaskAgent), not the cloud builder registry.
-    name: "fetch_url",
-    description:
-      "Fetch an http(s) URL and return its body as markdown-flavored text. Pair with web_search: search to find the URL, fetch to read it.",
-    isReadOnly: true,
-    category: "search",
-  },
-  // --- MCP ---
-  {
-    name: "mcp",
+    name: MCP_TOOL_TOGGLE,
     description:
       "Enable tools discovered from the user's connected MCP servers. Individual MCP tool names are generated dynamically per run.",
     isReadOnly: false,

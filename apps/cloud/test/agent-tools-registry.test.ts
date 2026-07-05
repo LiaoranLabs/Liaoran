@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { tool } from "ai";
+import { z } from "zod";
+
+import { buildToolSet, type ToolDeps } from "../src/lib/agent-tools";
+
+// The capability split between parent / sub-agent / codemode sandbox
+// rides on optional-dep builders returning null: a consumer whose deps
+// lack `codemode` / `skillTools` must NOT receive execute_code or the
+// skill tools even when the names are in its allowlist.
+const bareDeps = {
+  db: undefined,
+  billingEnv: undefined,
+  controlDb: undefined,
+  workspace: undefined,
+  userId: "u1",
+  userName: null,
+  agentId: "a1",
+  agentName: null,
+  agentTaskId: "at1",
+  broadcast: async () => {},
+  braveSearchApiKey: null,
+} as unknown as ToolDeps;
+
+describe("buildToolSet optional-dep skipping", () => {
+  it("skips execute_code and skill tools when their deps are absent", () => {
+    const tools = buildToolSet(bareDeps, [
+      "tasks_list",
+      "execute_code",
+      "activate_skill",
+      "read_skill_resource",
+      "run_skill_script",
+    ]);
+    expect(Object.keys(tools).sort()).toEqual(["tasks_list"]);
+  });
+
+  it("re-binds skill tools when instances are provided", () => {
+    const stub = tool({
+      description: "stub",
+      inputSchema: z.object({}),
+      execute: async () => "ok",
+    });
+    const tools = buildToolSet(
+      { ...bareDeps, skillTools: { activate_skill: stub } },
+      ["activate_skill", "run_skill_script"],
+    );
+    expect(Object.keys(tools)).toEqual(["activate_skill"]);
+  });
+});

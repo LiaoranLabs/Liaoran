@@ -27,6 +27,7 @@ import {
   normalizeGenerateTextUsage,
   normalizeStepUsage,
   settleAgentTaskUsage,
+  persistStepUsage,
 } from "../src/lib/billing/ai-usage";
 import {
   BillingLimitError,
@@ -1434,5 +1435,26 @@ describe("billing AI usage", () => {
       aiRunCount: 1,
     });
     expect(usage.aiCost).toBeCloseTo(0.0017);
+  });
+});
+
+describe("persistStepUsage", () => {
+  it("swallows persistence failures instead of killing the run", async () => {
+    // Both LiaoranTaskAgent and LiaoranSubAgent bill every inference
+    // step through this helper; a transient D1 error must degrade to a
+    // warn log, never a failed run.
+    const failingDb = {
+      update: () => {
+        throw new Error("boom");
+      },
+    } as unknown as Parameters<typeof persistStepUsage>[0];
+    await expect(
+      persistStepUsage(
+        failingDb,
+        "agent-task-1",
+        {} as Parameters<typeof persistStepUsage>[2],
+        "test",
+      ),
+    ).resolves.toBeUndefined();
   });
 });

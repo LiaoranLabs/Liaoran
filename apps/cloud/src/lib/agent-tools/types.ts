@@ -1,4 +1,6 @@
 import type { Workspace } from "@cloudflare/shell";
+import type { createExecuteTool } from "@cloudflare/think/tools/execute";
+import type { ToolSet } from "ai";
 import type { UserDb } from "../user-db";
 
 /**
@@ -54,4 +56,32 @@ export interface ToolDeps {
   /** Invoked when the run posts a task comment mid-turn — settleTurn
    * uses it to park question-asking triage runs in "discussion". */
   noteCommentPosted?: () => void;
+  /**
+   * When false, task_comment's comment ROW skips the agent_task_id
+   * run link (review stamp and broadcasts still fire off agentTaskId).
+   * Sub-agents set this: a run-linked child comment would trip
+   * postSummaryCommentOnce's "the run already commented" dedup and
+   * swallow the parent's own closing question — the run then parks in
+   * discussion with a question the user never sees. Default = linked.
+   */
+  linkCommentsToRun?: boolean;
+  /**
+   * Codemode context for the `execute_code` builder: the hosting agent
+   * (Dynamic Workers / facet plumbing) plus the entitlement-filtered
+   * tool set injected into the sandbox as `tools.*`. Absent — e.g. no
+   * LOADER binding, or a consumer that can't host codemode like the
+   * sub-agent — the builder returns null and the tool is skipped.
+   */
+  codemode?: {
+    host: Parameters<typeof createExecuteTool>[0];
+    sandboxTools: ToolSet;
+  };
+  /**
+   * Think-constructed skill tool instances (activate_skill /
+   * read_skill_resource / run_skill_script) for the skill builders to
+   * re-bind through our model-output contract — the registry can't
+   * construct these itself (Think builds them from its skill catalog).
+   * Absent, the skill tools are skipped.
+   */
+  skillTools?: ToolSet;
 }

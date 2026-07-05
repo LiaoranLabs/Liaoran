@@ -2,6 +2,7 @@ import type { BillingPlan } from "@liaoran/shared";
 import { and, count, eq, isNull } from "drizzle-orm";
 
 import * as schema from "../../db/user/schema";
+import { errorMessage, log } from "../log";
 import type { UserDb } from "../user-db";
 import {
   readPlanConfig,
@@ -40,6 +41,30 @@ export function getPlanFeatures(
     customAgents: config.customAgents,
     sandbox: config.sandbox,
   };
+}
+
+/**
+ * Resolve the user's plan features, failing CLOSED: any resolution
+ * error returns null — callers treat null as "every gated feature
+ * off" for their scope instead of failing the run. One control-D1
+ * read; both agent DOs (parent beforeTurn and sub-agent beforeTurn)
+ * funnel through here.
+ */
+export async function resolvePlanFeaturesOrNull(
+  controlDb: D1Database,
+  env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">,
+  userId: string,
+): Promise<BillingPlanFeatures | null> {
+  try {
+    const entitlement = await resolveUserEntitlement(controlDb, userId);
+    return getPlanFeatures(env, entitlement.plan);
+  } catch (error) {
+    log.warn("billing", "plan feature resolution failed", {
+      userId,
+      error: errorMessage(error),
+    });
+    return null;
+  }
 }
 
 export function assertPlanFeature(

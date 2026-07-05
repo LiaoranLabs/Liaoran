@@ -328,6 +328,24 @@ const providerMap = new Map<string, ProviderDef>(
   providers.map((p) => [p.name, p]),
 );
 
+/**
+ * Synchronous Workers-AI fallback model — the one model the platform
+ * can always construct without per-user provider settings. Single
+ * definition: LiaoranTaskAgent.getModel, LiaoranSubAgent.getModel and
+ * any future side-call fallback all resolve here.
+ */
+export function workersAiFallbackModel(env: Env): LanguageModel {
+  if (!env.AI) {
+    throw new Error(
+      "Workers-AI fallback model requires the AI binding. Configure a " +
+        "per-run provider so beforeTurn can resolve a real model.",
+    );
+  }
+  return createWorkersAI({ binding: env.AI }).chat(
+    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+  );
+}
+
 export function getProvider(name: string): ProviderDef | undefined {
   return providerMap.get(name);
 }

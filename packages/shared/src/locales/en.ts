@@ -317,6 +317,8 @@ export const en: TranslationDictionary = {
   "agent.featureBlocked.message.skills": "This run needs agent skills (available on an upgraded plan). The agent paused and is asking how you'd like to proceed.",
   "agent.featureBlocked.message.generic": "This run needs a feature from an upgraded plan. The agent paused and is asking how you'd like to proceed.",
   "agent.featureBlocked.action": "Upgrade",
+  "agent.planGate.question":
+    'This step needs {label}, which isn\'t included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply "continue", and I\'ll pick up right here?',
   "settings.mobile.app": "App",
   "settings.mobile.version": "Version",
   "settings.mobile.cloud": "Cloud",

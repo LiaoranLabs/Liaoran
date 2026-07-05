@@ -233,7 +233,21 @@ const projectsList: PureToolRenderer = {
       : "List projects",
 };
 
+const delegate: PureToolRenderer = {
+  // The brief is a full paragraph — show the short label on the
+  // command line and leave the brief to the expandable result area.
+  formatCommand: (args) => {
+    const title = text(args.title);
+    if (title) return `Delegate: ${title}`;
+    const brief = text(args.brief);
+    return brief
+      ? `Delegate: ${brief.length > 60 ? `${brief.slice(0, 59)}…` : brief}`
+      : "Delegate subtask";
+  },
+};
+
 const RENDERERS: Record<string, PureToolRenderer> = {
+  delegate,
   read: fileRead,
   write: fileWrite,
   edit: fileEdit,

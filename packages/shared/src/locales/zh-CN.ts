@@ -313,6 +313,8 @@ export const zhCN: TranslationDictionary = {
   "agent.featureBlocked.message.skills": "该任务需要技能能力（升级套餐可解锁）。Agent 已暂停并向你提问，等你决定怎么继续。",
   "agent.featureBlocked.message.generic": "该任务需要更高套餐的能力。Agent 已暂停并向你提问，等你决定怎么继续。",
   "agent.featureBlocked.action": "升级套餐",
+  "agent.planGate.question":
+    "这一步需要「{label}」能力，当前套餐未包含（升级后可用）。你想让我：(a) 改用其他方案继续 —— 直接回复告诉我你的偏好；还是 (b) 升级套餐后回复「继续」，我会从这里接着做？",
   "settings.mobile.app": "应用",
   "settings.mobile.version": "版本",
   "settings.mobile.cloud": "云端",

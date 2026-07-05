@@ -1,4 +1,4 @@
-import { Check, Eye, FileText, PlugZap, Search, Sparkles, Square, X, Zap } from "lucide-react-native";
+import { Check, Eye, FileText, PlugZap, Search, Sparkles, Square, TerminalSquare, X, Zap } from "lucide-react-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, Text, View, type ListRenderItem } from "react-native";
 import {
@@ -23,6 +23,7 @@ const CATEGORY_LABEL: Record<ToolCategory, string> = {
   skills: "Skills",
   memory: "Memory",
   search: "Search",
+  codemode: "Code Execution",
   mcp: "MCP",
 };
 
@@ -32,6 +33,7 @@ const CATEGORY_ICON: Record<ToolCategory, typeof FileText> = {
   skills: Sparkles,
   memory: Square,
   search: Search,
+  codemode: TerminalSquare,
   mcp: PlugZap,
 };
 

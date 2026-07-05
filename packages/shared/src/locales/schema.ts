@@ -324,6 +324,7 @@ export const messageKeys = [
   "agent.featureBlocked.message.skills",
   "agent.featureBlocked.message.generic",
   "agent.featureBlocked.action",
+  "agent.planGate.question",
   "settings.mobile.app",
   "settings.mobile.version",
   "settings.mobile.cloud",

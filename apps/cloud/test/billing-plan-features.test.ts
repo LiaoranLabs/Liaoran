@@ -11,6 +11,7 @@ import {
   assertCanCreateTask,
   assertPlanFeature,
   getPlanFeatures,
+  resolvePlanFeaturesOrNull,
 } from "../src/lib/billing/plan-features";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -184,5 +185,30 @@ describe("billing plan features", () => {
         BillingLimitError,
       );
     }
+  });
+});
+
+describe("resolvePlanFeaturesOrNull", () => {
+  it("returns the plan's features for a provisioned user", async () => {
+    const { userId } = await provisionBillingUser("pro");
+    const features = await resolvePlanFeaturesOrNull(
+      env.liaoran_control,
+      env,
+      userId,
+    );
+    expect(features).toEqual(getPlanFeatures(env, "pro"));
+  });
+
+  it("fails closed (null, no throw) when entitlement resolution breaks", async () => {
+    // Both agent DOs treat null as "every gate shut" — the negative
+    // path IS the contract.
+    const brokenDb = {
+      prepare: () => {
+        throw new Error("D1 down");
+      },
+    } as unknown as D1Database;
+    await expect(
+      resolvePlanFeaturesOrNull(brokenDb, env, "user-x"),
+    ).resolves.toBeNull();
   });
 });

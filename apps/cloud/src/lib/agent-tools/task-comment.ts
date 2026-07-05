@@ -51,6 +51,7 @@ export function createTaskCommentTool(deps: ToolDeps) {
           taskId,
           agentId: deps.agentId,
           agentTaskId: deps.agentTaskId,
+          linkCommentToRun: deps.linkCommentsToRun,
           ownerUserId: deps.userId,
           text: args.text,
         },

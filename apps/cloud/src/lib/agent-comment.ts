@@ -23,6 +23,14 @@ export interface PostAgentCommentParams {
   /** Author — the agent's (bot) user id. */
   agentId: string;
   agentTaskId?: string;
+  /**
+   * When false, the comment ROW is not linked to the run
+   * (comments.agent_task_id stays null) while `agentTaskId` still
+   * drives the review stamp + task.updated broadcast. Sub-agents use
+   * this: their comments must flag the task for review, but a
+   * run-linked row would trip the parent's summary-comment dedup.
+   */
+  linkCommentToRun?: boolean;
   /** Owner user id, for `@mention` detection. */
   ownerUserId: string;
   text: string;
@@ -53,7 +61,8 @@ export async function postAgentComment(
     taskId: params.taskId,
     userId: params.agentId,
     text,
-    agentTaskId: params.agentTaskId,
+    agentTaskId:
+      params.linkCommentToRun === false ? undefined : params.agentTaskId,
   })) as
     | { id: string; createdAt: string | Date; updatedAt?: string | Date }
     | undefined;

@@ -28,20 +28,21 @@ import {
 } from "@cloudflare/think";
 import { kindDef } from "@liaoran/agent-core";
 import { DAY_MS } from "@liaoran/shared";
-import { getAgentByName } from "agents";
+import { getAgentByName, type AgentToolRunStatus } from "agents";
+import { Type } from "@sinclair/typebox";
 import { createCompactFunction } from "agents/experimental/memory/utils";
 import {
   generateText,
+  jsonSchema,
+  tool,
   type LanguageModel,
   type ToolSet,
   type UIMessage,
 } from "ai";
-import { createWorkersAI } from "workers-ai-provider";
 
 import { postAgentComment } from "../lib/agent-comment";
 import {
   buildToolSet,
-  CLOUD_TOOL_NAMES,
   type ToolDeps,
 } from "../lib/agent-tools";
 import {
@@ -50,43 +51,44 @@ import {
   shouldEnableMcpTools,
 } from "../lib/agent-tools/mcp";
 import {
-  addNormalizedAiUsage,
   assertCanStartAi,
-  normalizeStepUsage,
+  persistStepUsage,
   settleAgentTaskUsage,
   type NormalizedAiUsage,
 } from "../lib/billing/ai-usage";
 import { BillingLimitError } from "../lib/billing/errors";
 import {
   assertCanUseBillingFeature,
-  getPlanFeatures,
+  resolvePlanFeaturesOrNull,
+  type BillingFeature,
 } from "../lib/billing/plan-features";
 import type { BillingPlanFeatures } from "../lib/billing/config";
-import { resolveUserEntitlement } from "../lib/billing/entitlements";
 import { persistBlockedAiTurn } from "./billing-block";
 import {
   buildAgentSystemPrompt,
   latestUserTextFromMessages,
   resolveResponseLanguage,
 } from "../lib/agent-language";
-import { createExecuteTool } from "@cloudflare/think/tools/execute";
+import { SKILL_TOOL_NAMES } from "../lib/agent-tools/skill-tools";
 import {
   createSwitchableWorkspace,
   type SwitchableWorkspace,
 } from "./switchable-workspace";
+import { CLOUD_TOOL_NAMES } from "../lib/ai-tools";
+import { createFetchUrlTool } from "../lib/agent-tools/fetch-url";
 import { loadProjectMemory, writeProjectMemory } from "./memory-context";
+import { LiaoranSubAgent, type SubTaskInput } from "./liaoran-sub-agent";
 import {
   isPlanGateOpen,
   PLAN_GATED_TOOLS,
   planGateBlockReason,
   planGateHardStopReason,
   planGateUserQuestion,
-  type PlanGate,
 } from "./plan-gated-tools";
-import { resolveModel } from "../lib/ai-providers";
+import { resolveModel, workersAiFallbackModel } from "../lib/ai-providers";
 import { broadcastToUser } from "../lib/broadcast";
 import { getUserDataManager } from "../lib/user-data-manager";
-import { log } from "../lib/log";
+import { errorMessage, log } from "../lib/log";
 import { getUserDb, type UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
@@ -159,32 +161,48 @@ const GC_STALE_LIMIT_MS = 730 * DAY_MS;
 // normal runs finish without ever compacting.
 const COMPACT_AFTER_TOKENS = 100_000;
 
-/**
- * Synchronous last-resort model. In 0.12.1 `beforeTurn` runs on
- * recovery continuations too (TurnContext.continuation), so real runs
- * always get their per-run provider from meta; this only serves
- * getModel() calls outside a configured turn (e.g. side calls like
- * compaction summarization). Falls back to a Workers AI Llama 3.3.
- */
-function fallbackModel(env: Env): LanguageModel {
-  if (!env.AI) {
-    throw new Error(
-      "LiaoranTaskAgent fallback model requires the AI binding (workers-ai). " +
-        "Configure a per-run provider via TaskMeta.provider/model so beforeTurn " +
-        "can resolve a real model.",
+// Zero-usage marker for the settle paths — see settleTurn.
+const TURN_TICK: NormalizedAiUsage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cost: 0,
+  turnCount: 0,
+};
+
+// Sub-agent (delegate facet) reaper vocabulary: LIVE = still
+// executing (abort + tear down); everything else is terminal —
+// results already absorbed into the parent transcript, facet is dead
+// weight. Statuses come from the SDK's AgentToolRunStatus, so a new
+// SDK status lands on the terminal side by default.
+const LIVE_SUB_AGENT_STATUSES: readonly AgentToolRunStatus[] = [
+  "starting",
+  "running",
+];
+type SubAgentReapScope = "live" | "terminal" | "all";
+
+/** Serialize an error's `cause` chain for logs. AI-SDK errors (e.g.
+ * InvalidPromptError) nest the actionable detail — zod issues naming
+ * the malformed message part — in `cause`, which `message` omits. */
+function errorCauseDetail(err: unknown): string | undefined {
+  const cause = err instanceof Error ? err.cause : undefined;
+  if (cause == null) return undefined;
+  try {
+    return JSON.stringify(cause, Object.getOwnPropertyNames(cause)).slice(
+      0,
+      4000,
     );
+  } catch {
+    return String(cause).slice(0, 4000);
   }
-  return createWorkersAI({ binding: env.AI }).chat(
-    "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  );
 }
 
 /**
  * "The run is actively executing inference" — pending|running only.
  * Deliberately narrower than the shared isActiveAgentTaskStatus set,
  * which also counts parked states (discussion / awaiting_approval):
- * the recovery gate and the failure guard below must NOT touch parked
- * or terminal rows.
+ * the recovery gate and the failure guard must NOT touch parked or
+ * terminal rows.
  */
 function isRunLive(status: string | null | undefined): boolean {
   return status === "pending" || status === "running";
@@ -237,16 +255,13 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   override maxSteps = 50;
 
-  // Think's built-in fetch tools (fetch_url) replace the hand-rolled
-  // web_fetch. The open http(s) allowlist preserves the old tool's
-  // reach; on top of it Think adds SSRF guards (localhost /
-  // *.internal / IP-literal hosts are refused), a hard download cap,
-  // and a markdown-first Accept header. Caps mirror the old tool.
-  override fetchTools = {
-    allowlist: ["https://**", "http://**"],
-    maxModelChars: 15_000,
-    timeoutMs: 10_000,
-  };
+  // Delegate fan-out concurrency cap. The agents-SDK default is
+  // Infinity; unbounded parallel children means unbounded parallel
+  // inference on one user action. Over-cap dispatches are REJECTED
+  // with an error tool result (not queued), so the tool description
+  // tells the model to fan out in batches of ≤4 — it naturally issues
+  // the next wave after results return.
+  maxConcurrentAgentTools = 4;
 
   // Fiber-backed durable execution: each turn is wrapped in `runFiber`,
   // so a DO eviction / redeploy mid-turn resumes the stream instead of
@@ -291,8 +306,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     return defaultContextOverflowClassifier(error);
   }
 
-  private turnUsageByAgentTaskId = new Map<string, NormalizedAiUsage>();
-
   /** True when the current turn posted a task comment (set via
    * ToolDeps.noteCommentPosted, reset each beforeTurn). One of the two
    * "the agent asked the user something" signals settleTurn uses to
@@ -310,6 +323,11 @@ export class LiaoranTaskAgent extends Think<Env> {
   /** Run identity for beforeToolCall's feature-blocked broadcast (the
    * hook is sync, so it can't read META_KEY from storage itself). */
   private turnMeta: TaskMeta | null = null;
+
+  /** beforeTurn-resolved per-user DB handle, reused by the per-step
+   * billing hook (up to maxSteps constructions otherwise). Falls back
+   * to a fresh resolve after eviction. */
+  private turnDb: UserDb | null = null;
 
   /** Set after the first blocked plan-gated call this turn (warning
    * issued + UI nudge broadcast). A SECOND gated call in the same turn
@@ -515,14 +533,21 @@ export class LiaoranTaskAgent extends Think<Env> {
 
   /**
    * Synchronous fallback. The real per-turn model selection happens in
-   * `beforeTurn` against the captured `TaskMeta`.
+   * `beforeTurn` against the captured `TaskMeta` (in 0.12.1 beforeTurn
+   * runs on recovery continuations too), so this only serves getModel()
+   * calls outside a configured turn — e.g. side calls like compaction
+   * summarization.
    */
   override getModel(): LanguageModel {
-    return fallbackModel(this.env);
+    return workersAiFallbackModel(this.env);
   }
 
   override getTools(): ToolSet {
-    return {};
+    // Only fetch_url: it's the one registry tool whose PERSISTED
+    // outputs need our toModelOutput at transcript-conversion time
+    // (which runs with this base toolset, before beforeTurn's
+    // config.tools merge). It only consumes `workspace` from deps.
+    return { fetch_url: createFetchUrlTool({ workspace: this.workspace }) };
   }
 
   override async beforeTurn(ctx: TurnContext): Promise<TurnConfig> {
@@ -533,6 +558,7 @@ export class LiaoranTaskAgent extends Think<Env> {
 
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
+    this.turnDb = db;
 
     try {
       await assertCanStartAi(this.env, meta.userId, db);
@@ -580,16 +606,17 @@ export class LiaoranTaskAgent extends Think<Env> {
       }),
     );
 
-    // Parallelize the four independent D1 reads — none depends on the
-    // others, so firing them together saves 3 sequential round-trips.
+    // Parallelize the five independent reads — none depends on the
+    // others, so firing them together saves 4 sequential round-trips.
     const ctrlDb = drizzle(this.env.liaoran_control, { schema: control });
-    const [model, userRow, agent, task] = await Promise.all([
+    const [model, userRow, agent, task, planFeatures] = await Promise.all([
       resolveModel(meta.provider, meta.model, db, this.env),
       userService.getCurrentUser(ctrlDb, meta.userId).catch(() => null),
       agentService.getAgent(db, meta.agentId),
       meta.taskId
         ? taskService.getTask(db, meta.taskId).catch(() => null)
         : Promise.resolve(null),
+      resolvePlanFeaturesOrNull(this.env.liaoran_control, this.env, meta.userId),
     ]);
     // Project workspace directory — what the user (and the agent)
     // see in the shell as "this project's folder". Read from
@@ -673,19 +700,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     // this turn instead of failing the run — same net behavior as the
     // old per-feature assertCanUseBillingFeature → BillingLimitError →
     // false pattern, minus two D1 round-trips.
-    let planFeatures: BillingPlanFeatures | null = null;
-    try {
-      const entitlement = await resolveUserEntitlement(
-        this.env.liaoran_control,
-        meta.userId,
-      );
-      planFeatures = getPlanFeatures(this.env, entitlement.plan);
-    } catch (error) {
-      log.warn("LiaoranTaskAgent", "plan feature resolution failed", {
-        agentTaskId: meta.agentTaskId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
     const mcpAllowed = planFeatures?.mcpAccess ?? false;
     // execute_code additionally needs the worker_loaders binding, so
     // environments without it (vitest, older dev) stay unchanged.
@@ -696,6 +710,15 @@ export class LiaoranTaskAgent extends Think<Env> {
     this.turnMeta = meta;
     this.turnPlanGateWarned = false;
     this.turnPlanGateParked = false;
+
+    // A FRESH turn can't have live children — any "running" rows are
+    // stale leftovers from a crashed turn and would starve the
+    // delegate concurrency cap until the 7-day gc heartbeat. Recovery
+    // continuations skip this: their replayed delegate calls reattach
+    // to live children by runId.
+    if (!ctx.continuation) {
+      this.ctx.waitUntil(this.releaseSubAgents("live"));
+    }
 
     const workspacePrimer = [
       "",
@@ -779,13 +802,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         ? Array.from(
             new Set([
               ...allowedCloudTools,
-              // Think's skill tools ride outside the cloud registry;
-              // surface them whenever the catalog is live so agents
-              // with a narrowed allowlist can still activate skills
-              // (parity with the old invoke_skills carve-out).
-              ...(skillsContext
-                ? ["activate_skill", "read_skill_resource"]
-                : []),
+              // Skill tools stay usable for narrowed allowlists
+              // whenever the catalog is live (parity with the old
+              // invoke_skills carve-out) — botConfig.tools predates
+              // their registry entries.
+              ...(skillsContext ? SKILL_TOOL_NAMES : []),
               // Same carve-out for the session's block-write tool so a
               // narrowed allowlist doesn't lock the agent out of its
               // own memory.
@@ -794,6 +815,8 @@ export class LiaoranTaskAgent extends Think<Env> {
               // so a narrowed allowlist keeps it available (call-time
               // plan gating still applies via beforeToolCall).
               ...(this.env.LOADER ? ["execute_code"] : []),
+              // delegate likewise only orchestrates allowlisted tools.
+              "delegate",
               ...mcpToolNames,
             ]),
           )
@@ -808,34 +831,102 @@ export class LiaoranTaskAgent extends Think<Env> {
       fallbackText: meta.brief,
     });
 
-    const cloudTools = buildToolSet(deps, allowedCloudTools);
-    // Dynamic Workers code execution: one LLM-written program calling
-    // tools.* / state.* replaces long chains of tool-call round-trips.
-    // The injected tools are the SAME billing-wrapped instances the
-    // turn exposes directly, so allowlists and billing hold inside the
-    // sandbox. Network is isolated (default globalOutbound: null) —
-    // outbound work goes through tools.*.
-    //
-    // Registered whenever the LOADER binding exists (environments
-    // without worker_loaders keep working); the codeExecution
-    // entitlement is enforced at call time by beforeToolCall, like
-    // every plan-gated tool. The sandbox's tools.* set is pre-filtered
-    // by isPlanGateOpen because sandbox calls bypass beforeToolCall
-    // (tools are handed to the codemode runtime before Think wraps
-    // them with the decision hook).
-    const sandboxCloudTools = Object.fromEntries(
-      Object.entries(cloudTools).filter(([name]) =>
+    // One declared policy for BOTH subordinate execution surfaces —
+    // the codemode sandbox's tools.* and the delegate children's
+    // envelope: entitlement-open registry tools, minus codemode itself
+    // and the skill re-binds. Pre-filtered by isPlanGateOpen because
+    // sandbox calls bypass beforeToolCall (tools are handed to the
+    // codemode runtime before Think wraps them with the decision
+    // hook). The sandbox set is separate instances from the direct
+    // set, but closures over the SAME deps — allowlists and billing
+    // hold inside it.
+    const subordinateToolNames = allowedCloudTools.filter(
+      (name) =>
+        name !== "execute_code" &&
+        !SKILL_TOOL_NAMES.some((skill) => skill === name) &&
         isPlanGateOpen(name, planFeatures),
+    );
+    const sandboxCloudTools = buildToolSet(deps, subordinateToolNames);
+    // Full registry pass: GTD tools + fetch_url + execute_code (only
+    // when the LOADER binding exists — its builder skips otherwise;
+    // the codeExecution entitlement is enforced at call time by
+    // beforeToolCall like every plan-gated tool) + Think's skill tool
+    // instances re-bound through our model-output contract.
+    const cloudTools = buildToolSet(
+      {
+        ...deps,
+        ...(this.env.LOADER
+          ? { codemode: { host: this, sandboxTools: sandboxCloudTools } }
+          : {}),
+        skillTools: ctx.tools,
+      },
+      // execute_code and the skill tools are registered regardless of
+      // a narrowed botConfig allowlist (their builders already skip
+      // when the LOADER binding / catalog instances are absent) —
+      // parity with the pre-registry layout where the host registered
+      // them outside buildToolSet. activeTools below still controls
+      // what a narrowed model may call.
+      Array.from(
+        new Set([...allowedCloudTools, "execute_code", ...SKILL_TOOL_NAMES]),
       ),
-    ) as ToolSet;
-    const executeTools: ToolSet = this.env.LOADER
-      ? {
-          execute_code: createExecuteTool(this, {
-            tools: sandboxCloudTools,
-            name: "execute_code",
+    );
+
+    // Sub-agent fan-out. The model authors only brief/title; every
+    // other envelope field is server context — the child gets the same
+    // entitlement-filtered tool names as the codemode sandbox, so a
+    // sub-agent can't reach a plan-gated tool either. Fan-out = the
+    // model calling delegate multiple times in one message; the agents
+    // SDK runs the facet children concurrently and returns each result
+    // into this turn.
+    const delegateTools: ToolSet = {
+      delegate: tool({
+        description: `Run ONE focused subtask on a parallel sub-agent and get its result back. For many independent items (e.g. inbox triage), call delegate several times in the SAME message to fan out — at most ${this.maxConcurrentAgentTools} at a time (further calls in the same wave are rejected); issue the next batch after results return. Do NOT delegate when there are fewer than ~3 independent items — each sub-agent has fixed overhead; just handle those directly. The sub-agent has the same GTD tools but no conversation context — write a complete, self-contained brief.`,
+        inputSchema: jsonSchema<{ brief: string; title?: string }>(
+          Type.Object({
+            brief: Type.String({
+              description:
+                "Complete, self-contained instructions for the subtask (ids, exact actions, done-criteria).",
+            }),
+            title: Type.Optional(
+              Type.String({
+                description: "Short label shown in the activity feed.",
+              }),
+            ),
           }),
-        }
-      : {};
+        ),
+        execute: async ({ brief, title }, options) => {
+          const input: SubTaskInput = {
+            brief,
+            title,
+            userId: meta.userId,
+            agentId: meta.agentId,
+            parentAgentTaskId: meta.agentTaskId,
+            taskId: meta.taskId,
+            provider: meta.provider,
+            model: meta.model,
+            responseLanguage: meta.responseLanguage,
+            allowedTools: subordinateToolNames,
+          };
+          const result = await this.runAgentTool(LiaoranSubAgent, {
+            input,
+            inputPreview: title ?? brief.slice(0, 80),
+            // Stable runId: a fiber-resume replay of this tool call
+            // REATTACHES to the existing child run instead of spawning
+            // a duplicate that re-executes side-effectful GTD writes
+            // (and leaks the orphan against the concurrency cap).
+            runId: options.toolCallId,
+            parentToolCallId: options.toolCallId,
+            // Stop must reach in-flight children directly — without
+            // the signal, cancellation would rely entirely on the
+            // abort RPC's releaseSubAgents sweep.
+            signal: options.abortSignal,
+          });
+          return result.status === "completed"
+            ? (result.summary ?? "(sub-agent returned no text)")
+            : `Sub-agent ${result.status}: ${result.error ?? result.reason ?? "no detail"}`;
+        },
+      }),
+    };
 
     return {
       model,
@@ -849,7 +940,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       tools: {
         ...cloudTools,
         ...mcpToolSet,
-        ...executeTools,
+        ...delegateTools,
       },
       ...(activeTools ? { activeTools } : {}),
     };
@@ -872,14 +963,14 @@ export class LiaoranTaskAgent extends Think<Env> {
   override beforeToolCall(
     ctx: ToolCallContext,
   ): ToolCallDecision | void {
-    const gate = PLAN_GATED_TOOLS[ctx.toolName];
-    if (!gate || this.turnPlanFeatures?.[gate.feature]) return;
+    const feature = PLAN_GATED_TOOLS[ctx.toolName];
+    if (!feature || this.turnPlanFeatures?.[feature]) return;
 
     if (this.turnPlanGateWarned) {
       if (!this.turnPlanGateParked) {
         this.turnPlanGateParked = true;
         this.ctx.waitUntil(
-          this.parkPlanGatedRun(gate).catch((err: unknown) => {
+          this.parkPlanGatedRun(feature).catch((err: unknown) => {
             log.warn("LiaoranTaskAgent", "plan-gate park failed", {
               agentTaskId: this.turnMeta?.agentTaskId,
               error: err instanceof Error ? err.message : String(err),
@@ -888,10 +979,10 @@ export class LiaoranTaskAgent extends Think<Env> {
         );
         this.cancelAllChats();
       }
-      return { action: "block", reason: planGateHardStopReason(gate) };
+      return { action: "block", reason: planGateHardStopReason(feature) };
     }
     this.turnPlanGateWarned = true;
-    return { action: "block", reason: planGateBlockReason(gate) };
+    return { action: "block", reason: planGateBlockReason(feature) };
   }
 
   /**
@@ -901,7 +992,7 @@ export class LiaoranTaskAgent extends Think<Env> {
    * user's reply resumes it in place, and broadcast the state flip.
    * The caller cancels the in-flight turn.
    */
-  private async parkPlanGatedRun(gate: PlanGate): Promise<void> {
+  private async parkPlanGatedRun(feature: BillingFeature): Promise<void> {
     const meta = this.turnMeta;
     if (!meta) return;
     const userData = getUserDataManager(this.env);
@@ -909,7 +1000,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     const preferChinese = /[一-鿿]/.test(
       `${meta.responseLanguage ?? ""}${meta.brief}`,
     );
-    const question = planGateUserQuestion(gate, preferChinese);
+    const question = planGateUserQuestion(feature, preferChinese);
 
     await agentTaskService.markAgentTaskDiscussing(
       db,
@@ -944,7 +1035,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     );
     log.info("LiaoranTaskAgent", "plan-gate hard stop: run parked", {
       agentTaskId: meta.agentTaskId,
-      feature: gate.feature,
+      feature,
     });
   }
 
@@ -976,6 +1067,10 @@ export class LiaoranTaskAgent extends Think<Env> {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+    // Stop must cascade to delegate children: the aborted turn
+    // abandons their result promises, but the facets would keep
+    // running (and billing) to completion otherwise.
+    await this.releaseSubAgents("live");
     log.info("LiaoranTaskAgent", "abort", { agentTaskId: this.name });
     return { aborted: true };
   }
@@ -1088,6 +1183,80 @@ export class LiaoranTaskAgent extends Think<Env> {
   }
 
   /**
+   * Tear down sub-agent facets in the given states. Child transcripts
+   * have no UI surface — once a child's result is absorbed into the
+   * parent transcript (or the parent is stopping), its facet storage
+   * is dead weight.
+   *
+   * TODO(agents>0.17.3): re-evaluate against clearAgentToolRuns once
+   * upstream fixes the ctx.exports name resolution below.
+   *
+   * Hand-rolled instead of the SDK's clearAgentToolRuns: in agents
+   * 0.17.3 that path resolves the child class through ctx.exports,
+   * whose entries have no `.name`, so every facet key it builds is
+   * "undefined\0<runId>" — live children never get cancelled, facet
+   * storage never gets freed, and the bogus facets.delete calls leave
+   * phantom entries in the actor's facet metadata that brick the DO
+   * once wipe() runs deleteAll ("SQL query failed: internal error" on
+   * every request after, persistently). deleteSubAgent with the real
+   * class aborts a still-running child and wipes its facet storage in
+   * one call, so LIVE rows need no separate cancel step.
+   */
+  private async releaseSubAgents(scope: SubAgentReapScope): Promise<void> {
+    try {
+      const rows = this.sql`
+        SELECT run_id, status FROM cf_agent_tool_runs
+        WHERE agent_type = ${LiaoranSubAgent.name}
+      ` as Array<{ run_id: string; status: AgentToolRunStatus }>;
+      const targets = rows.filter((row) => {
+        if (scope === "all") return true;
+        const isLive = LIVE_SUB_AGENT_STATUSES.includes(row.status);
+        return scope === "live" ? isLive : !isLive;
+      });
+      // Deletes run in parallel AND are isolated per row — one child's
+      // teardown failure must not abandon its siblings, especially on
+      // the wipe() path where deleteAll would then erase the only
+      // ledger of the remaining facets.
+      const results = await Promise.allSettled(
+        targets.map(async (row) => {
+          await this.deleteSubAgent(LiaoranSubAgent, row.run_id);
+          this.sql`DELETE FROM cf_agent_tool_runs WHERE run_id = ${row.run_id}`;
+        }),
+      );
+      const failed = results.filter((r) => r.status === "rejected");
+      if (failed.length > 0) {
+        log.warn("LiaoranTaskAgent", "sub-agent release failed", {
+          agentTaskId: this.name,
+          failedCount: failed.length,
+          error: errorMessage((failed[0] as PromiseRejectedResult).reason),
+        });
+      }
+    } catch (err) {
+      log.warn("LiaoranTaskAgent", "sub-agent release failed", {
+        agentTaskId: this.name,
+        error: errorMessage(err),
+      });
+    }
+  }
+
+  /**
+   * Count sub-agent run rows by status. The leak-audit primitive: any
+   * row still here outside a live turn means the fast-path cleanup
+   * (settle / abort / error / wipe) missed.
+   */
+  private subAgentRowCounts(): Record<string, number> {
+    try {
+      const rows = this.sql`
+        SELECT status, COUNT(*) AS n FROM cf_agent_tool_runs
+        WHERE agent_type = ${LiaoranSubAgent.name} GROUP BY status
+      ` as Array<{ status: string; n: number }>;
+      return Object.fromEntries(rows.map((r) => [r.status, Number(r.n)]));
+    } catch {
+      return {};
+    }
+  }
+
+  /**
    * Hard tear-down for this agent_task. Clears the DO's sqlite
    * (Think chat session + meta blob). Does NOT touch any user
    * workspace files — those are owned by UserWorkspace and survive
@@ -1095,12 +1264,27 @@ export class LiaoranTaskAgent extends Think<Env> {
    *
    * Called by the GC paths (alarm-driven orphan wipe + 2-year staleness
    * cap) and on cascade from agent_task D1 row delete.
+   *
+   * Deliberately NOT the SDK's destroy(): destroy neither releases
+   * child facets (top-level destroy only drops tables/alarm/isolate)
+   * nor survives failure — it deletes the alarm BEFORE deleteAll, so
+   * a failed deleteAll would kill the gcHeartbeat→gcOrphanWipe retry
+   * chain that makes failed wipes self-healing.
    */
   async wipe(): Promise<{ wiped: true }> {
     log.info("LiaoranTaskAgent", "wipe", {
       agentTaskId: this.name,
     });
+    // Child facets (delegate sub-agents, codemode runtime) keep their
+    // own isolated storage — deleteAll on the parent doesn't reach it.
+    await this.releaseSubAgents("all");
     await this.ctx.storage.deleteAll();
+    // deleteAll does NOT clear the physical DO alarm. Order matters:
+    // alarm removal comes AFTER a successful deleteAll — if deleteAll
+    // throws, the surviving gc heartbeat is exactly what retries this
+    // wipe. Without this line a fully-cleaned DO gets one posthumous
+    // alarm wake that re-creates empty schema tables.
+    await this.ctx.storage.deleteAlarm();
     return { wiped: true };
   }
 
@@ -1121,6 +1305,21 @@ export class LiaoranTaskAgent extends Think<Env> {
     const userData = getUserDataManager(this.env);
     const db = await getUserDb(meta.userId, userData);
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
+
+    // Sub-agent leak backstop + telemetry. Any residue here means the
+    // fast paths (settle / abort / error) missed — reap it and leave a
+    // searchable trace. Terminal children are safe to reap any time;
+    // live ones only when the run itself is no longer live (a weekly
+    // beat can land mid-fan-out).
+    const residue = this.subAgentRowCounts();
+    if (Object.keys(residue).length > 0) {
+      log.warn("LiaoranTaskAgent", "sub-agent residue at gc heartbeat", {
+        agentTaskId: meta.agentTaskId,
+        runStatus: row?.status ?? "(row gone)",
+        residue,
+      });
+      await this.releaseSubAgents(isRunLive(row?.status) ? "terminal" : "all");
+    }
 
     if (!row) {
       // agent_tasks row gone — queue a one-shot 7d wipe. Idempotent so
@@ -1210,8 +1409,16 @@ export class LiaoranTaskAgent extends Think<Env> {
       return;
     }
 
-    await this.flushAccumulatedTurnUsage(meta, db, "start-task-error");
+    await this.settlePersistedAgentTaskUsage(meta, db, "start-task-error");
     const error = err instanceof Error ? err.message : String(err);
+    // The row keeps the terse message; the log carries the cause chain
+    // (e.g. InvalidPromptError wraps the zod issues naming the exact
+    // malformed message part — undiagnosable from the message alone).
+    log.warn("LiaoranTaskAgent", "run failed", {
+      agentTaskId: meta.agentTaskId,
+      error,
+      cause: errorCauseDetail(err),
+    });
     await agentTaskService.failAgentTask(db, meta.agentTaskId, error);
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
@@ -1234,7 +1441,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     meta: TaskMeta,
     db: UserDb,
     summary: string,
-    usage?: NormalizedAiUsage,
   ): Promise<void> {
     // Both onStepFinish (fires first, per-step, while the stream is still
     // resolving) and onChatResponse (fires after it resolves) reach this for
@@ -1244,6 +1450,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     // broadcast agent.completed / agent.discussion twice per turn.
     const row = await agentTaskService.getAgentTask(db, meta.agentTaskId);
     if (!row || row.status !== "running") return;
+    // The turn is over: any delegate children are terminal and their
+    // summaries live in this transcript — reap the facets now instead
+    // of letting N child stores idle until the eventual wipe().
+    this.ctx.waitUntil(this.releaseSubAgents("terminal"));
     // A task-bound run that ended by asking the user something parks
     // in "discussion" (waiting for the reply) instead of completing —
     // the comment wake-up reuses this same row/DO, so the conversation
@@ -1259,13 +1469,15 @@ export class LiaoranTaskAgent extends Think<Env> {
       // Don't set completed_at — findOpenChatForAgent gates on it and
       // the chat is still open: pending → running ↔ discussion (per
       // turn) → completed (only when the user ends the chat).
+      // TURN_TICK: token/cost fields landed per step (persistStepUsage);
+      // this zero-usage marker exists so the settle UPDATE ticks
+      // turnCount (+1 via usageIncrementSet's second argument).
       await agentTaskService.markAgentTaskDiscussing(
         db,
         meta.agentTaskId,
-        usage,
+        TURN_TICK,
         askedUser && summary.trim() ? { summary } : {},
       );
-      this.clearTurnUsage(meta.agentTaskId);
       await this.settlePersistedAgentTaskUsage(
         meta,
         db,
@@ -1297,9 +1509,8 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
     await agentTaskService.completeAgentTask(db, meta.agentTaskId, {
       summary: summary || undefined,
-      ...(usage ? { usage } : {}),
+      usage: TURN_TICK,
     });
-    this.clearTurnUsage(meta.agentTaskId);
     await this.settlePersistedAgentTaskUsage(meta, db, "turn");
     this.ctx.waitUntil(
       broadcastToUser(this.env.UserData, meta.userId, {
@@ -1352,47 +1563,6 @@ export class LiaoranTaskAgent extends Think<Env> {
     }
   }
 
-  private accumulateTurnUsage(agentTaskId: string, usage: NormalizedAiUsage) {
-    const current = this.turnUsageByAgentTaskId.get(agentTaskId);
-    this.turnUsageByAgentTaskId.set(
-      agentTaskId,
-      current ? addNormalizedAiUsage(current, usage) : usage,
-    );
-  }
-
-  private getTurnUsage(agentTaskId: string): NormalizedAiUsage | undefined {
-    return this.turnUsageByAgentTaskId.get(agentTaskId);
-  }
-
-  private clearTurnUsage(agentTaskId: string): void {
-    this.turnUsageByAgentTaskId.delete(agentTaskId);
-  }
-
-  private async flushAccumulatedTurnUsage(
-    meta: TaskMeta,
-    db: UserDb,
-    phase: string,
-  ): Promise<void> {
-    const usage = this.getTurnUsage(meta.agentTaskId);
-    if (!usage) return;
-    this.clearTurnUsage(meta.agentTaskId);
-
-    try {
-      await agentTaskService.addAgentTaskUsage(
-        db,
-        meta.agentTaskId,
-        usage,
-      );
-      await this.settlePersistedAgentTaskUsage(meta, db, phase);
-    } catch (error) {
-      log.warn("LiaoranTaskAgent", "agent task usage persistence failed", {
-        agentTaskId: meta.agentTaskId,
-        phase,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
   private async settlePersistedAgentTaskUsage(
     meta: TaskMeta,
     db: UserDb,
@@ -1427,16 +1597,11 @@ export class LiaoranTaskAgent extends Think<Env> {
   override async onStepFinish(ctx: StepContext): Promise<void> {
     const meta = await this.ctx.storage.get<TaskMeta>(META_KEY);
     if (!meta) return;
-    this.accumulateTurnUsage(meta.agentTaskId, normalizeStepUsage(ctx));
+    const db =
+      this.turnDb ?? (await getUserDb(meta.userId, getUserDataManager(this.env)));
+    await persistStepUsage(db, meta.agentTaskId, ctx, "LiaoranTaskAgent");
     if (ctx.finishReason === "tool-calls") return;
-    const userData = getUserDataManager(this.env);
-    const db = await getUserDb(meta.userId, userData);
-    await this.settleTurn(
-      meta,
-      db,
-      ctx.text,
-      this.getTurnUsage(meta.agentTaskId),
-    );
+    await this.settleTurn(meta, db, ctx.text);
   }
 
   /**
@@ -1462,12 +1627,21 @@ export class LiaoranTaskAgent extends Think<Env> {
     // returning so stop-after-tool-call does not become a billing escape
     // hatch. The status flip remains owned by the abort caller.
     if (result.status === "aborted") {
-      await this.flushAccumulatedTurnUsage(meta, db, "aborted-turn");
+      // Aborts that don't come through the stop RPC (plan-gate park's
+      // cancelAllChats, provider aborts) also abandon live children —
+      // release them BEFORE settling so their final billed steps land
+      // inside this settle instead of after the last one this run
+      // will ever get.
+      await this.releaseSubAgents("live");
+      await this.settlePersistedAgentTaskUsage(meta, db, "aborted-turn");
       return;
     }
 
     if (result.status === "error") {
-      await this.flushAccumulatedTurnUsage(meta, db, "errored-turn");
+      // Same cascade as abort — awaited for the same settle-ordering
+      // reason.
+      await this.releaseSubAgents("live");
+      await this.settlePersistedAgentTaskUsage(meta, db, "errored-turn");
       await agentTaskService.failAgentTask(
         db,
         meta.agentTaskId,
@@ -1495,11 +1669,6 @@ export class LiaoranTaskAgent extends Think<Env> {
       meta.kind === "agent-chat" ? "chat turn finished" : "turn completed",
       { agentTaskId: meta.agentTaskId, summaryLen: summary.length },
     );
-    await this.settleTurn(
-      meta,
-      db,
-      summary,
-      this.getTurnUsage(meta.agentTaskId),
-    );
+    await this.settleTurn(meta, db, summary);
   }
 }

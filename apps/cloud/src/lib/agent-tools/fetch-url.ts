@@ -1,0 +1,54 @@
+/**
+ * fetch_url — our wrapper around Think's fetch tool, registered and
+ * managed like every other cloud tool.
+ *
+ * Think's execute is kept untouched (SSRF guards — localhost /
+ * *.internal / IP-literal hosts refused —, hard download cap,
+ * markdown-first Accept header, redirect policy). The one thing we
+ * pin is the model-output contract: persisted tool outputs are fed
+ * back through the tool's own `toModelOutput` on every later turn's
+ * transcript conversion — including outputs the tool never produced,
+ * like a plan-gate block reason string substituted as the result.
+ * Think's fetch `toModelOutput` assumes its own output shape (reads
+ * `.ok` / `.message`), so a bare string yields `{type: "error-text",
+ * value: undefined}`, streamText's ModelMessage schema validation
+ * throws "Invalid prompt: The messages do not match the
+ * ModelMessage[] schema.", and the run is permanently bricked. The
+ * wrapper prepends one rule, the same convention as gtdToModelOutput:
+ * strings pass through as plain text.
+ *
+ * Only `workspace` is consumed from the deps, so the parent agent can
+ * also build this tool in `getTools()` (before per-turn deps exist) —
+ * required because the transcript conversion runs with the
+ * pre-beforeTurn toolset and must see OUR toModelOutput.
+ */
+import type { CreateFetchToolsOptions } from "@cloudflare/think";
+import { createFetchTools } from "@cloudflare/think/tools/fetch";
+import type { Tool } from "ai";
+import type { ToolDeps } from "./types";
+
+type ToModelOutput = NonNullable<Tool["toModelOutput"]>;
+
+export function createFetchUrlTool(deps: Pick<ToolDeps, "workspace">): Tool {
+  const base = createFetchTools({
+    // The open http(s) allowlist preserves the reach of the old
+    // hand-rolled web_fetch; caps mirror it too.
+    allowlist: ["https://**", "http://**"],
+    maxModelChars: 15_000,
+    timeoutMs: 10_000,
+    workspace: deps.workspace as CreateFetchToolsOptions["workspace"],
+  });
+  const fetchUrl = base.fetch_url;
+  if (!fetchUrl) {
+    throw new Error(
+      "createFetchTools returned no fetch_url tool — allowlist config broke",
+    );
+  }
+  const original = fetchUrl.toModelOutput as ToModelOutput | undefined;
+  if (!original) return fetchUrl as Tool;
+  const stringTolerant: ToModelOutput = (args) =>
+    typeof args.output === "string"
+      ? { type: "text", value: args.output }
+      : original(args);
+  return { ...fetchUrl, toModelOutput: stringTolerant } as Tool;
+}

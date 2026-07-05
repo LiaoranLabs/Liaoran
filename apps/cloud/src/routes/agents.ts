@@ -18,6 +18,7 @@ import {
 } from "../lib/billing/errors";
 import { assertCanUseBillingFeature } from "../lib/billing/plan-features";
 import { broadcastToUser } from "../lib/broadcast";
+import { log } from "../lib/log";
 import { DEFAULT_PERSONAS } from "../lib/personas";
 import { withAuthedUserDb } from "../lib/with-auth";
 import * as agentService from "../services/agent";
@@ -533,11 +534,19 @@ agentsRouter.delete("/tasks/:agentTaskId", (c) =>
       );
     }
 
-    // Wipe the DO before the D1 delete so a failure here doesn't leave
-    // a tombstoned DO without an index entry. wipe is best-effort and
-    // idempotent — it's also what the alarm GC and cascade purges call.
+    // Wipe the DO before the D1 delete so its storage doesn't outlive
+    // the index entry. Best-effort: if the DO itself is broken (e.g.
+    // bricked storage — every request errors), still drop the row. A
+    // task the user asked to delete must never become undeletable; the
+    // logged failure is the follow-up trail for the leaked storage.
     const stub = await getAgentByName(c.env.LiaoranTaskAgent, agentTaskId);
-    await stub.wipe();
+    try {
+      await stub.wipe();
+    } catch (err) {
+      log.error("agents", "agent task wipe failed; deleting row anyway", err, {
+        agentTaskId,
+      });
+    }
 
     const ok = await agentTaskService.deleteAgentTask(db, agentTaskId);
     if (!ok) return c.json({ error: "Agent task not found" }, 404);

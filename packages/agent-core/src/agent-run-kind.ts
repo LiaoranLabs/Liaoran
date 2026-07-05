@@ -133,7 +133,7 @@ export const KIND_REGISTRY = {
     parkOnQuestion: false,
     defaultTitle: "Process my inbox",
     buildModeInstruction: () =>
-      `**Mode:** Liaoran inbox triage run — this is an agent_task only, not a GTD task. There is no internal meta task to update or complete. Use \`tasks_list({status: "inbox"})\` to find captured items, then use explicit task IDs with \`task_view\`, \`task_update\`, and \`task_comment\`. For each inbox item decide and apply: actionable → next/waiting/someday/reference with contexts, priority, project/area when clear; ambiguous → ask one focused question on that specific task. When no more inbox items can be clarified now, stop; the runner closes this run automatically.`,
+      `**Mode:** Liaoran inbox triage run — this is an agent_task only, not a GTD task. There is no internal meta task to update or complete. Use \`tasks_list({status: "inbox"})\` to find captured items, then use explicit task IDs with \`task_view\`, \`task_update\`, and \`task_comment\`. For each inbox item decide and apply: actionable → next/waiting/someday/reference with contexts, priority, project/area when clear; ambiguous → ask one focused question on that specific task. When many independent items need the same treatment, fan out with \`delegate\` in waves — the delegate tool description states the per-wave limit; consolidate results, then issue the next wave. When no more inbox items can be clarified now, stop; the runner closes this run automatically.`,
     buildResumePrompt: (taskPrompt) =>
       join([
         "You are continuing a previous Liaoran inbox triage run.",

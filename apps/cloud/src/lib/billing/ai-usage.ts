@@ -4,6 +4,7 @@ import { and, sql } from "drizzle-orm";
 
 import * as schema from "../../db/user/schema";
 import * as agentTaskService from "../../services/agent-task";
+import { errorMessage, log } from "../log";
 import type { UserDb } from "../user-db";
 import { calculateAiCredits, readAiCreditRules } from "./config";
 import {
@@ -218,6 +219,34 @@ function normalizeUsageFields(
     turnCount: 0,
     modelId: normalizeModelId(modelId),
   };
+}
+
+/**
+ * Persist one inference step's spend as an atomic SQL increment on the
+ * agent_task row, swallowing (but logging) failures so a billing
+ * hiccup never kills the run. Both LiaoranTaskAgent and
+ * LiaoranSubAgent bill through this — identical timing by
+ * construction, and eviction / stop / maxSteps can't lose recorded
+ * spend because nothing is held in memory.
+ */
+export async function persistStepUsage(
+  db: UserDb,
+  agentTaskId: string,
+  ctx: StepContext,
+  logTag: string,
+): Promise<void> {
+  try {
+    await agentTaskService.addAgentTaskUsage(
+      db,
+      agentTaskId,
+      normalizeStepUsage(ctx),
+    );
+  } catch (err) {
+    log.warn(logTag, "step usage persistence failed", {
+      agentTaskId,
+      error: errorMessage(err),
+    });
+  }
 }
 
 export function normalizeStepUsage(ctx: StepContext): NormalizedAiUsage {

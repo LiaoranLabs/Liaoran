@@ -36,6 +36,9 @@ export { UserWorkspace } from "./agent/user-workspace";
 // instantiated by exported class name from the worker module — no
 // durable_objects binding or migration entry involved.
 export { CodemodeRuntime } from "@cloudflare/think/server-entry";
+// Sub-agent facet for the delegate tool — instantiated by exported
+// class name, same as CodemodeRuntime.
+export { LiaoranSubAgent } from "./agent/liaoran-sub-agent";
 
 const app = new Hono<{ Bindings: Env }>();
 const CROSS_ORIGIN_ISOLATION_HEADERS = {
