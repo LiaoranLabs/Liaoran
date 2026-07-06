@@ -539,6 +539,57 @@ test("enqueue applies local SQL immediately and pushes one SQL exec op", async (
   assert.equal(db.getPendingOps().length, 0);
 });
 
+test("enqueue records local SQL write failures before rethrowing", async () => {
+  const db = createTestLocalDb();
+  db.execute = async () => {
+    throw new Error("SQLITE_CONSTRAINT: broken local write");
+  };
+  const api: HttpClient = {
+    get: async () => {
+      throw new Error("get should not be called");
+    },
+    post: async () => {
+      throw new Error("post should not be called");
+    },
+    patch: async () => {
+      throw new Error("patch should not be called");
+    },
+    put: async () => {
+      throw new Error("put should not be called");
+    },
+    delete: async () => {
+      throw new Error("delete should not be called");
+    },
+  };
+  const runtime = createLocalFirstSyncRuntime({
+    api,
+    db,
+    clientId: "mobile",
+    generateOpId: () => "local-op-failed",
+    now: () => Date.UTC(2026, 2, 1),
+  });
+
+  await assert.rejects(
+    () =>
+      runtime.enqueueStatements([
+        {
+          sql: "INSERT INTO tasks (id, title, status, kind) VALUES (?, ?, ?, ?)",
+          params: ["task-1", "Broken Task", "inbox", "user"],
+        },
+      ]),
+    /broken local write/,
+  );
+
+  const failed = runtime.status.getSnapshot().failedOps;
+  assert.equal(failed.length, 1);
+  assert.equal(failed[0]?.message, "SQLITE_CONSTRAINT: broken local write");
+  assert.equal(
+    (failed[0]?.op as { opId?: string } | undefined)?.opId,
+    "local-op-failed",
+  );
+  assert.equal(db.getPendingOps().length, 0);
+});
+
 test("drain normalizes legacy pending ops before pushing", async () => {
   const db = createTestLocalDb();
   await db.addPendingOp({

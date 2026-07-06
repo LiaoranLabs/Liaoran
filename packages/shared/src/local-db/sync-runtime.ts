@@ -63,6 +63,10 @@ function isoNow(now: () => number): string {
   return new Date(now()).toISOString();
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function missingSyncOpError(expectedSeq: number, head: number): Error {
   return new Error(`Sync pull missing sync op ${expectedSeq} before head ${head}`);
 }
@@ -471,8 +475,13 @@ export function createLocalFirstSyncRuntime({
       // The queued payload carries plain INSERTs; upsert semantics are
       // applied silently at each execution boundary. The cloud does the
       // same on ingest, so replays stay idempotent on every replica.
-      await db.execute(statements.map(canonicalizeInsertStatement));
-      await db.addPendingOp(op);
+      try {
+        await db.execute(statements.map(canonicalizeInsertStatement));
+        await db.addPendingOp(op);
+      } catch (error) {
+        status.recordFailedOp(op, errorMessage(error), now());
+        throw error;
+      }
       status.update({ pendingCount: db.getPendingOps().length });
       emitRefetch();
       await drain();
