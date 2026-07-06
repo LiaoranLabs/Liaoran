@@ -5,6 +5,8 @@ export const STUCK_WAITING_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export type TaskAttentionMarker = "staleCapture";
+
 function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value);
 }
@@ -21,4 +23,12 @@ export function isStuckWaiting(task: Task, now: Date): boolean {
   if (task.status !== "waiting") return false;
   const updated = toDate(task.updatedAt);
   return now.getTime() - updated.getTime() > STUCK_WAITING_DAYS * DAY_MS;
+}
+
+export function taskAttentionMarker(
+  task: Task,
+  now: Date,
+): TaskAttentionMarker | null {
+  if (isStaleCapture(task, now)) return "staleCapture";
+  return null;
 }

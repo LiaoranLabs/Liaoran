@@ -4,6 +4,7 @@ import {
   STUCK_WAITING_DAYS,
   isStaleCapture,
   isStuckWaiting,
+  taskAttentionMarker,
 } from "./diagnostics";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -80,5 +81,27 @@ describe("isStuckWaiting", () => {
       updatedAt: new Date(now.getTime() - 30 * DAY),
     });
     expect(isStuckWaiting(task, now)).toBe(false);
+  });
+});
+
+describe("taskAttentionMarker", () => {
+  const now = new Date("2026-05-20T00:00:00Z");
+
+  it("marks stale inbox captures so the matching row can be highlighted", () => {
+    const task = makeTask({
+      status: "inbox",
+      createdAt: new Date(now.getTime() - (STALE_INBOX_DAYS + 1) * DAY),
+    });
+
+    expect(taskAttentionMarker(task, now)).toBe("staleCapture");
+  });
+
+  it("does not mark fresh inbox captures", () => {
+    const task = makeTask({
+      status: "inbox",
+      createdAt: new Date(now.getTime() - 1 * DAY),
+    });
+
+    expect(taskAttentionMarker(task, now)).toBeNull();
   });
 });

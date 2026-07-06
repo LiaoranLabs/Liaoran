@@ -1045,6 +1045,7 @@ export const messageKeys = [
   "task.detail.liaoran.viewRun",
   "task.detail.liaoran.reviewReady",
   "task.list.reviewReady",
+  "task.list.staleCapture",
   "task.detail.agentActivity.running",
   "task.detail.agentActivity.pending",
   "task.detail.agentActivity.discussion",

@@ -24,6 +24,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useSections } from "@/hooks/use-sections";
 import { useDeleteTask, useUpdateTask } from "@/hooks/use-tasks";
 import { resolveChipHex } from "@/lib/chip-color";
+import { taskAttentionMarker } from "@/lib/diagnostics";
 import { useI18n } from "@/lib/i18n";
 import { buildMarkDonePatch } from "@/lib/recurring-task";
 import { dueDateTone, formatDueDate } from "@/lib/task-due";
@@ -252,6 +253,8 @@ export function TaskItem({
 
   const awaitingReview = isAwaitingReviewTask(task);
   const reviewStripeClass = awaitingReview ? "border-l-2 border-review" : "";
+  const attentionMarker = taskAttentionMarker(task, new Date());
+  const isStaleCapture = attentionMarker === "staleCapture";
 
   function stop(e: React.MouseEvent | React.PointerEvent) {
     e.stopPropagation();
@@ -298,6 +301,8 @@ export function TaskItem({
       }}
       className={cn(
         "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-3 py-2.5 transition-colors hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        isStaleCapture &&
+          "border-warning-border bg-warning-subtle/40 hover:bg-warning-subtle/60",
         isDone && "opacity-70",
         isArchived && "opacity-60",
         reviewStripeClass,
@@ -440,6 +445,15 @@ export function TaskItem({
       )}
       {projectScopeLabel && (
         <ProjectScopeChip label={projectScopeLabel} />
+      )}
+      {isStaleCapture && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded bg-warning px-1.5 py-0.5 text-xs font-medium text-warning-foreground"
+          title={t("task.list.staleCapture")}
+        >
+          <Hourglass className="size-3" />
+          {t("task.list.staleCapture")}
+        </span>
       )}
       {assignee && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground">
