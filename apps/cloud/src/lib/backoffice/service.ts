@@ -13,12 +13,10 @@ import {
   eq,
   gte,
   inArray,
-  isNull,
   like,
   lt,
   lte,
   or,
-  sql,
 } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 
@@ -33,7 +31,7 @@ import { resolveBackofficeEffectiveEntitlement } from "./entitlements";
 
 type UserRow = typeof control.user.$inferSelect;
 type UsageRow = typeof control.userUsageSnapshots.$inferSelect;
-type UserTimestampSortBy = Exclude<BackofficeUserSortBy, "lastLoginAt">;
+type UserTimestampSortBy = BackofficeUserSortBy;
 type ListCursor = {
   sortValue: Date | null;
   id: string;
@@ -41,7 +39,6 @@ type ListCursor = {
 type UserCandidate = {
   user: UserRow;
   sortValue: Date | null;
-  lastLoginAt?: Date | null;
 };
 type SubscriptionPreloads = {
   activeByUserId: Map<string, BillingSubscriptionSummary[]>;
@@ -99,22 +96,13 @@ function decodeCursor(value: string | undefined): ListCursor | null {
   throw new BackofficeHttpError(422, "invalid cursor");
 }
 
-function dateFromTimestampMs(value: unknown): Date | null {
-  if (value instanceof Date) return value;
-  if (typeof value !== "number" && typeof value !== "string") return null;
-  const timestamp = typeof value === "string" ? Number(value) : value;
-  if (!Number.isFinite(timestamp)) return null;
-  const date = new Date(timestamp);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
 function parseDateBound(value: string | undefined): Date | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
-function userSummary(user: UserRow, lastLoginAt: Date | null) {
+function userSummary(user: UserRow) {
   return {
     id: user.id,
     email: user.email,
@@ -123,7 +111,6 @@ function userSummary(user: UserRow, lastLoginAt: Date | null) {
     doId: user.doId ?? null,
     createdAt: iso(user.createdAt),
     updatedAt: iso(user.updatedAt),
-    lastLoginAt: lastLoginAt ? iso(lastLoginAt) : null,
   };
 }
 
@@ -189,41 +176,6 @@ async function latestUsageByUser(
   return latest;
 }
 
-async function latestLoginAt(
-  db: ReturnType<typeof drizzle<typeof control>>,
-  userId: string,
-): Promise<Date | null> {
-  const row = await db.query.session.findFirst({
-    columns: { updatedAt: true },
-    where: eq(control.session.userId, userId),
-    orderBy: [desc(control.session.updatedAt)],
-  });
-  return row?.updatedAt ?? null;
-}
-
-async function latestLoginAtByUser(
-  db: ReturnType<typeof drizzle<typeof control>>,
-  userIds: string[],
-): Promise<Map<string, Date | null>> {
-  if (userIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      userId: control.session.userId,
-      lastLoginAt: sql<number | null>`max(${control.session.updatedAt})`.as(
-        "last_login_at",
-      ),
-    })
-    .from(control.session)
-    .where(inArray(control.session.userId, userIds))
-    .groupBy(control.session.userId);
-
-  const latest = new Map<string, Date | null>();
-  for (const row of rows) {
-    latest.set(row.userId, dateFromTimestampMs(row.lastLoginAt));
-  }
-  return latest;
-}
-
 async function subscriptionPreloadsByUser(
   db: ReturnType<typeof drizzle<typeof control>>,
   userIds: string[],
@@ -260,7 +212,6 @@ async function buildListItem(input: {
   controlDb: D1Database;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
   user: UserRow;
-  lastLoginAt: Date | null;
   usage: UsageRow | null;
   subscription: BillingSubscriptionSummary | null;
   activeSubscriptions: BillingSubscriptionSummary[];
@@ -275,7 +226,7 @@ async function buildListItem(input: {
   });
 
   return {
-    user: userSummary(input.user, input.lastLoginAt),
+    user: userSummary(input.user),
     effectivePlan: entitlement.effectivePlan,
     effectiveSource: entitlement.effectiveSource,
     subscription: input.subscription,
@@ -297,12 +248,6 @@ function matchesListFilters(
     }
   }
   return true;
-}
-
-function candidateHasLastLogin(
-  candidate: UserCandidate,
-): candidate is UserCandidate & { lastLoginAt: Date | null } {
-  return "lastLoginAt" in candidate;
 }
 
 async function fetchUsersByUserTimestamp(input: {
@@ -350,80 +295,6 @@ async function fetchUsersByUserTimestamp(input: {
   }));
 }
 
-async function fetchUsersByLastLogin(input: {
-  db: ReturnType<typeof drizzle<typeof control>>;
-  scanCursor: ListCursor | null;
-  createdFrom: Date | null;
-  createdTo: Date | null;
-  search: string | undefined;
-  batchSize: number;
-}): Promise<UserCandidate[]> {
-  const latestSession = input.db
-    .select({
-      userId: control.session.userId,
-      lastLoginAt: sql<number | null>`max(${control.session.updatedAt})`.as(
-        "last_login_at",
-      ),
-    })
-    .from(control.session)
-    .groupBy(control.session.userId)
-    .as("latest_session");
-
-  const cursorMs = input.scanCursor?.sortValue?.getTime();
-  const cursorWhere = input.scanCursor
-    ? input.scanCursor.sortValue
-      ? or(
-          lt(latestSession.lastLoginAt, cursorMs),
-          and(
-            eq(latestSession.lastLoginAt, cursorMs),
-            lt(control.user.id, input.scanCursor.id),
-          ),
-          isNull(latestSession.lastLoginAt),
-        )
-      : and(
-          isNull(latestSession.lastLoginAt),
-          lt(control.user.id, input.scanCursor.id),
-        )
-    : undefined;
-
-  const rows = await input.db
-    .select({
-      user: control.user,
-      lastLoginAt: latestSession.lastLoginAt,
-    })
-    .from(control.user)
-    .leftJoin(latestSession, eq(latestSession.userId, control.user.id))
-    .where(
-      and(
-        cursorWhere,
-        input.createdFrom ? gte(control.user.createdAt, input.createdFrom) : undefined,
-        input.createdTo ? lte(control.user.createdAt, input.createdTo) : undefined,
-        input.search
-          ? or(
-              like(control.user.email, `%${input.search}%`),
-              like(control.user.name, `%${input.search}%`),
-              like(control.user.id, `%${input.search}%`),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(
-      sql`${latestSession.lastLoginAt} is null`,
-      desc(latestSession.lastLoginAt),
-      desc(control.user.id),
-    )
-    .limit(input.batchSize);
-
-  return rows.map((row) => {
-    const lastLoginAt = dateFromTimestampMs(row.lastLoginAt);
-    return {
-      user: row.user,
-      sortValue: lastLoginAt,
-      lastLoginAt,
-    };
-  });
-}
-
 export async function listBackofficeUsers(input: {
   controlDb: D1Database;
   env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
@@ -445,44 +316,20 @@ export async function listBackofficeUsers(input: {
   let hasMoreRawCandidates = false;
 
   for (;;) {
-    const candidates =
-      sortBy === "lastLoginAt"
-        ? await fetchUsersByLastLogin({
-            db,
-            scanCursor,
-            createdFrom,
-            createdTo,
-            search,
-            batchSize,
-          })
-        : await fetchUsersByUserTimestamp({
-            db,
-            scanCursor,
-            sortBy,
-            createdFrom,
-            createdTo,
-            search,
-            batchSize,
-          });
+    const candidates = await fetchUsersByUserTimestamp({
+      db,
+      scanCursor,
+      sortBy,
+      createdFrom,
+      createdTo,
+      search,
+      batchSize,
+    });
 
     const userIds = candidates.map((candidate) => candidate.user.id);
-    const [
-      usageByUserId,
-      subscriptionPreloads,
-      lastLoginAtByUserId,
-    ] = await Promise.all([
+    const [usageByUserId, subscriptionPreloads] = await Promise.all([
       latestUsageByUser(db, userIds),
       subscriptionPreloadsByUser(db, userIds),
-      candidates.every(candidateHasLastLogin)
-        ? Promise.resolve(
-            new Map(
-              candidates.map((candidate) => [
-                candidate.user.id,
-                candidate.lastLoginAt ?? null,
-              ]),
-            ),
-          )
-        : latestLoginAtByUser(db, userIds),
     ]);
 
     for (const [index, candidate] of candidates.entries()) {
@@ -490,7 +337,6 @@ export async function listBackofficeUsers(input: {
         controlDb: input.controlDb,
         env: input.env,
         user: candidate.user,
-        lastLoginAt: lastLoginAtByUserId.get(candidate.user.id) ?? null,
         usage: usageByUserId.get(candidate.user.id) ?? null,
         subscription:
           subscriptionPreloads.selectedByUserId.get(candidate.user.id) ?? null,
@@ -541,7 +387,7 @@ export async function getBackofficeUserDetail(input: {
   const now = input.now ?? new Date();
   const db = drizzle(input.controlDb, { schema: control });
   const user = await getExistingUser(db, input.userId);
-  const [entitlement, usage, lastLoginAtValue] = await Promise.all([
+  const [entitlement, usage] = await Promise.all([
     resolveBackofficeEffectiveEntitlement({
       controlDb: input.controlDb,
       env: input.env,
@@ -549,11 +395,10 @@ export async function getBackofficeUserDetail(input: {
       now,
     }),
     latestUsage(db, input.userId),
-    latestLoginAt(db, input.userId),
   ]);
 
   return {
-    user: userSummary(user, lastLoginAtValue),
+    user: userSummary(user),
     entitlement,
     usage: usageSnapshot(usage),
   };

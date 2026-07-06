@@ -25,9 +25,9 @@ import {
 } from "../lib/auth-server";
 import * as control from "../db/control/schema";
 import { parseAdminEmailAllowlist } from "../lib/backoffice/admin";
-import { touchBetterAuthSessionUpdatedAt } from "../lib/auth-session-touch";
 import { getUserDataManager } from "../lib/user-data-manager";
 import { provisionUser } from "../lib/provision";
+import { touchUserUpdatedAt } from "../lib/user-activity";
 import type { RouteEnv } from "../lib/with-auth";
 
 export const authRouter = new Hono<{ Bindings: RouteEnv }>();
@@ -223,7 +223,7 @@ authRouter.post("/api/auth/access-token", async (c) => {
 
   await ensureAccessTokenUserProvisioned(c.env, accessSession);
   const now = new Date();
-  await touchBetterAuthSessionUpdatedAt(c.env.liaoran_control, session, now);
+  await touchUserUpdatedAt(c.env.liaoran_control, accessSession.user.id, now);
   const issuedAt = Math.floor(now.getTime() / 1000);
   const token = await signAccessToken(
     c.env,

@@ -40,7 +40,6 @@ const PLANS: BillingPlan[] = ["free", "pro", "max"];
 const SORT_OPTIONS: BackofficeUserSortBy[] = [
   "createdAt",
   "updatedAt",
-  "lastLoginAt",
 ];
 const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
   subscription: "backoffice.source.subscription",
@@ -48,7 +47,6 @@ const SOURCES: Record<BackofficeEntitlementSource, TranslationKey> = {
 };
 const SORT_LABELS: Record<BackofficeUserSortBy, TranslationKey> = {
   createdAt: "backoffice.sort.createdAt",
-  lastLoginAt: "backoffice.sort.lastLoginAt",
   updatedAt: "backoffice.sort.updatedAt",
 };
 const numberFormatter = new Intl.NumberFormat();
@@ -208,10 +206,27 @@ function AllUserDosView() {
   const unavailable = pages.find((page) => page.available === false) as
     | { available: false; reason: string }
     | undefined;
-  const items = pages
-    .flatMap((page) => (page.available ? page.items : []))
-    .filter((item) => !deletedDoIds.has(item.doId));
-  const owned = items.filter((item) => item.userId !== null).length;
+  const { items, owned } = pages.reduce<{
+    items: BackofficeAllUserDataObject[];
+    owned: number;
+  }>(
+    (summary, page) => {
+      if (!page.available) {
+        return summary;
+      }
+      for (const item of page.items) {
+        if (deletedDoIds.has(item.doId)) {
+          continue;
+        }
+        summary.items.push(item);
+        if (item.userId !== null) {
+          summary.owned += 1;
+        }
+      }
+      return summary;
+    },
+    { items: [], owned: 0 },
+  );
 
   return (
     <>
@@ -243,7 +258,9 @@ function AllUserDosView() {
                   <th className="px-3 py-2 font-medium">DO id</th>
                   <th className="px-3 py-2 font-medium">Owner</th>
                   <th className="px-3 py-2 font-medium">Stored data</th>
-                  <th className="px-3 py-2 font-medium" />
+                  <th className="px-3 py-2 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -627,7 +644,7 @@ function BackofficeTable({
                 {t("backoffice.column.created")}
               </th>
               <th className="px-3 py-2 font-medium">
-                {t("backoffice.column.lastLogin")}
+                {t("backoffice.column.updated")}
               </th>
             </tr>
           </thead>
@@ -688,8 +705,7 @@ function BackofficeTable({
                   {t("backoffice.column.created")}: {formatDate(item.user.createdAt)}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {t("backoffice.column.lastLogin")}:{" "}
-                  {formatDate(item.user.lastLoginAt)}
+                  {t("backoffice.column.updated")}: {formatDate(item.user.updatedAt)}
                 </div>
               </button>
             ))}
@@ -740,7 +756,7 @@ function UserCell({ item }: { item: BackofficeUserListItem }) {
         {formatDate(item.user.createdAt)}
       </div>
       <div className="px-3 py-2 text-xs text-muted-foreground">
-        {formatDate(item.user.lastLoginAt)}
+        {formatDate(item.user.updatedAt)}
       </div>
     </>
   );
@@ -808,11 +824,7 @@ function BackofficeDrawerContent({
             }
           />
           <KeyValue label="Created" value={formatDate(data.user.createdAt)} />
-          <KeyValue
-            label="Last login"
-            value={formatDate(data.user.lastLoginAt)}
-          />
-          <KeyValue label="Updated" value={formatDate(data.user.updatedAt)} />
+          <KeyValue label="Last access" value={formatDate(data.user.updatedAt)} />
         </DetailSection>
 
         <DetailSection title={t("backoffice.drawer.entitlement")}>

@@ -33,7 +33,7 @@ describe("backoffice read-only contract", () => {
     assert.equal(BackofficeUserSortBySchema.safeParse("updatedAt").success, true);
     assert.equal(
       BackofficeUserSortBySchema.safeParse("lastLoginAt").success,
-      true,
+      false,
     );
     assert.equal(BackofficeUserSortBySchema.safeParse("email").success, false);
   });
@@ -50,7 +50,7 @@ describe("backoffice read-only contract", () => {
     }
   });
 
-  it("exposes last login separately from user updated time", () => {
+  it("does not expose a derived last login field", () => {
     assert.equal(
       BackofficeUserSummarySchema.safeParse({
         id: "user-1",
@@ -59,21 +59,20 @@ describe("backoffice read-only contract", () => {
         image: null,
         createdAt: "2026-06-01T00:00:00.000Z",
         updatedAt: "2026-06-02T00:00:00.000Z",
-        lastLoginAt: "2026-06-03T00:00:00.000Z",
       }).success,
       true,
     );
     assert.equal(
       BackofficeUserSummarySchema.safeParse({
         id: "user-2",
-        email: "never@test.local",
-        name: "Never",
+        email: "legacy@test.local",
+        name: "Legacy",
         image: null,
         createdAt: "2026-06-01T00:00:00.000Z",
         updatedAt: "2026-06-02T00:00:00.000Z",
-        lastLoginAt: null,
+        lastLoginAt: "2026-06-03T00:00:00.000Z",
       }).success,
-      true,
+      false,
     );
   });
 });

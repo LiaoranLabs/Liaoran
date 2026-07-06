@@ -16,7 +16,6 @@ export type BackofficeEntitlementSource = z.infer<
 export const BackofficeUserSortBySchema = z.enum([
   "createdAt",
   "updatedAt",
-  "lastLoginAt",
 ]);
 export type BackofficeUserSortBy = z.infer<typeof BackofficeUserSortBySchema>;
 const BackofficeUserSortByQuerySchema = z.preprocess(
@@ -40,18 +39,19 @@ export type BackofficeUserListQuery = z.infer<
   typeof BackofficeUserListQuerySchema
 >;
 
-export const BackofficeUserSummarySchema = z.object({
-  id: z.string(),
-  email: z.string(),
-  name: z.string(),
-  image: z.string().nullable(),
-  // Cloudflare Durable Object id for this user's UserData DO (persisted
-  // do_id). Null until backfilled; optional for older payloads.
-  doId: z.string().nullable().optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  lastLoginAt: z.string().nullable(),
-});
+export const BackofficeUserSummarySchema = z
+  .object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string(),
+    image: z.string().nullable(),
+    // Cloudflare Durable Object id for this user's UserData DO (persisted
+    // do_id). Null until backfilled; optional for older payloads.
+    doId: z.string().nullable().optional(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .strict();
 export type BackofficeUserSummary = z.infer<typeof BackofficeUserSummarySchema>;
 
 export const BackofficeUsageSnapshotSchema = z.object({

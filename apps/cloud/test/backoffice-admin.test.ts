@@ -253,42 +253,20 @@ describe("backoffice user list", () => {
     expect(idResponse.items.map((item) => item.user.id)).toContain(idMatchId);
   });
 
-  it("returns the latest session update time separately from user updated time", async () => {
+  it("does not expose a derived last login time", async () => {
     const db = drizzle(env.liaoran_control, { schema: control });
     const prefix = crypto.randomUUID();
-    const userId = `login-${crypto.randomUUID()}`;
+    const userId = `updated-${crypto.randomUUID()}`;
     const createdAt = new Date("2026-06-20T00:00:00Z");
     await db.insert(control.user).values({
       id: userId,
       email: `${prefix}@test.local`,
       emailVerified: false,
-      name: "Login User",
+      name: "Updated User",
       image: null,
       createdAt,
-      updatedAt: new Date("2026-06-21T00:00:00Z"),
+      updatedAt: new Date("2026-06-25T00:00:00Z"),
     });
-    await db.insert(control.session).values([
-      {
-        id: crypto.randomUUID(),
-        userId,
-        token: `older-${crypto.randomUUID()}`,
-        expiresAt: new Date("2026-07-01T00:00:00Z"),
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date("2026-06-23T00:00:00Z"),
-        updatedAt: new Date("2026-06-22T00:00:00Z"),
-      },
-      {
-        id: crypto.randomUUID(),
-        userId,
-        token: `newer-${crypto.randomUUID()}`,
-        expiresAt: new Date("2026-07-02T00:00:00Z"),
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date("2026-06-22T00:00:00Z"),
-        updatedAt: new Date("2026-06-25T00:00:00Z"),
-      },
-    ]);
 
     const response = await listBackofficeUsers({
       controlDb: env.liaoran_control,
@@ -300,7 +278,8 @@ describe("backoffice user list", () => {
       now: new Date("2026-06-24T00:00:00Z"),
     });
     const item = response.items.find((item) => item.user.id === userId);
-    expect(item?.user.lastLoginAt).toBe("2026-06-25T00:00:00.000Z");
+    expect(item?.user.updatedAt).toBe("2026-06-25T00:00:00.000Z");
+    expect(item?.user).not.toHaveProperty("lastLoginAt");
 
     const detail = await getBackofficeUserDetail({
       controlDb: env.liaoran_control,
@@ -308,7 +287,8 @@ describe("backoffice user list", () => {
       userId,
       now: new Date("2026-06-24T00:00:00Z"),
     });
-    expect(detail.user.lastLoginAt).toBe("2026-06-25T00:00:00.000Z");
+    expect(detail.user.updatedAt).toBe("2026-06-25T00:00:00.000Z");
+    expect(detail.user).not.toHaveProperty("lastLoginAt");
   });
 
   it("batches billing and usage reads for a listed page of users", async () => {
@@ -408,105 +388,29 @@ describe("backoffice user list", () => {
     ).toHaveLength(1);
   });
 
-  it("sorts users by updated timestamp when requested", async () => {
+  it("uses updated timestamp as the last access ordering field", async () => {
     const db = drizzle(env.liaoran_control, { schema: control });
     const prefix = crypto.randomUUID();
-    const olderId = `older-${crypto.randomUUID()}`;
-    const newerId = `newer-${crypto.randomUUID()}`;
+    const newerId = `newer-updated-${crypto.randomUUID()}`;
+    const olderId = `older-updated-${crypto.randomUUID()}`;
     const createdAt = new Date("2026-06-20T00:00:00Z");
     await db.insert(control.user).values([
-      {
-        id: olderId,
-        email: `${prefix}+older@test.local`,
-        emailVerified: false,
-        name: "Older Update",
-        image: null,
-        createdAt,
-        updatedAt: new Date("2026-06-20T01:00:00Z"),
-      },
       {
         id: newerId,
-        email: `${prefix}+newer@test.local`,
+        email: `${prefix}+newer-updated@test.local`,
         emailVerified: false,
-        name: "Newer Update",
+        name: "Newer Updated",
         image: null,
         createdAt,
-        updatedAt: new Date("2026-06-21T01:00:00Z"),
-      },
-    ]);
-
-    const response = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
-      env: BILLING_ENV,
-      query: {
-        search: prefix,
-        sortBy: "updatedAt",
-        limit: 100,
-      },
-      now: new Date("2026-06-22T00:00:00Z"),
-    });
-
-    expect(response.items.map((item) => item.user.id).slice(0, 2)).toEqual([
-      newerId,
-      olderId,
-    ]);
-  });
-
-  it("sorts users by latest session update time and keeps never-login users last", async () => {
-    const db = drizzle(env.liaoran_control, { schema: control });
-    const prefix = crypto.randomUUID();
-    const newerLoginId = `newer-login-${crypto.randomUUID()}`;
-    const olderLoginId = `older-login-${crypto.randomUUID()}`;
-    const neverLoginId = `never-login-${crypto.randomUUID()}`;
-    const createdAt = new Date("2026-06-20T00:00:00Z");
-    await db.insert(control.user).values([
-      {
-        id: newerLoginId,
-        email: `${prefix}+newer-login@test.local`,
-        emailVerified: false,
-        name: "Newer Login",
-        image: null,
-        createdAt,
-        updatedAt: new Date("2026-06-20T01:00:00Z"),
-      },
-      {
-        id: olderLoginId,
-        email: `${prefix}+older-login@test.local`,
-        emailVerified: false,
-        name: "Older Login",
-        image: null,
-        createdAt,
-        updatedAt: new Date("2026-06-25T01:00:00Z"),
-      },
-      {
-        id: neverLoginId,
-        email: `${prefix}+never-login@test.local`,
-        emailVerified: false,
-        name: "Never Login",
-        image: null,
-        createdAt,
-        updatedAt: new Date("2026-06-26T01:00:00Z"),
-      },
-    ]);
-    await db.insert(control.session).values([
-      {
-        id: crypto.randomUUID(),
-        userId: newerLoginId,
-        token: `newer-login-${crypto.randomUUID()}`,
-        expiresAt: new Date("2026-07-02T00:00:00Z"),
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date("2026-06-24T00:00:00Z"),
         updatedAt: new Date("2026-06-26T00:00:00Z"),
       },
       {
-        id: crypto.randomUUID(),
-        userId: olderLoginId,
-        token: `older-login-${crypto.randomUUID()}`,
-        expiresAt: new Date("2026-07-02T00:00:00Z"),
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date("2026-06-22T00:00:00Z"),
+        id: olderId,
+        email: `${prefix}+older-updated@test.local`,
+        emailVerified: false,
+        name: "Older Updated",
+        image: null,
+        createdAt,
         updatedAt: new Date("2026-06-25T00:00:00Z"),
       },
     ]);
@@ -516,39 +420,21 @@ describe("backoffice user list", () => {
       env: BILLING_ENV,
       query: {
         search: prefix,
-        sortBy: "lastLoginAt",
+        sortBy: "updatedAt",
         limit: 2,
       },
       now: new Date("2026-06-27T00:00:00Z"),
     });
 
     expect(firstPage.items.map((item) => item.user.id)).toEqual([
-      newerLoginId,
-      olderLoginId,
+      newerId,
+      olderId,
     ]);
-    expect(firstPage.items.map((item) => item.user.lastLoginAt)).toEqual([
+    expect(firstPage.items.map((item) => item.user.updatedAt)).toEqual([
       "2026-06-26T00:00:00.000Z",
       "2026-06-25T00:00:00.000Z",
     ]);
-    expect(firstPage.nextCursor).not.toBeNull();
-
-    const secondPage = await listBackofficeUsers({
-      controlDb: env.liaoran_control,
-      env: BILLING_ENV,
-      query: {
-        search: prefix,
-        sortBy: "lastLoginAt",
-        limit: 2,
-        cursor: firstPage.nextCursor ?? undefined,
-      },
-      now: new Date("2026-06-27T00:00:00Z"),
-    });
-
-    expect(secondPage.items.map((item) => item.user.id)).toEqual([
-      neverLoginId,
-    ]);
-    expect(secondPage.items[0]?.user.lastLoginAt).toBeNull();
-    expect(secondPage.nextCursor).toBeNull();
+    expect(firstPage.nextCursor).toBeNull();
   });
 
   it("uses a stable cursor when users share the same created timestamp", async () => {
