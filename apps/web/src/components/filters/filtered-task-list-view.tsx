@@ -8,7 +8,7 @@ import {
 import { CollisionPriority } from "@dnd-kit/abstract";
 import { move } from "@dnd-kit/helpers";
 import { ArrowLeft } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   DND_PROVIDER_PLUGINS,
@@ -16,7 +16,6 @@ import {
 } from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
 import { TaskSortMenu } from "@/components/task-sort-menu";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useUpdateTask } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -67,17 +66,19 @@ function useTaskDragHandlers(initial: Task[], orderScope: string) {
   // the pre-mutation order for one frame before the optimistic state
   // lands via the live query.
   const pendingRef = useRef<{ taskId: string; orderNum: number } | null>(null);
+  const pending = pendingRef.current;
+  const pendingSettled = pending
+    ? initial.some(
+        (task) =>
+          task.id === pending.taskId &&
+          taskOrderValue(task, orderScope) === pending.orderNum,
+      )
+    : false;
+  if (pendingSettled) {
+    pendingRef.current = null;
+    if (preview) setPreview(null);
+  }
   const effective = preview ?? initial;
-
-  useEffect(() => {
-    const pending = pendingRef.current;
-    if (!pending) return;
-    const task = initial.find((t) => t.id === pending.taskId);
-    if (task && taskOrderValue(task, orderScope) === pending.orderNum) {
-      pendingRef.current = null;
-      setPreview(null);
-    }
-  }, [initial, orderScope]);
 
   function handleDragOver(event: DragOverEvent) {
     const sd = event.operation.source?.data as
@@ -169,26 +170,26 @@ function useOverdueTodayDrag(overdue: Task[], today: Task[]) {
     () => ({ [OVERDUE_GROUP]: overdue, [TODAY_GROUP]: today }),
     [overdue, today],
   );
-  const effective = preview ?? base;
-
-  useEffect(() => {
-    const pending = pendingRef.current;
-    if (!pending) return;
-    // Hold the preview until the task has reclassified into its target bucket's
-    // live list (and, when we reordered, its scoped order matches what we wrote).
-    const list = pending.bucket === "overdue" ? overdue : today;
-    const task = list.find((t) => t.id === pending.taskId);
-    if (!task) return;
-    if (
-      pending.orderNum != null &&
-      taskOrderValue(task, todayBucketOrderScope(pending.bucket)) !==
-        pending.orderNum
-    ) {
-      return;
-    }
+  const pending = pendingRef.current;
+  const pendingList = pending
+    ? pending.bucket === "overdue"
+      ? overdue
+      : today
+    : [];
+  const pendingTask = pending
+    ? pendingList.find((task) => task.id === pending.taskId)
+    : undefined;
+  const pendingSettled =
+    pending && pendingTask
+      ? pending.orderNum == null ||
+        taskOrderValue(pendingTask, todayBucketOrderScope(pending.bucket)) ===
+          pending.orderNum
+      : false;
+  if (pendingSettled) {
     pendingRef.current = null;
-    setPreview(null);
-  }, [overdue, today]);
+    if (preview) setPreview(null);
+  }
+  const effective = preview ?? base;
 
   function sourceTaskData(event: DragOverEvent | DragEndEvent) {
     return event.operation.source?.data as
@@ -501,7 +502,6 @@ export function FilteredTaskListShell({
           sortKeys={sortKeys}
         />
       </div>
-      <TaskDetailDialog />
     </div>
   );
 }

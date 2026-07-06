@@ -21,7 +21,6 @@ import {
 } from "@/components/filters/task-filter-chip-rows";
 import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useProject, useProjects } from "@/hooks/use-projects";
 import { useProjectSandbox } from "@/hooks/use-sandbox";
 import { useTaskFilters } from "@/hooks/use-task-filters";
@@ -304,7 +303,6 @@ export default function ProjectDetailPage() {
           </div>
         )}
       </div>
-      <TaskDetailDialog />
       {renameTarget && (
         <LabelRenamePopover
           label={renameTarget}

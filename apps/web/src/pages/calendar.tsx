@@ -34,7 +34,6 @@ import {
   DROP_TARGET_HIGHLIGHT,
 } from "@/components/projects/dnd";
 import { SortableTaskItem } from "@/components/sortable-task-item";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Button } from "@/components/ui/button";
 import { InlineCalendar } from "@/components/ui/inline-calendar";
 import {
@@ -1371,7 +1370,6 @@ export default function CalendarPage() {
           </DragDropProvider>
         )}
       </div>
-      <TaskDetailDialog />
     </div>
   );
 }

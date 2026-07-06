@@ -8,7 +8,6 @@ import { useI18n } from "@/lib/i18n";
 import { taskOrderScope } from "@/lib/task-order-scopes";
 import type { TaskSortKey } from "@/lib/task-sort";
 import { QuickAddBar } from "./quick-add-bar";
-import { TaskDetailDialog } from "./task-detail-dialog";
 
 interface TaskListPageProps {
   status: TaskStatus;
@@ -81,7 +80,6 @@ export function TaskListPage({
           />
         )}
       </div>
-      <TaskDetailDialog />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from "react-router";
 import { AgentTerminal } from "@/components/agent/agent-terminal";
 import { CommandPalette } from "@/components/command-palette";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts";
+import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
@@ -69,6 +70,7 @@ export function AppShell() {
           </main>
         </div>
         <AgentTerminal />
+        <TaskDetailDialog />
         <CommandPalette />
         <KeyboardShortcutsDialog />
         <Toaster richColors closeButton />

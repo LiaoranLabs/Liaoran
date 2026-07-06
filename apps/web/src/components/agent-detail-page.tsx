@@ -16,7 +16,6 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { AgentTaskLogFeed } from "@/components/agent/agent-task-log-feed";
 import { AgentFormDialog } from "@/components/settings/agent-form-dialog";
-import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -394,7 +393,6 @@ export function AgentDetailPage() {
         mode="edit"
         agent={agent}
       />
-      <TaskDetailDialog />
     </div>
   );
 }
