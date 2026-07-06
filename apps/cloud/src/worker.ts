@@ -17,6 +17,7 @@ import { authRouter } from "./routes/auth";
 import { backofficeRouter } from "./routes/backoffice";
 import { billingRouter } from "./routes/billing";
 import { inboxExtraRouter } from "./routes/inbox-extra";
+import { sandboxRouter } from "./routes/sandbox";
 import { meRouter } from "./routes/me";
 import { mobileRouter } from "./routes/mobile";
 import { personasRouter } from "./routes/personas";
@@ -39,6 +40,11 @@ export { CodemodeRuntime } from "@cloudflare/think/server-entry";
 // Sub-agent facet for the delegate tool — instantiated by exported
 // class name, same as CodemodeRuntime.
 export { LiaoranSubAgent } from "./agent/liaoran-sub-agent";
+// Container DO for the Sandbox Task Workbench. SDK-managed SQLite —
+// no drizzle schema; wrangler.jsonc migration tag v2. Class lives in
+// its own module so the vitest entry (test-worker.ts) exports the
+// SAME binding class.
+export { Sandbox } from "./agent/sandbox/do";
 
 const app = new Hono<{ Bindings: Env }>();
 const CROSS_ORIGIN_ISOLATION_HEADERS = {
@@ -137,6 +143,7 @@ app.route("/api/personas", personasRouter);
 app.route("/api/mobile", mobileRouter);
 app.route("/api/sync", syncRouter);
 app.route("/api/inbox", inboxExtraRouter);
+app.route("/api/sandbox", sandboxRouter);
 app.route("/api/to-review", toReviewRouter);
 const blockLocalFirstTaskEntityRoutes = blockLocalFirstEntityRoutes("tasks", [
   "query",
@@ -246,4 +253,7 @@ export function withCrossOriginIsolationHeaders(response: Response): Response {
   return next;
 }
 
+// Named export for tests that drive routes via app.request().
+// Sandbox GC is lazy (swept on list) — no cron handler needed.
+export { app };
 export default app;

@@ -15,6 +15,7 @@ const CATEGORY_LABELS: Record<ToolCategory, string> = {
   memory: "Memory",
   search: "Search",
   codemode: "Code Execution",
+  execute: "Sandbox",
   mcp: "MCP",
 };
 
@@ -27,6 +28,7 @@ const CATEGORY_ORDER: ToolCategory[] = [
   "memory",
   "search",
   "codemode",
+  "execute",
   "mcp",
 ];
 

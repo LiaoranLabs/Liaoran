@@ -20,6 +20,7 @@ import {
   entitlementBillingError,
 } from "../lib/billing/errors";
 import { BillingConfigError } from "../lib/billing/config";
+import { getPlanFeatures } from "../lib/billing/plan-features";
 import {
   createStripeCheckoutSession,
   createStripePortalSession,
@@ -62,6 +63,7 @@ type UsagePeriodRow = Awaited<
 function toBillingUsageResponse(input: {
   entitlement: ResolvedUserEntitlement;
   quotas: BillingPlanQuota;
+  features: BillingUsageResponse["features"];
   usage: UsagePeriodRow;
   workspaceBytes: number;
   stripeBillingConfigured: boolean;
@@ -84,6 +86,7 @@ function toBillingUsageResponse(input: {
       subscription: input.subscription,
     },
     quotas: input.quotas,
+    features: input.features,
     usage: {
       aiCreditsUsed: input.usage.aiCreditsUsed,
       aiInputTokens: input.usage.aiInputTokens,
@@ -119,6 +122,7 @@ billingRouter.get("/usage", (c) =>
       }
 
       const quotas = resolvePlanQuota(c.env, entitlement);
+      const planFeatures = getPlanFeatures(c.env, entitlement.plan);
 
       await settleUnsettledCurrentPeriodAgentTasks({
         env: c.env,
@@ -171,6 +175,14 @@ billingRouter.get("/usage", (c) =>
         toBillingUsageResponse({
           entitlement,
           quotas,
+          features: {
+            skills: planFeatures.skills,
+            mcpAccess: planFeatures.mcpAccess,
+            codeExecution: planFeatures.codeExecution,
+            webAccess: planFeatures.webAccess,
+            customAgents: planFeatures.customAgents,
+            sandbox: planFeatures.sandbox,
+          },
           usage,
           workspaceBytes: info.totalBytes,
           stripeBillingConfigured,

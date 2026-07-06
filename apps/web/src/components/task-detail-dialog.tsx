@@ -69,6 +69,7 @@ import {
   type AgentSummary,
   type AgentTaskRow,
 } from "@/hooks/use-agents";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useAutoAckTaskOnMount, useAgentRun } from "@/hooks/use-agent-review";
 import {
   useComments,
@@ -99,8 +100,10 @@ import { useI18n } from "@/lib/i18n";
 import {
   formatApiError,
   formatQuotaError,
+  getApiQuotaError,
   showQuotaAwareErrorToast,
 } from "@/lib/billing-errors";
+import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { isImeComposing } from "@/lib/keyboard";
 import { isAwaitingReviewTask } from "@/lib/task-filter-defs";
 import type { TranslationKey } from "@/locales/schema";
@@ -1065,7 +1068,8 @@ function AgentRunsSection({ task }: { task: Task }) {
   });
 
   return (
-    <SidebarSection title={t("task.detail.agentRuns.title")}>
+    <section className="rounded-xl border border-border bg-card/30 p-4">
+      <SectionHeader title={t("task.detail.agentRuns.title")} />
       <ul className="flex flex-col gap-1">
         {sorted.map((row) => {
           const agent = agents.find((a) => a.id === row.agentId);
@@ -1098,7 +1102,7 @@ function AgentRunsSection({ task }: { task: Task }) {
           );
         })}
       </ul>
-    </SidebarSection>
+    </section>
   );
 }
 
@@ -1424,12 +1428,16 @@ function LiaoranSetupWizard({
 }) {
   const { t } = useI18n();
   const { data: personas = [] } = usePersonas();
+  const { data: billingUsage } = useBillingUsage();
   const create = useCreateAgent();
   const update = useUpdateAgent();
+  const customAgentsBlocked =
+    billingUsage?.features.customAgents === false;
   const [editOpen, setEditOpen] = useState(false);
   const [selectedAgentOverride, setSelectedAgentOverride] =
     useState<string>(NONE);
   const [error, setError] = useState<string | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
   const gtdPreset = personas.find((p) => p.key === "liaoran");
   const selectableAgents = agents.filter((a) => !isLiaoranAgent(a));
@@ -1451,6 +1459,11 @@ function LiaoranSetupWizard({
 
   function handleCreateLiaoran() {
     setError(null);
+    // Free plan can't create agents at all — go straight to upgrade.
+    if (customAgentsBlocked) {
+      setUpgradePrompt(t("billing.limit.featureNotInPlan"));
+      return;
+    }
     create.mutate(
       {
         name: gtdPreset?.persona ?? t("task.detail.askAi.fallbackName"),
@@ -1460,8 +1473,16 @@ function LiaoranSetupWizard({
       },
       {
         onSuccess: () => handleSetupOpenChange(false),
-        onError: (err) =>
-          setError(err instanceof Error ? err.message : String(err)),
+        onError: (err) => {
+          // Plan doesn't include agents — surface the upgrade dialog
+          // instead of a dead-end inline error.
+          const quotaError = getApiQuotaError(err);
+          if (quotaError) {
+            setUpgradePrompt(formatQuotaError(t, err) ?? quotaError.error);
+            return;
+          }
+          setError(err instanceof Error ? err.message : String(err));
+        },
       },
     );
   }
@@ -1584,6 +1605,13 @@ function LiaoranSetupWizard({
         open={editOpen}
         onOpenChange={setEditOpen}
         onCreated={() => handleSetupOpenChange(false)}
+      />
+      <UpgradeDialog
+        open={upgradePrompt !== null}
+        onOpenChange={(o) => {
+          if (!o) setUpgradePrompt(null);
+        }}
+        description={upgradePrompt ?? ""}
       />
     </Dialog>
   );

@@ -59,11 +59,14 @@ describe("default agent personas", () => {
   });
 
   it("activates every runtime tool for every default persona", () => {
+    // Sandbox tools included by design (default-enabled, user decision
+    // 2026-07-05) — the max-plan call-time gate is the real control.
     const allToolNames = getAllToolNames();
 
     expect(DEFAULT_PERSONAS.liaoran?.tools).toEqual(allToolNames);
     expect(DEFAULT_PERSONAS.developer?.tools).toEqual(allToolNames);
     expect(DEFAULT_PERSONAS.manager?.tools).toEqual(allToolNames);
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("exec");
   });
 });
 

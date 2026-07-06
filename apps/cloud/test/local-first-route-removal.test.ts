@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import app from "../src/worker";
+import { app } from "../src/worker";
 
 const ENTITY_REQUESTS = [
   { method: "GET", path: "/api/tasks" },

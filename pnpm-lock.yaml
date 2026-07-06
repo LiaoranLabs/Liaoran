@@ -31,6 +31,9 @@ importers:
       '@cloudflare/ai-chat':
         specifier: ^0.9.3
         version: 0.9.3(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(agents@0.17.3(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/workers-types@4.20260506.1)(ai@6.0.184(zod@4.4.3))(chat@4.32.0(ai@6.0.184(zod@4.4.3))(zod@4.4.3))(just-bash@3.0.2)(react@19.1.0)(rolldown@1.0.1)(vite@8.0.13(@types/node@25.8.0)(esbuild@0.28.1)(jiti@2.6.1)(terser@5.47.1)(tsx@4.22.0)(yaml@2.9.0))(zod@4.4.3))(ai@6.0.184(zod@4.4.3))(react@19.1.0)(zod@4.4.3)
+      '@cloudflare/sandbox':
+        specifier: ^0.12.3
+        version: 0.12.3(@xterm/xterm@6.0.0)
       '@cloudflare/shell':
         specifier: ^0.4.1
         version: 0.4.1(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(ai@6.0.184(zod@4.4.3))(zod@4.4.3)
@@ -306,6 +309,9 @@ importers:
       '@cloudflare/ai-chat':
         specifier: ^0.9.3
         version: 0.9.3(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(agents@0.17.3(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/workers-types@4.20260506.1)(ai@6.0.175(zod@4.4.3))(chat@4.32.0(ai@6.0.175(zod@4.4.3))(zod@4.4.3))(just-bash@3.0.2)(react@19.1.0)(rolldown@1.0.1)(vite@6.4.1(@types/node@25.8.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.47.1)(tsx@4.22.0)(yaml@2.9.0))(zod@4.4.3))(ai@6.0.175(zod@4.4.3))(react@19.1.0)(zod@4.4.3)
+      '@cloudflare/sandbox':
+        specifier: ^0.12.3
+        version: 0.12.3(@xterm/xterm@6.0.0)
       '@dnd-kit/abstract':
         specifier: 0.4.0
         version: 0.4.0
@@ -327,6 +333,12 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.75.0
         version: 5.100.10(react@19.1.0)
+      '@xterm/addon-fit':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
       agents:
         specifier: ^0.17.3
         version: 0.17.3(@ai-sdk/react@3.0.177(react@19.1.0)(zod@4.4.3))(@babel/core@7.29.0)(@babel/plugin-transform-runtime@7.29.0(@babel/core@7.29.0))(@babel/runtime@7.29.2)(@cloudflare/workers-types@4.20260506.1)(ai@6.0.175(zod@4.4.3))(chat@4.32.0(ai@6.0.175(zod@4.4.3))(zod@4.4.3))(just-bash@3.0.2)(react@19.1.0)(rolldown@1.0.1)(vite@6.4.1(@types/node@25.8.0)(jiti@2.6.1)(lightningcss@1.32.0)(terser@5.47.1)(tsx@4.22.0)(yaml@2.9.0))(zod@4.4.3)
@@ -1418,9 +1430,26 @@ packages:
       zod:
         optional: true
 
+  '@cloudflare/containers@0.3.7':
+    resolution: {integrity: sha512-DM9dm3FnIBSyiSJ1FLavKwl/lk3oAmTaynCzZQ9pZR0ncRPquSxkxd8Nu2MFILxmDDsPkxKsSNEh9mHHMty4Fw==}
+
   '@cloudflare/kv-asset-handler@0.5.0':
     resolution: {integrity: sha512-jxQYkj8dSIzc0cD6cMMNdOc1UVjqSqu8BZdor5s8cGjW2I8BjODt/kWPVdY+u9zj3ms75Q5qaZgnxUad83+eAg==}
     engines: {node: '>=22.0.0'}
+
+  '@cloudflare/sandbox@0.12.3':
+    resolution: {integrity: sha512-4yx+PtBCZBrS3eZteefwBfGOm+8MTZahLH8/fG/qsvqoNflzno9780FsM6HZf02gGuoDy+s9jQrXbg/h5gEvgw==}
+    peerDependencies:
+      '@openai/agents': ^0.3.3
+      '@opencode-ai/sdk': ^1.1.40
+      '@xterm/xterm': '>=5.0.0'
+    peerDependenciesMeta:
+      '@openai/agents':
+        optional: true
+      '@opencode-ai/sdk':
+        optional: true
+      '@xterm/xterm':
+        optional: true
 
   '@cloudflare/shell@0.4.1':
     resolution: {integrity: sha512-fOj7W6LJOPUppTxJ8JYSj5umEZtwz0Lf7dGYXjiRPBEtSjoASnJfMpfNqitLLeDC5qx0VIzaa/6oskMWQvUOTw==}
@@ -4159,6 +4188,12 @@ packages:
     engines: {node: '>=10.0.0'}
     deprecated: this version has critical issues, please update to the latest version
 
+  '@xterm/addon-fit@0.11.0':
+    resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
+
+  '@xterm/xterm@6.0.0':
+    resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
+
   abbrev@1.1.1:
     resolution: {integrity: sha512-nne9/IiQ/hzIhY6pdDnbBtz7DjPTKrY00P/zvPSm5pOFkl6xuGrGnXn/VtTNNfNtAfZ9/1RtehkszU9qcTii0Q==}
 
@@ -4432,6 +4467,9 @@ packages:
 
   await-lock@2.2.2:
     resolution: {integrity: sha512-aDczADvlvTGajTDjcjpJMqRkOF6Qdz3YbPZm/PyW6tKPkx2hlYBzxMhEywM/tU72HrVZjgl5VCdRuMlA7pZ8Gw==}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   aywson@0.0.16:
     resolution: {integrity: sha512-xLFICM6OgSMcysNHCgrhri7hpcn0TfuyU5KxtjpIAJAUuD0Bjph2pSkLgxjn45iQBjBxs4S5Fq+RmXhIYuQtNw==}
@@ -4806,6 +4844,9 @@ packages:
 
   caniuse-lite@1.0.30001784:
     resolution: {integrity: sha512-WU346nBTklUV9YfUl60fqRbU5ZqyXlqvo1SgigE1OAXK5bFL8LL9q1K7aap3N739l4BvNqnkm3YrGHiY9sfUQw==}
+
+  capnweb@0.8.0:
+    resolution: {integrity: sha512-BK/TuXUiyfLSKsmjojn70yN7oYG/JJzoURZ3tckjg5Zj2KcygPm0A5jyOlswK7SYB4f0Gh9tt+RZ132b80iLfA==}
 
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
@@ -6298,6 +6339,10 @@ packages:
 
   hono@4.12.18:
     resolution: {integrity: sha512-RWzP96k/yv0PQfyXnWjs6zot20TqfpfsNXhOnev8d1InAxubW93L11/oNUc3tQqn2G0bSdAOBpX+2uDFHV7kdQ==}
+    engines: {node: '>=16.9.0'}
+
+  hono@4.12.27:
+    resolution: {integrity: sha512-1yrb/+w6HWQJrUCLkJ2IF5jNIPvvFkblV5RNOYl6bV+OA6p9GLcMpHFFGTosSvHvcAUibuUukRqhlYI4z32C7Q==}
     engines: {node: '>=16.9.0'}
 
   hosted-git-info@4.1.0:
@@ -10811,7 +10856,18 @@ snapshots:
       ai: 6.0.184(zod@4.4.3)
       zod: 4.4.3
 
+  '@cloudflare/containers@0.3.7': {}
+
   '@cloudflare/kv-asset-handler@0.5.0': {}
+
+  '@cloudflare/sandbox@0.12.3(@xterm/xterm@6.0.0)':
+    dependencies:
+      '@cloudflare/containers': 0.3.7
+      aws4fetch: 1.0.20
+      capnweb: 0.8.0
+      hono: 4.12.27
+    optionalDependencies:
+      '@xterm/xterm': 6.0.0
 
   '@cloudflare/shell@0.4.1(@modelcontextprotocol/sdk@1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3))(ai@6.0.184(zod@4.4.3))(zod@4.4.3)':
     dependencies:
@@ -13378,6 +13434,10 @@ snapshots:
 
   '@xmldom/xmldom@0.8.12': {}
 
+  '@xterm/addon-fit@0.11.0': {}
+
+  '@xterm/xterm@6.0.0': {}
+
   abbrev@1.1.1: {}
 
   abort-controller@3.0.0:
@@ -13715,6 +13775,8 @@ snapshots:
       possible-typed-array-names: 1.1.0
 
   await-lock@2.2.2: {}
+
+  aws4fetch@1.0.20: {}
 
   aywson@0.0.16:
     dependencies:
@@ -14166,6 +14228,8 @@ snapshots:
   camelcase@6.3.0: {}
 
   caniuse-lite@1.0.30001784: {}
+
+  capnweb@0.8.0: {}
 
   ccount@2.0.1: {}
 
@@ -15885,6 +15949,8 @@ snapshots:
       react-is: 16.13.1
 
   hono@4.12.18: {}
+
+  hono@4.12.27: {}
 
   hosted-git-info@4.1.0:
     dependencies:

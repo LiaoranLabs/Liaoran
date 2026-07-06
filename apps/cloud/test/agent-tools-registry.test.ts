@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tool } from "ai";
 import { z } from "zod";
 
+import { PLAN_GATED_TOOLS } from "../src/agent/plan-gated-tools";
 import { buildToolSet, type ToolDeps } from "../src/lib/agent-tools";
 
 // The capability split between parent / sub-agent / codemode sandbox
@@ -45,5 +46,22 @@ describe("buildToolSet optional-dep skipping", () => {
       ["activate_skill", "run_skill_script"],
     );
     expect(Object.keys(tools)).toEqual(["activate_skill"]);
+  });
+
+  it("skips the sandbox tools when deps.sandbox is absent (opt-in off)", () => {
+    const tools = buildToolSet(bareDeps, [
+      "tasks_list",
+      "exec",
+      "start_server",
+      "expose_preview",
+    ]);
+    expect(Object.keys(tools).sort()).toEqual(["tasks_list"]);
+  });
+});
+
+describe("plan-gate derivation from the catalog", () => {
+  it("derives sandbox gating for exec and start_server", () => {
+    expect(PLAN_GATED_TOOLS.exec).toBe("sandbox");
+    expect(PLAN_GATED_TOOLS.start_server).toBe("sandbox");
   });
 });

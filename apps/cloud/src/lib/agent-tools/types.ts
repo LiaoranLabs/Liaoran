@@ -84,4 +84,52 @@ export interface ToolDeps {
    * Absent, the skill tools are skipped.
    */
   skillTools?: ToolSet;
+  /**
+   * Sandbox Task Workbench surface for the exec builder. Present when
+   * env.Sandbox exists and the agent's allowlist doesn't exclude
+   * "exec" (default-enabled — empty means all tools; a narrowed list
+   * opts out by omission). Absent, the builder returns null and the
+   * name is skipped.
+   *
+   * The `blockedReason` variant registers exec as a stub that returns
+   * the reason as data — used when the bound project hasn't enabled
+   * the sandbox (cost control: tools never auto-provision a
+   * container; the user opts in via project settings).
+   */
+  sandbox?: SandboxExecDeps | { blockedReason: string };
+}
+
+export interface SandboxExecDeps {
+  /** Per-run exec surface (session `agent-<agentTaskId>`). */
+  getExec: () => Promise<{
+    execStream(
+      cmd: string,
+      opts?: { cwd?: string; timeout?: number },
+    ): Promise<ReadableStream<Uint8Array>>;
+  }>;
+  /** Temporary public *.trycloudflare.com URL for a container port
+   * (SDK quick tunnel; idempotent per port until restart). */
+  getPreviewUrl: (port: number) => Promise<string>;
+  /** Start a long-running process (dev server / watcher) as a managed
+   * background process — returns immediately with a handle instead of
+   * blocking like exec's streamed foreground run. Optionally waits for
+   * `port` to accept TCP connections so the caller can expose it
+   * without racing an un-booted server. */
+  startServer: (input: {
+    command: string;
+    cwd?: string;
+    port: number;
+    readyTimeoutMs: number;
+  }) => Promise<StartServerResult>;
+}
+
+export interface StartServerResult {
+  /** SDK process id — pass to future kill/log calls. */
+  processId: string;
+  /** Refreshed process status ('running' | 'failed' | …). */
+  status: string;
+  /** True when `port` accepted a connection within the timeout. */
+  ready: boolean;
+  /** Tail of the process's stdout+stderr for the model to inspect. */
+  logsTail: string;
 }

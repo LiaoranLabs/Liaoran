@@ -39,6 +39,19 @@ export type BillingSubscriptionSummary = z.infer<
   typeof BillingSubscriptionSummarySchema
 >;
 
+// Which plan-gated features the caller's current plan includes. Mirrors
+// the server's BillingPlanFeatures booleans so the UI can gate entry
+// points (e.g. "add agent") up front instead of only reacting to a 402.
+export const BillingFeatureFlagsSchema = z.object({
+  skills: z.boolean(),
+  mcpAccess: z.boolean(),
+  codeExecution: z.boolean(),
+  webAccess: z.boolean(),
+  customAgents: z.boolean(),
+  sandbox: z.boolean(),
+});
+export type BillingFeatureFlags = z.infer<typeof BillingFeatureFlagsSchema>;
+
 export const BillingUsageResponseSchema = z.object({
   entitlement: z.object({
     userId: z.string(),
@@ -53,6 +66,7 @@ export const BillingUsageResponseSchema = z.object({
     subscription: BillingSubscriptionSummarySchema.nullable().default(null),
   }),
   quotas: BillingPlanQuotaSchema,
+  features: BillingFeatureFlagsSchema,
   usage: z.object({
     aiCreditsUsed: BillingCreditAmountSchema,
     aiInputTokens: z.number().int().nonnegative(),

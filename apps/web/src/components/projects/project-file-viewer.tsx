@@ -11,7 +11,9 @@ import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import {
   classifyFilePreview,
+  looksLikeTextContent,
   patchHtmlAnchors,
+  type FilePreviewKind,
 } from "@liaoran/shared/files/file-preview";
 import { Button } from "@/components/ui/button";
 import { MarkdownViewer } from "@/components/ui/markdown-viewer";
@@ -42,9 +44,15 @@ export function FileViewer({
   resolveMarkdownHref,
   onClose,
   onDelete,
+  oversize,
 }: {
   path: string;
   query: UseQueryResult<FileResponse, unknown>;
+  /**
+   * File exceeds the preview size cap — the caller skipped the
+   * content fetch; render the download-only panel.
+   */
+  oversize?: boolean;
   /**
    * URL that streams the file's raw bytes (cookie-auth). Required for
    * image / video / pdf preview where the text-content JSON endpoint
@@ -68,7 +76,21 @@ export function FileViewer({
   const Icon = iconForFile(path.split("/").pop() ?? "");
 
   const stat = query.data?.stat;
-  const kind = classifyFilePreview(path, stat?.mimeType, { platform: "web" });
+  const declaredKind = classifyFilePreview(path, stat?.mimeType, {
+    platform: "web",
+  });
+  // Extensionless / unknown-type files: sniff the already-fetched
+  // content — plain text renders as source instead of the
+  // "unsupported" panel. Binary stays unsupported (its UTF-8 decode
+  // is replacement-char garbage, which the sniff rejects). Oversize
+  // files skipped the fetch entirely → download-only panel.
+  const kind: FilePreviewKind = oversize
+    ? "unsupported"
+    : declaredKind === "unsupported" &&
+        typeof query.data?.content === "string" &&
+        looksLikeTextContent(query.data.content)
+      ? "text"
+      : declaredKind;
   const hasPreview = kind !== "unsupported";
   // Source toggle is only meaningful when the source itself is
   // text-decodable. Image source view would dump base64 / binary noise.
@@ -227,10 +249,14 @@ export function FileViewer({
           <FileIcon className="h-10 w-10 text-muted-foreground/60" />
           <div>
             <p className="text-sm font-medium text-foreground">
-              {t("projectFiles.unsupportedTitle")}
+              {oversize
+                ? t("projectFiles.tooLargeTitle")
+                : t("projectFiles.unsupportedTitle")}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {t("projectFiles.unsupportedHint")}
+              {oversize
+                ? t("projectFiles.tooLargeHint")
+                : t("projectFiles.unsupportedHint")}
             </p>
           </div>
           {bytesSrc && (

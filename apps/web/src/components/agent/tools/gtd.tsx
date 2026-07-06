@@ -12,7 +12,7 @@ import {
 } from "@liaoran/shared/agent/tool-results";
 import { TaskItem } from "@/components/task-item";
 import { useTask, useTasks } from "@/hooks/use-tasks";
-import type { ToolRenderer } from "./types";
+import { getResultText, type ToolRenderer } from "./types";
 import { colorizeLine } from "./colorize";
 import {
   getAgentName,
@@ -107,12 +107,6 @@ function withFilters(base: string, args: Record<string, unknown>, keys: string[]
     .filter(Boolean);
 
   return filters.length > 0 ? `${base} · ${filters.join(" · ")}` : base;
-}
-
-function getResultText(result?: { result?: unknown }): string | null {
-  return typeof result?.result === "string" && result.result.trim()
-    ? result.result.trim()
-    : null;
 }
 
 function renderNotice(raw: string, fallbackTitle: string) {

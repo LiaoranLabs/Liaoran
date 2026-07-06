@@ -51,6 +51,12 @@ export type WsServerMessage =
   | { type: "agent.completed"; taskId: string | null; agentId: string; agentTaskId: string }
   | { type: "agent.failed"; taskId: string | null; agentId: string; error: string; agentTaskId?: string }
   | { type: "agent.task-deleted"; taskId: string | null; agentId: string; agentTaskId: string }
-  | { type: "agent.log"; agentTaskId: string; taskId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } };
+  | { type: "agent.log"; agentTaskId: string; taskId: string; agentId: string; log: { step: number; type: string; toolName?: string; args?: Record<string, unknown>; result?: string; text?: string; timestamp: string } }
+  // Sandbox Task Workbench live exec feed. The "sandbox." prefix
+  // deliberately matches NO web query-invalidation prefix — these are
+  // consumed only by the panel's live-output strip via
+  // useWsSubscription (throttled + capped server-side).
+  | { type: "sandbox.exec.chunk"; agentTaskId: string; stream: "stdout" | "stderr"; data: string }
+  | { type: "sandbox.exec.done"; agentTaskId: string; exitCode: number | null };
 
 export type WsMessage = WsClientMessage | WsServerMessage;

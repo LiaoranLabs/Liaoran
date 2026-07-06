@@ -41,6 +41,14 @@ import {
 } from "ai";
 
 import { postAgentComment } from "../lib/agent-comment";
+import { attachmentPathsOf } from "../lib/agent-tools/attachments";
+import {
+  agentSandboxEnabled,
+  createSandboxToolDeps,
+} from "./sandbox/tool-deps";
+import { sandboxKeyForProject } from "./sandbox/provision";
+import { getSandboxRow } from "./sandbox/registry";
+import { snapshotSandbox } from "./sandbox/snapshot";
 import {
   buildToolSet,
   type ToolDeps,
@@ -705,6 +713,30 @@ export class LiaoranTaskAgent extends Think<Env> {
     // environments without it (vitest, older dev) stay unchanged.
     const codeExecutionAllowed =
       Boolean(this.env.LOADER) && (planFeatures?.codeExecution ?? false);
+    // Sandbox: the AGENT gate is default-enabled (a narrowed allowlist
+    // opts out by omitting "exec"). On top of it, exec only runs when
+    // the project's workbench ALREADY EXISTS (registry row) — the
+    // user starts it manually from the project's sandbox page; tools
+    // never auto-provision a container (cost control). GC reclaiming
+    // an idle workbench naturally re-disables exec.
+    const sandboxAllowed =
+      Boolean(this.env.Sandbox) && agentSandboxEnabled(configuredTools);
+    // No general workbench: projectless runs are always blocked.
+    const sandboxProject =
+      sandboxAllowed && task?.projectId ? task.projectId : null;
+    const sandboxKey = sandboxProject
+      ? await sandboxKeyForProject(meta.userId, sandboxProject)
+      : null;
+    const sandboxProvisioned = sandboxKey
+      ? !!(await getSandboxRow(db, sandboxKey).catch(() => null))
+      : false;
+    // Drives both the tool deps and the two-filesystems primer below.
+    const sandboxEnabled = sandboxAllowed && sandboxProvisioned;
+    // Registered as a stub returning this reason — the model can
+    // explain the state instead of flailing at a missing tool.
+    const sandboxBlockedReason = task?.projectId
+      ? "This project has no running sandbox workbench, so exec cannot run. Tools never start one (cost control). Ask the user to open the project's Sandbox page (项目页 → 沙箱) and open the Terminal once to create it, then retry."
+      : "exec needs a project workbench: bind this task to a project whose sandbox has been started from its Sandbox page. No workbench exists for this run.";
     // Feeds beforeToolCall's PLAN_GATED_TOOLS enforcement for this turn.
     this.turnPlanFeatures = planFeatures;
     this.turnMeta = meta;
@@ -737,6 +769,21 @@ export class LiaoranTaskAgent extends Think<Env> {
         ? [
             "",
             "Batch operations: when a task needs many tool calls (e.g. triaging dozens of tasks), prefer the execute_code tool — write one TypeScript program that calls tools.* / state.* instead of issuing tool calls one by one.",
+          ]
+        : []),
+      // Two-filesystems primer — only when the sandbox tools are wired
+      // this turn. Without it models chain workspace writes into exec
+      // runs (or vice versa) and hit files that aren't there.
+      ...(sandboxEnabled
+        ? [
+            "",
+            "Sandbox (exec): a SEPARATE Linux container filesystem — NOT the workspace above.",
+            "  • `exec` runs shell commands inside the container. Its paths live under /workspace; the project's workspace files were copied to /workspace/project when the container was first provisioned. There is NO live sync afterwards: workspace writes don't appear in the container, container writes don't appear in the workspace.",
+            "  • The file tools (read / write / edit / list / grep) CANNOT see container files, and `exec` cannot see workspace paths like the project dir.",
+            "  • There is NO crossing between the filesystems. The user downloads container files from the workbench Files panel; write DELIVERABLES (reports, plans) with the workspace file tools, not inside the container.",
+            "  • Division of labor: write deliverables with the file tools in the workspace; use `bash` for shell-style work over WORKSPACE files (no network); use `exec` only when you need the container — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
+            "  • To let the user TRY a web app you built: start its server with `start_server(command, port)` — it runs the server in the background and waits for the port (do NOT background it yourself via exec; a server run through exec blocks the run). Once it reports ready, call `expose_preview(port)` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).",
+            "  • The container is scratch; /workspace survives recycling via snapshots, but snapshots expire after ~30 idle days.",
           ]
         : []),
     ].join("\n");
@@ -858,6 +905,29 @@ export class LiaoranTaskAgent extends Think<Env> {
         ...(this.env.LOADER
           ? { codemode: { host: this, sandboxTools: sandboxCloudTools } }
           : {}),
+        // Sandbox workbench deps. Three states: workbench exists →
+        // real deps; agent allows exec but no workbench yet → blocked
+        // stub (returns the reason as data, never provisions); agent
+        // allowlist excludes exec → tool absent entirely. Plan gating
+        // (max) still enforces at call time.
+        ...(sandboxEnabled && sandboxKey && sandboxProject
+          ? {
+              sandbox: createSandboxToolDeps(
+                {
+                  env: this.env,
+                  db,
+                  userId: meta.userId,
+                  sandboxKey,
+                  projectId: sandboxProject,
+                  projectDir,
+                  attachmentPaths: attachmentPathsOf(task?.attachments),
+                },
+                meta.agentTaskId,
+              ),
+            }
+          : sandboxAllowed
+            ? { sandbox: { blockedReason: sandboxBlockedReason } }
+            : {}),
         skillTools: ctx.tools,
       },
       // execute_code and the skill tools are registered regardless of
@@ -1202,6 +1272,31 @@ export class LiaoranTaskAgent extends Think<Env> {
    * class aborts a still-running child and wipes its facet storage in
    * one call, so LIVE rows need no separate cancel step.
    */
+  /** Best-effort /workspace snapshot of this run's project workbench.
+   * Rides every run conclusion (completed / aborted / errored) so
+   * idle-sleep's disk loss can't eat un-exported work — provisioning
+   * restores it on the next touch. */
+  private async snapshotWorkbench(
+    db: UserDb,
+    meta: Pick<TaskMeta, "userId" | "taskId">,
+  ): Promise<void> {
+    if (!this.env.Sandbox) return;
+    try {
+      const projectId = meta.taskId
+        ? ((await taskService.getTask(db, meta.taskId).catch(() => null))
+            ?.projectId ?? null)
+        : null;
+      if (!projectId) return; // no general workbench — nothing to snapshot
+      await snapshotSandbox(
+        this.env,
+        db,
+        await sandboxKeyForProject(meta.userId, projectId),
+      );
+    } catch {
+      // snapshotSandbox logs its own failures; never block settlement.
+    }
+  }
+
   private async releaseSubAgents(scope: SubAgentReapScope): Promise<void> {
     try {
       const rows = this.sql`
@@ -1454,6 +1549,10 @@ export class LiaoranTaskAgent extends Think<Env> {
     // summaries live in this transcript — reap the facets now instead
     // of letting N child stores idle until the eventual wipe().
     this.ctx.waitUntil(this.releaseSubAgents("terminal"));
+    // Snapshot the project workbench so idle-sleep (10m disk loss)
+    // can't eat what this run produced — restore-on-touch brings it
+    // back. Best-effort; snapshotSandbox no-ops without a registry row.
+    this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
     // A task-bound run that ended by asking the user something parks
     // in "discussion" (waiting for the reply) instead of completing —
     // the comment wake-up reuses this same row/DO, so the conversation
@@ -1634,6 +1733,9 @@ export class LiaoranTaskAgent extends Think<Env> {
       // will ever get.
       await this.releaseSubAgents("live");
       await this.settlePersistedAgentTaskUsage(meta, db, "aborted-turn");
+      // A crashed/stopped run's partial work is exactly what the user
+      // will want to inspect — snapshot it too.
+      this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       return;
     }
 
@@ -1642,6 +1744,7 @@ export class LiaoranTaskAgent extends Think<Env> {
       // reason.
       await this.releaseSubAgents("live");
       await this.settlePersistedAgentTaskUsage(meta, db, "errored-turn");
+      this.ctx.waitUntil(this.snapshotWorkbench(db, meta));
       await agentTaskService.failAgentTask(
         db,
         meta.agentTaskId,

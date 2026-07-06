@@ -97,6 +97,14 @@ export const en: TranslationDictionary = {
   "projectSettings.workspacePathPlaceholder": "liaoran-projects/your-prefix",
   "projectSettings.workspacePathHint": "R2 prefix: lowercase letters, digits, dashes, slash-separated. Agents read and write files under this prefix in shared R2 storage.",
   "projectSettings.add": "Add",
+  "projectSettings.sandbox": "Sandbox",
+  "projectSettings.sandboxDescription":
+    "A usage-billed container for this project. Creating it unlocks the agent's exec tool and the sandbox page; it sleeps after 10 idle minutes and is reclaimed after long inactivity (create again to reuse).",
+  "projectSettings.sandboxCreate": "Create sandbox",
+  "projectSettings.sandboxCreateConfirm":
+    "Create a sandbox for this project?",
+  "projectSettings.sandboxCreateFailed": "Couldn't create the sandbox: {error}",
+  "projectSettings.sandboxOpen": "Open sandbox",
   "projectSettings.dangerZone": "Danger zone",
   "projectSettings.deleteProject": "Delete project",
   "projectSettings.deleteDescription": "Permanently remove this project, its tasks, agent runs, and workspace files. This can't be undone.",
@@ -320,6 +328,31 @@ export const en: TranslationDictionary = {
   "agent.featureBlocked.action": "Upgrade",
   "agent.planGate.question":
     'This step needs {label}, which isn\'t included in the current plan (upgrading unlocks it). Would you like me to (a) continue with an alternative approach — just reply with your preference — or (b) upgrade and reply "continue", and I\'ll pick up right here?',
+  "sandbox.panel.statusNone": "Not started",
+  "sandbox.panel.statusRunning": "Running",
+  "sandbox.panel.statusStopped": "Not running",
+  "sandbox.panel.stop": "Stop",
+  "sandbox.panel.restart": "Restart",
+  "sandbox.panel.tabTerminal": "Terminal",
+  "sandbox.panel.tabFiles": "Files",
+  "sandbox.files.mount": "Mount",
+  "sandbox.project.open": "Sandbox",
+  "sandbox.project.notCreatedTitle": "No sandbox yet",
+  "sandbox.project.notCreatedHint":
+    "Create it in project settings to use the terminal and container files here.",
+  "sandbox.files.empty": "No files",
+  "settings.sandboxes": "Sandboxes",
+  "sandbox.settings.title": "Sandboxes",
+  "sandbox.settings.description":
+    "Project workbench containers your agents created. Idle ones are recycled automatically; deleting removes the container, its snapshot, and everything not exported to the workspace.",
+  "sandbox.settings.empty": "No sandboxes yet",
+  "sandbox.settings.lastUsed": "Last used",
+  "sandbox.settings.snapshotSaved": "Snapshot saved",
+  "sandbox.settings.snapshotHint":
+    "Reopens from the snapshot after a stop; expires after 30 idle days.",
+  "sandbox.settings.purge": "Delete",
+  "sandbox.settings.purgeConfirm":
+    "Delete this sandbox? The container, its snapshot, and anything not exported to the workspace are gone for good.",
   "settings.mobile.app": "App",
   "settings.mobile.version": "Version",
   "settings.mobile.cloud": "Cloud",
@@ -637,6 +670,7 @@ export const en: TranslationDictionary = {
   "billing.limit.workspaceCapacity":
     "This workspace has reached its storage limit. Open Usage and Plan to review storage.",
   "billing.limit.open": "Billing",
+  "billing.limit.upgradeTitle": "Upgrade your plan",
 
   "toolSelect.tools": "Tools",
   "toolSelect.toolsSelected": "tools selected",
@@ -1049,6 +1083,9 @@ export const en: TranslationDictionary = {
   "projectFiles.unsupportedHint":
     "We can't render this file type yet. Open it in a new tab to use your system viewer.",
   "projectFiles.openExternally": "Open in new tab",
+  "projectFiles.tooLargeTitle": "Too large to preview",
+  "projectFiles.tooLargeHint":
+    "Preview is capped to keep the page fast — download the file to view it locally.",
   "project.list.empty": "No tasks match these filters in this project.",
 
   "sidebar.workspace": "Files",

@@ -6,6 +6,9 @@
  */
 import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
+import { createExecTool } from "./exec";
+import { createExposePreviewTool } from "./expose-preview";
+import { createStartServerTool } from "./start-server";
 import { createExecuteCodeTool } from "./execute-code";
 import { createFetchUrlTool } from "./fetch-url";
 import { createMemoryRecallTool } from "./memory-recall";
@@ -47,6 +50,9 @@ const ALL_BUILDERS = {
   web_search: createWebSearchTool,
   fetch_url: createFetchUrlTool,
   execute_code: createExecuteCodeTool,
+  exec: createExecTool,
+  start_server: createStartServerTool,
+  expose_preview: createExposePreviewTool,
   activate_skill: createActivateSkillTool,
   read_skill_resource: createReadSkillResourceTool,
   run_skill_script: createRunSkillScriptTool,

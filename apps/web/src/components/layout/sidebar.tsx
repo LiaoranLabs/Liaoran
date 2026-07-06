@@ -1,5 +1,6 @@
 import {
   Bot,
+  Box,
   Calendar,
   CalendarCheck,
   ChevronRight,
@@ -43,6 +44,7 @@ import { useAgents, useStartAgentChat } from "@/hooks/use-agents";
 import { useBackofficeMe } from "@/hooks/use-backoffice";
 import { useAgentReviewCount } from "@/hooks/use-agent-review";
 import { useProjects } from "@/hooks/use-projects";
+import { useProjectSandbox } from "@/hooks/use-sandbox";
 import { useTasks } from "@/hooks/use-tasks";
 import { useSections } from "@/hooks/use-sections";
 import { useI18n } from "@/lib/i18n";
@@ -140,6 +142,9 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
+  // Sandbox shortcut only for projects whose workbench exists — the
+  // create flow lives in project settings.
+  const hasSandbox = !!useProjectSandbox(project.id).entry;
   // The row always reflects the project's REMEMBERED view (written only
   // by the explicit board/list toggle on the project page) — never the
   // transient URL, so a section deep-link's forced list rendering
@@ -210,6 +215,29 @@ function ProjectItem({
                 <KanbanSquare className="h-3.5 w-3.5" />
               )}
             </button>
+            {hasSandbox && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        navigate(`/projects/${project.id}/sandbox`);
+                      }}
+                      aria-label={t("sandbox.project.open")}
+                      className="shrink-0 rounded p-1 text-muted-foreground transition hover:bg-accent/40 hover:text-foreground"
+                    />
+                  }
+                >
+                  <Box className="h-3.5 w-3.5" />
+                </TooltipTrigger>
+                <TooltipContent side="right">
+                  {t("sandbox.project.open")}
+                </TooltipContent>
+              </Tooltip>
+            )}
             <Tooltip>
               <TooltipTrigger
                 render={

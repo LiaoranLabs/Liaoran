@@ -369,3 +369,51 @@ export function formatTaskCommentText(r: TaskCommentResult): string {
     r.text.trim(),
   ].join("\n");
 }
+
+// ── Sandbox exec (Task Workbench) ─────────────────────────
+export interface SandboxExecResult {
+  kind: "exec";
+  command: string;
+  /** null = the command never completed (provision failure, timeout kill). */
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  truncated: boolean;
+  durationMs: number;
+  error?: string;
+}
+
+export function formatSandboxExecText(r: SandboxExecResult): string {
+  const lines = [`$ ${r.command}`];
+  if (r.stdout) lines.push(r.stdout);
+  if (r.stderr) lines.push(`[stderr]\n${r.stderr}`);
+  if (r.truncated) lines.push("[output truncated]");
+  lines.push(
+    r.error
+      ? `[error] ${r.error}`
+      : `[exit ${r.exitCode}] (${Math.round(r.durationMs / 1000)}s)`,
+  );
+  return lines.join("\n");
+}
+
+export function parseSandboxExecResult(raw: unknown): SandboxExecResult | null {
+  const value =
+    typeof raw === "string"
+      ? (() => {
+          try {
+            return JSON.parse(raw) as unknown;
+          } catch {
+            return null;
+          }
+        })()
+      : raw;
+  if (
+    value &&
+    typeof value === "object" &&
+    (value as { kind?: unknown }).kind === "exec" &&
+    typeof (value as { command?: unknown }).command === "string"
+  ) {
+    return value as SandboxExecResult;
+  }
+  return null;
+}

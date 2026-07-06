@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import type { BillingPlan } from "@liaoran/shared";
 import {
   Bot,
+  Box,
   ChevronRight,
   CreditCard,
   LogOut,
@@ -133,6 +134,10 @@ export function UserAccountMenu() {
         <DropdownMenuItem render={<Link to="/settings/skills" />}>
           <Sparkles className="size-4" />
           {t("settings.skills")}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<Link to="/settings/sandboxes" />}>
+          <Box className="size-4" />
+          {t("settings.sandboxes")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem

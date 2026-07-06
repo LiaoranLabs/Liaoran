@@ -8,6 +8,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  HardDrive,
   Loader2,
   RefreshCw,
   Search,
@@ -21,11 +22,25 @@ import {
   type NodeRendererProps,
 } from "react-arborist";
 import type { WorkspaceUploadLimitViolation } from "@liaoran/shared/files/workspace-upload";
+import {
+  FILE_PREVIEW_MAX_BYTES,
+  previewNeedsTextContent,
+} from "@liaoran/shared/files/file-preview";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import {
   FileViewer,
 } from "@/components/projects/project-file-viewer";
+import { useProjects } from "@liaoran/shared/hooks/use-projects";
+import {
+  sandboxDisplayName,
+  useSandboxDirEntries,
+  useSandboxFilePreview,
+  useSandboxList,
+  useSandboxMkdir,
+  useSandboxUpload,
+  type SandboxFileMetadata,
+} from "@/hooks/use-sandbox";
 import {
   formatSize,
   iconForFile,
@@ -71,10 +86,72 @@ import {
 interface ArboristNode {
   id: string; // absolute path — guaranteed unique
   name: string; // basename (== what the agent and user both see)
-  type: "file" | "directory" | "symlink";
+  type: "file" | "directory" | "symlink" | "sandboxDisk";
   size: number;
   mimeType: string | undefined;
   children?: ArboristNode[]; // present only on directories
+  /** sandboxDisk only: has this disk ever been opened this session? */
+  mounted?: boolean;
+}
+
+/**
+ * Sandbox workbenches join the tree as external-disk root nodes under
+ * a dedicated id namespace so every workspace handler (move, delete,
+ * upload targeting, preview) can tell the two filesystems apart:
+ *   sandbox://<key>            — the disk itself (container /workspace)
+ *   sandbox://<key>/workspace… — a path inside the container
+ * Nothing is fetched for a disk until its first expand ("mount") — an
+ * unmounted row never touches (and never revives) the container.
+ */
+const SBX = "sandbox://";
+
+function sandboxIdParts(id: string): { key: string; path: string } {
+  const rest = id.slice(SBX.length);
+  const slash = rest.indexOf("/");
+  return slash === -1
+    ? { key: rest, path: "/workspace" }
+    : { key: rest.slice(0, slash), path: rest.slice(slash) };
+}
+
+function sandboxBytesUrlFor(id: string): string {
+  const { key, path } = sandboxIdParts(id);
+  return `/api/sandbox/by-key/${encodeURIComponent(key)}/file/bytes?path=${encodeURIComponent(path)}`;
+}
+
+function buildSandboxTree(
+  dirId: string,
+  entriesByDirId: Map<string, SandboxFileMetadata[]>,
+  expanded: Set<string>,
+): ArboristNode[] {
+  const entries = entriesByDirId.get(dirId);
+  if (!entries) return [];
+  const { key } = sandboxIdParts(dirId);
+  const sorted = Array.from(entries).sort((a, b) => {
+    if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+  return sorted.map((entry) => {
+    const id = `${SBX}${key}${entry.path}`;
+    if (!entry.isDirectory) {
+      return {
+        id,
+        name: entry.name,
+        type: "file" as const,
+        size: entry.size,
+        mimeType: undefined,
+      };
+    }
+    return {
+      id,
+      name: entry.name,
+      type: "directory" as const,
+      size: entry.size,
+      mimeType: undefined,
+      children: expanded.has(id)
+        ? buildSandboxTree(id, entriesByDirId, expanded)
+        : [],
+    };
+  });
 }
 
 interface ListResponse {
@@ -151,6 +228,10 @@ export default function WorkspacePage() {
     return q && q.startsWith("/") ? q : null;
   })();
   const [selectedPath, setSelectedPath] = useState<string | null>(initialPath);
+  // Known size of the selected file (from its tree node) — null when
+  // selected via deep link / search, where size is unknown and the
+  // preview fetch proceeds unguarded.
+  const [selectedSize, setSelectedSize] = useState<number | null>(null);
 
   // Always includes ROOT; ancestors of a deep-linked path also pre-open.
   const [expanded, setExpanded] = useState<Set<string>>(() => {
@@ -172,6 +253,7 @@ export default function WorkspacePage() {
     const q = searchParams.get("path");
     if (q?.startsWith("/")) {
       setSelectedPath(q);
+      setSelectedSize(null); // size unknown via deep link
       setFocusedDir(dirOf(q));
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -203,9 +285,30 @@ export default function WorkspacePage() {
     if (selectedPath) return dirOf(selectedPath);
     return ROOT;
   }, [focusedDir, selectedPath]);
+  // Prompts and toasts show the container path, not the sandbox:// id.
+  const uploadDirLabel = uploadDir.startsWith(SBX)
+    ? sandboxIdParts(uploadDir).path
+    : uploadDir;
 
+  // `expanded` holds both workspace dirs and sandbox:// ids — split
+  // per backend, each side lazily fetching only its own open dirs.
   const expandedList = useMemo(
-    () => Array.from(expanded).sort(),
+    () => Array.from(expanded).filter((id) => !id.startsWith(SBX)).sort(),
+    [expanded],
+  );
+  const sbxDirs = useMemo(
+    () =>
+      Array.from(expanded)
+        .filter((id) => id.startsWith(SBX))
+        .sort()
+        .map((id) => {
+          const { key, path } = sandboxIdParts(id);
+          return {
+            id,
+            base: `/sandbox/by-key/${encodeURIComponent(key)}`,
+            path,
+          };
+        }),
     [expanded],
   );
   const dirQueries = useQueries({
@@ -217,6 +320,7 @@ export default function WorkspacePage() {
         ),
     })),
   });
+  const { entriesById: sbxEntriesByDirId } = useSandboxDirEntries(sbxDirs);
 
   // Memo deps key on each query's dataUpdatedAt timestamp — useQueries
   // returns a fresh array on every render, so depending on `dirQueries`
@@ -233,9 +337,40 @@ export default function WorkspacePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandedList, dirQueriesKey]);
 
-  const treeData = useMemo(
+  // No status polling here — the tree only needs the rows.
+  const sandboxList = useSandboxList({ poll: false });
+  const { data: projects = [] } = useProjects(true);
+
+  // Two memos so sandbox churn (list refetches, disk expands) never
+  // rebuilds the workspace tree recursion, and vice versa. The server
+  // returns rows most-recently-used first.
+  const wsTree = useMemo(
     () => buildTree(ROOT, entriesByDir, expanded),
     [entriesByDir, expanded],
+  );
+  const diskTree = useMemo(
+    () =>
+      (sandboxList.data ?? []).map((entry): ArboristNode => {
+        const id = `${SBX}${entry.sandboxKey}`;
+        return {
+          id,
+          name: sandboxDisplayName(entry.projectId, projects),
+          type: "sandboxDisk",
+          size: 0,
+          mimeType: undefined,
+          // "Mount" hint = this disk hasn't been opened (no listing
+          // cached) — expanding is the container-reviving touch.
+          mounted: expanded.has(id) || sbxEntriesByDirId.has(id),
+          children: expanded.has(id)
+            ? buildSandboxTree(id, sbxEntriesByDirId, expanded)
+            : [],
+        };
+      }),
+    [sandboxList.data, projects, sbxEntriesByDirId, expanded],
+  );
+  const treeData = useMemo(
+    () => [...wsTree, ...diskTree],
+    [wsTree, diskTree],
   );
 
   const rootLoading = dirQueries[0]?.isLoading ?? false;
@@ -245,6 +380,8 @@ export default function WorkspacePage() {
   const upload = useUploadWorkspaceFiles();
   const mkdir = useMkdirWorkspace();
   const mv = useMvWorkspace();
+  const sbxMkdir = useSandboxMkdir();
+  const sbxUpload = useSandboxUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
   const [dragDepth, setDragDepth] = useState(0);
@@ -254,7 +391,7 @@ export default function WorkspacePage() {
   function handleNewFolder() {
     if (mkdir.isPending) return;
     const raw = window.prompt(
-      t("workspace.newFolder.prompt").replace("{dir}", uploadDir),
+      t("workspace.newFolder.prompt").replace("{dir}", uploadDirLabel),
     );
     if (!raw) return;
     const name = raw
@@ -262,6 +399,26 @@ export default function WorkspacePage() {
       .replace(/^\.+/, "")
       .replace(/[/\\]/g, "_");
     if (!name) return;
+    if (uploadDir.startsWith(SBX)) {
+      const { key, path: dir } = sandboxIdParts(uploadDir);
+      sbxMkdir.mutate(
+        { base: `/sandbox/by-key/${encodeURIComponent(key)}`, dir, name },
+        {
+          onSuccess: () =>
+            setExpanded((prev) =>
+              prev.has(uploadDir) ? prev : new Set(prev).add(uploadDir),
+            ),
+          onError: (e) =>
+            toast.error(
+              t("workspace.mkdirFailed").replace(
+                "{error}",
+                e instanceof Error ? e.message : String(e),
+              ),
+            ),
+        },
+      );
+      return;
+    }
     const target = `${stripTrailingSlash(uploadDir)}/${name}`;
     mkdir.mutate(
       { path: target },
@@ -303,6 +460,7 @@ export default function WorkspacePage() {
   }
 
   function handleDelete(node: ArboristNode) {
+    if (node.id.startsWith(SBX)) return; // container files: read-only here
     if (del.isPending) return;
     const isDir = node.type === "directory";
     const confirmMsg = isDir
@@ -341,6 +499,30 @@ export default function WorkspacePage() {
     const violation = getWorkspaceUploadLimitViolationForFiles(files);
     if (violation) {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
+      return;
+    }
+    if (uploadDir.startsWith(SBX)) {
+      // Container upload (overwrite semantics). Flat names only —
+      // nested folder uploads stay workspace-only.
+      const { key, path: dir } = sandboxIdParts(uploadDir);
+      sbxUpload.mutate(
+        { base: `/sandbox/by-key/${encodeURIComponent(key)}`, dir, files },
+        {
+          onSuccess: () =>
+            toast.success(
+              t("workspace.uploadSuccess")
+                .replace("{count}", String(files.length))
+                .replace("{dir}", uploadDirLabel),
+            ),
+          onError: (e) =>
+            toast.error(
+              t("workspace.uploadFailed").replace(
+                "{error}",
+                e instanceof Error ? e.message : String(e),
+              ),
+            ),
+        },
+      );
       return;
     }
     upload.mutate(
@@ -448,7 +630,9 @@ export default function WorkspacePage() {
     // Content-Disposition: inline + filename header the bytes route
     // serves. Open in new tab as a fallback if the click is blocked.
     const a = document.createElement("a");
-    a.href = bytesUrlFor(node.id);
+    a.href = node.id.startsWith(SBX)
+      ? sandboxBytesUrlFor(node.id)
+      : bytesUrlFor(node.id);
     a.download = node.name;
     a.rel = "noopener";
     a.target = "_blank";
@@ -470,7 +654,31 @@ export default function WorkspacePage() {
     return () => clearTimeout(handle);
   }, [search]);
 
-  const fileQuery = useWorkspaceFile(selectedPath);
+  // Preview data source forks on the selected id's namespace: the
+  // workspace endpoint 400s on sandbox:// ids and vice versa.
+  const sbxSelected =
+    selectedPath && selectedPath.startsWith(SBX)
+      ? sandboxIdParts(selectedPath)
+      : null;
+  // Skip the text-content fetch when it can't be used: image/pdf
+  // stream from the bytes route, oversize files are download-only.
+  const previewOversize =
+    selectedSize != null && selectedSize > FILE_PREVIEW_MAX_BYTES;
+  const previewWantsText =
+    !!selectedPath &&
+    !previewOversize &&
+    previewNeedsTextContent(sbxSelected?.path ?? selectedPath, {
+      platform: "web",
+    });
+  const fileQuery = useWorkspaceFile(
+    sbxSelected || !previewWantsText ? null : selectedPath,
+  );
+  const sbxFileQuery = useSandboxFilePreview(
+    sbxSelected && previewWantsText
+      ? `/sandbox/by-key/${encodeURIComponent(sbxSelected.key)}`
+      : null,
+    sbxSelected?.path ?? null,
+  );
 
   function handleRefresh() {
     qc.invalidateQueries({ queryKey: ["workspace-files"] });
@@ -641,6 +849,7 @@ export default function WorkspacePage() {
               selectedPath={selectedPath}
               onSelect={(path) => {
                 setSelectedPath(path);
+                setSelectedSize(null); // glob results carry no size
                 // Auto-expand ancestors so the result is visible in the
                 // tree the moment the user closes search.
                 setExpanded((prev) => {
@@ -675,6 +884,8 @@ export default function WorkspacePage() {
               selectedPath={selectedPath}
               focusedDir={focusedDir}
               onToggleDir={(id) => {
+                // Sandbox dirs are valid upload/mkdir targets too —
+                // handleUpload/handleNewFolder fork on the id prefix.
                 setFocusedDir(id);
                 setExpanded((prev) => {
                   const next = new Set(prev);
@@ -683,7 +894,10 @@ export default function WorkspacePage() {
                   return next;
                 });
               }}
-              onSelectFile={setSelectedPath}
+              onSelectFile={(path, size) => {
+                setSelectedPath(path);
+                setSelectedSize(size);
+              }}
               onMove={handleMove}
               onDelete={handleDelete}
               onCopyPath={handleCopyPath}
@@ -693,10 +907,21 @@ export default function WorkspacePage() {
         </aside>
 
         <main className="min-w-0 flex-1">
-          {selectedPath ? (
+          {selectedPath && sbxSelected ? (
+            // Container file: read-only preview — no delete, and
+            // markdown links can't resolve against workspace paths.
+            <FileViewer
+              path={sbxSelected.path}
+              query={sbxFileQuery}
+              oversize={previewOversize}
+              bytesSrc={sandboxBytesUrlFor(selectedPath)}
+              onClose={() => setSelectedPath(null)}
+            />
+          ) : selectedPath ? (
             <FileViewer
               path={selectedPath}
               query={fileQuery}
+              oversize={previewOversize}
               bytesSrc={bytesUrlFor(selectedPath)}
               resolveMarkdownHref={(href, currentPath) =>
                 createWorkspaceMarkdownHrefResolver(currentPath)(href)
@@ -728,7 +953,7 @@ interface WorkspaceTreeProps {
   selectedPath: string | null;
   focusedDir: string | null;
   onToggleDir: (id: string) => void;
-  onSelectFile: (path: string) => void;
+  onSelectFile: (path: string, size: number) => void;
   /** Drag-drop and inline rename both funnel here. Returns a Promise
    *  so the multi-drop case can await all moves via Promise.all. */
   onMove: (src: string, dest: string) => Promise<void> | void;
@@ -783,9 +1008,13 @@ function WorkspaceTree({
         }}
         onActivate={(node) => {
           if (node.data.type === "file" || node.data.type === "symlink") {
-            onSelectFile(node.data.id);
+            onSelectFile(node.data.id, node.data.size);
           }
         }}
+        // Container paths are read-only from this page: no drag,
+        // rename, or drops into them.
+        disableDrag={(data) => data.id.startsWith(SBX)}
+        disableEdit={(data) => data.id.startsWith(SBX)}
         onRename={({ id, name }) => {
           const dest = `${stripTrailingSlash(dirOf(id))}/${name}`;
           if (dest !== id) onMove(id, dest);
@@ -809,6 +1038,7 @@ function WorkspaceTree({
         // arborist doesn't catch "drop a node onto its own descendant"
         // and the server-side error is confusing — reject upfront.
         disableDrop={({ parentNode, dragNodes }) =>
+          parentNode.data.id.startsWith(SBX) ||
           dragNodes.some(
             (n) =>
               parentNode.data.id === n.data.id ||
@@ -848,7 +1078,9 @@ function WorkspaceRow({
   onDownload: (node: ArboristNode) => void;
 }) {
   const { t } = useI18n();
-  const isDir = node.data.type === "directory";
+  const isDisk = node.data.type === "sandboxDisk";
+  const isSandbox = node.data.id.startsWith(SBX);
+  const isDir = node.data.type === "directory" || isDisk;
   const isSelected = node.data.id === selectedPath;
   const isFocusedDir = isDir && focusedDir === node.data.id;
   const Icon = isDir ? null : iconForFile(node.data.name);
@@ -880,12 +1112,19 @@ function WorkspaceRow({
       ) : (
         <span className="w-3 shrink-0" aria-hidden="true" />
       )}
-      {isDir ? (
+      {isDisk ? (
+        <HardDrive className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      ) : isDir ? (
         <FolderIcon open={node.isOpen} />
       ) : (
         Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       )}
       <span className="min-w-0 flex-1 truncate">{node.data.name}</span>
+      {isDisk && !node.data.mounted && (
+        <span className="shrink-0 text-[11px] text-muted-foreground/70 opacity-0 transition group-hover:opacity-100">
+          {t("sandbox.files.mount")}
+        </span>
+      )}
       {!isDir && (
         <span className="shrink-0 text-[11px] text-muted-foreground/70">
           {formatSize(node.data.size)}
@@ -903,19 +1142,25 @@ function WorkspaceRow({
             <Download className="h-3 w-3" />
           </RowButton>
         )}
-        <RowButton
-          label={t("workspace.copyPath")}
-          onClick={() => onCopyPath(node.data)}
-        >
-          <FileCode className="h-3 w-3" />
-        </RowButton>
-        <RowButton
-          label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
-          destructive
-          onClick={() => onDelete(node.data)}
-        >
-          <Trash2 className="h-3 w-3" />
-        </RowButton>
+        {/* Container paths are read-only from this page — download is
+            the only action a sandbox row offers. */}
+        {!isSandbox && (
+          <>
+            <RowButton
+              label={t("workspace.copyPath")}
+              onClick={() => onCopyPath(node.data)}
+            >
+              <FileCode className="h-3 w-3" />
+            </RowButton>
+            <RowButton
+              label={isDir ? t("workspace.deleteDir") : t("workspace.delete")}
+              destructive
+              onClick={() => onDelete(node.data)}
+            >
+              <Trash2 className="h-3 w-3" />
+            </RowButton>
+          </>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import type { ToolRenderer } from "./types";
 import { renderer as fileRead } from "./file-read";
 import { renderer as fileEdit } from "./file-edit";
 import { renderer as fileWrite } from "./file-write";
+import { exec } from "./exec";
 import {
   projectsList,
   taskAssign,
@@ -34,6 +35,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   task_assign: taskAssign,
   tasks_list: tasksList,
   projects_list: projectsList,
+  exec,
 };
 
 function get(toolName?: string): ToolRenderer | undefined {

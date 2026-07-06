@@ -19,10 +19,13 @@ const AgentPage = lazy(() => import("./pages/agent"));
 const AgentsPage = lazy(() => import("./pages/agents"));
 const McpPage = lazy(() => import("./pages/mcp"));
 const SkillsPage = lazy(() => import("./pages/skills"));
+const SandboxesPage = lazy(() => import("./pages/sandboxes"));
+const SandboxDetailPage = lazy(() => import("./pages/sandbox-detail"));
 const ProfilePage = lazy(() => import("./pages/profile"));
 const ProjectsPage = lazy(() => import("./pages/projects"));
 const ProjectDetailPage = lazy(() => import("./pages/project-detail"));
 const ProjectSettingsPage = lazy(() => import("./pages/project-settings"));
+const ProjectSandboxPage = lazy(() => import("./pages/project-sandbox"));
 const BillingPage = lazy(() => import("./pages/billing"));
 const BillingUsagePage = lazy(() => import("./pages/billing-usage"));
 const BackofficePage = lazy(() => import("./pages/backoffice"));
@@ -56,10 +59,16 @@ export function AppRoutes() {
             <Route path="/settings/agents" element={<AgentsPage />} />
             <Route path="/settings/mcp" element={<McpPage />} />
             <Route path="/settings/skills" element={<SkillsPage />} />
+            <Route path="/settings/sandboxes" element={<SandboxesPage />} />
+            <Route
+              path="/settings/sandboxes/:sandboxKey"
+              element={<SandboxDetailPage />}
+            />
             <Route path="/settings/profile" element={<ProfilePage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
             <Route path="/projects/:projectId/settings" element={<ProjectSettingsPage />} />
+            <Route path="/projects/:projectId/sandbox" element={<ProjectSandboxPage />} />
             <Route path="/settings/billing" element={<BillingPage />} />
             <Route path="/settings/billing/usage" element={<BillingUsagePage />} />
             <Route path="/backoffice" element={<BackofficePage />} />

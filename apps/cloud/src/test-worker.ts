@@ -20,6 +20,9 @@
 import { DurableObject } from "cloudflare:workers";
 
 export { UserData } from "./user-data";
+// Real Sandbox DO — the wrangler binding needs this entry to export it
+// or sandbox liveness/destroy RPCs throw during tests.
+export { Sandbox } from "./agent/sandbox/do";
 
 export class LiaoranTaskAgent extends DurableObject<Env> {
   async fetch(): Promise<Response> {

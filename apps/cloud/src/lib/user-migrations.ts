@@ -1,6 +1,7 @@
 import migration_0000 from "../../migrations/user/0000_init.sql";
 import migration_0001 from "../../migrations/user/0001_agent_review_columns.sql";
 import migration_0002 from "../../migrations/user/0002_agent_review_repair.sql";
+import migration_0003 from "../../migrations/user/0003_sandboxes.sql";
 import type { UserDataManager } from "./user-data-manager";
 
 // UserData SQLite migration list. Manually maintained for now: each new
@@ -29,6 +30,7 @@ export const USER_MIGRATIONS: readonly Migration[] = [
   { tag: "0000_init", sql: migration_0000 },
   { tag: "0001_agent_review_columns", sql: migration_0001 },
   { tag: "0002_agent_review_repair", sql: migration_0002, tolerant: true },
+  { tag: "0003_sandboxes", sql: migration_0003 },
 ];
 
 const TOLERATED_MIGRATION_ERROR =

@@ -22,6 +22,9 @@ import {
 } from "@/hooks/use-agents";
 import { usePersonas, type Persona } from "@/hooks/use-personas";
 import { useAiProviderDefault } from "@/hooks/use-providers";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
+import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
+import { getApiQuotaError, formatQuotaError } from "@/lib/billing-errors";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -109,6 +112,24 @@ function MountedAgentFormDialog({
   const { data: personas = [] } = usePersonas();
   const { data: availableTools = [] } = useAvailableTools();
   const { data: aiDefault } = useAiProviderDefault();
+  const { data: billingUsage } = useBillingUsage();
+  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
+
+  // The plan doesn't include custom agents — don't even open the create
+  // form; show the upgrade dialog straight away. (Editing an existing
+  // agent stays allowed.) Only gate once we positively know the flag is
+  // off; while usage is loading, fall through and let the create attempt's
+  // 402 handler catch it.
+  if (mode === "create" && billingUsage?.features.customAgents === false) {
+    return (
+      <UpgradeDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        description={t("billing.limit.featureNotInPlan")}
+      />
+    );
+  }
+
   const formKey = [
     open ? "open" : "closed",
     mode,
@@ -118,27 +139,42 @@ function MountedAgentFormDialog({
   ].join(":");
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            {mode === "create"
-              ? t("settings.agent.add")
-              : `${t("settings.agent.edit")}: ${agent?.name ?? ""}`}
-          </DialogTitle>
-        </DialogHeader>
-        <AgentFormContent
-          key={formKey}
-          mode={mode}
-          agent={agent}
-          personas={personas}
-          availableTools={availableTools}
-          aiDefault={aiDefault}
-          onOpenChange={onOpenChange}
-          onCreated={onCreated}
-        />
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {mode === "create"
+                ? t("settings.agent.add")
+                : `${t("settings.agent.edit")}: ${agent?.name ?? ""}`}
+            </DialogTitle>
+          </DialogHeader>
+          <AgentFormContent
+            key={formKey}
+            mode={mode}
+            agent={agent}
+            personas={personas}
+            availableTools={availableTools}
+            aiDefault={aiDefault}
+            onOpenChange={onOpenChange}
+            onCreated={onCreated}
+            onQuotaError={(message) => {
+              // Plan doesn't include custom agents — close the form and
+              // surface the upgrade dialog instead of an inline error.
+              onOpenChange(false);
+              setUpgradePrompt(message);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+      <UpgradeDialog
+        open={upgradePrompt !== null}
+        onOpenChange={(o) => {
+          if (!o) setUpgradePrompt(null);
+        }}
+        description={upgradePrompt ?? ""}
+      />
+    </>
   );
 }
 
@@ -150,6 +186,7 @@ function AgentFormContent({
   aiDefault,
   onOpenChange,
   onCreated,
+  onQuotaError,
 }: {
   mode: Mode;
   agent?: AgentSummary;
@@ -158,6 +195,7 @@ function AgentFormContent({
   aiDefault: AiDefault;
   onOpenChange: (open: boolean) => void;
   onCreated?: (agent: AgentSummary) => void;
+  onQuotaError: (message: string) => void;
 }) {
   const { t } = useI18n();
   const create = useCreateAgent();
@@ -201,8 +239,14 @@ function AgentFormContent({
     setError(null);
     if (!name.trim() || !persona.trim()) return;
 
-    const onError = (err: unknown) =>
+    const onError = (err: unknown) => {
+      const quotaError = getApiQuotaError(err);
+      if (quotaError) {
+        onQuotaError(formatQuotaError(t, err) ?? quotaError.error);
+        return;
+      }
       setError(err instanceof Error ? err.message : String(err));
+    };
 
     // When the user is on "use server default" mode, clear out
     // provider/model so the server's applyProviderFallback drives

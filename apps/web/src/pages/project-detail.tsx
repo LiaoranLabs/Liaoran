@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Box,
   KanbanSquare,
   List,
   Settings,
@@ -22,6 +23,7 @@ import { TaskFilterPanel } from "@/components/filters/task-filter-panel";
 import { FilteredTaskListBody } from "@/components/filters/filtered-task-list-view";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { useProject, useProjects } from "@/hooks/use-projects";
+import { useProjectSandbox } from "@/hooks/use-sandbox";
 import { useTaskFilters } from "@/hooks/use-task-filters";
 import { useTaskQuery, useTasks } from "@/hooks/use-tasks";
 import { useI18n } from "@/lib/i18n";
@@ -67,6 +69,8 @@ export default function ProjectDetailPage() {
 
   const { data: project, isLoading } = useProject(projectId ?? "");
   const { data: projects = [] } = useProjects();
+  // Sandbox entry only when the workbench exists (created in settings).
+  const hasSandbox = !!useProjectSandbox(projectId ?? null).entry;
   const { data: tasks = [] } = useTasks({
     projectId: projectId ?? undefined,
     includeArchived: true,
@@ -228,6 +232,16 @@ export default function ProjectDetailPage() {
             {t("project.view.list")}
           </button>
         </div>
+        {hasSandbox && (
+          <Button
+            variant="ghost"
+            size="sm"
+            render={<Link to={`/projects/${projectId}/sandbox`} />}
+          >
+            <Box className="h-4 w-4" />
+            {t("sandbox.project.open")}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

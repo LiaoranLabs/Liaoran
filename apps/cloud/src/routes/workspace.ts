@@ -5,6 +5,7 @@
  */
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
+import { inlineDispositionFor } from "../lib/content-disposition";
 import {
   asBillingLimitError,
   billingLimitErrorToHttpResponse,
@@ -114,10 +115,7 @@ workspaceRouter.get("/file/bytes", (c) =>
       return new Response(null, { status: 304 });
     }
     const filename = path.split("/").pop() || "file";
-    const asciiName = filename.replace(/[^\x20-\x7e]/g, "_");
-    const disposition =
-      `inline; filename="${asciiName.replace(/["\\]/g, "_")}"; ` +
-      `filename*=UTF-8''${encodeURIComponent(filename)}`;
+    const disposition = inlineDispositionFor(filename);
     return new Response(new Blob([bytes], { type: mimeType }), {
       headers: {
         "Cache-Control": "private, max-age=60",

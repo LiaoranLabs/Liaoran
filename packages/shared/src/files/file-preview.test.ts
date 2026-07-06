@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   classifyFilePreview,
   isMarkdownPreviewPath,
+  looksLikeTextContent,
   patchHtmlAnchors,
+  previewNeedsTextContent,
 } from "./file-preview.ts";
 
 describe("file preview classification", () => {
@@ -46,5 +48,39 @@ describe("patchHtmlAnchors", () => {
     const patched = patchHtmlAnchors("<h1>Doc</h1>");
 
     assert.match(patched, /^<h1>Doc<\/h1>\n<script>/);
+  });
+});
+
+describe("looksLikeTextContent", () => {
+  it("accepts empty and plain text", () => {
+    assert.equal(looksLikeTextContent(""), true);
+    assert.equal(looksLikeTextContent("hello\nworld\t!"), true);
+  });
+
+  it("tolerates a stray escape sequence below the 1% threshold", () => {
+    const text = "x".repeat(500) + "\u001b[31m";
+    assert.equal(looksLikeTextContent(text), true);
+  });
+
+  it("rejects replacement chars and NULs (binary through utf-8 decode)", () => {
+    assert.equal(looksLikeTextContent("PNG\uFFFD\uFFFDdata"), false);
+    assert.equal(looksLikeTextContent("abc\u0000def"), false);
+  });
+
+  it("rejects control-character-dense content", () => {
+    assert.equal(looksLikeTextContent("\u0001\u0002\u0003abc"), false);
+  });
+});
+
+describe("previewNeedsTextContent", () => {
+  it("skips the text fetch for bytes-route kinds", () => {
+    assert.equal(previewNeedsTextContent("/a/photo.png"), false);
+    assert.equal(previewNeedsTextContent("/a/doc.pdf"), false);
+  });
+
+  it("fetches for text, markdown, html, and extensionless files", () => {
+    assert.equal(previewNeedsTextContent("/a/notes.md"), true);
+    assert.equal(previewNeedsTextContent("/a/index.html"), true);
+    assert.equal(previewNeedsTextContent("/a/Makefile"), true);
   });
 });

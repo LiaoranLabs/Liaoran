@@ -123,6 +123,28 @@ export const CLOUD_TOOL_INFO = {
     category: "codemode",
     planGate: "codeExecution",
   },
+  // --- Sandbox (Task Workbench container) ---
+  exec: {
+    description:
+      "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. Project files were copied to /workspace/project at provision; no live sync. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
+    isReadOnly: false,
+    category: "execute",
+    planGate: "sandbox",
+  },
+  start_server: {
+    description:
+      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox container as a managed background process and wait for its port to come up. Use instead of exec for anything that doesn't exit on its own. Then call expose_preview to share it.",
+    isReadOnly: false,
+    category: "execute",
+    planGate: "sandbox",
+  },
+  expose_preview: {
+    description:
+      "Publish a sandbox container port behind a temporary public *.trycloudflare.com URL so the user can try what was built. Requires a server already running in the container (start it with start_server).",
+    isReadOnly: false,
+    category: "execute",
+    planGate: "sandbox",
+  },
   // --- Skills (instances constructed by Think's skill registry) ---
   activate_skill: {
     description:
@@ -195,6 +217,18 @@ const WORKSPACE_TOOLS: CloudToolInfo[] = [
     name: "grep",
     description: "Search file contents (regex or literal).",
     isReadOnly: true,
+    category: "files",
+  },
+  {
+    // Think's built-in workspace bash: mounts workspace files into a
+    // just-bash virtual FS (no network) and writes changes back — the
+    // official "one filesystem" answer for shell-style workflows over
+    // workspace files. Heavy toolchains (installs, builds, real
+    // network) belong in the sandbox container via `exec`.
+    name: "bash",
+    description:
+      "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `exec` (sandbox container) for installs, builds, and anything needing network.",
+    isReadOnly: false,
     category: "files",
   },
 ];

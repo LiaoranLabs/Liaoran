@@ -20,6 +20,10 @@ import {
   listUserDataObjectsPage,
 } from "../lib/backoffice/user-dos";
 import { CfApiError } from "../lib/backoffice/cf-durable-objects";
+import { purgeSandbox } from "../agent/sandbox/provision";
+import { listSandboxes } from "../agent/sandbox/registry";
+import { getUserDataManager } from "../lib/user-data-manager";
+import { getUserDb } from "../lib/user-db";
 
 type BackofficeBindings = { Bindings: Env };
 type BackofficeContext = Context<BackofficeBindings>;
@@ -197,4 +201,37 @@ backofficeRouter.get(
       }),
     ),
   ),
+);
+
+// Sandbox workbenches a user has created (registry rows: project
+// attribution, snapshot presence, last activity). Admin-only. The
+// registry lives in the user's DB now, so both routes are addressed
+// per user — there is no global sandbox listing, and a bare
+// sandboxKey (an opaque hash) can no longer be reverse-mapped to its
+// owner. Accepted tradeoff: ops holding only a key can destroy the
+// container DO directly by name; the registry row self-reaps via
+// the lazy GC.
+backofficeRouter.get(
+  "/users/:userId/sandboxes",
+  withBackofficeAdmin(async (c) => {
+    const db = await getUserDb(
+      requiredParam(c, "userId"),
+      getUserDataManager(c.env),
+    );
+    return c.json(await listSandboxes(db));
+  }),
+);
+
+// Full cleanup of one workbench: container + registry row + R2
+// snapshot objects. Admin-only and destructive (nothing restorable).
+backofficeRouter.delete(
+  "/users/:userId/sandboxes/:sandboxKey",
+  withBackofficeAdmin(async (c) => {
+    const db = await getUserDb(
+      requiredParam(c, "userId"),
+      getUserDataManager(c.env),
+    );
+    await purgeSandbox(c.env, db, requiredParam(c, "sandboxKey"));
+    return c.json({ purged: true });
+  }),
 );
