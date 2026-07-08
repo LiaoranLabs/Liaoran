@@ -5,7 +5,7 @@ import {
   classifyFilePreview,
   patchHtmlAnchors,
 } from "@liaoran/shared/files/file-preview";
-import { ArrowLeft, Code2, Eye, File, Share2, Trash2 } from "lucide-react-native";
+import { Code2, Eye, File, Share2, Trash2, X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -156,7 +156,7 @@ export default function WorkspaceFileView() {
           }
           hitSlop={8}
         >
-          <ArrowLeft size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text
           className="text-foreground text-base font-semibold flex-1 mx-3"
@@ -285,7 +285,7 @@ export default function WorkspaceFileView() {
         />
       ) : kind === "unsupported" ? (
         <View className="flex-1 items-center justify-center px-6">
-          <File size={36} />
+          <UiIcon as={File} className="text-muted-foreground" size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Preview not supported
           </Text>
@@ -302,7 +302,7 @@ export default function WorkspaceFileView() {
             {downloading ? (
               <ActivityIndicator size="small" />
             ) : (
-              <Share2 size={16} />
+              <UiIcon as={Share2} size={16} />
             )}
             <Text className="text-foreground text-sm font-medium">
               {downloading ? "Preparing…" : "Open with…"}
@@ -311,7 +311,7 @@ export default function WorkspaceFileView() {
         </View>
       ) : data?.content == null ? (
         <View className="flex-1 items-center justify-center px-6">
-          <File size={36} />
+          <UiIcon as={File} className="text-muted-foreground" size={36} />
           <Text className="text-foreground text-base font-medium mt-3">
             Couldn't load text
           </Text>

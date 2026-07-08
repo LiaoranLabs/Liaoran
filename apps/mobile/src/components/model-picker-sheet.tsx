@@ -2,6 +2,7 @@ import { Check, Cpu, X } from "lucide-react-native";
 import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { useProviderModels } from "../lib/use-providers";
 import { BottomSheet } from "./bottom-sheet";
+import { Icon as UiIcon } from "./ui/icon";
 
 interface ModelPickerSheetProps {
   open: boolean;
@@ -26,7 +27,7 @@ export function ModelPickerSheet({
     <BottomSheet open={open} onClose={onClose} maxHeightRatio={0.8}>
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
         <Pressable onPress={onClose} hitSlop={8}>
-          <X size={22} />
+          <UiIcon as={X} className="text-muted-foreground" size={22} />
         </Pressable>
         <Text className="text-foreground text-base font-semibold">Model</Text>
         <View className="w-6" />
@@ -57,7 +58,7 @@ export function ModelPickerSheet({
                 }}
                 className="flex-row items-center px-4 py-3 active:bg-muted/20"
               >
-                <Cpu size={18} />
+                <UiIcon as={Cpu} className="text-muted-foreground" size={18} />
                 <View className="flex-1 ml-3 min-w-0">
                   <Text className="text-foreground text-base" numberOfLines={1}>
                     {item.name}
@@ -71,7 +72,7 @@ export function ModelPickerSheet({
                     </Text>
                   )}
                 </View>
-                {isSelected && <Check size={18} />}
+                {isSelected && <UiIcon as={Check} className="text-primary" size={18} />}
               </Pressable>
             );
           }}

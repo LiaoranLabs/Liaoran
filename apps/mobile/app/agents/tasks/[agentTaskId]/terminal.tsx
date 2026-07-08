@@ -5,7 +5,6 @@ import { agentRunAwaitsComment } from "@liaoran/shared";
 import type { UIMessage } from "ai";
 import { useLocalSearchParams } from "expo-router";
 import {
-  ArrowLeft,
   CheckCircle2,
   Loader2,
   type LucideIcon,
@@ -13,6 +12,7 @@ import {
   Send,
   Square,
   Terminal as TerminalIcon,
+  X,
   XCircle,
 } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -227,7 +227,7 @@ function AgentTerminal({
       <View className="flex-1">
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
           <Pressable onPress={() => safeBack("/(tabs)/today")} hitSlop={8}>
-            <ArrowLeft size={22} />
+            <UiIcon as={X} className="text-muted-foreground" size={22} />
           </Pressable>
           <View className="flex-1 mx-3 flex-row items-center gap-2 min-w-0">
             <UiIcon as={TerminalIcon} className="text-success-foreground" size={16} />
@@ -268,7 +268,7 @@ function AgentTerminal({
               className="flex-row items-center gap-1 rounded-full border border-border px-2 py-1 active:opacity-70"
               style={{ opacity: stop.isPending ? 0.5 : 1 }}
             >
-              <Square size={12} />
+              <UiIcon as={Square} className="text-muted-foreground" size={12} />
               <Text className="text-muted-foreground text-xs">{stopLabel}</Text>
             </Pressable>
           )}

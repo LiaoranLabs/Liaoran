@@ -1,5 +1,6 @@
 import {
   AGENT_TASK_STATUS_LABEL_KEYS,
+  agentRunAwaitsComment,
   isActiveAgentTaskStatus,
   isAwaitingReviewTask,
   type Task,
@@ -100,6 +101,13 @@ export function AgentActivityBanner({ task }: { task: Task }) {
   if (active) {
     const badge = RUN_STATUS_BADGE[active.status];
     const isDiscussion = active.status === "discussion";
+    // A run parked waiting for the user's reply is cancelled, not
+    // force-stopped — mirror web's calmer "Cancel" wording there.
+    const isWaitingReply = agentRunAwaitsComment({
+      status: active.status,
+      kind: active.kind,
+    });
+    const stopLabel = isWaitingReply ? t("common.cancel") : t("terminal.stop");
     const startedAt = active.startedAt ?? active.createdAt;
     const openTerminal = () =>
       router.push({
@@ -147,7 +155,7 @@ export function AgentActivityBanner({ task }: { task: Task }) {
           style={{ opacity: stop.isPending ? 0.5 : 1 }}
         >
           <UiIcon as={Square} className="text-muted-foreground" size={14} />
-          <Text className="text-muted-foreground text-sm ml-1">Stop</Text>
+          <Text className="text-muted-foreground text-sm ml-1">{stopLabel}</Text>
         </Pressable>
       </Pressable>
     );
