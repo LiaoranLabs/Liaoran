@@ -2,15 +2,12 @@ import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
   type BillingCheckoutRequest,
-  type BillingPlan,
   type BillingRedirectResponse,
   type BillingUsageResponse,
+  type PlanQuotasResponse,
 } from "@liaoran/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
-
-export type PlanQuotaLimits = { workspaceBytes: number; maxFileBytes: number };
-export type PlanQuotasResponse = Record<BillingPlan, PlanQuotaLimits>;
 
 // Public plan storage/upload limits, sourced from the server's
 // BILLING_PLAN_QUOTAS_JSON so pricing copy stays in sync with enforcement.

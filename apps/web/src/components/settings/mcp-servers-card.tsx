@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import {
   useAddMcpServer,
   useDeleteMcpServer,
@@ -37,10 +39,14 @@ export function McpServersCard() {
   const add = useAddMcpServer();
   const refresh = useRefreshMcpServer();
   const del = useDeleteMcpServer();
+  const billingUsage = useBillingUsage();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [headers, setHeaders] = useState<HeaderRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
+  // MCP access is a paid feature — prompt to upgrade instead of adding.
+  const mcpBlocked = billingUsage.data?.features.mcpAccess === false;
   const popupPollRef = useRef<number | null>(null);
 
   const toolCounts = useMemo(
@@ -66,6 +72,10 @@ export function McpServersCard() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (mcpBlocked) {
+      setUpgradePrompt(t("billing.limit.featureNotInPlan"));
+      return;
+    }
     setError(null);
     const popup = openMcpOAuthPopup();
     try {
@@ -298,6 +308,13 @@ export function McpServersCard() {
           </div>
         )}
       </CardContent>
+      <UpgradeDialog
+        open={upgradePrompt !== null}
+        onOpenChange={(o) => {
+          if (!o) setUpgradePrompt(null);
+        }}
+        description={upgradePrompt ?? ""}
+      />
     </Card>
   );
 }

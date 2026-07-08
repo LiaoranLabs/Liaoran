@@ -1,6 +1,7 @@
 export * from "./schemas/index";
 export * from "./backoffice";
 export * from "./billing/format";
+export * from "./billing/plan-quotas";
 export * from "./billing/usage";
 export * from "./offline/sync-status";
 export * from "./local-db/client";

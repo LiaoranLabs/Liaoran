@@ -1,5 +1,5 @@
 import { FolderUp, RefreshCw, Sparkles, Upload } from "lucide-react";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import {
   effectiveWorkspaceUploadLimits,
   type WorkspaceUploadLimitViolation,
 } from "@liaoran/shared/files/workspace-upload";
+import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +41,17 @@ export function SkillsCard() {
   const billingUsage = useBillingUsage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
+  const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
+  // Skills are a paid feature — prompt to upgrade instead of opening the
+  // file picker.
+  const skillsBlocked = billingUsage.data?.features.skills === false;
+  const pickOrUpgrade = (open: () => void) => {
+    if (skillsBlocked) {
+      setUpgradePrompt(t("billing.limit.featureNotInPlan"));
+      return;
+    }
+    open();
+  };
 
   const setDirectoryInputRef = useCallback((node: HTMLInputElement | null) => {
     directoryInputRef.current = node;
@@ -152,7 +164,7 @@ export function SkillsCard() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => pickOrUpgrade(() => fileInputRef.current?.click())}
               disabled={upload.isPending}
             >
               <Upload className="size-4" />
@@ -161,7 +173,9 @@ export function SkillsCard() {
             <Button
               type="button"
               size="sm"
-              onClick={() => directoryInputRef.current?.click()}
+              onClick={() =>
+                pickOrUpgrade(() => directoryInputRef.current?.click())
+              }
               disabled={upload.isPending}
             >
               <FolderUp className="size-4" />
@@ -224,6 +238,13 @@ export function SkillsCard() {
           handleSkillDirectoryUpload(e.target.files);
           e.target.value = "";
         }}
+      />
+      <UpgradeDialog
+        open={upgradePrompt !== null}
+        onOpenChange={(o) => {
+          if (!o) setUpgradePrompt(null);
+        }}
+        description={upgradePrompt ?? ""}
       />
     </Card>
   );

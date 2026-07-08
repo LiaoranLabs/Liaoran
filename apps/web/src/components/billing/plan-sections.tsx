@@ -1,18 +1,15 @@
 import {
   createBillingFormatters,
-  formatQuotaBytes,
-  type BillingFormatters,
+  formatPlanQuota,
+  PLAN_CARD_SIZE_FIELD,
+  type PlanUploadLimits,
 } from "@liaoran/shared";
 import { Check, CircleCheck, Infinity as InfinityIcon, Minus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  usePlanQuotas,
-  type PlanQuotaLimits,
-  type PlanQuotasResponse,
-} from "@/hooks/use-billing-usage";
+import { usePlanQuotas } from "@/hooks/use-billing-usage";
 import type { TranslationKey } from "@/locales";
 import { useI18n } from "@/lib/i18n";
 import { isExternalHref } from "@/lib/landing-cta";
@@ -105,43 +102,11 @@ export const planColumns: Array<{
   },
 ];
 
-// Plan-card feature rows whose "{size}" placeholder is filled from the
-// live quota config (GET /billing/plans) instead of a hardcoded string.
-const PLAN_CARD_SIZE_FIELD: Partial<
-  Record<TranslationKey, keyof PlanQuotaLimits>
-> = {
-  "landing.plans.free.uploadSize": "maxFileBytes",
-  "landing.plans.free.workspaceLimit": "workspaceBytes",
-  "landing.plans.pro.uploadSize": "maxFileBytes",
-  "landing.plans.pro.workspaceLimit": "workspaceBytes",
-  "landing.plans.max.uploadSize": "maxFileBytes",
-  "landing.plans.max.workspaceLimit": "workspaceBytes",
-};
-
-// One quota cell: the formatted plan limit, or a placeholder while the
-// public /billing/plans config is still loading.
-function formatPlanQuota(
-  quotas: PlanQuotasResponse | undefined,
-  plan: BillingPlanId,
-  field: keyof PlanQuotaLimits,
-  formatters: BillingFormatters,
-  unlimitedLabel: string,
-): string {
-  if (!quotas) return "…";
-  const limits = quotas[plan];
-  // A per-file cap that meets or exceeds the whole workspace is no real
-  // cap — the storage total is the binding limit — so show it as unlimited.
-  if (field === "maxFileBytes" && limits.maxFileBytes >= limits.workspaceBytes) {
-    return unlimitedLabel;
-  }
-  return formatQuotaBytes(limits[field], formatters, unlimitedLabel);
-}
-
 type PlanComparisonRow = {
   labelKey: TranslationKey;
   // When set, the row's cells render each plan's quota (from config)
   // instead of a static translation key.
-  bytesField?: keyof PlanQuotaLimits;
+  bytesField?: keyof PlanUploadLimits;
   freeKey?: TranslationKey;
   proKey?: TranslationKey;
   maxKey?: TranslationKey;

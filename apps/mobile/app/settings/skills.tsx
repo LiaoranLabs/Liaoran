@@ -23,8 +23,11 @@ import {
   getWorkspaceUploadLimitViolation,
   type WorkspaceUploadLimitViolation,
 } from "@liaoran/shared/files/workspace-upload";
+import { useState } from "react";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
+import { UpgradeSheet } from "../../src/components/upgrade-sheet";
 import { useI18n, type TranslateFn } from "../../src/lib/i18n";
+import { useBillingUsage } from "../../src/lib/use-billing";
 import { safeBack } from "../../src/lib/navigation";
 import { useWorkspaceSkills } from "../../src/lib/use-workspace-skills";
 import {
@@ -75,8 +78,16 @@ export default function SkillsSettingsScreen() {
   const { t } = useI18n();
   const skills = useWorkspaceSkills();
   const upload = useUploadWorkspaceFiles();
+  const billing = useBillingUsage();
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  // Skills are a paid feature — prompt free users to upgrade.
+  const skillsBlocked = billing.data?.features.skills === false;
 
   async function handleUploadSkillFile() {
+    if (skillsBlocked) {
+      setUpgradeOpen(true);
+      return;
+    }
     try {
       const result = await DocumentPicker.getDocumentAsync({
         multiple: false,
@@ -278,6 +289,11 @@ export default function SkillsSettingsScreen() {
           )}
         </View>
       </ScrollView>
+      <UpgradeSheet
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        description={t("billing.limit.featureNotInPlan")}
+      />
     </SafeAreaView>
   );
 }

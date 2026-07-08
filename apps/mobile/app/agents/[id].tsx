@@ -31,6 +31,7 @@ import {
   type Persona,
 } from "../../src/lib/use-agents";
 import { useAiProviderDefault } from "../../src/lib/use-providers";
+import { goToUpgrade, useBillingUsage } from "../../src/lib/use-billing";
 import { Icon as UiIcon } from "../../src/components/ui/icon";
 import { safeBack } from "../../src/lib/navigation";
 
@@ -46,6 +47,14 @@ export default function AgentForm() {
   const create = useCreateAgent();
   const update = useUpdateAgent();
   const isPending = isCreate ? create.isPending : update.isPending;
+  // Custom agents are a paid feature — bounce a free user who reaches the
+  // create form (deep link, or before the manage-agents gate resolved).
+  const billing = useBillingUsage();
+  const customAgentsBlocked =
+    isCreate && billing.data?.features.customAgents === false;
+  useEffect(() => {
+    if (customAgentsBlocked) goToUpgrade({ replace: true });
+  }, [customAgentsBlocked]);
 
   const [name, setName] = useState("");
   const [persona, setPersona] = useState("");
@@ -153,6 +162,9 @@ export default function AgentForm() {
       update.mutate({ agentId: agent.id, ...body }, { onSuccess, onError });
     }
   }
+
+  // Redirecting to upgrade (see the effect above) — render nothing.
+  if (customAgentsBlocked) return null;
 
   if (!isCreate && !agent) {
     return (

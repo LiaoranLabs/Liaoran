@@ -1,6 +1,7 @@
 import { getAgentDisplayName } from "@liaoran/shared/agent/display-name";
 import { router } from "expo-router";
 import { ArrowLeft, Bot, ChevronRight, Plus, Trash2 } from "lucide-react-native";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,18 +12,32 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Icon as UiIcon } from "../src/components/ui/icon";
+import { UpgradeSheet } from "../src/components/upgrade-sheet";
 import {
   useAgents,
   useDeleteAgent,
   type AgentSummary,
 } from "../src/lib/use-agents";
 import { useI18n } from "../src/lib/i18n";
+import { useBillingUsage } from "../src/lib/use-billing";
 import { safeBack } from "../src/lib/navigation";
 
 export default function ManageAgents() {
   const { t } = useI18n();
   const { data: agents = [], isLoading } = useAgents();
   const del = useDeleteAgent();
+  const billing = useBillingUsage();
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  // Custom agents are a paid feature — prompt free users to upgrade
+  // instead of opening the create form.
+  const customAgentsBlocked = billing.data?.features.customAgents === false;
+  const handleNewAgent = () => {
+    if (customAgentsBlocked) {
+      setUpgradeOpen(true);
+      return;
+    }
+    router.push("/agents/new");
+  };
 
   function handleDelete(agent: AgentSummary) {
     const displayName = getAgentDisplayName(agent, t("brand.agentName"));
@@ -60,7 +75,7 @@ export default function ManageAgents() {
         </Text>
         <View className="absolute right-2 top-0 bottom-2 justify-center items-end">
           <Pressable
-            onPress={() => router.push("/agents/new")}
+            onPress={handleNewAgent}
             hitSlop={8}
             className="p-2 flex-row items-center"
           >
@@ -137,6 +152,11 @@ export default function ManageAgents() {
           })
         )}
       </ScrollView>
+      <UpgradeSheet
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        description={t("billing.limit.featureNotInPlan")}
+      />
     </SafeAreaView>
   );
 }

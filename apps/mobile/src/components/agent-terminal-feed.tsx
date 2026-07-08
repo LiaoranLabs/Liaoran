@@ -32,6 +32,7 @@ import { router } from "expo-router";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useI18n, type TranslateFn } from "../lib/i18n";
+import { requestBillingPlans } from "../stores/billing-ui";
 import { MarkdownViewer } from "./markdown-viewer";
 import { Icon as UiIcon } from "./ui/icon";
 
@@ -242,7 +243,10 @@ function PlanUpgradeCard({ feature }: { feature: string }) {
         {t(messageKey)}
       </Text>
       <Pressable
-        onPress={() => router.push("/settings/billing")}
+        onPress={() => {
+          requestBillingPlans();
+          router.push("/settings/billing");
+        }}
         className="h-8 shrink-0 items-center justify-center rounded-md bg-primary px-3 active:opacity-80"
       >
         <Text className="text-primary-foreground text-sm font-medium">

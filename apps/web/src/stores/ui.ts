@@ -18,6 +18,11 @@ type UiState = {
   taskListFocusTaskId: string | null;
   requestTaskListFocus: (taskId: string) => void;
   consumeTaskListFocus: (taskId: string) => boolean;
+  // One-shot signal (e.g. from the upgrade dialog) to open the plan
+  // catalog when the billing page next reads it. Ephemeral, not persisted.
+  billingPlansRequested: boolean;
+  requestBillingPlans: () => void;
+  consumeBillingPlans: () => boolean;
   terminalAgentTaskId: string | null;
   openAgentTerminal: (agentTaskId: string) => void;
   closeAgentTerminal: () => void;
@@ -60,6 +65,13 @@ export const useUiStore = create<UiState>()(
       consumeTaskListFocus: (taskId) => {
         if (get().taskListFocusTaskId !== taskId) return false;
         set({ taskListFocusTaskId: null });
+        return true;
+      },
+      billingPlansRequested: false,
+      requestBillingPlans: () => set({ billingPlansRequested: true }),
+      consumeBillingPlans: () => {
+        if (!get().billingPlansRequested) return false;
+        set({ billingPlansRequested: false });
         return true;
       },
       terminalAgentTaskId: null,

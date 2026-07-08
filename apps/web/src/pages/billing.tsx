@@ -1,6 +1,5 @@
 import {
   createBillingFormatters,
-  type BillingCheckoutRequest,
   type BillingPlan,
   type BillingUsageResponse,
 } from "@liaoran/shared";
@@ -11,41 +10,22 @@ import {
   FileText,
   Sparkles,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { toast } from "sonner";
-import {
-  PlanCatalog,
-  planColumns,
-  type BillingPlanId,
-  type PlanAction,
-} from "@/components/billing/plan-sections";
+import { PlanCatalog } from "@/components/billing/plan-sections";
+import { usePlanCatalogActions } from "@/components/billing/use-plan-catalog-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useBillingUsage,
-  useOpenBillingPortal,
-  useStartBillingCheckout,
-} from "@/hooks/use-billing-usage";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { useUiStore } from "@/stores/ui";
 
 const PLAN_LABELS: Record<BillingPlan, string> = {
   free: "Free",
   pro: "Pro",
   max: "Max",
-};
-
-const NEXT_PLAN: Partial<Record<BillingPlan, Exclude<BillingPlan, "free">>> = {
-  free: "pro",
-  pro: "max",
-};
-
-const PLAN_RANK: Record<BillingPlan, number> = {
-  free: 0,
-  pro: 1,
-  max: 2,
 };
 
 export default function BillingPage() {
@@ -97,111 +77,20 @@ function BillingContent({
   locale: string;
 }) {
   const { t } = useI18n();
-  const checkout = useStartBillingCheckout();
-  const portal = useOpenBillingPortal();
-  const checkoutBusy = checkout.isPending || portal.isPending;
   const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const subscriptionNotice = subscriptionStatusNotice(usage, formatters.date, t);
   const cancellationPending =
     usage.billing.subscription?.cancelAtPeriodEnd === true;
-  const nextPlan = NEXT_PLAN[usage.entitlement.plan];
-  const upgradePlan = planColumns.find((plan) => plan.id === nextPlan);
-  const canUseCheckoutForNextPlan = usage.entitlement.plan === "free";
-  const canSwitchPlanOnWeb =
-    usage.entitlement.plan === "free" ||
-    usage.billing.subscription?.provider === "stripe";
-  const canStartCheckout = usage.billing.checkoutAvailable && !checkoutBusy;
   const [plansOpen, setPlansOpen] = useState(false);
-
-  async function redirectToCheckout(input: BillingCheckoutRequest) {
-    try {
-      const { url } = await checkout.mutateAsync(input);
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t("billing.checkoutFailed"),
-      );
-    }
-  }
-
-  async function redirectToPortal() {
-    try {
-      const { url } = await portal.mutateAsync();
-      window.location.assign(url);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t("billing.portalFailed"),
-      );
-    }
-  }
-
-  const actionLabelFor = (plan: BillingPlan) =>
-    PLAN_RANK[plan] < PLAN_RANK[usage.entitlement.plan]
-      ? "billing.downgradePlan"
-      : "billing.upgradePlan";
-
-  const planActionFor = (plan: Exclude<BillingPlan, "free">): PlanAction => {
-    if (usage.entitlement.plan === "free") {
-      return {
-        disabled: checkoutBusy,
-        onClick: ({ interval }) =>
-          void redirectToCheckout({ plan, interval }),
-      };
-    }
-
-    if (usage.entitlement.plan === plan) {
-      if (!canSwitchPlanOnWeb) {
-        return {
-          disabled: true,
-          labelKey: "billing.manageInMobileApp",
-        };
-      }
-
-      if (cancellationPending) {
-        return {
-          disabled: checkoutBusy,
-          labelKey: "billing.resumeSubscription",
-          onClick: () => void redirectToPortal(),
-        };
-      }
-
-      return {
-        disabled: checkoutBusy,
-        labelKey: "billing.cancelSubscription",
-        onClick: () => void redirectToPortal(),
-      };
-    }
-
-    if (!canSwitchPlanOnWeb) {
-      return {
-        disabled: true,
-        labelKey: "billing.manageInMobileApp",
-      };
-    }
-
-    return {
-      disabled: checkoutBusy,
-      labelKey: actionLabelFor(plan),
-      onClick: () => void redirectToPortal(),
-    };
-  };
-
-  const planActions: Record<BillingPlanId, PlanAction> = {
-    free:
-      usage.entitlement.plan === "free"
-        ? {
-            href: "/today",
-            disabled: true,
-            labelKey: "billing.currentPlan",
-          }
-        : {
-            hidden: true,
-          },
-    pro: planActionFor("pro"),
-    max: planActionFor("max"),
-  };
+  // Expand the catalog when the upgrade dialog requested it (one-shot,
+  // consumed here). Works whether we land fresh or are already mounted —
+  // the store flag flip re-renders this component.
+  const billingPlansRequested = useUiStore((s) => s.billingPlansRequested);
+  const consumeBillingPlans = useUiStore((s) => s.consumeBillingPlans);
+  useEffect(() => {
+    if (consumeBillingPlans()) setPlansOpen(true);
+  }, [billingPlansRequested, consumeBillingPlans]);
+  const planActions = usePlanCatalogActions(usage);
 
   const currentPlanActions = (
     <Button
@@ -249,58 +138,6 @@ function BillingContent({
             className="rounded-xl border border-border bg-card p-4"
             showComparisonTitle
           />
-        ) : null}
-        {nextPlan ? (
-          <div className="overflow-hidden rounded-xl border border-border bg-card">
-            <BillingPlanRow
-              title={t("billing.upgradeToPlan").replace(
-                "{plan}",
-                PLAN_LABELS[nextPlan],
-              )}
-              description={
-                nextPlan === "pro"
-                  ? t("landing.plans.pro.billingYearly")
-                  : t("landing.plans.max.billingYearly")
-              }
-              stats={[
-                ...(upgradePlan?.featureKeys.map((featureKey) => ({
-                  label: t(featureKey),
-                })) ?? []),
-              ]}
-              action={
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    disabled={
-                      canUseCheckoutForNextPlan
-                        ? !canStartCheckout
-                        : checkoutBusy || !canSwitchPlanOnWeb
-                    }
-                    onClick={() => {
-                      if (canUseCheckoutForNextPlan) {
-                        void redirectToCheckout({
-                          plan: nextPlan,
-                          interval: "yearly",
-                        });
-                        return;
-                      }
-                      void redirectToPortal();
-                    }}
-                  >
-                    {checkoutBusy
-                      ? t("billing.redirecting")
-                      : t(
-                          canUseCheckoutForNextPlan
-                            ? "billing.upgradeNow"
-                            : canSwitchPlanOnWeb
-                              ? actionLabelFor(nextPlan)
-                              : "billing.manageInMobileApp",
-                        )}
-                  </Button>
-                </div>
-              }
-            />
-          </div>
         ) : null}
       </section>
 

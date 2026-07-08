@@ -3,6 +3,8 @@ import {
   BillingRedirectResponseSchema,
   BillingUsageResponseSchema,
   createBillingFormatters,
+  formatPlanQuota,
+  PLAN_CARD_SIZE_FIELD,
   RevenueCatBillingConfigResponseSchema,
   RevenueCatBillingSyncResponseSchema,
   type BillingCheckoutRequest,
@@ -10,6 +12,7 @@ import {
   type BillingPlan,
   type BillingUsageResponse,
   type PaidBillingPlan,
+  type PlanQuotasResponse,
   type RevenueCatBillingConfigResponse,
   type TranslationKey,
 } from "@liaoran/shared";
@@ -26,7 +29,7 @@ import {
   Gauge,
   Sparkles,
 } from "lucide-react-native";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -38,6 +41,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../../../src/api/client";
+import { consumeBillingPlans } from "../../../src/stores/billing-ui";
 import { Icon as UiIcon } from "../../../src/components/ui/icon";
 import { useI18n } from "../../../src/lib/i18n";
 import { safeBack } from "../../../src/lib/navigation";
@@ -210,6 +214,11 @@ function BillingContent({
   const [nativeActionPending, setNativeActionPending] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
   const [showYearly, setShowYearly] = useState(true);
+  // Expand the catalog when a plan-gated upgrade CTA requested it (one-shot,
+  // consumed on mount — the billing screen is pushed fresh from the CTA).
+  useEffect(() => {
+    if (consumeBillingPlans()) setPlansOpen(true);
+  }, []);
   const supportsStripeRedirect = Platform.OS === "web";
   const supportsNativeSubscription = isNativeRevenueCatPlatform();
   const revenueCatConfiguredForCurrentPlatform =
@@ -601,7 +610,21 @@ function PlanCatalogCard({
   onManagePlan?: () => void;
   onSelectPlan: (plan: PaidBillingPlan) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { data: quotas } = usePlanQuotas();
+  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
+  const featureLabel = (key: TranslationKey): string => {
+    const field = PLAN_CARD_SIZE_FIELD[key];
+    if (!field) return t(key);
+    const size = formatPlanQuota(
+      quotas,
+      plan.id,
+      field,
+      formatters,
+      t("billing.unlimited"),
+    );
+    return t(key).replace("{size}", size);
+  };
   const priceKey =
     showYearly && plan.priceYearlyKey ? plan.priceYearlyKey : plan.priceKey;
   const billingKey =
@@ -680,7 +703,7 @@ function PlanCatalogCard({
         <>
           <View className="mt-5 gap-3">
             {plan.featureKeys.map((key) => (
-              <FeatureBadgeRow key={key} label={t(key)} />
+              <FeatureBadgeRow key={key} label={featureLabel(key)} />
             ))}
           </View>
           {canManageCurrentPaidPlan ? (
@@ -902,6 +925,16 @@ function useBillingUsage() {
       return BillingUsageResponseSchema.parse(response);
     },
     staleTime: 30_000,
+  });
+}
+
+// Per-plan storage/upload limits (GET /billing/plans) so the cards render
+// the live config instead of the raw "{size}" placeholder.
+function usePlanQuotas() {
+  return useQuery({
+    queryKey: ["billing-plans"],
+    queryFn: () => api.get<PlanQuotasResponse>("/billing/plans"),
+    staleTime: 60_000,
   });
 }
 
