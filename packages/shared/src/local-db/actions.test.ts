@@ -162,6 +162,25 @@ test("updateLocalTask stamps archivedAt when archived and clears it on restore",
   await db.close();
 });
 
+test("updateLocalTask bumps updatedAt", async () => {
+  const { db, client } = await createTaskClient();
+  await db.execute([
+    {
+      sql: "UPDATE tasks SET updated_at = ? WHERE id = ?",
+      params: ["2000-01-01T00:00:00.000Z", "task-1"],
+    },
+  ]);
+  const before = Date.now();
+
+  const task = await updateLocalTask(client, "task-1", { title: "Renamed" });
+
+  assert.equal(task.title, "Renamed");
+  assert.ok(task.updatedAt, "updatedAt should be set");
+  assert.ok(task.updatedAt.getTime() >= before);
+
+  await db.close();
+});
+
 test("updateLocalTask keeps due date on someday and clears reviewAt", async () => {
   const { db, client } = await createTaskClient();
   await db.execute([

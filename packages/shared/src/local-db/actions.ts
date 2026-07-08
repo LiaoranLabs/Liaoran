@@ -251,7 +251,10 @@ export async function updateLocalTask(
   patch: Partial<Task>,
 ): Promise<Task> {
   const current = getTask(client, taskId);
-  const effectivePatch = current ? buildTaskUpdatePatch(current, patch) : patch;
+  const effectivePatch = {
+    ...(current ? buildTaskUpdatePatch(current, patch) : patch),
+    updatedAt: new Date(),
+  };
   const statement = buildUpdateStatement(
     "tasks",
     "id",
