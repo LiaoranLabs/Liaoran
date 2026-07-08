@@ -8,8 +8,15 @@ import { getAgentByName } from "agents";
 import { inlineDispositionFor } from "../lib/content-disposition";
 import {
   asBillingLimitError,
+  BillingLimitError,
   billingLimitErrorToHttpResponse,
+  entitlementBillingError,
+  errorDetails,
 } from "../lib/billing/errors";
+import {
+  resolvePlanQuota,
+  resolveUserEntitlement,
+} from "../lib/billing/entitlements";
 import { removeWorkspacePath } from "../lib/workspace-delete";
 import { parentDirForUploadPath } from "../lib/workspace-upload-path";
 import {
@@ -57,6 +64,32 @@ function inferMimeType(stored: string | undefined | null, path: string): string 
 
 function assertAbsolute(path: string | undefined | null): path is string {
   return typeof path === "string" && path.startsWith("/");
+}
+
+async function resolveWorkspaceUploadMaxFileBytes(
+  env: Pick<Env, "liaoran_control" | "BILLING_PLAN_QUOTAS_JSON">,
+  userId: string,
+): Promise<number> {
+  let entitlement: Awaited<ReturnType<typeof resolveUserEntitlement>>;
+  try {
+    entitlement = await resolveUserEntitlement(env.liaoran_control, userId);
+  } catch (error) {
+    throw entitlementBillingError(userId, error);
+  }
+
+  try {
+    return resolvePlanQuota(env, entitlement).maxFileBytes;
+  } catch (error) {
+    throw new BillingLimitError(
+      "billing_config_invalid",
+      "Billing quota configuration is invalid",
+      {
+        userId,
+        plan: entitlement.plan,
+        ...errorDetails(error),
+      },
+    );
+  }
 }
 
 workspaceRouter.get("/files", (c) =>
@@ -236,7 +269,18 @@ workspaceRouter.post("/upload", (c) => {
   }
 
   return withAuthedUserDb(c, async (user) => {
-    const body = await c.req.parseBody({ all: true });
+    const bodyPromise = c.req.parseBody({ all: true });
+    let maxFileBytes: number;
+    let body: Awaited<typeof bodyPromise>;
+    try {
+      [maxFileBytes, body] = await Promise.all([
+        resolveWorkspaceUploadMaxFileBytes(c.env, user.id),
+        bodyPromise,
+      ]);
+    } catch (err) {
+      return uploadErrorResponse(c, err);
+    }
+
     const rawDir = body.dir;
     const dir =
       typeof rawDir === "string" && rawDir.length > 0 ? rawDir : "/";
@@ -248,6 +292,7 @@ workspaceRouter.post("/upload", (c) => {
       plan = prepareWorkspaceUploadPlan({
         dir,
         body: body as Record<string, unknown>,
+        maxFileBytes,
       });
     } catch (err) {
       return uploadErrorResponse(c, err);

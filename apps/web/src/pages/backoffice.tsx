@@ -31,6 +31,7 @@ import {
   useBackofficeUserDetail,
   useBackofficeUsers,
   useDeleteUserDataObject,
+  useSetBackofficeUserPlan,
 } from "@/hooks/use-backoffice";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -851,6 +852,11 @@ function BackofficeDrawerContent({
             label="Max file"
             value={formatBytes(data.entitlement.quotas.maxFileBytes)}
           />
+          <PlanOverrideControl
+            key={`${data.user.id}:${data.entitlement.baselinePlan}`}
+            userId={data.user.id}
+            currentPlan={data.entitlement.baselinePlan}
+          />
         </DetailSection>
 
         <DetailSection title={t("backoffice.column.subscription")}>
@@ -900,6 +906,70 @@ function BackofficeDrawerContent({
         </DetailSection>
       </div>
     </aside>
+  );
+}
+
+function PlanOverrideControl({
+  userId,
+  currentPlan,
+}: {
+  userId: string;
+  currentPlan: BillingPlan;
+}) {
+  const { t } = useI18n();
+  const [draftPlan, setDraftPlan] = useState<BillingPlan | null>(null);
+  const mutation = useSetBackofficeUserPlan();
+  const plan = draftPlan ?? currentPlan;
+
+  return (
+    <div className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 text-sm">
+      <div className="text-muted-foreground">
+        {t("backoffice.override.plan")}
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <Select
+          value={plan}
+          onValueChange={(value) => setDraftPlan(value as BillingPlan)}
+        >
+          <SelectTrigger
+            className="h-8 w-28"
+            aria-label={t("backoffice.override.plan")}
+          >
+            <SelectValue>{(selected) => String(selected ?? "")}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {PLANS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {option}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={mutation.isPending || plan === currentPlan}
+          onClick={() => {
+            mutation.mutate(
+              { userId, plan },
+              {
+                onError: (error) =>
+                  window.alert(
+                    error instanceof Error
+                      ? error.message
+                      : t("backoffice.override.failed"),
+                  ),
+              },
+            );
+          }}
+        >
+          {mutation.isPending
+            ? t("backoffice.override.saving")
+            : t("backoffice.override.save")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

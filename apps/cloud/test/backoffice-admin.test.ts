@@ -8,6 +8,7 @@ import { requireBackofficeAdmin } from "../src/lib/backoffice/admin";
 import {
   getBackofficeUserDetail,
   listBackofficeUsers,
+  setBackofficeUserPlanOverride,
 } from "../src/lib/backoffice/service";
 import { getUserDataManager } from "../src/lib/user-data-manager";
 import { provisionUser } from "../src/lib/provision";
@@ -435,6 +436,25 @@ describe("backoffice user list", () => {
       "2026-06-25T00:00:00.000Z",
     ]);
     expect(firstPage.nextCursor).toBeNull();
+  });
+
+  it("lets backoffice set a user's baseline plan for testing", async () => {
+    const { userId } = await provision(`plan-${crypto.randomUUID()}@test.local`);
+    const now = new Date("2026-06-28T00:00:00Z");
+
+    const response = await setBackofficeUserPlanOverride({
+      controlDb: env.liaoran_control,
+      env: BILLING_ENV,
+      userId,
+      plan: "max",
+      now,
+    });
+
+    expect(response.entitlement.effectivePlan).toBe("max");
+    expect(response.entitlement.baselinePlan).toBe("max");
+    expect(response.entitlement.effectiveSource).toBe("baseline_override");
+    expect(response.entitlement.quotas.aiCredits).toBe(15);
+    expect(response.entitlement.quotas.workspaceBytes).toBe(15000);
   });
 
   it("uses a stable cursor when users share the same created timestamp", async () => {

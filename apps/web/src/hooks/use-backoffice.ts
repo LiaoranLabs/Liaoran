@@ -1,6 +1,8 @@
 import {
+  BackofficeSetPlanRequestSchema,
   BackofficeUserDetailResponseSchema,
   BackofficeUserListResponseSchema,
+  type BackofficeSetPlanRequest,
   type BackofficeMeResponse,
   type BackofficeUserDetailResponse,
   type BackofficeUserListQuery,
@@ -9,6 +11,7 @@ import {
 import {
   useInfiniteQuery,
   useMutation,
+  useQueryClient,
   useQuery,
 } from "@tanstack/react-query";
 import { api } from "@/api/client";
@@ -144,5 +147,29 @@ export function useBackofficeUserDetail(userId: string | null | undefined) {
       return BackofficeUserDetailResponseSchema.parse(response);
     },
     enabled: session.user.admin === true && Boolean(userId),
+  });
+}
+
+export function useSetBackofficeUserPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      userId,
+      plan,
+    }: {
+      userId: string;
+      plan: BackofficeSetPlanRequest["plan"];
+    }): Promise<BackofficeUserDetailResponse> => {
+      const body = BackofficeSetPlanRequestSchema.parse({ plan });
+      const response = await api.post<BackofficeUserDetailResponse>(
+        `/backoffice/users/${encodeURIComponent(userId)}/entitlement-override`,
+        body,
+      );
+      return BackofficeUserDetailResponseSchema.parse(response);
+    },
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(userDetailQueryKey(variables.userId), data);
+      queryClient.invalidateQueries({ queryKey: backofficeUsersQueryKey });
+    },
   });
 }

@@ -102,6 +102,21 @@ describe("workspace upload helpers", () => {
       ),
     ).toMatchObject({ code: "total_too_large" });
   });
+
+  it("uses the plan file limit when provided", () => {
+    const freePlanMaxFileBytes = 10 * 1024 * 1024;
+
+    expect(
+      getWorkspaceUploadLimitViolationForFiles(
+        [fakeFile("Pencil-mac-arm64.dmg", freePlanMaxFileBytes + 1)],
+        { maxFileBytes: freePlanMaxFileBytes },
+      ),
+    ).toMatchObject({
+      code: "file_too_large",
+      name: "Pencil-mac-arm64.dmg",
+      max: freePlanMaxFileBytes,
+    });
+  });
 });
 
 function fileEntry(name: string) {

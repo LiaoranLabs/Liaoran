@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   BackofficeEntitlementSourceSchema,
+  BackofficeSetPlanRequestSchema,
   BackofficeUserSummarySchema,
   BackofficeUserListQuerySchema,
   BackofficeUserSortBySchema,
@@ -24,6 +25,23 @@ describe("backoffice read-only contract", () => {
     assert.equal(
       BackofficeUserListQuerySchema.safeParse({ override: "has_override" })
         .success,
+      false,
+    );
+  });
+
+  it("validates manual plan override requests", () => {
+    assert.deepEqual(BackofficeSetPlanRequestSchema.parse({ plan: "max" }), {
+      plan: "max",
+    });
+    assert.equal(
+      BackofficeSetPlanRequestSchema.safeParse({ plan: "team" }).success,
+      false,
+    );
+    assert.equal(
+      BackofficeSetPlanRequestSchema.safeParse({
+        plan: "pro",
+        quotaOverride: {},
+      }).success,
       false,
     );
   });

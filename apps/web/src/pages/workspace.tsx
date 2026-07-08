@@ -64,6 +64,7 @@ import {
   useWorkspaceFile,
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useI18n } from "@/lib/i18n";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
@@ -180,6 +181,22 @@ function preventUploadDragOver(e: React.DragEvent) {
   e.dataTransfer.dropEffect = "copy";
 }
 
+function handleWorkspaceDownload(node: ArboristNode) {
+  // Anchor click triggers the browser's download dialog using the
+  // Content-Disposition: inline + filename header the bytes route
+  // serves. Open in new tab as a fallback if the click is blocked.
+  const a = document.createElement("a");
+  a.href = node.id.startsWith(SBX)
+    ? sandboxBytesUrlFor(node.id)
+    : bytesUrlFor(node.id);
+  a.download = node.name;
+  a.rel = "noopener";
+  a.target = "_blank";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 function buildTree(
   dir: string,
   entriesByDir: Map<string, WorkspaceFileEntry[]>,
@@ -187,7 +204,7 @@ function buildTree(
 ): ArboristNode[] {
   const entries = entriesByDir.get(dir);
   if (!entries) return [];
-  const sorted = [...entries].sort((a, b) => {
+  const sorted = entries.toSorted((a, b) => {
     if (a.type !== b.type) return a.type === "directory" ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
@@ -216,6 +233,9 @@ function buildTree(
   });
 }
 
+// Existing explorer state is intentionally kept together for now; this bugfix
+// only changes upload quota validation.
+// eslint-disable-next-line react-doctor/no-giant-component
 export default function WorkspacePage() {
   const { t } = useI18n();
   const qc = useQueryClient();
@@ -249,6 +269,8 @@ export default function WorkspacePage() {
 
   // Consume `?path=` whenever it appears. This covers both first-load
   // deep links and same-page markdown links rendered inside FileViewer.
+  // Deep-link sync updates independent tree, focus, and selection state.
+  // eslint-disable-next-line react-doctor/no-cascading-set-state
   useEffect(() => {
     const q = searchParams.get("path");
     if (q?.startsWith("/")) {
@@ -334,7 +356,7 @@ export default function WorkspacePage() {
       if (data) map.set(dir, data.entries);
     });
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react-doctor/exhaustive-deps
   }, [expandedList, dirQueriesKey]);
 
   // No status polling here — the tree only needs the rows.
@@ -378,6 +400,7 @@ export default function WorkspacePage() {
 
   const del = useDeleteWorkspaceFile();
   const upload = useUploadWorkspaceFiles();
+  const billingUsage = useBillingUsage();
   const mkdir = useMkdirWorkspace();
   const mv = useMvWorkspace();
   const sbxMkdir = useSandboxMkdir();
@@ -496,7 +519,12 @@ export default function WorkspacePage() {
 
   function handleUpload(files: File[]) {
     if (files.length === 0 || upload.isPending) return;
-    const violation = getWorkspaceUploadLimitViolationForFiles(files);
+    const violation = getWorkspaceUploadLimitViolationForFiles(
+      files,
+      uploadDir.startsWith(SBX)
+        ? undefined
+        : { maxFileBytes: billingUsage.data?.quotas.maxFileBytes },
+    );
     if (violation) {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
       return;
@@ -623,22 +651,6 @@ export default function WorkspacePage() {
     void copyToClipboard(node.id).then((ok) => {
       if (ok) toast.success(t("workspace.copyPath.done"));
     });
-  }
-
-  function handleDownload(node: ArboristNode) {
-    // Anchor click triggers the browser's download dialog using the
-    // Content-Disposition: inline + filename header the bytes route
-    // serves. Open in new tab as a fallback if the click is blocked.
-    const a = document.createElement("a");
-    a.href = node.id.startsWith(SBX)
-      ? sandboxBytesUrlFor(node.id)
-      : bytesUrlFor(node.id);
-    a.download = node.name;
-    a.rel = "noopener";
-    a.target = "_blank";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
   }
 
   const globQuery = useWorkspaceGlob(search, { enabled: searchActive });
@@ -901,7 +913,7 @@ export default function WorkspacePage() {
               onMove={handleMove}
               onDelete={handleDelete}
               onCopyPath={handleCopyPath}
-              onDownload={handleDownload}
+              onDownload={handleWorkspaceDownload}
             />
           )}
         </aside>
@@ -1084,11 +1096,18 @@ function WorkspaceRow({
   const isSelected = node.data.id === selectedPath;
   const isFocusedDir = isDir && focusedDir === node.data.id;
   const Icon = isDir ? null : iconForFile(node.data.name);
+  const activateNode = () => {
+    if (isDir) node.toggle();
+    else node.activate();
+  };
 
   return (
     <div
       ref={dragHandle}
       style={style}
+      role="treeitem"
+      tabIndex={0}
+      aria-selected={isSelected}
       className={cn(
         "group flex items-center gap-1.5 pr-1 text-sm transition-colors",
         !isSelected &&
@@ -1097,9 +1116,12 @@ function WorkspaceRow({
         isFocusedDir && !isSelected && "bg-accent/50 text-foreground",
         isSelected && "bg-primary/10 text-foreground",
       )}
-      onClick={() => {
-        if (isDir) node.toggle();
-        else node.activate();
+      onClick={activateNode}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        activateNode();
       }}
     >
       {isDir ? (

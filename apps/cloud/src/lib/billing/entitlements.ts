@@ -223,6 +223,36 @@ export async function createDefaultFreeEntitlement(
     .onConflictDoNothing();
 }
 
+export async function setUserEntitlementPlan(
+  controlDb: D1Database,
+  userId: string,
+  plan: BillingPlan,
+  now = new Date(),
+): Promise<void> {
+  const db = drizzle(controlDb, { schema: control });
+  const end = addOneMonth(now);
+
+  await db
+    .insert(control.userEntitlements)
+    .values({
+      userId,
+      plan,
+      currentPeriodStart: now,
+      currentPeriodEnd: end,
+      quotaOverrideJson: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: control.userEntitlements.userId,
+      set: {
+        plan,
+        quotaOverrideJson: null,
+        updatedAt: now,
+      },
+    });
+}
+
 export async function resolveUserEntitlement(
   controlDb: D1Database,
   userId: string,

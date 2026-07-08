@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { formatSize } from "@/components/projects/project-file-tree.helpers";
+import { useBillingUsage } from "@/hooks/use-billing-usage";
 import { useUploadWorkspaceFiles } from "@/hooks/use-workspace-files";
 import { showQuotaAwareErrorToast } from "@/lib/billing-errors";
 import { useWorkspaceSkills } from "@/hooks/use-workspace-skills";
@@ -33,6 +34,7 @@ export function SkillsCard() {
   const qc = useQueryClient();
   const skills = useWorkspaceSkills();
   const upload = useUploadWorkspaceFiles();
+  const billingUsage = useBillingUsage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
 
@@ -45,7 +47,9 @@ export function SkillsCard() {
 
   function submitUpload(files: WorkspaceUploadFile[]) {
     if (files.length === 0 || upload.isPending) return;
-    const violation = getWorkspaceUploadLimitViolationForFiles(files);
+    const violation = getWorkspaceUploadLimitViolationForFiles(files, {
+      maxFileBytes: billingUsage.data?.quotas.maxFileBytes,
+    });
     if (violation) {
       toast.error(formatUploadLimitViolation(t, violation));
       return;
@@ -83,7 +87,9 @@ export function SkillsCard() {
   async function handleSkillFileUpload(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
-    const violation = getWorkspaceUploadLimitViolationForFiles([file]);
+    const violation = getWorkspaceUploadLimitViolationForFiles([file], {
+      maxFileBytes: billingUsage.data?.quotas.maxFileBytes,
+    });
     if (violation) {
       toast.error(formatUploadLimitViolation(t, violation));
       return;

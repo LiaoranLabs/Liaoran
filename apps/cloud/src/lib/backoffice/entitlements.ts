@@ -1,5 +1,6 @@
 import {
   type BackofficeEffectiveEntitlement,
+  type BillingPlan,
   type BillingSubscriptionSummary,
 } from "@liaoran/shared";
 import { eq } from "drizzle-orm";
@@ -45,12 +46,18 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
     plan: baseline.plan,
     quotaOverride: baseline.quotaOverride,
   });
+  const source: BackofficeEffectiveEntitlement["effectiveSource"] =
+    isBaselineOverrideSource({
+      plan: baseline.plan,
+      quotaOverride: baseline.quotaOverride,
+      activeSubscriptions,
+    })
+      ? "baseline_override"
+      : "subscription";
 
   return {
     effectivePlan: baseline.plan,
-    effectiveSource: baseline.quotaOverride
-      ? "baseline_override"
-      : "subscription",
+    effectiveSource: source,
     baselinePlan: baseline.plan,
     currentPeriodStart: baseline.currentPeriodStart.toISOString(),
     currentPeriodEnd: baseline.currentPeriodEnd.toISOString(),
@@ -58,4 +65,17 @@ export async function resolveBackofficeEffectiveEntitlement(input: {
     quotas,
     activeSubscriptions,
   };
+}
+
+function isBaselineOverrideSource(input: {
+  plan: BillingPlan;
+  quotaOverride: unknown;
+  activeSubscriptions: BillingSubscriptionSummary[];
+}): boolean {
+  if (input.quotaOverride) return true;
+  const hasMatchingActiveSubscription = input.activeSubscriptions.some(
+    (subscription) => subscription.plan === input.plan,
+  );
+  if (hasMatchingActiveSubscription) return false;
+  return input.plan !== "free" || input.activeSubscriptions.length > 0;
 }

@@ -106,6 +106,15 @@ export type BackofficeUserListResponse = z.infer<
   typeof BackofficeUserListResponseSchema
 >;
 
+export const BackofficeSetPlanRequestSchema = z
+  .object({
+    plan: BillingPlanSchema,
+  })
+  .strict();
+export type BackofficeSetPlanRequest = z.infer<
+  typeof BackofficeSetPlanRequestSchema
+>;
+
 export const BackofficeUserDetailResponseSchema = z.object({
   user: BackofficeUserSummarySchema,
   entitlement: BackofficeEffectiveEntitlementSchema,

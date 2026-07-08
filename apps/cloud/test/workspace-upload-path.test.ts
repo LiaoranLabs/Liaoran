@@ -176,4 +176,22 @@ describe("workspace upload paths", () => {
       assertWorkspaceUploadContentLength(String(MAX_UPLOAD_REQUEST_BYTES + 1)),
     ).toThrow(WorkspaceUploadTooLargeError);
   });
+
+  it("uses the plan file limit when preparing an upload", () => {
+    expect(() =>
+      prepareWorkspaceUploadPlan({
+        dir: "/workspace",
+        maxFileBytes: 10,
+        body: {
+          manifest: JSON.stringify({
+            files: [{ id: "large", relativePath: "Pencil-mac-arm64.dmg" }],
+          }),
+          "file:large": new File(
+            [new Uint8Array(11)],
+            "Pencil-mac-arm64.dmg",
+          ),
+        },
+      }),
+    ).toThrow(/11 > 10/);
+  });
 });

@@ -62,6 +62,7 @@ interface UploadManifestFile {
 export function prepareWorkspaceUploadPlan(input: {
   dir: string;
   body: Record<string, unknown>;
+  maxFileBytes?: number;
 }): WorkspaceUploadPlan {
   const manifest = parseManifest(input.body.manifest);
   const files = parseManifestFiles(manifest.files);
@@ -112,7 +113,9 @@ export function prepareWorkspaceUploadPlan(input: {
 
   // Enforce per-file/total size and path length/depth via the same shared
   // validator the web runs for pre-flight, so client and server can't drift.
-  const violation = getWorkspaceUploadLimitViolation(candidates);
+  const violation = getWorkspaceUploadLimitViolation(candidates, {
+    maxFileBytes: input.maxFileBytes,
+  });
   if (violation) throw violationToError(violation);
 
   return { conflict, files: planFiles, totalBytes };

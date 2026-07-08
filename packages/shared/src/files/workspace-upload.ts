@@ -57,9 +57,17 @@ export interface WorkspaceUploadLimitCandidate {
   relativePath: string;
 }
 
+export interface WorkspaceUploadLimitOptions {
+  maxFileBytes?: number;
+}
+
 export function getWorkspaceUploadLimitViolation(
   files: WorkspaceUploadLimitCandidate[],
+  options: WorkspaceUploadLimitOptions = {},
 ): WorkspaceUploadLimitViolation | null {
+  const maxFileBytes =
+    options.maxFileBytes ?? WORKSPACE_UPLOAD_MAX_FILE_BYTES;
+
   if (files.length > WORKSPACE_UPLOAD_MAX_FILES) {
     return {
       code: "too_many_files",
@@ -70,12 +78,12 @@ export function getWorkspaceUploadLimitViolation(
 
   let totalBytes = 0;
   for (const file of files) {
-    if (file.size > WORKSPACE_UPLOAD_MAX_FILE_BYTES) {
+    if (file.size > maxFileBytes) {
       return {
         code: "file_too_large",
         name: file.name,
         size: file.size,
-        max: WORKSPACE_UPLOAD_MAX_FILE_BYTES,
+        max: maxFileBytes,
       };
     }
 

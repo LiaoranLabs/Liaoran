@@ -1,5 +1,6 @@
 import {
   type BillingSubscriptionSummary,
+  type BillingPlan,
   type BackofficeUsageSnapshot,
   type BackofficeUserDetailResponse,
   type BackofficeUserListItem,
@@ -21,6 +22,7 @@ import {
 import { drizzle } from "drizzle-orm/d1";
 
 import * as control from "../../db/control/schema";
+import { setUserEntitlementPlan } from "../billing/entitlements";
 import {
   type BillingSubscriptionRow,
   selectActivePaidSubscriptionSummaries,
@@ -402,4 +404,24 @@ export async function getBackofficeUserDetail(input: {
     entitlement,
     usage: usageSnapshot(usage),
   };
+}
+
+export async function setBackofficeUserPlanOverride(input: {
+  controlDb: D1Database;
+  env: Pick<Env, "BILLING_PLAN_QUOTAS_JSON">;
+  userId: string;
+  plan: BillingPlan;
+  now?: Date;
+}): Promise<BackofficeUserDetailResponse> {
+  const now = input.now ?? new Date();
+  const db = drizzle(input.controlDb, { schema: control });
+  await getExistingUser(db, input.userId);
+  await setUserEntitlementPlan(input.controlDb, input.userId, input.plan, now);
+
+  return getBackofficeUserDetail({
+    controlDb: input.controlDb,
+    env: input.env,
+    userId: input.userId,
+    now,
+  });
 }

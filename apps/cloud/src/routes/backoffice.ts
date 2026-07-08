@@ -1,4 +1,5 @@
 import {
+  BackofficeSetPlanRequestSchema,
   BackofficeUserListQuerySchema,
 } from "@liaoran/shared";
 import { Hono } from "hono";
@@ -12,6 +13,7 @@ import {
 import {
   getBackofficeUserDetail,
   listBackofficeUsers,
+  setBackofficeUserPlanOverride,
 } from "../lib/backoffice/service";
 import {
   backfillUserDoIds,
@@ -201,6 +203,25 @@ backofficeRouter.get(
       }),
     ),
   ),
+);
+
+backofficeRouter.post(
+  "/users/:userId/entitlement-override",
+  withBackofficeAdmin(async (c) => {
+    const body = await parseOr422(c, async () =>
+      BackofficeSetPlanRequestSchema.parse(await c.req.json()),
+    );
+    if (isResponse(body)) return body;
+
+    return c.json(
+      await setBackofficeUserPlanOverride({
+        controlDb: controlDb(c),
+        env: c.env,
+        userId: requiredParam(c, "userId"),
+        plan: body.plan,
+      }),
+    );
+  }),
 );
 
 // Sandbox workbenches a user has created (registry rows: project

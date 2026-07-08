@@ -94,9 +94,7 @@
         },
         {
             "tag": "v2",
-            "new_sqlite_classes": [
-                "Sandbox"
-            ]
+            "new_sqlite_classes": ["Sandbox"]
         }
     ],
     "d1_databases": [

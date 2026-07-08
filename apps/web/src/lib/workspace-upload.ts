@@ -1,6 +1,7 @@
 import {
   getWorkspaceUploadLimitViolation,
   type WorkspaceUploadConflict,
+  type WorkspaceUploadLimitOptions,
   type WorkspaceUploadLimitViolation,
 } from "@liaoran/shared/files/workspace-upload";
 
@@ -80,6 +81,7 @@ export function buildWorkspaceUploadFormData(input: {
 
 export function getWorkspaceUploadLimitViolationForFiles(
   files: File[],
+  options?: WorkspaceUploadLimitOptions,
 ): WorkspaceUploadLimitViolation | null {
   return getWorkspaceUploadLimitViolation(
     files.map((file) => ({
@@ -87,6 +89,7 @@ export function getWorkspaceUploadLimitViolationForFiles(
       size: file.size,
       relativePath: getUploadRelativePath(file),
     })),
+    options,
   );
 }
 
