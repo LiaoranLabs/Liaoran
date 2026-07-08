@@ -18,7 +18,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -205,15 +204,7 @@ function AgentTerminal({
 
   function handleStop() {
     if (!agentTaskId) return;
-    Alert.alert(`${stopLabel} run?`, "This closes the run.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: stopLabel,
-        style: "destructive",
-        onPress: () =>
-          stop.mutate({ agentTaskId, taskId: row?.taskId ?? null }),
-      },
-    ]);
+    stop.mutate({ agentTaskId, taskId: row?.taskId ?? null });
   }
 
   const badge = row?.status ? STATUS_BADGES[row.status] : undefined;
