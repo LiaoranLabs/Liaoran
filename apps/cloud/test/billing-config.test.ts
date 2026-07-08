@@ -1,4 +1,3 @@
-import { BILLING_UNLIMITED_QUOTA } from "@liaoran/shared";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
@@ -15,20 +14,20 @@ import {
 
 const FREE_QUOTA = {
   aiCredits: 0.1,
-  workspaceBytes: BILLING_UNLIMITED_QUOTA,
+  workspaceBytes: 1 * 1024 ** 3,
   maxFileBytes: 10_485_760,
 };
 
 const PRO_QUOTA = {
   aiCredits: 3,
-  workspaceBytes: BILLING_UNLIMITED_QUOTA,
-  maxFileBytes: BILLING_UNLIMITED_QUOTA,
+  workspaceBytes: 100 * 1024 ** 3,
+  maxFileBytes: 100 * 1024 ** 3,
 };
 
 const MAX_QUOTA = {
   aiCredits: 15,
-  workspaceBytes: BILLING_UNLIMITED_QUOTA,
-  maxFileBytes: BILLING_UNLIMITED_QUOTA,
+  workspaceBytes: 1 * 1024 ** 4,
+  maxFileBytes: 1 * 1024 ** 4,
 };
 
 const FREE_CONFIG = {
@@ -92,6 +91,30 @@ describe("billing config", () => {
 
     expect(() => parseAiCreditRules("{")).toThrow(BillingConfigError);
     expect(() => parseAiCreditRules("{")).toThrow(/AI_CREDIT_RULES_JSON/);
+  });
+
+  it("accepts an object var with human-readable sizes", () => {
+    const config = {
+      free: { ...FREE_CONFIG, workspaceBytes: "100GB", maxFileBytes: "10MB" },
+      pro: { ...PRO_CONFIG, workspaceBytes: "500GB", maxFileBytes: "500GB" },
+      max: { ...MAX_CONFIG, workspaceBytes: "2TB", maxFileBytes: "2TB" },
+    };
+    // Passed as an object, the way wrangler delivers a JSON object var
+    // (not a JSON string) — sizes normalize to bytes.
+    const quotas = parsePlanQuotas(config);
+    expect(quotas.free.workspaceBytes).toBe(100 * 1024 ** 3);
+    expect(quotas.free.maxFileBytes).toBe(10 * 1024 ** 2);
+    expect(quotas.pro.maxFileBytes).toBe(500 * 1024 ** 3);
+    expect(quotas.max.workspaceBytes).toBe(2 * 1024 ** 4);
+  });
+
+  it("rejects an unparseable size string", () => {
+    const bad = {
+      free: { ...FREE_CONFIG, workspaceBytes: "loads" },
+      pro: PRO_CONFIG,
+      max: MAX_CONFIG,
+    };
+    expect(() => parsePlanQuotas(bad)).toThrow(/free\.workspaceBytes/);
   });
 
   it("rejects missing plans in the plan config", () => {

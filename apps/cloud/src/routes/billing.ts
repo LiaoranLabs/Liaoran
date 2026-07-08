@@ -19,7 +19,7 @@ import {
   billingLimitErrorToHttpResponse,
   entitlementBillingError,
 } from "../lib/billing/errors";
-import { BillingConfigError } from "../lib/billing/config";
+import { BillingConfigError, readPlanQuotas } from "../lib/billing/config";
 import { getPlanFeatures } from "../lib/billing/plan-features";
 import {
   createStripeCheckoutSession,
@@ -105,6 +105,33 @@ function toBillingUsageResponse(input: {
 }
 
 export const billingRouter = new Hono<{ Bindings: Env }>();
+
+// Public: the pricing/landing plan cards render storage + upload limits
+// from the same BILLING_PLAN_QUOTAS_JSON config the server enforces, so
+// the numbers can't drift from a hand-maintained copy in translations.
+billingRouter.get("/plans", (c) => {
+  let quotas: ReturnType<typeof readPlanQuotas>;
+  try {
+    quotas = readPlanQuotas(c.env);
+  } catch (error) {
+    if (error instanceof BillingConfigError) {
+      return c.json({ error: error.message }, 500);
+    }
+    throw error;
+  }
+  const limits = (quota: BillingPlanQuota) => ({
+    workspaceBytes: quota.workspaceBytes,
+    maxFileBytes: quota.maxFileBytes,
+  });
+  // No Cache-Control: the handler does no I/O (in-memory var + a tiny zod
+  // parse), Workers don't edge-cache a bare header anyway, and react-query
+  // already dedups client-side — caching only cost config-change freshness.
+  return c.json({
+    free: limits(quotas.free),
+    pro: limits(quotas.pro),
+    max: limits(quotas.max),
+  });
+});
 
 billingRouter.get("/usage", (c) =>
   withAuthedUserDb(c, async (user, db) => {

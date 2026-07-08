@@ -50,9 +50,40 @@ const BillingPlanFeaturesSchema = z
   })
   .strict();
 
-const BillingPlanConfigSchema = StrictBillingPlanQuotaSchema.merge(
-  BillingPlanFeaturesSchema,
-);
+const SIZE_UNIT_BYTES: Record<string, number> = {
+  b: 1,
+  kb: 1024,
+  mb: 1024 ** 2,
+  gb: 1024 ** 3,
+  tb: 1024 ** 4,
+};
+const SIZE_STRING_RE = /^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb|tb)$/i;
+
+// A byte quota may be written as a raw number or a human-readable size
+// like "500GB" / "10MB" (binary units, 1024-based) so the config file
+// stays readable. Both normalize to a byte count.
+const ByteSizeSchema = z.union([
+  z.number().int().nonnegative(),
+  z.string().transform((raw, ctx) => {
+    const match = SIZE_STRING_RE.exec(raw.trim());
+    if (!match) {
+      ctx.addIssue({
+        code: "custom",
+        message: `invalid size "${raw}" (use a number of bytes or e.g. "500GB")`,
+      });
+      return z.NEVER;
+    }
+    return Math.round(
+      Number(match[1]) * SIZE_UNIT_BYTES[match[2].toLowerCase()],
+    );
+  }),
+]);
+
+const BillingPlanConfigSchema = BillingPlanQuotaSchema
+  .omit({ workspaceBytes: true, maxFileBytes: true })
+  .extend({ workspaceBytes: ByteSizeSchema, maxFileBytes: ByteSizeSchema })
+  .merge(BillingPlanFeaturesSchema)
+  .strict();
 
 const PlanConfigMapSchema = z
   .object({
@@ -102,22 +133,35 @@ export function requireEnvString(env: unknown, name: string): string {
   return value;
 }
 
+// Reads a binding without coercing to string, so a JSON-object `vars`
+// entry (delivered already parsed) survives alongside the JSON-string form.
+// Presence is enforced downstream by parseJsonConfig (throws "required").
+export function envValue(env: unknown, name: string): unknown {
+  return (env as Record<string, unknown>)[name];
+}
+
 export function parseJsonConfig<T>(
   bindingName: string,
-  raw: string | null | undefined,
+  raw: unknown,
   schema: z.ZodType<T>,
 ): T {
-  if (typeof raw !== "string" || raw.trim().length === 0) {
+  if (raw == null || (typeof raw === "string" && raw.trim().length === 0)) {
     throw new BillingConfigError(`${bindingName} is required`);
   }
 
+  // A wrangler `vars` entry can be a JSON object (delivered already parsed)
+  // or a JSON string (secrets, tests); accept both.
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    throw new BillingConfigError(`${bindingName} contains invalid JSON`, {
-      cause: error,
-    });
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new BillingConfigError(`${bindingName} contains invalid JSON`, {
+        cause: error,
+      });
+    }
+  } else {
+    parsed = raw;
   }
 
   const result = schema.safeParse(parsed);
@@ -130,9 +174,7 @@ export function parseJsonConfig<T>(
   return result.data;
 }
 
-export function parsePlanConfig(
-  raw: string | null | undefined,
-): PlanConfigMap {
+export function parsePlanConfig(raw: unknown): PlanConfigMap {
   return parseJsonConfig(
     "BILLING_PLAN_QUOTAS_JSON",
     raw,
@@ -146,9 +188,7 @@ export function readPlanConfig(
   return parsePlanConfig(env.BILLING_PLAN_QUOTAS_JSON);
 }
 
-export function parsePlanQuotas(
-  raw: string | null | undefined,
-): PlanQuotaMap {
+export function parsePlanQuotas(raw: unknown): PlanQuotaMap {
   const config = parsePlanConfig(raw);
   return {
     free: quotaFromPlanConfig(config.free),
@@ -163,9 +203,7 @@ export function readPlanQuotas(
   return parsePlanQuotas(env.BILLING_PLAN_QUOTAS_JSON);
 }
 
-export function parseAiCreditRules(
-  raw: string | null | undefined,
-): AiCreditRules {
+export function parseAiCreditRules(raw: unknown): AiCreditRules {
   return parseJsonConfig(
     "AI_CREDIT_RULES_JSON",
     raw,

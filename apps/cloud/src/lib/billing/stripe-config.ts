@@ -5,7 +5,12 @@ import {
   type BillingInterval,
   type PaidBillingPlan,
 } from "@liaoran/shared";
-import { BillingConfigError, envString, requireEnvString } from "./config";
+import {
+  envString,
+  envValue,
+  parseJsonConfig,
+  requireEnvString,
+} from "./config";
 
 const StripePriceLookupKeysSchema = z.object({
   pro: z.object({
@@ -33,33 +38,14 @@ export interface StripeBillingConfig {
   apiBaseUrl: string;
 }
 
-function parsePriceLookupKeys(raw: string): StripePriceLookupKeys {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (error) {
-    throw new BillingConfigError(
-      "STRIPE_PRICE_LOOKUP_KEYS_JSON contains invalid JSON",
-      { cause: error },
-    );
-  }
-
-  const result = StripePriceLookupKeysSchema.safeParse(parsed);
-  if (!result.success) {
-    throw new BillingConfigError(
-      "STRIPE_PRICE_LOOKUP_KEYS_JSON must map pro/max monthly/yearly to Stripe price lookup keys",
-      { cause: result.error },
-    );
-  }
-  return result.data;
-}
-
 export function readStripeBillingConfig(env: unknown): StripeBillingConfig {
   return {
     secretKey: requireEnvString(env, "STRIPE_SECRET_KEY"),
     webhookSecret: requireEnvString(env, "STRIPE_WEBHOOK_SECRET"),
-    priceLookupKeys: parsePriceLookupKeys(
-      requireEnvString(env, "STRIPE_PRICE_LOOKUP_KEYS_JSON"),
+    priceLookupKeys: parseJsonConfig(
+      "STRIPE_PRICE_LOOKUP_KEYS_JSON",
+      envValue(env, "STRIPE_PRICE_LOOKUP_KEYS_JSON"),
+      StripePriceLookupKeysSchema,
     ),
     checkoutSuccessUrl: requireEnvString(env, "STRIPE_CHECKOUT_SUCCESS_URL"),
     checkoutCancelUrl: requireEnvString(env, "STRIPE_CHECKOUT_CANCEL_URL"),

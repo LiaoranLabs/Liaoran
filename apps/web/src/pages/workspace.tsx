@@ -21,7 +21,10 @@ import {
   Tree,
   type NodeRendererProps,
 } from "react-arborist";
-import type { WorkspaceUploadLimitViolation } from "@liaoran/shared/files/workspace-upload";
+import {
+  effectiveWorkspaceUploadLimits,
+  type WorkspaceUploadLimitViolation,
+} from "@liaoran/shared/files/workspace-upload";
 import {
   FILE_PREVIEW_MAX_BYTES,
   previewNeedsTextContent,
@@ -521,9 +524,9 @@ export default function WorkspacePage() {
     if (files.length === 0 || upload.isPending) return;
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
-      uploadDir.startsWith(SBX)
+      uploadDir.startsWith(SBX) || !billingUsage.data
         ? undefined
-        : { maxFileBytes: billingUsage.data?.quotas.maxFileBytes },
+        : effectiveWorkspaceUploadLimits(billingUsage.data.quotas),
     );
     if (violation) {
       toast.error(formatWorkspaceUploadLimitViolation(violation));

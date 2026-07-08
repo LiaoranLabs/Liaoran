@@ -2,7 +2,8 @@ import {
   BillingUsageResponseSchema,
   createBillingFormatters,
   formatBillingPeriod,
-  isUnlimitedBillingQuota,
+  formatBytes,
+  formatQuotaBytes,
   type BillingFormatters,
   type BillingUsageResponse,
 } from "@liaoran/shared";
@@ -459,28 +460,4 @@ function usagePercent(used: number, limit: number): number {
 
 function formatPercent(value: number): string {
   return `${Math.round(Math.min(value, 999))}%`;
-}
-
-function formatBytes(
-  bytes: number,
-  formatters: { bytes: (value: number, unitIndex: number) => string },
-): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${formatters.bytes(value, unitIndex)} ${units[unitIndex]}`;
-}
-
-function formatQuotaBytes(
-  bytes: number,
-  formatters: { bytes: (value: number, unitIndex: number) => string },
-  unlimitedLabel: string,
-): string {
-  return isUnlimitedBillingQuota(bytes)
-    ? unlimitedLabel
-    : formatBytes(bytes, formatters);
 }

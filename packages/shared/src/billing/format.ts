@@ -2,6 +2,7 @@
 // the date/currency recipes (and the same-date period heuristic that
 // depends on them) cannot drift between platforms.
 import { formatLocalDate, formatLocalDateTime } from "../util/date.ts";
+import { isUnlimitedBillingQuota } from "./usage.ts";
 
 function parseUTC(value: string): Date {
   if (!value.endsWith("Z") && !value.includes("+")) {
@@ -34,6 +35,47 @@ export function createBillingFormatters(locale: string) {
 }
 
 export type BillingFormatters = ReturnType<typeof createBillingFormatters>;
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+
+function scaleBytes(bytes: number): { value: number; unitIndex: number } {
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return { value, unitIndex };
+}
+
+// Locale-free byte size for plain strings (log/error messages) where no
+// Intl formatters are on hand — e.g. "202.6 MB". Use formatBytes when a
+// locale-aware BillingFormatters is available (UI).
+export function formatByteSize(bytes: number): string {
+  const { value, unitIndex } = scaleBytes(bytes);
+  const rounded = unitIndex === 0 ? String(value) : value.toFixed(1);
+  return `${rounded} ${BYTE_UNITS[unitIndex]}`;
+}
+
+export function formatBytes(
+  bytes: number,
+  formatters: Pick<BillingFormatters, "bytes">,
+): string {
+  const { value, unitIndex } = scaleBytes(bytes);
+  return `${formatters.bytes(value, unitIndex)} ${BYTE_UNITS[unitIndex]}`;
+}
+
+// Renders a quota byte count as a human size, or the given label when the
+// quota is the "unlimited" sentinel.
+export function formatQuotaBytes(
+  bytes: number,
+  formatters: Pick<BillingFormatters, "bytes">,
+  unlimitedLabel: string,
+): string {
+  return isUnlimitedBillingQuota(bytes)
+    ? unlimitedLabel
+    : formatBytes(bytes, formatters);
+}
 
 // Sandbox renewals can start and end within the same displayed date —
 // show times for those periods so the range doesn't render as

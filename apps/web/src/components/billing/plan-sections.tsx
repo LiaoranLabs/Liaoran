@@ -1,9 +1,18 @@
+import {
+  createBillingFormatters,
+  formatQuotaBytes,
+  type BillingFormatters,
+} from "@liaoran/shared";
 import { Check, CircleCheck, Infinity as InfinityIcon, Minus } from "lucide-react";
-import type { ReactNode } from "react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  usePlanQuotas,
+  type PlanQuotaLimits,
+  type PlanQuotasResponse,
+} from "@/hooks/use-billing-usage";
 import type { TranslationKey } from "@/locales";
 import { useI18n } from "@/lib/i18n";
 import { isExternalHref } from "@/lib/landing-cta";
@@ -96,25 +105,56 @@ export const planColumns: Array<{
   },
 ];
 
+// Plan-card feature rows whose "{size}" placeholder is filled from the
+// live quota config (GET /billing/plans) instead of a hardcoded string.
+const PLAN_CARD_SIZE_FIELD: Partial<
+  Record<TranslationKey, keyof PlanQuotaLimits>
+> = {
+  "landing.plans.free.uploadSize": "maxFileBytes",
+  "landing.plans.free.workspaceLimit": "workspaceBytes",
+  "landing.plans.pro.uploadSize": "maxFileBytes",
+  "landing.plans.pro.workspaceLimit": "workspaceBytes",
+  "landing.plans.max.uploadSize": "maxFileBytes",
+  "landing.plans.max.workspaceLimit": "workspaceBytes",
+};
+
+// One quota cell: the formatted plan limit, or a placeholder while the
+// public /billing/plans config is still loading.
+function formatPlanQuota(
+  quotas: PlanQuotasResponse | undefined,
+  plan: BillingPlanId,
+  field: keyof PlanQuotaLimits,
+  formatters: BillingFormatters,
+  unlimitedLabel: string,
+): string {
+  if (!quotas) return "…";
+  const limits = quotas[plan];
+  // A per-file cap that meets or exceeds the whole workspace is no real
+  // cap — the storage total is the binding limit — so show it as unlimited.
+  if (field === "maxFileBytes" && limits.maxFileBytes >= limits.workspaceBytes) {
+    return unlimitedLabel;
+  }
+  return formatQuotaBytes(limits[field], formatters, unlimitedLabel);
+}
+
 type PlanComparisonRow = {
   labelKey: TranslationKey;
-  freeKey: TranslationKey;
-  proKey: TranslationKey;
-  maxKey: TranslationKey;
+  // When set, the row's cells render each plan's quota (from config)
+  // instead of a static translation key.
+  bytesField?: keyof PlanQuotaLimits;
+  freeKey?: TranslationKey;
+  proKey?: TranslationKey;
+  maxKey?: TranslationKey;
 };
 
 export const planComparisonRows: PlanComparisonRow[] = [
   {
     labelKey: "landing.compare.row.uploadSize",
-    freeKey: "landing.compare.value.uploadSizeFree",
-    proKey: "landing.compare.value.uploadSizePro",
-    maxKey: "landing.compare.value.uploadSizeMax",
+    bytesField: "maxFileBytes",
   },
   {
     labelKey: "landing.compare.row.workspaceLimit",
-    freeKey: "landing.compare.value.unlimited",
-    proKey: "landing.compare.value.unlimited",
-    maxKey: "landing.compare.value.unlimited",
+    bytesField: "workspaceBytes",
   },
   {
     labelKey: "landing.compare.row.tasksCount",
@@ -188,8 +228,6 @@ const compareValueIcons: Partial<
   Record<TranslationKey, "unlimited" | "yes" | "no">
 > = {
   "landing.compare.value.unlimited": "unlimited",
-  "landing.compare.value.uploadSizePro": "unlimited",
-  "landing.compare.value.uploadSizeMax": "unlimited",
   "landing.compare.value.support": "yes",
   "landing.compare.value.noSupport": "no",
 };
@@ -274,9 +312,24 @@ function PlanCard({
   plan: (typeof planColumns)[number];
   action: PlanAction;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { data: quotas } = usePlanQuotas();
+  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
   const billedYearlyId = useId();
   const [billedYearly, setBilledYearly] = useState(true);
+
+  const featureText = (featureKey: TranslationKey): string => {
+    const field = PLAN_CARD_SIZE_FIELD[featureKey];
+    if (!field) return t(featureKey);
+    const size = formatPlanQuota(
+      quotas,
+      plan.id,
+      field,
+      formatters,
+      t("billing.unlimited"),
+    );
+    return t(featureKey).replace("{size}", size);
+  };
   const hasInterval = Boolean(plan.priceYearlyKey);
   const showYearly = hasInterval && billedYearly;
   const priceKey =
@@ -337,7 +390,7 @@ function PlanCard({
               aria-hidden="true"
             />
             <span className="text-pretty text-muted-foreground">
-              {t(featureKey)}
+              {featureText(featureKey)}
             </span>
           </li>
         ))}
@@ -388,7 +441,9 @@ export function PlanFeatureComparison({
   className?: string;
   showNote?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { data: quotas } = usePlanQuotas();
+  const formatters = useMemo(() => createBillingFormatters(locale), [locale]);
 
   return (
     <div className={className}>
@@ -410,23 +465,41 @@ export function PlanFeatureComparison({
             </tr>
           </thead>
           <tbody>
-            {planComparisonRows.map((row) => (
+            {planComparisonRows.map((row) => {
+              const bytesField = row.bytesField;
+              return (
               <tr key={row.labelKey}>
                 <td className="bg-background px-4 py-4 text-left font-medium leading-6 text-foreground">
                   {t(row.labelKey)}
                 </td>
-                {[row.freeKey, row.proKey, row.maxKey].map(
-                  (valueKey, index) => (
-                    <td
-                      key={`${row.labelKey}-${valueKey}-${index}`}
-                      className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
-                    >
-                      <CompareValue valueKey={valueKey} />
-                    </td>
-                  ),
-                )}
+                {bytesField
+                  ? planColumns.map((plan) => (
+                      <td
+                        key={`${row.labelKey}-${plan.id}`}
+                        className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
+                      >
+                        {formatPlanQuota(
+                          quotas,
+                          plan.id,
+                          bytesField,
+                          formatters,
+                          t("billing.unlimited"),
+                        )}
+                      </td>
+                    ))
+                  : [row.freeKey, row.proKey, row.maxKey].map(
+                      (valueKey, index) => (
+                        <td
+                          key={`${row.labelKey}-${valueKey}-${index}`}
+                          className="px-4 py-4 text-center leading-6 text-muted-foreground tabular-nums"
+                        >
+                          {valueKey ? <CompareValue valueKey={valueKey} /> : null}
+                        </td>
+                      ),
+                    )}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

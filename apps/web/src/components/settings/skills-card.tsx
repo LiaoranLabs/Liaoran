@@ -3,7 +3,10 @@ import { useCallback, useRef } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import type { WorkspaceUploadLimitViolation } from "@liaoran/shared/files/workspace-upload";
+import {
+  effectiveWorkspaceUploadLimits,
+  type WorkspaceUploadLimitViolation,
+} from "@liaoran/shared/files/workspace-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,9 +50,12 @@ export function SkillsCard() {
 
   function submitUpload(files: WorkspaceUploadFile[]) {
     if (files.length === 0 || upload.isPending) return;
-    const violation = getWorkspaceUploadLimitViolationForFiles(files, {
-      maxFileBytes: billingUsage.data?.quotas.maxFileBytes,
-    });
+    const violation = getWorkspaceUploadLimitViolationForFiles(
+      files,
+      billingUsage.data
+        ? effectiveWorkspaceUploadLimits(billingUsage.data.quotas)
+        : undefined,
+    );
     if (violation) {
       toast.error(formatUploadLimitViolation(t, violation));
       return;
@@ -87,9 +93,12 @@ export function SkillsCard() {
   async function handleSkillFileUpload(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
-    const violation = getWorkspaceUploadLimitViolationForFiles([file], {
-      maxFileBytes: billingUsage.data?.quotas.maxFileBytes,
-    });
+    const violation = getWorkspaceUploadLimitViolationForFiles(
+      [file],
+      billingUsage.data
+        ? effectiveWorkspaceUploadLimits(billingUsage.data.quotas)
+        : undefined,
+    );
     if (violation) {
       toast.error(formatUploadLimitViolation(t, violation));
       return;

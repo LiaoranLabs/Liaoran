@@ -5,6 +5,10 @@
  */
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
+import {
+  effectiveWorkspaceUploadLimits,
+  WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES,
+} from "@liaoran/shared/files/workspace-upload";
 import { inlineDispositionFor } from "../lib/content-disposition";
 import {
   asBillingLimitError,
@@ -66,10 +70,10 @@ function assertAbsolute(path: string | undefined | null): path is string {
   return typeof path === "string" && path.startsWith("/");
 }
 
-async function resolveWorkspaceUploadMaxFileBytes(
+async function resolveWorkspaceUploadQuota(
   env: Pick<Env, "liaoran_control" | "BILLING_PLAN_QUOTAS_JSON">,
   userId: string,
-): Promise<number> {
+): Promise<{ maxFileBytes: number; maxTotalBytes: number }> {
   let entitlement: Awaited<ReturnType<typeof resolveUserEntitlement>>;
   try {
     entitlement = await resolveUserEntitlement(env.liaoran_control, userId);
@@ -78,7 +82,10 @@ async function resolveWorkspaceUploadMaxFileBytes(
   }
 
   try {
-    return resolvePlanQuota(env, entitlement).maxFileBytes;
+    // Clamp the plan's advertised (TB-scale) quota to what the current
+    // buffered-in-memory upload path can actually deliver. Shared with the
+    // client pre-flight so both enforce and report the same caps.
+    return effectiveWorkspaceUploadLimits(resolvePlanQuota(env, entitlement));
   } catch (error) {
     throw new BillingLimitError(
       "billing_config_invalid",
@@ -262,21 +269,24 @@ function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
 
 // Multipart upload — manifest binds each relative path to a file:<id> field.
 workspaceRouter.post("/upload", (c) => {
-  try {
-    assertWorkspaceUploadContentLength(c.req.header("content-length"));
-  } catch (err) {
-    return uploadErrorResponse(c, err);
-  }
-
   return withAuthedUserDb(c, async (user) => {
-    const bodyPromise = c.req.parseBody({ all: true });
-    let maxFileBytes: number;
-    let body: Awaited<typeof bodyPromise>;
+    let quota: Awaited<ReturnType<typeof resolveWorkspaceUploadQuota>>;
     try {
-      [maxFileBytes, body] = await Promise.all([
-        resolveWorkspaceUploadMaxFileBytes(c.env, user.id),
-        bodyPromise,
-      ]);
+      quota = await resolveWorkspaceUploadQuota(c.env, user.id);
+      // Reject an oversized request before buffering its body — the cap
+      // tracks the resolved plan so paid tiers aren't held to the free
+      // request ceiling.
+      assertWorkspaceUploadContentLength(
+        c.req.header("content-length"),
+        quota.maxTotalBytes + WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES,
+      );
+    } catch (err) {
+      return uploadErrorResponse(c, err);
+    }
+
+    let body: Awaited<ReturnType<typeof c.req.parseBody>>;
+    try {
+      body = await c.req.parseBody({ all: true });
     } catch (err) {
       return uploadErrorResponse(c, err);
     }
@@ -292,7 +302,8 @@ workspaceRouter.post("/upload", (c) => {
       plan = prepareWorkspaceUploadPlan({
         dir,
         body: body as Record<string, unknown>,
-        maxFileBytes,
+        maxFileBytes: quota.maxFileBytes,
+        maxTotalBytes: quota.maxTotalBytes,
       });
     } catch (err) {
       return uploadErrorResponse(c, err);
@@ -318,13 +329,20 @@ workspaceRouter.post("/upload", (c) => {
         continue;
       }
       const file = item.file;
-      const bytes = new Uint8Array(await file.arrayBuffer());
       const parentDir = parentDirForUploadPath(path);
       try {
         if (parentDir !== "/") {
           await stub.mkdir(parentDir, { recursive: true });
         }
-        await stub.writeFileBytes(path, bytes, file.type || undefined);
+        // Stream to the workspace (spills to R2) instead of buffering the
+        // whole file and passing it as one RPC arg — that hit the 32 MiB
+        // RPC-argument limit for large files.
+        await stub.writeFileStream(
+          path,
+          file.stream(),
+          file.type || undefined,
+          file.size,
+        );
       } catch (err) {
         return uploadErrorResponse(c, err);
       }

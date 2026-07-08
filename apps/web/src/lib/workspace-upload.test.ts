@@ -117,6 +117,25 @@ describe("workspace upload helpers", () => {
       max: freePlanMaxFileBytes,
     });
   });
+
+  it("uses the plan total limit when provided", () => {
+    const files = Array.from({ length: 5 }, (_, index) =>
+      fakeFile(`${index}.bin`, WORKSPACE_UPLOAD_MAX_FILE_BYTES),
+    );
+    // The default 100 MB total cap rejects this selection…
+    expect(
+      getWorkspaceUploadLimitViolationForFiles(files),
+    ).toMatchObject({
+      code: "total_too_large",
+      max: WORKSPACE_UPLOAD_MAX_TOTAL_BYTES,
+    });
+    // …but a plan with a larger total quota lets it through.
+    expect(
+      getWorkspaceUploadLimitViolationForFiles(files, {
+        maxTotalBytes: 500 * 1024 * 1024,
+      }),
+    ).toBeNull();
+  });
 });
 
 function fileEntry(name: string) {

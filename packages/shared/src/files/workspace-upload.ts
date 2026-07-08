@@ -8,6 +8,30 @@
  */
 export type WorkspaceUploadConflict = "overwrite" | "rename" | "skip";
 
+export interface WorkspaceUploadLimits {
+  maxFileBytes: number;
+  maxTotalBytes: number;
+}
+
+/**
+ * The upload limits actually enforced today, derived from a plan's quota.
+ * The plan may advertise TB-scale limits, but a single upload request is
+ * buffered in Worker memory and each file crosses a Worker↔DO boundary,
+ * so both are clamped to the memory-safe total. Shared so the client
+ * pre-flight and the server enforce (and report) the same numbers instead
+ * of the client trusting the raw plan quota. Lifting this needs streaming
+ * uploads straight to R2 (see WORKSPACE_UPLOAD_MAX_TOTAL_BYTES).
+ */
+export function effectiveWorkspaceUploadLimits(quota: {
+  maxFileBytes: number;
+  workspaceBytes: number;
+}): WorkspaceUploadLimits {
+  return {
+    maxFileBytes: Math.min(quota.maxFileBytes, WORKSPACE_UPLOAD_MAX_TOTAL_BYTES),
+    maxTotalBytes: Math.min(quota.workspaceBytes, WORKSPACE_UPLOAD_MAX_TOTAL_BYTES),
+  };
+}
+
 // File-count cap per upload action (workspace page + skills directory
 // upload; the cloud request parser enforces the same constant). Sized
 // for file-heavy skill directories with bundled references/assets —
@@ -16,8 +40,11 @@ export type WorkspaceUploadConflict = "overwrite" | "rename" | "skip";
 export const WORKSPACE_UPLOAD_MAX_FILES = 2000;
 export const WORKSPACE_UPLOAD_MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
+// Headroom over the byte total for multipart framing (manifest, part
+// boundaries). A plan-aware request cap adds this to the plan's total.
+export const WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES = 10 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_REQUEST_BYTES =
-  WORKSPACE_UPLOAD_MAX_TOTAL_BYTES + 10 * 1024 * 1024;
+  WORKSPACE_UPLOAD_MAX_TOTAL_BYTES + WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES;
 export const WORKSPACE_UPLOAD_MAX_DEPTH = 32;
 export const WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS = 1024;
 
@@ -59,6 +86,7 @@ export interface WorkspaceUploadLimitCandidate {
 
 export interface WorkspaceUploadLimitOptions {
   maxFileBytes?: number;
+  maxTotalBytes?: number;
 }
 
 export function getWorkspaceUploadLimitViolation(
@@ -67,6 +95,8 @@ export function getWorkspaceUploadLimitViolation(
 ): WorkspaceUploadLimitViolation | null {
   const maxFileBytes =
     options.maxFileBytes ?? WORKSPACE_UPLOAD_MAX_FILE_BYTES;
+  const maxTotalBytes =
+    options.maxTotalBytes ?? WORKSPACE_UPLOAD_MAX_TOTAL_BYTES;
 
   if (files.length > WORKSPACE_UPLOAD_MAX_FILES) {
     return {
@@ -88,11 +118,11 @@ export function getWorkspaceUploadLimitViolation(
     }
 
     totalBytes += file.size;
-    if (totalBytes > WORKSPACE_UPLOAD_MAX_TOTAL_BYTES) {
+    if (totalBytes > maxTotalBytes) {
       return {
         code: "total_too_large",
         size: totalBytes,
-        max: WORKSPACE_UPLOAD_MAX_TOTAL_BYTES,
+        max: maxTotalBytes,
       };
     }
 

@@ -1,3 +1,4 @@
+import { formatByteSize } from "@liaoran/shared";
 import {
   getWorkspaceUploadLimitViolation,
   WORKSPACE_UPLOAD_MAX_DEPTH,
@@ -63,6 +64,7 @@ export function prepareWorkspaceUploadPlan(input: {
   dir: string;
   body: Record<string, unknown>;
   maxFileBytes?: number;
+  maxTotalBytes?: number;
 }): WorkspaceUploadPlan {
   const manifest = parseManifest(input.body.manifest);
   const files = parseManifestFiles(manifest.files);
@@ -115,6 +117,7 @@ export function prepareWorkspaceUploadPlan(input: {
   // validator the web runs for pre-flight, so client and server can't drift.
   const violation = getWorkspaceUploadLimitViolation(candidates, {
     maxFileBytes: input.maxFileBytes,
+    maxTotalBytes: input.maxTotalBytes,
   });
   if (violation) throw violationToError(violation);
 
@@ -131,11 +134,11 @@ function violationToError(
       );
     case "file_too_large":
       return new WorkspaceUploadTooLargeError(
-        `Upload file "${violation.name}" is too large: ${violation.size} > ${violation.max} bytes.`,
+        `Upload file "${violation.name}" is too large: ${formatByteSize(violation.size)} > ${formatByteSize(violation.max)}.`,
       );
     case "total_too_large":
       return new WorkspaceUploadTooLargeError(
-        `Upload payload is too large: ${violation.size} > ${violation.max} bytes.`,
+        `Upload payload is too large: ${formatByteSize(violation.size)} > ${formatByteSize(violation.max)}.`,
       );
     case "path_too_long":
       return new WorkspaceUploadError(
@@ -150,6 +153,7 @@ function violationToError(
 
 export function assertWorkspaceUploadContentLength(
   contentLength: string | null | undefined,
+  maxRequestBytes: number = MAX_UPLOAD_REQUEST_BYTES,
 ): void {
   const trimmed = contentLength?.trim() ?? "";
   if (trimmed === "") return;
@@ -159,9 +163,9 @@ export function assertWorkspaceUploadContentLength(
   if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(declaredBytes)) {
     throw new WorkspaceUploadError("Invalid upload Content-Length header.");
   }
-  if (declaredBytes > MAX_UPLOAD_REQUEST_BYTES) {
+  if (declaredBytes > maxRequestBytes) {
     throw new WorkspaceUploadTooLargeError(
-      `Upload request is too large: ${declaredBytes} > ${MAX_UPLOAD_REQUEST_BYTES} bytes.`,
+      `Upload request is too large: ${formatByteSize(declaredBytes)} > ${formatByteSize(maxRequestBytes)}.`,
     );
   }
 }

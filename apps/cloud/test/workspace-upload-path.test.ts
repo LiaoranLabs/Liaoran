@@ -192,6 +192,6 @@ describe("workspace upload paths", () => {
           ),
         },
       }),
-    ).toThrow(/11 > 10/);
+    ).toThrow(/11 B > 10 B/);
   });
 });

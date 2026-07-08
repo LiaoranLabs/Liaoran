@@ -232,6 +232,26 @@ export class UserWorkspace extends Agent<Env> {
     this.refreshUsageSnapshotSoon();
   }
 
+  // Streamed write: the caller hands us a ReadableStream (streamed over
+  // RPC, so it isn't bound by the 32 MiB RPC-argument limit that
+  // writeFileBytes hits on large files), and the workspace spills it to
+  // R2. `declaredBytes` (the uploader's Content-Length for this part) is
+  // checked against the workspace capacity up front; the usage snapshot
+  // reconciles the true size afterwards.
+  async writeFileStream(
+    path: string,
+    stream: ReadableStream<Uint8Array>,
+    mimeType?: string,
+    declaredBytes?: number,
+  ): Promise<void> {
+    assertAbsolutePath(path, "writeFileStream");
+    if (typeof declaredBytes === "number") {
+      await this.assertWriteAllowed(path, declaredBytes);
+    }
+    await this.workspace.writeFileStream(path, stream, mimeType);
+    this.refreshUsageSnapshotSoon();
+  }
+
   async appendFile(
     path: string,
     content: string,

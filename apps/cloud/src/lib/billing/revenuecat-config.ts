@@ -9,6 +9,7 @@ import { timingSafeEqual } from "../timing-safe-equal";
 import {
   BillingConfigError,
   envString,
+  envValue,
   parseJsonConfig,
   requireEnvString,
 } from "./config";
@@ -53,7 +54,7 @@ export function readRevenueCatPublicBillingConfig(
 ): RevenueCatPublicBillingConfig {
   const entitlementPlanMap = parseJsonConfig(
     "REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON",
-    envString(env, "REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON"),
+    envValue(env, "REVENUECAT_ENTITLEMENT_PLAN_KEYS_JSON"),
     EntitlementPlanMapSchema,
   );
   const testPublicApiKey = devTestStoreApiKey(env);
