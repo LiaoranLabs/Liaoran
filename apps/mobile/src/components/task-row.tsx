@@ -506,8 +506,11 @@ function previewConfirmedSwipeActionReveal(
   setRevealTranslation: (translationX: number) => void,
 ) {
   if (TASK_ROW_SWIPE_ACTION_REVEAL_MODE === "native") return;
+  // Feed the raw travel that eases to a full pane width — matching the row's
+  // open animation target (SWIPE_OPEN_TRAVEL). Passing ACTION_PANE_WIDTH here
+  // would run swipeGain over it again and settle the reveal at ~1/8 width.
   const revealTranslation =
-    side === "right" ? ACTION_PANE_WIDTH : -ACTION_PANE_WIDTH;
+    side === "right" ? SWIPE_OPEN_TRAVEL : -SWIPE_OPEN_TRAVEL;
   setRevealTranslation(revealTranslation);
 }
 
