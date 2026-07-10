@@ -39,6 +39,10 @@ import {
 import { broadcastToUser } from "../lib/broadcast";
 import { log } from "../lib/log";
 import { purgeR2Prefix } from "../lib/r2-purge";
+import {
+  normalizeWorkspacePath,
+  parentDirForUploadPath,
+} from "../lib/workspace-upload-path";
 import { assertAbsolutePath } from "./workspace-paths";
 import type {
   McpToolCallParams,
@@ -47,6 +51,7 @@ import type {
 } from "../lib/agent-tools/mcp";
 
 const TEXT_ENCODER = new TextEncoder();
+const MAX_SYMLINK_DEPTH = 40;
 
 // R2 prefix convention for spillover bytes.
 function userR2Prefix(userId: string): string {
@@ -207,6 +212,57 @@ export class UserWorkspace extends Agent<Env> {
     return this.workspace.readFileBytes(path);
   }
 
+  /**
+   * Streams a file's bytes instead of returning the whole Uint8Array.
+   * readFileBytes serializes the entire file as an RPC return value —
+   * anything over the 32 MiB RPC cap fails outright, and large files
+   * balloon Worker memory. A ReadableStream rides the RPC transport
+   * without either limit. Returns null when the file doesn't exist.
+   */
+  async readFileStream(
+    path: string,
+  ): Promise<ReadableStream<Uint8Array> | null> {
+    return this.workspace.readFileStream(path);
+  }
+
+  /**
+   * Metadata-only handle for a file, so callers can move the BYTES
+   * outside this DO: an R2-backed file returns its `r2Key` and the
+   * caller reads the object straight from the bucket binding — this
+   * single-threaded DO serves a millisecond metadata call instead of
+   * being pinned for a whole download ("DO for metadata, blobs read
+   * directly" — the pattern R2 itself uses internally). `r2Key: null`
+   * = inline (sqlite) or symlink-reached content; fall back to
+   * readFileStream. Null = not found / not a regular file at `path`.
+   *
+   * Reads shell's own row (same coupling as putFileStreamToR2 — the
+   * schema/key formula is pinned with the dependency). Symlinks keep
+   * the DO path: stat() resolves them but the row at `path` is the
+   * link, and re-implementing resolution here isn't worth it.
+   */
+  async fileHandle(path: string): Promise<{
+    size: number;
+    mimeType: string | null;
+    updatedAt: number;
+    r2Key: string | null;
+  } | null> {
+    // stat first: normalizes, resolves symlinks, and (via ensureInit)
+    // guarantees the shell table exists before the raw query below.
+    const stat = await this.workspace.stat(path).catch(() => null);
+    if (!stat || stat.type !== "file") return null;
+    const row = this.readShellRow(normalizeWorkspacePath(path));
+    const r2Key =
+      row && row.type === "file" && row.storage_backend === "r2" && row.r2_key
+        ? row.r2_key
+        : null;
+    return {
+      size: stat.size ?? 0,
+      mimeType: stat.mimeType ?? null,
+      updatedAt: stat.updatedAt,
+      r2Key,
+    };
+  }
+
   async writeFile(
     path: string,
     content: string,
@@ -245,11 +301,159 @@ export class UserWorkspace extends Agent<Env> {
     declaredBytes?: number,
   ): Promise<void> {
     assertAbsolutePath(path, "writeFileStream");
-    if (typeof declaredBytes === "number") {
-      await this.assertWriteAllowed(path, declaredBytes);
+    // Require a known length. shell.writeFileStream is a fake stream that
+    // buffers the whole body into DO memory before writing (OOMs on large
+    // uploads) and skips the quota check — never silently fall back to it.
+    // The /file/bytes endpoint enforces Content-Length.
+    if (typeof declaredBytes !== "number") {
+      throw new Error("writeFileStream requires a byte length.");
     }
-    await this.workspace.writeFileStream(path, stream, mimeType);
+    const target = await this.resolveUploadTarget(path);
+    await this.assertWriteAllowed(target, declaredBytes);
+    await this.putFileStreamToR2(target, stream, mimeType, declaredBytes);
     this.refreshUsageSnapshotSoon();
+  }
+
+  /** Normalize + follow symlinks + reject root — the write-target
+   *  resolution for the streamed R2-backed write path, so the
+   *  hand-written row/key always match what shell derives on later
+   *  stat/read/rm. */
+  private async resolveUploadTarget(path: string): Promise<string> {
+    // Normalize up front so the hand-written row/key match the path shell
+    // derives on later stat/read/rm — an unnormalized `//a.txt` would
+    // otherwise be listed but unopenable/undeletable.
+    let target = normalizeWorkspacePath(path);
+    if (target === "/") {
+      throw new Error("EISDIR: cannot write to root directory");
+    }
+    target = await this.resolveStreamWriteTarget(target);
+    if (target === "/") {
+      throw new Error("EISDIR: cannot write to root directory");
+    }
+    return target;
+  }
+
+  /** Match Workspace.writeFileBytes by following a symlink at the target. */
+  private async resolveStreamWriteTarget(
+    path: string,
+    depth = 0,
+  ): Promise<string> {
+    if (depth > MAX_SYMLINK_DEPTH) {
+      throw new Error(`ELOOP: too many levels of symbolic links: ${path}`);
+    }
+    const stat = await this.workspace.lstat(path);
+    if (stat?.type !== "symlink" || !stat.target) return path;
+
+    const target = stat.target.startsWith("/")
+      ? normalizeWorkspacePath(stat.target)
+      : normalizeWorkspacePath(
+          `${parentDirForUploadPath(path)}/${stat.target}`,
+        );
+    return this.resolveStreamWriteTarget(target, depth + 1);
+  }
+
+  /**
+   * True streaming write: pipe the body straight to R2 (FixedLengthStream
+   * tells R2 the size so nothing buffers) and register the file in shell's
+   * own SQLite. Writes exactly the row shell.writeFileBytes writes for an
+   * R2-backed file — same key formula (`<r2Prefix>/<namespace><path>`,
+   * namespace defaults to "default") and same `cf_workspace_default`
+   * schema — so shell reads it back transparently. Couples to shell
+   * internals; a schema/key change surfaces as an INSERT failure here.
+   */
+  private async putFileStreamToR2(
+    path: string,
+    stream: ReadableStream<Uint8Array>,
+    mimeType: string | undefined,
+    size: number,
+  ): Promise<void> {
+    const mime = mimeType || "application/octet-stream";
+    // Creates the shell table (ensureInit) + the parent dir row.
+    await this.workspace.mkdir(parentDirForUploadPath(path), {
+      recursive: true,
+    });
+
+    const key = `${userR2Prefix(this.name)}/default${path}`;
+    // Read the pre-existing row BEFORE overwriting the object: on an
+    // overwrite the deterministic key means the old row already points at
+    // `key`, and the failure cleanup in upsertShellR2Row must know that.
+    const existing = this.readShellRow(path);
+    const fixed = new FixedLengthStream(size);
+    const pumped = stream.pipeTo(fixed.writable);
+    // If put() rejects first (e.g. the client aborts mid-upload), pumped
+    // rejects with nobody awaiting it yet — mark it handled so it can't
+    // surface as an unhandled rejection; the await below still rethrows.
+    pumped.catch(() => {});
+    await this.env.liaoran_artifacts.put(key, fixed.readable, {
+      httpMetadata: { contentType: mime },
+    });
+    await pumped;
+    await this.upsertShellR2Row({ path, key, mime, size, existing });
+  }
+
+  private readShellRow(
+    path: string,
+  ):
+    | { type: string; storage_backend: string; r2_key: string | null }
+    | undefined {
+    return this.ctx.storage.sql
+      .exec<{ type: string; storage_backend: string; r2_key: string | null }>(
+        `SELECT type, storage_backend, r2_key FROM cf_workspace_default
+          WHERE path = ?`,
+        path,
+      )
+      .toArray()[0];
+  }
+
+  /** Upsert the shell row for an R2-backed file — exactly the row
+   *  shell.writeFileBytes writes, so shell reads it back transparently.
+   *  Fires the files-changed broadcast (the hand-written INSERT
+   *  bypasses shell.emit()). */
+  private async upsertShellR2Row(input: {
+    path: string;
+    key: string;
+    mime: string;
+    size: number;
+    existing?: { storage_backend: string; r2_key: string | null };
+  }): Promise<void> {
+    const { path, key, mime, size, existing } = input;
+    const parent = parentDirForUploadPath(path);
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const now = Math.floor(Date.now() / 1000);
+    try {
+      this.ctx.storage.sql.exec(
+        `INSERT INTO cf_workspace_default
+           (path, parent_path, name, type, mime_type, size,
+            storage_backend, r2_key, content_encoding, content,
+            created_at, modified_at)
+         VALUES (?, ?, ?, 'file', ?, ?, 'r2', ?, 'base64', NULL, ?, ?)
+         ON CONFLICT(path) DO UPDATE SET
+           mime_type = excluded.mime_type, size = excluded.size,
+           storage_backend = 'r2', r2_key = excluded.r2_key,
+           content_encoding = 'base64', content = NULL,
+           modified_at = excluded.modified_at`,
+        path,
+        parent,
+        name,
+        mime,
+        size,
+        key,
+        now,
+        now,
+      );
+    } catch (err) {
+      // Compensate only when the key was fresh. On an overwrite of an
+      // r2-backed file the (unchanged) old row still points at `key`, so
+      // deleting it would destroy the file's only remaining bytes — leave
+      // the object; the row's stale size/mime beats an unreadable file.
+      if (!(existing?.storage_backend === "r2" && existing.r2_key === key)) {
+        await this.env.liaoran_artifacts.delete(key).catch(() => {});
+      }
+      throw err;
+    }
+    this.ctx.waitUntil(
+      this.broadcastChange({ type: "update", path, entryType: "file" }),
+    );
   }
 
   async appendFile(

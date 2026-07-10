@@ -15,6 +15,7 @@ import {
   sandboxStatusChip,
   useSandboxList,
   useSandboxPurge,
+  useSandboxStop,
   type SandboxListEntry,
 } from "@/hooks/use-sandbox";
 import { useI18n } from "@/lib/i18n";
@@ -30,6 +31,7 @@ function SandboxRow({
 }) {
   const { t } = useI18n();
   const purge = useSandboxPurge();
+  const stop = useSandboxStop({ sandboxKey: entry.sandboxKey });
   // Probed container liveness (list endpoint), refreshed by the 10s
   // poll + action invalidations.
   const chip = sandboxStatusChip(entry.status, t);
@@ -58,11 +60,28 @@ function SandboxRow({
         </div>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </Link>
+      {entry.status === "running" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={stop.isPending}
+          onClick={() => stop.mutate()}
+        >
+          {t("sandbox.panel.stop")}
+        </Button>
+      )}
       <Button
         size="sm"
         variant="ghost"
         className="text-destructive"
-        disabled={purge.isPending}
+        // Must stop a running container before deleting it, or the purge
+        // could orphan a still-running container against the instance cap.
+        disabled={purge.isPending || entry.status === "running"}
+        title={
+          entry.status === "running"
+            ? t("sandbox.settings.stopBeforeDelete")
+            : undefined
+        }
         onClick={() => {
           if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
             purge.mutate(entry.sandboxKey);

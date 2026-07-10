@@ -69,6 +69,13 @@ export function invalidateByType(
     queryClient.invalidateQueries({ queryKey: ["workspace-file"] });
     return;
   }
+  if (type === "sandbox.status-changed") {
+    // Pushed by the server on the real running↔stopped transitions
+    // (revive-on-touch, stop). One event refreshes every status surface.
+    queryClient.invalidateQueries({ queryKey: ["sandbox-list"] });
+    queryClient.invalidateQueries({ queryKey: ["sandbox-status"] });
+    return;
+  }
 
   for (const [prefix, keys] of TYPE_PREFIX_TO_QUERY_KEYS) {
     if (type.startsWith(prefix)) {

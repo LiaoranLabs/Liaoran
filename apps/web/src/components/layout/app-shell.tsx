@@ -5,6 +5,7 @@ import { CommandPalette } from "@/components/command-palette";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts";
 import { TaskDetailDialog } from "@/components/task-detail-dialog";
 import { Toaster } from "@/components/ui/sonner";
+import { UploadProgress } from "@/components/upload-progress";
 import { useWsConnection } from "@/hooks/use-ws";
 import { useI18n } from "@/lib/i18n";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -73,6 +74,7 @@ export function AppShell() {
         <TaskDetailDialog />
         <CommandPalette />
         <KeyboardShortcutsDialog />
+        <UploadProgress />
         <Toaster richColors closeButton />
       </div>
     </TooltipProvider>

@@ -47,11 +47,12 @@ export interface CreateTaskParams {
 // shows None, calendar projection no-ops. Apply on every read site.
 type WireTaskRow<R> = Omit<
   R,
-  "recurrence" | "attachments" | "orderNums"
+  "recurrence" | "attachments" | "orderNums" | "isFocusedToday"
 > & {
   recurrence: TaskRecurrence | null;
   attachments: unknown[] | null;
   orderNums: Record<string, number> | null;
+  isFocusedToday: boolean | null;
 };
 function parseRecurrenceForWire(
   raw: unknown,
@@ -136,6 +137,13 @@ function toWireTask<
     recurrence: parseRecurrenceForWire(row.recurrence),
     attachments: parseAttachmentsForWire(row.attachments),
     orderNums: parseOrderNumsForWire(row.orderNums),
+    // SQLite stores the flag as INTEGER 0/1 — clients validate the
+    // wire task with zod's z.boolean() (TaskSchema.parse in the
+    // attachment mutations), so a raw 0/1 fails invalid_type.
+    isFocusedToday:
+      (row as { isFocusedToday?: unknown }).isFocusedToday == null
+        ? null
+        : Boolean((row as { isFocusedToday?: unknown }).isFocusedToday),
   } as WireTaskRow<R>;
 }
 

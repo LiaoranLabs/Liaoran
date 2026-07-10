@@ -69,7 +69,8 @@ export function createProjectViewTool(deps: ToolDeps) {
       if (!project) {
         return `Project ${args.projectId} not found.`;
       }
-      const ws = await projectWorkspaceService.getDefaultWorkspace(
+      // Pinned project dir — resolves for every project.
+      const projectDir = await projectWorkspaceService.resolveProjectDir(
         deps.db,
         args.projectId,
       );
@@ -126,7 +127,7 @@ export function createProjectViewTool(deps: ToolDeps) {
       const lines: string[] = [
         `# ${project.name}${archivedMark}`,
         `id: ${project.id}`,
-        `dir: ${ws?.path ?? "(no workspace dir)"}`,
+        `dir: ${projectDir}`,
       ];
       if (project.description) {
         lines.push("");

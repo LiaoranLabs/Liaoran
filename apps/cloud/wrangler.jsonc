@@ -30,7 +30,7 @@
             "pro": {
                 "aiCredits": 3,
                 "workspaceBytes": "100GB",
-                "maxFileBytes": "100GB",
+                "maxFileBytes": "100MB",
                 "maxTasks": null,
                 "maxProjects": null,
                 "skills": true,
@@ -43,7 +43,7 @@
             "max": {
                 "aiCredits": 15,
                 "workspaceBytes": "1TB",
-                "maxFileBytes": "1TB",
+                "maxFileBytes": "100MB",
                 "maxTasks": null,
                 "maxProjects": null,
                 "skills": true,

@@ -17,8 +17,8 @@ type Args = Static<typeof Parameters>;
 export function createExposePreviewTool(deps: ToolDeps) {
   const sandbox = deps.sandbox;
   if (!sandbox) return null;
-  // Same gating story as exec: without a user-created workbench the
-  // tool exists but only explains itself — it never provisions.
+  // Same gating story as the sandbox tool: projectless runs get a
+  // stub that only explains itself.
   if ("blockedReason" in sandbox) {
     return tool({
       description:

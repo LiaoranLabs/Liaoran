@@ -5,9 +5,11 @@
 import type { Sandbox } from "@cloudflare/sandbox";
 import { agentSandboxEnabled } from "@liaoran/shared/agent/sandbox-tools";
 import { getAgentByName } from "agents";
+import { broadcastToUser } from "../../lib/broadcast";
 import type { SandboxExecDeps } from "../../lib/agent-tools/types";
 import type { UserDb } from "../../lib/user-db";
-import type { UserWorkspace } from "../user-workspace";
+import { parentDirForUploadPath } from "../../lib/workspace-upload-path";
+import { workspaceStreamForHandle } from "../../lib/workspace-file-stream";
 import { getProjectSandbox } from "./provision";
 import {
   getSandboxRow,
@@ -15,21 +17,19 @@ import {
   touchSandboxThrottled,
 } from "./registry";
 import {
-  HYDRATE_MARKER,
-  HYDRATE_TOTAL_CAP_BYTES,
-  ensureHydrated,
+  PROVISION_MARKER,
+  containerExportGuard,
+  ensureProvisioned,
   type SandboxFiles,
 } from "./staging";
-
-/** Per-file hydrate cap — the 50 MiB total cap in staging is the real
- * guard; this just skips single huge blobs. */
-const SANDBOX_HYDRATE_FILE_CAP_BYTES = 25 * 1024 * 1024;
 
 // Shared with the web panel (visibility) — the rule lives in one place.
 export { agentSandboxEnabled };
 
 export interface SandboxToolDepsInput {
-  env: Pick<Env, "Sandbox" | "UserWorkspace">;
+  /** UserWorkspace is only touched by sandbox_cp (the explicit
+   * workspace→container copy) — never during provisioning. */
+  env: Pick<Env, "Sandbox" | "UserData" | "UserWorkspace" | "liaoran_artifacts">;
   /** The OWNER's user DB — the registry table lives there. */
   db: UserDb;
   userId: string;
@@ -37,51 +37,18 @@ export interface SandboxToolDepsInput {
    * never derived here. */
   sandboxKey: string;
   projectId: string;
-  projectDir: string | null;
-  attachmentPaths: string[];
 }
 
-type WorkspaceStub = Pick<UserWorkspace, "readFileBytes" | "readDir">;
-
-/** SDK writeFile takes string | ReadableStream — adapt staging's
- * Uint8Array payloads into single-chunk streams. */
+/** Structural adapter: the SDK sandbox already satisfies SandboxFiles
+ * except mkdir's return type. */
 function stagingFiles(sandbox: Sandbox): SandboxFiles {
   return {
     readFile: (path) => sandbox.readFile(path),
     mkdir: (path, opts) => sandbox.mkdir(path, opts).then(() => {}),
     writeFile: async (path, content) => {
-      if (typeof content === "string") {
-        await sandbox.writeFile(path, content);
-        return;
-      }
-      await sandbox.writeFile(
-        path,
-        new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(content);
-            controller.close();
-          },
-        }),
-      );
+      await sandbox.writeFile(path, content);
     },
   };
-}
-
-async function listWorkspaceFiles(
-  workspace: WorkspaceStub,
-  root: string,
-): Promise<string[]> {
-  const files: string[] = [];
-  const queue = [root];
-  while (queue.length > 0) {
-    const dir = queue.pop()!;
-    const entries = await workspace.readDir(dir).catch(() => []);
-    for (const entry of entries) {
-      if (entry.type === "directory") queue.push(entry.path);
-      else if (entry.type === "file") files.push(entry.path);
-    }
-  }
-  return files;
 }
 
 /**
@@ -93,9 +60,10 @@ async function listWorkspaceFiles(
  * data (opening Files/Terminal revives it — no separate archive
  * viewer, squashfs blobs are not user-consumable). On a WARM container
  * (marker present) we must NOT restore — another run may be mid-work
- * and a restore would clobber its writes. Fresh hydrate is the
- * fallback for no/expired/broken snapshots; ensureHydrated re-checks
- * the marker itself, so a successful restore makes it a no-op.
+ * and a restore would clobber its writes. Fresh provisioning (empty
+ * default dir + marker) is the fallback for no/expired/broken
+ * snapshots; ensureProvisioned re-checks the marker itself, so a
+ * successful restore makes it a no-op.
  */
 export async function ensureWorkbenchReady(
   input: SandboxToolDepsInput,
@@ -104,7 +72,7 @@ export async function ensureWorkbenchReady(
   const sandbox = getProjectSandbox(input.env, sandboxKey);
   // Marker probe and registry read are independent — one round trip.
   const [cold, row] = await Promise.all([
-    sandbox.readFile(HYDRATE_MARKER).then(
+    sandbox.readFile(PROVISION_MARKER).then(
       () => false,
       () => true,
     ),
@@ -115,13 +83,13 @@ export async function ensureWorkbenchReady(
       await sandbox.restoreBackup(JSON.parse(row.backupJson));
     } catch (e) {
       // Dead handle (expired / R2 object gone): clear it and fall
-      // through to a fresh hydrate — there is nothing left to restore.
+      // through to fresh provisioning — there is nothing left to restore.
       const msg = e instanceof Error ? `${e.name} ${e.message}` : String(e);
       if (/BACKUP_EXPIRED|BACKUP_NOT_FOUND|BackupExpired|BackupNotFound/.test(msg)) {
         await setSandboxBackup(input.db, sandboxKey, null).catch(() => {});
       } else {
         // Transient failure: FAIL the touch instead of proceeding.
-        // Continuing would hydrate a fresh disk, mint the marker, and
+        // Continuing would provision a fresh disk, mint the marker, and
         // the next snapshot would then replace + rolling-delete the
         // preserved handle — the user's last state, gone. The next
         // access retries the restore.
@@ -131,28 +99,34 @@ export async function ensureWorkbenchReady(
       }
     }
   }
-  // Warm path (marker present) skips hydrate wholesale: no
-  // UserWorkspace DO wake, no duplicate marker read — ensureHydrated's
-  // own marker re-check makes the skip provably equivalent. File
-  // browsing fires one of these per expanded dir, so this is hot.
+  // Warm path (marker present) skips provisioning wholesale — no
+  // duplicate marker read; ensureProvisioned's own re-check makes the
+  // skip provably equivalent. File browsing fires one of these per
+  // expanded dir, so this is hot.
   if (cold) {
-    const workspace = (await getAgentByName(
-      input.env.UserWorkspace,
-      input.userId,
-    )) as unknown as WorkspaceStub;
-    await ensureHydrated(stagingFiles(sandbox), {
-      readWorkspaceFile: (p) => workspace.readFileBytes(p),
-      listWorkspaceDir: (dir) => listWorkspaceFiles(workspace, dir),
-      projectDir: input.projectDir,
-      attachmentPaths: input.attachmentPaths,
-      maxFileBytes: SANDBOX_HYDRATE_FILE_CAP_BYTES,
-      maxTotalBytes: HYDRATE_TOTAL_CAP_BYTES,
-    });
+    await ensureProvisioned(stagingFiles(sandbox));
   }
-  await touchSandboxThrottled(input.db, {
-    sandboxKey,
-    projectId: input.projectId,
-  });
+  // The registry touch and the cold-transition broadcast are
+  // independent — run them concurrently so the status push (a UserData
+  // DO hop) doesn't delay the first response after a cold start.
+  // `cold` = the marker was absent, so we just restored/provisioned
+  // the container: a stopped → running transition; pushing it updates
+  // every sandbox-status surface immediately instead of waiting for
+  // its poll. Best-effort — must not fail the touch.
+  await Promise.all([
+    touchSandboxThrottled(input.db, {
+      sandboxKey,
+      projectId: input.projectId,
+    }),
+    cold
+      ? broadcastToUser(input.env.UserData, input.userId, {
+          type: "sandbox.status-changed",
+          sandboxKey,
+          projectId: input.projectId,
+          status: "running",
+        }).catch(() => {})
+      : null,
+  ]);
   return sandbox;
 }
 
@@ -250,7 +224,151 @@ export function createSandboxToolDeps(
         logsTail: tailLogs(logs.stdout, logs.stderr),
       };
     },
+    copyFromWorkspace: async ({ src, dest }) => {
+      containerExportGuard(dest);
+      const sandbox = await ready();
+      const workspace = await getAgentByName(
+        input.env.UserWorkspace,
+        input.userId,
+      );
+      // fileHandle first: for the common single-file copy it is the
+      // ONLY UserWorkspace metadata round trip (stat runs just to
+      // distinguish directory from missing when the handle is null).
+      const srcHandle = await workspace.fileHandle(src).catch(() => null);
+      let pairs: Array<{ from: string; to: string }>;
+      if (srcHandle) {
+        pairs = [{ from: src, to: dest }];
+      } else {
+        const stat = await workspace.stat(src).catch(() => null);
+        if (!stat) throw new Error(`workspace path not found: ${src}`);
+        if (stat.type !== "directory") {
+          throw new Error(`workspace path is not a regular file: ${src}`);
+        }
+        // A directory copies its CONTENTS under dest, capped so one
+        // call can't turn into an unbounded tree walk (the failure
+        // mode that killed implicit hydrate).
+        const files = await listWorkspaceFiles(
+          workspace,
+          src,
+          SANDBOX_CP_MAX_FILES,
+        );
+        if (files.length === 0) {
+          throw new Error(`workspace directory is empty: ${src}`);
+        }
+        if (files.length > SANDBOX_CP_MAX_FILES) {
+          throw new Error(
+            `directory has ${files.length} files, over the ${SANDBOX_CP_MAX_FILES}-file sandbox_cp cap — copy a subdirectory, or fetch via the sandbox tool (git clone / curl) instead`,
+          );
+        }
+        const root = src.endsWith("/") ? src : `${src}/`;
+        pairs = files.map((p) => ({
+          from: p,
+          to: `${dest.replace(/\/+$/, "")}/${p.slice(root.length)}`,
+        }));
+      }
+
+      const copied: Array<{ dest: string; size: number }> = [];
+      // Recursive mkdir covers a parent once — dedup so a flat
+      // 200-file directory doesn't send 200 identical container RPCs.
+      const madeDirs = new Set<string>();
+      for (const { from, to } of pairs) {
+        const handle =
+          from === src
+            ? srcHandle
+            : await workspace.fileHandle(from).catch(() => null);
+        if (!handle) continue; // vanished mid-walk — skip, not fatal
+        // Bytes skip the UserWorkspace DO wherever possible: R2-backed
+        // files stream straight from the bucket binding; inline/symlink
+        // content falls back to the DO stream (small by definition).
+        const stream = await workspaceStreamForHandle(
+          input.env.liaoran_artifacts,
+          workspace,
+          from,
+          handle,
+        );
+        if (!stream) continue;
+        const parent = parentDirForUploadPath(to);
+        if (parent !== "/workspace" && !madeDirs.has(parent)) {
+          await sandbox.mkdir(parent, { recursive: true });
+          madeDirs.add(parent);
+        }
+        // Streamed through (R2 → this DO → container) — no whole-file
+        // buffering, no RPC size cap. Durability rides the
+        // run-conclusion snapshot like every other container write.
+        await sandbox.writeFile(to, stream);
+        copied.push({ dest: to, size: handle.size });
+      }
+      return { copied };
+    },
+    copyToWorkspace: async ({ src, dest }) => {
+      containerExportGuard(src);
+      const sandbox = await ready();
+      let file: {
+        content: ReadableStream<Uint8Array>;
+        size: number;
+        mimeType: string;
+      };
+      try {
+        // rpc transport: encoding "none" streams raw bytes with size —
+        // exactly what writeFileStream's quota check needs.
+        file = await sandbox.readFile(src, { encoding: "none" });
+      } catch {
+        throw new Error(
+          `container file not found (or is a directory — reverse copies are file-only): ${src}`,
+        );
+      }
+      const workspace = await getAgentByName(
+        input.env.UserWorkspace,
+        input.userId,
+      );
+      // Quota-checked, streamed to R2, broadcasts files-changed.
+      await workspace.writeFileStream(
+        dest,
+        file.content,
+        file.mimeType || undefined,
+        file.size,
+      );
+      return { dest, size: file.size };
+    },
   };
+}
+
+/** Directory-copy ceiling for sandbox_cp — keeps one tool call from
+ * fanning out into an unbounded tree copy. */
+const SANDBOX_CP_MAX_FILES = 200;
+
+async function listWorkspaceFiles(
+  workspace: {
+    readDir(
+      dir: string,
+      opts?: { limit?: number; offset?: number },
+    ): Promise<Array<{ type: string; path: string }>>;
+  },
+  root: string,
+  maxFiles: number,
+): Promise<string[]> {
+  const files: string[] = [];
+  const queue = [root];
+  const pageSize = maxFiles + 1;
+  while (queue.length > 0) {
+    const dir = queue.pop()!;
+    let offset = 0;
+    while (true) {
+      const entries = await workspace
+        .readDir(dir, { limit: pageSize, offset })
+        .catch(() => []);
+      for (const entry of entries) {
+        if (entry.type === "directory") queue.push(entry.path);
+        else if (entry.type === "file") {
+          files.push(entry.path);
+          if (files.length > maxFiles) return files;
+        }
+      }
+      if (entries.length < pageSize) break;
+      offset += entries.length;
+    }
+  }
+  return files;
 }
 
 // Cold quick-tunnel setup (cloudflared start + trycloudflare edge

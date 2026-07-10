@@ -124,16 +124,23 @@ export const CLOUD_TOOL_INFO = {
     planGate: "codeExecution",
   },
   // --- Sandbox (Task Workbench container) ---
-  exec: {
+  sandbox: {
     description:
-      "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. Project files were copied to /workspace/project at provision; no live sync. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
+      "Run a shell command in the project's sandbox CONTAINER (Python 3.11, Node 20, git; open network) — a separate filesystem from the workspace: the file tools (read/write/edit) cannot see it, and it cannot see workspace paths. /workspace/project is the default working dir and starts empty; files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp (copies workspace files in); no sync with the workspace. Install dependencies PROJECT-LOCALLY (node_modules / venv under /workspace) — only /workspace survives recycling via snapshots. Non-zero exit codes come back as data, not errors.",
+    isReadOnly: false,
+    category: "execute",
+    planGate: "sandbox",
+  },
+  sandbox_cp: {
+    description:
+      "Copy between the workspace and the sandbox container: sandbox_cp(workspace:///abs, sandbox:///workspace/...) copies files/directories in; sandbox_cp(sandbox:///workspace/..., workspace:///abs) copies ONE container file out (e.g. an artifact to attach_to_task). One-way snapshots, never synced.",
     isReadOnly: false,
     category: "execute",
     planGate: "sandbox",
   },
   start_server: {
     description:
-      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox container as a managed background process and wait for its port to come up. Use instead of exec for anything that doesn't exit on its own. Then call expose_preview to share it.",
+      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox container as a managed background process and wait for its port to come up. Use instead of the sandbox tool for anything that doesn't exit on its own. Then call expose_preview to share it.",
     isReadOnly: false,
     category: "execute",
     planGate: "sandbox",
@@ -224,10 +231,10 @@ const WORKSPACE_TOOLS: CloudToolInfo[] = [
     // just-bash virtual FS (no network) and writes changes back — the
     // official "one filesystem" answer for shell-style workflows over
     // workspace files. Heavy toolchains (installs, builds, real
-    // network) belong in the sandbox container via `exec`.
+    // network) belong in the sandbox container via `sandbox`.
     name: "bash",
     description:
-      "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `exec` (sandbox container) for installs, builds, and anything needing network.",
+      "Run a sandboxed Bash script against WORKSPACE files (no network; changes write back to the workspace). For shell-style workflows over workspace files — use `sandbox` (the container) for installs, builds, and anything needing network.",
     isReadOnly: false,
     category: "files",
   },

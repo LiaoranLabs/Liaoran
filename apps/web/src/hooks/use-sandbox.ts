@@ -165,36 +165,6 @@ export function useSandboxMkdir() {
   });
 }
 
-export function useSandboxUpload() {
-  const qc = useQueryClient();
-  return useMutation({
-    // Raw-body streaming POSTs — the JSON api client can't carry File
-    // bodies (same trade-off as useUploadWorkspaceFiles).
-    mutationFn: async ({
-      base,
-      dir,
-      files,
-    }: {
-      base: string;
-      dir: string;
-      files: File[];
-    }) => {
-      await Promise.all(
-        files.map(async (f) => {
-          const res = await fetch(
-            `/api${base}/upload?path=${encodeURIComponent(`${dir}/${f.name}`)}`,
-            { method: "POST", credentials: "include", body: f },
-          );
-          if (!res.ok) throw new Error(`${f.name}: HTTP ${res.status}`);
-        }),
-      );
-    },
-    onSuccess: (_data, { base, dir }) => {
-      qc.invalidateQueries({ queryKey: ["sandbox-files", base, dir] });
-    },
-  });
-}
-
 export function useSandboxStatus(target: SandboxTarget | null) {
   const base = target ? sandboxApiBase(target) : null;
   return useQuery({
@@ -234,10 +204,17 @@ export function useSandboxList(opts?: { poll?: boolean }) {
   return useQuery({
     queryKey: ["sandbox-list"],
     queryFn: () => api.get<SandboxListEntry[]>("/sandbox"),
-    // Liveness is probed server-side; the management card polls so
-    // auto-sleep and touches from other surfaces show up (stop/
-    // restart invalidate explicitly, so 30s ambient polling is
-    // plenty — liveness itself moves at 10min sleep granularity).
+    // Liveness is real-time and probed server-side — it must NOT inherit
+    // the global 60s staleTime, or a sandbox that just started (e.g. via
+    // "Open sandbox", or an agent run) would keep showing "Not running"
+    // until a full page reload: refetchOnMount/onFocus skip a "fresh"
+    // query. Real running↔stopped transitions arrive as
+    // sandbox.status-changed broadcasts (use-ws.ts invalidates this key),
+    // so staleness only backstops a missed push — 15s keeps focus/blur
+    // storms from fanning out a per-row container probe on every
+    // alt-tab (GET /sandbox does one DO liveness RPC per sandbox).
+    // The management card additionally polls.
+    staleTime: 15_000,
     // Consumers that only need the rows pass poll: false.
     refetchInterval: opts?.poll === false ? undefined : 30_000,
   });

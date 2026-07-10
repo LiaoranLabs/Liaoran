@@ -10,6 +10,7 @@ import {
 import { Type, type Static } from "@sinclair/typebox";
 import { jsonSchema, tool } from "ai";
 import { inArray } from "drizzle-orm";
+import { projectDirFor } from "../../agent/workspace-paths";
 import * as schema from "../../db/user/schema";
 import * as projectService from "../../services/project";
 import type { ToolDeps } from "./types";
@@ -76,7 +77,9 @@ export function createProjectsListTool(deps: ToolDeps) {
         projects: projects.map((p) => ({
           id: p.id,
           name: p.name,
-          dir: dirById.get(p.id) ?? null,
+          // Pinned: every project has a dir — legacy rows override the
+          // deterministic /projects/<id> (see resolveProjectDir).
+          dir: dirById.get(p.id) ?? projectDirFor(p.id),
           archived: Boolean(p.archivedAt),
           description: p.description,
         })),

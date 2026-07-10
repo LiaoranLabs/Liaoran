@@ -29,7 +29,7 @@ describe("task attachment upload route", () => {
       projectId: "project-1",
       path: "/uploads/notes.pdf",
       storagePath: "/projects/project-1/uploads/notes.pdf",
-      uri: "/projects/project-1?file=%2Fuploads%2Fnotes.pdf",
+      uri: "/workspace?path=%2Fprojects%2Fproject-1%2Fuploads%2Fnotes.pdf",
     });
   });
 });

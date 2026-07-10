@@ -22,7 +22,10 @@ import {
   type NodeRendererProps,
 } from "react-arborist";
 import {
-  effectiveWorkspaceUploadLimits,
+  planUploadLimits,
+  UNBOUNDED_UPLOAD_LIMITS,
+  WORKSPACE_UPLOAD_CONFLICTS,
+  type WorkspaceUploadConflict,
   type WorkspaceUploadLimitViolation,
 } from "@liaoran/shared/files/workspace-upload";
 import {
@@ -36,12 +39,12 @@ import {
 } from "@/components/projects/project-file-viewer";
 import { useProjects } from "@liaoran/shared/hooks/use-projects";
 import {
+  sandboxApiBase,
   sandboxDisplayName,
   useSandboxDirEntries,
   useSandboxFilePreview,
   useSandboxList,
   useSandboxMkdir,
-  useSandboxUpload,
   type SandboxFileMetadata,
 } from "@/hooks/use-sandbox";
 import {
@@ -63,7 +66,6 @@ import {
   useDeleteWorkspaceFile,
   useMkdirWorkspace,
   useMvWorkspace,
-  useUploadWorkspaceFiles,
   useWorkspaceFile,
   useWorkspaceGlob,
 } from "@/hooks/use-workspace-files";
@@ -74,12 +76,15 @@ import { createWorkspaceMarkdownHrefResolver } from "@/lib/markdown-links";
 import { cn } from "@/lib/utils";
 import {
   collectDroppedUploadFiles,
+  getUploadRelativePath,
   getWorkspaceUploadLimitViolationForFiles,
-  type WorkspaceUploadConflict,
+  workspaceUploadUrl,
 } from "@/lib/workspace-upload";
+import { enqueueUploadBatch } from "@/lib/upload-manager";
 import {
   copyToClipboard,
   dirOf,
+  joinPath,
   stripTrailingSlash,
 } from "@/lib/workspace-paths";
 
@@ -164,11 +169,7 @@ interface ListResponse {
 }
 
 const ROOT = "/";
-const UPLOAD_CONFLICTS: WorkspaceUploadConflict[] = [
-  "overwrite",
-  "rename",
-  "skip",
-];
+const UPLOAD_CONFLICTS = WORKSPACE_UPLOAD_CONFLICTS;
 
 function bytesUrlFor(path: string): string {
   return `/api/workspace/file/bytes?path=${encodeURIComponent(path)}`;
@@ -200,10 +201,25 @@ function handleWorkspaceDownload(node: ArboristNode) {
   a.remove();
 }
 
+/** Unique directories an upload batch writes into: each target's
+ *  parent chain from its dir up to (and including) the base dir. */
+function collectUploadDirs(baseDir: string, files: File[]): Set<string> {
+  const dirs = new Set<string>([baseDir]);
+  for (const f of files) {
+    let dir = dirOf(joinPath(baseDir, getUploadRelativePath(f)));
+    while (dir.length >= baseDir.length && !dirs.has(dir)) {
+      dirs.add(dir);
+      dir = dirOf(dir);
+    }
+  }
+  return dirs;
+}
+
 function buildTree(
   dir: string,
   entriesByDir: Map<string, WorkspaceFileEntry[]>,
   expanded: Set<string>,
+  projectNameById?: Map<string, string>,
 ): ArboristNode[] {
   const entries = entriesByDir.get(dir);
   if (!entries) return [];
@@ -223,11 +239,16 @@ function buildTree(
     }
     // Unexpanded dirs get [] so arborist still shows the chevron.
     const children = expanded.has(entry.path)
-      ? buildTree(entry.path, entriesByDir, expanded)
+      ? buildTree(entry.path, entriesByDir, expanded, projectNameById)
       : [];
+    // Pinned project dirs are keyed by projectId (/projects/<id>) —
+    // render the project's display name instead of the raw UUID. The
+    // node id stays the real path, so every action still works.
+    const displayName =
+      dir === "/projects" ? projectNameById?.get(entry.name) : undefined;
     return {
       id: entry.path,
-      name: entry.name,
+      name: displayName ?? entry.name,
       type: "directory",
       size: entry.size,
       mimeType: entry.mimeType,
@@ -330,7 +351,7 @@ export default function WorkspacePage() {
           const { key, path } = sandboxIdParts(id);
           return {
             id,
-            base: `/sandbox/by-key/${encodeURIComponent(key)}`,
+            base: sandboxApiBase({ sandboxKey: key }),
             path,
           };
         }),
@@ -369,9 +390,13 @@ export default function WorkspacePage() {
   // Two memos so sandbox churn (list refetches, disk expands) never
   // rebuilds the workspace tree recursion, and vice versa. The server
   // returns rows most-recently-used first.
+  const projectNameById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p.name])),
+    [projects],
+  );
   const wsTree = useMemo(
-    () => buildTree(ROOT, entriesByDir, expanded),
-    [entriesByDir, expanded],
+    () => buildTree(ROOT, entriesByDir, expanded, projectNameById),
+    [entriesByDir, expanded, projectNameById],
   );
   const diskTree = useMemo(
     () =>
@@ -402,12 +427,10 @@ export default function WorkspacePage() {
   const rootError = dirQueries[0]?.isError ?? false;
 
   const del = useDeleteWorkspaceFile();
-  const upload = useUploadWorkspaceFiles();
   const billingUsage = useBillingUsage();
   const mkdir = useMkdirWorkspace();
   const mv = useMvWorkspace();
   const sbxMkdir = useSandboxMkdir();
-  const sbxUpload = useSandboxUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const directoryInputRef = useRef<HTMLInputElement>(null);
   const [dragDepth, setDragDepth] = useState(0);
@@ -428,7 +451,7 @@ export default function WorkspacePage() {
     if (uploadDir.startsWith(SBX)) {
       const { key, path: dir } = sandboxIdParts(uploadDir);
       sbxMkdir.mutate(
-        { base: `/sandbox/by-key/${encodeURIComponent(key)}`, dir, name },
+        { base: sandboxApiBase({ sandboxKey: key }), dir, name },
         {
           onSuccess: () =>
             setExpanded((prev) =>
@@ -485,6 +508,33 @@ export default function WorkspacePage() {
     }
   }
 
+  function handleUnmount(node: ArboristNode) {
+    const { key } = sandboxIdParts(node.id);
+    // Collapse the disk and every expanded dir under it first, so the
+    // file-listing queries disable and stop reviving the container — then
+    // stop it (the server backs up + tears the container down).
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const id of prev) {
+        if (id === node.id || id.startsWith(`${node.id}/`)) next.delete(id);
+      }
+      return next;
+    });
+    if (selectedPath?.startsWith(node.id)) setSelectedPath(null);
+    // Clear focus too — else uploadDir still resolves to this sandbox's
+    // disk and the next New Folder/Upload would revive the container we
+    // just stopped.
+    if (focusedDir?.startsWith(node.id)) setFocusedDir(null);
+    const base = sandboxApiBase({ sandboxKey: key });
+    void api
+      .post(`${base}/stop`, {})
+      .catch(() => {})
+      .finally(() => {
+        qc.invalidateQueries({ queryKey: ["sandbox-list"] });
+        qc.invalidateQueries({ queryKey: ["sandbox-status", base] });
+      });
+  }
+
   function handleDelete(node: ArboristNode) {
     if (node.id.startsWith(SBX)) return; // container files: read-only here
     if (del.isPending) return;
@@ -521,66 +571,98 @@ export default function WorkspacePage() {
   }
 
   function handleUpload(files: File[]) {
-    if (files.length === 0 || upload.isPending) return;
+    if (files.length === 0) return;
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
-      uploadDir.startsWith(SBX) || !billingUsage.data
-        ? undefined
-        : effectiveWorkspaceUploadLimits(billingUsage.data.quotas),
+      uploadDir.startsWith(SBX)
+        ? // Container files carry no plan quota — waive the size check
+          // (keep file-count / path checks); server quota is the gate.
+          UNBOUNDED_UPLOAD_LIMITS
+        : billingUsage.data
+          ? planUploadLimits(billingUsage.data.quotas)
+          : undefined,
     );
     if (violation) {
       toast.error(formatWorkspaceUploadLimitViolation(violation));
       return;
     }
+    // Uploads run in the module-level upload manager (XHR; workspace
+    // writes serial, sandbox writes up to concurrency 3): they survive
+    // SPA navigation, and the global UploadProgress widget shows per-file
+    // progress. Toast strings are built HERE so i18n stays in React; the
+    // manager fires them when the batch settles — possibly after this
+    // page unmounted.
+    // Error path goes through the quota-aware toast: a quota failure
+    // (413 workspace_capacity_exceeded etc.) gets the upgrade action,
+    // anything else falls back to the plain message.
+    const notify = (
+      kind: "success" | "error",
+      message: string,
+      errorBody?: unknown,
+    ) =>
+      kind === "success"
+        ? toast.success(message)
+        : showQuotaAwareErrorToast(t, errorBody, message);
+    const dirLabel = uploadDirLabel;
     if (uploadDir.startsWith(SBX)) {
       // Container upload (overwrite semantics). Flat names only —
       // nested folder uploads stay workspace-only.
       const { key, path: dir } = sandboxIdParts(uploadDir);
-      sbxUpload.mutate(
-        { base: `/sandbox/by-key/${encodeURIComponent(key)}`, dir, files },
-        {
-          onSuccess: () =>
-            toast.success(
-              t("workspace.uploadSuccess")
-                .replace("{count}", String(files.length))
-                .replace("{dir}", uploadDirLabel),
-            ),
-          onError: (e) =>
-            toast.error(
-              t("workspace.uploadFailed").replace(
-                "{error}",
-                e instanceof Error ? e.message : String(e),
-              ),
-            ),
+      const base = sandboxApiBase({ sandboxKey: key });
+      enqueueUploadBatch({
+        items: files.map((f) => ({
+          file: f,
+          method: "POST" as const,
+          kind: "sandbox" as const,
+          url: `/api${base}/upload?path=${encodeURIComponent(`${dir}/${f.name}`)}`,
+          name: f.name,
+        })),
+        invalidateKeys: [["sandbox-files", base, dir]],
+        messages: {
+          success: (written) =>
+            t("workspace.uploadSuccess")
+              .replace("{count}", String(written))
+              .replace("{dir}", dirLabel),
+          error: (err) => t("workspace.uploadFailed").replace("{error}", err),
         },
-      );
+        notify,
+      });
       return;
     }
-    upload.mutate(
-      { dir: uploadDir, files, conflict: uploadConflict },
-      {
-        onSuccess: (res) => {
-          const skipped =
-            res.skipped.length > 0
-              ? ` ${t("workspace.uploadSkipped").replace("{count}", String(res.skipped.length))}`
-              : "";
-          toast.success(
-            t("workspace.uploadSuccess")
-              .replace("{count}", String(res.written.length))
-              .replace("{dir}", uploadDir) + skipped,
-          );
-        },
-        onError: (e) =>
-          showQuotaAwareErrorToast(
-            t,
-            e,
-            t("workspace.uploadFailed").replace(
-              "{error}",
-              e instanceof Error ? e.message : String(e),
-            ),
-          ),
+    enqueueUploadBatch({
+      items: files.map((f) => {
+        const rel = getUploadRelativePath(f);
+        return {
+          file: f,
+          method: "PUT" as const,
+          kind: "workspace" as const,
+          url: workspaceUploadUrl(joinPath(uploadDir, rel), uploadConflict),
+          name: rel,
+        };
+      }),
+      // Invalidate exactly the dirs this batch writes into (each
+      // target's ancestor chain down to uploadDir — folder drops
+      // create subdirectories) instead of refetching every expanded
+      // dir in the workspace.
+      invalidateKeys: [
+        ...[...collectUploadDirs(uploadDir, files)].map((dir) => [
+          "workspace-files",
+          dir,
+        ]),
+        ["billing-usage"],
+      ],
+      messages: {
+        success: (written, skipped) =>
+          t("workspace.uploadSuccess")
+            .replace("{count}", String(written))
+            .replace("{dir}", uploadDir) +
+          (skipped > 0
+            ? ` ${t("workspace.uploadSkipped").replace("{count}", String(skipped))}`
+            : ""),
+        error: (err) => t("workspace.uploadFailed").replace("{error}", err),
       },
-    );
+      notify,
+    });
   }
 
   function formatWorkspaceUploadLimitViolation(
@@ -690,7 +772,7 @@ export default function WorkspacePage() {
   );
   const sbxFileQuery = useSandboxFilePreview(
     sbxSelected && previewWantsText
-      ? `/sandbox/by-key/${encodeURIComponent(sbxSelected.key)}`
+      ? sandboxApiBase({ sandboxKey: sbxSelected.key })
       : null,
     sbxSelected?.path ?? null,
   );
@@ -780,22 +862,13 @@ export default function WorkspacePage() {
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={upload.isPending}
-                />
+                <Button type="button" variant="outline" size="sm" />
               }
             >
-              {upload.isPending ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              ) : (
-                <UploadIcon className="mr-1.5 size-3.5" />
-              )}
-              {upload.isPending
-                ? t("workspace.uploading")
-                : t("workspace.upload")}
+              {/* Uploads run in the background manager — the button
+                  never locks; progress lives in the global widget. */}
+              <UploadIcon className="mr-1.5 size-3.5" />
+              {t("workspace.upload")}
               <ChevronDown className="ml-1 size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-36">
@@ -917,6 +990,7 @@ export default function WorkspacePage() {
               onDelete={handleDelete}
               onCopyPath={handleCopyPath}
               onDownload={handleWorkspaceDownload}
+              onUnmount={handleUnmount}
             />
           )}
         </aside>
@@ -975,6 +1049,7 @@ interface WorkspaceTreeProps {
   onDelete: (node: ArboristNode) => void;
   onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
+  onUnmount: (node: ArboristNode) => void;
 }
 
 function WorkspaceTree({
@@ -988,6 +1063,7 @@ function WorkspaceTree({
   onDelete,
   onCopyPath,
   onDownload,
+  onUnmount,
 }: WorkspaceTreeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 320, height: 400 });
@@ -1069,6 +1145,7 @@ function WorkspaceTree({
             onDelete={onDelete}
             onCopyPath={onCopyPath}
             onDownload={onDownload}
+            onUnmount={onUnmount}
           />
         )}
       </Tree>
@@ -1085,12 +1162,14 @@ function WorkspaceRow({
   onDelete,
   onCopyPath,
   onDownload,
+  onUnmount,
 }: NodeRendererProps<ArboristNode> & {
   selectedPath: string | null;
   focusedDir: string | null;
   onDelete: (node: ArboristNode) => void;
   onCopyPath: (node: ArboristNode) => void;
   onDownload: (node: ArboristNode) => void;
+  onUnmount: (node: ArboristNode) => void;
 }) {
   const { t } = useI18n();
   const isDisk = node.data.type === "sandboxDisk";
@@ -1149,6 +1228,18 @@ function WorkspaceRow({
         <span className="shrink-0 text-[11px] text-muted-foreground/70 opacity-0 transition group-hover:opacity-100">
           {t("sandbox.files.mount")}
         </span>
+      )}
+      {isDisk && node.data.mounted && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onUnmount(node.data);
+          }}
+          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+        >
+          {t("sandbox.files.unmount")}
+        </button>
       )}
       {!isDir && (
         <span className="shrink-0 text-[11px] text-muted-foreground/70">

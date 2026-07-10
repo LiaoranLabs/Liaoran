@@ -3,11 +3,21 @@
  *
  * The workspace is the unified shell-mounted disk that the user *and*
  * the agent both navigate. Both see the same paths — no translation
- * layer. A project's directory is whatever its default
- * `project_workspaces.path` row says: typically `/projects/<name>/`
- * but the user can move it anywhere, and the agent reads the same
- * path through the same shell.
+ * layer. A project's directory is PINNED to the deterministic
+ * `/projects/<projectId>` (projectDirFor) so the agent can always
+ * resolve it without any mutable state; a legacy default
+ * `project_workspaces.path` row, where one exists, overrides it (see
+ * resolveProjectDir in services/project-workspace.ts).
  */
+
+/**
+ * THE project directory: a pure function of the (immutable) projectId,
+ * so it can never dangle — no row to create, rename, or lose. UI
+ * surfaces map the id segment back to the project's display name.
+ */
+export function projectDirFor(projectId: string): string {
+  return `/projects/${projectId}`;
+}
 
 /**
  * Reject relative paths on write-side ops. Think's built-in `write`

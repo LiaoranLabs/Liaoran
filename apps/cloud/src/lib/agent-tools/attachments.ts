@@ -18,13 +18,6 @@ import {
 // (the task_view payload and project_view output must match).
 export { formatAttachmentLine, type AttachmentLite };
 
-/** The workspace paths of a task's attachments (sandbox hydrate inputs). */
-export function attachmentPathsOf(raw: unknown): string[] {
-  return readAttachments(raw)
-    .map((a) => a.path)
-    .filter((p): p is string => !!p);
-}
-
 export function readAttachments(raw: unknown): AttachmentLite[] {
   if (Array.isArray(raw)) return raw as AttachmentLite[];
   if (typeof raw === "string" && raw.length > 0) {

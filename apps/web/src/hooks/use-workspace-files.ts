@@ -3,10 +3,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ApiError, extractErrorMessage } from "@liaoran/shared";
 import { api } from "@/api/client";
 import {
-  buildWorkspaceUploadFormData,
+  getUploadRelativePath,
+  workspaceUploadUrl,
   type WorkspaceUploadConflict,
 } from "@/lib/workspace-upload";
-import { dirOf } from "@/lib/workspace-paths";
+import { dirOf, joinPath } from "@/lib/workspace-paths";
 import type { ProjectFileEntry } from "./use-project-files";
 
 export type WorkspaceFileEntry = ProjectFileEntry;
@@ -102,26 +103,45 @@ export function useUploadWorkspaceFiles() {
       skipped: Array<{ path: string; reason: "exists" }>;
       conflict: WorkspaceUploadConflict;
     }> => {
-      const fd = buildWorkspaceUploadFormData({ dir, files, conflict });
-      const res = await fetch("/api/workspace/upload", {
-        method: "POST",
-        credentials: "include",
-        body: fd,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new ApiError(
-          extractErrorMessage(body, res.status),
-          res.status,
-          body,
+      const written: Array<{ path: string; size: number }> = [];
+      const skipped: Array<{ path: string; reason: "exists" }> = [];
+      // One streaming PUT per file — the raw body flows straight through
+      // the Worker into the workspace (never parseBody-buffered), so the
+      // 100MB Worker-memory ceiling is gone. Serial keeps quota checks
+      // and error reporting simple.
+      for (const file of files) {
+        const target = joinPath(dir, getUploadRelativePath(file));
+        const res = await fetch(
+          workspaceUploadUrl(target, conflict),
+          {
+            method: "PUT",
+            credentials: "include",
+            headers: {
+              "Content-Type": file.type || "application/octet-stream",
+            },
+            body: file,
+          },
         );
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new ApiError(
+            extractErrorMessage(body, res.status),
+            res.status,
+            body,
+          );
+        }
+        const data = (await res.json()) as {
+          path: string;
+          size?: number | null;
+          skipped?: boolean;
+        };
+        if (data.skipped) {
+          skipped.push({ path: data.path, reason: "exists" });
+        } else {
+          written.push({ path: data.path, size: data.size ?? file.size });
+        }
       }
-      return res.json() as Promise<{
-        ok: true;
-        written: Array<{ path: string; size: number }>;
-        skipped: Array<{ path: string; reason: "exists" }>;
-        conflict: WorkspaceUploadConflict;
-      }>;
+      return { ok: true, written, skipped, conflict };
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });

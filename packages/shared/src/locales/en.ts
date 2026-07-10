@@ -335,6 +335,7 @@ export const en: TranslationDictionary = {
   "sandbox.panel.tabTerminal": "Terminal",
   "sandbox.panel.tabFiles": "Files",
   "sandbox.files.mount": "Mount",
+  "sandbox.files.unmount": "Unmount (stop)",
   "sandbox.project.open": "Sandbox",
   "sandbox.project.notCreatedTitle": "No sandbox yet",
   "sandbox.project.notCreatedHint":
@@ -350,6 +351,7 @@ export const en: TranslationDictionary = {
   "sandbox.settings.snapshotHint":
     "Reopens from the snapshot after a stop; expires after 30 idle days.",
   "sandbox.settings.purge": "Delete",
+  "sandbox.settings.stopBeforeDelete": "Stop the sandbox before deleting it.",
   "sandbox.settings.purgeConfirm":
     "Delete this sandbox? The container, its snapshot, and anything not exported to the workspace are gone for good.",
   "settings.mobile.app": "App",
@@ -1103,11 +1105,12 @@ export const en: TranslationDictionary = {
   "workspace.uploadConflict.overwrite": "Overwrite",
   "workspace.uploadConflict.rename": "Rename new file",
   "workspace.uploadConflict.skip": "Skip",
-  "workspace.uploading": "Uploading…",
   "workspace.uploadHint": "Files upload into {dir}",
   "workspace.uploadSuccess": "Uploaded {count} file(s) to {dir}",
   "workspace.uploadSkipped": "Skipped {count} existing file(s).",
   "workspace.uploadFailed": "Upload failed: {error}",
+  "uploadWidget.uploading": "Uploading {count} file(s)…",
+  "uploadWidget.finished": "Uploads finished",
   "workspace.uploadRejected.tooManyFiles":
     "Select at most {max} files at once.",
   "workspace.uploadRejected.fileTooLarge":

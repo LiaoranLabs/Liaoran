@@ -85,16 +85,16 @@ export interface ToolDeps {
    */
   skillTools?: ToolSet;
   /**
-   * Sandbox Task Workbench surface for the exec builder. Present when
-   * env.Sandbox exists and the agent's allowlist doesn't exclude
-   * "exec" (default-enabled — empty means all tools; a narrowed list
-   * opts out by omission). Absent, the builder returns null and the
-   * name is skipped.
+   * Sandbox Task Workbench surface for the sandbox-tool builders.
+   * Present when env.Sandbox exists and the agent's allowlist doesn't
+   * exclude "sandbox" (default-enabled — empty means all tools; a
+   * narrowed list opts out by omission). Absent, the builders return
+   * null and the names are skipped.
    *
-   * The `blockedReason` variant registers exec as a stub that returns
-   * the reason as data — used when the bound project hasn't enabled
-   * the sandbox (cost control: tools never auto-provision a
-   * container; the user opts in via project settings).
+   * The `blockedReason` variant registers the tools as stubs returning
+   * the reason as data — used for PROJECTLESS runs (no general
+   * workbench exists). Project-bound runs get real deps and
+   * auto-provision the container on the first tool call.
    */
   sandbox?: SandboxExecDeps | { blockedReason: string };
 }
@@ -121,6 +121,24 @@ export interface SandboxExecDeps {
     port: number;
     readyTimeoutMs: number;
   }) => Promise<StartServerResult>;
+  /** Copy a workspace file (or directory, capped file count) into the
+   * container, streamed per file (workspace R2 → DO → container).
+   * Throws on a missing src, a dest outside /workspace, or a directory
+   * over the file cap. */
+  copyFromWorkspace: (input: {
+    src: string;
+    dest: string;
+  }) => Promise<{ copied: Array<{ dest: string; size: number }> }>;
+  /** Copy ONE container file back into the workspace (container → DO →
+   * R2, streamed; quota-checked by writeFileStream). File-only — the
+   * SDK read errors on directories. Throws on a missing src or a src
+   * outside /workspace. attach_to_task never takes sandbox paths —
+   * this copy-first flow is the ONLY way a container artifact becomes
+   * attachable. */
+  copyToWorkspace: (input: {
+    src: string;
+    dest: string;
+  }) => Promise<{ dest: string; size: number }>;
 }
 
 export interface StartServerResult {

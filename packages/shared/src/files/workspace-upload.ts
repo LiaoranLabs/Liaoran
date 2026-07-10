@@ -6,7 +6,12 @@
  * - `rename`    — write under a non-colliding ` (n)` name
  * - `skip`      — leave the existing file, don't write
  */
-export type WorkspaceUploadConflict = "overwrite" | "rename" | "skip";
+export const WORKSPACE_UPLOAD_CONFLICTS = [
+  "overwrite",
+  "rename",
+  "skip",
+] as const;
+export type WorkspaceUploadConflict = (typeof WORKSPACE_UPLOAD_CONFLICTS)[number];
 
 export interface WorkspaceUploadLimits {
   maxFileBytes: number;
@@ -14,39 +19,60 @@ export interface WorkspaceUploadLimits {
 }
 
 /**
- * The upload limits actually enforced today, derived from a plan's quota.
- * The plan may advertise TB-scale limits, but a single upload request is
- * buffered in Worker memory and each file crosses a Worker↔DO boundary,
- * so both are clamped to the memory-safe total. Shared so the client
- * pre-flight and the server enforce (and report) the same numbers instead
- * of the client trusting the raw plan quota. Lifting this needs streaming
- * uploads straight to R2 (see WORKSPACE_UPLOAD_MAX_TOTAL_BYTES).
+ * Upload limits for the streaming upload path (raw-body PUT): the plan's
+ * own quota, no artificial cap. The Worker never buffers the file, so
+ * memory isn't a bound; Cloudflare's per-request body limit is enforced
+ * at the edge, and the DO re-checks quota before consuming the stream.
  */
-export function effectiveWorkspaceUploadLimits(quota: {
+export function planUploadLimits(quota: {
   maxFileBytes: number;
   workspaceBytes: number;
 }): WorkspaceUploadLimits {
   return {
-    maxFileBytes: Math.min(quota.maxFileBytes, WORKSPACE_UPLOAD_MAX_TOTAL_BYTES),
-    maxTotalBytes: Math.min(quota.workspaceBytes, WORKSPACE_UPLOAD_MAX_TOTAL_BYTES),
+    maxFileBytes: quota.maxFileBytes,
+    maxTotalBytes: quota.workspaceBytes,
   };
 }
 
+/**
+ * Waives the client-side size pre-check entirely (keeps file-count / path
+ * checks); the server quota is the real gate. For container / sandbox
+ * files that carry no plan quota.
+ */
+export const UNBOUNDED_UPLOAD_LIMITS: WorkspaceUploadLimits = {
+  maxFileBytes: Infinity,
+  maxTotalBytes: Infinity,
+};
+
 // File-count cap per upload action (workspace page + skills directory
-// upload; the cloud request parser enforces the same constant). Sized
-// for file-heavy skill directories with bundled references/assets —
-// the 100 MB total-bytes cap below is the guard that actually bounds
-// the request; this one mainly keeps formdata part counts sane.
+// upload). Sized for file-heavy skill directories with bundled
+// references/assets; keeps one directory upload from fanning out into an
+// unbounded number of streaming requests.
 export const WORKSPACE_UPLOAD_MAX_FILES = 2000;
-export const WORKSPACE_UPLOAD_MAX_FILE_BYTES = 25 * 1024 * 1024;
-export const WORKSPACE_UPLOAD_MAX_TOTAL_BYTES = 100 * 1024 * 1024;
-// Headroom over the byte total for multipart framing (manifest, part
-// boundaries). A plan-aware request cap adds this to the plan's total.
-export const WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES = 10 * 1024 * 1024;
-export const WORKSPACE_UPLOAD_MAX_REQUEST_BYTES =
-  WORKSPACE_UPLOAD_MAX_TOTAL_BYTES + WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES;
+/**
+ * Hard per-file ceiling enforced in the client pre-flight. EVERY upload
+ * (workspace PUT /file/bytes and sandbox upload) flows through a Worker, so
+ * a single file above Cloudflare's per-request body limit (100 MB on
+ * Free/Pro) 413s at the edge no matter the plan quota. Reject it up front
+ * with a clean error instead — this caps whatever per-file limit a caller
+ * supplies, plan-quota or unbounded alike.
+ */
+export const WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const WORKSPACE_UPLOAD_MAX_DEPTH = 32;
 export const WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS = 1024;
+
+/**
+ * The streaming-upload wire format (path + query) in ONE place — the
+ * endpoint and its `path`/`conflict` params are a client↔server contract
+ * shared by web and mobile. Callers prefix their own origin (web uses it
+ * relative; mobile prepends CLOUD_URL).
+ */
+export function workspaceUploadWirePath(
+  path: string,
+  conflict: WorkspaceUploadConflict,
+): string {
+  return `/api/workspace/file/bytes?path=${encodeURIComponent(path)}&conflict=${conflict}`;
+}
 
 export type WorkspaceUploadLimitViolation =
   | {
@@ -89,14 +115,42 @@ export interface WorkspaceUploadLimitOptions {
   maxTotalBytes?: number;
 }
 
+/**
+ * Single-path shape rule (length + depth) — shared by the client
+ * pre-flight (per relative path) and the server's PUT /file/bytes choke
+ * point (per absolute workspace path), so the two can't drift.
+ */
+export function getWorkspacePathShapeViolation(
+  path: string,
+):
+  | { code: "path_too_long"; length: number; max: number }
+  | { code: "path_too_deep"; depth: number; max: number }
+  | null {
+  if (path.length > WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS) {
+    return {
+      code: "path_too_long",
+      length: path.length,
+      max: WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS,
+    };
+  }
+  const depth = path.split(/[\\/]+/).filter(Boolean).length;
+  if (depth > WORKSPACE_UPLOAD_MAX_DEPTH) {
+    return { code: "path_too_deep", depth, max: WORKSPACE_UPLOAD_MAX_DEPTH };
+  }
+  return null;
+}
+
 export function getWorkspaceUploadLimitViolation(
   files: WorkspaceUploadLimitCandidate[],
   options: WorkspaceUploadLimitOptions = {},
 ): WorkspaceUploadLimitViolation | null {
-  const maxFileBytes =
-    options.maxFileBytes ?? WORKSPACE_UPLOAD_MAX_FILE_BYTES;
-  const maxTotalBytes =
-    options.maxTotalBytes ?? WORKSPACE_UPLOAD_MAX_TOTAL_BYTES;
+  // The edge body limit is a hard ceiling on every path, so clamp whatever
+  // the caller supplies (plan quota or UNBOUNDED_UPLOAD_LIMITS) down to it.
+  const maxFileBytes = Math.min(
+    options.maxFileBytes ?? Infinity,
+    WORKSPACE_UPLOAD_EDGE_MAX_FILE_BYTES,
+  );
+  const maxTotalBytes = options.maxTotalBytes ?? Infinity;
 
   if (files.length > WORKSPACE_UPLOAD_MAX_FILES) {
     return {
@@ -126,23 +180,9 @@ export function getWorkspaceUploadLimitViolation(
       };
     }
 
-    if (file.relativePath.length > WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS) {
-      return {
-        code: "path_too_long",
-        name: file.relativePath || file.name,
-        length: file.relativePath.length,
-        max: WORKSPACE_UPLOAD_MAX_RELATIVE_PATH_CHARS,
-      };
-    }
-
-    const depth = file.relativePath.split(/[\\/]+/).filter(Boolean).length;
-    if (depth > WORKSPACE_UPLOAD_MAX_DEPTH) {
-      return {
-        code: "path_too_deep",
-        name: file.relativePath || file.name,
-        depth,
-        max: WORKSPACE_UPLOAD_MAX_DEPTH,
-      };
+    const shape = getWorkspacePathShapeViolation(file.relativePath);
+    if (shape) {
+      return { ...shape, name: file.relativePath || file.name };
     }
   }
 

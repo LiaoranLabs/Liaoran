@@ -142,9 +142,14 @@ function ProjectItem({
   const { t } = useI18n();
   const navigate = useNavigate();
   const isCurrent = currentProjectId === project.id;
-  // Sandbox shortcut only for projects whose workbench exists — the
-  // create flow lives in project settings.
-  const hasSandbox = !!useProjectSandbox(project.id).entry;
+  // Sandbox shortcut only while the workbench is RUNNING. The registry
+  // row persists across a stop (keepRegistryRow), so gate on live status,
+  // not mere existence — a stopped sandbox would otherwise show a
+  // shortcut that just revives it on click. (Create/open lives in
+  // project settings.) sandbox-list is invalidated on stop, so this
+  // hides shortly after the container is torn down.
+  const hasSandbox =
+    useProjectSandbox(project.id).entry?.status === "running";
   // The row always reflects the project's REMEMBERED view (written only
   // by the explicit board/list toggle on the project page) — never the
   // transient URL, so a section deep-link's forced list rendering

@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  effectiveWorkspaceUploadLimits,
+  planUploadLimits,
   type WorkspaceUploadLimitViolation,
 } from "@liaoran/shared/files/workspace-upload";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
@@ -65,7 +65,7 @@ export function SkillsCard() {
     const violation = getWorkspaceUploadLimitViolationForFiles(
       files,
       billingUsage.data
-        ? effectiveWorkspaceUploadLimits(billingUsage.data.quotas)
+        ? planUploadLimits(billingUsage.data.quotas)
         : undefined,
     );
     if (violation) {
@@ -108,7 +108,7 @@ export function SkillsCard() {
     const violation = getWorkspaceUploadLimitViolationForFiles(
       [file],
       billingUsage.data
-        ? effectiveWorkspaceUploadLimits(billingUsage.data.quotas)
+        ? planUploadLimits(billingUsage.data.quotas)
         : undefined,
     );
     if (violation) {

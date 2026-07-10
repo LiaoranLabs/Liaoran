@@ -206,7 +206,9 @@ function AgentFormContent({
   const [name, setName] = useState(agent?.name ?? "");
   const [persona, setPersona] = useState(cfg?.persona ?? "");
   const [systemPrompt, setSystemPrompt] = useState(cfg?.systemPrompt ?? "");
-  const [selectedTools, setSelectedTools] = useState<string[]>(cfg?.tools ?? []);
+  const [selectedTools, setSelectedTools] = useState<string[]>(
+    cfg?.tools ?? [],
+  );
   const [provider] = useState<string>(cfg?.provider ?? "");
   const [model] = useState(cfg?.model ?? "");
   const [promptOpen, setPromptOpen] = useState(false);

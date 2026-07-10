@@ -39,14 +39,14 @@ async function fixture(opts: {
     });
 
   // Custom persona so the tools list sticks (default personas
-  // force-reset to their preset, which now carries exec anyway).
+  // force-reset to their preset, which now carries sandbox anyway).
   // optIn=false models the ONLY off state: a narrowed allowlist that
-  // omits "exec"; empty/preset lists are default-enabled.
+  // omits "sandbox"; empty/preset lists are default-enabled.
   const agent = await agentService.createAgent(db, {
     name: "Workbench Agent",
     persona: "workbench-test",
     systemPrompt: "test",
-    tools: opts.optIn ? ["exec", "read"] : ["read"],
+    tools: opts.optIn ? ["sandbox", "read"] : ["read"],
   });
   let taskId: string | null = null;
   if (opts.withProject) {

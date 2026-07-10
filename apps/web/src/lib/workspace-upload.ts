@@ -45,6 +45,11 @@ type DropLike = {
   files?: Iterable<File> | ArrayLike<File>;
 };
 
+/** The streaming-upload wire format lives in packages/shared (mobile
+ *  builds the same URL) — re-exported so hook and manager callers keep
+ *  one import site. */
+export { workspaceUploadWirePath as workspaceUploadUrl } from "@liaoran/shared/files/workspace-upload";
+
 export function getUploadRelativePath(file: File): string {
   const uploadFile = file as WorkspaceUploadFile;
   return uploadFile.relativePath || uploadFile.webkitRelativePath || file.name;
@@ -62,23 +67,6 @@ export function withUploadRelativePath(
   return file as WorkspaceUploadFile;
 }
 
-export function buildWorkspaceUploadFormData(input: {
-  dir: string;
-  files: File[];
-  conflict?: WorkspaceUploadConflict;
-}): FormData {
-  const fd = new FormData();
-  const manifest = buildWorkspaceUploadManifest(input.files, input.conflict);
-
-  fd.append("dir", input.dir);
-  fd.append("manifest", JSON.stringify(manifest));
-  input.files.forEach((file, index) => {
-    fd.append(`file:f${index}`, file, file.name);
-  });
-
-  return fd;
-}
-
 export function getWorkspaceUploadLimitViolationForFiles(
   files: File[],
   options?: WorkspaceUploadLimitOptions,
@@ -91,19 +79,6 @@ export function getWorkspaceUploadLimitViolationForFiles(
     })),
     options,
   );
-}
-
-function buildWorkspaceUploadManifest(
-  files: File[],
-  conflict: WorkspaceUploadConflict = "overwrite",
-) {
-  return {
-    conflict,
-    files: files.map((file, index) => ({
-      id: `f${index}`,
-      relativePath: getUploadRelativePath(file),
-    })),
-  };
 }
 
 export async function collectDroppedUploadFiles(

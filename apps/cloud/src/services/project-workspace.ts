@@ -15,7 +15,25 @@
 import { and, eq } from "drizzle-orm";
 import * as schema from "../db/user/schema";
 
+import { projectDirFor } from "../agent/workspace-paths";
 import type { UserDb as Db } from "../lib/user-db";
+
+/**
+ * THE way to get a project's workspace directory — never null. The
+ * deterministic `/projects/<projectId>` (projectDirFor) is the answer
+ * for every project; a legacy default project_workspaces row, where
+ * one exists, overrides it (rows have no creation path in the current
+ * product — only pre-rebuild data has them). Callers can rely on the
+ * result unconditionally; the agent run ensures the dir exists.
+ */
+export async function resolveProjectDir(
+  db: Db,
+  projectId: string,
+): Promise<string> {
+  const ws = await getDefaultWorkspace(db, projectId).catch(() => null);
+  const legacy = ws?.path?.trim().replace(/\/+$/, "");
+  return legacy || projectDirFor(projectId);
+}
 
 export async function getDefaultWorkspace(db: Db, projectId: string) {
   const [ws] = await db

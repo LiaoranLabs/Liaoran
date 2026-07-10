@@ -2,13 +2,14 @@
  * start_server — launch a long-running server/watcher in the sandbox
  * container as a MANAGED BACKGROUND PROCESS and (optionally) wait until
  * its port is listening. This is the reliable counterpart to running a
- * dev server through `exec`: exec streams a foreground command and only
- * returns when its stdio closes, so a server started there blocks the
- * run until the exec timeout. start_server returns immediately with a
- * process handle, then TCP-probes the port so the caller can hand the
- * port straight to `expose_preview` without racing an un-booted server.
+ * dev server through `sandbox`: that tool streams a foreground command
+ * and only returns when its stdio closes, so a server started there
+ * blocks the run until its timeout. start_server returns immediately
+ * with a process handle, then TCP-probes the port so the caller can
+ * hand the port straight to `expose_preview` without racing an
+ * un-booted server.
  *
- * Same gating story as exec: present only when the agent opted into the
+ * Same gating story as `sandbox`: present only when the agent opted into the
  * sandbox and env.Sandbox exists; a `blockedReason` variant registers a
  * stub that explains itself instead of executing.
  */
@@ -49,7 +50,7 @@ export function createStartServerTool(deps: ToolDeps) {
   const serverDeps = sandbox;
   return tool({
     description:
-      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox CONTAINER as a managed background process, then wait for its port to come up. Use this instead of `exec` for anything that doesn't exit on its own — a server run through exec blocks until the exec timeout. Pass the plain command (no `&`/`nohup`). On success, call `expose_preview(port)` to get a public URL to share. The process keeps running in the background after this returns.",
+      "Start a long-running server or watcher (e.g. `npm run dev`) in the sandbox CONTAINER as a managed background process, then wait for its port to come up. Use this instead of `sandbox` for anything that doesn't exit on its own — a server run through `sandbox` blocks until its timeout. Pass the plain command (no `&`/`nohup`). On success, call `expose_preview(port)` to get a public URL to share. The process keeps running in the background after this returns.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: async (args: Args) => {
       const port = Math.trunc(args.port);

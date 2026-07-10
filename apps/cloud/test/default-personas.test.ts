@@ -66,7 +66,7 @@ describe("default agent personas", () => {
     expect(DEFAULT_PERSONAS.liaoran?.tools).toEqual(allToolNames);
     expect(DEFAULT_PERSONAS.developer?.tools).toEqual(allToolNames);
     expect(DEFAULT_PERSONAS.manager?.tools).toEqual(allToolNames);
-    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("exec");
+    expect(DEFAULT_PERSONAS.liaoran?.tools).toContain("sandbox");
   });
 });
 

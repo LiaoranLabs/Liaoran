@@ -24,6 +24,7 @@ import {
   useProjectSandbox,
   useSandboxCreate,
   useSandboxPurge,
+  useSandboxStop,
 } from "@/hooks/use-sandbox";
 import { UpgradeDialog } from "@/components/billing/upgrade-dialog";
 import { getApiQuotaError, formatQuotaError } from "@/lib/billing-errors";
@@ -48,6 +49,7 @@ export default function ProjectSettingsPage() {
   const sandbox = useProjectSandbox(projectId);
   const createSandbox = useSandboxCreate();
   const purgeSandbox = useSandboxPurge();
+  const stopSandbox = useSandboxStop({ projectId: projectId ?? "" });
   const [sandboxError, setSandboxError] = useState<string | null>(null);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -168,11 +170,32 @@ export default function ProjectSettingsPage() {
                 >
                   {t("projectSettings.sandboxOpen")}
                 </Button>
+                {sandbox.entry.status === "running" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={stopSandbox.isPending}
+                    onClick={() => stopSandbox.mutate()}
+                  >
+                    {t("sandbox.panel.stop")}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="ghost"
                   className="text-destructive"
-                  disabled={purgeSandbox.isPending}
+                  // A running container must be stopped first — deleting it
+                  // live could leave the container running against the
+                  // instance cap after its registry row is gone.
+                  disabled={
+                    purgeSandbox.isPending ||
+                    sandbox.entry.status === "running"
+                  }
+                  title={
+                    sandbox.entry.status === "running"
+                      ? t("sandbox.settings.stopBeforeDelete")
+                      : undefined
+                  }
                   onClick={() => {
                     if (window.confirm(t("sandbox.settings.purgeConfirm"))) {
                       purgeSandbox.mutate(sandbox.entry!.sandboxKey);

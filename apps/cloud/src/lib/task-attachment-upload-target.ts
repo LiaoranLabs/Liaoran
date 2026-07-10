@@ -29,14 +29,17 @@ export function buildTaskAttachmentUploadTarget({
     }
 
     const path = `/uploads/${safeName}`;
+    const storagePath = resolveProjectPath(
+      withTrailingSlash(projectWorkspacePath),
+      path,
+    );
     return {
       projectId,
       path,
-      storagePath: resolveProjectPath(
-        withTrailingSlash(projectWorkspacePath),
-        path,
-      ),
-      uri: `/projects/${projectId}?file=${encodeURIComponent(path)}`,
+      storagePath,
+      // Workspace viewer deep link — the only format with a consumer.
+      // (`/projects/<id>?file=…` was dead: no page ever read `file`.)
+      uri: `/workspace?path=${encodeURIComponent(storagePath)}`,
     };
   }
 

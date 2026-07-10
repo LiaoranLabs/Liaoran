@@ -8,6 +8,7 @@ import type { ToolSet } from "ai";
 import { createAttachToTaskTool } from "./attach-to-task";
 import { createExecTool } from "./exec";
 import { createExposePreviewTool } from "./expose-preview";
+import { createSandboxCpTool } from "./sandbox-cp";
 import { createStartServerTool } from "./start-server";
 import { createExecuteCodeTool } from "./execute-code";
 import { createFetchUrlTool } from "./fetch-url";
@@ -50,7 +51,8 @@ const ALL_BUILDERS = {
   web_search: createWebSearchTool,
   fetch_url: createFetchUrlTool,
   execute_code: createExecuteCodeTool,
-  exec: createExecTool,
+  sandbox: createExecTool,
+  sandbox_cp: createSandboxCpTool,
   start_server: createStartServerTool,
   expose_preview: createExposePreviewTool,
   activate_skill: createActivateSkillTool,

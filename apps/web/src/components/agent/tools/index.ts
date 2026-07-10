@@ -35,6 +35,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   task_assign: taskAssign,
   tasks_list: tasksList,
   projects_list: projectsList,
+  sandbox: exec,
   exec,
 };
 

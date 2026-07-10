@@ -41,13 +41,11 @@ import {
 } from "ai";
 
 import { postAgentComment } from "../lib/agent-comment";
-import { attachmentPathsOf } from "../lib/agent-tools/attachments";
 import {
   agentSandboxEnabled,
   createSandboxToolDeps,
 } from "./sandbox/tool-deps";
 import { sandboxKeyForProject } from "./sandbox/provision";
-import { getSandboxRow } from "./sandbox/registry";
 import { snapshotSandbox } from "./sandbox/snapshot";
 import {
   buildToolSet,
@@ -319,6 +317,9 @@ export class LiaoranTaskAgent extends Think<Env> {
    * "the agent asked the user something" signals settleTurn uses to
    * park triage runs in "discussion". */
   private turnCommentPosted = false;
+  /** Pinned project dirs already mkdir'd by this instance (see
+   *  beforeTurn) — skip the no-op DO round trip on later turns. */
+  private ensuredProjectDirs = new Set<string>();
 
   /** This turn's resolved plan features (set in beforeTurn, one
    * control-D1 read per turn). beforeToolCall reads it to enforce the
@@ -627,16 +628,13 @@ export class LiaoranTaskAgent extends Think<Env> {
       resolvePlanFeaturesOrNull(this.env.liaoran_control, this.env, meta.userId),
     ]);
     // Project workspace directory — what the user (and the agent)
-    // see in the shell as "this project's folder". Read from
-    // project_workspaces.path so the agent's primer can name the
-    // real directory the user is browsing, not a UUID.
-    let projectDir: string | null = null;
-    if (task?.projectId) {
-      const projectWs = await projectWorkspaceService
-        .getDefaultWorkspace(db, task.projectId)
-        .catch(() => null);
-      projectDir = projectWs?.path ?? null;
-    }
+    // see in the shell as "this project's folder". Pinned: resolves
+    // deterministically for every project task (legacy rows override),
+    // so the primer ALWAYS names the right dir and the agent never
+    // invents one.
+    const projectDir = task?.projectId
+      ? await projectWorkspaceService.resolveProjectDir(db, task.projectId)
+      : null;
 
     // Workspace routing collapsed to a single user-DO lookup. Today's
     // priority tree (set_workspace meta → task.projectId → scratch)
@@ -654,6 +652,18 @@ export class LiaoranTaskAgent extends Think<Env> {
     const userStub = await getAgentByName(this.env.UserWorkspace, meta.userId);
     const switchable = this.workspace as unknown as SwitchableWorkspace;
     switchable.switchTo(userStub as unknown as Workspace);
+    // Materialize the pinned project dir so the primer's path is real
+    // before the first tool call (list/glob on a missing dir would
+    // ENOENT). Best-effort — a failure must not kill the turn, the
+    // first write would create it anyway. Memoized per DO instance:
+    // beforeTurn is hot, and after the first success this is a pure
+    // no-op round trip that still wakes the UserWorkspace DO.
+    if (projectDir && !this.ensuredProjectDirs.has(projectDir)) {
+      await userStub
+        .mkdir(projectDir, { recursive: true })
+        .then(() => this.ensuredProjectDirs.add(projectDir))
+        .catch(() => {});
+    }
     log.info("LiaoranTaskAgent", "beforeTurn", {
       agentTaskId: meta.agentTaskId,
       taskId: meta.taskId,
@@ -687,8 +697,7 @@ export class LiaoranTaskAgent extends Think<Env> {
     };
 
     // Honor the agent's per-tool allowlist from botConfig.tools. Empty
-    // / missing array = no restriction (so agents created before the
-    // gate landed don't lose access). Non-empty = the listed names are
+    // / missing array = no restriction. Non-empty = the listed names are
     // callable this turn; the skill tools are added below when a
     // skills index is injected so agents with a narrowed allowlist
     // keep skill access.
@@ -714,29 +723,27 @@ export class LiaoranTaskAgent extends Think<Env> {
     const codeExecutionAllowed =
       Boolean(this.env.LOADER) && (planFeatures?.codeExecution ?? false);
     // Sandbox: the AGENT gate is default-enabled (a narrowed allowlist
-    // opts out by omitting "exec"). On top of it, exec only runs when
-    // the project's workbench ALREADY EXISTS (registry row) — the
-    // user starts it manually from the project's sandbox page; tools
-    // never auto-provision a container (cost control). GC reclaiming
-    // an idle workbench naturally re-disables exec.
+    // opts out by omitting "sandbox"). Agent runs AUTO-PROVISION the
+    // project workbench on the first sandbox tool call (user ruling
+    // 2026-07-10 — supersedes manual-creation-only for agents):
+    // createSandboxToolDeps' ready() runs ensureWorkbenchReady, which
+    // creates/revives the container and registry row on touch. The
+    // call-time plan gate (max) remains the cost control. Only
+    // PROJECTLESS runs stay blocked — there is no general workbench.
     const sandboxAllowed =
       Boolean(this.env.Sandbox) && agentSandboxEnabled(configuredTools);
-    // No general workbench: projectless runs are always blocked.
     const sandboxProject =
       sandboxAllowed && task?.projectId ? task.projectId : null;
+    // Only derived when sandboxAllowed && project-bound, so its presence
+    // IS the enablement condition — it drives both the tool deps and the
+    // two-filesystems primer below.
     const sandboxKey = sandboxProject
       ? await sandboxKeyForProject(meta.userId, sandboxProject)
       : null;
-    const sandboxProvisioned = sandboxKey
-      ? !!(await getSandboxRow(db, sandboxKey).catch(() => null))
-      : false;
-    // Drives both the tool deps and the two-filesystems primer below.
-    const sandboxEnabled = sandboxAllowed && sandboxProvisioned;
     // Registered as a stub returning this reason — the model can
     // explain the state instead of flailing at a missing tool.
-    const sandboxBlockedReason = task?.projectId
-      ? "This project has no running sandbox workbench, so exec cannot run. Tools never start one (cost control). Ask the user to open the project's Sandbox page (项目页 → 沙箱) and open the Terminal once to create it, then retry."
-      : "exec needs a project workbench: bind this task to a project whose sandbox has been started from its Sandbox page. No workbench exists for this run.";
+    const sandboxBlockedReason =
+      "Sandbox tools (build/run/test) are only available for tasks that belong to a PROJECT — this task has none, and there is no general-purpose sandbox. Ask the user to move this task into a project (or do it via task_update with a projectId), then retry — the sandbox itself starts automatically on first use.";
     // Feeds beforeToolCall's PLAN_GATED_TOOLS enforcement for this turn.
     this.turnPlanFeatures = planFeatures;
     this.turnMeta = meta;
@@ -774,18 +781,27 @@ export class LiaoranTaskAgent extends Think<Env> {
       // Two-filesystems primer — only when the sandbox tools are wired
       // this turn. Without it models chain workspace writes into exec
       // runs (or vice versa) and hit files that aren't there.
-      ...(sandboxEnabled
+      ...(sandboxKey
         ? [
             "",
-            "Sandbox (exec): a SEPARATE Linux container filesystem — NOT the workspace above.",
-            "  • `exec` runs shell commands inside the container. Its paths live under /workspace; the project's workspace files were copied to /workspace/project when the container was first provisioned. There is NO live sync afterwards: workspace writes don't appear in the container, container writes don't appear in the workspace.",
-            "  • The file tools (read / write / edit / list / grep) CANNOT see container files, and `exec` cannot see workspace paths like the project dir.",
-            "  • There is NO crossing between the filesystems. The user downloads container files from the workbench Files panel; write DELIVERABLES (reports, plans) with the workspace file tools, not inside the container.",
-            "  • Division of labor: write deliverables with the file tools in the workspace; use `bash` for shell-style work over WORKSPACE files (no network); use `exec` only when you need the container — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
-            "  • To let the user TRY a web app you built: start its server with `start_server(command, port)` — it runs the server in the background and waits for the port (do NOT background it yourself via exec; a server run through exec blocks the run). Once it reports ready, call `expose_preview(port)` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).",
+            "Sandbox (`sandbox` tool): a SEPARATE Linux container filesystem — NOT the workspace above.",
+            "  • `sandbox` runs shell commands inside the container. Its paths live under /workspace; /workspace/project is the default working directory and starts EMPTY — nothing is copied from the workspace automatically. Files get into the container by the user (workbench upload / terminal), by you via `sandbox` (git clone, curl, writing files), or by `sandbox_cp` (below). There is NO sync in either direction: workspace writes don't appear in the container, container writes don't appear in the workspace.",
+            "  • The file tools (read / write / edit / list / grep) CANNOT see container files, and `sandbox` cannot see workspace paths like the project dir.",
+            "  • The ONLY crossing is `sandbox_cp(src, dest)` with scheme'd paths (workspace:///<abs>, sandbox:///<abs under /workspace>). workspace→sandbox: a file or a directory's contents (≤200 files) — use it when a `sandbox` command needs a task attachment or user-uploaded data. sandbox→workspace: ONE file — use it to bring a container ARTIFACT (build output, generated chart) into the workspace, which you must do before attach_to_task. Copies are snapshots, never synced — re-copy after edits. Write text deliverables (reports, plans) with the workspace file tools directly, not inside the container.",
+            "  • Division of labor: write deliverables with the file tools in the workspace; use `bash` for shell-style work over WORKSPACE files (no network); use `sandbox` only when you need the container — installing dependencies, building, testing, real network; use execute_code for batching GTD tool calls (it is NOT a shell).",
+            "  • To let the user TRY a web app you built: start its server with `start_server(command, port)` — it runs the server in the background and waits for the port (do NOT background it yourself via `sandbox`; a server run through it blocks the run). Once it reports ready, call `expose_preview(port)` and share the returned *.trycloudflare.com URL. It is temporary (idle sleep ends it; restarts change it).",
             "  • The container is scratch; /workspace survives recycling via snapshots, but snapshots expire after ~30 idle days.",
+            "  • The sandbox starts AUTOMATICALLY on your first `sandbox`/`start_server`/`sandbox_cp` call (creating or reviving the container — the first call may take extra seconds). Never ask the user to start it.",
           ]
-        : []),
+        : sandboxAllowed
+          ? [
+              "",
+              // Pre-warn the model so a build/run/test plan surfaces the
+              // blocker to the user UP FRONT instead of discovering it
+              // through a failed tool call mid-run.
+              `Sandbox: BLOCKED for this run. ${sandboxBlockedReason} If the task involves building, running, or testing code, tell the user this FIRST before planning around it.`,
+            ]
+          : []),
     ].join("\n");
 
     // The "memory" block loaded when Think assembled the session prompt
@@ -905,12 +921,11 @@ export class LiaoranTaskAgent extends Think<Env> {
         ...(this.env.LOADER
           ? { codemode: { host: this, sandboxTools: sandboxCloudTools } }
           : {}),
-        // Sandbox workbench deps. Three states: workbench exists →
-        // real deps; agent allows exec but no workbench yet → blocked
-        // stub (returns the reason as data, never provisions); agent
-        // allowlist excludes exec → tool absent entirely. Plan gating
+        // Sandbox workbench deps. Real deps for any project-bound run
+        // (first tool call auto-provisions/revives via ready()); the
+        // blocked stub remains only for PROJECTLESS runs. Plan gating
         // (max) still enforces at call time.
-        ...(sandboxEnabled && sandboxKey && sandboxProject
+        ...(sandboxKey && sandboxProject
           ? {
               sandbox: createSandboxToolDeps(
                 {
@@ -919,8 +934,6 @@ export class LiaoranTaskAgent extends Think<Env> {
                   userId: meta.userId,
                   sandboxKey,
                   projectId: sandboxProject,
-                  projectDir,
-                  attachmentPaths: attachmentPathsOf(task?.attachments),
                 },
                 meta.agentTaskId,
               ),

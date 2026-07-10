@@ -6,31 +6,20 @@
 import { Hono, type Context } from "hono";
 import { getAgentByName } from "agents";
 import {
-  effectiveWorkspaceUploadLimits,
-  WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES,
-} from "@liaoran/shared/files/workspace-upload";
-import { inlineDispositionFor } from "../lib/content-disposition";
+  EMBEDDABLE_ISOLATION_HEADERS,
+  inlineDispositionFor,
+} from "../lib/content-disposition";
 import {
   asBillingLimitError,
-  BillingLimitError,
   billingLimitErrorToHttpResponse,
-  entitlementBillingError,
-  errorDetails,
 } from "../lib/billing/errors";
 import {
-  resolvePlanQuota,
-  resolveUserEntitlement,
-} from "../lib/billing/entitlements";
+  WORKSPACE_UPLOAD_CONFLICTS,
+  getWorkspacePathShapeViolation,
+  type WorkspaceUploadConflict,
+} from "@liaoran/shared/files/workspace-upload";
 import { removeWorkspacePath } from "../lib/workspace-delete";
-import { parentDirForUploadPath } from "../lib/workspace-upload-path";
-import {
-  WorkspaceUploadError,
-  WorkspaceUploadTooLargeError,
-  assertWorkspaceUploadContentLength,
-  buildConflictRenamePath,
-  prepareWorkspaceUploadPlan,
-  type UploadConflictStrategy,
-} from "../lib/workspace-upload-request";
+import { workspaceStreamForHandle } from "../lib/workspace-file-stream";
 import { withAuthedUserDb } from "../lib/with-auth";
 
 export const workspaceRouter = new Hono<{ Bindings: Env }>();
@@ -68,35 +57,6 @@ function inferMimeType(stored: string | undefined | null, path: string): string 
 
 function assertAbsolute(path: string | undefined | null): path is string {
   return typeof path === "string" && path.startsWith("/");
-}
-
-async function resolveWorkspaceUploadQuota(
-  env: Pick<Env, "liaoran_control" | "BILLING_PLAN_QUOTAS_JSON">,
-  userId: string,
-): Promise<{ maxFileBytes: number; maxTotalBytes: number }> {
-  let entitlement: Awaited<ReturnType<typeof resolveUserEntitlement>>;
-  try {
-    entitlement = await resolveUserEntitlement(env.liaoran_control, userId);
-  } catch (error) {
-    throw entitlementBillingError(userId, error);
-  }
-
-  try {
-    // Clamp the plan's advertised (TB-scale) quota to what the current
-    // buffered-in-memory upload path can actually deliver. Shared with the
-    // client pre-flight so both enforce and report the same caps.
-    return effectiveWorkspaceUploadLimits(resolvePlanQuota(env, entitlement));
-  } catch (error) {
-    throw new BillingLimitError(
-      "billing_config_invalid",
-      "Billing quota configuration is invalid",
-      {
-        userId,
-        plan: entitlement.plan,
-        ...errorDetails(error),
-      },
-    );
-  }
 }
 
 workspaceRouter.get("/files", (c) =>
@@ -137,32 +97,122 @@ workspaceRouter.get("/file/bytes", (c) =>
       return c.json({ error: "path must be an absolute path" }, 400);
     }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    let stat: Awaited<ReturnType<typeof stub.stat>>;
-    let bytes: Uint8Array | null;
-    try {
-      [stat, bytes] = await Promise.all([
-        stub.stat(path),
-        stub.readFileBytes(path),
-      ]);
-    } catch {
-      return c.json({ error: "Not found" }, 404);
-    }
-    if (!stat || !bytes) return c.json({ error: "Not found" }, 404);
+    // Metadata-only DO call. The bytes deliberately do NOT transit the
+    // single-threaded UserWorkspace DO: an R2-backed file is read
+    // straight from the bucket binding below, so a large download
+    // can't pin the DO (and every other file op for this user) for
+    // the whole transfer.
+    const handle = await stub.fileHandle(path).catch(() => null);
+    if (!handle) return c.json({ error: "Not found" }, 404);
 
-    const mimeType = inferMimeType(stat.mimeType, path);
-    const etag = `"v1-${stat.updatedAt}"`;
+    const etag = `"v1-${handle.updatedAt}"`;
+    // Short-circuit before touching the bytes — a matching conditional
+    // GET never needs to open the file stream.
     if (c.req.header("If-None-Match") === etag) {
       return new Response(null, { status: 304 });
     }
+
+    const stream = await workspaceStreamForHandle(
+      c.env.liaoran_artifacts,
+      stub,
+      path,
+      handle,
+    );
+    if (!stream) return c.json({ error: "Not found" }, 404);
+
+    const mimeType = inferMimeType(handle.mimeType, path);
     const filename = path.split("/").pop() || "file";
     const disposition = inlineDispositionFor(filename);
-    return new Response(new Blob([bytes], { type: mimeType }), {
+    return new Response(stream, {
       headers: {
         "Cache-Control": "private, max-age=60",
         "Content-Disposition": disposition,
+        "Content-Type": mimeType,
+        "Content-Length": String(handle.size),
         ETag: etag,
+        // Embeddable in the cross-origin-isolated /workspace page's iframe.
+        ...EMBEDDABLE_ISOLATION_HEADERS,
       },
     });
+  }),
+);
+
+// Streaming single-file upload: the raw request body is piped straight
+// into the workspace, never buffered in the Worker. This bypasses the
+// 128MB Worker-memory ceiling that the multipart /upload path hits (it
+// parseBody()s the whole request) and the 32MiB RPC arg limit
+// (writeFileStream streams its ReadableStream over RPC). The only cap
+// left is Cloudflare's per-request body limit, enforced at the edge by
+// account plan (Free/Pro 100MB · Business 200MB · Enterprise 500MB).
+workspaceRouter.put("/file/bytes", (c) =>
+  withAuthedUserDb(c, async (user) => {
+    const path = c.req.query("path");
+    if (!assertAbsolute(path)) {
+      return c.json({ error: "path must be an absolute path" }, 400);
+    }
+    const body = c.req.raw.body;
+    if (!body) return c.json({ error: "request body is required" }, 400);
+    // Streaming write needs a known length (FixedLengthStream). Require
+    // Content-Length so there's a single path — known-length → streamed →
+    // quota-checked; a chunked/omitted body would otherwise buffer in the
+    // DO and bypass the quota check.
+    const size = Number(c.req.header("content-length"));
+    if (!Number.isFinite(size) || size < 0) {
+      return c.json({ error: "Content-Length is required" }, 411);
+    }
+    // Missing/empty defaults to overwrite; a non-empty typo (e.g. "skpi")
+    // must NOT silently fall through to overwrite — reject it, matching the
+    // old multipart parser's 400 for unsupported strategies.
+    const rawConflict = c.req.query("conflict");
+    if (
+      rawConflict &&
+      !(WORKSPACE_UPLOAD_CONFLICTS as readonly string[]).includes(rawConflict)
+    ) {
+      return c.json(
+        { error: `unsupported conflict strategy: ${rawConflict}` },
+        400,
+      );
+    }
+    const conflict: WorkspaceUploadConflict =
+      (rawConflict as WorkspaceUploadConflict) || "overwrite";
+    // Path-shape limits used to be enforced by the multipart parser;
+    // this PUT is now the choke point, so run them server-side too —
+    // the shared pre-flight only covers well-behaved clients. Same rule
+    // as the client, applied to the absolute workspace path.
+    const shape = getWorkspacePathShapeViolation(path);
+    if (shape) {
+      return c.json(
+        {
+          error:
+            shape.code === "path_too_long"
+              ? "upload path is too long"
+              : "upload path is too deep",
+        },
+        400,
+      );
+    }
+    const mimeType = c.req.header("content-type") || undefined;
+
+    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
+    // Same conflict handling as the multipart /upload path: skip returns
+    // null when the file exists; rename picks a free "name-N" path.
+    let target: string | null;
+    try {
+      target = await resolveUploadConflictPath(stub, path, conflict);
+    } catch (err) {
+      return uploadErrorResponse(c, err);
+    }
+    if (!target) return c.json({ ok: true, skipped: true, path });
+
+    try {
+      // assertWriteAllowed runs inside writeFileStream before the stream
+      // is consumed, so an over-quota upload is rejected without spooling;
+      // writeFileStream creates the parent dir itself.
+      await stub.writeFileStream(target, body, mimeType, size);
+    } catch (err) {
+      return uploadErrorResponse(c, err);
+    }
+    return c.json({ ok: true, path: target, size });
   }),
 );
 
@@ -258,104 +308,37 @@ function uploadErrorResponse(c: Context<{ Bindings: Env }>, err: unknown) {
     const response = billingLimitErrorToHttpResponse(billingError);
     return c.json(response.body, response.status);
   }
-  if (err instanceof WorkspaceUploadTooLargeError) {
-    return c.json({ error: err.message }, 413);
-  }
   if (err instanceof WorkspaceUploadError) {
     return c.json({ error: err.message }, 400);
   }
   throw err;
 }
 
-// Multipart upload — manifest binds each relative path to a file:<id> field.
-workspaceRouter.post("/upload", (c) => {
-  return withAuthedUserDb(c, async (user) => {
-    let quota: Awaited<ReturnType<typeof resolveWorkspaceUploadQuota>>;
-    try {
-      quota = await resolveWorkspaceUploadQuota(c.env, user.id);
-      // Reject an oversized request before buffering its body — the cap
-      // tracks the resolved plan so paid tiers aren't held to the free
-      // request ceiling.
-      assertWorkspaceUploadContentLength(
-        c.req.header("content-length"),
-        quota.maxTotalBytes + WORKSPACE_UPLOAD_REQUEST_OVERHEAD_BYTES,
-      );
-    } catch (err) {
-      return uploadErrorResponse(c, err);
-    }
+class WorkspaceUploadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorkspaceUploadError";
+  }
+}
 
-    let body: Awaited<ReturnType<typeof c.req.parseBody>>;
-    try {
-      body = await c.req.parseBody({ all: true });
-    } catch (err) {
-      return uploadErrorResponse(c, err);
-    }
-
-    const rawDir = body.dir;
-    const dir =
-      typeof rawDir === "string" && rawDir.length > 0 ? rawDir : "/";
-    if (!assertAbsolute(dir)) {
-      return c.json({ error: "dir must be an absolute path" }, 400);
-    }
-    let plan: ReturnType<typeof prepareWorkspaceUploadPlan>;
-    try {
-      plan = prepareWorkspaceUploadPlan({
-        dir,
-        body: body as Record<string, unknown>,
-        maxFileBytes: quota.maxFileBytes,
-        maxTotalBytes: quota.maxTotalBytes,
-      });
-    } catch (err) {
-      return uploadErrorResponse(c, err);
-    }
-
-    const stub = await getAgentByName(c.env.UserWorkspace, user.id);
-    const written: Array<{ path: string; size: number }> = [];
-    const skipped: Array<{ path: string; reason: "exists" }> = [];
-
-    for (const item of plan.files) {
-      let path: string | null;
-      try {
-        path = await resolveUploadConflictPath(
-          stub,
-          item.path,
-          plan.conflict,
-        );
-      } catch (err) {
-        return uploadErrorResponse(c, err);
-      }
-      if (!path) {
-        skipped.push({ path: item.path, reason: "exists" });
-        continue;
-      }
-      const file = item.file;
-      const parentDir = parentDirForUploadPath(path);
-      try {
-        if (parentDir !== "/") {
-          await stub.mkdir(parentDir, { recursive: true });
-        }
-        // Stream to the workspace (spills to R2) instead of buffering the
-        // whole file and passing it as one RPC arg — that hit the 32 MiB
-        // RPC-argument limit for large files.
-        await stub.writeFileStream(
-          path,
-          file.stream(),
-          file.type || undefined,
-          file.size,
-        );
-      } catch (err) {
-        return uploadErrorResponse(c, err);
-      }
-      written.push({ path, size: file.size });
-    }
-    return c.json({ ok: true, written, skipped, conflict: plan.conflict });
-  });
-});
+/** Given a path that already exists, produce a non-colliding
+ *  "name (N).ext" variant for the `rename` conflict strategy. */
+function buildConflictRenamePath(path: string, attempt: number): string {
+  const slash = path.lastIndexOf("/");
+  const dir = slash <= 0 ? "" : path.slice(0, slash);
+  const basename = slash <= 0 ? path.slice(1) : path.slice(slash + 1);
+  const dot = basename.lastIndexOf(".");
+  const hasExtension = dot > 0;
+  const stem = hasExtension ? basename.slice(0, dot) : basename;
+  const ext = hasExtension ? basename.slice(dot) : "";
+  const renamed = `${stem} (${attempt})${ext}`;
+  return dir ? `${dir}/${renamed}` : `/${renamed}`;
+}
 
 async function resolveUploadConflictPath(
   workspace: { stat(path: string): Promise<unknown | null> },
   path: string,
-  conflict: UploadConflictStrategy,
+  conflict: WorkspaceUploadConflict,
 ): Promise<string | null> {
   if (conflict === "overwrite") return path;
   if (!(await workspacePathExists(workspace, path))) return path;

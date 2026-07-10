@@ -60,18 +60,12 @@ tasksRouter.post("/:taskId/attachments", (c) =>
     }
 
     const projectId = task.projectId ?? null;
-    const projectWs = projectId
-      ? await projectWorkspaceService.getDefaultWorkspace(db, projectId)
+    // Pinned project dir — resolves for EVERY project (deterministic
+    // /projects/<id>, legacy rows override), so project-task uploads
+    // can't 400 on a missing row anymore.
+    const projectDir = projectId
+      ? await projectWorkspaceService.resolveProjectDir(db, projectId)
       : null;
-    if (projectId && !projectWs) {
-      return c.json(
-        {
-          error:
-            "Task's project has no default workspace directory configured.",
-        },
-        400,
-      );
-    }
     const stub = await getAgentByName(c.env.UserWorkspace, user.id);
 
     const now = new Date().toISOString();
@@ -84,7 +78,7 @@ tasksRouter.post("/:taskId/attachments", (c) =>
         taskId,
         safeName,
         projectId,
-        projectWorkspacePath: projectWs?.path ?? null,
+        projectWorkspacePath: projectDir,
       });
     }
 
@@ -116,12 +110,16 @@ tasksRouter.post("/:taskId/attachments", (c) =>
       const safeName = sanitizeUploadFilename(file.name);
       const target = await pickUploadTarget(safeName);
       const displayTitle = file.name.replace(/^.*[\\/]/, "") || safeName;
-      const bytes = new Uint8Array(await file.arrayBuffer());
       try {
-        await stub.writeFileBytes(
+        // Stream over the RPC boundary: writeFileBytes carries the
+        // whole file as ONE RPC arg and dies at the 32MiB cap (a 94MB
+        // attachment upload hit it). The stream + declared size rides
+        // the transport uncapped and pipes straight to R2 in the DO.
+        await stub.writeFileStream(
           target.storagePath,
-          bytes,
+          file.stream(),
           file.type || undefined,
+          file.size,
         );
       } catch (err) {
         const billingError = asBillingLimitError(err);

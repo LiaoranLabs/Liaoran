@@ -10,7 +10,7 @@ import {
 // Aligned with SANDBOX_MAX_IDLE_MS: every run conclusion mints a fresh
 // 30d window, so an actively used workbench never expires (Codespaces
 // retention semantics). Only 30d of total inactivity falls back to a
-// clean hydrate (deps reinstall).
+// clean disk (files and deps gone).
 const SANDBOX_BACKUP_TTL_S = 30 * 24 * 3600;
 
 /**
@@ -59,7 +59,7 @@ export function snapshotSandboxCoalesced(
  * conclusion and before a manual Stop's destroy — cold-start
  * restore-on-touch provisioning (tool-deps.ts) brings it back on the
  * next touch. Best-effort by contract: a failed snapshot must never
- * block run settlement; the fallback is a fresh hydrate (inputs only).
+ * block run settlement; the fallback is a fresh empty disk.
  */
 export async function snapshotSandbox(
   env: Pick<Env, "Sandbox" | "BACKUP_BUCKET" | "IS_DEV">,

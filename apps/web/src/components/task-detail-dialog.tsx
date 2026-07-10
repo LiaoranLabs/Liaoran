@@ -1289,8 +1289,7 @@ function TaskAttachmentsSection({
                   to={att.uri}
                   title={t("task.detail.attachments.open")}
                   // Close the task dialog before navigating so the
-                  // project file viewer (which takes over the page on
-                  // ?file=…) isn't hidden behind the modal.
+                  // workspace file viewer isn't hidden behind the modal.
                   onClick={() => onClose()}
                   className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-xs"
                 >

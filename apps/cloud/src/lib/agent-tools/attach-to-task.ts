@@ -80,7 +80,7 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       "",
       "Use this for deliverables — the things the user should be able to find from the task itself. Skip it for intermediate / scratch files.",
       "",
-      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field).",
+      "The task must be assigned to a project (task.projectId must be set). The path must be absolute and live inside the project's workspace directory (look it up via projects_list — each project has a `dir` field). WORKSPACE paths only — sandbox container files cannot be attached directly: sandbox_cp them into the project's workspace directory first, then attach the workspace copy.",
       "",
       "Re-attaching the same file bumps its timestamp rather than creating a duplicate.",
     ].join("\n"),
@@ -122,19 +122,13 @@ export function createAttachToTaskTool(deps: ToolDeps) {
         };
       }
 
-      // Look up the project's workspace directory — that's the
-      // prefix the path must live under.
-      const projectWs = await projectWorkspaceService.getDefaultWorkspace(
+      // The project's pinned workspace directory — that's the prefix
+      // the path must live under. Resolves for every project.
+      const projectDir = await projectWorkspaceService.resolveProjectDir(
         deps.db,
         task.projectId,
       );
-      if (!projectWs) {
-        return {
-          ok: false as const,
-          error: `Task's project (${task.projectId}) has no default workspace directory configured.`,
-        };
-      }
-      const expectedPrefix = withTrailingSlash(projectWs.path);
+      const expectedPrefix = withTrailingSlash(projectDir);
       if (!args.path.startsWith(expectedPrefix)) {
         return {
           ok: false as const,
@@ -151,14 +145,16 @@ export function createAttachToTaskTool(deps: ToolDeps) {
       if (!exists) {
         return {
           ok: false as const,
-          error: `File not found in your workspace: ${args.path}. Write it first, or check the path is correct.`,
+          error: `File not found in your workspace: ${args.path}. Write it first, or check the path is correct. If it's a sandbox container file, sandbox_cp it into the project's workspace directory first.`,
         };
       }
 
       const now = new Date().toISOString();
       const title =
         (args.title ?? basename(args.path)).trim() || basename(args.path);
-      const uri = `/projects/${projectId}?file=${encodeURIComponent(args.path)}`;
+      // Workspace viewer deep link (args.path is workspace-absolute).
+      // `/projects/<id>?file=…` was dead — no page ever consumed `file`.
+      const uri = `/workspace?path=${encodeURIComponent(args.path)}`;
 
       const existing = parseExistingAttachments(task.attachments);
       const dupIdx = existing.findIndex(

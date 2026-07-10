@@ -26,7 +26,7 @@ export interface Persona {
 // Sandbox workbench tools ride along by default (user decision
 // 2026-07-05) — the real gate is the max-plan call-time check, same
 // as every plan-gated tool. A narrowed custom allowlist opts out by
-// omitting "exec".
+// omitting "sandbox".
 const allTools = () => getAllToolNames();
 
 export const DEFAULT_PERSONAS: Record<string, Persona> = {

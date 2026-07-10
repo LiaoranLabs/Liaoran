@@ -1,5 +1,10 @@
+import * as FileSystem from "expo-file-system/legacy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { WorkspaceUploadConflict } from "@liaoran/shared/files/workspace-upload";
+import { extractErrorMessage } from "@liaoran/shared";
+import {
+  workspaceUploadWirePath,
+  type WorkspaceUploadConflict,
+} from "@liaoran/shared/files/workspace-upload";
 import { tokens } from "../auth/tokens";
 import { api } from "../api/client";
 import { CLOUD_URL } from "./env";
@@ -89,51 +94,60 @@ export function useUploadWorkspaceFiles() {
       const accessToken = await tokens.getAccessToken();
       if (!accessToken) throw new Error("Not signed in");
 
-      const form = new FormData();
-      form.append("dir", dir);
-      form.append(
-        "manifest",
-        JSON.stringify({
-          conflict,
-          files: files.map((file, index) => ({
-            id: `f${index}`,
-            relativePath: file.relativePath,
-          })),
-        }),
-      );
-      files.forEach((file, index) => {
-        form.append(`file:f${index}`, {
-          uri: file.uri,
-          name: file.name || "file",
-          type: file.mimeType || "application/octet-stream",
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        } as any);
-      });
-
-      const res = await fetch(`${CLOUD_URL}/api/workspace/upload`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Origin: "liaoran://",
-        },
-        body: form,
-      });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(body.error ?? `HTTP ${res.status}`);
+      const written: Array<{ path: string; size: number }> = [];
+      const skipped: Array<{ path: string; reason: "exists" }> = [];
+      const base = dir.replace(/\/+$/, "");
+      // One streaming PUT per file — expo sends the file's bytes as the
+      // raw request body (BINARY_CONTENT), never loading it into JS
+      // memory, so there's no Worker-side buffering ceiling.
+      for (const file of files) {
+        const target = `${base}/${file.relativePath.replace(/^\/+/, "")}`;
+        const res = await FileSystem.uploadAsync(
+          `${CLOUD_URL}${workspaceUploadWirePath(target, conflict)}`,
+          file.uri,
+          {
+            httpMethod: "PUT",
+            uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              Origin: "liaoran://",
+              "Content-Type": file.mimeType || "application/octet-stream",
+            },
+          },
+        );
+        const data = parseUploadResponse(res.body);
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(extractErrorMessage(data, res.status));
+        }
+        if (data?.skipped) {
+          skipped.push({ path: data.path ?? target, reason: "exists" });
+        } else {
+          written.push({
+            path: data?.path ?? target,
+            size: data?.size ?? file.size ?? 0,
+          });
+        }
       }
-      return res.json() as Promise<{
-        ok: true;
-        written: Array<{ path: string; size: number }>;
-        skipped: Array<{ path: string; reason: "exists" }>;
-        conflict: WorkspaceUploadConflict;
-      }>;
+      return { ok: true, written, skipped, conflict };
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["workspace-files", vars.dir] });
       qc.invalidateQueries({ queryKey: ["workspace-skills"] });
     },
   });
+}
+
+type UploadResponse = {
+  path?: string;
+  size?: number | null;
+  skipped?: boolean;
+  error?: string;
+};
+
+function parseUploadResponse(text: string): UploadResponse | null {
+  try {
+    return JSON.parse(text) as UploadResponse;
+  } catch {
+    return null;
+  }
 }

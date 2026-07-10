@@ -21,13 +21,13 @@ const FREE_QUOTA = {
 const PRO_QUOTA = {
   aiCredits: 3,
   workspaceBytes: 100 * 1024 ** 3,
-  maxFileBytes: 100 * 1024 ** 3,
+  maxFileBytes: 100 * 1024 ** 2,
 };
 
 const MAX_QUOTA = {
   aiCredits: 15,
   workspaceBytes: 1 * 1024 ** 4,
-  maxFileBytes: 1 * 1024 ** 4,
+  maxFileBytes: 100 * 1024 ** 2,
 };
 
 const FREE_CONFIG = {

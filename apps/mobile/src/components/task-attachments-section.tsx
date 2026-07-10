@@ -6,6 +6,7 @@ import { ExternalLink, FileText, Loader2, X } from "lucide-react-native";
 import { useMemo } from "react";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
 import { CLOUD_URL } from "../lib/env";
+import { resolveAttachmentWorkspacePath } from "../lib/task-attachment-path";
 import {
   useDeleteTaskAttachment,
   useUploadTaskAttachments,
@@ -125,9 +126,12 @@ export function TaskAttachmentsSection({ task }: { task: Task }) {
         // older URI-only attachments still fall back to the browser.
         const handlePress = () => {
           if (att.path) {
+            // resolveAttachmentWorkspacePath already falls back to
+            // att.path internally — no second fallback needed.
+            const path = resolveAttachmentWorkspacePath(att);
             router.push({
               pathname: "/workspace/file",
-              params: { path: att.path },
+              params: { path },
             });
             return;
           }
@@ -214,8 +218,7 @@ export function TaskAttachmentPickerChip({ task }: { task: Task }) {
 }
 
 async function handleOpen(uri: string): Promise<void> {
-  // URI-only legacy attachments may still be relative web paths; mobile needs
-  // an absolute URL before handing them to the browser.
+  // Relative app paths need an absolute URL before handing them to the browser.
   const url = uri.startsWith("http") ? uri : `${CLOUD_URL}${uri}`;
   await WebBrowser.openBrowserAsync(url);
 }

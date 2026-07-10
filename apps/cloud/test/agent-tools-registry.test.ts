@@ -51,7 +51,8 @@ describe("buildToolSet optional-dep skipping", () => {
   it("skips the sandbox tools when deps.sandbox is absent (opt-in off)", () => {
     const tools = buildToolSet(bareDeps, [
       "tasks_list",
-      "exec",
+      "sandbox",
+      "sandbox_cp",
       "start_server",
       "expose_preview",
     ]);
@@ -60,8 +61,9 @@ describe("buildToolSet optional-dep skipping", () => {
 });
 
 describe("plan-gate derivation from the catalog", () => {
-  it("derives sandbox gating for exec and start_server", () => {
-    expect(PLAN_GATED_TOOLS.exec).toBe("sandbox");
+  it("derives sandbox gating for sandbox tools and start_server", () => {
+    expect(PLAN_GATED_TOOLS.sandbox).toBe("sandbox");
+    expect(PLAN_GATED_TOOLS.sandbox_cp).toBe("sandbox");
     expect(PLAN_GATED_TOOLS.start_server).toBe("sandbox");
   });
 });

@@ -1,25 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { sandboxKeyForProject } from "../src/agent/sandbox/provision";
 import {
-  HYDRATE_MARKER,
+  PROVISION_MARKER,
   assertContainerBrowsePath,
   containerExportGuard,
-  ensureHydrated,
+  ensureProvisioned,
 } from "../src/agent/sandbox/staging";
 
 function memSandbox() {
-  const files = new Map<string, string | Uint8Array>();
+  const files = new Map<string, string>();
+  const dirs = new Set<string>();
   return {
     files,
+    dirs,
     readFile: async (p: string) => {
       const v = files.get(p);
       if (v === undefined) throw new Error(`ENOENT ${p}`);
-      return { content: typeof v === "string" ? v : new TextDecoder().decode(v) };
+      return { content: v };
     },
-    writeFile: async (p: string, c: string | Uint8Array) => {
+    writeFile: async (p: string, c: string) => {
       files.set(p, c);
     },
-    mkdir: async () => {},
+    mkdir: async (p: string) => {
+      dirs.add(p);
+    },
   };
 }
 
@@ -54,53 +58,22 @@ describe("container path guards", () => {
   });
 });
 
-describe("ensureHydrated", () => {
-  const src = {
-    readWorkspaceFile: async (p: string) =>
-      p === "/projects/acme/notes.md" ? new TextEncoder().encode("hi") : null,
-    listWorkspaceDir: async (p: string) =>
-      p === "/projects/acme/" ? ["/projects/acme/notes.md"] : [],
-    projectDir: "/projects/acme/",
-    attachmentPaths: [] as string[],
-    maxFileBytes: 1024,
-    maxTotalBytes: 4096,
-  };
-
-  it("copies the project dir under /workspace/project and stamps the marker", async () => {
+describe("ensureProvisioned", () => {
+  it("creates the default working dir and mints the marker on a fresh disk", async () => {
     const sb = memSandbox();
-    const report = await ensureHydrated(sb, src);
-    expect(report.hydrated).toBe(true);
-    expect(report.files).toBe(1);
-    expect(sb.files.has("/workspace/project/notes.md")).toBe(true);
-    expect(sb.files.has(HYDRATE_MARKER)).toBe(true);
+    const report = await ensureProvisioned(sb);
+    expect(report.provisioned).toBe(true);
+    expect(sb.dirs.has("/workspace/project")).toBe(true);
+    expect(sb.files.has(PROVISION_MARKER)).toBe(true);
   });
 
-  it("is a no-op when the marker exists (idempotent across wakes)", async () => {
+  it("no-ops when the marker exists (e.g. after a snapshot restore)", async () => {
     const sb = memSandbox();
-    sb.files.set(HYDRATE_MARKER, "1");
-    const report = await ensureHydrated(sb, src);
-    expect(report.hydrated).toBe(false);
-    expect(sb.files.has("/workspace/project/notes.md")).toBe(false);
-  });
-
-  it("copies attachments under /workspace/attachments", async () => {
-    const sb = memSandbox();
-    const report = await ensureHydrated(sb, {
-      ...src,
-      projectDir: null,
-      attachmentPaths: ["/projects/acme/notes.md"],
-    });
-    expect(report.files).toBe(1);
-    expect(sb.files.has("/workspace/attachments/notes.md")).toBe(true);
-  });
-
-  it("skips files over maxFileBytes", async () => {
-    const sb = memSandbox();
-    const report = await ensureHydrated(sb, {
-      ...src,
-      maxFileBytes: 1, // "hi" is 2 bytes
-    });
-    expect(report.skippedTooLarge).toBe(1);
-    expect(sb.files.has("/workspace/project/notes.md")).toBe(false);
+    sb.files.set(PROVISION_MARKER, "2026-01-01T00:00:00.000Z");
+    const report = await ensureProvisioned(sb);
+    expect(report.provisioned).toBe(false);
+    expect(sb.dirs.size).toBe(0);
+    // The restored disk (marker included) is untouched.
+    expect(sb.files.get(PROVISION_MARKER)).toBe("2026-01-01T00:00:00.000Z");
   });
 });

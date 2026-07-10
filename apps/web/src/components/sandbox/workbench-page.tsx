@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SandboxExplorer } from "./sandbox-explorer";
@@ -45,6 +45,7 @@ export function WorkbenchPage({
   backLabel: string;
 }) {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<"terminal" | "files">("terminal");
   const status = useSandboxStatus(target);
   const stop = useSandboxStop(target);
@@ -120,7 +121,12 @@ export function WorkbenchPage({
             size="sm"
             variant="outline"
             disabled={!s?.exists || stop.isPending}
-            onClick={() => stop.mutate()}
+            // Stop backs up + tears down server-side; leave the page so the
+            // still-mounted terminal / file explorer don't touch the
+            // container and revive it right back.
+            onClick={() =>
+              stop.mutate(undefined, { onSuccess: () => navigate(backTo) })
+            }
           >
             {t("sandbox.panel.stop")}
           </Button>

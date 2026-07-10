@@ -1,11 +1,11 @@
 /**
- * exec — run a shell command in the project's sandbox workbench
- * (per-run session). Registered like every cloud tool; deps.sandbox is
- * present only when the agent opted in via botConfig.tools ("exec")
- * AND the env has the Sandbox binding — absent, the builder returns
- * null and the name is skipped. Plan gating (max) is call-time via the
- * catalog planGate; blocked calls substitute a plain string, so
- * toModelOutput MUST tolerate strings.
+ * `sandbox` — run a shell command in the project's sandbox workbench
+ * (per-run session). Registered like every
+ * cloud tool; deps.sandbox is present only when the agent opted in via
+ * botConfig.tools AND the env has the Sandbox binding — absent, the
+ * builder returns null and the name is skipped. Plan gating (max) is
+ * call-time via the catalog planGate; blocked calls substitute a plain
+ * string, so toModelOutput MUST tolerate strings.
  */
 import { parseSSEStream, type ExecEvent } from "@cloudflare/sandbox";
 import {
@@ -54,7 +54,7 @@ export function createExecTool(deps: ToolDeps) {
   let execChain: Promise<unknown> = Promise.resolve();
   return tool({
     description:
-      "Run a shell command in the project's sandbox CONTAINER — a separate filesystem from the workspace (file tools can't see container paths; exec can't see workspace paths). /workspace/project holds the project files copied at provision; there is no crossing back — the user downloads container files from the workbench, so write deliverables with the workspace file tools instead. Install dependencies project-locally (under /workspace) — only /workspace survives recycling. Commands run one at a time, in call order. Non-zero exit codes are data — inspect and continue.",
+      "Run a shell command in the project's sandbox CONTAINER — a separate filesystem from the workspace (file tools can't see container paths; this tool can't see workspace paths). /workspace/project is the default working dir and starts empty — files arrive via the user (workbench upload / terminal), this tool itself (git clone, curl), or sandbox_cp; sandbox_cp also copies a container file back to the workspace (needed before attach_to_task). Write text deliverables with the workspace file tools directly. Install dependencies project-locally (under /workspace) — only /workspace survives recycling. Commands run one at a time, in call order. Non-zero exit codes are data — inspect and continue.",
     inputSchema: jsonSchema<Args>(Parameters),
     execute: (args) => {
       const run = execChain.then(() => runExec(args));

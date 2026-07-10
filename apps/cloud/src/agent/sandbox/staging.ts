@@ -1,35 +1,21 @@
 /**
- * One-way workspace↔container crossings. Hydrate copies durable files
- * INTO the container at provision; export copies ONE file back out.
- * There is deliberately no sync, no mirroring, no bulk export — that
- * machinery was the old branch's data-loss failure mode.
+ * Container-disk provisioning + path guards. The container filesystem is
+ * its own domain: users put files in through the workbench (upload,
+ * terminal) and export copies ONE file back out. There is deliberately
+ * no workspace→container hydrate, no sync, no mirroring, no bulk
+ * export — that machinery was the old branch's data-loss failure mode.
  */
-export const HYDRATE_MARKER = "/workspace/.liaoran-hydrated";
-export const HYDRATE_TOTAL_CAP_BYTES = 50 * 1024 * 1024;
 
-/** Structural subset of the SDK sandbox we stage against — mockable. */
+/** Warm/cold stamp. The VALUE must never change: restore-on-touch and
+ *  the clobber-protection warm check key off this exact path, and every
+ *  existing container/snapshot already carries it. */
+export const PROVISION_MARKER = "/workspace/.liaoran-hydrated";
+
+/** Structural subset of the SDK sandbox we provision against — mockable. */
 export interface SandboxFiles {
   readFile(path: string): Promise<{ content: string }>;
-  writeFile(path: string, content: string | Uint8Array): Promise<void>;
+  writeFile(path: string, content: string): Promise<void>;
   mkdir(path: string, opts?: { recursive?: boolean }): Promise<void>;
-}
-
-export interface HydrateSource {
-  readWorkspaceFile(path: string): Promise<Uint8Array | null>;
-  /** Recursive FILE paths under `dir` (no directories). */
-  listWorkspaceDir(dir: string): Promise<string[]>;
-  /** e.g. "/projects/acme/" (trailing slash); null = no bound project. */
-  projectDir: string | null;
-  /** Workspace-absolute file paths pinned to the task. */
-  attachmentPaths: string[];
-  maxFileBytes: number;
-  maxTotalBytes: number;
-}
-
-export interface HydrateReport {
-  hydrated: boolean;
-  files: number;
-  skippedTooLarge: number;
 }
 
 /** Export/read guard: file paths must stay under /workspace. */
@@ -50,53 +36,23 @@ export function assertContainerBrowsePath(path: string): void {
   containerExportGuard(path);
 }
 
-export async function ensureHydrated(
+/**
+ * First touch of a fresh container disk: create the default working dir
+ * (exec/start_server default cwd) and mint the marker. Re-checks the
+ * marker itself so a snapshot restore — which brings the marker back —
+ * makes this a no-op; without that re-check a restored disk would be
+ * treated as fresh. No workspace files are copied in: the container FS
+ * is populated by the user (workbench upload / terminal) and the agent.
+ */
+export async function ensureProvisioned(
   sandbox: SandboxFiles,
-  src: HydrateSource,
-): Promise<HydrateReport> {
-  const marked = await sandbox.readFile(HYDRATE_MARKER).then(
+): Promise<{ provisioned: boolean }> {
+  const marked = await sandbox.readFile(PROVISION_MARKER).then(
     () => true,
     () => false,
   );
-  if (marked) return { hydrated: false, files: 0, skippedTooLarge: 0 };
-
-  const sources: Array<{ workspacePath: string; containerPath: string }> = [];
-  if (src.projectDir) {
-    for (const p of await src.listWorkspaceDir(src.projectDir)) {
-      sources.push({
-        workspacePath: p,
-        containerPath: `/workspace/project/${p.slice(src.projectDir.length)}`,
-      });
-    }
-  }
-  for (const p of src.attachmentPaths) {
-    const base = p.split("/").pop() ?? p;
-    sources.push({
-      workspacePath: p,
-      containerPath: `/workspace/attachments/${base}`,
-    });
-  }
-
-  let files = 0;
-  let skippedTooLarge = 0;
-  let total = 0;
+  if (marked) return { provisioned: false };
   await sandbox.mkdir("/workspace/project", { recursive: true });
-  for (const { workspacePath, containerPath } of sources) {
-    const bytes = await src.readWorkspaceFile(workspacePath);
-    if (bytes == null) continue;
-    if (
-      bytes.byteLength > src.maxFileBytes ||
-      total + bytes.byteLength > src.maxTotalBytes
-    ) {
-      skippedTooLarge += 1;
-      continue;
-    }
-    const dir = containerPath.slice(0, containerPath.lastIndexOf("/"));
-    await sandbox.mkdir(dir, { recursive: true });
-    await sandbox.writeFile(containerPath, bytes);
-    total += bytes.byteLength;
-    files += 1;
-  }
-  await sandbox.writeFile(HYDRATE_MARKER, new Date().toISOString());
-  return { hydrated: true, files, skippedTooLarge };
+  await sandbox.writeFile(PROVISION_MARKER, new Date().toISOString());
+  return { provisioned: true };
 }

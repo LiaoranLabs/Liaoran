@@ -27,10 +27,12 @@ import type { UserDb } from "../lib/user-db";
 import * as agentService from "../services/agent";
 import * as agentTaskService from "../services/agent-task";
 import * as projectService from "../services/project";
-import * as projectWorkspaceService from "../services/project-workspace";
 import * as taskService from "../services/task";
-import { attachmentPathsOf } from "../lib/agent-tools/attachments";
-import { inlineDispositionFor } from "../lib/content-disposition";
+import {
+  EMBEDDABLE_ISOLATION_HEADERS,
+  inlineDispositionFor,
+} from "../lib/content-disposition";
+import { broadcastToUser } from "../lib/broadcast";
 import {
   destroySandbox,
   isSandboxRunning,
@@ -68,9 +70,6 @@ interface WorkbenchRef {
    * the 10s poll path. Set only when found (a null row 404s/403s in
    * the gate). */
   row?: SandboxRow;
-  /** Hydrate inputs; only the run addressing has task attachments —
-   * carried here so depsInput never re-fetches the task row. */
-  attachmentPaths?: string[];
 }
 
 type GateResult = { error: Response } | WorkbenchRef;
@@ -160,11 +159,7 @@ async function gateByRun(
       ),
     };
   }
-  return {
-    sandboxKey,
-    projectId,
-    attachmentPaths: attachmentPathsOf(task?.attachments),
-  };
+  return { sandboxKey, projectId };
 }
 
 /** Key addressing: `/by-key/:sandboxKey/…` (management page).
@@ -227,28 +222,20 @@ async function gateByProject(
   return { sandboxKey, projectId };
 }
 
-/** The same hydrate context beforeTurn builds — every route provisions
+/** The same context beforeTurn builds — every route provisions
  * through the identical ensureWorkbenchReady path. */
-async function depsInput(
+function depsInput(
   c: RouteCtx,
   userId: string,
   db: UserDb,
   ref: WorkbenchRef,
-): Promise<SandboxToolDepsInput> {
-  const projectDir =
-    (
-      await projectWorkspaceService
-        .getDefaultWorkspace(db, ref.projectId)
-        .catch(() => null)
-    )?.path ?? null;
+): SandboxToolDepsInput {
   return {
     env: c.env,
     db,
     userId,
     sandboxKey: ref.sandboxKey,
     projectId: ref.projectId,
-    projectDir,
-    attachmentPaths: ref.attachmentPaths ?? [],
   };
 }
 
@@ -273,6 +260,7 @@ async function opStatus(
 
 async function opStop(
   c: RouteCtx,
+  user: { id: string },
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
@@ -284,6 +272,13 @@ async function opStop(
   await destroySandbox(c.env, db, ref.sandboxKey, {
     keepRegistryRow: true,
   });
+  // Push the transition so status surfaces (incl. other tabs) update now.
+  await broadcastToUser(c.env.UserData, user.id, {
+    type: "sandbox.status-changed",
+    sandboxKey: ref.sandboxKey,
+    projectId: ref.projectId,
+    status: "stopped",
+  }).catch(() => {});
   return c.json({ ok: true });
 }
 
@@ -294,10 +289,10 @@ async function opRestart(
   ref: WorkbenchRef,
 ): Promise<Response> {
   // Restart = deliberate fresh start: drop the snapshot (handle + R2
-  // objects together) so provisioning falls through to a clean hydrate.
+  // objects together) so provisioning falls through to a clean disk.
   await dropBackup(c.env, db, ref.sandboxKey);
   await destroySandbox(c.env, db, ref.sandboxKey);
-  await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   return c.json({ ok: true });
 }
 
@@ -310,7 +305,7 @@ async function opTerminal(
   // Restore-on-touch: a stopped/slept workbench comes back from its
   // snapshot before the terminal attaches. Pass the RAW request —
   // cloning detaches the WS socket from CF's runtime.
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   const session = await sandbox
     .getSession("user")
     .catch(() => sandbox.createSession({ id: "user", cwd: "/workspace" }));
@@ -325,7 +320,7 @@ async function opFiles(
 ): Promise<Response> {
   const path = c.req.query("path") ?? "/workspace";
   assertContainerBrowsePath(path);
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   // includeHidden: dotfiles (.env, .gitignore, …) are exactly what a
   // container file browser must show; the SDK default hides them.
   const listing = await sandbox.listFiles(path, { includeHidden: true });
@@ -350,7 +345,7 @@ async function opFile(
   const path = c.req.query("path");
   if (!path) return c.json({ error: "path is required" }, 400);
   containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   const { content } = await sandbox.readFile(path);
   return c.json({ content });
 }
@@ -367,7 +362,7 @@ async function opFileBytes(
   const path = c.req.query("path");
   if (!path) return c.json({ error: "path is required" }, 400);
   containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   let file: { content: ReadableStream<Uint8Array>; size: number; mimeType: string };
   try {
     file = await sandbox.readFile(path, { encoding: "none" });
@@ -383,6 +378,8 @@ async function opFileBytes(
       "Content-Disposition": inlineDispositionFor(
         path.split("/").pop() || "file",
       ),
+      // Embeddable in the cross-origin-isolated /workspace page's iframe.
+      ...EMBEDDABLE_ISOLATION_HEADERS,
     },
   });
 }
@@ -401,7 +398,7 @@ async function opFileUpload(
   containerExportGuard(path);
   const body = c.req.raw.body;
   if (!body) return c.json({ error: "request body is required" }, 400);
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   // Folder uploads carry nested relative paths — create the parent so
   // the tree survives instead of flattening/overwriting basenames.
   const parent = path.slice(0, path.lastIndexOf("/"));
@@ -428,7 +425,7 @@ async function opMkdir(
   const path = c.req.query("path");
   if (!path) return c.json({ error: "path is required" }, 400);
   containerExportGuard(path);
-  const sandbox = await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  const sandbox = await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   await sandbox.mkdir(path, { recursive: true });
   c.executionCtx.waitUntil(
     snapshotSandboxCoalesced(c.env, db, ref.sandboxKey),
@@ -436,16 +433,17 @@ async function opMkdir(
   return c.json({ ok: true, path });
 }
 
-/** Explicit user-initiated provisioning (project settings page) —
- * the ONLY way a workbench comes into existence. Everything else
- * (agent exec, terminal, files) requires the registry row. */
+/** Explicit user-initiated provisioning (project settings page).
+ * Agent runs also auto-provision on their first sandbox tool call
+ * (user ruling 2026-07-10); the ROUTE surfaces here (terminal,
+ * files) still require the registry row. */
 async function opCreate(
   c: RouteCtx,
   user: { id: string },
   db: UserDb,
   ref: WorkbenchRef,
 ): Promise<Response> {
-  await ensureWorkbenchReady(await depsInput(c, user.id, db, ref));
+  await ensureWorkbenchReady(depsInput(c, user.id, db, ref));
   return c.json({ ok: true });
 }
 
@@ -511,7 +509,7 @@ const OPS = {
   stop: {
     method: "post",
     revives: false,
-    handler: (c, _user, db, ref) => opStop(c, db, ref),
+    handler: (c, user, db, ref) => opStop(c, user, db, ref),
   },
   restart: { method: "post", revives: true, handler: opRestart },
   terminal: { method: "get", revives: true, handler: opTerminal },
