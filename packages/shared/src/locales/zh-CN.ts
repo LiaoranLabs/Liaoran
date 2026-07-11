@@ -184,7 +184,7 @@ export const zhCN: TranslationDictionary = {
   "landing.cta.signedOut": "开始",
   "landing.cta.signedIn": "打开",
   "landing.hero.title": "了然，让事情更简单",
-  "landing.hero.subtitle": "又一个待办应用。",
+  "landing.hero.subtitle": "一个 Todo List App",
   "landing.hero.secondaryCta": "看看对比",
   "landing.plans.title": "套餐",
   "landing.plans.billedYearly": "按年付费",

@@ -187,7 +187,7 @@ export const en: TranslationDictionary = {
   "landing.cta.signedOut": "Get started",
   "landing.cta.signedIn": "Open",
   "landing.hero.title": "Liaoran, Get Things Done",
-  "landing.hero.subtitle": "Yet Another TODO App. Or Maybe Not.",
+  "landing.hero.subtitle": "Yet Another TODO List App",
   "landing.hero.secondaryCta": "Compare Liaoran",
   "landing.plans.title": "Pricing",
   "landing.plans.billedYearly": "Billed yearly",
